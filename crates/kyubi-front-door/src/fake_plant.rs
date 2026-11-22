@@ -714,9 +714,9 @@ impl Plant {
                 alias: "speed-sp".into(),
                 source: DEVICE.into(),
                 address: "D:200".into(),
-                minimum: -100,
-                maximum: 100,
-                max_step: 10,
+                minimum: Number(-100.0),
+                maximum: Number(100.0),
+                max_step: Number(10.0),
                 ttl_ms: 600_000,
             }],
             approvers: 1,
@@ -724,7 +724,7 @@ impl Plant {
                 id: "w-3".into(),
                 source: DEVICE.into(),
                 address: "D:200".into(),
-                value: 45,
+                value: Number(45.0),
                 by: "consumer-a".into(),
                 at_ms: at - 120_000,
                 expires_ms: at + 480_000,
@@ -735,7 +735,7 @@ impl Plant {
                     id: "w-2".into(),
                     source: Some(DEVICE.into()),
                     address: Some("D:200".into()),
-                    value: Some(40),
+                    value: Some(Number(40.0)),
                     outcome: WriteOutcome::Confirmed,
                     at_ms: at - 3_600_000,
                 },
@@ -743,7 +743,7 @@ impl Plant {
                     id: "w-1".into(),
                     source: Some(DEVICE.into()),
                     address: Some("D:200".into()),
-                    value: Some(120),
+                    value: Some(Number(120.0)),
                     outcome: WriteOutcome::Rejected,
                     at_ms: at - 7_200_000,
                 },
@@ -778,7 +778,11 @@ impl Plant {
                 {
                     return Err(Error::NotFound);
                 }
-                if i16::try_from(*value).is_err() || reason.trim().is_empty() {
+                // The simulated point holds an Int16.
+                if value.0.fract() != 0.0
+                    || !(f64::from(i16::MIN)..=f64::from(i16::MAX)).contains(&value.0)
+                    || reason.trim().is_empty()
+                {
                     return Err(Error::InvalidRequest);
                 }
             }

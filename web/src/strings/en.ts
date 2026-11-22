@@ -210,7 +210,7 @@ export const en = {
     gatewayNotRunning: 'The write gateway is not running: nothing can be approved until it starts.',
     approve: 'Approve and write', refuse: 'Refuse',
     ask: 'Ask for a value', point: 'Point', value: (point: string) => `New value for ${point}`, reason: 'Why',
-    send: 'Ask for approval', wholeNumber: 'A whole number',
+    send: 'Ask for approval', aNumber: 'A number',
     outside: (min: number, max: number) => `Outside ${count(min)} to ${count(max)}: it would be refused`,
     replace: 'Replace the request waiting on this point (it needs a new approval)',
     busy: 'A request already waits on this point: replace it, or wait for it to be decided.',

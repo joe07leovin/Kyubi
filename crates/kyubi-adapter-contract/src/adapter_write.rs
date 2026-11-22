@@ -85,7 +85,7 @@ pub struct WriteFrame {
     /// Command id, for correlation only (never a retry instruction).
     pub id: String,
     /// Native value.
-    pub value: i16,
+    pub value: i64,
     /// The attempt's budget, ms.
     pub timeout_ms: u32,
 }

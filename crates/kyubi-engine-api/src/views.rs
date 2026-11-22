@@ -219,6 +219,22 @@ pub struct SendTarget {
     pub value: String,
 }
 
+/// A plain JSON number (a point's value, limit or step). Equal when its bits are equal.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Number(pub f64);
+impl PartialEq for Number {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.to_bits() == other.0.to_bits()
+    }
+}
+impl Eq for Number {}
+impl From<f64> for Number {
+    fn from(n: f64) -> Self {
+        Self(n)
+    }
+}
+
 /// Writes on this box: what may be written within which limits, what waits for approval, and
 /// the last writes with how each ended. Read only.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -257,11 +273,11 @@ pub struct WritablePoint {
     /// Its address there.
     pub address: String,
     /// Smallest value a write may set.
-    pub minimum: i64,
+    pub minimum: Number,
     /// Largest value a write may set.
-    pub maximum: i64,
+    pub maximum: Number,
     /// Largest change from the value read just before.
-    pub max_step: u64,
+    pub max_step: Number,
     /// How long a request stays valid.
     pub ttl_ms: u64,
 }
@@ -277,7 +293,7 @@ pub struct WaitingWrite {
     /// Address there.
     pub address: String,
     /// Value asked for.
-    pub value: i64,
+    pub value: Number,
     /// Who asked.
     pub by: String,
     /// When it arrived.
@@ -328,7 +344,7 @@ pub struct LastWrite {
     /// Its address there.
     pub address: Option<String>,
     /// The value asked for.
-    pub value: Option<i64>,
+    pub value: Option<Number>,
     /// How it ended.
     pub outcome: WriteOutcome,
     /// When.
@@ -2191,8 +2207,8 @@ pub enum WriteChange {
     Request {
         /// The point, by the name requests use.
         point: String,
-        /// The value asked for.
-        value: i64,
+        /// The value asked for, in the point's own value (its encoding decides what it may be).
+        value: Number,
         /// Why, in the asker's words.
         reason: String,
         /// Replace the request already waiting on this point (it needs a fresh approval).

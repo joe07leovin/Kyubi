@@ -105,7 +105,7 @@ Approving sent at once; there was no refuse, no queue, no "cancelled" record, no
 | 1 | Approval is not sending: per-point queue in approval order; Refuse; one request waiting per point (busy, or replace with a fresh approval); an approval not sent before its expiry is cancelled and sealed; after a restart unsent approvals are cancelled and sealed |
 | 2 | Gateway end to end against a simulator: request, approve, send, read back; each hostile case |
 | 3 | Writes screen: request, approve, refuse (engine API through to the gateway); rule suggestions enter the same queue |
-| 4 | Values beyond Int16, encoded through CLR (the point's datatype as data) |
+| 4 | Values beyond Int16 in the CLR's value model (the point's datatype as data) |
 | 5 | Two outcomes: written (set point read back) and reached (the paired PV within tolerance within the settle time; per tag, as data); not reached sealed, plus an alarm when configured |
 | 6 | Tutorial (rule 12), proof (rule 16) |
 | later | Modbus TCP and an openMAINT work order as profiles over the same write contract |
@@ -138,6 +138,8 @@ Approving sent at once; there was no refuse, no queue, no "cancelled" record, no
 | 14 | Rule suggestions reach the same queue as a destination package (`native-write-suggest`), the way rule notifications do: a rule's `suggest_write` action (`point`, `value`, `reason`) becomes a request in the gateway's inbox, asked by `rule-<id>`, and waits for a person like any other. A rule must be listed among the gateway's requesters; a rule never approves. Its request id is the action id; a ledger (the notify package's, moved to the shared sink host crate) keeps it to once. |
 | 15 | "Reached" pairs a set point with its process value as data on the point (`pv`, an address on the same device; `tolerance`; `settle_ms`; `alarm_not_reached`), not yet through a model relation: the gateway reads only its own settings and the raw log. Reading the pair from the model's SP→PV relation is a follow-up. The process value counts when read after the write was sent, Good, within tolerance; none by `settle_ms` after the read-back seals `NotReached`. The alarm is the gateway's alarm line (stderr), as its other alarms. |
 | 16 | After a restart, a written command not yet settled is settled from what the gateway reads from then on: with no reading of the process value it is sealed not reached once its settle time is over (the safer report). |
+| 17 | Values beyond Int16 without a new record version: the sealed command value stays one signed 64-bit number, its meaning set by the target's payload encoding (the CLR's value model: integers of every width, U64 as its bits, bool 0/1, F32/F64 as exact IEEE bits). A point names its `datatype` (default `i16be`, today's); limits, step and tolerance are numbers. A read-back matches only the very same value. Integers beyond 2^53 cannot be asked for as a number (refused). Text, JSON and bytes are not writable. |
+| 18 | The screen does not check whether a number fits the point's datatype (it does not know it): the gateway refuses one that does not fit, sealed as refused input. |
 | 8 | Approvals per point per second became a point setting, `writes_per_s` (default 4, today's fixed number). The gateway-wide 10 per second and 20 per person per second stay fixed for now (listed under Not moved). |
 
 ## Result

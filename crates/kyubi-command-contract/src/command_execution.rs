@@ -379,16 +379,14 @@ impl CommandExecutionRecord {
 }
 fn encode_observation(o: &CommandObservation, e: &mut Encoder) {
     o.record.encode(e);
-    e.hash(o.channel.as_hash())
-        .i64(i64::from(o.value))
-        .i64(o.at.get());
+    e.hash(o.channel.as_hash()).i64(o.value).i64(o.at.get());
 }
 fn decode_observation(d: &mut Decoder<'_>) -> Result<CommandObservation, DecodeError> {
     Ok(CommandObservation {
         record: RecordRef::decode(d)?,
         channel: ChannelId::from_hash(d.hash()?),
         quality: Some(QualityClass::Good),
-        value: i16::try_from(d.i64()?).map_err(|_| invalid())?,
+        value: d.i64()?,
         at: TimestampMs::new(d.i64()?),
     })
 }

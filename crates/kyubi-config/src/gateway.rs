@@ -7,7 +7,7 @@ use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 
 /// One point a gateway may write, with its limits.
-#[derive(Deserialize, Serialize, Clone, Debug, PartialEq, Eq)]
+#[derive(Deserialize, Serialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct WritePoint {
     /// The name requests use.
@@ -18,12 +18,16 @@ pub struct WritePoint {
     pub endpoint: String,
     /// The point's address at the device.
     pub address: String,
+    /// What the point holds: a payload encoding's name (`i16be`, `u32be`, `f32be`, `bool`…);
+    /// `i16be` when not given. Its values, limits and read-back follow it.
+    #[serde(default = "default_datatype")]
+    pub datatype: String,
     /// Smallest value a write may set.
-    pub minimum: i16,
+    pub minimum: f64,
     /// Largest value a write may set.
-    pub maximum: i16,
+    pub maximum: f64,
     /// Largest change from the value read just before.
-    pub max_step: u16,
+    pub max_step: f64,
     /// How long a request stays valid.
     pub ttl_ms: u32,
     /// Oldest reading a write may be judged against.
@@ -39,9 +43,12 @@ pub struct WritePoint {
     /// written value is also checked for being reached.
     #[serde(default)]
     pub pv: Option<String>,
+    /// What the process value holds; the set point's `datatype` when not given.
+    #[serde(default)]
+    pub pv_datatype: Option<String>,
     /// How far the process value may stay from the target and still count as reached.
     #[serde(default)]
-    pub tolerance: u16,
+    pub tolerance: f64,
     /// How long after the read-back the process value has to come within tolerance.
     #[serde(default)]
     pub settle_ms: u32,
@@ -49,12 +56,15 @@ pub struct WritePoint {
     #[serde(default)]
     pub alarm_not_reached: bool,
 }
+fn default_datatype() -> String {
+    "i16be".into()
+}
 fn default_writes_per_s() -> u32 {
     4
 }
 
 /// What a screen reads of a gateway's settings: its points and where it seals its writes.
-#[derive(Deserialize, Clone, Debug, PartialEq, Eq)]
+#[derive(Deserialize, Clone, Debug, PartialEq)]
 pub struct Declared {
     /// The gateway's edge.
     pub edge: String,
@@ -125,7 +135,7 @@ mod tests {
         assert_eq!(read.points.len(), 1);
         assert_eq!(
             (read.points[0].minimum, read.points[0].maximum),
-            (-100, 100)
+            (-100.0, 100.0)
         );
         assert_eq!(read.approvers, vec!["operator-b".to_owned()]);
         assert!(!format!("{read:?}").contains("SECRET"));

@@ -9,7 +9,7 @@ use kyubi_command_contract::command_execution::{
 };
 use kyubi_command_contract::testing as f;
 use kyubi_core::{ActorId, Chain, Envelope, Hash32, Record, SeqId, TimestampMs};
-fn obs(seq: u64, value: i16, at: i64) -> CommandObservation {
+fn obs(seq: u64, value: i64, at: i64) -> CommandObservation {
     CommandObservation {
         record: kyubi_core::RecordRef {
             log: f::observation().record.log,

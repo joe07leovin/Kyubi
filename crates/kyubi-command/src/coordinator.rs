@@ -440,8 +440,8 @@ impl<L: LogStore> CommandCoordinator<L> {
     pub async fn settle(
         &mut self,
         id: &CommandId,
-        pv: Option<CommandObservation>,
-        tolerance: u16,
+        pv: Option<(CommandObservation, kyubi_core::PayloadEncoding)>,
+        tolerance: f64,
         settle_ms: u32,
         by: ActorId,
         now: TimestampMs,
@@ -459,16 +459,23 @@ impl<L: LogStore> CommandCoordinator<L> {
         if entry.state != CommandState::Confirmed {
             return Ok(None);
         }
-        let target = i32::from(entry.request.value());
+        let target = kyubi_command_contract::command::value::number(
+            entry.request.target().encoding,
+            entry.request.value(),
+        );
         let Some(sent) = entry.started_at else {
             return Ok(None);
         };
         let previous = entry.latest.clone();
-        if let Some(pv) = pv.filter(|pv| {
+        if let Some((pv, _)) = pv.filter(|(pv, encoding)| {
             pv.at >= sent
                 && pv.at <= now
                 && pv.quality == Some(kyubi_core::QualityClass::Good)
-                && (i32::from(pv.value) - target).unsigned_abs() <= u32::from(tolerance)
+                && target
+                    .zip(kyubi_command_contract::command::value::number(
+                        *encoding, pv.value,
+                    ))
+                    .is_some_and(|(target, pv)| (pv - target).abs() <= tolerance)
         }) {
             self.execution(
                 by,

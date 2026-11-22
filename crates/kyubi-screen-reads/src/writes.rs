@@ -23,7 +23,7 @@ pub struct WriteSettings {
 }
 
 /// A request waiting for approval.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Waiting {
     /// The request's id.
     pub id: String,
@@ -32,7 +32,7 @@ pub struct Waiting {
     /// The point's address.
     pub address: String,
     /// The value asked for.
-    pub value: i16,
+    pub value: f64,
     /// Who asked.
     pub by: String,
     /// When the gateway received it.
@@ -71,12 +71,12 @@ pub enum Outcome {
 }
 
 /// One write and how it ended.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct LastWrite {
     /// The request's id.
     pub id: String,
     /// Source, address and value, when the request is remembered.
-    pub target: Option<(String, String, i16)>,
+    pub target: Option<(String, String, f64)>,
     /// How it ended.
     pub outcome: Outcome,
     /// When.
@@ -84,11 +84,11 @@ pub struct LastWrite {
 }
 
 /// The writes read side.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Writes {
     settings: WriteSettings,
     waiting: BTreeMap<String, Waiting>,
-    known: HashMap<String, (String, String, i16)>,
+    known: HashMap<String, (String, String, f64)>,
     known_order: VecDeque<String>,
     last: VecDeque<LastWrite>,
     not_kept: u64,
@@ -151,7 +151,7 @@ impl Feed for Writes {
                     let target = (
                         request.target().device.to_string(),
                         request.target().address.to_string(),
-                        request.value(),
+                        request.number(),
                     );
                     if !self.known.contains_key(&id) {
                         if self.known_order.len() >= self.settings.max_known

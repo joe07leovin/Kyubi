@@ -56,7 +56,11 @@ impl Ports {
                     .iter()
                     .find(|p| &p.alias == point && change.candidate.id.as_str() == point)
                     .ok_or(api::Error::NotFound)?;
-                let value = i16::try_from(*value).map_err(|_| api::Error::InvalidRequest)?;
+                // Whether it fits the point's datatype is the gateway's to decide (and seal).
+                let value = value.0;
+                if !value.is_finite() {
+                    return Err(api::Error::InvalidRequest);
+                }
                 let reason = reason.trim();
                 if reason.is_empty() || reason.len() > 256 || reason.chars().any(char::is_control) {
                     return Err(api::Error::InvalidRequest);

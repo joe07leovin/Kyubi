@@ -128,7 +128,7 @@ impl PointRules for Point {
             device: DeviceId::new(&self.device)?,
             adapter: adapter.into(),
             address: ChannelAddress::new(&self.address)?,
-            encoding: PayloadEncoding::I16Be,
+            encoding: datatype(&self.datatype)?,
         })
     }
     fn pv_target(&self, adapter: &str) -> Option<Result<SourceChannel>> {
@@ -138,7 +138,7 @@ impl PointRules for Point {
                 device: DeviceId::new(&self.device)?,
                 adapter: adapter.into(),
                 address: ChannelAddress::new(pv)?,
-                encoding: PayloadEncoding::I16Be,
+                encoding: datatype(self.pv_datatype.as_deref().unwrap_or(&self.datatype))?,
             })
         })())
     }
@@ -180,6 +180,12 @@ impl PointRules for Point {
             saved: document.saved.clone(),
         }
     }
+}
+/// A point's datatype: a payload encoding a command can write (a number or a boolean).
+fn datatype(name: &str) -> Result<PayloadEncoding> {
+    PayloadEncoding::from_name(name)
+        .filter(|e| kyubi_command_contract::command::value::writable(*e))
+        .ok_or_else(|| anyhow!("datatype {name:?} is not a number or boolean encoding"))
 }
 pub(crate) fn topic_name(s: &str) -> bool {
     (1..=64).contains(&s.len())

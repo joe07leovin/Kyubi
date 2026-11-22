@@ -4,7 +4,8 @@ use serde::Deserialize;
 pub(crate) struct Request {
     pub id: String,
     pub target: String,
-    pub value: i16,
+    /// The value in the point's own terms (its datatype decides what it may be).
+    pub value: f64,
     pub issued_at_ms: i64,
     pub expires_at_ms: i64,
     pub policy_digest: String,

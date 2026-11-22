@@ -871,9 +871,9 @@ impl Ports {
                             alias: p.alias.clone(),
                             source: p.device.clone(),
                             address: p.address.clone(),
-                            minimum: i64::from(p.minimum),
-                            maximum: i64::from(p.maximum),
-                            max_step: u64::from(p.max_step),
+                            minimum: p.minimum.into(),
+                            maximum: p.maximum.into(),
+                            max_step: p.max_step.into(),
                             ttl_ms: u64::from(p.ttl_ms),
                         })
                         .collect()
@@ -886,7 +886,7 @@ impl Ports {
                     id: w.id,
                     source: w.source,
                     address: w.address,
-                    value: i64::from(w.value),
+                    value: w.value.into(),
                     by: w.by,
                     at_ms: w.at_ms,
                     expires_ms: w.expires_ms,
@@ -898,7 +898,7 @@ impl Ports {
                 .map(|l| {
                     use kyubi_screen_reads::Outcome as O;
                     let (source, address, value) = match l.target {
-                        Some((s, a, v)) => (Some(s), Some(a), Some(i64::from(v))),
+                        Some((s, a, v)) => (Some(s), Some(a), Some(v.into())),
                         None => (None, None, None),
                     };
                     api::LastWrite {

@@ -137,7 +137,7 @@ fn review_requires_each_independent_guard() {
     }
     assert_eq!(review(&req, None, &f::state()), Err(R::NotAllowlisted));
 }
-fn changed(context: CommandContext, value: i16) -> CommandRequest {
+fn changed(context: CommandContext, value: i64) -> CommandRequest {
     CommandRequest::new(CommandId::new("id").unwrap(), f::target(), value, context).unwrap()
 }
 #[test]
@@ -169,9 +169,9 @@ fn exact_target_and_range_are_enforced() {
     let mut target = f::target();
     target.address = kyubi_core::ChannelAddress::new("nsu=other;s=value").unwrap();
     let limits = CommandLimits {
-        minimum: 0,
-        maximum: 100,
-        max_step: 100,
+        minimum: 0.0,
+        maximum: 100.0,
+        max_step: 100.0,
         max_ttl_ms: 30_000,
         max_observation_age_ms: 5_000,
     };
@@ -210,8 +210,33 @@ fn invalid_shapes_and_policies_are_rejected_before_encoding() {
     let mut ctx = req.context().clone();
     ctx.expires_at = ctx.issued_at;
     assert!(CommandRequest::new(CommandId::new("id").unwrap(), f::target(), 0, ctx).is_err());
+    // A value its target's encoding does not hold, a NaN, or a text target: refused.
+    use kyubi_core::PayloadEncoding as E;
+    for (encoding, value) in [
+        (E::Bool, 2),
+        (E::U8, 256),
+        (E::I8, -129),
+        (E::U16Be, -1),
+        (E::F32Be, i64::from(f32::NAN.to_bits())),
+        (E::F32Be, -1),
+        (E::Utf8, 0),
+        (E::Bytes, 0),
+    ] {
+        let mut target = f::target();
+        target.encoding = encoding;
+        assert!(
+            CommandRequest::new(
+                CommandId::new("id").unwrap(),
+                target,
+                value,
+                req.context().clone()
+            )
+            .is_err(),
+            "{encoding:?} {value}"
+        );
+    }
     let mut target = f::target();
-    target.encoding = kyubi_core::PayloadEncoding::Bool;
+    target.encoding = E::Utf8;
     assert!(
         CommandRequest::new(
             CommandId::new("id").unwrap(),
@@ -284,9 +309,9 @@ fn shared_review_is_independent_of_wire_protocol_and_address_syntax() {
         let policy = CommandPolicy::new(
             target.clone(),
             CommandLimits {
-                minimum: 0,
-                maximum: 30_000,
-                max_step: 100,
+                minimum: 0.0,
+                maximum: 30_000.0,
+                max_step: 100.0,
                 max_ttl_ms: 30_000,
                 max_observation_age_ms: 5_000,
             },
@@ -317,9 +342,9 @@ fn shared_review_is_independent_of_wire_protocol_and_address_syntax() {
 #[test]
 fn empty_actor_lists_and_invalid_policy_limits_fail_closed() {
     let limits = CommandLimits {
-        minimum: -32_768,
-        maximum: 32_767,
-        max_step: 100,
+        minimum: -32_768.0,
+        maximum: 32_767.0,
+        max_step: 100.0,
         max_ttl_ms: 30_000,
         max_observation_age_ms: 5_000,
     };
@@ -352,8 +377,8 @@ fn empty_actor_lists_and_invalid_policy_limits_fail_closed() {
         CommandPolicy::new(
             f::target(),
             CommandLimits {
-                minimum: 1,
-                maximum: 0,
+                minimum: 1.0,
+                maximum: 0.0,
                 ..limits
             },
             Hash32::from_bytes([0x11; 32]),
@@ -404,4 +429,42 @@ fn uncertain_bad_and_unknown_observations_never_approve() {
             Err(CommandRefusal::ObservationUnusable)
         );
     }
+}
+
+#[test]
+fn every_number_encoding_round_trips_its_values_exactly() {
+    use kyubi_command_contract::command::value::{from_number, number, raw, scalar};
+    use kyubi_core::{PayloadEncoding as E, ScalarValue as S};
+    for (encoding, n) in [
+        (E::Bool, 1.0),
+        (E::I8, -128.0),
+        (E::U8, 255.0),
+        (E::I16Be, -32_768.0),
+        (E::U16Be, 65_535.0),
+        (E::I32Be, -2_147_483_648.0),
+        (E::U32Be, 4_294_967_295.0),
+        (E::I64Be, -9_007_199_254_740_992.0),
+        (E::U64Be, 9_007_199_254_740_992.0),
+        (E::F32Be, 21.5),
+        (E::F64Be, -0.1),
+    ] {
+        let sealed = from_number(encoding, n).unwrap();
+        assert_eq!(number(encoding, sealed), Some(n), "{encoding:?}");
+        // The same value as the payload a reading of it would carry, decoded by the core.
+        let typed = scalar(encoding, sealed).unwrap();
+        assert_eq!(raw(encoding, typed), Some(sealed));
+    }
+    // Whole numbers only for integers; nothing beyond an integer's range or exactness.
+    assert_eq!(from_number(E::I16Be, 1.5), None);
+    assert_eq!(from_number(E::I16Be, 40_000.0), None);
+    assert_eq!(from_number(E::I64Be, 1e19), None);
+    assert_eq!(from_number(E::Bool, 0.5), None);
+    assert_eq!(from_number(E::F64Be, f64::NAN), None);
+    // An unsigned 64-bit value above i64::MAX travels as its bits.
+    let big = raw(E::U64Be, S::Unsigned(u64::MAX)).unwrap();
+    assert_eq!(scalar(E::U64Be, big), Some(S::Unsigned(u64::MAX)));
+    // A float read back equals the command only when it is the very same float.
+    let a = from_number(E::F32Be, 0.1).unwrap();
+    assert_eq!(raw(E::F32Be, S::Float32(0.1)), Some(a));
+    assert_ne!(raw(E::F32Be, S::Float32(0.100_000_01)), Some(a));
 }

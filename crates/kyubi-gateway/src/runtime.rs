@@ -341,10 +341,23 @@ async fn intake(
                     .await;
             }
         };
+        let target = point.target(shared.config.adapter())?;
+        let Some(value) =
+            kyubi_command_contract::command::value::from_number(target.encoding, input.value)
+        else {
+            return shared
+                .refused(
+                    actor,
+                    &delivery,
+                    Some(id),
+                    "value does not fit the point's datatype",
+                )
+                .await;
+        };
         let request = CommandRequest::new(
             id.clone(),
-            point.target(shared.config.adapter())?,
-            input.value,
+            target,
+            value,
             CommandContext {
                 by: ActorId::new(actor)?,
                 issued_at: kyubi_core::TimestampMs::new(input.issued_at_ms),
@@ -750,7 +763,7 @@ async fn settle(
             .await
             .settle(
                 &id,
-                latest.get(&pv.id()).cloned(),
+                latest.get(&pv.id()).cloned().map(|o| (o, pv.encoding)),
                 point.tolerance,
                 point.settle_ms,
                 actor.clone(),

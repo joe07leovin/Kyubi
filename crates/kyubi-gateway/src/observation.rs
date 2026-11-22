@@ -1,7 +1,7 @@
 use crate::config::{Config, PointRules as _};
 use anyhow::{Result, ensure};
 use kyubi_command_contract::command::CommandObservation;
-use kyubi_core::{ChannelId, EdgeId, Limit, LogId, PayloadEncoding, Record, RecordRef, SeqId};
+use kyubi_core::{ChannelId, EdgeId, Limit, LogId, Record, RecordRef, SeqId};
 use kyubi_wal::{Manifest, WalConfig, WalReader};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -125,12 +125,19 @@ impl Observations {
                     .iter()
                     .any(|p| p.watches(config.adapter(), &channel))
                 {
-                    if self.epochs.get(&r.channel.device) == Some(&r.run)
-                        && r.channel.encoding == PayloadEncoding::I16Be
-                        && r.payload.as_bytes().len() == 2
+                    // The reading's value in its own encoding, the same value model a command
+                    // seals: a read-back matches only the exact value.
+                    let value = r
+                        .channel
+                        .encoding
+                        .decode_scalar(r.payload.as_bytes())
+                        .and_then(|v| {
+                            kyubi_command_contract::command::value::raw(r.channel.encoding, v)
+                        });
+                    if let Some(value) = value
+                        && self.epochs.get(&r.channel.device) == Some(&r.run)
                         && r.late.is_none()
                     {
-                        let bytes = r.payload.as_bytes();
                         self.retained.insert(
                             channel,
                             CommandObservation {
@@ -140,7 +147,7 @@ impl Observations {
                                 },
                                 channel,
                                 quality: r.source_quality.map(|q| q.class),
-                                value: i16::from_be_bytes([bytes[0], bytes[1]]),
+                                value,
                                 at: r.t_wall,
                             },
                         );
@@ -228,16 +235,18 @@ mod tests {
                 device: target.device.to_string(),
                 endpoint: "opc.tcp://127.0.0.1:50000".into(),
                 address: target.address.to_string(),
-                minimum: -100,
-                maximum: 100,
-                max_step: 10,
+                datatype: "i16be".into(),
+                minimum: -100.0,
+                maximum: 100.0,
+                max_step: 10.0,
                 ttl_ms: 1000,
                 observation_age_ms: 1000,
                 write_timeout_ms: 1000,
                 confirmation_timeout_ms: 1000,
                 writes_per_s: 4,
                 pv: None,
-                tolerance: 0,
+                pv_datatype: None,
+                tolerance: 0.0,
                 settle_ms: 0,
                 alarm_not_reached: false,
             }],

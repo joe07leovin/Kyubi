@@ -349,9 +349,9 @@ async fn after_a_restart_an_unsent_approval_is_cancelled_and_nothing_is_sent_twi
     let other_policy = kyubi_command_contract::command::CommandPolicy::new(
         other.target().clone(),
         kyubi_command_contract::command::CommandLimits {
-            minimum: -32_768,
-            maximum: 32_767,
-            max_step: 100,
+            minimum: -32_768.0,
+            maximum: 32_767.0,
+            max_step: 100.0,
             max_ttl_ms: 30_000,
             max_observation_age_ms: 5_000,
         },
@@ -503,7 +503,7 @@ async fn confirmed(c: &mut CommandCoordinator<InMemoryLogStore>, id: &str) {
         .unwrap();
 }
 
-fn pv(value: i16, at: i64) -> kyubi_command_contract::command::CommandObservation {
+fn pv(value: i64, at: i64) -> kyubi_command_contract::command::CommandObservation {
     let mut o = f::observation();
     o.value = value;
     o.at = TimestampMs::new(f::ISSUED + at);
@@ -518,8 +518,8 @@ async fn settle(
 ) -> Option<Receipt> {
     c.settle(
         f::request("a").id(),
-        o,
-        5,
+        o.map(|o| (o, kyubi_core::PayloadEncoding::I16Be)),
+        5.0,
         1_000,
         gateway(),
         TimestampMs::new(f::ISSUED + now),

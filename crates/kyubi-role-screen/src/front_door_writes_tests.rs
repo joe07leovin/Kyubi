@@ -47,10 +47,10 @@ fn change(id: &str, digest: api::Digest, change: api::WriteChange) -> api::Write
     }
 }
 
-fn request(value: i64) -> api::WriteChange {
+fn request(value: f64) -> api::WriteChange {
     api::WriteChange::Request {
         point: "speed-sp".into(),
-        value,
+        value: api::Number(value),
         reason: "slow down for the change-over".into(),
         replace: false,
     }
@@ -120,7 +120,7 @@ fn a_request_and_an_approval_are_left_in_the_gateways_inbox() {
         let done = hand_over(
             &ports,
             &person("ann"),
-            change("speed-sp", policy(), request(-5)),
+            change("speed-sp", policy(), request(-5.0)),
         )
         .await
         .unwrap();
@@ -131,7 +131,7 @@ fn a_request_and_an_approval_are_left_in_the_gateways_inbox() {
         assert_eq!(commands[0].action, "request");
         let body = &commands[0].body;
         assert_eq!(body["target"], "speed-sp");
-        assert_eq!(body["value"], -5);
+        assert_eq!(body["value"], -5.0);
         assert_eq!(body["policy_digest"], POLICY);
         assert_eq!(
             body["expires_at_ms"].as_i64().unwrap() - body["issued_at_ms"].as_i64().unwrap(),
@@ -177,7 +177,7 @@ fn who_may_ask_or_approve_and_on_which_policy_is_checked_before_anything_is_left
         };
         // Only a requester asks; only an approver approves or refuses.
         assert_eq!(
-            refused("bea", change("speed-sp", policy(), request(1))).await,
+            refused("bea", change("speed-sp", policy(), request(1.0))).await,
             Some(api::Error::Forbidden)
         );
         assert_eq!(
@@ -196,12 +196,12 @@ fn who_may_ask_or_approve_and_on_which_policy_is_checked_before_anything_is_left
         let other: api::Digest =
             serde_json::from_value(serde_json::json!("ab".repeat(32))).unwrap();
         assert_eq!(
-            refused("ann", change("speed-sp", other, request(1))).await,
+            refused("ann", change("speed-sp", other, request(1.0))).await,
             Some(api::Error::Conflict)
         );
-        // A point that is not writable, a value outside the point's type, an empty reason,
+        // A point that is not writable, a value that is no number, an empty reason,
         // and a candidate that does not name the change.
-        let mut not_writable = change("valve", policy(), request(1));
+        let mut not_writable = change("valve", policy(), request(1.0));
         if let api::WriteChange::Request { point, .. } = &mut not_writable.change {
             *point = "valve".into();
         }
@@ -210,10 +210,10 @@ fn who_may_ask_or_approve_and_on_which_policy_is_checked_before_anything_is_left
             Some(api::Error::NotFound)
         );
         assert_eq!(
-            refused("ann", change("speed-sp", policy(), request(40_000))).await,
+            refused("ann", change("speed-sp", policy(), request(f64::NAN))).await,
             Some(api::Error::InvalidRequest)
         );
-        let mut empty = change("speed-sp", policy(), request(1));
+        let mut empty = change("speed-sp", policy(), request(1.0));
         if let api::WriteChange::Request { reason, .. } = &mut empty.change {
             *reason = " ".into();
         }
@@ -238,7 +238,7 @@ fn who_may_ask_or_approve_and_on_which_policy_is_checked_before_anything_is_left
             let api::ReviewResult::Ready(review) = api::Writes::review(
                 ports.as_ref(),
                 &person("ann"),
-                change("speed-sp", policy(), request(3)),
+                change("speed-sp", policy(), request(3.0)),
             )
             .await
             .unwrap() else {
@@ -282,7 +282,7 @@ fn without_an_inbox_or_a_running_gateway_writes_cannot_be_asked_for() {
             api::Writes::review(
                 no_inbox.as_ref(),
                 &person("ann"),
-                change("speed-sp", policy(), request(1))
+                change("speed-sp", policy(), request(1.0))
             )
             .await
             .err(),
@@ -298,7 +298,7 @@ fn without_an_inbox_or_a_running_gateway_writes_cannot_be_asked_for() {
             api::Writes::review(
                 stopped.as_ref(),
                 &person("ann"),
-                change("speed-sp", policy(), request(1))
+                change("speed-sp", policy(), request(1.0))
             )
             .await
             .err(),

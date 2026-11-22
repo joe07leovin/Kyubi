@@ -1360,7 +1360,7 @@
         "point": "speed-sp",
         "reason": "slow down",
         "replace": false,
-        "value": -5
+        "value": -5.5
       },
       "resource": "write"
     },
@@ -1412,9 +1412,9 @@
       {
         "address": "pump-1/speed_sp",
         "alias": "speed-sp",
-        "max_step": 10,
-        "maximum": 100,
-        "minimum": -100,
+        "max_step": 10.0,
+        "maximum": 100.0,
+        "minimum": -100.0,
         "source": "pump-1",
         "ttl_ms": 30000
       }
@@ -1429,7 +1429,7 @@
         "id": "w-3",
         "reason": "slow down",
         "source": "pump-1",
-        "value": -5
+        "value": -5.5
       }
     ],
     "you_approve": false,

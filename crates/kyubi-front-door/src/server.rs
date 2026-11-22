@@ -868,7 +868,7 @@ fn command(
             address: ChannelAddress::new(v.address).map_err(|_| Error::InvalidRequest)?,
             encoding: PayloadEncoding::I16Be,
         },
-        v.value,
+        i64::from(v.value),
         CommandContext {
             by: ActorId::new(person.as_str()).map_err(|_| Error::InvalidRequest)?,
             issued_at: TimestampMs::new(v.issued_at_ms),

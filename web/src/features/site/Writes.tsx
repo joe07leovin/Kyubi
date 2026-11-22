@@ -129,8 +129,9 @@ function Ask({ view, policy, decide }: { readonly view: WritesView; readonly pol
   }
   const waiting = view.waiting.some((r) => r.source === point.source && r.address === point.address);
   const number = value.trim() === '' ? Number.NaN : Number(value);
-  const problem = value.trim() === '' ? null : !Number.isInteger(number) ? w.wholeNumber : number < point.minimum || number > point.maximum ? w.outside(point.minimum, point.maximum) : null;
-  const ready = Number.isInteger(number) && problem === null && reason.trim() !== '' && (!waiting || replace);
+  // Whether the number fits the point's datatype (a whole number, a float) is the gateway's check.
+  const problem = value.trim() === '' ? null : !Number.isFinite(number) ? w.aNumber : number < point.minimum || number > point.maximum ? w.outside(point.minimum, point.maximum) : null;
+  const ready = Number.isFinite(number) && problem === null && reason.trim() !== '' && (!waiting || replace);
   return (
     <form className="writes-ask" aria-label={w.ask} onSubmit={(e) => {
       e.preventDefault();
