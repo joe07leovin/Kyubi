@@ -3589,6 +3589,7 @@ name = "kyubi-trend"
 version = "0.1.0"
 dependencies = [
  "kyubi-core",
+ "kyubi-fs",
  "kyubi-profiler",
  "serde",
  "tokio",

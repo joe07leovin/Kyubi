@@ -1,14 +1,5 @@
 //! Timestamps and process runs.
 
-/// One second, in milliseconds: the shared time unit for `TimestampMs` arithmetic.
-pub const SECOND_MS: i64 = 1_000;
-/// One minute, in milliseconds.
-pub const MINUTE_MS: i64 = 60 * SECOND_MS;
-/// One hour, in milliseconds.
-pub const HOUR_MS: i64 = 60 * MINUTE_MS;
-/// One day, in milliseconds.
-pub const DAY_MS: i64 = 24 * HOUR_MS;
-
 /// Wall-clock time in milliseconds since the Unix epoch, UTC.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TimestampMs(i64);

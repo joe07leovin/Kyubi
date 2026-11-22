@@ -97,7 +97,7 @@ pub use reading::{
 pub use record::{
     ActorId, CheckId, CheckOutcome, Record, RecordType, TombstoneReason, UnknownRecord,
 };
-pub use time::{DAY_MS, HOUR_MS, MINUTE_MS, MonoNs, RunId, SECOND_MS, TimeSpan, TimestampMs};
+pub use time::{MonoNs, RunId, TimeSpan, TimestampMs};
 
 pub mod source_lifecycle;
 /// Source replay boundaries and durable receipt port.

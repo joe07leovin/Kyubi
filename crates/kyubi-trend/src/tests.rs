@@ -1,11 +1,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use super::*;
-use kyubi_core::MINUTE_MS;
 use kyubi_core::{
     ChannelAddress, DeviceId, EdgeId, Limit, LogId, LogKind, LogStore, MonoNs, PayloadEncoding,
     QualityClass, RawReading, Record, RunId, SourceChannel, SourceQuality, TimestampMs,
     testing::InMemoryLogStore,
 };
+use kyubi_fs::calendar::MINUTE_MS;
 use kyubi_profiler::read::Follower;
 
 const HOUR: i64 = 3_600_000;
