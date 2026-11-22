@@ -636,7 +636,15 @@ impl<L: LogStore> CommandCoordinator<L> {
         if entry.state == CommandState::AwaitingReadback && outcome != WriteOutcome::Uncertain {
             return self.receipt(id, true);
         }
+        let business = entry.request.is_business();
         let outcome = match outcome {
+            // A business write is reached only through the id the system gave; an id that is no
+            // plain short text, or an acceptance with no id, cannot be read back: uncertain.
+            WriteOutcome::Created(external) if business && plain_id(&external) => {
+                ExecutionResult::Created(external)
+            }
+            WriteOutcome::Created(_) => ExecutionResult::Uncertain,
+            WriteOutcome::Accepted(_) if business => ExecutionResult::Uncertain,
             WriteOutcome::Accepted(n) => ExecutionResult::Accepted(n.get()),
             WriteOutcome::Rejected(n) => ExecutionResult::Rejected(n.get()),
             WriteOutcome::Uncertain => ExecutionResult::Uncertain,
@@ -809,4 +817,13 @@ impl<L: LogStore> CommandCoordinator<L> {
     async fn commit(&mut self, record: Record) -> Result<(), CoordinatorError> {
         self.journal.commit(record).await
     }
+}
+
+/// Longest id a business system may give a created record.
+pub const MAX_EXTERNAL_ID: usize = 128;
+
+/// An id a business system gave: non-empty, at most [`MAX_EXTERNAL_ID`] bytes, no control
+/// characters.
+fn plain_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= MAX_EXTERNAL_ID && !id.chars().any(char::is_control)
 }

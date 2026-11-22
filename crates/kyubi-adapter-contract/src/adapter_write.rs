@@ -92,6 +92,9 @@ pub struct WriteFrame {
     pub value: i64,
     /// The attempt's budget, ms.
     pub timeout_ms: u32,
+    /// A business write's sealed parameters (a JSON object as text); absent for a device write.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parameters: Option<String>,
 }
 
 /// Write-driver package to host.
@@ -114,7 +117,7 @@ pub enum DriverReply {
 }
 
 /// One attempt's result, mirroring the gateway's write port.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum WireOutcome {
     /// The far side accepted; read-back still decides.
@@ -125,6 +128,8 @@ pub enum WireOutcome {
     Uncertain,
     /// Nothing was sent.
     NotSent(WireNotSent),
+    /// A business system created the record and named it (its id); read-back still decides.
+    Created(String),
 }
 
 /// Why nothing was sent.

@@ -26,6 +26,7 @@ pub struct NativeWrite {
     id: CommandId,
     target: SourceChannel,
     value: i64,
+    parameters: Vec<u8>,
     timeout: WriteTimeout,
 }
 impl NativeWrite {
@@ -35,6 +36,7 @@ impl NativeWrite {
             id: request.id().clone(),
             target: request.target().clone(),
             value: request.value(),
+            parameters: request.parameters().to_vec(),
             timeout,
         }
     }
@@ -44,8 +46,19 @@ impl NativeWrite {
             id,
             target,
             value,
+            parameters: Vec::new(),
             timeout,
         }
+    }
+    /// The same, for a business write: its sealed parameters (a JSON object).
+    #[must_use]
+    pub fn with_parameters(mut self, parameters: Vec<u8>) -> Self {
+        self.parameters = parameters;
+        self
+    }
+    /// A business write's sealed parameters (a JSON object); empty for a device write.
+    pub fn parameters(&self) -> &[u8] {
+        &self.parameters
     }
     /// Correlation identity, useful for diagnostics but never a retry instruction.
     pub fn id(&self) -> &CommandId {
@@ -96,7 +109,7 @@ pub enum NotSentReason {
     DeadlineExpired,
 }
 /// One native attempt's result, never a read-back confirmation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WriteOutcome {
     /// Server accepted the operation; normal-source read-back is still required.
     Accepted(NativeStatus),
@@ -106,6 +119,8 @@ pub enum WriteOutcome {
     Uncertain,
     /// The adapter can establish that no operation was sent.
     NotSent(NotSentReason),
+    /// A business system created the record and named it; read-back of that id still decides.
+    Created(String),
 }
 /// One independently owned protocol/device write adapter.
 ///

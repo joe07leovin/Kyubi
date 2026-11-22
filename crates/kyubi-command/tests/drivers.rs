@@ -16,7 +16,7 @@ impl WriteDriver for FakeDriver {
                 return WriteOutcome::NotSent(NotSentReason::UnsupportedTarget);
             }
             self.calls += 1;
-            self.outcome
+            self.outcome.clone()
         })
     }
 }

@@ -3876,6 +3876,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "native-http-json-write"
+version = "0.1.0"
+dependencies = [
+ "kyubi-adapter-contract",
+ "kyubi-command",
+ "kyubi-command-contract",
+ "kyubi-core",
+ "kyubi-credentials",
+ "kyubi-fs",
+ "kyubi-security",
+ "kyubi-write-process",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "tokio",
+ "toml",
+]
+
+[[package]]
 name = "native-influxdb"
 version = "0.1.0"
 dependencies = [

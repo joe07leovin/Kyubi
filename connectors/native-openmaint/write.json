@@ -1,0 +1,24 @@
+{
+ "profile": "native-openmaint/work-orders",
+ "endpoint_suffix": "/services/rest/v3/",
+ "headers": [
+  {"name": "Accept", "value": "application/json"},
+  {"name": "Content-Type", "value": "application/json"},
+  {"name": "CMDBuild-Authorization", "reference": "env:OPENMAINT_SESSION"}
+ ],
+ "accept": {"pointer": "/success", "equals": true},
+ "actions": {
+  "open-work-order": {
+   "label": "Open a corrective work order",
+   "method": "POST",
+   "path": ["processes", "CorrectiveMaint", "instances"],
+   "fields": {
+    "asset": {"kind": "integer", "min": 1, "max": 9223372036854775807, "required": true},
+    "description": {"kind": "text", "max_bytes": 2000, "required": true},
+    "priority": {"kind": "integer", "min": 1, "max": 5}
+   },
+   "body": {"CI": "{asset}", "ShortDescr": "{description}", "Priority": "{priority}", "_advance": true},
+   "created_id": "/data/_id"
+  }
+ }
+}

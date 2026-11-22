@@ -1,0 +1,26 @@
+id = "native-http-json-write"
+label = "Business system write (HTTP JSON)"
+description = "Creates one business record (a work order) per approved command, as the write profile describes"
+actions = []
+
+[[fields]]
+id = "profile"
+label = "Write profile"
+help = "The write profile file (JSON) of the business system: its actions, fields and where the new id is"
+required = true
+max_bytes = 1024
+[fields.kind]
+type = "text"
+
+[[fields]]
+id = "timeout_ms"
+label = "Answer within"
+help = "How long the business system may take to answer; without an answer the write is uncertain and never resent"
+required = false
+max_bytes = 6
+default = "10000"
+[fields.kind]
+type = "unsigned"
+min = 100
+max = 30000
+unit = "ms"

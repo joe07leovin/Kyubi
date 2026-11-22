@@ -1,0 +1,28 @@
+[package]
+name = "native-http-json-write"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+[package.metadata.kyubi]
+package = true
+[dependencies]
+kyubi-adapter-contract.workspace = true
+kyubi-command.workspace = true
+kyubi-core.workspace = true
+kyubi-credentials.workspace = true
+kyubi-fs.workspace = true
+kyubi-security.workspace = true
+kyubi-write-process.workspace = true
+reqwest = { workspace = true, features = ["rustls"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "io-std"] }
+toml.workspace = true
+[dev-dependencies]
+kyubi-command-contract = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["net", "io-util", "macros", "rt-multi-thread", "time"] }
+[lints]
+workspace = true
