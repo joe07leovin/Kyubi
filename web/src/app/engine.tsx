@@ -7,6 +7,7 @@ import { useUrlState } from './url';
 import { Refused, Unreachable, type Client } from '../api/client';
 import type { ErrorCode, ScreenSettings } from '../api/types';
 import { queryKeys } from '../api/queryKeys';
+import { after } from './timers';
 
 export interface Engine {
   readonly client: Client;
@@ -61,7 +62,7 @@ export function usePoll<T>(load: Load<T>, key: string, enabled = true): readonly
       const controller = new AbortController();
       const abort = () => { controller.abort(); };
       signal.addEventListener('abort', abort, { once: true });
-      const deadline = window.setTimeout(abort, engine.settings.stale_after_ms);
+      const cancelDeadline = after(engine.settings.stale_after_ms, abort);
       try {
         const data = await loader.current(engine.client, controller.signal);
         if (signal.aborted) { throw new Unreachable(); }
@@ -77,7 +78,7 @@ export function usePoll<T>(load: Load<T>, key: string, enabled = true): readonly
         }
         throw error;
       } finally {
-        window.clearTimeout(deadline);
+        cancelDeadline();
         signal.removeEventListener('abort', abort);
       }
     },

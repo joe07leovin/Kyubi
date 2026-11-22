@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { after } from './timers';
 
 const MS_PER_S = 1000;
 
@@ -19,8 +20,7 @@ export function useLeaving(open: boolean): boolean {
   const leaving = !open && shown;
   useEffect(() => {
     if (!leaving) return undefined;
-    const timer = window.setTimeout(() => { setShown(false); }, tokenMs('--dur-base'));
-    return () => { window.clearTimeout(timer); };
+    return after(tokenMs('--dur-base'), () => { setShown(false); });
   }, [leaving]);
   return leaving;
 }

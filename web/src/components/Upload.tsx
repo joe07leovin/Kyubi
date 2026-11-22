@@ -65,6 +65,8 @@ export function DropAnywhere({ client, children }: { readonly client: Client; re
       e.preventDefault();
       inside = 0;
       setOver(false);
+      // Sent from the person's drop (a listener the effect only attaches), never on mount.
+      // eslint-disable-next-line no-restricted-syntax
       void uploadFiles(client, Array.from(e.dataTransfer?.files ?? []), null, (name, outcome) => { setLine(said(name, outcome)); }).then(() => cache.invalidateQueries({ queryKey: queryKeys.engine }));
     };
     element.addEventListener('dragenter', enter);

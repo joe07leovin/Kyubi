@@ -9,6 +9,7 @@ import { en } from '../strings/en';
 import type { Client } from '../api/client';
 import type { ReadingView } from '../api/types';
 import { CONTRACT, LIMITS, fromVisualiser, rateLimiter, type Manifest, type SignalLabel, type Take, type ToVisualiser } from './contract';
+import { after, every } from '../app/timers';
 
 /** The design tokens a visualiser draws with: values from the page, never its own colours. */
 export const THEME_TOKENS = [
@@ -90,7 +91,7 @@ export function Slot({ manifest, view, label, unavailable }: { readonly manifest
 
   useEffect(() => {
     const allow = rateLimiter(LIMITS.messagesPerSecond);
-    const timer = window.setTimeout(() => { setReady((state) => state === 'starting' ? 'failed' : state); }, START_MS);
+    const stopStart = after(START_MS, () => { setReady((state) => state === 'starting' ? 'failed' : state); });
     const controller = new AbortController();
     const post = (message: ToVisualiser) => {
       // An opaque-origin frame can only be addressed with '*'; it is the frame's own window.
@@ -116,7 +117,7 @@ export function Slot({ manifest, view, label, unavailable }: { readonly manifest
       const message = fromVisualiser(event.data, manifest);
       if (message === null) { return; }
       if (message.type === 'ready') {
-        window.clearTimeout(timer);
+        stopStart();
         setReady('ready');
         post({ kyubi: CONTRACT, type: 'init', theme: theme(), settings: Object.fromEntries(manifest.settings.map((s) => [s.id, s.default])) });
         return;
@@ -126,8 +127,8 @@ export function Slot({ manifest, view, label, unavailable }: { readonly manifest
     };
     window.addEventListener('message', listen);
     // Live: every refresh the last requests are answered again with fresh data.
-    const refresh = window.setInterval(() => { for (const [request, take] of requests.current) { if (!inFlight.current.has(request)) { answer(request, take); } } }, engine.settings.refresh_ms);
-    return () => { controller.abort(); window.removeEventListener('message', listen); window.clearTimeout(timer); window.clearInterval(refresh); };
+    const stopRefresh = every(engine.settings.refresh_ms, () => { for (const [request, take] of requests.current) { if (!inFlight.current.has(request)) { answer(request, take); } } });
+    return () => { controller.abort(); window.removeEventListener('message', listen); stopStart(); stopRefresh(); };
   }, [engine, manifest]);
 
   // A changed view (signals, range): the loads for the old view are aborted, and the new view is
