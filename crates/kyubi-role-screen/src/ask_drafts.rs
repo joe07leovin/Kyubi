@@ -28,6 +28,14 @@ struct AskLimits {
     response_bytes: usize,
     timeout_seconds: u64,
     retries: u16,
+    /// Longest refusal reason kept from a provider, in characters.
+    #[serde(default = "cannot_chars")]
+    cannot_chars: usize,
+}
+
+/// Today's default: a provider's refusal reason, in characters.
+fn cannot_chars() -> usize {
+    240
 }
 
 #[derive(Debug, Deserialize)]
@@ -80,6 +88,7 @@ pub(crate) fn providers(
             response_bytes: ask.limits.response_bytes,
             timeout_seconds: ask.limits.timeout_seconds,
             retries: ask.limits.retries,
+            cannot_chars: ask.limits.cannot_chars,
         },
     ))
 }

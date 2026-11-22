@@ -2884,6 +2884,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-learning"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "kyubi-profiler",
+ "serde",
+ "sha2 0.11.0",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-mapping-csv"
 version = "0.1.0"
 dependencies = [
@@ -3203,6 +3214,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "toml",
+ "tracing",
 ]
 
 [[package]]
@@ -3277,6 +3289,7 @@ dependencies = [
  "kyubi-engine-api",
  "kyubi-front-door",
  "kyubi-fs",
+ "kyubi-learning",
  "kyubi-mapping-csv",
  "kyubi-profiler",
  "kyubi-screen-reads",
@@ -3397,6 +3410,7 @@ dependencies = [
  "subtle",
  "tempfile",
  "thiserror",
+ "toml",
  "x509-cert 0.3.0",
  "zeroize",
 ]
@@ -3544,6 +3558,7 @@ dependencies = [
  "kyubi-context",
  "kyubi-context-contract",
  "kyubi-core",
+ "kyubi-fs",
  "kyubi-presentation",
  "ratatui",
  "serde",
@@ -3884,6 +3899,7 @@ dependencies = [
  "kyubi-config",
  "kyubi-core",
  "kyubi-credentials",
+ "kyubi-fs",
  "kyubi-plant-source",
  "kyubi-process",
  "kyubi-source-process",
@@ -3916,6 +3932,7 @@ dependencies = [
  "kyubi-config",
  "kyubi-core",
  "kyubi-credentials",
+ "kyubi-fs",
  "kyubi-plant-source",
  "kyubi-process",
  "kyubi-source-process",
@@ -4005,6 +4022,7 @@ dependencies = [
  "kyubi-config",
  "kyubi-core",
  "kyubi-credentials",
+ "kyubi-fs",
  "kyubi-plant-source",
  "kyubi-process",
  "kyubi-source-process",
@@ -4120,6 +4138,7 @@ dependencies = [
  "kyubi-adapter-contract",
  "kyubi-core",
  "kyubi-credentials",
+ "kyubi-fs",
  "kyubi-http-sink",
  "kyubi-process",
  "kyubi-protocol",

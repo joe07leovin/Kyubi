@@ -86,7 +86,7 @@ async fn draft(
         &asking,
         &request,
         &limits,
-        |text| check(text, &mappings),
+        |text| check(text, &mappings, limits.cannot_chars),
         &|_: &str| {},
     )
     .await
@@ -101,8 +101,9 @@ async fn draft(
 fn check(
     text: &str,
     mappings: &[kyubi_context::mapping::ChannelMapping],
+    cannot_chars: usize,
 ) -> Result<Outcome, Cow<'static, str>> {
-    if let Some(reason) = kyubi_ask::cannot(text) {
+    if let Some(reason) = kyubi_ask::cannot(text, cannot_chars) {
         return Ok(Outcome::Cannot(reason));
     }
     let answer: Answer = serde_json::from_str(kyubi_ask::http::unfenced(text))
@@ -197,13 +198,13 @@ mod tests {
     fn an_answer_is_a_checked_schema_text_or_the_exact_reason() {
         let rows = [mapping("VSD-1"), mapping("VSD-2")];
         let good = r#"{"id":"lake","title":"Lake","template":"plants.{site}.{equipment}","case":"snake","max_bytes":64}"#;
-        let Ok(Outcome::Schema(text)) = check(good, &rows) else {
+        let Ok(Outcome::Schema(text)) = check(good, &rows, 240) else {
             panic!()
         };
         assert_eq!(Schema::parse(&text).unwrap().id, "lake");
         // Two signals would share a name: the reason names both, for the next try.
         let clash = r#"{"id":"lake","title":"Lake","template":"plants.{site}","case":"snake","max_bytes":64}"#;
-        let Err(reason) = check(clash, &rows) else {
+        let Err(reason) = check(clash, &rows, 240) else {
             panic!()
         };
         assert!(
@@ -221,13 +222,13 @@ mod tests {
             ),
             (r#"{"id":"lake","extra":1}"#, "Return one JSON object"),
         ] {
-            let Err(reason) = check(bad, &rows) else {
+            let Err(reason) = check(bad, &rows, 240) else {
                 panic!("{bad}")
             };
             assert!(reason.contains(why), "{bad}: {reason}");
         }
         assert!(matches!(
-            check(r#"{"cannot":"not about names"}"#, &rows),
+            check(r#"{"cannot":"not about names"}"#, &rows, 240),
             Ok(Outcome::Cannot(_))
         ));
     }

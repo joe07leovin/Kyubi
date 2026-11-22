@@ -650,9 +650,8 @@ fn write_with_limit(state: &Path, snapshot: &Snapshot, maximum: usize) -> Result
     ensure!(bytes.len() <= maximum, "snapshot exceeds byte bound");
     // A read side at rest: encrypted when the site encrypts.
     let bytes = crate::at_rest::seal_file(FILE, &bytes)?;
-    let tmp = state.join(format!("operations-{}.tmp", snapshot.instance.get()));
-    std::fs::write(&tmp, bytes)?;
-    kyubi_fs::rename(&tmp, &state.join(FILE))?;
+    // Rebuilt by the run every few seconds: replaced atomically, not flushed (as before).
+    kyubi_fs::replace(&state.join(FILE), &bytes)?;
     Ok(())
 }
 #[cfg(test)]

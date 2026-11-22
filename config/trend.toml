@@ -31,3 +31,7 @@ max_signals_per_query = 8
 max_signals = 20000
 # Longest range a query may ask for, in days.
 max_range_days = 400
+# Most buckets one signal keeps over all resolutions (memory per signal), and the longest
+# source or point name a query may carry, in bytes.
+max_buckets_per_signal = 100000
+max_name_bytes = 256

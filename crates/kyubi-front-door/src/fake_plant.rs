@@ -383,15 +383,21 @@ impl Plant {
         points: std::num::NonZeroUsize,
     ) -> Result<LookReply, Error> {
         use kyubi_engine_api::{TrendBucket, TrendSeries, TrendView};
-        const MAX_SIGNALS: usize = 8;
-        const MAX_POINTS: usize = 1000;
-        const MAX_SPAN_MS: i64 = 400 * 86_400_000;
+        // The same limits as the real trend read side: the shipped config/trend.toml.
+        let limits = trend_limits();
+        let most = |key: &str| {
+            limits
+                .get(key)
+                .and_then(toml::Value::as_integer)
+                .unwrap_or(0)
+        };
         if signals.is_empty() || to_ms <= from_ms {
             return Err(Error::InvalidRequest);
         }
-        if signals.len() > MAX_SIGNALS
-            || points.get() > MAX_POINTS
-            || to_ms.saturating_sub(from_ms) > MAX_SPAN_MS
+        if i64::try_from(signals.len()).unwrap_or(i64::MAX) > most("max_signals_per_query")
+            || i64::try_from(points.get()).unwrap_or(i64::MAX) > most("max_points")
+            || to_ms.saturating_sub(from_ms)
+                > most("max_range_days").saturating_mul(24 * 60 * 60 * 1000)
         {
             return Err(Error::Budget);
         }
@@ -882,6 +888,7 @@ impl Plant {
             }
             LookQuery::SetupChoices {} => Ok(LookReply::SetupChoices(Self::choices())),
             LookQuery::Flows {} => Ok(LookReply::Flows(self.flows())),
+            LookQuery::Learning {} => Ok(LookReply::Learning(Self::learning(self.settings.at_ms))),
             LookQuery::Writes {} => Ok(LookReply::Writes(state.writes.clone())),
             LookQuery::Kept {} => Ok(LookReply::Kept(KeptView {
                 records: 48_213,
@@ -964,6 +971,127 @@ impl Plant {
             policy: Some(SIMULATED_POLICY.into()),
             you_request: true,
             you_approve: true,
+        }
+    }
+
+    /// The simulated plant's learning (EXAMPLE): a drive's normal ranges per state, a pump
+    /// curve, and an energy model with one version approved and one waiting.
+    fn learning(at: i64) -> LearningView {
+        const DAY: i64 = 86_400_000;
+        let range = |input: &str, state: i64, mean: f64, spread: f64| LearnedRange {
+            input: input.into(),
+            state,
+            count: 1_200,
+            mean,
+            spread,
+            low: mean - 3.0 * spread,
+            high: mean + 3.0 * spread,
+        };
+        let version = |n: u32, fit: f64, decision: Option<ModelDecisionView>| ModelVersionView {
+            id: format!("{:032x}", 0x5ee_u128 + u128::from(n)),
+            version: n,
+            parameters: 3,
+            held_out_fit: fit,
+            held_out_loss: 1.0 - fit,
+            held_out: 2_000,
+            from_ms: at - 14 * DAY,
+            to_ms: at - i64::from(3 - n) * DAY,
+            decision,
+        };
+        let pack = |id: &str, label: &str, description: &str, kind: &str, inputs: &[&str]| {
+            LearningPackView {
+                id: id.into(),
+                label: label.into(),
+                description: description.into(),
+                kind: kind.into(),
+                inputs: inputs.iter().map(|s| (*s).to_owned()).collect(),
+                state: None,
+                target: None,
+                ranges: vec![],
+                outside: 0,
+                curve: None,
+                samples: 0,
+                versions: vec![],
+                last_run: None,
+            }
+        };
+        LearningView {
+            view: digest(b"simulated-learning"),
+            packs: vec![
+                LearningPackView {
+                    state: Some("state".into()),
+                    ranges: vec![
+                        range("frequency", 0, 0.0, 0.2),
+                        range("frequency", 1, 49.8, 0.4),
+                        range("current", 0, 0.3, 0.1),
+                        range("current", 1, 12.4, 0.9),
+                    ],
+                    outside: 3,
+                    samples: 4_800,
+                    ..pack(
+                        "drive-behaviour",
+                        "Drive behaviour",
+                        "Normal or not, per operating state: frequency and current of each drive.",
+                        "normal-range",
+                        &["frequency", "current"],
+                    )
+                },
+                LearningPackView {
+                    target: Some("flow".into()),
+                    samples: 4_320,
+                    curve: Some(LearnedCurve {
+                        a: 1.0,
+                        b: 0.0,
+                        c: 0.02,
+                        r2: 0.98,
+                        samples: 4_320,
+                        bins: (0..10)
+                            .map(|i| {
+                                let x = f64::from(i) * 5.0 + 2.5;
+                                (x, 0.02 * x * x + 1.0, 432)
+                            })
+                            .collect(),
+                    }),
+                    ..pack(
+                        "pump-curve",
+                        "Pump curve",
+                        "Flow against speed for each pump; a reading off the curve is worth a look.",
+                        "relation-curve",
+                        &["speed"],
+                    )
+                },
+                LearningPackView {
+                    target: Some("power".into()),
+                    samples: 5_000,
+                    versions: vec![
+                        version(
+                            1,
+                            0.97,
+                            Some(ModelDecisionView {
+                                approved: true,
+                                by: "j.engineer".into(),
+                                at_ms: at - 2 * DAY,
+                            }),
+                        ),
+                        version(2, 0.99, None),
+                    ],
+                    last_run: Some(TrainingRunView {
+                        started_ms: at - DAY,
+                        finished_ms: at - DAY + 1_800,
+                        samples: 5_000,
+                        epochs: 200,
+                        first_loss: 0.41,
+                        last_loss: 0.012,
+                    }),
+                    ..pack(
+                        "energy-per-machine",
+                        "Energy per machine",
+                        "Expected power from speed and load; the difference is energy to explain.",
+                        "linear",
+                        &["speed", "load"],
+                    )
+                },
+            ],
         }
     }
 
@@ -1712,5 +1840,13 @@ fn fake_tags(reads: bool) -> Vec<String> {
     // A bundled, reviewed file: a parse failure shows no tags rather than failing the demo.
     toml::from_str::<Tags>(include_str!("fake_plant_tags.toml"))
         .map(|tags| if reads { tags.reads } else { tags.writes })
+        .unwrap_or_default()
+}
+
+/// The shipped trend settings' `[limits]` table.
+fn trend_limits() -> toml::Table {
+    toml::from_str::<toml::Table>(include_str!("../../../config/trend.toml"))
+        .ok()
+        .and_then(|t| t.get("limits").and_then(toml::Value::as_table).cloned())
         .unwrap_or_default()
 }

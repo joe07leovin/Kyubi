@@ -22,6 +22,8 @@ pub mod engine_ports;
 pub mod files;
 /// Kokonoe publishing settings.
 pub(crate) mod kokonoe_config;
+/// The learning log: what the learning engine was told, sealed beside the state.
+pub mod learning_log;
 /// Reading the logs: names, latest values and the lines a viewer shows.
 pub mod log_view;
 /// The stored mapping and its files.

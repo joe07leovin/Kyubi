@@ -7,6 +7,7 @@ mod first_run;
 mod front_door;
 mod front_door_ask;
 mod front_door_field_ask;
+mod front_door_learning;
 mod front_door_reads;
 mod front_door_schema_ask;
 mod front_door_trend;

@@ -87,7 +87,7 @@ fn no_code_an_expired_code_and_a_replaced_code_are_refused() {
         );
     }
     assert_eq!(
-        run.create_admin(&new, "Anna", PASSWORD, NOW + CODE_LIFE_MS)
+        run.create_admin(&new, "Anna", PASSWORD, NOW + Policy::default().code_life_ms)
             .unwrap_err(),
         FirstRunError::Expired
     );
@@ -106,7 +106,7 @@ fn wrong_codes_lock_after_five_tries_until_a_new_code_or_ten_minutes() {
     } else {
         "0000-0000"
     };
-    for _ in 0..TRIES {
+    for _ in 0..Policy::default().tries {
         assert_eq!(
             run.create_admin(wrong, "Anna", PASSWORD, NOW).unwrap_err(),
             FirstRunError::WrongCode
@@ -119,15 +119,20 @@ fn wrong_codes_lock_after_five_tries_until_a_new_code_or_ten_minutes() {
         FirstRunError::Locked
     );
     // Ten minutes later it may be tried again.
-    run.create_admin(&code, "Anna", PASSWORD, NOW + TRY_WINDOW_MS)
-        .unwrap();
+    run.create_admin(
+        &code,
+        "Anna",
+        PASSWORD,
+        NOW + Policy::default().try_window_ms,
+    )
+    .unwrap();
 }
 
 #[test]
 fn a_new_code_lifts_the_lock() {
     let (_dir, run) = first_run();
     run.new_code(NOW).unwrap();
-    for _ in 0..TRIES {
+    for _ in 0..Policy::default().tries {
         let _ = run.create_admin("9999-9998", "Anna", PASSWORD, NOW);
     }
     let code = run.new_code(NOW).unwrap();
@@ -194,7 +199,7 @@ fn sign_in_counts_wrong_tries_and_locks() {
         run.sign_in("anna", PASSWORD, NOW).unwrap_err(),
         FirstRunError::WrongSignIn
     );
-    for _ in 1..TRIES {
+    for _ in 1..Policy::default().tries {
         assert_eq!(
             run.sign_in("Anna", "wrong password!", NOW).unwrap_err(),
             FirstRunError::WrongSignIn
@@ -205,7 +210,8 @@ fn sign_in_counts_wrong_tries_and_locks() {
         FirstRunError::Locked
     );
     assert_eq!(
-        run.sign_in("Anna", PASSWORD, NOW + TRY_WINDOW_MS).unwrap(),
+        run.sign_in("Anna", PASSWORD, NOW + Policy::default().try_window_ms)
+            .unwrap(),
         "Anna"
     );
 }
