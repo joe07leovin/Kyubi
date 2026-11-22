@@ -54,7 +54,6 @@ describe('the engine contract', () => {
     expect(learning.packs[2]?.versions[1]?.decision?.by).toBe('engineer');
     expect(contract.learning_changes.map((c) => c.change.change)).toEqual(['train', 'approve', 'refuse']);
     expect(contract.learning_query).toEqual({ operation: 'learning' });
-    expect(contract.guard.map((g) => d.decode(d.guardView, g).watches.map((w) => w.measured))).toEqual([[2400000000, null], []]);
     const writes = d.decode(d.writesView, contract.writes);
     expect(writes.waiting[0]?.value).toBe(-5.5);
     expect(writes.last[0]?.outcome).toBe('manual_check');

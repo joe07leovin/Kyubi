@@ -41,7 +41,7 @@ import type {
   AdapterChoice,
   TemplateChoice,
   LearningView, LearningPackView, LearningKind, LearnedRange, LearnedCurve, CurveBin, ModelVersionView, ModelDecisionView, TrainingRunView,
-  FlowsView, DocumentsView, DocumentUploaded, DocumentView, DocumentFindingView, DocumentDecisionView, DocumentPassageView, RefusedDocument, WritesView, GuardView, GuardWatch, GuardAction, WritablePoint, WaitingWrite, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
+  FlowsView, DocumentsView, DocumentUploaded, DocumentView, DocumentFindingView, DocumentDecisionView, DocumentPassageView, RefusedDocument, WritesView, WritablePoint, WaitingWrite, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
   Presentation,
   Direction,
   DraftConnection,
@@ -420,13 +420,6 @@ export const writesView = object<WritesView>({
   policy: nullable(text),
   you_request: flag,
   you_approve: flag,
-});
-
-export const guardView = object<GuardView>({
-  running: flag,
-  watches: list(object<GuardWatch>({ watch: text, said: text, measured: nullable(count), at_ms: count })),
-  actions: list(object<GuardAction>({ said: text, at_ms: count })),
-  not_shown: count,
 });
 
 /** x, mean y, readings */

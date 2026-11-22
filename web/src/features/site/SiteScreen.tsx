@@ -2,7 +2,7 @@
 // Overview: each source its own box and arrow into Kyubi, each output its own box and arrow out,
 // every arrow with its own state; the machines below; the selected box at the right. In and Out:
 // the boxes at the left, the picked one in full at the right. Kept: the sealed log on this box.
-// Writes: the write gateway's points. Health: what the health guard watches and what it shed.
+// Writes is not in this version: one tab, marked soon.
 import { icons } from '../../app/icons';
 import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
@@ -22,7 +22,6 @@ import { en } from '../../strings/en';
 import { outputEnd, sideSummary, sourceEnd, tone } from './flow';
 import { Kept, Outbound, Inbound } from './SiteParts';
 import { Writes } from './Writes';
-import { Health } from './Health';
 
 const t = en.site;
 type TabId = keyof typeof t.tabs;
@@ -47,7 +46,6 @@ export function SiteScreen() {
         // Kept shows the sealed log's size: without a measurement there is nothing to show.
         ...(view !== null && view.overview.log_bytes === null ? [] : [{ id: 'kept' as const, label: t.tabs.kept }]),
         { id: 'writes', label: t.tabs.writes },
-        { id: 'health', label: t.tabs.health },
       ]}
     />
     <Show state={state}>
@@ -55,7 +53,6 @@ export function SiteScreen() {
         : tab === 'out' ? <Outbound view={data} at={at} />
         : tab === 'kept' ? <Kept view={data} at={at} />
         : tab === 'writes' ? <Writes />
-        : tab === 'health' ? <Health />
         : <Overview view={data} at={at} />}
     </Show>
   </>;

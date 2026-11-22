@@ -261,38 +261,6 @@
       }
     ]
   },
-  "guard": [
-    {
-      "actions": [
-        {
-          "at_ms": 1800000000100,
-          "said": "paused maths"
-        }
-      ],
-      "not_shown": 0,
-      "running": true,
-      "watches": [
-        {
-          "at_ms": 1800000000000,
-          "measured": 2400000000.0,
-          "said": "short",
-          "watch": "memory"
-        },
-        {
-          "at_ms": 1800000000000,
-          "measured": null,
-          "said": "not measured: the first reading has no rate yet",
-          "watch": "cpu"
-        }
-      ]
-    },
-    {
-      "actions": [],
-      "not_shown": 0,
-      "running": false,
-      "watches": []
-    }
-  ],
   "job": {
     "id": "change-1"
   },

@@ -32,8 +32,6 @@ function bytes(value: number): string {
   while (amount >= BYTE_STEP && unit + 1 < BYTE_UNITS.length) { amount /= BYTE_STEP; unit += 1; }
   return `${byteNumber.format(amount)} ${BYTE_UNITS[unit] ?? 'B'}`;
 }
-const WATCHES: Readonly<Record<string, string>> = { memory: 'Memory', cpu: 'Processor', disk: 'Free disk for the log' };
-const LAG = 'lag:';
 const plural = (n: number, singular: string, many: string) => `${count(n)} ${n === 1 ? singular : many}`;
 const DOCUMENT_KINDS: Readonly<Record<string, string>> = { dexpi: 'DEXPI', datasheet: 'Datasheet', logbook: 'Logbook', pid: 'P&ID' };
 const FINDING_KINDS: Readonly<Record<string, string>> = { machine: 'machine', instrument: 'instrument', connection: 'connects to', on: 'sits on', type: 'type', range: 'range', alarm: 'alarm', unit: 'unit', event: 'event', tag: 'tag' };
@@ -184,7 +182,7 @@ export const en = {
     },
   },
   site: {
-    tabs: { overview: 'Overview', in: 'In', out: 'Out', kept: 'Kept', writes: 'Writes', health: 'Health' }, sections: 'Parts of the site', soon: 'soon',
+    tabs: { overview: 'Overview', in: 'In', out: 'Out', kept: 'Kept', writes: 'Writes' }, sections: 'Parts of the site', soon: 'soon',
     in: 'In', out: 'Out', kyubi: 'Kyubi', kept: 'Kept', boxes: (side: string, n: number) => `${side} · ${count(n)}`,
     failing: (n: number) => `${count(n)} failing`, stale: (n: number) => `${count(n)} stale`, allWell: 'all working',
     addSource: 'Add a source', addOutput: 'Add an output',
@@ -261,16 +259,6 @@ export const en = {
     uploadRefused: (name: string) => `${name} was not added: not a file Kyubi reads, too large, or not allowed here.`,
     dropHere: 'Drop to add to the documents',
     seeFiling: 'See the filing',
-  },
-  health: {
-    watches: 'What the guard watches', actions: 'What it paused or slowed', standby: 'Standby box',
-    columns: { watch: 'Watch', level: 'Level', measured: 'Measured', since: 'Since' },
-    watch: (w: string) => WATCHES[w] ?? (w.startsWith(LAG) ? `Behind: ${w.slice(LAG.length)}` : w),
-    measured: (w: string, n: number) => (w === 'memory' || w === 'disk' ? bytes(n) : w === 'cpu' ? `${figure(n)} %` : plural(n, 'record', 'records')),
-    notRunning: 'The health guard has not written anything on this box yet. It runs with the rules runtime; start it with kyubi run.',
-    noActions: 'Nothing paused or slowed: every engine runs at full pace.',
-    older: (n: number) => `${count(n)} older not shown`,
-    noStandby: 'A standby box is not available in this version.',
   },
   writes: {
     policy: (points: number) => `${plural(points, 'point', 'points')} may be written`,
