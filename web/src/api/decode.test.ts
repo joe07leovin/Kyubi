@@ -93,7 +93,7 @@ describe('the engine contract', () => {
     await client.setupDraft();
     expect((await client.viewer()).roles).toEqual(['operator', 'viewer']);
     expect((await client.setupChoices()).schemas[0]?.levels).toEqual(['Enterprise', 'Site']);
-    expect((await client.schemaPreview('isa95', ['Enterprise', 'Site'])).sample.topic).toBe('kokonoe/Group/Site A/state');
+    expect((await client.schemaPreview('isa95', ['Enterprise', 'Site'])).sample.topic).toBe('Group/Site A');
     expect((await client.rules()).items).toHaveLength(2);
     expect((await client.rule('hot-tank')).versions[1]?.running).toBe(true);
     const edit = contract.edits[0];

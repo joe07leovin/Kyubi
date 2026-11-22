@@ -20,7 +20,7 @@ const choices = { schemas: [
 const preview: Handler = (body) => {
   const pack = choices.schemas.find((c) => c.id === body.pack) ?? choices.schemas[0];
   const levels = Array.isArray(body.levels) ? body.levels : pack?.levels ?? [];
-  return { status: 200, body: { pack: pack?.id ?? '', tree: { levels, machine_types: pack?.machine_types ?? [] }, sample: { topic: `kokonoe/${pack?.example ?? ''}/state`, payload: JSON.stringify({ schemaVersion: 1, value: 1482, quality: 'good' }) } } };
+  return { status: 200, body: { pack: pack?.id ?? '', tree: { levels, machine_types: pack?.machine_types ?? [] }, sample: { topic: pack?.example ?? '', payload: JSON.stringify({ schemaVersion: 1, value: 1482, quality: 'good' }) } } };
 };
 const reviewed = ok({ state: 'ready', value: { digest: 'cd'.repeat(32), expires_at_ms: AT, approval_required: false } });
 
@@ -113,18 +113,21 @@ describe('SetupScreen, the schema step', () => {
     // Packs in the one catalogue, from their own data: the recommended one suggested on top and
     // chosen to start with, all of them in the list.
     const group = await screen.findByRole('listbox', { name: t.schemaTiles });
+    // The suggested pack is shown once, on top; the list holds the others.
     const rows = within(group).getAllByRole('option');
-    expect(rows).toHaveLength(2);
-    expect(rows[0]?.textContent).toContain('ISA-95');
-    expect(rows[0]?.textContent).toContain('Plant hierarchy');
-    expect(rows[0]?.getAttribute('aria-selected')).toBe('true');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.textContent).toContain('Company');
     expect(within(group).getByText(t.inUse)).toBeTruthy();
-    expect(within(screen.getByRole('region', { name: en.catalogue.suggested })).getAllByRole('button')).toHaveLength(1);
+    const top = within(screen.getByRole('region', { name: en.catalogue.suggested })).getAllByRole('button');
+    expect(top).toHaveLength(1);
+    expect(top[0]?.textContent).toContain('ISA-95');
+    expect(top[0]?.textContent).toContain('Plant hierarchy');
+    expect(top[0]?.getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByRole('button', { name: en.catalogue.count('Standards', 1) })).toBeTruthy();
     // Its structure as a tree with its machine types, and one sample signal as the engine
     // publishes it: its topic and its message.
     expect((await screen.findByRole('list', { name: t.structure })).textContent).toContain('Pump');
-    expect(await screen.findByText('kokonoe/acme/cork/press-hall/state')).toBeTruthy();
+    expect(await screen.findByText('acme/cork/press-hall', { selector: '.topic' })).toBeTruthy();
     expect(screen.getByText(/"value": 1482/u)).toBeTruthy();
     expect(fake.calls.some((c) => c.body.operation === 'schema_preview' && c.body.pack === 'isa95' && c.body.levels === null)).toBe(true);
     expect(go().hasAttribute('disabled')).toBe(false);
@@ -133,7 +136,7 @@ describe('SetupScreen, the schema step', () => {
     // The chosen pack's levels in order and how a value is named.
     expect(screen.getByRole('button', { name: t.renameLevel('Line') })).toBeTruthy();
     expect(screen.getByRole('button', { name: t.removeLevel('Site') })).toBeTruthy();
-    expect(await screen.findByText('kokonoe/cork/line-1/state')).toBeTruthy();
+    expect(await screen.findByText('cork/line-1', { selector: '.topic' })).toBeTruthy();
     fireEvent.click(go());
     await waitFor(() => {
       expect(page().textContent).toBe(at('sources'));

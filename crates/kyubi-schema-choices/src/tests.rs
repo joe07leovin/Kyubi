@@ -58,13 +58,21 @@ fn the_preview_shows_the_tree_and_the_sample_the_real_encoder_publishes() {
         let shown = preview(&shipped(), &pack.id, None, &BTreeMap::new(), LIMIT).unwrap();
         assert_eq!(shown.tree.levels, pack.levels, "{}", pack.id);
         assert_eq!(shown.tree.machine_types, pack.machine_types, "{}", pack.id);
-        // The topic: the values root, the pack's own example name, the state leaf.
-        assert_eq!(
-            shown.sample.topic,
-            kyubi_payload::join(&layout.topics.values, &pack.example, &layout.topics.state),
+        // The topic: the pack's own example name, below the output's root (the output's setting,
+        // never a name of this program's own).
+        assert_eq!(shown.sample.topic, pack.example, "{}", pack.id);
+        assert!(
+            !shown.sample.topic.contains(&layout.topics.values),
             "{}",
-            pack.id
+            shown.sample.topic
         );
+        // Nothing of the program's own protocol names reaches the person.
+        for shown_text in [&shown.sample.topic, &shown.sample.payload] {
+            assert!(
+                !shown_text.to_lowercase().contains("kokonoe"),
+                "{shown_text}"
+            );
+        }
         // The payload: exactly what the encoder gives for the sample, and valid JSON.
         let kind = pack.machine_types.first().map(String::as_str);
         assert_eq!(shown.sample.payload, encoded_directly(kind), "{}", pack.id);
@@ -82,7 +90,7 @@ fn a_customised_schema_is_previewed_as_customised_and_an_unknown_pack_is_refused
     let shown = preview(&shipped(), &pack.id, Some(&levels), &BTreeMap::new(), LIMIT).unwrap();
     assert_eq!(shown.tree.levels, levels);
     assert!(
-        shown.sample.topic.contains("/Cell/"),
+        shown.sample.topic.ends_with("/Cell"),
         "{}",
         shown.sample.topic
     );

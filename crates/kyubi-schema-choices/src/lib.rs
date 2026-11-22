@@ -178,7 +178,9 @@ pub fn preview(
         Some(custom) => customised(&engine, template, &fields, custom),
     };
     let shipped = kyubi_payload::topics::Shipped::load()?;
-    let topic = kyubi_payload::join(&shipped.topics.values, &topic_levels, &shipped.topics.state);
+    // The topic below the output's own root: the root and its leaf are the output's settings
+    // (its publication layout), chosen with the output, not with the schema.
+    let topic = topic_levels;
     let sample: Sample = toml::from_str(include_str!("../../../config/schema-preview.toml"))
         .map_err(|e| e.to_string())?;
     let payload = encode(

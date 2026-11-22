@@ -14,4 +14,7 @@ describe('the screens\' words', () => {
     const commands = [...text.matchAll(/\bkyubi [a-z][a-z-]*/g)].map((m) => m[0]);
     expect(commands.filter((c) => c !== 'kyubi first-run')).toEqual([]);
   });
+  it('carry no internal protocol or program name (kokonoe) to the person', () => {
+    expect(readFileSync(join(here, 'en.ts'), 'utf8').toLowerCase()).not.toContain('kokonoe');
+  });
 });

@@ -1,4 +1,4 @@
-import { useDeferredValue, useState, type ReactNode } from 'react';
+import { useDeferredValue, useState } from 'react';
 import type { MachineTypeDraft, SchemaChoice, SetupDraftView, SetupEdit } from '../../api/types';
 import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
@@ -99,46 +99,40 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
             }))}
             detail={() => pack === null ? null : (
               <div className="schema-preview">
-                <div>
-                  <h3 className="caption">{t.structure}</h3>
-                  <Show state={preview}>
-                    {(shownPreview) => <SchemaTree levels={shownPreview.tree.levels} types={edited === null ? shownPreview.tree.machine_types : types.map((m) => m.name)} />}
-                  </Show>
-                </div>
-                <div>
-                  <h3 className="caption">{t.valueNamed}</h3>
-                  <p className="mono path">{same(shown.map((l) => l.name), pack.levels) ? pack.example : shown.map((l) => l.name).join(t.levelJoin)}</p>
-                  <h3 className="caption">{t.publishedAs}</h3>
-                  <Show state={preview}>
-                    {(shownPreview) => <Published topic={shownPreview.sample.topic} payload={shownPreview.sample.payload} />}
-                  </Show>
-                </div>
+                <h3 className="caption">{t.structure}</h3>
+                <Show state={preview}>
+                  {(shownPreview) => <SchemaTree levels={shownPreview.tree.levels} types={edited === null ? shownPreview.tree.machine_types : types.map((m) => m.name)} />}
+                </Show>
+                <h3 className="caption">{t.publishedAs}</h3>
+                <Show state={preview}>
+                  {(shownPreview) => <Published topic={shownPreview.sample.topic} payload={shownPreview.sample.payload} />}
+                </Show>
               </div>
             )}
-          />
-          {pack === null ? null : <>
-            {template === null || template.machine_kinds.length === 0 ? null : (
+            below={pack === null ? null : <>
+              {template === null || template.machine_kinds.length === 0 ? null : (
+                <div className="step-block">
+                  <h3 className="caption">{t.fromTemplate(template.label)}</h3>
+                  <ul className="plain template-kinds">{template.machine_kinds.map((k) => <li key={k.name}><strong>{k.name}</strong> <span className="help">{k.measures.join(', ')}</span></li>)}</ul>
+                  {template.samples.length === 0 ? null : <><h3 className="caption">{t.samplesTitle}</h3>{template.samples.map((sample) => <p key={sample} className="mono path">{sample}</p>)}</>}
+                </div>
+              )}
+              {/* The chosen pack's levels as chips in order and its machine types with what each
+                  measures: shown, changed in place (v27), never hidden behind a disclosure. */}
               <div className="step-block">
-                <h3 className="caption">{t.fromTemplate(template.label)}</h3>
-                <ul className="plain template-kinds">{template.machine_kinds.map((k) => <li key={k.name}><strong>{k.name}</strong> <span className="help">{k.measures.join(', ')}</span></li>)}</ul>
-                {template.samples.length === 0 ? null : <><h3 className="caption">{t.samplesTitle}</h3>{template.samples.map((sample) => <p key={sample} className="mono path">{sample}</p>)}</>}
+                <div className="region-head">
+                  <h3 id="schema-levels" className="caption">{t.levelsInOrder}</h3>
+                  {shaped ? <button type="button" className="linkish" onClick={reset}>{t.reset}</button> : null}
+                </div>
+                <Levels levels={shown} onChange={(next) => { edit.clear(); setLevels(next); }} />
+                <p className="help">{t.valueNamed} <span className="mono path">{same(shown.map((l) => l.name), pack.levels) ? pack.example : shown.map((l) => l.name).join(t.levelJoin)}</span></p>
               </div>
-            )}
-            <details className="step-block customise">
-              <summary>{t.customise}</summary>
-            <div className="step-block">
-              <div className="region-head">
-                <h3 id="schema-levels" className="caption">{t.levelsInOrder}</h3>
-                {shaped ? <button type="button" className="linkish" onClick={reset}>{t.reset}</button> : null}
+              <div className="step-block">
+                <h3 id="schema-types" className="caption">{t.machineTypes}</h3>
+                <Types types={types} onChange={(next) => { edit.clear(); setTypes(next); }} />
               </div>
-              <Levels levels={shown} onChange={(next) => { edit.clear(); setLevels(next); }} />
-            </div>
-            <div className="step-block">
-              <h3 id="schema-types" className="caption">{t.machineTypes}</h3>
-              <Types types={types} onChange={(next) => { edit.clear(); setTypes(next); }} />
-            </div>
-            </details>
-          </>}
+            </>}
+          />
         </>}
       </Show>
       <StepFoot back={back} label={edit.busy ? t.saving : label} disabled={noPack || selected === null || blank || edit.busy} problem={problem} />
@@ -228,28 +222,39 @@ function Types({ types, onChange }: { readonly types: readonly MachineTypeDraft[
   );
 }
 
-/** One sample signal as the engine publishes it under the chosen schema: its topic and its
- * message, read only. */
+/** One sample signal as the engine publishes it under the chosen schema: its topic (below the
+ * output's own root) and its message, read only. */
 function Published({ topic, payload }: { readonly topic: string; readonly payload: string }) {
   let pretty = payload;
   try { pretty = JSON.stringify(JSON.parse(payload), null, '  '); } catch { /* shown as sent */ }
-  return <dl className="published">
-    <dt className="caption">{t.topic}</dt><dd className="mono path">{topic}</dd>
-    <dt className="caption">{t.payload}</dt><dd><pre className="mono payload">{pretty}</pre></dd>
-  </dl>;
+  return <div className="published">
+    <p className="mono path topic">{topic}</p>
+    <pre className="mono payload" aria-label={t.payload}>{pretty}</pre>
+  </div>;
 }
 
-/** The chosen schema as a small tree, read only: each level under the one before, the machine
- * types hung under the machine level (the last level but one). */
+/** The deepest level the tree draws apart; deeper ones line up with it (no runaway indent). */
+const DEEPEST = 8;
+
+/** The chosen schema as a compact tree, read only: one column, each level one step in with a
+ * connector, the machine types hung under the machine level (the last level but one). Labels are
+ * the pack's own. */
 function SchemaTree({ levels, types }: { readonly levels: readonly string[]; readonly types: readonly string[] }) {
+  if (levels.length === 0) { return <p className="help">{t.flat}</p>; }
   // The machine level is the one above the signal, the last level.
   const machineAt = levels.findLastIndex((_, at) => at < levels.length - 1);
-  const node = (at: number): ReactNode => {
-    const name = levels[at];
-    if (name === undefined) { return null; }
-    // The machine types hang under the machine level, beside the next level.
-    const typed = at === machineAt ? types.map((type) => <li key={`type-${type}`} className="schema-type">{type}</li>) : [];
-    return <li key={`level-${String(at)}`}>{name}{at + 1 < levels.length || typed.length > 0 ? <ul>{typed}{node(at + 1)}</ul> : null}</li>;
-  };
-  return levels.length === 0 ? <p className="help">{t.flat}</p> : <ul className="schema-tree" aria-label={t.structure}>{node(0)}</ul>;
+  const lines: { key: string; name: string; depth: number; kind: 'level' | 'type' }[] = [];
+  levels.forEach((name, at) => {
+    lines.push({ key: `level-${String(at)}`, name, depth: Math.min(at, DEEPEST), kind: 'level' });
+    if (at === machineAt) {
+      for (const type of types) { lines.push({ key: `type-${type}`, name: type, depth: Math.min(at + 1, DEEPEST), kind: 'type' }); }
+    }
+  });
+  return <ol className="schema-tree" aria-label={t.structure}>
+    {lines.map((line) => (
+      <li key={line.key} data-depth={line.depth} className={line.kind === 'type' ? 'schema-type' : undefined}>
+        {line.depth === 0 ? null : <span className="tree-line" aria-hidden="true">{t.treeJoin}</span>}{line.name}
+      </li>
+    ))}
+  </ol>;
 }

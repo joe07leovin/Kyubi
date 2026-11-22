@@ -996,7 +996,7 @@
     "pack": "isa95",
     "sample": {
       "payload": "{\"schemaVersion\":1,\"value\":1482,\"quality\":\"good\"}",
-      "topic": "kokonoe/Group/Site A/state"
+      "topic": "Group/Site A"
     },
     "tree": {
       "levels": [

@@ -1282,7 +1282,7 @@ pub struct SchemaTree {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SchemaSample {
-    /// The topic it goes to.
+    /// Its topic below the output's root (the root is the output's own setting).
     pub topic: String,
     /// The message, as published (compact JSON).
     pub payload: String,
