@@ -30,6 +30,8 @@ pub const PASSWORD_ROUNDS: u32 = 600_000;
 pub struct Policy {
     /// Digits of the one-time code.
     pub code_digits: u32,
+    /// Longest typed code taken (the printed form with spaces around it); longer is refused unread.
+    pub code_typed_bytes: usize,
     /// How long a one-time code is valid, in milliseconds.
     pub code_life_ms: i64,
     /// Wrong tries before a lock-out.
@@ -50,6 +52,7 @@ impl Default for Policy {
     fn default() -> Self {
         Self {
             code_digits: 8,
+            code_typed_bytes: 32,
             code_life_ms: 24 * 60 * 60 * 1000,
             tries: 5,
             try_window_ms: 10 * 60 * 1000,
@@ -173,6 +176,9 @@ pub struct FirstRun {
     lock: Mutex<()>,
     at_rest: Option<Arc<dyn AtRest>>,
     policy: Policy,
+    /// The recovery key issued in this run of the program, handed out again until set-up
+    /// finishes. Only in memory (zeroized on drop): never written, gone at finish or restart.
+    pending: Mutex<Option<RecoveryKey>>,
 }
 
 /// Encryption at rest as the wizard turns it on: the program supplies where the site's key ring
@@ -194,6 +200,16 @@ pub trait AtRest: Send + Sync {
 
 fn random(bytes: &mut [u8]) -> Result<(), FirstRunError> {
     getrandom::fill(bytes).map_err(|_| FirstRunError::Unavailable)
+}
+
+/// A typed code without its spaces and dashes, if what is left is exactly the code's digits.
+fn normal_code(typed: &str, policy: &Policy) -> Option<String> {
+    if typed.len() > policy.code_typed_bytes {
+        return None;
+    }
+    let digits: String = typed.chars().filter(|c| !matches!(c, ' ' | '-')).collect();
+    (digits.len() == policy.code_digits as usize && digits.bytes().all(|b| b.is_ascii_digit()))
+        .then_some(digits)
 }
 
 fn code_hash(salt: &[u8], code: &str) -> [u8; 32] {
@@ -248,6 +264,7 @@ impl FirstRun {
             lock: Mutex::new(()),
             at_rest: None,
             policy: Policy::default(),
+            pending: Mutex::new(None),
         }
     }
 
@@ -315,6 +332,17 @@ impl FirstRun {
         })
     }
 
+    /// Whether a one-time code is waiting and has not expired (the first admin not yet made).
+    ///
+    /// # Errors
+    /// The state cannot be read.
+    pub fn code_waiting(&self, now_ms: i64) -> Result<bool, FirstRunError> {
+        let state = self.load()?;
+        Ok(!state.finished
+            && state.admin.is_none()
+            && state.code.is_some_and(|code| now_ms < code.expires_ms))
+    }
+
     /// A new one-time code (`4821-7736`), replacing any earlier one; the wrong tries start again.
     ///
     /// # Errors
@@ -371,8 +399,13 @@ impl FirstRun {
             }
             let salt = kyubi_fs::hex::decode(&waiting.salt).ok_or(FirstRunError::Unavailable)?;
             let kept = kyubi_fs::hex::decode(&waiting.hash).ok_or(FirstRunError::Unavailable)?;
-            let typed = code.len() <= 32 && code.chars().filter(char::is_ascii_digit).count() == 8;
-            if !typed || !bool::from(code_hash(&salt, code).ct_eq(kept.as_slice())) {
+            // Typed as printed (`4821-7736`), or without the dash, or with spaces: the same code.
+            let code = normal_code(code, &self.policy);
+            if code.is_none()
+                || !bool::from(
+                    code_hash(&salt, code.as_deref().unwrap_or("")).ct_eq(kept.as_slice()),
+                )
+            {
                 state.tries.wrong(now_ms, &self.policy);
                 return Err(FirstRunError::WrongCode);
             }
@@ -400,8 +433,9 @@ impl FirstRun {
         })
     }
 
-    /// A recovery key for the admin to store; may be asked again until set-up finishes, each
-    /// new key replacing the one before.
+    /// The recovery key for the admin to store: issued once, then the same key until set-up
+    /// finishes (another session of the admin, a reloaded page). Kept only in memory, so after a
+    /// restart a new key is issued and replaces the one before.
     ///
     /// # Errors
     /// No admin yet, set-up finished, or the key port refused.
@@ -412,6 +446,13 @@ impl FirstRun {
             }
             if state.admin.is_none() {
                 return Err(FirstRunError::NotYet);
+            }
+            let mut pending = self
+                .pending
+                .lock()
+                .map_err(|_| FirstRunError::Unavailable)?;
+            if let Some(key) = pending.as_ref() {
+                return Ok(key.again());
             }
             let key = self
                 .keys
@@ -425,6 +466,7 @@ impl FirstRun {
                     .map_err(|_| FirstRunError::Unavailable)?;
             }
             state.recovery_issued = true;
+            *pending = Some(key.again());
             Ok(key)
         })
     }
@@ -448,6 +490,10 @@ impl FirstRun {
                 at_rest.turn_on().map_err(|_| FirstRunError::Unavailable)?;
             }
             state.finished = true;
+            // The key is the person's now: none is kept to hand out again.
+            if let Ok(mut pending) = self.pending.lock() {
+                *pending = None;
+            }
             Ok(())
         })
     }

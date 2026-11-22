@@ -2239,6 +2239,7 @@ dependencies = [
  "indicatif",
  "kyubi-adapter-contract",
  "kyubi-business",
+ "kyubi-collector",
  "kyubi-command-contract",
  "kyubi-config",
  "kyubi-context",
@@ -2287,6 +2288,7 @@ dependencies = [
  "kyubi-adapter-contract",
  "kyubi-base",
  "kyubi-business",
+ "kyubi-collector",
  "kyubi-command-contract",
  "kyubi-config",
  "kyubi-context",
@@ -2350,6 +2352,52 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tokio",
+]
+
+[[package]]
+name = "kyubi-collector"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "crossterm 0.28.1",
+ "futures-core",
+ "kyubi-adapter-contract",
+ "kyubi-business",
+ "kyubi-command-contract",
+ "kyubi-config",
+ "kyubi-context",
+ "kyubi-context-contract",
+ "kyubi-core",
+ "kyubi-credentials",
+ "kyubi-engine-api",
+ "kyubi-fs",
+ "kyubi-history",
+ "kyubi-history-contract",
+ "kyubi-ingest-json",
+ "kyubi-integration",
+ "kyubi-mapping-csv",
+ "kyubi-mapping-xlsx",
+ "kyubi-presentation",
+ "kyubi-process",
+ "kyubi-profiler",
+ "kyubi-rules-contract",
+ "kyubi-security",
+ "kyubi-sink-process",
+ "kyubi-source-process",
+ "kyubi-tui",
+ "kyubi-wal",
+ "proptest",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "toml",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -2579,6 +2627,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-engine"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "kyubi-core",
+ "serde_json",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
 name = "kyubi-engine-api"
 version = "0.1.0"
 dependencies = [
@@ -2645,6 +2705,7 @@ dependencies = [
  "tokio-rustls",
  "toml",
  "tower",
+ "tracing",
  "zeroize",
 ]
 
@@ -3142,6 +3203,7 @@ dependencies = [
  "clap",
  "kyubi-adapter-contract",
  "kyubi-base",
+ "kyubi-collector",
  "kyubi-core",
  "kyubi-credentials",
  "kyubi-engine-api",
@@ -3170,6 +3232,7 @@ dependencies = [
  "clap",
  "kyubi-adapter-contract",
  "kyubi-base",
+ "kyubi-collector",
  "kyubi-core",
  "kyubi-fs",
  "serde",
@@ -3186,6 +3249,7 @@ dependencies = [
  "anyhow",
  "clap",
  "kyubi-base",
+ "kyubi-collector",
  "kyubi-config",
  "kyubi-core",
  "kyubi-fs",
@@ -3203,10 +3267,12 @@ dependencies = [
  "clap",
  "kyubi-ask",
  "kyubi-base",
+ "kyubi-collector",
  "kyubi-context",
  "kyubi-context-contract",
  "kyubi-core",
  "kyubi-credentials",
+ "kyubi-engine",
  "kyubi-engine-api",
  "kyubi-fs",
  "kyubi-process",
@@ -3239,6 +3305,7 @@ dependencies = [
  "kyubi-adapter-contract",
  "kyubi-ask",
  "kyubi-base",
+ "kyubi-collector",
  "kyubi-command-contract",
  "kyubi-config",
  "kyubi-context",
@@ -3302,6 +3369,7 @@ dependencies = [
  "async-trait",
  "kyubi-context-contract",
  "kyubi-core",
+ "kyubi-engine",
  "kyubi-retry",
  "kyubi-rules-contract",
  "kyubi-rules-lang",
@@ -3876,8 +3944,10 @@ name = "native-clamav-scan"
 version = "0.1.0"
 dependencies = [
  "kyubi-adapter-contract",
+ "kyubi-config",
  "serde",
  "serde_json",
+ "tempfile",
  "toml",
 ]
 

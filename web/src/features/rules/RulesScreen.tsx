@@ -6,7 +6,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { RuleCard, RuleChange, RuleDiffLine, RuleSummary, RuleView } from '../../api/types';
-import { change, type Outcome } from '../../app/change';
+import { useEngineChange, type Outcome } from '../../app/change';
 import { useAttention } from '../../app/Faults';
 import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
@@ -17,6 +17,7 @@ import { ScreenHeader } from '../../components/ScreenHeader';
 import { ViewTabs, type Tab } from '../../components/ViewTabs';
 import { en } from '../../strings/en';
 import { AskDraftReview, useAskDraft } from './AskRule';
+import { queryKeys } from '../../api/queryKeys';
 
 const t = en.rules;
 type Filter = 'all' | 'firing' | 'running' | 'paused' | 'cross';
@@ -129,7 +130,8 @@ interface Decide {
 
 /** One change to a rule: reviewed on the view it was made on, applied, then every view reloads. */
 function useRuleChange(): Decide {
-  const { client, settings } = useEngine();
+  const { client } = useEngine();
+  const engineChange = useEngineChange();
   const cache = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<Outcome | null>(null);
@@ -139,9 +141,8 @@ function useRuleChange(): Decide {
     run: (view, c) => {
       setBusy(true);
       setSaid(null);
-      const wait = () => new Promise<void>((resolve) => { window.setTimeout(resolve, settings.refresh_ms); });
-      void change(client, () => client.reviewRule(view.view, view.rule.id, c).then((review) => client.applyRule(review)), wait).then(async (outcome) => {
-        await cache.invalidateQueries({ queryKey: ['engine'] });
+      void engineChange(() => client.reviewRule(view.view, view.rule.id, c).then((review) => client.applyRule(review))).then(async (outcome) => {
+        await cache.invalidateQueries({ queryKey: queryKeys.engine });
         setBusy(false);
         setSaid(outcome);
       });
@@ -165,7 +166,7 @@ function RuleHead({ view, onAsk, decide }: { readonly view: RuleView; readonly o
           <button type="button" className="btn" data-primary disabled={decide.busy} onClick={() => { decide.run(view, { change: 'send', version: view.version }); }}>{t.send}</button>
         </> : <>
           <StateWord rule={rule} />
-          <button type="button" className="switch" role="switch" aria-checked={on} aria-label={on ? t.pause(rule.name) : t.resume(rule.name)} disabled={decide.busy} onClick={() => { decide.run(view, { change: on ? 'pause' : 'resume' }); }}><span /></button>
+          <button type="button" className="switch" role="switch" aria-checked={on} aria-label={t.runs(rule.name)} title={on ? t.pause(rule.name) : t.resume(rule.name)} disabled={decide.busy} onClick={() => { decide.run(view, { change: on ? 'pause' : 'resume' }); }}><span /></button>
           <button type="button" className="btn-2" onClick={onAsk}>{t.changeByAsking}</button>
         </>}
       </div>

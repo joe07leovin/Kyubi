@@ -17,6 +17,8 @@ pub(crate) struct PlantSettings {
     pub refresh_ms: NonZeroU64,
     pub page_items: NonZeroUsize,
     pub stale_after_ms: NonZeroU64,
+    /// How long a page waits for one change's job before it says the change did not finish.
+    pub change_wait_ms: NonZeroU64,
     pub review_ms: NonZeroU64,
     pub unsure_tags: NonZeroUsize,
     pub jobs: NonZeroUsize,
@@ -538,6 +540,7 @@ impl Plant {
                 refresh_ms: self.settings.refresh_ms,
                 page_items: self.settings.page_items.min(budget.items),
                 stale_after_ms: self.settings.stale_after_ms,
+                change_wait_ms: self.settings.change_wait_ms,
             })),
             LookQuery::Sources {} => Ok(LookReply::Sources(SourcesView {
                 overview: self.overview(&state),

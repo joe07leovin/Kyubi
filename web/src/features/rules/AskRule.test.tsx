@@ -5,7 +5,7 @@ import { App } from '../../app/App';
 import { en } from '../../strings/en';
 import { expectAccessible } from '../../test/a11y';
 import { fakeEngine, ok, refuse, settings, type Handler } from '../../test/fakeEngine';
-import { NOW, ruleDetail, ruleList } from '../../test/samples';
+import { askClaude, askOff, NOW, ruleDetail, ruleList } from '../../test/samples';
 
 const t = en.rules;
 const SENTENCE = 'For each pump, flag seal temperature above 80 degrees Celsius';
@@ -17,7 +17,7 @@ const drafting = (extra: Partial<AskDraftView> = {}): AskDraftView => ({
 
 async function onRules(routes: Record<string, Handler>) {
   window.location.hash = '#/rules';
-  const fake = fakeEngine({ 'look:screens': ok(settings), 'look:rules': ok(ruleList), 'look:rule': ok(ruleDetail), ...routes });
+  const fake = fakeEngine({ 'look:screens': ok(settings), 'look:rules': ok(ruleList), 'look:rule': ok(ruleDetail), 'look:ask_setup': ok(askClaude), ...routes });
   const view = render(<App fetcher={fake.fetcher} now={() => NOW} />);
   fireEvent.change(await screen.findByLabelText(en.login.token), { target: { value: 'good-token' } });
   fireEvent.click(screen.getByRole('button', { name: en.login.submit }));
@@ -47,7 +47,7 @@ describe('Ask for a rule', () => {
       '/v1/ask/keep': () => { kept = true; return { status: 200, body: { ...drafting(), state: 'kept' } }; },
     });
     const panel = screen.getByRole('complementary', { name: en.ask });
-    fireEvent.change(within(panel).getByLabelText(t.ask.label), { target: { value: SENTENCE } });
+    fireEvent.change(await within(panel).findByLabelText(t.ask.label), { target: { value: SENTENCE } });
     fireEvent.click(within(panel).getByRole('button', { name: t.ask.start }));
     const review = await screen.findByRole('region', { name: t.ask.draftOf });
     // The asked sentence on top; the first card before the answer is whole.
@@ -76,7 +76,7 @@ describe('Ask for a rule', () => {
       '/v1/ask/draft': ok(drafting({ state: 'failed', sentence: 'Flag the conveyor', problem: 'Use a kind from the site context.' })),
     });
     const panel = screen.getByRole('complementary', { name: en.ask });
-    fireEvent.change(within(panel).getByLabelText(t.ask.label), { target: { value: 'Flag the conveyor' } });
+    fireEvent.change(await within(panel).findByLabelText(t.ask.label), { target: { value: 'Flag the conveyor' } });
     fireEvent.click(within(panel).getByRole('button', { name: t.ask.start }));
     expect(await within(panel).findByText(/Use a kind from the site context/)).toBeTruthy();
     const review = await screen.findByRole('region', { name: t.ask.draftOf });
@@ -89,7 +89,7 @@ describe('Ask for a rule', () => {
   it('a box without Ask refuses the sentence plainly', async () => {
     await onRules({ '/v1/ask/start': refuse(501, 'unsupported') });
     const panel = screen.getByRole('complementary', { name: en.ask });
-    fireEvent.change(within(panel).getByLabelText(t.ask.label), { target: { value: SENTENCE } });
+    fireEvent.change(await within(panel).findByLabelText(t.ask.label), { target: { value: SENTENCE } });
     fireEvent.click(within(panel).getByRole('button', { name: t.ask.start }));
     expect(await within(panel).findByRole('alert')).toHaveProperty('textContent', t.ask.failed);
   });
@@ -104,6 +104,38 @@ describe('Ask for a rule', () => {
     fireEvent.click(screen.getByRole('button', { name: en.ask }));
     const panel = screen.getByRole('complementary', { name: en.ask });
     expect(within(panel).queryByLabelText(t.ask.label)).toBeNull();
-    expect(within(panel).getByText(en.r2.askMissing)).toBeTruthy();
+    expect(await within(panel).findByText(en.r2.askWhy(en.r2.askMissing))).toBeTruthy();
+  });
+
+  it('says why Ask cannot answer when no provider is set up, and links to Settings › Ask', async () => {
+    await onRules({ 'look:ask_setup': ok(askOff) });
+    const panel = screen.getByRole('complementary', { name: en.ask });
+    expect(await within(panel).findByText(en.r2.askWhy('No Ask provider is set up'))).toBeTruthy();
+    expect(within(panel).getByRole('link', { name: en.r2.askSetUp }).getAttribute('href')).toBe('#/settings?section=ask');
+    expect(within(panel).queryByLabelText(t.ask.label)).toBeNull();
+  });
+
+  it('attaches text files and sends them with the same question; a file it cannot take is said, not sent', async () => {
+    const kept = { digest: 'ef'.repeat(32), name: 'pumps.txt', media_type: 'text/plain', bytes: 25, by: 'engineer', at_ms: NOW };
+    const { fake } = await onRules({
+      '/v1/uploads': (body) => (body.text === 'Pump 1 trips above 80 C.' ? { status: 200, body: kept } : { status: 400, body: { error: 'invalid_request', message: '' } }),
+      '/v1/ask/start': ok({ id: 'ask-3' }),
+      '/v1/ask/draft': ok(drafting()),
+    });
+    const panel = screen.getByRole('complementary', { name: en.ask });
+    const input = await within(panel).findByLabelText(t.ask.attach);
+    fireEvent.change(input, { target: { files: [new File(['%PDF-1.7'], 'drawing.pdf', { type: 'application/pdf' })] } });
+    expect(await within(panel).findByText(t.ask.notText('drawing.pdf'))).toBeTruthy();
+    fireEvent.change(input, { target: { files: [new File(['x'.repeat(askClaude.upload_bytes + 1)], 'big.txt', { type: 'text/plain' })] } });
+    expect(await within(panel).findByText(t.ask.tooLarge('big.txt', askClaude.upload_bytes))).toBeTruthy();
+    expect(fake.calls.filter((c) => c.path === '/v1/uploads')).toHaveLength(0);
+    fireEvent.change(input, { target: { files: [new File(['Pump 1 trips above 80 C.'], 'pumps.txt', { type: 'text/plain' })] } });
+    const files = await within(panel).findByRole('list', { name: t.ask.attached });
+    expect(within(files).getByText('pumps.txt')).toBeTruthy();
+    fireEvent.change(await within(panel).findByLabelText(t.ask.label), { target: { value: SENTENCE } });
+    fireEvent.click(within(panel).getByRole('button', { name: t.ask.start }));
+    await waitFor(() => { expect(fake.calls.some((c) => c.path === '/v1/ask/start')).toBe(true); });
+    expect(fake.calls.find((c) => c.path === '/v1/ask/start')?.body).toEqual({ sentence: SENTENCE, attachments: [kept.digest] });
+    await waitFor(() => { expect(within(panel).queryByRole('list', { name: t.ask.attached })).toBeNull(); });
   });
 });

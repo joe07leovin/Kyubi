@@ -45,7 +45,7 @@ impl AskJobs {
             next: AtomicU64::new(1),
             port: None,
             book: None,
-            now: kyubi_base::log_view::now,
+            now: kyubi_collector::log_view::now,
         }
     }
 
@@ -61,6 +61,35 @@ impl AskJobs {
     fn with_book(mut self, book: Arc<dyn kyubi_base::role::RuleBook>) -> Self {
         self.book = Some(book);
         self
+    }
+
+    /// The attached uploads' text, each checked against its digest; at most the settings' number.
+    async fn documents(
+        &self,
+        attachments: Vec<api::Digest>,
+    ) -> Result<Vec<kyubi_base::role::AskDocument>, api::Error> {
+        if attachments.is_empty() {
+            return Ok(Vec::new());
+        }
+        let config = self.config.clone();
+        tokio::task::spawn_blocking(move || {
+            let settings = crate::ask_setup::Settings::load(&config).map_err(|e| {
+                tracing::warn!("ask setup: {e:#}");
+                api::Error::Unavailable
+            })?;
+            let mut unique = attachments;
+            unique.sort_by_key(|d| *d.0.as_bytes());
+            unique.dedup();
+            if unique.len() > settings.uploads.per_question.get() {
+                return Err(api::Error::InvalidRequest);
+            }
+            unique
+                .iter()
+                .map(|d| crate::ask_setup::read_upload(&config, &settings.uploads, d))
+                .collect()
+        })
+        .await
+        .map_err(|_| api::Error::Unavailable)?
     }
 
     fn book(&self) -> Result<Arc<dyn kyubi_base::role::RuleBook>, api::Error> {
@@ -103,6 +132,7 @@ impl api::AskRules for AskJobs {
             Some(port) => port.clone(),
             None => kyubi_base::role::rule_ask().map_err(|_| api::Error::Unsupported)?,
         };
+        let documents = self.documents(sentence.attachments).await?;
         let id = format!("ask-{}", self.next.fetch_add(1, Ordering::Relaxed));
         {
             let mut drafts = self.drafts.lock().map_err(|_| api::Error::Unavailable)?;
@@ -153,7 +183,13 @@ impl api::AskRules for AskJobs {
                 entry.view.then = cards.then;
             }
         });
-        let asked = asking.ask(self.config.clone(), text, self.credentials.clone(), partial);
+        let asked = asking.ask(
+            self.config.clone(),
+            text,
+            documents,
+            self.credentials.clone(),
+            partial,
+        );
         tokio::spawn(async move {
             let outcome = asked.await;
             let Ok(mut drafts) = drafts.lock() else {
@@ -279,11 +315,32 @@ mod tests {
         fail: bool,
     }
 
+    /// A drafting port that keeps the documents it was given and answers at once.
+    #[derive(Default)]
+    struct Reading {
+        documents: Mutex<Vec<kyubi_base::role::AskDocument>>,
+    }
+
+    impl RuleAsk for Reading {
+        fn ask(
+            &self,
+            _: PathBuf,
+            _: String,
+            documents: Vec<kyubi_base::role::AskDocument>,
+            _: Arc<dyn CredentialProvider>,
+            _: PartialCards,
+        ) -> BoxFuture<RuleDraft> {
+            self.documents.lock().unwrap().extend(documents);
+            Box::pin(async { anyhow::bail!("only read") })
+        }
+    }
+
     impl RuleAsk for Scripted {
         fn ask(
             &self,
             _: PathBuf,
             _: String,
+            _: Vec<kyubi_base::role::AskDocument>,
             _: Arc<dyn CredentialProvider>,
             partial: PartialCards,
         ) -> BoxFuture<RuleDraft> {
@@ -368,6 +425,7 @@ mod tests {
     fn sentence(text: &str) -> api::AskSentence {
         api::AskSentence {
             sentence: text.into(),
+            attachments: Vec::new(),
         }
     }
 
@@ -529,6 +587,68 @@ mod tests {
                 .await
                 .unwrap_err(),
             api::Error::Unsupported
+        );
+    }
+
+    #[tokio::test]
+    async fn attached_uploads_go_with_the_same_question_and_unknown_ones_are_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("kyubi.toml");
+        std::fs::write(
+            &config,
+            format!(
+                "[edge]\nid = \"box-a\"\nstate_dir = {:?}\n",
+                dir.path().join("state")
+            ),
+        )
+        .unwrap();
+        let settings = crate::ask_setup::Settings::load(&config).unwrap();
+        let kept = crate::ask_setup::keep_upload(
+            &config,
+            &settings.uploads,
+            &api::Upload {
+                name: "pumps.txt".into(),
+                media_type: "text/plain".into(),
+                text: "Pump 1 trips above 80 C.".into(),
+            },
+            "anna",
+            1,
+        )
+        .unwrap();
+        let port = Arc::new(Reading::default());
+        let jobs = AskJobs::new(config, Arc::new(NoKeys)).with_port(port.clone());
+        let anna = caller("anna");
+        let with = |attachments: Vec<api::Digest>| api::AskSentence {
+            sentence: "Flag a hot pump".into(),
+            attachments,
+        };
+        let unknown = api::Digest(kyubi_core::Hash32::from_bytes([7; 32]));
+        assert_eq!(
+            jobs.start(&anna, with(vec![unknown])).await.unwrap_err(),
+            api::Error::NotFound
+        );
+        let many = (0..=settings.uploads.per_question.get())
+            .map(|i| {
+                api::Digest(kyubi_core::Hash32::from_bytes(
+                    [u8::try_from(i).unwrap(); 32],
+                ))
+            })
+            .collect();
+        assert_eq!(
+            jobs.start(&anna, with(many)).await.unwrap_err(),
+            api::Error::InvalidRequest
+        );
+        assert!(port.documents.lock().unwrap().is_empty());
+        jobs.start(&anna, with(vec![kept.digest, kept.digest]))
+            .await
+            .unwrap();
+        assert_eq!(
+            *port.documents.lock().unwrap(),
+            [kyubi_base::role::AskDocument {
+                name: "pumps.txt".into(),
+                media_type: "text/plain".into(),
+                text: "Pump 1 trips above 80 C.".into(),
+            }]
         );
     }
 }

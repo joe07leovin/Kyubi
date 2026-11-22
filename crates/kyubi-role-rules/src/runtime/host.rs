@@ -9,8 +9,7 @@
 
 use super::{Settings, model::SiteModel};
 use kyubi_base::role::{BoxFuture, Context, Service, Start};
-use kyubi_core::{Hash32, Limit, LogId, LogKind, RowReader};
-use kyubi_rules_contract::rules::{Position, Tick};
+use kyubi_core::{Hash32, LogId, LogKind, RowReader};
 use kyubi_rules_engine::{host, runtime::Engine};
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalReader, WalWriter};
 use sha2::{Digest as _, Sha256};
@@ -23,7 +22,7 @@ use tokio_util::sync::CancellationToken;
 
 /// The site's rules log folder: beside the state store, as the definitions log is.
 pub(crate) fn dir(config: &Path) -> PathBuf {
-    kyubi_base::state::store(config).with_file_name("rules")
+    kyubi_collector::state::store(config).with_file_name("rules")
 }
 
 /// The host, as a service of `run`.
@@ -96,7 +95,9 @@ impl Start for Prepared {
                             () = stop.cancelled() => break,
                             () = tokio::time::sleep(interval) => {}
                         }
-                        if let Err(error) = running.step(kyubi_base::log_view::now().get()).await {
+                        if let Err(error) =
+                            running.step(kyubi_collector::log_view::now().get()).await
+                        {
                             // The bookmark is not advanced; the next tick tries again.
                             tracing::warn!("rules runtime: {error:#}");
                         }
@@ -118,21 +119,53 @@ impl Start for Prepared {
     }
 }
 
-/// An open host: the engine, its readers and the rules log writer.
+/// An open host: the engine bus (with the rules engine on it) and the logs it reads.
 pub(crate) struct Running {
     config: PathBuf,
     owners: kyubi_core::KindOwners,
-    engine: Engine,
-    model: Arc<SiteModel>,
-    writer: WalWriter<Sealing>,
+    bus: kyubi_engine::Bus,
     raw: LogId,
     definitions: LogId,
     readers: host::Readers,
-    last: Option<i64>,
-    /// Records read from a log in one go.
-    page: Limit,
+    interval: Duration,
     /// The outputs reading the rules log (packages declaring the rules capability).
-    outputs: Option<kyubi_base::run_kokonoe::KokonoeTasks>,
+    outputs: Option<kyubi_collector::run_kokonoe::KokonoeTasks>,
+    /// A live reader of the rules log (its writer is the bus's), for the outputs.
+    rules: kyubi_wal::WalReader,
+}
+
+/// The rules log as the bus holds it: the engine's own log, closed on stop.
+struct RulesLog(WalWriter<Sealing>);
+
+impl kyubi_core::LogReplay for RulesLog {
+    fn log(&self) -> &LogId {
+        kyubi_core::LogReplay::log(&self.0)
+    }
+    fn replay(
+        &self,
+        from: kyubi_core::SeqId,
+    ) -> kyubi_core::BoxStream<'_, Result<kyubi_core::Envelope, kyubi_core::LogStoreError>> {
+        kyubi_core::LogReplay::replay(&self.0, from)
+    }
+    fn head(&self) -> Option<kyubi_core::ChainHead> {
+        kyubi_core::LogReplay::head(&self.0)
+    }
+}
+
+#[async_trait::async_trait]
+impl kyubi_core::LogStore for RulesLog {
+    async fn append(
+        &mut self,
+        records: Vec<kyubi_core::Record>,
+    ) -> Result<Vec<kyubi_core::Envelope>, kyubi_core::LogStoreError> {
+        kyubi_core::LogStore::append(&mut self.0, records).await
+    }
+}
+
+impl kyubi_engine::EngineLog for RulesLog {
+    fn close(self: Box<Self>) -> kyubi_engine::EngineFuture<'static, Result<(), String>> {
+        Box::pin(async move { self.0.close().await.map_err(|e| e.to_string()) })
+    }
 }
 
 fn wal(dir: &Path, log: LogId, owners: &kyubi_core::KindOwners) -> anyhow::Result<WalConfig> {
@@ -140,14 +173,15 @@ fn wal(dir: &Path, log: LogId, owners: &kyubi_core::KindOwners) -> anyhow::Resul
         dir,
         log,
         LogMode::Sealing,
-        Arc::new(kyubi_base::log_view::NoAlarms),
+        Arc::new(kyubi_collector::log_view::NoAlarms),
     )
     .owners(owners.clone())
     .build()?)
 }
 
 impl Running {
-    /// Open the rules log, recover its tail and return the host ready to tick.
+    /// Open the rules log, register the rules engine on the bus, recover its tail and return
+    /// the host ready to tick.
     ///
     /// # Errors
     /// The configuration, the site's spelling, a log or the recovery fails.
@@ -156,7 +190,7 @@ impl Running {
         owners: &kyubi_core::KindOwners,
         settings: Settings,
     ) -> anyhow::Result<Self> {
-        let channels = kyubi_base::workspace::load(config)?;
+        let channels = kyubi_collector::workspace::load(config)?;
         let edge = channels.edge_id(None)?;
         let site = super::plans::site(edge.as_str()).ok_or_else(|| {
             anyhow::anyhow!("the edge id {edge} cannot be spelled as a rules site (a-z, 0-9, -)")
@@ -181,33 +215,42 @@ impl Running {
             settings.policy,
             Hash32::from_bytes(digest.finalize().into()),
         )?;
+        let interval =
+            Duration::from_millis(u64::try_from(engine.policy().tick_interval).unwrap_or(1000));
+        let rules = kyubi_rules_engine::engine::RulesEngine::new(
+            engine,
+            model,
+            log(LogKind::Raw),
+            log(LogKind::Definitions),
+            page,
+            super::EngineLimits::load(config)?,
+        );
+        let mut bus = kyubi_engine::Bus::new();
+        let rules_reader = writer.reader();
+        bus.register(Box::new(rules), Box::new(RulesLog(writer)))
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
         let mut running = Self {
             config: config.to_owned(),
             owners: owners.clone(),
-            engine,
-            model,
-            writer,
+            bus,
             raw: log(LogKind::Raw),
             definitions: log(LogKind::Definitions),
             readers: host::Readers::new(),
-            last: None,
-            page,
+            interval,
             outputs: None,
+            rules: rules_reader,
         };
         running.refresh_readers();
-        host::recover(
-            &mut running.engine,
-            &running.readers,
-            &mut running.writer,
-            running.model.clone(),
-            running.page,
-        )
-        .await?;
+        running
+            .bus
+            .start(&running.readers)
+            .await
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
         Ok(running)
     }
 
     fn interval(&self) -> Duration {
-        Duration::from_millis(u64::try_from(self.engine.policy().tick_interval).unwrap_or(1000))
+        self.interval
     }
 
     /// Open a log that exists now and was not open yet (the definitions log appears with the
@@ -216,7 +259,7 @@ impl Running {
         for (log, dir) in [
             (
                 self.raw.clone(),
-                kyubi_base::log_view::log_dir(&self.config, None),
+                kyubi_collector::log_view::log_dir(&self.config, None),
             ),
             (self.definitions.clone(), crate::book::dir(&self.config)),
         ] {
@@ -238,57 +281,25 @@ impl Running {
         }
     }
 
-    /// One tick at wall time `now_ms`: positions up to each log's head, at most the engine's
-    /// input budget in all; nothing when no time has passed since the last tick.
+    /// One tick at wall time `now_ms` through the bus: the rules engine reads what changed in
+    /// its logs and seals its records; nothing when no time has passed since the last tick.
     ///
     /// # Errors
     /// A log cannot be read, the engine refuses the tick, or the rules log cannot be written.
+    /// Bytes each engine on the bus holds now (the soak test's evidence).
+    #[cfg(test)]
+    pub(crate) fn held(&self) -> Vec<(String, u64)> {
+        self.bus.held()
+    }
+
     pub(crate) async fn step(&mut self, now_ms: i64) -> anyhow::Result<usize> {
         self.refresh_readers();
-        let interval = self.engine.policy().tick_interval.max(1);
-        let event_time = now_ms.div_euclid(interval) * interval;
-        if self.last.is_some_and(|last| event_time <= last) {
-            return Ok(0);
-        }
-        let mut budget = u64::try_from(self.engine.policy().input_records_per_tick).unwrap_or(0);
-        let done: std::collections::BTreeMap<LogId, u64> = self
-            .engine
-            .positions()
-            .into_iter()
-            .map(|p| (p.log, p.seq))
-            .collect();
-        let mut positions = Vec::new();
-        // Definitions first: a rule approved before a reading is known when the reading is read.
-        for log in [&self.definitions, &self.raw] {
-            let Some(reader) = self.readers.get(log) else {
-                continue;
-            };
-            let head = reader.head().await?.map_or(0, |h| h.id().get());
-            let from = done.get(log).copied().unwrap_or(0);
-            let to = head.min(from.saturating_add(budget));
-            budget -= to.saturating_sub(from);
-            if to > 0 || done.contains_key(log) {
-                positions.push(Position {
-                    log: log.clone(),
-                    seq: to,
-                });
-            }
-        }
-        positions.sort_by(|a, b| a.log.cmp(&b.log));
-        let sealed = host::advance(
-            &mut self.engine,
-            Tick {
-                event_time,
-                positions,
-            },
-            &self.readers,
-            &mut self.writer,
-            self.model.clone(),
-            self.page,
-        )
-        .await?;
-        self.last = Some(event_time);
-        Ok(sealed.len())
+        let step = self
+            .bus
+            .step(kyubi_core::TimestampMs::new(now_ms), &self.readers)
+            .await
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
+        Ok(step.iter().map(|(_, sealed)| sealed).sum())
     }
 
     /// Start the configured outputs whose package declares the rules capability on the rules
@@ -298,13 +309,13 @@ impl Running {
         &mut self,
         credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
     ) -> anyhow::Result<()> {
-        let channels = kyubi_base::workspace::load(&self.config)?;
+        let channels = kyubi_collector::workspace::load(&self.config)?;
         let Some(kokonoe) = &channels.kokonoe else {
             return Ok(());
         };
         let edge = channels.edge_id(None)?;
-        let configured = kyubi_base::workspace::sources(&channels);
-        let prepared = kyubi_base::run_kokonoe::Pinned::capture(
+        let configured = kyubi_collector::workspace::sources(&channels);
+        let prepared = kyubi_collector::run_kokonoe::Pinned::capture(
             kokonoe,
             &channels,
             &configured,
@@ -315,9 +326,9 @@ impl Running {
         .rules_only()
         .with_credentials(credentials)?
         .build()?;
-        self.outputs = Some(kyubi_base::run_kokonoe::KokonoeTasks::spawn(
+        self.outputs = Some(kyubi_collector::run_kokonoe::KokonoeTasks::spawn(
             prepared,
-            &self.writer.reader(),
+            &self.rules,
         ));
         Ok(())
     }
@@ -330,8 +341,7 @@ impl Running {
                 }
             }
         }
-        self.writer.close().await?;
-        Ok(())
+        self.bus.stop().await.map_err(|e| anyhow::anyhow!("{e}"))
     }
 }
 

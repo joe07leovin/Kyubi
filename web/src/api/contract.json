@@ -49,6 +49,24 @@
   "ask_sentence": {
     "sentence": "For each pump, flag seal temperature above 80 degrees Celsius"
   },
+  "ask_setup": {
+    "key_stored": false,
+    "owner_steps": [],
+    "provider": "off",
+    "ready": false,
+    "reason": "No Ask provider is set up",
+    "upload_bytes": 32768,
+    "upload_per_question": 4,
+    "upload_types": [
+      "text/plain",
+      "text/csv"
+    ],
+    "view": "abababababababababababababababababababababababababababababababab"
+  },
+  "ask_setup_change": {
+    "provider": "claude",
+    "view": "abababababababababababababababababababababababababababababababab"
+  },
   "change": {
     "candidate": {
       "digest": "abababababababababababababababababababababababababababababababab",
@@ -974,6 +992,7 @@
     "view": "abababababababababababababababababababababababababababababababab"
   },
   "screens": {
+    "change_wait_ms": 600000,
     "page_items": 100,
     "refresh_ms": 2000,
     "stale_after_ms": 15000
@@ -1617,6 +1636,19 @@
     },
     "total": 1,
     "view": "abababababababababababababababababababababababababababababababab"
+  },
+  "upload": {
+    "at_ms": 1800000000000,
+    "by": "anna",
+    "bytes": 25,
+    "digest": "abababababababababababababababababababababababababababababababab",
+    "media_type": "text/plain",
+    "name": "pumps.txt"
+  },
+  "upload_request": {
+    "media_type": "text/plain",
+    "name": "pumps.txt",
+    "text": "Pump 1 trips above 80 C.\n"
   },
   "viewer": {
     "person": "engineer",

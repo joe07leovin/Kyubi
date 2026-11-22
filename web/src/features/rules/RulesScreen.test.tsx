@@ -37,7 +37,7 @@ describe('Rules', () => {
     const filters = screen.getByRole('group', { name: t.filters });
     expect(within(filters).getByRole('button', { name: `${t.firing}1` })).toBeTruthy();
     expect(within(filters).getByRole('button', { name: `${t.crossSite}1` })).toBeTruthy();
-    expect(screen.getByRole('switch', { name: t.pause('Oil hot while the press is busy') }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('switch', { name: t.runs('Oil hot while the press is busy') }).getAttribute('aria-checked')).toBe('true');
     expect(container.querySelectorAll('[data-primary]')).toHaveLength(1);
     expectAccessible(container);
   });
@@ -45,7 +45,7 @@ describe('Rules', () => {
   it('pauses a rule through a reviewed change', async () => {
     const { fake, node } = engineFor(engine(), <RulesScreen />);
     render(node);
-    fireEvent.click(await screen.findByRole('switch', { name: t.pause('Oil hot while the press is busy') }));
+    fireEvent.click(await screen.findByRole('switch', { name: t.runs('Oil hot while the press is busy') }));
     await waitFor(() => {
       expect(fake.calls.find((c) => c.path === '/v1/rules/review')?.body).toEqual({ resource: 'rule', candidate: { id: 'oil-hot-press-busy', digest: 'rule-oil-3' }, change: { change: 'pause' } });
     });

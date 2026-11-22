@@ -18,6 +18,8 @@ pub struct ScreenSettings {
     pub page_items: NonZeroUsize,
     /// A source with no reading for this long is shown as stale.
     pub stale_after_ms: NonZeroU64,
+    /// How long a page waits for one change's job before it says the change did not finish.
+    pub change_wait_ms: NonZeroU64,
 }
 
 /// What the engine knows about whether a source is reading.
@@ -2259,6 +2261,9 @@ pub struct RuleChangeRequest {
 pub struct AskSentence {
     /// The person's sentence.
     pub sentence: String,
+    /// Uploads (by their SHA-256) whose text goes with this sentence.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<crate::Digest>,
 }
 
 /// A sentence to draft one set-up field's value from (a field its package lets Kyubi draft).

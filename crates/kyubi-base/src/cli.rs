@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
+use kyubi_collector::log_view::Since;
 
 /// Kyubi: reads plant machine data into a tamper-evident log.
 #[derive(Debug, Parser)]
@@ -536,47 +537,6 @@ pub struct VerifyArgs {
     #[doc = "The log's folder (the one with the MANIFEST file)."]
     #[arg(long, env = "KYUBI_LOG_DIR", help = LOG_HELP)]
     pub log: Option<PathBuf>,
-}
-
-/// Where `read --since` starts: a length of time ago, or a record.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Since {
-    /// Records stored this long ago or later.
-    Age(std::time::Duration),
-    /// This record and the ones after it.
-    Record(kyubi_core::SeqId),
-}
-
-impl std::str::FromStr for Since {
-    type Err = String;
-
-    fn from_str(text: &str) -> Result<Self, String> {
-        let text = text.trim();
-        let wrong = || {
-            format!(
-                "`{text}` is not a length of time like 30s, 10m, 2h or 1d, nor a record number like 1200"
-            )
-        };
-        if let Ok(number) = text.parse::<u64>() {
-            return kyubi_core::SeqId::new(number)
-                .map(Self::Record)
-                .map_err(|_| "record numbers start at 1".to_owned());
-        }
-        let split = text.char_indices().next_back().map_or(0, |(at, _)| at);
-        let (digits, unit) = text.split_at(split);
-        let seconds = match unit {
-            "s" => 1,
-            "m" => 60,
-            "h" => 3_600,
-            "d" => 86_400,
-            _ => return Err(wrong()),
-        };
-        let count: u64 = digits.parse().map_err(|_| wrong())?;
-        count
-            .checked_mul(seconds)
-            .map(|s| Self::Age(std::time::Duration::from_secs(s)))
-            .ok_or_else(wrong)
-    }
 }
 
 /// What to do with a client certificate.

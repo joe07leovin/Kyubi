@@ -15,10 +15,7 @@ use std::path::Path;
 use crate::schema_fixture;
 use anyhow::{Context as _, anyhow};
 use kyubi_context::MappingProblem;
-use kyubi_context::mapping_diff::{MappingChanges, diff_mappings};
-use kyubi_context::mapping_equipment::disagreements;
-use kyubi_context::mapping_evidence::{RuleAnswer, check_equipment_rules};
-use kyubi_context::mapping_ontology::{OntologyField, check_ontology};
+
 use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
 use kyubi_context::mapping_schema::MappingSchema;
 use kyubi_core::{ChannelAddress, DeviceId, SourceChannel};
@@ -29,10 +26,7 @@ use kyubi_context::mapping_workbook::{EquipmentAnswers, RuleLine};
 #[cfg(test)]
 use kyubi_mapping_csv::write_mapping;
 
-use crate::channels::Channels;
-use crate::cli::{MappingCheckArgs, MappingImportArgs};
-use crate::mapping_export::{lock_destination, read_stored_rules, rules_bytes};
-use crate::style::{self, Stream, Tone};
+use kyubi_collector::channels::Channels;
 
 /// What the command did.
 #[derive(Debug, PartialEq, Eq)]
@@ -49,465 +43,12 @@ pub enum Outcome {
 
 /// Whether to store the file or only to check it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Mode {
+pub(crate) enum Mode {
     Import,
     Check,
 }
-
-/// Runs `mapping check` on the terminal: every import check and the change list, nothing written.
-/// Fails (exit status 1) if the file cannot be imported.
-pub fn check(config: &Path, args: &MappingCheckArgs) -> anyhow::Result<()> {
-    check_with(config, args, &mut std::io::stdout(), &mut std::io::stderr()).map(|_| ())
-}
-
-/// `mapping check` with its outputs given.
-pub fn check_with(
-    config: &Path,
-    args: &MappingCheckArgs,
-    out: &mut dyn Write,
-    problems: &mut dyn Write,
-) -> anyhow::Result<Outcome> {
-    let args = MappingImportArgs {
-        allow_unprotected: false,
-        file: args.file.clone(),
-        yes: false,
-        into: args.into.clone(),
-        demo_plant: args.demo_plant,
-        by: None,
-        edge: None,
-    };
-    process(
-        config,
-        &args,
-        Mode::Check,
-        &mut std::io::empty(),
-        out,
-        problems,
-        crate::log_view::now,
-    )
-}
-
-/// Runs the command on the terminal.
-pub fn run(config: &Path, args: &MappingImportArgs) -> anyhow::Result<()> {
-    let stdin = std::io::stdin();
-    run_with(
-        config,
-        args,
-        &mut stdin.lock(),
-        &mut std::io::stdout(),
-        &mut std::io::stderr(),
-    )
-    .map(|_| ())
-}
-
-/// Runs the command with its input and outputs given: `out` gets the change list and the answer,
-/// `problems` the warnings and the problem report.
-pub fn run_with(
-    config: &Path,
-    args: &MappingImportArgs,
-    input: &mut dyn BufRead,
-    out: &mut dyn Write,
-    problems: &mut dyn Write,
-) -> anyhow::Result<Outcome> {
-    process(
-        config,
-        args,
-        Mode::Import,
-        input,
-        out,
-        problems,
-        crate::log_view::now,
-    )
-}
-
-#[cfg(test)]
-pub(crate) fn run_with_at(
-    config: &Path,
-    args: &MappingImportArgs,
-    input: &mut dyn BufRead,
-    out: &mut dyn Write,
-    problems: &mut dyn Write,
-    at: kyubi_core::TimestampMs,
-) -> anyhow::Result<Outcome> {
-    process(config, args, Mode::Import, input, out, problems, || at)
-}
-
-/// The same import with the engine's injected clock, for callers that are not a terminal.
-pub fn run_with_clock(
-    config: &Path,
-    args: &MappingImportArgs,
-    input: &mut dyn BufRead,
-    out: &mut dyn Write,
-    problems: &mut dyn Write,
-    now: fn() -> kyubi_core::TimestampMs,
-) -> anyhow::Result<Outcome> {
-    process(config, args, Mode::Import, input, out, problems, now)
-}
-
-fn process(
-    config: &Path,
-    args: &MappingImportArgs,
-    mode: Mode,
-    input: &mut dyn BufRead,
-    out: &mut dyn Write,
-    problems: &mut dyn Write,
-    now: impl FnOnce() -> kyubi_core::TimestampMs,
-) -> anyhow::Result<Outcome> {
-    let channels = crate::workspace::load_for_edit(config)?;
-    // Who and which edge, known before anything is stored: an import is never left out of the
-    // history.
-    let history = match mode {
-        Mode::Import => Some((
-            crate::mapping_history::who(args.by.as_deref())?,
-            channels.edge_id(args.edge.as_deref())?,
-        )),
-        Mode::Check => None,
-    };
-    let schema = channels.context.mapping_schema()?;
-    let store = args
-        .into
-        .clone()
-        .unwrap_or_else(|| crate::state::store(config));
-    // Held from before the stored file is read until the new one is in place. A check writes
-    // nothing, not even the lock file, so it never creates the state folder either.
-    let _lock = match mode {
-        Mode::Import => {
-            // On a first run the state folder may not exist yet; the lock lives in it, so make it
-            // before taking the lock (the check branch stays read-only and skips this).
-            if let Some(parent) = store.parent().filter(|p| !p.as_os_str().is_empty()) {
-                std::fs::create_dir_all(parent).with_context(|| {
-                    format!("cannot create the state folder {}", parent.display())
-                })?;
-            }
-            let lock = lock_destination(&store)?;
-            // Under the lock, before reading the stored mapping: finish any import that a crash left
-            // between activation and its history record, so the state read below is consistent.
-            crate::mapping_commit::reconcile(&store, out)?;
-            Some(lock)
-        }
-        Mode::Check => None,
-    };
-
-    let reading = style::spinner(
-        format!("Reading {}", args.file.display()),
-        crate::settings::presentation(config)?,
-    );
-    // A file from outside: held and scanned before it is parsed (scan.rs).
-    let read = crate::scan::outside_file(config, &args.file).and_then(|bytes| {
-        crate::mapping_export::read_state_context_bytes(&schema, &args.file, &bytes)
-    });
-    reading.finish_and_clear();
-    let data = read?;
-    let export = data.export;
-    if data.workspace.is_some() {
-        return Err(anyhow!(
-            "this workbook carries collection intent; use workspace import-book so collection choices cannot be silently ignored"
-        ));
-    }
-    let (mut rows, rules, answers) = (data.rows, data.rules, data.bulk);
-    // Commit the submitted metadata, exactly as review/apply does. Adapter names
-    // enrich the diagnostic and diff view below, not the reviewed CSV bytes.
-    let bytes = kyubi_mapping_csv::write_mapping_with(&schema, &rows)?;
-    let configured = configured_channels(&channels, args.demo_plant)?;
-    let names = crate::adapter_names::Names::new(&configured);
-    names.supply(&mut rows);
-    let names = crate::adapter_names::Names::from_rows(&rows);
-    let preview_head = crate::mapping_commit::head_digest(&store)?;
-    if export.is_none() {
-        writeln!(
-            problems,
-            "warning: this file has no base digest; the Removed list is not protected. Re-export for protection or explicitly accept with --allow-unprotected."
-        )?;
-    }
-    let workbook = args
-        .file
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("xlsx"));
-    // The workbook's pattern rules sheet is stored in the same bundle as the mapping; a CSV has none
-    // and carries the stored rules over as they are.
-    let held = crate::mapping_bundle::current(&store)?;
-    let rules_path = held.rules.clone();
-    let new_rules = if workbook {
-        let bytes = rules_bytes(&rules)?;
-        let stored = crate::mapping_bundle::read_optional(&rules_path)?;
-        let nothing_to_keep = rules.is_empty() && stored.is_none();
-        (!nothing_to_keep && stored.as_deref() != Some(&bytes[..])).then_some(bytes)
-    } else {
-        None
-    };
-    let status_of = |row: &RawMappingRow| MappingStatus::parse(&row.status);
-    let mapped: Vec<RawMappingRow> = rows
-        .iter()
-        .filter(|r| status_of(r) == Some(MappingStatus::Confirmed))
-        .cloned()
-        .collect();
-    let no = rows
-        .iter()
-        .filter(|r| status_of(r) == Some(MappingStatus::Ignore))
-        .count();
-    let not_sure = rows.len() - mapped.len() - no;
-    writeln!(
-        out,
-        "{}: {} tags: {} Yes (mapped), {no} No, {not_sure} Not sure (not mapped).",
-        args.file.display(),
-        rows.len(),
-        mapped.len()
-    )?;
-
-    write_equipment_answers(out, problems, &answers)?;
-
-    // Unknown machine types and measures are kept and proposed, never an error.
-    let ontology = crate::ontology::selected(channels.ontology.as_ref());
-    let check = check_ontology(&ontology, &rows);
-    for warning in &check.warnings {
-        let header = schema
-            .column(warning.field.column(), None)
-            .map_or(warning.field.column(), |c| c.header.as_str());
-        writeln!(
-            problems,
-            "{}",
-            style::paint(
-                Stream::Err,
-                Tone::Warn,
-                format!(
-                    "warning: row {} (PLC tag {}): {header} \"{}\" is not in the ontology; it is kept and proposed as a new word.",
-                    warning.row,
-                    names.at(&warning.device, &warning.address),
-                    warning.value
-                )
-            )
-        )?;
-    }
-    // One machine should have one place and one type, Not sure rows included; never an error.
-    for found in disagreements(&rows, &schema) {
-        writeln!(
-            problems,
-            "{}",
-            style::paint(Stream::Err, Tone::Warn, format!("warning: {found}."))
-        )?;
-    }
-    for finding in check_equipment_rules(&ontology, &mapped) {
-        if finding.answer != Some(RuleAnswer::CorrectAsIs) {
-            writeln!(
-                problems,
-                "{}",
-                style::paint(Stream::Err, Tone::Warn, format!("warning: {finding}."))
-            )?;
-        }
-    }
-    if !check.proposals.is_empty() {
-        writeln!(
-            out,
-            "{}",
-            style::paint(
-                Stream::Out,
-                Tone::Warn,
-                "Proposed new words for ONT-001 (for whoever keeps the ontology):"
-            )
-        )?;
-        for (field, value) in &check.proposals {
-            let kind = match field {
-                OntologyField::EquipmentClass => "machine type",
-                OntologyField::SignalProperty => "measures",
-            };
-            writeln!(
-                out,
-                "  {}",
-                style::paint(Stream::Out, Tone::Warn, format!("{kind}: {value}"))
-            )?;
-        }
-    }
-
-    // The full validation report: the red cells in the workbook are only a first check.
-    let checked = kyubi_context::context_mapping::check(&channels.context, &configured, &mapped);
-    if let Err(found) = &checked {
-        writeln!(
-            problems,
-            "{}",
-            style::bad(
-                Stream::Err,
-                format!(
-                    "Validation report: {} problem{} in {} Yes rows (duplicates, inverted ranges, invalid combinations and the rest):",
-                    found.len(),
-                    if found.len() == 1 { "" } else { "s" },
-                    mapped.len()
-                )
-            )
-        )?;
-    }
-    if let Err(found) = checked {
-        for problem in &found {
-            writeln!(
-                problems,
-                "{}",
-                style::paint(
-                    Stream::Err,
-                    Tone::Bad,
-                    plain(
-                        &schema,
-                        problem,
-                        workbook,
-                        names.at(&problem.device, &problem.address)
-                    )
-                )
-            )?;
-        }
-        let outcome = match mode {
-            Mode::Import => "nothing was stored",
-            Mode::Check => "the file cannot be imported yet",
-        };
-        return Err(anyhow!(
-            "{} problem{} found in the Yes rows; {outcome}",
-            found.len(),
-            if found.len() == 1 { "" } else { "s" }
-        ));
-    }
-    writeln!(
-        out,
-        "{}",
-        style::ok(
-            Stream::Out,
-            format!(
-                "Validation report: {} Yes rows checked for duplicates, inverted ranges and invalid combinations; no problems.",
-                mapped.len()
-            )
-        )
-    )?;
-
-    let mut old_rows = stored_rows(&schema, &held.mapping, problems)?;
-    names.supply(&mut old_rows);
-    let old_mapped: Vec<RawMappingRow> = old_rows
-        .iter()
-        .filter(|r| status_of(r) == Some(MappingStatus::Confirmed))
-        .cloned()
-        .collect();
-    let changes = diff_mappings(&schema, &old_mapped, &mapped);
-    write_changes(out, &held.mapping, &changes)?;
-
-    let expected_base = export
-        .as_ref()
-        .map_or(preview_head.as_str(), |m| m.base_digest.as_str());
-    crate::mapping_commit::check_base(&schema, &store, expected_base, &bytes)?;
-    let same_mapping = std::fs::read(&held.mapping).is_ok_and(|current| current == bytes);
-    if same_mapping && new_rules.is_none() {
-        writeln!(
-            out,
-            "{} already holds this mapping; nothing to store.",
-            held.mapping.display()
-        )?;
-        return Ok(match mode {
-            Mode::Import => Outcome::Unchanged,
-            Mode::Check => Outcome::Importable(mapped.len()),
-        });
-    }
-    if new_rules.is_some() {
-        writeln!(
-            out,
-            "The Pattern rules sheet has {} rules ({} Yes); they are stored with the mapping as one new version.",
-            rules.len(),
-            rules
-                .iter()
-                .filter(|l| l.status == MappingStatus::Confirmed)
-                .count()
-        )?;
-        write_rule_previews(
-            out,
-            &read_stored_rules(&schema, &rules_path)?,
-            &rules,
-            &rows,
-        )?;
-    }
-    if mode == Mode::Check {
-        writeln!(
-            out,
-            "Importable: {} Yes tags would be mapped. Nothing was written.",
-            mapped.len()
-        )?;
-        return Ok(Outcome::Importable(mapped.len()));
-    }
-    if export.is_none() && preview_head != "none" && !args.allow_unprotected {
-        if args.yes {
-            return Err(anyhow!(
-                "legacy export has no base digest; --yes does not accept unprotected removals; use --allow-unprotected or re-export"
-            ));
-        }
-        writeln!(
-            out,
-            "The Removed list is not protected. Type unprotected to accept this legacy file:"
-        )?;
-        out.flush()?;
-        let mut answer = String::new();
-        input.read_line(&mut answer)?;
-        if answer.trim() != "unprotected" {
-            return Ok(Outcome::Declined);
-        }
-    }
-    if !args.yes && !confirmed(input, out)? {
-        writeln!(out, "Nothing was stored.")?;
-        return Ok(Outcome::Declined);
-    }
-    // A confirmed import always carries its actor and edge (check mode returned above).
-    let Some((by, edge)) = history else {
-        return Err(anyhow!(
-            "a confirmed import has no actor or edge; this is a bug"
-        ));
-    };
-    // Mapping, rules and the history record are one recoverable transaction: the new bundle is
-    // staged, switched in, and recorded as exactly one history event, with recovery on a crash.
-    let approved = crate::mapping_history::approvals(&mapped, &changes, &rules);
-    let change = crate::mapping_history::change_of_at(by, &args.file, &changes, approved, now());
-    let storing = style::spinner(
-        "Storing the mapping",
-        crate::settings::presentation(config)?,
-    );
-    // Commit owns the write lock and checks the reviewed base again. A race
-    // after this preview is refused rather than overwriting another import.
-    drop(_lock);
-    let stored = crate::mapping_commit::commit(
-        &schema,
-        &store,
-        &bytes,
-        new_rules.as_deref(),
-        &edge,
-        change,
-        expected_base,
-    );
-    storing.finish_and_clear();
-    let stored = stored?;
-    writeln!(
-        out,
-        "{}",
-        style::ok(
-            Stream::Out,
-            format!(
-                "Stored {} mapped tags in {}.",
-                mapped.len(),
-                stored.mapping.display()
-            )
-        )
-    )?;
-    writeln!(
-        out,
-        "Recorded in the mapping history: kyubi read --mapping-history"
-    )?;
-    let proposed = crate::ontology_proposals::from_warnings_with_limit(
-        &check.warnings,
-        crate::log_view::now(),
-        crate::settings::presentation(config)?,
-    );
-    let proposals = crate::ontology_proposals::file_beside(&store);
-    if crate::ontology_proposals::record(&proposals, &proposed)? > 0 {
-        writeln!(
-            out,
-            "Proposed words are kept in {}: kyubi ontology proposals",
-            proposals.display()
-        )?;
-    }
-    Ok(Outcome::Stored(mapped.len()))
-}
-
 /// What the Equipment summary did: how many signals it approved or declined, and what it left.
-fn write_equipment_answers(
+pub(crate) fn write_equipment_answers(
     out: &mut dyn Write,
     problems: &mut dyn Write,
     answers: &EquipmentAnswers,
@@ -537,7 +78,12 @@ fn write_equipment_answers(
 
 /// One problem in plain English: the row, the PLC tag, and the column by the header the engineer
 /// sees in the workbook.
-fn plain(schema: &MappingSchema, problem: &MappingProblem, workbook: bool, tag: &str) -> String {
+pub(crate) fn plain(
+    schema: &MappingSchema,
+    problem: &MappingProblem,
+    workbook: bool,
+    tag: &str,
+) -> String {
     let mut text = problem.kind.to_string();
     if workbook {
         for column in schema.flat_columns() {
@@ -572,12 +118,12 @@ pub fn configured_channels(channels: &Channels, demo: bool) -> anyhow::Result<Ve
     if let Some(catalog) = &channels.mapping_catalog {
         return Ok(catalog.clone());
     }
-    Ok(crate::workspace::sources(channels))
+    Ok(kyubi_collector::workspace::sources(channels))
 }
 
 /// The rows of the stored mapping; none if there is no file. A stored file that cannot be read is
 /// reported and treated as empty, so the import can replace it.
-fn stored_rows(
+pub(crate) fn stored_rows(
     schema: &MappingSchema,
     store: &Path,
     problems: &mut dyn Write,
@@ -605,7 +151,7 @@ const PREVIEW_TAGS: usize = 5;
 
 /// For each rule that is not in the stored rules yet, the tags it would affect: those whose name
 /// contains its text, any case. Only a Yes rule is applied; the others say so.
-fn write_rule_previews(
+pub(crate) fn write_rule_previews(
     out: &mut dyn Write,
     stored: &[RuleLine],
     rules: &[RuleLine],
@@ -649,45 +195,8 @@ fn write_rule_previews(
     Ok(())
 }
 
-pub(crate) fn write_changes(
-    out: &mut dyn Write,
-    store: &Path,
-    changes: &MappingChanges,
-) -> anyhow::Result<()> {
-    writeln!(out, "What changes in {}:", store.display())?;
-    if changes.is_empty() {
-        writeln!(out, "  No mappings are added, changed or removed.")?;
-        return Ok(());
-    }
-    writeln!(out, "  Added ({}):", changes.added.len())?;
-    for tag in &changes.added {
-        writeln!(
-            out,
-            "    {}",
-            style::paint(Stream::Out, Tone::Ok, format!("+ {tag}"))
-        )?;
-    }
-    writeln!(out, "  Changed ({}):", changes.changed.len())?;
-    for tag in &changes.changed {
-        writeln!(
-            out,
-            "    {}",
-            style::paint(Stream::Out, Tone::Warn, format!("~ {tag}"))
-        )?;
-    }
-    writeln!(out, "  Removed ({}):", changes.removed.len())?;
-    for tag in &changes.removed {
-        writeln!(
-            out,
-            "    {}",
-            style::paint(Stream::Out, Tone::Bad, format!("- {tag}"))
-        )?;
-    }
-    Ok(())
-}
-
 /// Asks, and reads one line: only `y` or `yes` confirms. No answer (input closed) is a no.
-fn confirmed(input: &mut dyn BufRead, out: &mut dyn Write) -> anyhow::Result<bool> {
+pub(crate) fn confirmed(input: &mut dyn BufRead, out: &mut dyn Write) -> anyhow::Result<bool> {
     write!(out, "Apply these changes? [y/N] ")?;
     out.flush()?;
     let mut answer = String::new();
@@ -709,7 +218,9 @@ mod tests {
     use kyubi_context::mapping_schema::col;
 
     use super::*;
+    use crate::cli::{MappingCheckArgs, MappingImportArgs};
     use crate::cli::{MappingExportArgs, MappingFormat};
+    use crate::commands::mapping_import::{check_with, run_with};
 
     /// A configuration of the test's own, in `dir`: tests never read or write the repo's config/ or data/.
     fn config_in(dir: &Path) -> PathBuf {
@@ -746,7 +257,7 @@ mod tests {
             out: Some(file.to_owned()),
             keep: None,
         };
-        crate::mapping_export::run(&config_in(dir_of(file)), &args, |_, _| {
+        crate::commands::mapping_export::run(&config_in(dir_of(file)), &args, |_, _| {
             panic!("Demo export must not construct a package host")
         })
         .unwrap();
@@ -827,7 +338,7 @@ mod tests {
             out.contains("Validation report: 5 Yes rows checked"),
             "{out}"
         );
-        let first = crate::mapping_bundle::current(&store).unwrap();
+        let first = kyubi_collector::mapping_bundle::current(&store).unwrap();
         assert!(first.mapping.is_file());
         assert!(
             out.contains("Changed (0):") && out.contains("Removed (0):"),
@@ -868,7 +379,7 @@ mod tests {
             "{out}"
         );
         // A new bundle was switched in; the previous one is kept whole.
-        let second = crate::mapping_bundle::current(&store).unwrap();
+        let second = kyubi_collector::mapping_bundle::current(&store).unwrap();
         assert_ne!(first, second);
         assert!(first.mapping.is_file());
     }
@@ -1053,7 +564,7 @@ mod tests {
         let (result, out, problems) = import(&file, &store, true, "");
         assert_eq!(result.unwrap(), Outcome::Stored(5), "{out}{problems}");
         assert!(
-            crate::mapping_bundle::current(&store)
+            kyubi_collector::mapping_bundle::current(&store)
                 .unwrap()
                 .mapping
                 .is_file()
@@ -1084,7 +595,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("demo.csv");
         let store = dir.path().join("mapping.csv");
-        let history = crate::mapping_history::dir_beside(&store);
+        let history = kyubi_collector::mapping_history::dir_beside(&store);
         export_demo(&file, MappingFormat::Csv);
         decided(&file, &FIVE[..3], "confirmed");
 
@@ -1119,8 +630,14 @@ mod tests {
         assert_eq!(second.unwrap(), Outcome::Stored(3), "{out}");
 
         let mut verified = Vec::new();
-        crate::log_view::verify_to(&history, &mut verified, &Default::default()).unwrap();
-        let reader = crate::log_view::open(&history, &Default::default()).unwrap();
+        kyubi_collector::log_view::verify_to(
+            &history,
+            &mut verified,
+            &kyubi_collector::engine_ports::Quiet,
+            &Default::default(),
+        )
+        .unwrap();
+        let reader = kyubi_collector::log_view::open(&history, &Default::default()).unwrap();
         let lines: Vec<String> = reader
             .rows_since_blocking(None, kyubi_core::Limit::new(10).unwrap())
             .unwrap()
@@ -1131,7 +648,7 @@ mod tests {
                     .open::<kyubi_context_contract::context_audit::MappingChange>()
                     .map(Result::unwrap)
                 {
-                    Some(c) => crate::mapping_history::describe(&c),
+                    Some(c) => kyubi_collector::mapping_history::describe(&c),
                     None => panic!("not a MappingChange"),
                 }
             })
@@ -1210,7 +727,7 @@ mod tests {
         let file = dir.path().join("demo.xlsx");
         let store = dir.path().join("mapping.csv");
         export_demo(&file, MappingFormat::Xlsx);
-        let schema = crate::channels::Channels::load(&config_in(dir.path()))
+        let schema = kyubi_collector::channels::Channels::load(&config_in(dir.path()))
             .unwrap()
             .context
             .mapping_schema()
@@ -1236,7 +753,9 @@ mod tests {
         let bytes = write_workbook(
             &schema,
             &with_rules,
-            &crate::ontology::allowed_values(Some(&crate::ontology::test_dictionary())),
+            &kyubi_collector::ontology::allowed_values(Some(
+                &kyubi_collector::ontology::test_dictionary(),
+            )),
         )
         .unwrap();
         std::fs::write(&file, bytes).unwrap();
@@ -1249,7 +768,7 @@ mod tests {
             "{out}"
         );
         assert!(out.contains("affects 3 tags:"), "{out}");
-        let bundle = crate::mapping_bundle::current(&store).unwrap();
+        let bundle = kyubi_collector::mapping_bundle::current(&store).unwrap();
         assert!(
             bundle.rules.is_file(),
             "stored in the same bundle as the mapping"
@@ -1296,7 +815,7 @@ mod tests {
             out: Some(out_file.clone()),
             keep: None,
         };
-        crate::mapping_export::run(&dir.path().join("channels.toml"), &args, |_, _| {
+        crate::commands::mapping_export::run(&dir.path().join("channels.toml"), &args, |_, _| {
             panic!("Demo export must not construct a package host")
         })
         .unwrap();
@@ -1324,7 +843,9 @@ mod tests {
             kyubi_mapping_xlsx::write_workbook(
                 &schema,
                 data,
-                &crate::ontology::allowed_values(Some(&crate::ontology::test_dictionary())),
+                &kyubi_collector::ontology::allowed_values(Some(
+                    &kyubi_collector::ontology::test_dictionary(),
+                )),
             )
             .unwrap()
         } else {
@@ -1374,8 +895,8 @@ mod tests {
             export_demo(&a, format);
             export_demo(&bb, format);
             let schema = schema_fixture::schema();
-            let mut ad = crate::mapping_export::read_state_context(&schema, &a).unwrap();
-            let mut bd = crate::mapping_export::read_state_context(&schema, &bb).unwrap();
+            let mut ad = crate::commands::mapping_export::read_state_context(&schema, &a).unwrap();
+            let mut bd = crate::commands::mapping_export::read_state_context(&schema, &bb).unwrap();
             assert_eq!(ad.export.as_ref().unwrap().base_digest, "none");
             assert!(!ad.export.as_ref().unwrap().captured_at.is_empty());
             for r in &mut ad.rows {
@@ -1395,8 +916,8 @@ mod tests {
                 import_without_legacy_flag(&bb, &store).0.unwrap(),
                 Outcome::Stored(2)
             );
-            let head = crate::mapping_commit::head_digest(&store).unwrap();
-            let bundle = crate::mapping_bundle::current_name(&store).unwrap();
+            let head = kyubi_collector::mapping_commit::head_digest(&store).unwrap();
+            let bundle = kyubi_collector::mapping_bundle::current_name(&store).unwrap();
             let error = import(&a, &store, true, "").0.unwrap_err().to_string();
             assert!(
                 error.contains("stale mapping base")
@@ -1406,12 +927,19 @@ mod tests {
             );
             let (checked, _, _) = check_file(&a, &store);
             assert_eq!(checked.unwrap_err().to_string(), error);
-            assert_eq!(crate::mapping_commit::head_digest(&store).unwrap(), head);
-            assert_eq!(crate::mapping_bundle::current_name(&store).unwrap(), bundle);
+            assert_eq!(
+                kyubi_collector::mapping_commit::head_digest(&store).unwrap(),
+                head
+            );
+            assert_eq!(
+                kyubi_collector::mapping_bundle::current_name(&store).unwrap(),
+                bundle
+            );
             // Export a fresh file from B's current mapping, preserving both tags.
             let fresh = dir.path().join(format!("fresh.{ext}"));
             export_demo(&fresh, format);
-            let mut data = crate::mapping_export::read_state_context(&schema, &fresh).unwrap();
+            let mut data =
+                crate::commands::mapping_export::read_state_context(&schema, &fresh).unwrap();
             assert_eq!(data.export.as_ref().unwrap().base_digest, head);
             for r in &mut data.rows {
                 if r.address.ends_with(FIVE[2]) {
@@ -1424,7 +952,7 @@ mod tests {
                 Outcome::Stored(3)
             );
             // Metadata is never part of stored mapping bytes (stable content digest).
-            let held = crate::mapping_bundle::current(&store).unwrap();
+            let held = kyubi_collector::mapping_bundle::current(&store).unwrap();
             assert!(
                 kyubi_mapping_csv::read_export_metadata(&std::fs::read(held.mapping).unwrap())
                     .unwrap()
@@ -1439,7 +967,7 @@ mod tests {
             }
             let legacy = dir.path().join(format!("legacy.{ext}"));
             write_review_file(&legacy, &data);
-            let protected_head = crate::mapping_commit::head_digest(&store).unwrap();
+            let protected_head = kyubi_collector::mapping_commit::head_digest(&store).unwrap();
             let (result, warning) = import_without_legacy_flag(&legacy, &store);
             assert!(
                 result
@@ -1452,7 +980,7 @@ mod tests {
                 "{warning}"
             );
             assert_eq!(
-                crate::mapping_commit::head_digest(&store).unwrap(),
+                kyubi_collector::mapping_commit::head_digest(&store).unwrap(),
                 protected_head
             );
             assert_eq!(
