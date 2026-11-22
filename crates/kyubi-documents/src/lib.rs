@@ -7,13 +7,16 @@
 //! Readers, strongest first: DEXPI XML ([`dexpi`]), datasheets and manuals as PDF text
 //! ([`pdf`], [`datasheet`]), logbooks ([`logbook`]), P&ID text layers ([`pid`]).
 
+pub mod answer;
 pub mod datasheet;
 pub mod dexpi;
+pub mod index;
 pub mod logbook;
 pub mod pdf;
 pub mod pid;
 pub mod settings;
 pub mod side;
+pub mod store;
 
 use kyubi_core::{DecodeError, Decoder, Encoder};
 use sha2::{Digest as _, Sha256};
@@ -173,16 +176,33 @@ pub enum DocumentRecord {
         /// How many findings the decision covers.
         findings: u32,
     },
+    /// A document version linked to a machine or site of the model (`machine:P-101`,
+    /// `site:A1`); folders are views over these links.
+    DocumentLinked {
+        /// The document version.
+        version: String,
+        /// What it is linked to.
+        to: String,
+        /// Who linked it.
+        by: String,
+        /// When.
+        at_ms: i64,
+    },
 }
 
 impl kyubi_core::RecordKind for DocumentRecord {
-    const NAMES: &'static [&'static str] =
-        &["DocumentKept", "DocumentEvidence", "DocumentDecision"];
+    const NAMES: &'static [&'static str] = &[
+        "DocumentKept",
+        "DocumentEvidence",
+        "DocumentDecision",
+        "DocumentLinked",
+    ];
     fn name(&self) -> &'static str {
         match self {
             Self::DocumentKept { .. } => "DocumentKept",
             Self::DocumentEvidence { .. } => "DocumentEvidence",
             Self::DocumentDecision { .. } => "DocumentDecision",
+            Self::DocumentLinked { .. } => "DocumentLinked",
         }
     }
     fn encode_body(&self, enc: &mut Encoder) {
@@ -225,6 +245,14 @@ impl kyubi_core::RecordKind for DocumentRecord {
                     .i64(*at_ms)
                     .u32(*findings);
             }
+            Self::DocumentLinked {
+                version,
+                to,
+                by,
+                at_ms,
+            } => {
+                enc.text(version).text(to).text(by).i64(*at_ms);
+            }
         }
     }
     fn decode_body(name: &str, _: u32, dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
@@ -256,6 +284,12 @@ impl kyubi_core::RecordKind for DocumentRecord {
                     how: dec.text()?.to_owned(),
                 },
             },
+            "DocumentLinked" => Self::DocumentLinked {
+                version: dec.text()?.to_owned(),
+                to: dec.text()?.to_owned(),
+                by: dec.text()?.to_owned(),
+                at_ms: dec.i64()?,
+            },
             _ => Self::DocumentDecision {
                 version: dec.text()?.to_owned(),
                 confirmed: dec.u8()? != 0,
@@ -282,6 +316,17 @@ impl kyubi_core::RecordKind for DocumentRecord {
             Self::DocumentDecision { version, by, .. } => {
                 if by.is_empty() {
                     return Err("a decision names who made it".into());
+                }
+                version
+            }
+            Self::DocumentLinked {
+                version, to, by, ..
+            } => {
+                let well_formed = to
+                    .split_once(':')
+                    .is_some_and(|(k, n)| ["machine", "site"].contains(&k) && !n.is_empty());
+                if by.is_empty() || !well_formed {
+                    return Err("a link names who made it and a machine:… or site:…".into());
                 }
                 version
             }
@@ -341,5 +386,7 @@ pub struct Read {
     pub findings: Vec<Finding>,
 }
 
+#[cfg(test)]
+mod foundation_tests;
 #[cfg(test)]
 mod tests;

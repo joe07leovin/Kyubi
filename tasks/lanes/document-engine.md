@@ -27,6 +27,16 @@ engine API Look, kyubi-ask (`ask`, `Drafter`, recorded answers in tests), quick-
 already in Cargo.lock, the screens' tokens and components.
 
 ## Build (each step pushed)
+0. Foundation (owner 2026-11-22, built first; steps 1-4 sit on it). Document store:
+   content-addressed (the same bytes stored once), versioned (a name's versions in order), every
+   version a sealed DocumentKept (metadata + SHA-256), the bytes encrypted at rest with the
+   site's data keys (kyubi-security KeyRing, the same cipher as encrypted logs), linked to
+   machines and sites by sealed DocumentLinked records; folders are views over those links, not
+   paths. Vector index: a read side rebuilt from the store, one entry per passage of a page,
+   embedded on the CPU on site behind an `Embedder` interface; the embedding model is a setting
+   (a pack). Semantic search is a Look; Ask retrieves passages through it and quotes the source
+   page. Proof: dedupe, version history, rebuild equals incremental, a paraphrased passage
+   found, memory per 1,000 pages measured.
 1. crate kyubi-documents: document identity and versions (SHA-256), sealed kinds
    (DocumentKept, DocumentEvidence, DocumentDecision), DEXPI reader → proposals (machine with
    class, instrument on machine, connection from → to), with the XML element as its place.

@@ -37,6 +37,8 @@ pub struct Kept {
     pub findings: Vec<Finding>,
     /// A person's decision: confirmed or declined, by whom, when.
     pub decision: Option<(bool, String, i64)>,
+    /// Machines and sites it is linked to (`machine:P-101`, `site:A1`), in order.
+    pub links: Vec<String>,
 }
 
 /// The Look: kept documents, newest first.
@@ -145,6 +147,7 @@ impl Documents {
                     at_ms,
                     findings: vec![],
                     decision: None,
+                    links: vec![],
                 });
             }
             DocumentRecord::DocumentEvidence { version, finding } => {
@@ -165,6 +168,14 @@ impl Documents {
                     kept.decision = Some((confirmed, by, at_ms));
                 }
             }
+            DocumentRecord::DocumentLinked { version, to, .. } => {
+                if let Some(kept) = self.kept.get_mut(&version)
+                    && !kept.links.contains(&to)
+                {
+                    kept.links.push(to);
+                    kept.links.sort();
+                }
+            }
         }
     }
 
@@ -176,6 +187,44 @@ impl Documents {
             documents,
             not_kept: self.not_kept,
         }
+    }
+
+    /// A name's versions, oldest first: its history.
+    pub fn history(&self, name: &str) -> Vec<&Kept> {
+        let mut versions: Vec<&Kept> = self.kept.values().filter(|k| k.name == name).collect();
+        versions.sort_by(|a, b| {
+            a.at_ms
+                .cmp(&b.at_ms)
+                .then_with(|| a.version.cmp(&b.version))
+        });
+        versions
+    }
+
+    /// A folder: the latest version of each name linked to `to` (`machine:P-101`, `site:A1`).
+    /// Folders are views over links, not paths.
+    pub fn folder(&self, to: &str) -> Vec<&Kept> {
+        let mut latest: BTreeMap<&str, &Kept> = BTreeMap::new();
+        for kept in self
+            .kept
+            .values()
+            .filter(|k| k.links.iter().any(|l| l == to))
+        {
+            let newer = latest
+                .get(kept.name.as_str())
+                .is_none_or(|old| (kept.at_ms, &kept.version) > (old.at_ms, &old.version));
+            if newer {
+                latest.insert(&kept.name, kept);
+            }
+        }
+        latest.into_values().collect()
+    }
+
+    /// Every kept version with its kind, in version order: what a rebuild of the index reads.
+    pub fn versions(&self) -> Vec<(String, Kind)> {
+        self.kept
+            .values()
+            .map(|k| (k.version.clone(), k.kind))
+            .collect()
     }
 
     /// The confirmed findings of every kept version: the evidence naming and the model use.

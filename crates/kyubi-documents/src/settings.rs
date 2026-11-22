@@ -28,6 +28,14 @@ pub struct Settings {
     pub tag_pattern: String,
     /// Documents kept at most by the read side (older versions of a name stay sealed).
     pub documents: usize,
+    /// The embedding model of the passage index (a pack name).
+    pub embedding: String,
+    /// Dimensions of a passage vector.
+    pub dims: usize,
+    /// Largest passage in characters.
+    pub passage_chars: usize,
+    /// Passages kept in the index at most.
+    pub passages: usize,
 }
 
 impl Settings {
@@ -48,6 +56,12 @@ impl Settings {
         regex::Regex::new(&settings.tag_pattern).map_err(|e| format!("tag_pattern: {e}"))?;
         if settings.document_bytes == 0 || settings.pages == 0 || settings.findings == 0 {
             return Err("document_bytes, pages and findings must be above zero".into());
+        }
+        if settings.dims == 0 || settings.passage_chars == 0 {
+            return Err("dims and passage_chars must be above zero".into());
+        }
+        if crate::index::embedder(&settings).is_none() {
+            return Err(format!("embedding: no model named {}", settings.embedding));
         }
         Ok(settings)
     }
