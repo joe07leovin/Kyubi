@@ -94,7 +94,7 @@ describe('Ask for a rule', () => {
     expect(await within(panel).findByRole('alert')).toHaveProperty('textContent', t.ask.failed);
   });
 
-  it('other screens keep their Ask panel as before', async () => {
+  it('other screens ask the data instead, and say when this box cannot', async () => {
     window.location.hash = '#/';
     const fake = fakeEngine({ 'look:screens': ok(settings) });
     render(<App fetcher={fake.fetcher} now={() => NOW} />);
@@ -104,6 +104,6 @@ describe('Ask for a rule', () => {
     fireEvent.click(screen.getByRole('button', { name: en.ask }));
     const panel = screen.getByRole('complementary', { name: en.ask });
     expect(within(panel).queryByLabelText(t.ask.label)).toBeNull();
-    expect(within(panel).getByText(en.r2.askMissing)).toBeTruthy();
+    expect(await within(panel).findByText(en.data.unavailable)).toBeTruthy();
   });
 });

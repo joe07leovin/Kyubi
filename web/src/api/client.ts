@@ -4,6 +4,8 @@ import * as d from './decode';
 import type {
   SchemaChange,
   SchemaDraftView,
+  DataAnswerView,
+  DataViewsView,
   SchemaNamesView,
   SchemasView,
   SignalNamesView,
@@ -210,6 +212,29 @@ export class Client {
 
   askFieldDraft(job: string, signal: AbortSignal | null = null): Promise<SchemaDraftView> {
     return this.call('/v1/set-up/ask/draft', { id: job }, (v) => d.decode(d.schemaDraftView, v), signal);
+  }
+
+  /** Ask the data: the views a query may read and how far one may go. */
+  dataViews(signal: AbortSignal | null = null): Promise<DataViewsView> {
+    return this.call('/v1/data/views', {}, (v) => d.decode(d.dataViewsView, v), signal);
+  }
+
+  /** Run one read-only query over the views; it is on record before it runs. */
+  dataRun(sql: string): Promise<JobHandle> {
+    return this.call('/v1/data/run', { sql }, (v) => d.decode(d.jobHandle, v));
+  }
+
+  dataAnswer(job: string, signal: AbortSignal | null = null): Promise<DataAnswerView> {
+    return this.call('/v1/data/answer', { id: job }, (v) => d.decode(d.dataAnswerView, v), signal);
+  }
+
+  /** Draft a query from a sentence; it is only shown, a person runs it. */
+  askDataStart(sentence: string): Promise<JobHandle> {
+    return this.call('/v1/data/ask/start', { sentence }, (v) => d.decode(d.jobHandle, v));
+  }
+
+  askDataDraft(job: string, signal: AbortSignal | null = null): Promise<SchemaDraftView> {
+    return this.call('/v1/data/ask/draft', { id: job }, (v) => d.decode(d.schemaDraftView, v), signal);
   }
 
   /** Draft a schema from a sentence; the draft is kept only when a person saves it. */

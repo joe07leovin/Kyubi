@@ -63,8 +63,7 @@ import type {
   RuleSummary,
   RuleVersion,
   RuleView,
-  RulesView,
-} from './types';
+  RulesView, DataAnswerView, DataColumnView, DataFilledView, DataQueryState, DataTableView, DataValue, DataViewsView } from './types';
 
 export class ShapeError extends Error {
   constructor(readonly path: string) {
@@ -517,3 +516,18 @@ export const schemasView = object<SchemasView>({ view: text, items: list(schemaS
 export const schemaNamesView = object<SchemaNamesView>({ schema: schemaSummary, text, page: page(object<SchemaName>({ name: text, signal: signalRef })) });
 export const signalNamesView = object<SignalNamesView>({ signal: signalRef, names: list(object({ schema: text, name: nullable(text) })) });
 export const schemaDraftView = object<SchemaDraftView>({ sentence: text, state: oneOf(askStates), text: nullable(text), provider: nullable(text), elapsed_ms: count, problem: nullable(text) });
+
+const dataValue: Decoder<DataValue> = (value, path) => {
+  if (value === null || typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value))) {
+    return value;
+  }
+  throw new ShapeError(path);
+};
+const dataColumnView = object<DataColumnView>({ name: text, type: text, description: text });
+const dataTableView = object<DataTableView>({ name: text, description: text, columns: list(dataColumnView) });
+export const dataViewsView = object<DataViewsView>({ views: list(dataTableView), answer_rows: count, answer_bytes: count, time_ms: count, view_rows: count });
+const dataFilledView = object<DataFilledView>({ view: text, rows: count, complete: flag });
+export const dataAnswerView = object<DataAnswerView>({
+  sql: text, digest: text, state: oneOf<DataQueryState>(['running', 'ready', 'refused']), refused: nullable(text),
+  columns: list(text), rows: list(list(dataValue)), truncated: nullable(text), views: list(dataFilledView), elapsed_ms: count,
+});
