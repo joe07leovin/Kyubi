@@ -258,7 +258,7 @@ pub(crate) fn component_settings_command(
                 config,
                 &editing,
                 &file.draft,
-                ui::retained_connection_guard,
+                crate::commands::workspace_ui::retained_connection_guard,
             )?;
             let review = mapping_commit::digest_of(&serde_json::to_vec(&(
                 "kyubi-component-settings-file-v1",

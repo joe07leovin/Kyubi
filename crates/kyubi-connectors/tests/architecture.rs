@@ -1875,7 +1875,6 @@ fn the_engine_names_no_command() {
     assert!(faults.is_empty(), "the engine names commands: {faults:?}");
 }
 
-
 /// Production text of one kyubi-base module (its file and folder, without test modules).
 fn module_code(src: &cargo_metadata::camino::Utf8Path, module: &str) -> Vec<String> {
     let mut files = Vec::new();
@@ -1887,15 +1886,26 @@ fn module_code(src: &cargo_metadata::camino::Utf8Path, module: &str) -> Vec<Stri
     if folder.exists() {
         rust_files(folder.as_std_path(), &mut files);
     }
-    files
-        .into_iter()
-        .filter(|f| {
-            !f.file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| n.contains("test"))
-        })
-        .map(|f| without_test_module(&std::fs::read_to_string(f).unwrap()).to_owned())
-        .collect()
+    let mut code = Vec::new();
+    while let Some(file) = files.pop() {
+        if file
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.contains("test"))
+        {
+            continue;
+        }
+        let text = without_test_module(&std::fs::read_to_string(&file).unwrap()).to_owned();
+        // A file the module includes by `#[path]` is part of the module.
+        let mut rest = text.as_str();
+        while let Some(at) = rest.find("#[path = \"") {
+            rest = &rest[at + "#[path = \"".len()..];
+            let included = &rest[..rest.find('"').unwrap_or(0)];
+            files.push(file.parent().unwrap().join(included));
+        }
+        code.push(text);
+    }
+    code
 }
 
 /// The modules a module's code names as `crate::<module>`.

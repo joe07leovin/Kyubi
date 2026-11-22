@@ -9,3 +9,5 @@ pub(crate) mod names;
 pub mod ontology_proposals;
 pub mod settings;
 pub(crate) mod workspace;
+/// The workspace screen and its book export and import.
+pub(crate) mod workspace_ui;

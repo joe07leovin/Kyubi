@@ -1,6 +1,5 @@
 //! File-only adapter preflight over the same descriptor/draft validation as F1.
 use anyhow::{Context as _, Result, ensure};
-use kyubi_config::setup::{self, DraftDocument};
 use std::{io::Write as _, num::NonZeroUsize, path::Path};
 
 pub(crate) fn read(path: &Path, limit: NonZeroUsize) -> Result<Vec<u8>> {
@@ -37,45 +36,6 @@ pub(crate) fn installed_packages(
         })
         .collect())
 }
-/// Registry is derived only from verified package versions and host-owned fields.
-pub(crate) fn registered(config: &Path, limit: NonZeroUsize) -> Result<setup::DeclarationRegistry> {
-    let adapters = crate::workspace::ui::new_setup_adapters(config)?;
-    let declarations = adapters
-        .into_iter()
-        .map(|adapter| setup::installed_declaration(adapter, limit))
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(setup::DeclarationRegistry::new(declarations)?)
-}
-pub(crate) fn load_registered(
-    config: &Path,
-    path: &Path,
-    registry: &setup::DeclarationRegistry,
-    limit: NonZeroUsize,
-) -> Result<kyubi_adapter_contract::connection_setup::SetupDraft> {
-    let bytes = read(path, limit)?;
-    if let Ok(draft) = registry.parse_draft(&bytes, limit) {
-        return Ok(draft);
-    }
-    let mut choices = Vec::new();
-    for package in installed_packages(config)? {
-        let declaration = setup::installed_declaration(package.manifest.setup.clone(), limit)?;
-        if let Ok(candidate) = DraftDocument::parse(&bytes, &declaration, limit) {
-            choices.push(crate::workspace::ui::prefill_setup(
-                config,
-                &package,
-                candidate.draft,
-            )?);
-        }
-    }
-    ensure!(
-        choices.len() == 1,
-        "Candidate must bind one installed package declaration; choose the exact version in Add connection when metadata is ambiguous"
-    );
-    choices
-        .pop()
-        .context("Installed setup declaration is unavailable")
-}
-
 /// Reuse the protected create-new export mechanism for source and component files.
 pub(crate) fn write_new(file: &Path, encoded: &str) -> Result<()> {
     let mut out = std::fs::OpenOptions::new()

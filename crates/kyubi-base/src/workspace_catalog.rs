@@ -13,7 +13,7 @@ use std::{
 impl Collection {
     /// Validate the complete inventory independently of delivery selection limits.
     /// Address-only workspace keys must be unambiguous across representations.
-    pub(super) fn package_catalog(
+    pub(crate) fn package_catalog(
         &self,
         capacity: NonZeroUsize,
     ) -> Result<BTreeMap<String, Vec<WireChannel>>> {
@@ -68,7 +68,7 @@ impl Collection {
     /// Apply workspace selection without changing connection ownership or options.
     /// A disabled connection keeps its configured selection; selecting it requires
     /// the existing reviewed connection action, never an implicit enable.
-    pub(super) fn select_package_channels(&mut self, selected: &BTreeSet<SignalKey>) -> Result<()> {
+    pub(crate) fn select_package_channels(&mut self, selected: &BTreeSet<SignalKey>) -> Result<()> {
         let Some(mut installed) = self.installed.clone() else {
             return Ok(());
         };
@@ -165,7 +165,7 @@ impl Collection {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-pub(super) fn fixture() -> (tempfile::TempDir, std::path::PathBuf, Collection) {
+pub(crate) fn fixture() -> (tempfile::TempDir, std::path::PathBuf, Collection) {
     use kyubi_adapter_contract::{
         adapter_source::WireProtocol,
         connection_setup::SetupDraft,

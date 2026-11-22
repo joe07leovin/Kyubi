@@ -323,14 +323,14 @@ fn run(program: role::Program) -> anyhow::Result<()> {
             commands::adapter_settings::command(&cli.config, args)
         }
         Some(Command::Status { json }) => status::status(&cli.config, *json, &registry, &clock),
-        Some(Command::Open { by, setup_draft }) => workspace::ui::open_with_setup(
+        Some(Command::Open { by, setup_draft }) => commands::workspace_ui::open_with_setup(
             &cli.config,
             by.clone(),
             setup_draft.as_deref(),
             &owners,
             |edge, policy| {
                 package_factory(&cli.config, edge, policy, credentials.clone()).map(|factory| {
-                    workspace::ui::Services {
+                    commands::workspace_ui::Services {
                         credentials: credentials.clone(),
                         browse: factory.clone(),
                         setup: factory,
@@ -338,8 +338,8 @@ fn run(program: role::Program) -> anyhow::Result<()> {
                 })
             },
         ),
-        Some(Command::Export { file }) => workspace::ui::export_book(&cli.config, file),
-        Some(Command::Import(args)) => workspace::ui::import_book(&cli.config, args),
+        Some(Command::Export { file }) => commands::workspace_ui::export_book(&cli.config, file),
+        Some(Command::Import(args)) => commands::workspace_ui::import_book(&cli.config, args),
         Some(Command::Check { file }) => {
             let file = match file {
                 Some(file) => file.clone(),
@@ -360,15 +360,15 @@ fn run(program: role::Program) -> anyhow::Result<()> {
             | cli::WorkspaceCommand::Forget,
         )) => anyhow::bail!("workspace context command was not handled"),
         Some(Command::Workspace(cli::WorkspaceCommand::ExportBook { out })) => {
-            workspace::ui::export_book(&cli.config, out)
+            commands::workspace_ui::export_book(&cli.config, out)
         }
         Some(Command::Workspace(cli::WorkspaceCommand::ImportBook(args))) => {
-            workspace::ui::import_book(&cli.config, args)
+            commands::workspace_ui::import_book(&cli.config, args)
         }
         Some(Command::Workspace(cli::WorkspaceCommand::Open { by })) => {
-            workspace::ui::open(&cli.config, by.clone(), &owners, |edge, policy| {
+            commands::workspace_ui::open(&cli.config, by.clone(), &owners, |edge, policy| {
                 package_factory(&cli.config, edge, policy, credentials.clone()).map(|factory| {
-                    workspace::ui::Services {
+                    commands::workspace_ui::Services {
                         credentials: credentials.clone(),
                         browse: factory.clone(),
                         setup: factory,

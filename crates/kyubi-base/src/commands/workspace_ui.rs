@@ -1,5 +1,16 @@
 //! Workspace I/O adapter: retained draft and one cancellable discovery worker.
-use super::*;
+use crate::channels::Channels;
+use crate::workspace::*;
+use crate::{mapping_bundle, mapping_commit};
+use anyhow::anyhow;
+use kyubi_context::mapping_review::{ReviewFilter, ReviewSession};
+use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
+use kyubi_context::mapping_workspace::{MappingWorkspace, SignalKey, WorkspaceBase};
+use kyubi_core::SourceChannel;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
 use kyubi_context::mapping_revision::ExportMetadata;
 use kyubi_context::mapping_workspace::{WorkspaceConnection, WorkspaceLoad};
 use kyubi_context::ports::WorkspaceIo;
@@ -136,7 +147,7 @@ pub(crate) fn open_with_setup(
         backend.setup_factory = Some(services.setup);
     }
     if let Some(file) = candidate {
-        backend.initial_setup = Some(crate::adapter_settings::load_registered(
+        backend.initial_setup = Some(load_registered(
             config,
             file,
             backend
@@ -217,9 +228,8 @@ impl Backend {
         };
         // Invalid metadata/budgets disable setup visibly, not the settings editor
         // needed to repair a reduced admission budget.
-        let setup_declarations =
-            crate::adapter_settings::registered(config, policy.runtime.runtime_input_max_bytes)
-                .map_err(|error| error.to_string());
+        let setup_declarations = registered(config, policy.runtime.runtime_input_max_bytes)
+            .map_err(|error| error.to_string());
         Ok(Self {
             setup_factory: None,
             credentials: None,
@@ -1609,8 +1619,49 @@ pub(crate) fn import_book(
 }
 
 #[cfg(test)]
-#[path = "../tests/support/workspace_package_setup.rs"]
+#[path = "../../tests/support/workspace_package_setup.rs"]
 mod package_setup_tests;
 #[cfg(test)]
-#[path = "../tests/support/workspace_package_browse.rs"]
+#[path = "../../tests/support/workspace_package_browse.rs"]
 mod package_tests;
+
+/// Registry is derived only from verified package versions and host-owned fields.
+pub(crate) fn registered(
+    config: &Path,
+    limit: std::num::NonZeroUsize,
+) -> anyhow::Result<kyubi_config::setup::DeclarationRegistry> {
+    let adapters = new_setup_adapters(config)?;
+    let declarations = adapters
+        .into_iter()
+        .map(|adapter| kyubi_config::setup::installed_declaration(adapter, limit))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(kyubi_config::setup::DeclarationRegistry::new(declarations)?)
+}
+pub(crate) fn load_registered(
+    config: &Path,
+    path: &Path,
+    registry: &kyubi_config::setup::DeclarationRegistry,
+    limit: std::num::NonZeroUsize,
+) -> anyhow::Result<kyubi_adapter_contract::connection_setup::SetupDraft> {
+    let bytes = crate::adapter_settings::read(path, limit)?;
+    if let Ok(draft) = registry.parse_draft(&bytes, limit) {
+        return Ok(draft);
+    }
+    let mut choices = Vec::new();
+    for package in crate::adapter_settings::installed_packages(config)? {
+        let declaration =
+            kyubi_config::setup::installed_declaration(package.manifest.setup.clone(), limit)?;
+        if let Ok(candidate) =
+            kyubi_config::setup::DraftDocument::parse(&bytes, &declaration, limit)
+        {
+            choices.push(prefill_setup(config, &package, candidate.draft)?);
+        }
+    }
+    anyhow::ensure!(
+        choices.len() == 1,
+        "Candidate must bind one installed package declaration; choose the exact version in Add connection when metadata is ambiguous"
+    );
+    choices
+        .pop()
+        .ok_or_else(|| anyhow!("Installed setup declaration is unavailable"))
+}

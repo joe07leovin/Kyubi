@@ -173,7 +173,7 @@ fn package_settings_pending_draft_is_preserved_and_applied_draft_rebases_only_re
 
 #[test]
 fn package_settings_policy_guard_runs_inside_shared_lock_before_any_new_commit() {
-    let (_temporary, config, _) = super::super::catalog::fixture();
+    let (_temporary, config, _) = crate::workspace::catalog::fixture();
     let current = crate::settings::load(&config).unwrap();
     let store = crate::state::store(&config);
     let mapping = kyubi_mapping_csv::write_mapping(&schema_fixture::schema(), &[]).unwrap();
@@ -548,9 +548,9 @@ fn package_metadata_file_prefills_owned_fields_without_inventing_connection_iden
     )
     .unwrap();
     let registry =
-        crate::adapter_settings::registered(&config, policy.runtime.runtime_input_max_bytes)
+        crate::commands::workspace_ui::registered(&config, policy.runtime.runtime_input_max_bytes)
             .unwrap();
-    let mut draft = crate::adapter_settings::load_registered(
+    let mut draft = crate::commands::workspace_ui::load_registered(
         &config,
         &path,
         &registry,

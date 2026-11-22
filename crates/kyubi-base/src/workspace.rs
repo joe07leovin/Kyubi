@@ -5,9 +5,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, anyhow};
-use kyubi_context::mapping_review::{ReviewFilter, ReviewSession};
-use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
-use kyubi_context::mapping_workspace::{MappingWorkspace, SignalKey, WorkspaceBase};
 use kyubi_core::SourceChannel;
 
 use serde::{Deserialize, Serialize};
@@ -16,18 +13,18 @@ use crate::channels::Channels;
 use crate::{mapping_bundle, mapping_commit};
 
 #[path = "workspace_catalog.rs"]
-mod catalog;
+pub(crate) mod catalog;
 
 // One captured edit context and planner for read-settings transactions. The
 // terminal adapter supplies its retained-draft guard and network probing only.
 pub(crate) struct EditingSettings {
     pub(crate) file: Option<kyubi_config::appearance::FileEdit>,
-    owner: Option<String>,
-    store: PathBuf,
+    pub(crate) owner: Option<String>,
+    pub(crate) store: PathBuf,
     pub(crate) opening: kyubi_adapter_contract::connection_setup::SetupDraft,
     pub(crate) base: String,
-    pending: Option<kyubi_adapter_contract::connection_setup::SetupDraft>,
-    tested: Option<kyubi_adapter_contract::connection_setup::SetupDraft>,
+    pub(crate) pending: Option<kyubi_adapter_contract::connection_setup::SetupDraft>,
+    pub(crate) tested: Option<kyubi_adapter_contract::connection_setup::SetupDraft>,
 }
 
 pub(crate) fn prepare_settings_candidate(
@@ -109,16 +106,16 @@ pub(crate) fn prepare_settings_candidate(
 
 // Shared revision actions: UI and file workflows reuse the existing transaction.
 pub(crate) struct AdditionalConnection {
-    policy: kyubi_adapter_contract::configuration::ConfigurationPolicy,
-    evidence_name: &'static str,
-    store: PathBuf,
+    pub(crate) policy: kyubi_adapter_contract::configuration::ConfigurationPolicy,
+    pub(crate) evidence_name: &'static str,
+    pub(crate) store: PathBuf,
     pub(crate) digest: String,
     pub(crate) collection_base: String,
-    mapping_base: String,
-    collection: Vec<u8>,
-    mapping: Vec<u8>,
-    rules: Option<Vec<u8>>,
-    description: String,
+    pub(crate) mapping_base: String,
+    pub(crate) collection: Vec<u8>,
+    pub(crate) mapping: Vec<u8>,
+    pub(crate) rules: Option<Vec<u8>>,
+    pub(crate) description: String,
 }
 
 pub(crate) fn connection_change(
@@ -649,8 +646,6 @@ pub(crate) fn admit_packages(
     }
     Ok(())
 }
-#[path = "workspace_ui.rs"]
-pub(crate) mod ui;
 
 /// Capture restart-bound owner policies through their declared port, not identity switches.
 pub(crate) fn restart_component_settings(

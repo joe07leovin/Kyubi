@@ -33,7 +33,7 @@ pub(super) fn installed_fixture() -> (tempfile::TempDir, PathBuf) {
 pub(super) fn installed_fixture_mode(mode: &str) -> (tempfile::TempDir, PathBuf) {
     use kyubi_adapter_contract::adapter::PackageRepository as _;
     use sha2::Digest as _;
-    let (temporary, config, _) = super::super::catalog::fixture();
+    let (temporary, config, _) = crate::workspace::catalog::fixture();
     let policy = crate::settings::effective(&config).unwrap();
     let package = temporary.path().join("package");
     std::fs::create_dir(&package).unwrap();
@@ -340,7 +340,7 @@ fn controlled(backend: &mut Backend, fault: Fault) -> Arc<Controlled> {
 #[test]
 fn package_workspace_browse_cancellation_and_stale_results_leave_retained_draft_unchanged() {
     for change in ["cancel", "config", "policy", "head"] {
-        let (_temporary, config, _) = super::super::catalog::fixture();
+        let (_temporary, config, _) = crate::workspace::catalog::fixture();
         let mut backend = Backend::new(&config, None).unwrap();
         let control = controlled(&mut backend, Fault::None);
         // A retained marker is not read in this path; failed work must not replace it.
@@ -396,7 +396,7 @@ fn package_workspace_browse_keeps_reviewed_read_options_and_reports_capability_f
         Fault::Close,
         Fault::Unsupported,
     ] {
-        let (_temporary, config, _) = super::super::catalog::fixture();
+        let (_temporary, config, _) = crate::workspace::catalog::fixture();
         let mut backend = Backend::new(&config, None).unwrap();
         let original = backend.collection.source_catalog.clone();
         let control = controlled(&mut backend, fault);
@@ -425,7 +425,7 @@ fn package_workspace_browse_keeps_reviewed_read_options_and_reports_capability_f
 
 #[test]
 fn package_workspace_browse_timeout_releases_its_owned_session_and_unknown_sources_do_not_open() {
-    let (_temporary, config, _) = super::super::catalog::fixture();
+    let (_temporary, config, _) = crate::workspace::catalog::fixture();
     let current = crate::settings::load(&config).unwrap();
     crate::settings::update(
         &config,
