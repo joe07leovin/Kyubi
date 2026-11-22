@@ -593,7 +593,27 @@ fn capture_context(
 /// The time a group confirmation sealed just before the mapping change at `seq` asked to fix
 /// the past from, if it did: its `NamesConfirmed` parts are the records right before the change.
 fn corrected_from(reader: &WalReader, seq: SeqId) -> Result<Option<i64>> {
-    let back = u64::try_from(kyubi_context::names_confirmed::MAX_PARTS).unwrap_or(u64::MAX);
+    // The record right before the change says how many parts to look back over.
+    let before = |n: u64| -> Result<Option<SeqId>> {
+        n.checked_sub(1)
+            .filter(|n| *n > 0)
+            .map(SeqId::new)
+            .transpose()
+            .map_err(Into::into)
+    };
+    let Some(last) = seq.get().checked_sub(1).filter(|n| *n > 0) else {
+        return Ok(None);
+    };
+    let back = match reader
+        .rows_since_blocking(before(last)?, Limit::new(1)?)?
+        .first()
+        .and_then(|row| {
+            row.record()
+                .open::<kyubi_context::names_confirmed::NamesConfirmed>()
+        }) {
+        Some(Ok(part)) => u64::from(part.parts),
+        _ => return Ok(None),
+    };
     let first = seq.get().saturating_sub(back).max(1);
     let since = first
         .checked_sub(1)
@@ -1611,6 +1631,11 @@ log_dir={:?}
             &"ab".repeat(32),
             &[("plc-1".to_owned(), "D:100".to_owned())],
             Some(400),
+            kyubi_context::names_confirmed::PartLimits {
+                tags_per_part: 2048,
+                max_parts: 64,
+                text_bytes: 1024,
+            },
         );
         crate::mapping_history::append_records(
             &history,

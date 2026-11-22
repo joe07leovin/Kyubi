@@ -1934,13 +1934,6 @@ impl Ports {
                         .map(|l| l.4.as_slice())
                         .ok_or(api::Error::Conflict)?
                 };
-                // One confirmation seals at most this many tags (its parts are bounded).
-                if members.len()
-                    > kyubi_context::names_confirmed::MAX_PARTS
-                        * kyubi_context::names_confirmed::TAGS_PER_PART
-                {
-                    return Err(api::Error::InvalidRequest);
-                }
                 // Exactly the tags shown, or nothing: a group that changed since is refused.
                 if members.is_empty()
                     || members.len() as u64 != *count
@@ -2099,7 +2092,7 @@ impl Ports {
                         })
                         .ok_or(api::Error::Conflict)?
                 };
-                Some(Confirmed {
+                let confirmed = Confirmed {
                     group: if label.is_empty() {
                         group.clone()
                     } else {
@@ -2110,7 +2103,17 @@ impl Ports {
                         .map(|&i| (p.rows[i].device.clone(), p.rows[i].address.clone()))
                         .collect(),
                     fix_past_from: *fix_past_from,
-                })
+                };
+                // One confirmation seals at most the site's parts of the site's size, each
+                // text within the site's bound (naming-evidence.toml `[confirm]`).
+                if !self
+                    .behaviour
+                    .part_limits()
+                    .admits(&confirmed.tags, &confirmed.group)
+                {
+                    return Err(api::Error::InvalidRequest);
+                }
+                Some(confirmed)
             }
             _ => None,
         };
@@ -2251,6 +2254,7 @@ impl Ports {
             &mapping,
             &confirmed.tags,
             confirmed.fix_past_from,
+            self.behaviour.part_limits(),
         )
         .iter()
         .map(kyubi_core::Record::of)

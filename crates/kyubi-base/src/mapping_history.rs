@@ -135,14 +135,41 @@ pub fn last(dir: &Path) -> anyhow::Result<Option<MappingChange>> {
     // are not needed to open it, so none are passed.
     // A group confirmation's parts (`NamesConfirmed`) are sealed just before their change; a
     // crash between leaves them last, so the last change is looked for past them.
-    Ok(kyubi_wal::tail::last_record_within::<MappingChange>(
-        dir,
-        kyubi_core::LogKind::Mapping,
-        Default::default(),
-        &kyubi_core::KindOwners::default(),
-        kyubi_context::names_confirmed::MAX_PARTS + 1,
-    )?
-    .map(|(_, change)| change))
+    // The last record says how far back to look: a part names how many parts it belongs to.
+    let within = |n: usize| {
+        kyubi_wal::tail::last_record_within::<MappingChange>(
+            dir,
+            kyubi_core::LogKind::Mapping,
+            Default::default(),
+            &kyubi_core::KindOwners::default(),
+            n,
+        )
+    };
+    match within(1) {
+        Ok(found) => Ok(found.map(|(_, change)| change)),
+        Err(refused) => {
+            let part = kyubi_wal::tail::last_record_within::<
+                kyubi_context::names_confirmed::NamesConfirmed,
+            >(
+                dir,
+                kyubi_core::LogKind::Mapping,
+                Default::default(),
+                &kyubi_core::KindOwners::default(),
+                1,
+            )
+            .map_err(|_| refused)?;
+            // A crash part-way and a retry can leave more parts than one confirmation has:
+            // the look-back widens over them until the change before them is found.
+            let mut n = part.map_or(1, |(_, p)| p.parts as usize).saturating_add(1);
+            loop {
+                match within(n) {
+                    Ok(found) => return Ok(found.map(|(_, change)| change)),
+                    Err(e) if n >= u32::MAX as usize / 2 => return Err(e.into()),
+                    Err(_) => n = n.saturating_mul(2),
+                }
+            }
+        }
+    }
 }
 
 /// One line of the history, for people.
@@ -172,7 +199,7 @@ pub fn describe(change: &MappingChange) -> String {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use kyubi_context::names_confirmed::{MAX_PARTS, NamesConfirmed};
+    use kyubi_context::names_confirmed::{NamesConfirmed, PartLimits};
 
     fn change(at: i64) -> MappingChange {
         MappingChange {
@@ -196,8 +223,32 @@ mod tests {
         let tags: Vec<_> = (0..5000)
             .map(|i| ("plc-1".to_owned(), format!("VSD{i}_SPEED")))
             .collect();
-        let parts = NamesConfirmed::parts("anna", 9, "VSD*_SPEED", &"ab".repeat(32), &tags, None);
-        assert!(parts.len() > 1 && parts.len() <= MAX_PARTS);
+        let limits = PartLimits {
+            tags_per_part: 2048,
+            max_parts: 64,
+            text_bytes: 1024,
+        };
+        let parts = NamesConfirmed::parts(
+            "anna",
+            9,
+            "VSD*_SPEED",
+            &"ab".repeat(32),
+            &tags,
+            None,
+            limits,
+        );
+        assert_eq!(parts.len(), 3);
+        // A crash after the second part: recovery still finds the change before them.
+        append_records(
+            dir.path(),
+            &edge,
+            vec![
+                Record::of(&parts[0]).unwrap(),
+                Record::of(&parts[1]).unwrap(),
+            ],
+        )
+        .unwrap();
+        assert_eq!(last(dir.path()).unwrap(), Some(change(5)));
         append_records(
             dir.path(),
             &edge,

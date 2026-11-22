@@ -59,7 +59,8 @@ correction record (what changed, from when) in their stream.
 | A hostile or damaged `NamesConfirmed` (digest, part, empty tags, control text, T after confirmation) | context `a_damaged_or_hostile_confirmation_is_refused` |
 | A crash between the parts and the change | base `a_confirmation_whose_change_never_followed…` |
 | A correction that would reorder a meaning | base `a_correction_that_would_reorder…` |
-| Thousands of tags | parts of 2048, at most 64; the role refuses a larger group; groups and previews bounded by settings (`page_items`, `name_preview`) |
+| Thousands of tags | parts of `tags_per_part` (2048), at most `max_parts` (64), texts of at most `text_bytes` (1024): settings in naming-evidence.toml `[confirm]`, checked when a group is confirmed; the role refuses a larger group; groups and previews bounded by settings (`page_items`, `name_preview`) |
+| A crash part-way, then the same group again (more trailing parts than one confirmation has) | base `a_confirmation_whose_change_never_followed…` (recovery widens its look-back over them) |
 
 | # | Decision (taken without asking; the safer option) |
 | --- | --- |
@@ -67,6 +68,7 @@ correction record (what changed, from when) in their stream.
 | 2 | A group is bound by the digest of exactly its tags, not a tag list on the wire. |
 | 3 | The covered tags are a new record (kind 37) rather than a change to the mapping change's fixed layout; it is linked by order and by the reviewed draft's digest (the change names the framed bundle). |
 | 4 | Fix the past dates the whole snapshot of that change from T: the change holds only that group's names. |
+| 6 | The part limits are the site's settings, checked when a confirmation is made; a sealed record has no limit of its own (its envelope bounds it), so a site that changes them still reads what it sealed. Readers look back as far as the parts say, not a fixed number. (Reviewer's hard-coded-limit scan, 2026-11-22.) |
 | 5 | A correction that cannot be applied in order falls back to the change's time instead of refusing the mapping (activation never stops on it). |
 
 Proof (rule 16): `python3 tools/affected.py --base origin/main` at 8ad09092: 404 `test result: ok`,

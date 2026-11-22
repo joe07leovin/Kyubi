@@ -24,6 +24,11 @@ range_margin = 0.5
 # accepted with the others in one step. Absent: the pattern pack's high mark (0.8 in process).
 [confirm]
 # sure_at = 0.8
+# One confirmation is sealed in parts of at most tags_per_part tags, at most max_parts parts;
+# a device, address or group label is at most text_bytes long. A larger group is refused.
+tags_per_part = 2048
+max_parts = 64
+text_bytes = 1024
 
 # Weakest evidence kind accepted, from the pattern pack's list. Empty accepts any kind.
 [minimum_evidence]
