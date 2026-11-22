@@ -274,3 +274,4 @@ reviewer.
 | Rules | ENGINE_IN_COMMANDS locked empty; clock, log opener and no-command rules read the engine library; new: `the_engine_library_depends_on_no_command_crate` (no kyubi-base, role, clap, terminal crates), `the_engine_library_prints_only_what_is_listed` (PRINTS_IN_ENGINE, 8 sites, may only shrink); checked both bite |
 | Tests | 261 = 121 commands + 139 engine (+1 ignored), same as before; 1 failed: the storage refusal |
 Not done: the collector as an `Engine` on the bus (E4) and the 8 print sites.
+| Affected (base origin/main, 90 crates, head 9bbe1d84) | fmt, architecture (40) ok; 2,546 passed, 1 failed: the storage refusal; clippy refused one helper the removed reach rule left unused (`crate_paths`), removed in the next commit (clippy on kyubi-connectors clean after) |

@@ -1914,25 +1914,6 @@ fn module_code(src: &cargo_metadata::camino::Utf8Path, module: &str) -> Vec<Stri
     code
 }
 
-/// The modules a module's code names as `crate::<module>`.
-fn crate_paths(code: &[String], modules: &BTreeSet<String>) -> BTreeSet<String> {
-    let mut found = BTreeSet::new();
-    for text in code {
-        let mut rest = text.as_str();
-        while let Some(at) = rest.find("crate::") {
-            rest = &rest[at + "crate::".len()..];
-            let name: String = rest
-                .chars()
-                .take_while(|c| c.is_alphanumeric() || *c == '_')
-                .collect();
-            if modules.contains(&name) {
-                found.insert(name);
-            }
-        }
-    }
-    found
-}
-
 /// The engine library reaches no command: it depends on no command crate (kyubi-base, a role,
 /// the terminal screen) and on no terminal or argument library, so nothing it reaches can name a
 /// command handler or the terminal's styling; it reports through `engine_ports::Report`.
