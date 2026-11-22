@@ -22,12 +22,19 @@ Core product:
 - [ ] Ask the data in plain words (owner 2026-11-21): ad-hoc questions over the read sides (never
   the sealed log directly). Ask turns the question into SQL over the read sides, shows the query,
   runs it read-only with limits; the same SQL face on REST/GraphQL. No new query language.
+- [ ] Document engine, READ (owner 2026-11-21: "docs and diagrams means manuals, DEXPI, P&IDs,
+  notes"): an engine on the bus that reads plant documents into context. DEXPI XML (structured:
+  equipment, nozzles, lines, instruments, connections → model relations directly); P&IDs as
+  PDF/image (symbols, tag labels, lines → proposals; CPU, a person confirms); manuals and datasheets
+  (equipment type, ranges, units, alarms → evidence); notes and logbooks (events, fixes → evidence
+  linked to machines). Everything becomes naming and model EVIDENCE with its source page, never a
+  silent change; the screen is Model › From drawings. Kept documents are sealed and versioned.
 - [ ] Generator engine (owner 2026-11-21): one engine on the bus turning model + template packs into
   artifacts kept current, versioned, sealed, diffable, out by Git sync or download: docs (site
   handbook, tag list, data dictionary per schema), diagrams (plant graph, flows, P&ID-style), and
   SCADA artifacts (tag exports for Ignition, WinCC, FactoryTalk…, alarm lists, faceplates/screens
   from machine types); the reverse, SCADA project import, becomes naming evidence. Vendor formats
-  are packs; no vendor code in the engine. Supersedes the separate docs/diagram item below.
+  are packs; no vendor code in the engine. The document engine above is the READ side; this is the GENERATE side.
 - [ ] Docs and diagram engine (owner 2026-11-21: "we have missed docs and diagram engine"): to be
   defined with the owner. Reviewer's reading: the model drawn as diagrams (plant graph, flows,
   P&ID-like views, the v27 "From drawings" tab incl. DEXPI import) and documents generated from the
