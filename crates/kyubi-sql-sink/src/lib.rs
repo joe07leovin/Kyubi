@@ -46,22 +46,13 @@ impl Row {
             log_name: log.to_string(),
             log: log.genesis().to_string(),
             position: envelope.id().get().to_string(),
-            evidence: hex(&envelope.to_bytes()),
+            evidence: kyubi_fs::hex::encode(&envelope.to_bytes()),
             readable: Readable::from_envelope(envelope),
             context: envelope
                 .open::<kyubi_context_contract::context_rows::Snapshot>()
                 .transpose()?,
         })
     }
-}
-/// Encode binary evidence without protocol-specific interpretation.
-pub fn hex(bytes: &[u8]) -> String {
-    use std::fmt::Write;
-    let mut output = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        let _ = write!(output, "{byte:02x}");
-    }
-    output
 }
 /// The reviewed table is an unqualified ASCII identifier, never a SQL fragment.
 pub fn table(value: &str) -> Result<&str, Error> {
@@ -955,7 +946,7 @@ pub mod qualification {
             );
             assert_eq!(
                 receipts.get(&seq.get()),
-                Some(&hex(&envelope.to_bytes())),
+                Some(&kyubi_fs::hex::encode(&envelope.to_bytes())),
                 "sealed evidence stored exactly"
             );
             assert!(
@@ -1006,7 +997,7 @@ pub mod qualification {
             assert_eq!(row["sequence"].as_u64(), Some(i as u64 + 1));
             assert_eq!(
                 row["evidence"].as_str(),
-                Some(hex(&envelopes[i].to_bytes()).as_str())
+                Some(kyubi_fs::hex::encode(&envelopes[i].to_bytes()).as_str())
             );
         }
         conformance::assert_private(fixture.directory());

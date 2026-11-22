@@ -4,7 +4,7 @@ use kyubi_adapter_contract::adapter_sink::{
 use kyubi_core::{AdapterError, LogId, SeqId};
 use sha2::{Digest, Sha256};
 use std::{
-    io::{Read, Write},
+    io::Read,
     num::NonZeroU64,
     path::{Path, PathBuf},
 };
@@ -43,11 +43,7 @@ impl FilePositions {
     /// Write a whole file durably, or leave the old one.
     fn write(directory: &Path, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         std::fs::create_dir_all(directory)?;
-        let mut temporary = tempfile::NamedTempFile::new_in(directory)?;
-        temporary.write_all(bytes)?;
-        temporary.as_file().sync_all()?;
-        kyubi_fs::rename(temporary.path(), path)?;
-        kyubi_fs::sync_dir(directory)
+        kyubi_fs::save(path, bytes)
     }
     fn records(directory: &Path) -> std::io::Result<Vec<(u64, PathBuf, u64)>> {
         let entries = match std::fs::read_dir(directory) {

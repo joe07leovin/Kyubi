@@ -80,15 +80,12 @@ impl Ledger {
     }
 
     fn compact(&self) -> std::io::Result<()> {
-        let temporary = self.path.with_extension("ledger.new");
-        {
-            let mut file = std::fs::File::create(&temporary)?;
-            for id in &self.order {
-                writeln!(file, "{id} kept")?;
-            }
-            file.sync_all()?;
+        let mut text = String::new();
+        for id in &self.order {
+            text.push_str(id);
+            text.push_str(" kept\n");
         }
-        std::fs::rename(&temporary, &self.path)
+        kyubi_fs::save(&self.path, text.as_bytes())
     }
 
     /// Entries kept.

@@ -30,6 +30,7 @@ fn page_limits() -> PageLimits {
         entities: NonZeroUsize::new(10).unwrap(),
         payload_bytes: NonZeroUsize::new(4096).unwrap(),
         continuation_bytes: NonZeroUsize::new(256).unwrap(),
+        json_depth: 128,
     }
 }
 #[test]

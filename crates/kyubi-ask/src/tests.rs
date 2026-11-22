@@ -54,6 +54,7 @@ const LIMITS: Limits = Limits {
     response_bytes: 4096,
     timeout_seconds: 5,
     retries: 1,
+    cannot_chars: 240,
 };
 
 fn site() -> Value {
@@ -562,21 +563,21 @@ fn the_constrained_copy_drops_limits_but_keeps_the_shape() {
 #[test]
 fn a_cannot_answer_is_a_bounded_one_line_refusal() {
     assert_eq!(
-        crate::cannot(r#"{"cannot":"Rules\nonly   flag."}"#).as_deref(),
+        crate::cannot(r#"{"cannot":"Rules\nonly   flag."}"#, 240).as_deref(),
         Some("Rules only flag.")
     );
     assert_eq!(
-        crate::cannot(r#"{"rule":{},"cannot":""}"#).as_deref(),
+        crate::cannot(r#"{"rule":{},"cannot":""}"#, 240).as_deref(),
         Some("no reason given")
     );
     let long = format!(r#"{{"cannot":"{}"}}"#, "x".repeat(5000));
-    assert_eq!(crate::cannot(&long).map(|r| r.len()), Some(240));
+    assert_eq!(crate::cannot(&long, 240).map(|r| r.len()), Some(240));
     for not_a_refusal in [
         r#"{"rule":{}}"#,
         r#"{"cannot":7}"#,
         "cannot",
         r#"["cannot"]"#,
     ] {
-        assert_eq!(crate::cannot(not_a_refusal), None, "{not_a_refusal}");
+        assert_eq!(crate::cannot(not_a_refusal, 240), None, "{not_a_refusal}");
     }
 }

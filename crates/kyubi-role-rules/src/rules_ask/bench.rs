@@ -113,6 +113,8 @@ fn limits() -> Limits {
         document_depth: 32,
         timeout_seconds: 120,
         retries: 1,
+        reason_chars: 300,
+        cannot_chars: 240,
         examples: 3,
     }
 }

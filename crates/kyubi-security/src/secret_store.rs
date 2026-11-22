@@ -5,7 +5,7 @@
 use kyubi_credentials::{CredentialError, CredentialProvider, SecretValue, reference_parts};
 use ring::aead::{Aad, CHACHA20_POLY1305, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
 use std::{
-    io::{self, Write as _},
+    io,
     num::NonZeroUsize,
     path::{Path, PathBuf},
 };
@@ -213,20 +213,9 @@ impl CredentialProvider for StoreProvider {
     }
 }
 
-/// Write owner-only bytes beside the destination, then rename over it.
+/// Write owner-only bytes beside the destination, then rename over it (the one safe-save).
 fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let temporary = path.with_extension("partial");
-    {
-        let mut file = std::fs::File::create(&temporary)?;
-        kyubi_fs::owner_only(&temporary)?;
-        file.write_all(bytes)?;
-        file.sync_all()?;
-    }
-    kyubi_fs::rename(&temporary, path)?;
-    if let Some(dir) = path.parent() {
-        kyubi_fs::sync_dir(dir)?;
-    }
-    Ok(())
+    kyubi_fs::save_private(path, bytes)
 }
 
 #[cfg(test)]

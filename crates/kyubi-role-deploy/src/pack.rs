@@ -13,11 +13,6 @@ use serde_json::{Value, json};
 use crate::plan::{Plan, is_identifier};
 use crate::render::Template;
 
-/// The largest template or rendered file.
-const FILE_BYTES: usize = 4 << 20;
-/// The most files one pack or starter renders.
-const FILES: usize = 256;
-
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FileSpec {
@@ -86,7 +81,7 @@ pub struct KyubiOutput {
 fn read_toml<T: for<'de> Deserialize<'de>>(path: &Path) -> anyhow::Result<T> {
     let bytes = kyubi_fs::read_bounded(
         path,
-        std::num::NonZeroUsize::new(FILE_BYTES).context("a literal cap")?,
+        std::num::NonZeroUsize::new(crate::limits::get().file_bytes).context("a literal cap")?,
     )
     .with_context(|| format!("cannot read {}", path.display()))?;
     toml::from_str(std::str::from_utf8(&bytes)?)
@@ -102,9 +97,10 @@ impl Pack {
             pack.name
         );
         ensure!(
-            pack.files.len() <= FILES,
-            "pack {} renders more than {FILES} files",
-            pack.name
+            pack.files.len() <= crate::limits::get().files,
+            "pack {} renders more than {} files",
+            pack.name,
+            crate::limits::get().files
         );
         Ok(pack)
     }
@@ -143,9 +139,10 @@ impl Starter {
             s.name
         );
         ensure!(
-            s.files.len() <= FILES,
-            "starter {} renders more than {FILES} files",
-            s.name
+            s.files.len() <= crate::limits::get().files,
+            "starter {} renders more than {} files",
+            s.name,
+            crate::limits::get().files
         );
         for secret in &s.secrets {
             ensure!(
@@ -276,7 +273,8 @@ pub fn render_files(
         let text = String::from_utf8(
             kyubi_fs::read_bounded(
                 &template_path,
-                std::num::NonZeroUsize::new(FILE_BYTES).context("a literal cap")?,
+                std::num::NonZeroUsize::new(crate::limits::get().file_bytes)
+                    .context("a literal cap")?,
             )
             .with_context(|| format!("cannot read {}", template_path.display()))?,
         )?;
@@ -307,8 +305,11 @@ pub fn render_files(
                 scoped[name] = value;
             }
             let path = prefix.join(relative(&out.render(&scoped, 255)?)?);
-            ensure!(files.len() < FILES * 64, "the bundle holds too many files");
-            let body = template.render(&scoped, FILE_BYTES)?;
+            ensure!(
+                files.len() < crate::limits::get().files * 64,
+                "the bundle holds too many files"
+            );
+            let body = template.render(&scoped, crate::limits::get().file_bytes)?;
             ensure!(
                 files.insert(path.clone(), body).is_none(),
                 "two files would be written to {}",
