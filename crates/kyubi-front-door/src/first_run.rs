@@ -6,6 +6,10 @@
 //! - `POST /v1/first-run/recovery` (the admin's session): a recovery key, shown once.
 //! - `POST /v1/first-run/finish` (the admin's session) `{stored}`: the end; after it every
 //!   first-run route answers 410.
+//! - `GET /v1/first-run/plugins` (the admin's session, before the end): the packages that came
+//!   with the program, as cards, some ticked for this box's role; 404 when none are offered.
+//! - `POST /v1/first-run/plugins` (the admin's session, before the end) `{install: [ids]}`: only
+//!   the ticked ones are installed, through the same pinned, reviewed path as every package.
 //! - `POST /v1/login` `{name, password}`: a session for the admin.
 //!
 //! Sessions are random tokens kept only as hashes in memory, at most `max_tokens`, for
@@ -36,10 +40,46 @@ struct Session {
     until_ms: u64,
 }
 
+/// One package the first run offers: what its card says, and whether it is ticked.
+#[derive(Debug, Clone, serde::Serialize, PartialEq, Eq)]
+pub struct PluginCard {
+    /// The package's manifest id: what is installed when it is ticked.
+    pub id: String,
+    /// Its version.
+    pub version: String,
+    /// `plant`, `business` or `out`: what it connects.
+    pub group: String,
+    /// One short line from its card; empty when the card has none.
+    pub description: String,
+    /// Its picture (plain SVG path data, checked) and tags, from its card.
+    pub icon: Vec<String>,
+    /// Its tags (Plant, Poll, MQTT), from its card.
+    pub tags: Vec<String>,
+    /// Ticked to start with: suggested for this box's role, or already installed.
+    pub ticked: bool,
+    /// Already installed on this box.
+    pub installed: bool,
+}
+
+/// The packages that came with the program, for the first run's "Choose what to connect".
+pub trait Plugins: Send + Sync {
+    /// The packages offered, as cards.
+    ///
+    /// # Errors
+    /// The catalogue or a package cannot be read or does not match its pin.
+    fn offer(&self) -> Result<Vec<PluginCard>, String>;
+    /// Install the packages with these ids (each one offered); returns the ids installed.
+    ///
+    /// # Errors
+    /// An id is not offered, or the install was refused; nothing more is installed then.
+    fn install(&self, ids: &[String]) -> Result<Vec<String>, String>;
+}
+
 /// The first run and the sessions it and sign-in hand out.
 pub(crate) struct Door {
     first_run: Arc<FirstRun>,
     sessions: Mutex<Vec<Session>>,
+    plugins: std::sync::OnceLock<Arc<dyn Plugins>>,
 }
 
 impl Door {
@@ -47,7 +87,13 @@ impl Door {
         Self {
             first_run,
             sessions: Mutex::new(Vec::new()),
+            plugins: std::sync::OnceLock::new(),
         }
+    }
+
+    /// Offer the program's packages in the first run (set once).
+    pub(crate) fn offer_plugins(&self, plugins: Arc<dyn Plugins>) {
+        let _ = self.plugins.set(plugins);
     }
 
     /// The caller of a session token, if it is a live one.
@@ -166,6 +212,12 @@ struct FinishBody {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct PluginsBody {
+    install: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct LoginBody {
     name: String,
     password: String,
@@ -220,7 +272,7 @@ pub(crate) async fn handle(shared: Arc<Shared>, request: Request) -> Response {
     // The password hash takes a moment: off the async threads.
     let work = tokio::task::spawn_blocking(move || -> Result<Response, Refused> {
         let run = &door.first_run;
-        match (method, path.as_str()) {
+        match (method.clone(), path.as_str()) {
             (Method::GET, "/v1/first-run") => match run.step().map_err(Refused::Step)? {
                 Step::Done => Err(Refused::Step(FirstRunError::Finished)),
                 step => Ok(json(
@@ -252,6 +304,25 @@ pub(crate) async fn handle(shared: Arc<Shared>, request: Request) -> Response {
                 run.finish(b.stored).map_err(Refused::Step)?;
                 Ok(json(serde_json::json!({"step": Step::Done})))
             }
+            (Method::GET | Method::POST, "/v1/first-run/plugins") => {
+                // Only the admin, only before the end: afterwards packages go through Settings.
+                if run.step().map_err(Refused::Step)? == Step::Done {
+                    return Err(Refused::Step(FirstRunError::Finished));
+                }
+                session.ok_or(Refused::Unauthorized)?;
+                let plugins = door.plugins.get().ok_or(Refused::NotHere)?;
+                if method == Method::GET {
+                    // The reason is logged by the program's side.
+                    let offered = plugins.offer().map_err(|_| Refused::Unavailable)?;
+                    return Ok(json(serde_json::json!({ "plugins": offered })));
+                }
+                let b: PluginsBody = serde_json::from_slice(&body).map_err(|_| Refused::Request)?;
+                if b.install.len() > most_plugins(plugins.as_ref())? {
+                    return Err(Refused::Request);
+                }
+                let installed = plugins.install(&b.install).map_err(|_| Refused::Request)?;
+                Ok(json(serde_json::json!({ "installed": installed })))
+            }
             (Method::POST, "/v1/login") => {
                 let b: LoginBody = serde_json::from_slice(&body).map_err(|_| Refused::Request)?;
                 let name = run
@@ -268,6 +339,14 @@ pub(crate) async fn handle(shared: Arc<Shared>, request: Request) -> Response {
         Ok(Err(refused)) => refused.into_response(),
         Err(_) => Refused::Unavailable.into_response(),
     }
+}
+
+/// At most as many as are offered.
+fn most_plugins(plugins: &dyn Plugins) -> Result<usize, Refused> {
+    plugins
+        .offer()
+        .map(|offered| offered.len())
+        .map_err(|_| Refused::Unavailable)
 }
 
 /// The admin as a caller: the person's name as an identifier, the configured admin role.

@@ -1,6 +1,8 @@
 # What this package's card shows in the screens (its picture and tags).
 icon = ["M2.5 4.5h11v7h-11z", "M2.5 4.5l5.5 4 5.5-4"]
 tags = ["Output", "Rules", "Notify"]
+# One line for the first run's "Choose what to connect".
+description = "Sends approved rule notifications by e-mail, Teams or Slack."
 [[packages]]
 name = "native-notify"
 crate = "native-notify"

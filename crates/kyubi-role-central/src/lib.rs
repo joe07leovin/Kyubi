@@ -24,7 +24,7 @@ impl Role for Central {
                 layout: name != "nexo",
                 ..Behaviour::default()
             })),
-            Box::new(Group::new(run_published).under(&[kyubi_base::run_kokonoe::COMMAND])),
+            Box::new(Group::new(run_published).under(&[kyubi_collector::run_kokonoe::COMMAND])),
         ]
     }
 }

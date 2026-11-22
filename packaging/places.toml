@@ -22,7 +22,7 @@ role_default = "edge-screen"
 role_unattended = "edge"
 # Where the browser finishes set-up (the first-run wizard), on this machine; only a role that
 # carries `first_run_role` serves it, so only then do the installers offer to open it.
-first_run = "http://127.0.0.1:9470/first-run"
+first_run = "http://127.0.0.1:9470/#/first-run"
 first_run_role = "screen"
 
 [linux]

@@ -258,14 +258,26 @@ pub struct RuleDraft {
 /// Cards as the answer streams in.
 pub type PartialCards = Arc<dyn Fn(RuleCards) + Send + Sync>;
 
+/// A text file sent with a sentence, as context: data, never instructions.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct AskDocument {
+    /// Its name as the person had it.
+    pub name: String,
+    /// Its media type.
+    pub media_type: String,
+    /// Its text.
+    pub text: String,
+}
+
 /// Drafting a rule from a sentence for a screen.
 pub trait RuleAsk: Send + Sync {
-    /// Draft a checked rule for `sentence` with this configuration's Ask settings, reporting
-    /// cards to `partial` as the answer streams in.
+    /// Draft a checked rule for `sentence` with this configuration's Ask settings, with
+    /// `documents` in the request's context, reporting cards to `partial` as the answer streams.
     fn ask(
         &self,
         config: PathBuf,
         sentence: String,
+        documents: Vec<AskDocument>,
         credentials: Arc<dyn CredentialProvider>,
         partial: PartialCards,
     ) -> BoxFuture<RuleDraft>;
@@ -342,6 +354,10 @@ pub struct Program {
     pub profile: &'static str,
     /// The owners of record kinds the core does not open, for every log reader of the process.
     pub owners: kyubi_core::KindOwners,
+    /// The wall clock the engine stamps with (refactor R1: passed in, never read in place).
+    pub clock: kyubi_collector::engine_ports::Clock,
+    /// Where the engine's logs are stored (refactor R1: passed in).
+    pub logs: kyubi_collector::engine_ports::Logs,
     /// The profile chosen when this box was installed (a key of the profiles file): only its
     /// roles register, so a box runs as its role even when the program carries more.
     pub installed: Option<String>,
@@ -900,6 +916,8 @@ order = ["top", "hello"]
     fn registry(roles: Vec<Box<dyn Role>>, profile: &'static str) -> Registry {
         Registry::new(Program {
             owners: Default::default(),
+            clock: kyubi_collector::engine_ports::system_clock(),
+            logs: kyubi_collector::engine_ports::disk(),
             roles,
             profiles: PROFILES,
             profile,
@@ -914,6 +932,8 @@ order = ["top", "hello"]
         let small = Registry::new(Program {
             roles: vec![Box::new(Extra)],
             profiles: PROFILES,
+            clock: kyubi_collector::engine_ports::system_clock(),
+            logs: kyubi_collector::engine_ports::disk(),
             profile: "big",
             installed: Some("small".into()),
             owners: Default::default(),
@@ -926,6 +946,8 @@ order = ["top", "hello"]
         let big = Registry::new(Program {
             roles: vec![Box::new(Extra)],
             profiles: PROFILES,
+            clock: kyubi_collector::engine_ports::system_clock(),
+            logs: kyubi_collector::engine_ports::disk(),
             profile: "big",
             installed: Some("big".into()),
             owners: Default::default(),
@@ -939,6 +961,8 @@ order = ["top", "hello"]
             let refused = Registry::new(Program {
                 roles: Vec::new(),
                 profiles: PROFILES,
+                clock: kyubi_collector::engine_ports::system_clock(),
+                logs: kyubi_collector::engine_ports::disk(),
                 profile: "big",
                 installed: Some(bad.into()),
                 owners: Default::default(),
@@ -1017,6 +1041,8 @@ order = ["top", "hello"]
     fn an_empty_profiles_file_works() {
         let registry = Registry::new(Program {
             owners: Default::default(),
+            clock: kyubi_collector::engine_ports::system_clock(),
+            logs: kyubi_collector::engine_ports::disk(),
             roles: Vec::new(),
             profiles: "",
             profile: "custom",
@@ -1037,6 +1063,8 @@ order = ["top", "hello"]
             assert!(
                 Registry::new(Program {
                     owners: Default::default(),
+                    clock: kyubi_collector::engine_ports::system_clock(),
+                    logs: kyubi_collector::engine_ports::disk(),
                     roles: Vec::new(),
                     profiles: text,
                     profile: "x",

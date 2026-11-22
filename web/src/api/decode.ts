@@ -6,6 +6,9 @@ import type {
   NameGroupsView,
   NamePreview,
   UnknownName,
+  AskProvider,
+  AskSetupView,
+  UploadView,
   SchemaDraftView,
   SchemaName,
   SchemaNamesView,
@@ -561,3 +564,17 @@ export const schemasView = object<SchemasView>({ view: text, items: list(schemaS
 export const schemaNamesView = object<SchemaNamesView>({ schema: schemaSummary, text, page: page(object<SchemaName>({ name: text, signal: signalRef })) });
 export const signalNamesView = object<SignalNamesView>({ signal: signalRef, names: list(object({ schema: text, name: nullable(text) })) });
 export const schemaDraftView = object<SchemaDraftView>({ sentence: text, state: oneOf(askStates), text: nullable(text), provider: nullable(text), elapsed_ms: count, problem: nullable(text) });
+
+const askProviders: readonly AskProvider[] = ['off', 'claude', 'local', 'other'];
+export const askSetupView = object<AskSetupView>({
+  view: text,
+  provider: oneOf(askProviders),
+  ready: flag,
+  reason: nullable(text),
+  key_stored: flag,
+  owner_steps: list(text),
+  upload_bytes: count,
+  upload_types: list(text),
+  upload_per_question: count,
+});
+export const uploadView = object<UploadView>({ digest: text, name: text, media_type: text, bytes: count, by: text, at_ms: count });

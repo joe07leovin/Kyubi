@@ -181,7 +181,7 @@ fn hostile_names_are_refused_and_nothing_is_stored() {
         );
     });
     assert!(
-        !kyubi_base::state::dir(&config)
+        !kyubi_collector::state::dir(&config)
             .join("setup-draft.json")
             .exists()
     );
@@ -216,7 +216,7 @@ fn a_draft_file_that_is_not_a_draft_is_reported_unavailable_never_shown_as_empty
     let dir = TempDir::new().unwrap();
     let config = config_in(dir.path());
     let ports = ports(&config);
-    let path = kyubi_base::state::dir(&config).join("setup-draft.json");
+    let path = kyubi_collector::state::dir(&config).join("setup-draft.json");
     std::fs::write(&path, b"{\"site_name\": 7}").unwrap();
     assert_eq!(
         ports.look_now(api::LookQuery::SetupDraft {}, budget()),
@@ -304,6 +304,29 @@ fn the_shipped_and_own_templates_are_offered_and_a_template_sets_the_schema_and_
         .unwrap();
         assert_eq!(draft(&ports).draft.stack, vec!["historian".to_owned()]);
     });
+}
+
+#[test]
+fn a_new_box_with_no_schema_folder_is_offered_the_shipped_packs() {
+    // A first run's settings, as the installers write them: no [context] at all.
+    let dir = TempDir::new().unwrap();
+    let config = dir.path().join("channels.toml");
+    std::fs::write(
+        &config,
+        format!(
+            "[edge]\nid='edge-new'\nstate_dir={:?}\nlog_dir={:?}\n",
+            dir.path().join("state").display().to_string(),
+            dir.path().join("log").display().to_string()
+        ),
+    )
+    .unwrap();
+    let ports = ports(&config);
+    let offered = choices(&ports);
+    let ids: Vec<_> = offered.schemas.iter().map(|s| s.id.as_str()).collect();
+    assert_eq!(ids, ["isa51", "isa88", "isa95", "isa95-isa88"]);
+    assert!(offered.schemas.iter().all(|s| !s.in_use));
+    // The site templates beside the shipped schema folder come with them.
+    assert!(!offered.templates.is_empty());
 }
 
 #[test]
@@ -422,7 +445,7 @@ fn install_reader_with(config: &Path, dir: &Path, presentation: Option<&str>) {
     )
     .unwrap();
     kyubi_config::packages::qualification::install_candidate(
-        &kyubi_base::state::dir(config),
+        &kyubi_collector::state::dir(config),
         &candidate,
     )
     .unwrap();
@@ -546,7 +569,7 @@ fn a_source_is_added_from_the_package_fields_and_its_secret_goes_only_to_the_sto
     );
     // ...and nowhere else in the state folder: not the draft or the review drafts (the sealed
     // logs are read through their reader once the engine has closed them, below).
-    let (seen, logs) = files_holding(&kyubi_base::state::dir(&config), b"Hunter2-secret");
+    let (seen, logs) = files_holding(&kyubi_collector::state::dir(&config), b"Hunter2-secret");
     assert!(seen.is_empty(), "{seen:?}");
     assert!(
         !logs.is_empty(),
@@ -693,7 +716,7 @@ fn sealed_records(log: &Path) -> Vec<Vec<u8>> {
     let started = std::time::Instant::now();
     loop {
         let records: Vec<Vec<u8>> =
-            kyubi_base::log_view::open(log, &kyubi_core::KindOwners::default())
+            kyubi_collector::log_view::open(log, &kyubi_core::KindOwners::default())
                 .unwrap()
                 .rows_since_blocking(None, kyubi_core::Limit::new(10_000).unwrap())
                 .unwrap()
@@ -784,7 +807,7 @@ fn signing_is_refused_until_every_part_is_there_and_a_failed_apply_is_kept_with_
         preview: vec![],
     });
     std::fs::write(
-        kyubi_base::state::dir(&config).join("setup-draft.json"),
+        kyubi_collector::state::dir(&config).join("setup-draft.json"),
         serde_json::to_vec(&forged).unwrap(),
     )
     .unwrap();

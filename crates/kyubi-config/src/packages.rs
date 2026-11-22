@@ -31,6 +31,14 @@ struct BundledPackage {
     digest: String,
 }
 
+/// One package of the bundled catalogue, admitted against its pin.
+pub struct Bundled {
+    /// The package folder beside the program.
+    pub folder: PathBuf,
+    /// Its reviewed manifest and digest.
+    pub package: InstalledAdapter,
+}
+
 #[derive(Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Registry {
@@ -93,6 +101,36 @@ impl DirectoryPackages {
     /// distribution. This is explicit caller authority, never source input or a
     /// remotely fetched catalogue. No package is executed or connection granted.
     pub fn install_bundled(&mut self, catalog: &Path) -> Result<Vec<InstalledAdapter>, String> {
+        let candidates = self.bundled(catalog)?;
+        self.install_admitted(candidates)
+    }
+
+    /// Install only the bundled packages whose manifest id is in `chosen`, through the same
+    /// pins, review and registry as [`Self::install_bundled`]. An id the catalogue does not
+    /// carry is refused before anything is installed.
+    pub fn install_bundled_chosen(
+        &mut self,
+        catalog: &Path,
+        chosen: &std::collections::BTreeSet<String>,
+    ) -> Result<Vec<InstalledAdapter>, String> {
+        let candidates: Vec<_> = self
+            .bundled(catalog)?
+            .into_iter()
+            .filter(|b| chosen.contains(&b.package.manifest.id))
+            .collect();
+        let offered: std::collections::BTreeSet<_> = candidates
+            .iter()
+            .map(|b| b.package.manifest.id.clone())
+            .collect();
+        if offered.len() != chosen.len() {
+            return Err("A chosen package is not in the bundled catalogue".into());
+        }
+        self.install_admitted(candidates)
+    }
+
+    /// The whole bundled catalogue admitted (every pin matches its package) before anything is
+    /// offered or installed: each package's folder and its reviewed manifest.
+    pub fn bundled(&self, catalog: &Path) -> Result<Vec<Bundled>, String> {
         let bytes = io(crate::input::read_bounded(
             catalog,
             self.limits.document_bytes,
@@ -108,8 +146,6 @@ impl DirectoryPackages {
             .ok_or("Missing bundled catalogue directory")?;
         directory(root)?;
         let mut directories = std::collections::BTreeSet::new();
-        // Admit the whole catalogue before publishing any registration. All
-        // subsequent installs retain the existing exact-byte and registry CAS.
         let mut candidates = Vec::new();
         for bundled in catalog_data.packages {
             if !package_path(&bundled.directory)
@@ -128,14 +164,29 @@ impl DirectoryPackages {
             if review.package.digest != bundled.digest {
                 return Err("Bundled package differs from its distribution pin".into());
             }
-            candidates.push((source, bundled.digest));
+            candidates.push(Bundled {
+                folder: path,
+                package: review.package,
+            });
         }
+        Ok(candidates)
+    }
+
+    fn install_admitted(
+        &mut self,
+        candidates: Vec<Bundled>,
+    ) -> Result<Vec<InstalledAdapter>, String> {
         let mut installed = Vec::new();
-        for (source, digest) in candidates {
+        for bundled in candidates {
+            let source = bundled
+                .folder
+                .to_str()
+                .ok_or("Bundled package path must be UTF-8")?
+                .to_owned();
             // Earlier default installs advance the same registry, so capture
             // its current revision while retaining the admitted immutable pin.
             let review = self.review(&source).map_err(|error| error.to_string())?;
-            if review.package.digest != digest {
+            if review.package.digest != bundled.package.digest {
                 return Err("Bundled package changed during installation".into());
             }
             installed.push(
@@ -762,6 +813,50 @@ mod tests {
         assert!(repository.review(source.to_str().unwrap()).is_err());
         fs::write(&path, original).unwrap();
         assert!(repository.review(source.to_str().unwrap()).is_ok());
+    }
+
+    #[test]
+    fn only_the_chosen_bundled_packages_are_installed_and_an_unknown_one_installs_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let distribution = dir.path().join("distribution");
+        fs::create_dir(&distribution).unwrap();
+        let a = candidate(&distribution, "independent-a");
+        let b = candidate(&distribution, "independent-b");
+        let catalog = distribution.join("catalog.toml");
+        let pin = |path: &Path| hash(&fs::read(path.join(MANIFEST_FILE)).unwrap());
+        let data = DistributionCatalog {
+            version: 1,
+            packages: vec![
+                BundledPackage {
+                    directory: "independent-a".into(),
+                    digest: pin(&a),
+                },
+                BundledPackage {
+                    directory: "independent-b".into(),
+                    digest: pin(&b),
+                },
+            ],
+        };
+        fs::write(&catalog, toml::to_string(&data).unwrap()).unwrap();
+        let mut repository = DirectoryPackages::new(dir.path().join("managed"), limits()).unwrap();
+        let offered = repository.bundled(&catalog).unwrap();
+        assert_eq!(offered.len(), 2);
+        let first = offered[0].package.manifest.id.clone();
+        let unknown: std::collections::BTreeSet<String> =
+            [first.clone(), "not-bundled".into()].into();
+        assert!(
+            repository
+                .install_bundled_chosen(&catalog, &unknown)
+                .is_err()
+        );
+        assert!(repository.installed().unwrap().is_empty());
+        let chosen: std::collections::BTreeSet<String> = [first.clone()].into();
+        let installed = repository
+            .install_bundled_chosen(&catalog, &chosen)
+            .unwrap();
+        assert_eq!(installed.len(), 1);
+        assert_eq!(installed[0].manifest.id, first);
+        assert_eq!(repository.installed().unwrap().len(), 1);
     }
 
     #[test]
