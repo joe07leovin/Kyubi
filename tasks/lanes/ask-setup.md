@@ -1,5 +1,5 @@
 # Ask setup: choose a provider after install, attach files to a question
-Status: BUILDING
+Status: BUILT (awaiting review)
 
 Branch: main-work/ask-setup, from main (e1d4e5dc). Never push to main.
 Windows, Linux and macOS equally.
@@ -36,7 +36,7 @@ pattern of `front_door_schemas.rs` (digest on the view, sealed access record bef
 2. Screens: Settings › Ask (three choices, a write-only key field, status, review then apply);
    first run links to it after the recovery key; a disabled Ask panel says "no Ask provider is
    set up" and links to Settings › Ask.
-3. Attachments (minimal, shaped for the document store): `/v1/ask/attachments` takes a
+3. Attachments (minimal, shaped for the document store): `/v1/uploads` takes a
    bounded JSON upload (name, media type, text), size and type limits from settings, kept
    content-addressed by SHA-256 in one engine-owned folder (`<state>/uploads/<sha256>`), with a
    recorded entry per upload (who, when, name, digest, size, type) in that folder's index and a
@@ -72,3 +72,38 @@ panel with attach, light and dark.
   model; one upload flow for Ask, From drawings, machine pages and drag-and-drop.
 
 ## Result
+
+| Step | Commit | What |
+|---|---|---|
+| brief | c50b6be3 | this lane |
+| 1, 3 | 7e95f643 | engine API (`ask_setup` look, `AskSetup` change port, `Uploads`, `AskSentence.attachments`); role-screen ports: review/apply on `site.toml`'s digest, access record sealed first, key into the secret store only, shipped provider files copied and pinned, `[ask]` rewritten with every other table kept; uploads by SHA-256 with entries; the question's documents in the request context (`RuleAsk` takes them; role-rules puts them in the slice); routes `/v1/ask/setup/review\|apply` (set-up group), `/v1/uploads` (context group); simulator; `config/ask-setup.toml` |
+| 2 | 6d4581a5 | Settings › Ask, first-run link, disabled Ask says why with the link, attach in the Ask panel; tutorial 039 |
+| 4 | 57fc1eb3 | attach beside the files; screenshots `ask-setup/*.png` (Settings › Ask off, Claude chosen, Claude in use, light and dark; Ask panel with a file attached, light and dark; Ask off, dark) |
+
+| Check | Result |
+|---|---|
+| Port tests (kyubi-role-screen, 11 Ask tests) | Ask off says `No Ask provider is set up`; Claude without a key, a blank or two-word key, a key for Local, `other`: refused; Claude applied: key resolves through `kyubi:ask__claude`, no file under the test folder holds the key, other tables and comments as written, each provider file matches its pin, rules pack written; stale view refused; another caller cannot apply the review; Local: owner step, key removed; Off: `site.toml` back to as written; three set-up access records sealed by alice; a hand-written dotted `[ask]` is shown as `other` and refused unchanged; uploads: too large, empty, PDF, a name with a path refused with nothing written, kept by digest with one file and two entries, changed bytes never sent, two context access records; AskJobs: unknown digest refused, more than `per_question` refused, a file sent once with the question |
+| Front door | 36 passed (route test: setup is set-up, upload is context, no inspect) |
+| kyubi-role-rules, kyubi-engine-api (web contract) | pass; contract.json rewritten with the Ask setup and upload samples |
+| Clippy (role-screen, all targets) | clean |
+| Vitest | 177 passed, 4 skipped (Settings › Ask sends the key once and never shows it; disabled reason and link; attach refuses PDF and too large, sends the digest with the question; first run links to Settings › Ask; contract decode) |
+| Affected run | see below |
+
+Decisions and design notes (kyubi-ui-design):
+- The key is one-way: the review digest binds the key only by its hash, the access record never
+  holds it, the reply never echoes it (`SecretText` serializes empty), and choosing Local or Off
+  removes it from the store (the safer option).
+- `site.toml` is edited as text (only the `[ask]` tables are replaced) and then checked: every
+  other table must read the same, else nothing is written. No new TOML-editing dependency.
+- The shipped provider files and rules pack are built into the screens role (like the rule
+  book's pack), so a box needs no repository folder to find them; the owner can still edit and
+  re-pin by hand.
+- Claude means Sonnet first, Opus once on a failed check: the measured default of tutorial 030.
+- Settings stays panels (not v26's side menu): the Ask panel spans both columns; a side menu is
+  a layout change proposed for the owner, not built.
+- The removable file chip reuses the levels chip (name and ×), not a new pattern.
+- On screens other than Rules a ready Ask now says `Ask answers on the Rules screen in this
+  version.` instead of `Ask is not set up here`, which would be untrue once a provider is set.
+- Not here: the local model download (owner step), PDF text (no extractor), filing uploads
+  (document store).
+
