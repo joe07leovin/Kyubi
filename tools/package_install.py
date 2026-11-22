@@ -378,6 +378,8 @@ def windows(args) -> None:
         "SETTINGS": values["settings"], "LOGS": values["logs"],
         "TEMPLATE": PACKAGING / "windows/kyubi.toml", "ROLES": roles,
         "FIRST_RUN": values["first_run"],
+        "LOGIN": values["sign_in"],
+        "START_WAIT": values["start_wait_seconds"], "CODE_WAIT": values["code_wait_seconds"],
     }
     command = [args.makensis, "-V2", "-WX", "-INPUTCHARSET", "UTF8"]
     command += [f"-D{name}={value}" for name, value in defines.items()]

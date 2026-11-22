@@ -23,6 +23,8 @@ role_unattended = "edge"
 # Where the browser finishes set-up (the first-run wizard), on this machine; only a role that
 # carries `first_run_role` serves it, so only then do the installers offer to open it.
 first_run = "http://127.0.0.1:9470/#/first-run"
+# Where a box already set up is opened from the installer: the name and password sign-in.
+sign_in = "http://127.0.0.1:9470/#/login"
 first_run_role = "screen"
 
 [linux]
@@ -45,6 +47,9 @@ program = "$PROGRAMFILES64\\Kyubi"
 data = "$APPDATA\\Kyubi\\data"
 settings = "$APPDATA\\Kyubi\\config"
 logs = "$APPDATA\\Kyubi\\logs"
+# How long the installer waits for the service to answer, and then for its one-time code.
+start_wait_seconds = 60
+code_wait_seconds = 60
 
 [macos]
 # Kyubi.pkg inside Kyubi.dmg; the service is a launchd daemon (`kyubi service install`, with the

@@ -311,6 +311,14 @@ describe('First run', () => {
     expect(fake.calls.at(-1)?.token).toBe(`Bearer ${TOKEN}`);
   });
 
+  it.each(['#/first-run', '#/login'])('the installer opens %s on a box already set up: the name and password sign-in', async (hash) => {
+    window.location.hash = hash;
+    box({ '/v1/first-run': refuse(410, 'finished') });
+    expect(await screen.findByRole('heading', { name: en.password.title })).toBeTruthy();
+    expect(screen.getByLabelText(en.password.name)).toBeTruthy();
+    expect(screen.getByLabelText(en.password.password)).toBeTruthy();
+  });
+
   it('takes the one-time code in a plain visible field, with its printed format', async () => {
     box({ '/v1/first-run': ok({ step: 'admin', code_required: true }) });
     const field = await screen.findByLabelText(t.admin.code);

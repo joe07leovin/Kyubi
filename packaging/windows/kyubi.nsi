@@ -20,6 +20,7 @@ Unicode true
 !include "MUI2.nsh"
 !include "nsDialogs.nsh"
 !include "FileFunc.nsh"
+!include "TextFunc.nsh"
 
 Name "Kyubi (${PROFILE_TITLE})"
 OutFile "${OUTFILE}"
@@ -40,6 +41,11 @@ VIAddVersionKey "LegalCopyright" "Kyubi"
 Var Role
 Var FirstRun
 Var Browser
+Var Finished
+Var Answer
+Var Code
+Var CodeLabel
+Var CopyButton
 !include "${ROLES}"
 
 !define MUI_WELCOMEPAGE_TITLE "Install Kyubi"
@@ -59,7 +65,12 @@ Page custom RolePage RolePageLeave
 !insertmacro MUI_LANGUAGE "English"
 
 Function OpenKyubi
-  ExecShell "open" "${FIRST_RUN}"
+  ; Set up already: the sign-in with name and password, never the first-run page.
+  ${If} $Finished == 1
+    ExecShell "open" "${LOGIN}"
+  ${Else}
+    ExecShell "open" "${FIRST_RUN}"
+  ${EndIf}
 FunctionEnd
 
 ; Only a role that serves the browser set-up offers to open it.
@@ -69,9 +80,44 @@ Function FinishShow
   ${If} $1 != 1
     ShowWindow $mui.FinishPage.Run ${SW_HIDE}
     SendMessage $mui.FinishPage.Text ${WM_SETTEXT} 0 "STR:Kyubi is installed as $Role. Set it up with the kyubi command (see install.md beside kyubi.exe)."
-  ${ElseIf} $FirstRun != ""
-    SendMessage $mui.FinishPage.Text ${WM_SETTEXT} 0 "STR:Open Kyubi to set your password, save your recovery key and set up your first site.$\r$\n$\r$\n$FirstRun"
+  ${ElseIf} $Finished == 1
+    SendMessage $mui.FinishPage.Text ${WM_SETTEXT} 0 "STR:Already set up: sign in with your name and password."
+  ${ElseIf} $Answer != 1
+    SendMessage $mui.FinishPage.Text ${WM_SETTEXT} 0 "STR:Kyubi did not start. See the log in ${LOGS}, then start it with: sc start ${NAME}"
+  ${ElseIf} $Code != ""
+    SendMessage $mui.FinishPage.Text ${WM_SETTEXT} 0 "STR:Open Kyubi to set your password, save your recovery key and set up your first site. It asks for this one-time code:"
+    ; The code large, on its own line, with a Copy button beside it.
+    ${NSD_CreateLabel} 120u 105u 120u 22u "$Code"
+    Pop $CodeLabel
+    CreateFont $2 "Consolas" 20 700
+    SendMessage $CodeLabel ${WM_SETFONT} $2 1
+    SetCtlColors $CodeLabel "" transparent
+    ${NSD_CreateButton} 245u 107u 50u 16u "Copy"
+    Pop $CopyButton
+    ${NSD_OnClick} $CopyButton CopyCode
+  ${Else}
+    SendMessage $mui.FinishPage.Text ${WM_SETTEXT} 0 "STR:$FirstRun"
   ${EndIf}
+FunctionEnd
+
+; The code to the clipboard, as typed into the page (clip.exe, part of Windows).
+Function CopyCode
+  nsExec::Exec 'cmd.exe /d /c "echo|set /p=$Code|clip"'
+  Pop $0
+FunctionEnd
+
+; A line in the install log beside the service's own log (a silent install shows no page).
+Function InstallLog
+  Exch $0
+  ClearErrors
+  FileOpen $9 "${LOGS}\install.log" a
+  ${IfNot} ${Errors}
+    FileSeek $9 0 END
+    FileWrite $9 "$0$\r$\n"
+    FileClose $9
+  ${EndIf}
+  DetailPrint "$0"
+  Pop $0
 FunctionEnd
 
 Function .onInit
@@ -169,13 +215,15 @@ Section "Kyubi"
   StrCpy $0 $Role
   Call RoleOpensBrowser
   ${If} $1 == 1
+    ; The service is started below either way: a box set up before (kept data) or one whose
+    ; front door settings were edited still runs and is signed in to as usual.
+    StrCpy $Browser 1
     nsExec::ExecToStack '"$INSTDIR\kyubi.exe" --config "${SETTINGS}\kyubi.toml" first-run prepare'
     Pop $0
     Pop $1
     ${If} $0 != 0
       DetailPrint "The browser set-up could not be prepared: $1"
     ${Else}
-      StrCpy $Browser 1
       ; A state made by an administrator before 0.2.1 (owner-only, unreadable by the service):
       ; it takes its folder's permissions (administrators, the system, the service's account).
       ${If} ${FileExists} "${DATA}\first-run.json"
@@ -201,56 +249,150 @@ Section "Kyubi"
   DetailPrint "Kyubi installed. Settings: ${SETTINGS}\kyubi.toml, data: ${DATA}."
   ${If} $Browser == 1
     ; Started now, for the browser set-up: the service makes the one-time code and leaves it
-    ; in the code file (administrators may read it), shown on the last page.
-    nsExec::ExecToLog 'sc start ${NAME}'
-    Pop $0
-    StrCpy $2 0
-    ${DoUntil} ${FileExists} "${DATA}\first-run-code.txt"
-      ${If} $2 >= 120
+    ; in the code file (administrators may read it), shown on the last page. Each try's result
+    ; is in the details; a service that stops by itself (an old run still closing) is started
+    ; again a few times.
+    StrCpy $5 0
+    ${Do}
+      IntOp $5 $5 + 1
+      nsExec::ExecToLog 'sc start ${NAME}'
+      Pop $0
+      ; 1056: already running.
+      ${If} $0 == 0
+      ${OrIf} $0 == 1056
+        DetailPrint "Service ${NAME} start asked (try $5, exit $0)."
+      ${Else}
+        DetailPrint "Service ${NAME} did not start (try $5, exit $0)."
+      ${EndIf}
+      ; Up once its front door answers: whether the browser set-up is still to be done.
+      nsExec::ExecToStack '"$INSTDIR\kyubi.exe" --config "${SETTINGS}\kyubi.toml" first-run wait --seconds ${START_WAIT}'
+      Pop $0
+      Pop $1
+      ${If} $0 == 0
+        StrCpy $Answer 1
+        StrCpy $1 $1 8
+        ${If} $1 == "finished"
+          StrCpy $Finished 1
+        ${EndIf}
         ${Break}
       ${EndIf}
-      Sleep 500
-      IntOp $2 $2 + 1
+      DetailPrint "Kyubi did not answer: $1"
+      ${If} $5 >= 3
+        ${Break}
+      ${EndIf}
+      Sleep 2000
     ${Loop}
-    ClearErrors
-    FileOpen $3 "${DATA}\first-run-code.txt" r
-    ${IfNot} ${Errors}
+    nsExec::ExecToLog 'sc query ${NAME}'
+    Pop $0
+    ${If} $Answer != 1
+      Push "Kyubi did not start; see ${LOGS}. Start it with: sc start ${NAME}"
+      Call InstallLog
+    ${ElseIf} $Finished == 1
+      Push "Already set up: sign in with your name and password."
+      Call InstallLog
+    ${Else}
+      ; The code the service writes: waited for (code_wait_seconds), its "One-time code:" line
+      ; read; an unreadable file or none in time is said with its path, never a blank page.
+      StrCpy $2 0
+      IntOp $6 ${CODE_WAIT} * 2
       ${Do}
-        FileRead $3 $4
-        ${If} ${Errors}
+        ClearErrors
+        FileOpen $3 "${DATA}\first-run-code.txt" r
+        ${IfNot} ${Errors}
+          ${Do}
+            ClearErrors
+            FileRead $3 $4
+            ${If} ${Errors}
+              ${Break}
+            ${EndIf}
+            StrCpy $7 $4 15
+            ${If} $7 == "One-time code: "
+              StrCpy $Code $4 "" 15
+              ${TrimNewLines} $Code $Code
+            ${EndIf}
+          ${Loop}
+          FileClose $3
+        ${EndIf}
+        ${If} $Code != ""
+        ${OrIf} $2 >= $6
           ${Break}
         ${EndIf}
-        StrCpy $FirstRun "$FirstRun$4"
+        Sleep 500
+        IntOp $2 $2 + 1
       ${Loop}
-      FileClose $3
-    ${EndIf}
-    ; Only a waiting code is shown; a box past it says nothing more.
-    StrCpy $4 $FirstRun 6
-    ${If} $4 == "Finish"
-      DetailPrint "$FirstRun"
-    ${Else}
-      StrCpy $FirstRun ""
-      DetailPrint "No one-time code from the service; see ${LOGS}. A new one: kyubi first-run start"
+      ${If} $Code != ""
+        StrCpy $FirstRun "One-time code: $Code"
+        Push "Kyubi ${VERSION} installed; finish set-up at ${FIRST_RUN} with the one-time code $Code"
+        Call InstallLog
+      ${Else}
+        StrCpy $FirstRun "No one-time code could be read from ${DATA}\first-run-code.txt within ${CODE_WAIT} s. Make a new one: kyubi first-run start (the log: ${LOGS})."
+        Push "$FirstRun"
+        Call InstallLog
+      ${EndIf}
     ${EndIf}
   ${Else}
     DetailPrint "Set up a source, then start the service: sc start ${NAME}"
   ${EndIf}
 SectionEnd
 
+; One folder deleted whole, secrets included: the service's account holds parts of it alone
+; (data\secrets), so the administrators take it over first, by their well-known SID (never a
+; localised name); anything left is listed in the details and said, never skipped silently.
+!macro DeleteKept FOLDER
+  ${If} ${FileExists} "${FOLDER}\*.*"
+    nsExec::ExecToLog 'icacls "${FOLDER}" /setowner *S-1-5-32-544 /t /c /q'
+    Pop $0
+    ; takeown as well, for a file icacls could not take (its /d answer is English only).
+    nsExec::ExecToLog 'takeown /f "${FOLDER}" /a /r /d y'
+    Pop $0
+    nsExec::ExecToLog 'icacls "${FOLDER}" /grant *S-1-5-32-544:(OI)(CI)F /t /c /q'
+    Pop $0
+    RMDir /r "${FOLDER}"
+    ${If} ${FileExists} "${FOLDER}\*.*"
+      DetailPrint "Not deleted (still in ${FOLDER}):"
+      nsExec::ExecToLog 'cmd.exe /d /c dir /s /b /a "${FOLDER}"'
+      Pop $0
+      StrCpy $R9 "$R9$\r$\n${FOLDER}"
+    ${Else}
+      DetailPrint "Deleted: ${FOLDER}"
+    ${EndIf}
+  ${EndIf}
+!macroend
+
 Section "Uninstall"
+  ; Stops the service, waiting for it (bounded by service.toml), then unregisters it.
   nsExec::ExecToLog '"$INSTDIR\kyubi.exe" service uninstall'
   Pop $0
+  ${If} $0 != 0
+    nsExec::ExecToLog 'sc stop ${NAME}'
+    Pop $0
+    Sleep 3000
+  ${EndIf}
   RMDir /r "$INSTDIR"
   DeleteRegKey HKLM "${UNINSTALL_KEY}"
-  ; The sealed log is kept unless the person says otherwise; a silent uninstall keeps it.
+  ; The sealed log is kept unless the person says otherwise; a silent uninstall keeps it unless
+  ; it is given /DELETEDATA (a test box reset).
+  ${un.GetParameters} $R0
+  ClearErrors
+  ${un.GetOptions} $R0 "/DELETEDATA" $R1
+  ${IfNot} ${Errors}
+    Goto delete
+  ${EndIf}
   MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 \
     "Also delete Kyubi's data, settings and logs?$\r$\n$\r$\n${DATA}$\r$\n${SETTINGS}$\r$\n${LOGS}$\r$\n$\r$\nThe sealed log cannot be recovered afterwards." \
     /SD IDNO IDYES delete
   DetailPrint "Kept: ${DATA}, ${SETTINGS}, ${LOGS}."
   Goto done
   delete:
-    RMDir /r "${DATA}"
-    RMDir /r "${SETTINGS}"
-    RMDir /r "${LOGS}"
+    StrCpy $R9 ""
+    !insertmacro DeleteKept "${DATA}"
+    !insertmacro DeleteKept "${SETTINGS}"
+    !insertmacro DeleteKept "${LOGS}"
+    ; Their common folder (C:\ProgramData\Kyubi), once empty.
+    RMDir "$APPDATA\Kyubi"
+    ${If} $R9 != ""
+      MessageBox MB_ICONEXCLAMATION "Some files could not be deleted (listed in the details):$R9" /SD IDOK
+      SetErrorLevel 4
+    ${EndIf}
   done:
 SectionEnd
