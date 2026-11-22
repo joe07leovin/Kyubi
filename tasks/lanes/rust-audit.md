@@ -28,6 +28,12 @@ sleeps, copied files and detached spawns.
   built through it; a rule that a production `WalConfig::builder` names its cipher (or says it
   is sealed on purpose), so no log can be left unencrypted by a missed site. Then role PORTS,
   state OVERRIDE and deploy LIMITS built in kyubi-bin and passed in.
+- (4)+(5) are one step: the rule book reaches the screen through the global role PORTS
+  (`role::rule_book()`, `role::format`, `role::terminal`), so the log handles and the ports go
+  in together. Proposed: `role::Context` carries the registry's ports and the definitions and
+  learning log handles; roles take them at prepare (the screen's `Ports`, the rules book, the
+  learning port), and the global accessors go. It changes the role port traits: reviewer to
+  confirm before code.
 - (5) WRITING: a definitions-log and learning-log handle owning the lock (`seal_if(check)`),
   built once and passed to the rules book, the schema screen and the learning port (the
   `RuleBook` role port takes it).
