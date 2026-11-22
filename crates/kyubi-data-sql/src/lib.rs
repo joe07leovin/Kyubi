@@ -10,6 +10,8 @@
 //! query, a parameter) is refused with the reason, never run. Running it fills only the views it
 //! reads, at most `view_rows` rows each, and stops on time, rows and bytes from the settings.
 
+pub mod engine;
+
 use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use rusqlite::limits::Limit;
 use rusqlite::types::ValueRef;

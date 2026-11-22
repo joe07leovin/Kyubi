@@ -76,7 +76,7 @@ description = "1 when it is switched on, 0 when not."
 [[view]]
 name = "readings"
 description = "The latest reading of each point (a tag of a source), or its gap."
-look = { operation = "readings", limit = 500 }
+look = { operation = "readings", limit = 100 }
 rows = "/page/items"
 next = "/page/next"
 [[view.column]]
@@ -138,7 +138,7 @@ description = "1 when its name is not confirmed yet."
 [[view]]
 name = "machines"
 description = "Each machine the plant model knows, with where it is."
-look = { operation = "machines", limit = 500 }
+look = { operation = "machines", limit = 100 }
 rows = "/page/items"
 next = "/page/next"
 [[view.column]]
@@ -278,7 +278,7 @@ description = "How many."
 [[view]]
 name = "alarms"
 description = "Kyubi's own alarms."
-look = { operation = "alarms", limit = 500 }
+look = { operation = "alarms", limit = 100 }
 rows = "/items"
 next = "/next"
 [[view.column]]

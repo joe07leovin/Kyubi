@@ -866,6 +866,8 @@ impl Ports {
             schemas: Some(self.clone()),
             ask_schemas: None,
             ask_field: None,
+            data: None,
+            ask_data: None,
             rules: Some(self.clone()),
             writes: Some(self.clone()),
             ask: None,

@@ -9,7 +9,11 @@ publish.workspace = true
 [dependencies]
 # The authorizer and progress handler need `hooks`; `limits` sets SQLite's own limits.
 rusqlite = { workspace = true, features = ["hooks"] }
+kyubi-core.workspace = true
+kyubi-engine-api.workspace = true
 serde.workspace = true
+sha2.workspace = true
+tokio = { workspace = true, features = ["rt"] }
 serde_json.workspace = true
 toml.workspace = true
 

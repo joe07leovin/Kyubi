@@ -2559,9 +2559,12 @@ dependencies = [
 name = "kyubi-data-sql"
 version = "0.1.0"
 dependencies = [
+ "kyubi-core",
+ "kyubi-engine-api",
  "rusqlite",
  "serde",
  "serde_json",
+ "sha2 0.11.0",
  "tokio",
  "toml",
 ]
@@ -2617,6 +2620,7 @@ dependencies = [
  "kyubi-command-contract",
  "kyubi-core",
  "kyubi-credentials",
+ "kyubi-data-sql",
  "kyubi-engine-api",
  "kyubi-http-authorization",
  "kyubi-process",

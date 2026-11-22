@@ -120,6 +120,8 @@ pub(crate) fn run(
             schemas: None,
             ask_schemas: None,
             ask_field: None,
+            data: None,
+            ask_data: None,
             rules: None,
             writes: None,
             ask: None,

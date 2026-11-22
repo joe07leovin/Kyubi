@@ -193,6 +193,9 @@ impl FakeEngine {
     }
     /// Bind segregated ports. Mutation ports other than a denying runtime stub are absent.
     pub fn ports(self: &Arc<Self>) -> Engine {
+        let fake_data = crate::fake_data::FakeData::new(self.clone(), self.config.jobs.get())
+            .ok()
+            .map(Arc::new);
         Engine {
             link: None,
             link_admin: None,
@@ -207,6 +210,8 @@ impl FakeEngine {
             schemas: None,
             ask_schemas: None,
             ask_field: None,
+            data: fake_data.clone().map(|d| d as Arc<dyn DataQuery>),
+            ask_data: fake_data.map(|d| d as Arc<dyn AskData>),
             rules: None,
             writes: Some(self.clone()),
             ask: None,
