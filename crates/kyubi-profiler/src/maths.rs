@@ -584,8 +584,7 @@ impl Maths {
             max_results: self.settings.max_results,
             max_runs: self.settings.max_runs,
             pole_tags: self.settings.poles.max_tags,
-            pole_tag_bytes: Ring::new(&self.settings.poles).bytes()
-                + self.settings.poles.window * std::mem::size_of::<f64>(),
+            pole_tag_bytes: Ring::new(&self.settings.poles).bytes(),
             balances: self.settings.balances.max_balances,
             balance_bytes: self
                 .balances
