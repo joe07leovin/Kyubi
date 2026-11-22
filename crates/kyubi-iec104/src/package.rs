@@ -7,10 +7,7 @@ use crate::{
 };
 use async_trait::async_trait;
 use kyubi_adapter_contract::{
-    adapter::{
-        AdapterManifest, EntryPoint, MANIFEST_FILE, PACKAGE_VERSION, PackageFile, ReadCapability,
-        ResourceKind, package_path,
-    },
+    adapter::{AdapterManifest, ReadCapability},
     adapter_capabilities::{DiscoveredChannel, SetupContext},
     adapter_source::*,
     configuration::SecurityPolicy,
@@ -22,7 +19,6 @@ use kyubi_security::{Action, ObservedMaterial, Preparation};
 use kyubi_source_process::server::{Backend, EventsBudget, Limits, ReplyBudget, RequestContext};
 use std::{
     collections::{BTreeMap, VecDeque},
-    num::NonZeroUsize,
     path::PathBuf,
 };
 use tokio::time::Instant;
@@ -48,36 +44,10 @@ fn capabilities() -> Vec<ReadCapability> {
 }
 /// Emit reviewed installation metadata for the exact built artifact, without I/O.
 pub fn manifest(artifact: String, sha256: String, bytes: u64) -> Result<AdapterManifest, String> {
-    if !package_path(&artifact)
-        || artifact.contains('/')
-        || sha256.parse::<Hash32>().is_err()
-        || sha256 != sha256.to_ascii_lowercase()
-        || bytes == 0
-    {
-        return Err("Invalid artifact inventory".into());
-    }
-    Ok(AdapterManifest {
-        position_bytes: None,
-        sections: Default::default(),
-        data: Default::default(),
-        implementation_version: None,
+    let source = kyubi_source_process::package::NativeSource {
+        version: env!("CARGO_PKG_VERSION"),
+        protocol: "iec104",
         compatibility: compatibility()?,
-        outage_heartbeat_ms: None,
-        format_version: PACKAGE_VERSION,
-        id: ID.into(),
-        version: env!("CARGO_PKG_VERSION").into(),
-        publisher: "Kyubi local build; publisher claim requires independent verification".into(),
-        contract: "source-v3".into(),
-        protocols: vec!["iec104".into()],
-        platforms: vec![format!(
-            "{}-{}",
-            std::env::consts::OS,
-            std::env::consts::ARCH
-        )],
-        resources: ResourceKind::Signals,
-        sink: None,
-        command: None,
-        capabilities: capabilities(),
         performance: Some(
             kyubi_source_process::data::toml(
                 "rating.toml",
@@ -86,25 +56,18 @@ pub fn manifest(artifact: String, sha256: String, bytes: u64) -> Result<AdapterM
             .map_err(|_| "Invalid reference rating")?,
         ),
         setup: settings::declaration(ID)?,
-        channel_setup: Some(settings::channel_declaration(ID)?),
-        credentials: vec![],
-        entry: EntryPoint::Native {
-            artifact: artifact.clone(),
-            arguments: vec![
-                "--request-bytes".into(),
-                "{request_bytes}".into(),
-                "--reply-bytes".into(),
-                "{response_bytes}".into(),
-                "--json-depth".into(),
-                "{json_depth}".into(),
-            ],
-        },
-        files: vec![PackageFile {
-            path: artifact,
-            sha256,
-            bytes,
-        }],
-    })
+        channel_setup: settings::channel_declaration(ID)?,
+        capabilities: capabilities(),
+        arguments: vec![
+            "--request-bytes".into(),
+            "{request_bytes}".into(),
+            "--reply-bytes".into(),
+            "{response_bytes}".into(),
+            "--json-depth".into(),
+            "{json_depth}".into(),
+        ],
+    };
+    kyubi_source_process::package::manifest(source, artifact, sha256, bytes)
 }
 /// Admit only explicit host-supplied frame budgets; there are no guessed limits.
 pub fn arguments(args: &[String]) -> Result<Limits, String> {
@@ -112,38 +75,13 @@ pub fn arguments(args: &[String]) -> Result<Limits, String> {
 }
 /// Run one owned read-only source session on private standard pipes.
 pub async fn serve(limits: Limits) -> Result<(), String> {
-    let value = |key| std::env::var(key).map_err(|_| "Missing package invocation scope".to_owned());
-    let directory = PathBuf::from(value(DATA_DIRECTORY_ENV)?);
-    let source = value(SOURCE_ID_ENV)?;
-    kyubi_core::DeviceId::new(&source).map_err(|_| "Invalid source identity")?;
-    kyubi_core::EdgeId::new(value(COLLECTOR_ID_ENV)?).map_err(|_| "Invalid collector identity")?;
-    if !directory.is_absolute() {
-        return Err("Package data path must be absolute".into());
-    }
-    let security: SecurityPolicy = serde_json::from_str(&value(SECURITY_POLICY_ENV)?)
-        .map_err(|_| "Invalid security policy")?;
-    let budget: NonZeroUsize = value(MANIFEST_BYTES_ENV)?
-        .parse()
-        .map_err(|_| "Invalid manifest budget")?;
-    let path = std::env::current_exe()
-        .map_err(|_| "Cannot locate artifact")?
-        .parent()
-        .ok_or("Missing package directory")?
-        .join(MANIFEST_FILE);
-    let bytes =
-        kyubi_fs::read_bounded(&path, budget).map_err(|_| "Missing bounded regular manifest")?;
-    let pinned: AdapterManifest =
-        toml::from_str(std::str::from_utf8(&bytes).map_err(|_| "Invalid manifest encoding")?)
-            .map_err(|_| "Invalid manifest")?;
-    let inventory = pinned.files.first().ok_or("Missing artifact")?;
-    let expected = manifest(
-        inventory.path.clone(),
-        inventory.sha256.clone(),
-        inventory.bytes,
-    )?;
-    if serde_json::to_value(&pinned).ok() != serde_json::to_value(expected).ok() {
-        return Err("Running package does not match reviewed declarations".into());
-    }
+    let kyubi_source_process::package::Invocation { source, directory } =
+        kyubi_source_process::package::reviewed(manifest, kyubi_fs::read_bounded)?;
+    let security: SecurityPolicy = serde_json::from_str(
+        &std::env::var(SECURITY_POLICY_ENV)
+            .map_err(|_| "Missing package invocation scope".to_owned())?,
+    )
+    .map_err(|_| "Invalid security policy")?;
     let mut native = Native::new(directory, source, security);
     kyubi_source_process::server::serve(
         tokio::io::stdin(),
