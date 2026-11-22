@@ -610,3 +610,50 @@ fn areas_and_types_are_data_and_hostile_tables_are_refused() {
         );
     }
 }
+
+#[test]
+fn hostile_replies_and_tcp_frames_are_refused_never_a_panic() {
+    let sent = codec::Header {
+        icf: 0x80,
+        rsv: 0,
+        gct: codec::GATEWAYS,
+        dna: 0,
+        da1: 1,
+        da2: 0,
+        sna: 0,
+        sa1: 2,
+        sa2: 0,
+        sid: 7,
+    };
+    let reply = codec::Header {
+        icf: 0xc0,
+        rsv: 0,
+        gct: codec::GATEWAYS,
+        dna: 0,
+        da1: 2,
+        da2: 0,
+        sna: 0,
+        sa1: 1,
+        sa2: 0,
+        sid: 7,
+    };
+    let command = codec::Command::Memory;
+    let mut seed = reply.encode().to_vec();
+    seed.extend(command.bytes());
+    seed.extend([0, 0, 0x12, 0x34, 0x56, 0x78]);
+    kyubi_clr::proof::hostile_bytes(&[seed.clone()], |bytes| {
+        codec::response(bytes, sent, command).map_or(true, |data| data.len() < bytes.len())
+    })
+    .unwrap();
+    let frame = codec::tcp_frame(2, &seed).unwrap();
+    kyubi_clr::proof::hostile_bytes(&[frame], |bytes| {
+        let _ = codec::tcp_data(bytes, 2);
+        if let Ok(prefix) =
+            <&[u8; codec::TCP_PREFIX]>::try_from(bytes.get(..codec::TCP_PREFIX).unwrap_or(&[]))
+        {
+            let _ = codec::tcp_length(prefix);
+        }
+        true
+    })
+    .unwrap();
+}

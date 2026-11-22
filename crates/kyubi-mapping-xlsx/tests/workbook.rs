@@ -1196,3 +1196,14 @@ fn a_workbook_from_an_earlier_development_version_is_refused() {
         "{error}"
     );
 }
+
+#[test]
+fn a_hostile_workbook_is_refused_never_a_panic() {
+    // A workbook is a zip of XML parts: damaged, cut short or padded, it is refused with a reason.
+    let seed = write_xlsx(&schema_fixture::schema(), &sample(), &allowed()).unwrap();
+    let rows = sample().len();
+    kyubi_clr::proof::hostile_bytes(&[seed], |bytes| {
+        read_xlsx(&schema_fixture::schema(), bytes).map_or(true, |back| back.len() <= rows * 4 + 16)
+    })
+    .unwrap();
+}

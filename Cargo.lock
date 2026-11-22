@@ -2823,6 +2823,7 @@ version = "0.1.0"
 dependencies = [
  "calamine",
  "kyubi-adapter-contract",
+ "kyubi-clr",
  "kyubi-connectors",
  "kyubi-context",
  "kyubi-context-contract",
@@ -3257,6 +3258,7 @@ name = "kyubi-rules-lang"
 version = "0.1.0"
 dependencies = [
  "jsonschema",
+ "kyubi-clr",
  "kyubi-core",
  "kyubi-rules-contract",
  "serde",
@@ -3367,6 +3369,7 @@ dependencies = [
 name = "kyubi-sparkplug"
 version = "0.1.0"
 dependencies = [
+ "kyubi-clr",
  "kyubi-core",
  "prost",
  "thiserror",
