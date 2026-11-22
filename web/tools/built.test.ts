@@ -65,4 +65,11 @@ describe('the built app', () => {
       expect(text).not.toMatch(/new WebSocket|sendBeacon|EventSource\(|importScripts\(/);
     }
   });
+  it('carries no generated test data (the screenshot tool\'s EXAMPLE packs never ship)', () => {
+    for (const path of built.filter((f) => /\.(js|css|html)$/u.test(f))) {
+      const text = readFileSync(path, 'utf8');
+      expect(text, path).not.toContain('native-example-');
+      expect(text, path).not.toMatch(/Pack \d+ · EXAMPLE/u);
+    }
+  });
 });

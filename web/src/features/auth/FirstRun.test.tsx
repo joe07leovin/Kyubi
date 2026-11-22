@@ -157,10 +157,13 @@ describe('First run', () => {
     const list = () => screen.getByRole('listbox', { name: en.plugins.list });
     const rows = () => within(list()).queryAllByRole('option');
     const ticked = (name: string) => within(list()).getByRole('option', { name: new RegExp(name) }).getAttribute('aria-selected');
-    expect(rows()).toHaveLength(3);
+    // The suggested one is shown once, on top, ticked; the list holds the rest.
+    expect(rows()).toHaveLength(2);
+    const suggested = () => within(screen.getByRole('region', { name: en.catalogue.suggested })).getByRole('button', { name: /native-opcua/u });
     expect(within(screen.getByRole('region', { name: en.catalogue.suggested })).getAllByRole('button')).toHaveLength(1);
-    // Ticked for this box's role (and the one already installed).
-    expect(ticked('native-opcua')).toBe('true');
+    // Ticked for this box's role (and the one already installed): tinted and ticked, only then.
+    expect(suggested().getAttribute('aria-pressed')).toBe('true');
+    expect(suggested().querySelector('.tick[data-on="true"]')).not.toBeNull();
     expect(ticked('native-sap')).toBe('false');
     expect(screen.getByText(en.plugins.ticked(2))).toBeTruthy();
     expectAccessible(container);
@@ -174,7 +177,9 @@ describe('First run', () => {
     expect(screen.getByText(en.catalogue.none)).toBeTruthy();
     type(en.catalogue.search, '');
     // Untick OPC UA, tick SAP: only SAP is installed (MQTT already is).
-    fireEvent.click(within(list()).getByRole('option', { name: /native-opcua/u }));
+    fireEvent.click(suggested());
+    expect(suggested().getAttribute('aria-pressed')).toBe('false');
+    expect(suggested().querySelector('.tick[data-on="true"]')).toBeNull();
     fireEvent.click(within(list()).getByRole('option', { name: /native-sap/u }));
     fireEvent.click(screen.getByRole('button', { name: t.connect.go }));
     expect(await screen.findByRole('heading', { name: t.site.title })).toBeTruthy();
