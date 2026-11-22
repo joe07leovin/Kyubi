@@ -235,6 +235,7 @@
   --catalogue-min: 340px;
   /* A suggested card is never narrower than this; fewer per row instead. */
   --catalogue-card-min: 200px;
+  --adapter-columns: 3;
   --pkg-columns: 3;
   --field-columns: 3;
   --step-num-width: 64px;

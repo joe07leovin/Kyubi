@@ -80,11 +80,13 @@ describe('SetupScreen, the schema step', () => {
     fireEvent.click(within(levels).getByRole('button', { name: t.addLevel }));
     fireEvent.change(within(levels).getByLabelText(t.levelName), { target: { value: 'Equipment' } });
     fireEvent.blur(within(levels).getByLabelText(t.levelName));
-    // The engine's preview follows the levels: asked with them, its tree shows them.
+    // The engine's preview follows the levels: asked with them, its tree shows them (Preview tab).
+    fireEvent.click(screen.getByRole('button', { name: t.schemaTabs.preview }));
     await waitFor(() => {
       expect(screen.getByRole('list', { name: t.structure }).textContent).toContain('Process cell');
     });
     expect(fake.calls.some((c) => c.body.operation === 'schema_preview' && JSON.stringify(c.body.levels) === JSON.stringify(['Site', 'Process cell', 'Equipment']))).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: t.schemaTabs.setup }));
     // A machine type and what it measures.
     fireEvent.click(screen.getByRole('button', { name: t.addType }));
     fireEvent.change(screen.getByLabelText(t.typeName), { target: { value: 'Press' } });
@@ -102,6 +104,7 @@ describe('SetupScreen, the schema step', () => {
     fireEvent.click(screen.getByRole('button', { name: t.reset }));
     expect(screen.getByRole('list', { name: t.levelsInOrder }).textContent).toContain('Enterprise');
     // Back to the pack's own machine types.
+    fireEvent.click(screen.getByRole('button', { name: t.schemaTabs.preview }));
     expect(screen.getByRole('list', { name: t.structure }).textContent).toContain('Pump');
     expect(screen.queryByText('Press')).toBeNull();
   });
@@ -125,17 +128,20 @@ describe('SetupScreen, the schema step', () => {
     expect(top[0]?.getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByRole('button', { name: en.catalogue.count('Standards', 1) })).toBeTruthy();
     // Its structure as a tree with its machine types, and one sample signal as the engine
-    // publishes it: its topic and its message.
+    // publishes it: its topic and its message, on the Preview tab.
+    fireEvent.click(screen.getByRole('button', { name: t.schemaTabs.preview }));
     expect((await screen.findByRole('list', { name: t.structure })).textContent).toContain('Pump');
     expect(await screen.findByText('acme/cork/press-hall', { selector: '.topic' })).toBeTruthy();
     expect(screen.getByText(/"value": 1482/u)).toBeTruthy();
     expect(fake.calls.some((c) => c.body.operation === 'schema_preview' && c.body.pack === 'isa95' && c.body.levels === null)).toBe(true);
     expect(go().hasAttribute('disabled')).toBe(false);
     expectAccessible(container);
-    fireEvent.click(within(group).getByRole('option', { name: /Company/u }));
+    fireEvent.click(screen.getByRole('button', { name: t.schemaTabs.setup }));
+    fireEvent.click(within(screen.getByRole('listbox', { name: t.schemaTiles })).getByRole('option', { name: /Company/u }));
     // The chosen pack's levels in order and how a value is named.
     expect(screen.getByRole('button', { name: t.renameLevel('Line') })).toBeTruthy();
     expect(screen.getByRole('button', { name: t.removeLevel('Site') })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: t.schemaTabs.preview }));
     expect(await screen.findByText('cork/line-1', { selector: '.topic' })).toBeTruthy();
     fireEvent.click(go());
     await waitFor(() => {

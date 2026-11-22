@@ -253,7 +253,7 @@ class Adapters(unittest.TestCase):
         choices = self.choices()
         self.assertTrue(all("everything" in c["roles"] for c in choices))
         ticked = {c["key"] for c in choices if "edge-screen" in c["roles"]}
-        self.assertEqual(ticked, {"native-mqtt", "native-opcua"})
+        self.assertEqual(ticked, {"native-mqtt", "native-mqtt-in", "native-opcua"})
         self.assertFalse([c for c in choices if "edge" in c["roles"]])
         groups = {c["key"]: c["group"] for c in choices}
         self.assertEqual(groups["native-opcua"], "in")

@@ -1170,4 +1170,10 @@ h3.caption, .flow-heading, .flow-heading:last-child, .field-label, th, dt, .fact
 .catalogue-list .catalogue-row:hover { background: transparent; }
 .pkg-act { display: grid; grid-template-columns: var(--adapter-icon) minmax(0, 1fr); gap: var(--space-1) var(--space-3); padding: var(--space-3); background: var(--layer-panel); border: var(--rule) solid var(--edge-panel); border-radius: var(--radius-sm); }
 .pkg-act > button { grid-column: 2; justify-self: start; }
+.pkg-act > .pkg-tags, .pkg-act > .pkg-text { grid-column: 2; }
+/* Adapters to add: a grid of cards as in v27, three across on a laptop screen, fewer when narrow. */
+.catalogue .adapter-grid { grid-template-columns: repeat(var(--adapter-columns), minmax(0, 1fr)); }
+.catalogue .adapter-grid .pkg-act { align-content: start; height: 100%; }
+@media (max-width: 63.9375em) { .catalogue .adapter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 44.9375em) { .catalogue .adapter-grid { grid-template-columns: minmax(0, 1fr); } }
 .pkg:has(.tick) .pkg-top { padding-right: calc(var(--icon) + var(--space-2)); }

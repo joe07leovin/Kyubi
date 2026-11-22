@@ -1,7 +1,8 @@
 // One catalogue for every list of packs a person picks from: schemas, and adapters in the first
 // run, set-up › Sources and Outputs, and Settings › Packages (owner 2026-11-22). Up to three
 // suggested cards on top, ranked by data; a search box and filter chips from the packs' own
-// categories, with counts; a compact list (icon, name, one line, chevron) that the keyboard
+// categories, with counts; adapters with an action (Add) as a grid of cards, everything else a
+// compact list (icon, name, one line, chevron) that the keyboard
 // walks with ↑↓ and Enter and that renders one window of rows at a time, so a thousand packs
 // stay fast; the picked one's details on the right.
 import { useMemo, useState, type KeyboardEvent, type ReactNode, type WheelEvent } from 'react';
@@ -95,7 +96,8 @@ export function Catalogue({ id, label, items, size, selected, chosen, onPick, de
                     <span className="pkg-icon"><AdapterIcon paths={i.icon} /></span>
                     <span className="pkg-top"><span className="pkg-title">{i.title}</span><small>{i.badge}</small></span>
                     <span className="pkg-text">{i.line}</span>
-                    <button type="button" className="btn-2" disabled={action.busy === true} onClick={() => { action.run(i.id); }}>{action.label(i)}</button>
+                    <Tags words={i.words} />
+                    <button type="button" className="btn-2" disabled={action.busy === true} aria-label={`${action.label(i)} ${i.title}`} onClick={() => { action.run(i.id); }}>{action.label(i)}</button>
                   </li>
                 ))}
               </ul>
@@ -198,8 +200,14 @@ function Rows({ id, label, items, size, selected, chosen, onPick }: {
   );
 }
 
-/** Rows with their own action (Add, Install): one window of `size` rows at a time; each row's
- * button is reached with Tab, the window moves with the wheel or the arrows below. */
+/** The category tags of a card (pack data). */
+function Tags({ words }: { readonly words?: readonly string[] | undefined }) {
+  return words === undefined || words.length === 0 ? null : <span className="pkg-tags">{words.map((w) => <span key={w}>{w}</span>)}</span>;
+}
+
+/** Cards with their own action (Add): a grid (owner 2026-11-22: as in v27), icon, title, one
+ * line, category tags and the action; one window of `size` cards at a time, each card's button
+ * reached with Tab, the window moved with the links below. */
 function ActionRows({ label, items, size, action }: {
   readonly label: string;
   readonly items: readonly CatalogueItem[];
@@ -216,12 +224,13 @@ function ActionRows({ label, items, size, action }: {
   };
   return (
     <div className="catalogue-rows">
-      <ul className="plain catalogue-list" aria-label={label} onWheel={wheel}>
+      <ul className="pkgs adapter-grid" aria-label={label} onWheel={wheel}>
         {items.slice(start, end).map((item) => (
-          <li key={item.id} className="catalogue-row">
+          <li key={item.id} className="pkg pkg-act">
             <span className="pkg-icon"><AdapterIcon paths={item.icon} /></span>
-            <span className="catalogue-text"><strong>{item.title}</strong> <span className="help">{item.line}</span></span>
-            {item.badge === undefined || item.badge === '' ? <span /> : <small className="caption">{item.badge}</small>}
+            <span className="pkg-top"><span className="pkg-title">{item.title}</span>{item.badge === undefined || item.badge === '' ? null : <small>{item.badge}</small>}</span>
+            <span className="pkg-text">{item.line}</span>
+            <Tags words={item.words} />
             <button type="button" className="btn-2" disabled={action.busy === true} aria-label={`${action.label(item)} ${item.title}`} onClick={() => { action.run(item.id); }}>{action.label(item)}</button>
           </li>
         ))}

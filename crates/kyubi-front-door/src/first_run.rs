@@ -53,7 +53,7 @@ pub struct PluginCard {
     pub icon: Vec<String>,
     /// Its tags (Plant, Poll, MQTT), from its card.
     pub tags: Vec<String>,
-    /// Ticked to start with: suggested for this box's role, or already installed.
+    /// Suggested for this box's role (its card's `suggested_for`, data).
     pub ticked: bool,
     /// Already installed on this box.
     pub installed: bool,

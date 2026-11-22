@@ -5,7 +5,9 @@ title = "MQTT in"
 icon = ["M8 6.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3z", "M3 3.5l3.8 3.4", "M13 3.5l-3.8 3.4", "M8 9.5v4"]
 tags = ["Plant", "Push", "MQTT"]
 # One line for the first run's "Choose what to connect".
-description = "Takes readings published on an MQTT broker."
+description = "Takes readings published on an MQTT broker (JSON or Sparkplug B)."
+# Suggested on a box with screens and on central boxes (data, never code).
+suggested_for = ["edge-screen", "central", "everything"]
 
 # How the release packages it (tools/package_adapters.py): one package per entry.
 

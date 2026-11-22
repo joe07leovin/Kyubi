@@ -148,7 +148,7 @@ impl Plugins for Bundled {
                     description,
                     icon,
                     tags,
-                    ticked: suggested || is_installed,
+                    ticked: suggested,
                     installed: is_installed,
                 })
             })

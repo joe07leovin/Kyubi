@@ -4,6 +4,7 @@ import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { Catalogue } from '../../components/Catalogue';
 import { EmptyState } from '../../components/EmptyState';
+import { ViewTabs } from '../../components/ViewTabs';
 import { en } from '../../strings/en';
 import { StepFoot } from './StepPage';
 import { useDraftEdit } from './useDraftEdit';
@@ -34,6 +35,9 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
   const [picked, setPicked] = useState<string | null>(null);
   const [levels, setLevels] = useState<Level[] | null>(null);
   const [edited, setTypes] = useState<readonly MachineTypeDraft[] | null>(null);
+  // Two tabs (owner 2026-11-22): set up the schema, then preview it full width. The choices are
+  // held here, so switching tabs keeps them.
+  const [tab, setTab] = useState<'setup' | 'preview'>('setup');
   const edit = useDraftEdit(view, reload);
   const offer = choices.kind === 'ready' ? choices.data : null;
   // Nothing chosen yet: the pack its own card recommends is chosen to start with (owner 2026-11-22).
@@ -82,7 +86,24 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
     <form className="step-form" onSubmit={save} aria-label={t.step.schema}>
       <Show state={choices}>
         {(data) => data.schemas.length === 0 ? <EmptyState text={t.noSchemas} /> : <>
-          {/* Packs as cards, like the plugin cards: icon, name, one line, all from the pack's own data. */}
+          <ViewTabs label={t.schemaTabs.label} tabs={[{ id: 'setup', label: t.schemaTabs.setup }, { id: 'preview', label: t.schemaTabs.preview }]} selected={tab} onSelect={setTab} />
+          {tab === 'preview' ? (pack === null ? <p className="help">{t.schemaTabs.pickFirst}</p> : (
+            <div className="schema-preview">
+              <div>
+                <h3 className="caption">{t.structure}</h3>
+                <Show state={preview}>
+                  {(shownPreview) => <SchemaTree levels={shownPreview.tree.levels} types={edited === null ? shownPreview.tree.machine_types : types.map((m) => m.name)} />}
+                </Show>
+              </div>
+              <div>
+                <h3 className="caption">{t.publishedAs}</h3>
+                <Show state={preview}>
+                  {(shownPreview) => <Published topic={shownPreview.sample.topic} payload={shownPreview.sample.payload} lead={shownPreview.sample.lead} />}
+                </Show>
+              </div>
+            </div>
+          )) : (
+          /* Packs as cards, like the plugin cards: icon, name, one line, all from the pack's own data. */
           <Catalogue
             id="schemas"
             label={t.schemaTiles}
@@ -97,23 +118,6 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
               // No schema evidence is gathered yet: the pack's recommended flag suggests it.
               suggested: s.recommended ? 0 : null,
             }))}
-            detail={() => pack === null ? null : (
-              // The tree and the output sample side by side, so the whole message is in view.
-              <div className="schema-preview">
-                <div>
-                  <h3 className="caption">{t.structure}</h3>
-                  <Show state={preview}>
-                    {(shownPreview) => <SchemaTree levels={shownPreview.tree.levels} types={edited === null ? shownPreview.tree.machine_types : types.map((m) => m.name)} />}
-                  </Show>
-                </div>
-                <div>
-                  <h3 className="caption">{t.publishedAs}</h3>
-                  <Show state={preview}>
-                    {(shownPreview) => <Published topic={shownPreview.sample.topic} payload={shownPreview.sample.payload} lead={shownPreview.sample.lead} />}
-                  </Show>
-                </div>
-              </div>
-            )}
             below={pack === null ? null : <>
               {template === null || template.machine_kinds.length === 0 ? null : (
                 <div className="step-block">
@@ -138,6 +142,7 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
               </div>
             </>}
           />
+          )}
         </>}
       </Show>
       <StepFoot back={back} label={edit.busy ? t.saving : label} disabled={noPack || selected === null || blank || edit.busy} problem={problem} />

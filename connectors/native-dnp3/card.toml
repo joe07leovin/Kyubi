@@ -2,7 +2,7 @@
 # package by tools/package_card.py and checked by the screens before they show it.
 # Its name as people say it; the cards show this, the id only in details.
 title = "DNP3"
-icon = ["M2.5 3.5h11v9h-11z", "M5 6.5h6", "M5 9.5h3"]
+icon = ["M9 1.5L3.5 9H8l-1 5.5L12.5 7H8z"]
 tags = ["Plant", "Poll", "DNP3"]
 # One line for the first run's "Choose what to connect".
 description = "Reads DNP3 outstations (utilities, water, energy)."

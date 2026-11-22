@@ -33,6 +33,9 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
   readonly ready: boolean;
 }) {
   const [choices] = usePoll((client, signal) => client.setupChoices(signal), 'setup_choices');
+  // The packages that came with Kyubi: which this box's role suggests (each card's own data).
+  const [bundled] = usePoll((client, signal) => client.packages(signal), 'packages');
+  const byCard = new Set(bundled.kind === 'ready' ? bundled.data.bundled.filter((b) => b.suggested).map((b) => b.id) : []);
   const edit = useDraftEdit(view, reload);
   const connections = direction === 'in' ? view.draft.sources : view.draft.outputs;
   // Site › In sends a configured source here to change it: its settings open, and the engine
@@ -128,8 +131,9 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
                     // The package's own first tag is its category (card data).
                     category: p.presentation?.tags[0] ?? t.adapters(direction, packages.length),
                     badge: t.pkgVersion(p.version),
-                    // The chosen template's typical packages are the suggestions (template data).
-                    suggested: typical.has(p.id) ? 0 : null,
+                    // Suggestions from data: the chosen template's typical packages first, then
+                    // those this box's role suggests (each card's suggested_for); three at most.
+                    suggested: typical.has(p.id) ? 0 : byCard.has(p.id) ? 1 : null,
                     words: p.presentation?.tags,
                   }))}
                 />
