@@ -37,6 +37,13 @@ already in Cargo.lock, the screens' tokens and components.
    (a pack). Semantic search is a Look; Ask retrieves passages through it and quotes the source
    page. Proof: dedupe, version history, rebuild equals incremental, a paraphrased passage
    found, memory per 1,000 pages measured.
+0b. One upload flow (owner 2026-11-22, with step 1): every upload (Ask, Model › From drawings,
+   a machine's page, drag-and-drop anywhere) goes through one endpoint into the document store.
+   The engine proposes where it belongs (a folder is a model view: site, area, machine, document
+   kind) and which machines and relations it describes, from its content, names and tags, as
+   evidence to the context engine; a person confirms the filing in one click through the
+   existing review/decision path. The ask-setup lane's attached files (content-addressed in the
+   state folder) are taken over by the store with the same digest addressing.
 1. crate kyubi-documents: document identity and versions (SHA-256), sealed kinds
    (DocumentKept, DocumentEvidence, DocumentDecision), DEXPI reader → proposals (machine with
    class, instrument on machine, connection from → to), with the XML element as its place.
