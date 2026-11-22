@@ -7,6 +7,13 @@ Nothing new is built until the top five are FIXED.
 ## Critical gaps (owner 2026-11-18: shown in every report, never hidden)
 
 Core product:
+- [ ] Security and compliance lane (owner 2026-11-21; design for it now, certify after the pilot):
+  21 CFR Part 11 signature meaning plus validation documents; GDPR crypto-shredding (personal data
+  under per-person keys, erase by deleting the key); ISO 27001 / IEC 62443 security case and
+  threat model; CycloneDX SBOM in every release, verified; dependency audit and licence checks in
+  every build; fuzzing of every parser (CLR languages, document translators); documents parsed
+  in a sandboxed process with no network, a malware-scan hook as a package, quarantine until
+  checked; provenance on every fact.
 - [ ] Learning engine (owner 2026-11-21), a plug-in on the engine bus after the maths engine, CPU
   only: (1) normal range per operating state, (2) relation curves (e.g. pump flow vs speed),
   (3) small trainable models with weights and biases (linear/logistic, tiny nets, a few thousand
