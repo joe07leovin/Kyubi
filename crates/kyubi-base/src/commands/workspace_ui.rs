@@ -110,6 +110,7 @@ struct Backend {
 
 /// Open configured connections directly, resuming a retained draft if present.
 pub(crate) fn open(
+    ports: &crate::role::RolePorts,
     config: &Path,
     by: Option<String>,
     owners: &kyubi_core::KindOwners,
@@ -118,10 +119,11 @@ pub(crate) fn open(
         kyubi_adapter_contract::configuration::ConfigurationPolicy,
     ) -> anyhow::Result<Services>,
 ) -> anyhow::Result<()> {
-    open_with_setup(config, by, None, owners, build)
+    open_with_setup(ports, config, by, None, owners, build)
 }
 /// A candidate only preloads the common form; it does not connect or activate anything.
 pub(crate) fn open_with_setup(
+    ports: &crate::role::RolePorts,
     config: &Path,
     by: Option<String>,
     candidate: Option<&Path>,
@@ -131,7 +133,7 @@ pub(crate) fn open_with_setup(
         kyubi_adapter_contract::configuration::ConfigurationPolicy,
     ) -> anyhow::Result<Services>,
 ) -> anyhow::Result<()> {
-    let terminal = crate::role::terminal()?;
+    let terminal = ports.terminal()?;
     let appearance = kyubi_config::appearance::FileEdit::open(
         config.with_file_name("tui.toml"),
         kyubi_collector::settings::effective(config)?
@@ -1493,7 +1495,11 @@ impl Drop for WorkerAlive {
 }
 
 /// Export the retained workspace, never an implicit current-state rebase.
-pub(crate) fn export_book(config: &Path, out: &Path) -> anyhow::Result<()> {
+pub(crate) fn export_book(
+    ports: &crate::role::RolePorts,
+    config: &Path,
+    out: &Path,
+) -> anyhow::Result<()> {
     let mut backend = Backend::new(config, None)?;
     let load = backend
         .resume_inner()?
@@ -1519,7 +1525,8 @@ pub(crate) fn export_book(config: &Path, out: &Path) -> anyhow::Result<()> {
         ..Default::default()
     };
     let channels = load_for_edit(config)?;
-    let bytes = crate::role::format("xlsx")?
+    let bytes = ports
+        .format("xlsx")?
         .write(
             &channels.context.mapping_schema()?,
             &data,
@@ -1539,6 +1546,7 @@ pub(crate) fn export_book(config: &Path, out: &Path) -> anyhow::Result<()> {
 /// the exact retained-draft fingerprint before save/apply. Legacy workbooks keep
 /// their existing mapping-only import path.
 pub(crate) fn import_book(
+    ports: &crate::role::RolePorts,
     config: &Path,
     args: &crate::cli::WorkspaceBookImportArgs,
 ) -> anyhow::Result<()> {
@@ -1546,7 +1554,8 @@ pub(crate) fn import_book(
     let channels = load_for_edit(config)?;
     // A workbook from outside: held and scanned before it is parsed (scan.rs).
     let bytes = crate::scan::outside_file(config, &args.file)?;
-    let data = crate::role::format("xlsx")?
+    let data = ports
+        .format("xlsx")?
         .read(&channels.context.mapping_schema()?, &bytes)
         .map_err(anyhow::Error::from_boxed)?;
     let context = data.workspace.ok_or_else(|| {

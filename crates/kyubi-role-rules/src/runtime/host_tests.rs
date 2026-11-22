@@ -172,7 +172,7 @@ fn an_approved_rule_runs_on_the_sealed_readings_until_it_is_paused() {
     let config = config(dir.path());
     let book = crate::book::Kept;
     book.propose(
-        &config,
+        &kyubi_collector::definitions_log::Writing::definitions(&config),
         "engineer",
         "Flag tank TK-201 above 80 degrees Celsius",
         RULE.as_bytes(),
@@ -181,7 +181,7 @@ fn an_approved_rule_runs_on_the_sealed_readings_until_it_is_paused() {
     .unwrap();
     let view = book.rule(&config, "hot-tank").unwrap().view;
     book.record(
-        &config,
+        &kyubi_collector::definitions_log::Writing::definitions(&config),
         "supervisor",
         &change(view, api::RuleChange::Send { version: 1 }),
         T0,
@@ -225,7 +225,7 @@ fn an_approved_rule_runs_on_the_sealed_readings_until_it_is_paused() {
         .replace("hot-tank", "warm-tank")
         .replace("temp > 80", "temp > 50");
     book.propose(
-        &config,
+        &kyubi_collector::definitions_log::Writing::definitions(&config),
         "engineer",
         "Flag tank TK-201 above 50",
         warm.as_bytes(),
@@ -241,7 +241,7 @@ fn an_approved_rule_runs_on_the_sealed_readings_until_it_is_paused() {
     // Paused: a new hot reading gives no new result. A restart recovers, sealing nothing twice.
     let view = book.rule(&config, "hot-tank").unwrap().view;
     book.record(
-        &config,
+        &kyubi_collector::definitions_log::Writing::definitions(&config),
         "supervisor",
         &change(view, api::RuleChange::Pause {}),
         T0 + 6_000,
@@ -268,7 +268,7 @@ fn a_soak_shows_the_rules_engine_holds_bounded_memory() {
     let config = config(dir.path());
     let book = crate::book::Kept;
     book.propose(
-        &config,
+        &kyubi_collector::definitions_log::Writing::definitions(&config),
         "engineer",
         "Flag tank TK-201 above 80",
         RULE.as_bytes(),
@@ -277,7 +277,7 @@ fn a_soak_shows_the_rules_engine_holds_bounded_memory() {
     .unwrap();
     let view = book.rule(&config, "hot-tank").unwrap().view;
     book.record(
-        &config,
+        &kyubi_collector::definitions_log::Writing::definitions(&config),
         "supervisor",
         &change(view, api::RuleChange::Send { version: 1 }),
         T0,

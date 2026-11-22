@@ -8,6 +8,7 @@ use kyubi_collector::names::*;
 use std::{path::Path, sync::Arc};
 
 pub(crate) fn command(
+    ports: &crate::role::RolePorts,
     config: &Path,
     args: &crate::cli::NamesCommand,
     owners: &kyubi_core::KindOwners,
@@ -100,6 +101,7 @@ pub(crate) fn command(
                     .context("No names review draft; import a file first")?,
             );
             crate::commands::mapping_review::run(
+                ports,
                 config,
                 &crate::cli::MappingReviewArgs {
                     allow_unprotected: false,

@@ -5,12 +5,13 @@
 //! process.
 
 use anyhow::Result;
-use kyubi_core::{Envelope, Limit, LogKind, Record};
+use kyubi_core::{Envelope, Limit, LogKind};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
-/// One change is sealed at a time in this process, so a check and its record see one log.
-pub static WRITING: Mutex<()> = Mutex::new(());
+/// The site's learning log, to seal into one change at a time.
+pub fn writing(config: &Path) -> crate::definitions_log::Writing {
+    crate::definitions_log::Writing::at(config, dir(config), LogKind::Derived)
+}
 
 /// The log's folder.
 pub fn dir(config: &Path) -> PathBuf {
@@ -23,13 +24,4 @@ pub fn dir(config: &Path) -> PathBuf {
 /// The log cannot be opened or read.
 pub fn read(config: &Path, page: Limit) -> Result<Vec<Envelope>> {
     crate::definitions_log::read_at(config, dir(config), LogKind::Derived, page)
-}
-
-/// Append `records` and return once they are durable. The caller holds [`WRITING`] across its
-/// check and this call.
-///
-/// # Errors
-/// The log cannot be opened or written.
-pub fn seal(config: &Path, records: Vec<Record>) -> Result<()> {
-    crate::definitions_log::seal_at(config, dir(config), LogKind::Derived, records)
 }

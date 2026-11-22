@@ -8,7 +8,11 @@ use kyubi_collector::files::lock_destination;
 use kyubi_collector::mapping_commit::head_digest;
 
 /// Runs `mapping review` on the terminal.
-pub fn run(config: &Path, args: &MappingReviewArgs) -> anyhow::Result<()> {
+pub fn run(
+    ports: &crate::role::RolePorts,
+    config: &Path,
+    args: &MappingReviewArgs,
+) -> anyhow::Result<()> {
     // CSV only; xlsx gives a clear message.
     if args
         .file
@@ -22,7 +26,7 @@ pub fn run(config: &Path, args: &MappingReviewArgs) -> anyhow::Result<()> {
         ));
     }
 
-    let terminal = crate::role::terminal()?;
+    let terminal = ports.terminal()?;
     let channels = kyubi_collector::workspace::load_for_edit(config)?;
     let schema = channels.context.mapping_schema()?;
     let store = args
@@ -36,8 +40,9 @@ pub fn run(config: &Path, args: &MappingReviewArgs) -> anyhow::Result<()> {
     // Read the draft using the same parser as mapping import.
     // An edited draft comes back from outside: held and scanned before it is parsed.
     let bytes = crate::scan::outside_file(config, &args.file)?;
-    let data =
-        crate::commands::mapping_export::read_state_context_bytes(&schema, &args.file, &bytes)?;
+    let data = crate::commands::mapping_export::read_state_context_bytes(
+        ports, &schema, &args.file, &bytes,
+    )?;
     let metadata = data.export;
     let rows = data.rows;
     if metadata.is_none() {

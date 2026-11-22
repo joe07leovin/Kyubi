@@ -172,14 +172,14 @@ pub(crate) fn resolve(cli: &mut Cli) -> anyhow::Result<()> {
 }
 
 /// Create a workspace using an operator-prepared WAL directory.
-pub(crate) fn bootstrap(cli: &mut Cli) -> anyhow::Result<bool> {
+pub(crate) fn bootstrap(ports: &crate::role::RolePorts, cli: &mut Cli) -> anyhow::Result<bool> {
     use std::io::IsTerminal as _;
 
     if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
         bail!("no workspace selected; run kyubi open in a terminal or use kyubi workspace use DIR");
     }
     let registry = location()?;
-    let terminal = crate::role::terminal()?;
+    let terminal = ports.terminal()?;
     let mut chosen = None;
     terminal.setup_workspace(&mut |fields| {
         chosen = Some(

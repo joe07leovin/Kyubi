@@ -97,7 +97,7 @@ impl api::Rules for Ports {
             .to_owned();
         let book = self.book()?;
         self.submit(caller, api::Group::Context, move |me| {
-            book.record(&me.config, &person, &change, (me.now)().get())
+            book.record(&me.definitions, &person, &change, (me.now)().get())
         })
         .await
     }

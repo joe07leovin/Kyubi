@@ -190,6 +190,8 @@ fn run(program: role::Program) -> anyhow::Result<()> {
     let clock = program.clock.clone();
     let logs = program.logs.clone();
     let registry = role::Registry::new(program)?;
+    let role_ports = registry.ports();
+    let ports = &*role_ports;
     let matches = registry.command(Cli::command()).get_matches();
     let target = registry.target(&matches);
     if let Some(role::Target::Missing(answer)) = &target {
@@ -216,7 +218,7 @@ fn run(program: role::Program) -> anyhow::Result<()> {
         && cli.state.is_none()
         && matches!(cli.command, Some(Command::Open { .. }))
         && !cli.config.try_exists()?
-        && !workspace_context::bootstrap(&mut cli)?
+        && !workspace_context::bootstrap(ports, &mut cli)?
     {
         return Ok(());
     }
@@ -252,12 +254,17 @@ fn run(program: role::Program) -> anyhow::Result<()> {
             state: cli.state.clone(),
             credentials,
             owners,
+            ports: role_ports.clone(),
+            definitions: std::sync::Arc::new(
+                kyubi_collector::definitions_log::Writing::definitions(&cli.config),
+            ),
+            learning: std::sync::Arc::new(kyubi_collector::learning_log::writing(&cli.config)),
         };
         return commands.run(&context, matches);
     }
     match &cli.command {
         Some(Command::Names(args)) => {
-            commands::names::command(&cli.config, args, &owners, |edge, policy| {
+            commands::names::command(ports, &cli.config, args, &owners, |edge, policy| {
                 package_factory(&cli.config, edge, policy, credentials.clone()).map(|factory| {
                     factory
                         as std::sync::Arc<
@@ -298,6 +305,7 @@ fn run(program: role::Program) -> anyhow::Result<()> {
         }
         Some(Command::Status { json }) => status::status(&cli.config, *json, &registry, &clock),
         Some(Command::Open { by, setup_draft }) => commands::workspace_ui::open_with_setup(
+            ports,
             &cli.config,
             by.clone(),
             setup_draft.as_deref(),
@@ -312,8 +320,12 @@ fn run(program: role::Program) -> anyhow::Result<()> {
                 })
             },
         ),
-        Some(Command::Export { file }) => commands::workspace_ui::export_book(&cli.config, file),
-        Some(Command::Import(args)) => commands::workspace_ui::import_book(&cli.config, args),
+        Some(Command::Export { file }) => {
+            commands::workspace_ui::export_book(ports, &cli.config, file)
+        }
+        Some(Command::Import(args)) => {
+            commands::workspace_ui::import_book(ports, &cli.config, args)
+        }
         Some(Command::Check { file }) => {
             let file = match file {
                 Some(file) => file.clone(),
@@ -325,6 +337,7 @@ fn run(program: role::Program) -> anyhow::Result<()> {
                 }
             };
             commands::mapping_import::check(
+                ports,
                 &cli.config,
                 &cli::MappingCheckArgs {
                     file,
@@ -339,13 +352,13 @@ fn run(program: role::Program) -> anyhow::Result<()> {
             | cli::WorkspaceCommand::Forget,
         )) => anyhow::bail!("workspace context command was not handled"),
         Some(Command::Workspace(cli::WorkspaceCommand::ExportBook { out })) => {
-            commands::workspace_ui::export_book(&cli.config, out)
+            commands::workspace_ui::export_book(ports, &cli.config, out)
         }
         Some(Command::Workspace(cli::WorkspaceCommand::ImportBook(args))) => {
-            commands::workspace_ui::import_book(&cli.config, args)
+            commands::workspace_ui::import_book(ports, &cli.config, args)
         }
         Some(Command::Workspace(cli::WorkspaceCommand::Open { by })) => {
-            commands::workspace_ui::open(&cli.config, by.clone(), &owners, |edge, policy| {
+            commands::workspace_ui::open(ports, &cli.config, by.clone(), &owners, |edge, policy| {
                 package_factory(&cli.config, edge, policy, credentials.clone()).map(|factory| {
                     commands::workspace_ui::Services {
                         credentials: credentials.clone(),
@@ -405,7 +418,7 @@ fn run(program: role::Program) -> anyhow::Result<()> {
             })
         }
         Some(Command::Mapping(MappingCommand::Export(args))) => {
-            commands::mapping_export::run(&cli.config, args, |edge, policy| {
+            commands::mapping_export::run(ports, &cli.config, args, |edge, policy| {
                 package_factory(&cli.config, edge, policy, credentials.clone()).map(|factory| {
                     factory
                         as std::sync::Arc<
@@ -415,13 +428,13 @@ fn run(program: role::Program) -> anyhow::Result<()> {
             })
         }
         Some(Command::Mapping(MappingCommand::Check(args))) => {
-            commands::mapping_import::check(&cli.config, args)
+            commands::mapping_import::check(ports, &cli.config, args)
         }
         Some(Command::Mapping(MappingCommand::Import(args))) => {
-            commands::mapping_import::run(&cli.config, args)
+            commands::mapping_import::run(ports, &cli.config, args)
         }
         Some(Command::Mapping(MappingCommand::Review(args))) => {
-            commands::mapping_review::run(&cli.config, args)
+            commands::mapping_review::run(ports, &cli.config, args)
         }
         Some(Command::Ontology(OntologyCommand::Proposals(args))) => {
             commands::ontology_proposals::run(&cli.config, args)

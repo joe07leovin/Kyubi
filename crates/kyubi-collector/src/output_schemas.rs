@@ -340,25 +340,27 @@ pub fn check(
     Ok(definition)
 }
 
-/// Check the change again on `view` and seal it in the definitions log.
+/// Check the change again on `view` and seal it in the definitions log `log`.
 ///
 /// # Errors
 /// As [`check`], or the log cannot be written.
 pub fn apply(
-    config: &Path,
+    log: &crate::definitions_log::Writing,
     view: &[u8; 32],
     id: &str,
     put: Option<&str>,
     by: &str,
     at_ms: i64,
 ) -> Result<(), ChangeRefused> {
-    let _writing = crate::definitions_log::WRITING
-        .lock()
-        .map_err(|_| ChangeRefused::Unavailable("the definitions log writer failed".into()))?;
-    let definition = check(config, view, id, put, by, at_ms)?;
-    let record =
-        kyubi_core::Record::of(&definition).map_err(|e| ChangeRefused::Invalid(e.to_string()))?;
-    crate::definitions_log::seal(config, vec![record]).map_err(unavailable)
+    log.seal_if(
+        || {
+            let definition = check(log.config(), view, id, put, by, at_ms)?;
+            let record = kyubi_core::Record::of(&definition)
+                .map_err(|e| ChangeRefused::Invalid(e.to_string()))?;
+            Ok((vec![record], ()))
+        },
+        unavailable,
+    )
 }
 
 #[cfg(test)]

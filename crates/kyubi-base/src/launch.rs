@@ -46,6 +46,11 @@ pub(crate) fn run(
         state: None,
         credentials: credentials.clone(),
         owners: owners.clone(),
+        ports: registry.ports(),
+        definitions: Arc::new(kyubi_collector::definitions_log::Writing::definitions(
+            config,
+        )),
+        learning: Arc::new(kyubi_collector::learning_log::writing(config)),
     };
     let mut services = Vec::new();
     for (_role, service) in registry.services() {

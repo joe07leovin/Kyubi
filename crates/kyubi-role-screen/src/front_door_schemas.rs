@@ -206,7 +206,7 @@ impl api::Schemas for Ports {
             .to_owned();
         self.submit(caller, api::Group::Context, move |me| {
             output_schemas::apply(
-                &me.config,
+                &me.definitions,
                 &view,
                 &id,
                 put.as_deref(),

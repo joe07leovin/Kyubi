@@ -2381,13 +2381,10 @@ fn production_files() -> Vec<(String, String)> {
 
 /// Process-wide state: `static`s holding a lock, a once-cell or an atomic. May only shrink;
 /// state is built at the composition root and passed in.
-const PROCESS_STATICS: [&str; 26] = [
-    "kyubi-base/src/role.rs PORTS",
+const PROCESS_STATICS: [&str; 23] = [
     "kyubi-base/src/role.rs HEALTH_LOCK",
     "kyubi-base/src/style.rs ENABLED",
     "kyubi-collector/src/state.rs OVERRIDE",
-    "kyubi-collector/src/definitions_log.rs WRITING",
-    "kyubi-collector/src/learning_log.rs WRITING",
     "kyubi-connectors/src/opcua/source_setup.rs DECLARATION",
     "kyubi-connectors/src/opcua/certificate_subject.rs SCHEMA",
     "kyubi-documents/src/logbook.rs DATED",

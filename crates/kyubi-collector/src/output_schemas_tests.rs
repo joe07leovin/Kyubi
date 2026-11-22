@@ -74,7 +74,9 @@ fn site_with(outputs: &str) -> (tempfile::TempDir, PathBuf) {
         at_ms: 1,
     })
     .unwrap();
-    crate::definitions_log::seal(&config, vec![record]).unwrap();
+    crate::definitions_log::Writing::definitions(&config)
+        .seal(vec![record])
+        .unwrap();
     (dir, config)
 }
 
@@ -136,15 +138,38 @@ fn a_change_is_sealed_with_the_next_version_on_its_view_and_a_stale_one_is_refus
     assert_eq!(kept["data-lake"].version, 1);
     let view = view_of(&config, head);
     let oee = LAKE.replace("data-lake", "oee");
-    apply(&config, &view, "oee", Some(&oee), "bob", 2).unwrap();
+    apply(
+        &crate::definitions_log::Writing::definitions(&config),
+        &view,
+        "oee",
+        Some(&oee),
+        "bob",
+        2,
+    )
+    .unwrap();
     assert_eq!(
-        apply(&config, &view, "oee", None, "bob", 3),
+        apply(
+            &crate::definitions_log::Writing::definitions(&config),
+            &view,
+            "oee",
+            None,
+            "bob",
+            3
+        ),
         Err(ChangeRefused::Stale)
     );
     let (kept, _, head) = replay(&config, std::num::NonZeroU32::new(64).unwrap()).unwrap();
     assert_eq!(kept.len(), 2);
     let view = view_of(&config, head);
-    apply(&config, &view, "oee", None, "bob", 3).unwrap();
+    apply(
+        &crate::definitions_log::Writing::definitions(&config),
+        &view,
+        "oee",
+        None,
+        "bob",
+        3,
+    )
+    .unwrap();
     let (kept, _, head) = replay(&config, std::num::NonZeroU32::new(64).unwrap()).unwrap();
     assert!(!kept.contains_key("oee"));
     // Put again after a removal: the version goes on from the removal.

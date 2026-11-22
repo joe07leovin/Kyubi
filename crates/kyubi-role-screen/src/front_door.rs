@@ -798,6 +798,12 @@ pub(crate) struct Ports {
     setup_draft: Mutex<()>,
     /// The site's rule book, when the rules role is installed.
     rule_book: Mutex<Option<Arc<dyn kyubi_base::role::RuleBook>>>,
+    /// What the installed roles brought (workbook formats for the mapping checks).
+    roles: Arc<kyubi_base::role::RolePorts>,
+    /// The site's definitions log, one writer at a time (shared with the rules role).
+    definitions: Arc<kyubi_collector::definitions_log::Writing>,
+    /// The site's learning log, one writer at a time.
+    learning: Arc<kyubi_collector::definitions_log::Writing>,
     /// Packages' checked pictures and tags, read once per package digest.
     presentations: crate::presentation::Cache,
     /// One writer of the uploads folder at a time.
@@ -810,11 +816,10 @@ impl Ports {
     /// # Errors
     /// The settings, the edge identity or the access log cannot be opened.
     pub(crate) fn start(
-        config: &Path,
+        context: &kyubi_base::role::Context,
         now: Clock,
-        owners: &kyubi_core::KindOwners,
     ) -> anyhow::Result<Arc<Self>> {
-        Self::start_with(config, now, false, owners)
+        Self::start_with(context, now, false)
     }
 
     /// The same, optionally over the built-in demo plant's tags.
@@ -822,11 +827,11 @@ impl Ports {
     /// # Errors
     /// As [`Self::start`].
     pub(crate) fn start_with(
-        config: &Path,
+        context: &kyubi_base::role::Context,
         now: Clock,
         demo: bool,
-        owners: &kyubi_core::KindOwners,
     ) -> anyhow::Result<Arc<Self>> {
+        let (config, owners) = (context.config.as_path(), &context.owners);
         let screens = Screens::load(config)?;
         let channels = kyubi_collector::workspace::load(config)?;
         let edge = channels.edge_id(None)?;
@@ -896,7 +901,10 @@ impl Ports {
             owners: owners.clone(),
             next_job: AtomicU64::new(1),
             setup_draft: Mutex::new(()),
-            rule_book: Mutex::new(kyubi_base::role::rule_book().ok()),
+            rule_book: Mutex::new(context.ports.rule_book().ok()),
+            roles: context.ports.clone(),
+            definitions: context.definitions.clone(),
+            learning: context.learning.clone(),
             presentations: crate::presentation::Cache::default(),
             uploads: Mutex::new(()),
         });
@@ -2199,6 +2207,7 @@ impl Ports {
         // The same checks `mapping check` makes; a failing edit is refused at review.
         let mut problems = Vec::new();
         let checked = kyubi_base::commands::mapping_import::check_with(
+            &self.roles,
             &self.config,
             &kyubi_base::cli::MappingCheckArgs {
                 file: draft.clone(),
@@ -2433,6 +2442,7 @@ impl Ports {
 
     fn store(&self, caller: &api::Caller, draft: &Path) -> Result<(), api::Error> {
         let result = kyubi_base::commands::mapping_import::run_with_clock(
+            &self.roles,
             &self.config,
             &kyubi_base::cli::MappingImportArgs {
                 allow_unprotected: false,
