@@ -1,5 +1,5 @@
 # Web audit fixes: the reviewer's audit of main's web code
-Status: BRIEF (reviewer 2026-11-22)
+Status: BUILT (reviewer 2026-11-22)
 
 Branch: main-work/web-audit-fixes, from main. Never push to main.
 
@@ -36,3 +36,17 @@ Not here: engine changes beyond what an item needs; kyubi-core and the contract 
   says the earlier one opens nothing (the engine already makes an earlier key useless).
 
 ## Result
+
+| Item | Commit | What |
+|---|---|---|
+| 1 | 0b9ea6c4 | recovery key made on a click, held by the first run; StrictMode test: one key, kept |
+| 2-3 | 4cebabd1 | latest readings per source, page by page; one load per request, stale dropped, aborted on view change |
+| 4 | d68ce910 | measures kept as typed, split on Done; stable row ids |
+| 5 | c3ea0fc1 | one useEngineChange (abort on close, deadline `change_wait_ms` = 600000 in screens.toml); timers.ts |
+| 6 | 2e6f0943 | draft edit goes on when the screen holds the new draft; no invented edit |
+| 7-8 | e124e875 | visualiser CSS linted, type/space tokens sent, --fg-2, table caption, words file, axe per visualiser; Slot's refusal in en.ts (4cebabd1) |
+| 9 | 64d7bc44 | Cypress login, settings, first run (stubbed); route-to-spec meta-test |
+| 10 | 5162d004 | switch named by its rule, drag entries counted, typed query keys, writes wording |
+| 11 | 3c93238c | lint: no change sent from an effect, timers only via timers.ts, userEvent.type (13 older test files listed) |
+| Affected (13 crates, 401 s) | 3c93238c | fmt, clippy, architecture ok; tests: only `collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked`; web: vitest 237 passed, only Cypress (cannot download here) |
+| Not covered | | Cypress specs run on the laptop only; index keys stay on `react/no-array-index-key` (keys built from an index variable are not caught); 13 older test files still set values |
