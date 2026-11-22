@@ -1,4 +1,4 @@
-# The maths engine over the profiler (rows 1 to 4; the profiler's own numbers are in
+# The maths engine over the profiler (rows 1 to 5; the profiler's own numbers are in
 # naming-evidence.toml). Results wait here until the engine seals them; more are counted as
 # dropped. Open runs: tags with findings followed at once.
 max_results = 10000
@@ -25,3 +25,15 @@ near_radius = 0.98
 max_interval_ratio = 2.0
 root_iterations = 200
 level_shift = 1.0
+
+# Row 5, conservation balances (declared as data in maths-balances.toml). A balance's window
+# closes once one of its readings is `settle_ms` past the window's end, so a late source still
+# counts; at most `max_open_windows` wait at once per balance, and a reading for a closed window
+# is counted as late. A balance's own window may not be shorter than `min_window_ms`.
+[balances]
+max_balances = 200
+max_terms = 16
+name_chars = 80
+max_open_windows = 4
+settle_ms = 10000
+min_window_ms = 10000
