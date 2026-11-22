@@ -40,6 +40,7 @@ fn signal(
         high: range.map(|r| r.1),
         measure: None,
         range: false,
+        xid: String::new(),
     }
 }
 
@@ -106,13 +107,35 @@ fn demo() -> Views {
             },
         ],
     )
+    .with_kinds(
+        &[
+            ("press-shop/line-1/oven-1".to_owned(), "vessel".to_owned()),
+            ("press-shop/line-1/press-3".to_owned(), "press".to_owned()),
+        ]
+        .into(),
+    )
+    .with_relations(vec![
+        (
+            "press-shop/line-1/oven-1".into(),
+            "press-shop/line-1/press-3".into(),
+            "feeds".into(),
+        ),
+        // A relation to something that is not a machine is not drawn.
+        (
+            "press-shop/line-1/oven-1".into(),
+            "elsewhere".into(),
+            "feeds".into(),
+        ),
+    ])
 }
 
-const PACKS: [&str; 4] = [
+const PACKS: [&str; 6] = [
     "tag-list",
     "site-handbook",
     "data-dictionary",
     "ignition-tags",
+    "plant-graph",
+    "dexpi-model",
 ];
 
 #[test]
@@ -220,6 +243,10 @@ fn hostile_model_values_stay_inert_in_every_format() {
             "ignition-tags" => {
                 let parsed: serde_json::Value = serde_json::from_str(&text).unwrap();
                 assert!(parsed.get("evil").is_none());
+            }
+            "plant-graph" | "dexpi-model" => {
+                // XML stays well-formed: the value is text, never markup.
+                assert!(!text.contains("</t><x>"), "{name}");
             }
             "tag-list" => {
                 // The value's newline and commas stay inside its quoted field, and a formula at
@@ -358,4 +385,84 @@ fn packs_that_could_not_be_rendered_whole_or_would_leave_their_set_are_refused()
         ..limits()
     };
     assert!(pack("tag-list").generate(&demo(), 1, few).is_err());
+}
+
+#[test]
+fn the_dexpi_export_reads_back_through_the_document_engine_as_the_same_plant() {
+    let (_, files) = pack("dexpi-model").generate(&demo(), 1, limits()).unwrap();
+    let settings = kyubi_documents::Settings::shipped().unwrap();
+    let findings = kyubi_documents::dexpi::read(&files[0].1, &settings).unwrap();
+    let of = |kind: &str| -> Vec<(String, String)> {
+        let mut v: Vec<_> = findings
+            .iter()
+            .filter(|f| f.kind == kind)
+            .map(|f| (f.subject.clone(), f.value.clone()))
+            .collect();
+        v.sort();
+        v
+    };
+    assert_eq!(
+        of("machine")
+            .into_iter()
+            .filter(|(_, class)| class != "ProcessInstrumentationFunction")
+            .collect::<Vec<_>>(),
+        vec![
+            ("oven-1".to_owned(), "Vessel".to_owned()),
+            ("press-3".to_owned(), "Equipment".to_owned())
+        ]
+    );
+    assert_eq!(
+        of("on"),
+        vec![
+            ("running".to_owned(), "press-3".to_owned()),
+            ("speed".to_owned(), "press-3".to_owned()),
+            ("temperature".to_owned(), "oven-1".to_owned())
+        ]
+    );
+    assert_eq!(
+        of("connection"),
+        vec![("oven-1".to_owned(), "press-3".to_owned())]
+    );
+}
+
+#[test]
+fn the_plant_graph_is_laid_out_the_same_every_time_with_each_machine_once() {
+    let views = demo();
+    let grid = kyubi_generator::diagram::Grid {
+        column: 220,
+        row: 44,
+        node_width: 180,
+        node_height: 30,
+        margin: 16,
+    };
+    let one = kyubi_generator::diagram::layout(&views, grid);
+    assert_eq!(one, kyubi_generator::diagram::layout(&demo(), grid));
+    // Site, press-shop, line-1, two machines.
+    assert_eq!(one.nodes.len(), 5);
+    assert_eq!(one.nodes.iter().filter(|n| n.machine).count(), 2);
+    // Four tree lines and the one relation.
+    assert_eq!(one.edges.iter().filter(|e| !e.relation).count(), 4);
+    assert_eq!(one.edges.iter().filter(|e| e.relation).count(), 1);
+    // Nothing outside the picture.
+    assert!(
+        one.nodes
+            .iter()
+            .all(|n| n.x + n.w <= one.width && n.y + n.h <= one.height)
+    );
+    // A parent sits level with the middle of its children.
+    let line = one
+        .nodes
+        .iter()
+        .find(|n| n.path == "press-shop/line-1")
+        .unwrap();
+    let kids: Vec<_> = one
+        .nodes
+        .iter()
+        .filter(|n| n.depth == line.depth + 1)
+        .collect();
+    assert_eq!(line.y, (kids[0].y + kids[1].y) / 2);
+    let (_, files) = pack("plant-graph").generate(&views, 1, limits()).unwrap();
+    let svg = String::from_utf8(files[0].1.clone()).unwrap();
+    assert!(svg.starts_with("<svg ") && svg.trim_end().ends_with("</svg>"));
+    assert_eq!(svg.matches("<rect ").count(), 5);
 }

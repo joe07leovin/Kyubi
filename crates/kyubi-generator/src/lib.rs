@@ -12,6 +12,7 @@
 //!
 //! Limits (file and set size, file count, depth, identifier length, items) are settings
 //! ([`Limits`], `generate/limits.toml`).
+pub mod diagram;
 pub mod record;
 pub mod views;
 
@@ -90,6 +91,9 @@ struct PackFile {
     /// changes them in its copy of the pack.
     #[serde(default)]
     values: BTreeMap<String, String>,
+    /// The grid a pack that reads the `diagram` view draws on.
+    #[serde(default)]
+    grid: Option<diagram::Grid>,
 }
 
 /// A table from a model value to the target's word, applied to every item of a view.
@@ -132,6 +136,7 @@ pub struct Pack {
     views: BTreeMap<String, u32>,
     maps: Vec<MapSpec>,
     values: BTreeMap<String, String>,
+    grid: Option<diagram::Grid>,
     files: Vec<(String, kyubi_templates::Template)>,
 }
 
@@ -182,6 +187,28 @@ impl Pack {
                     ));
                 }
             }
+        }
+        match (declared.views.contains_key("diagram"), declared.grid) {
+            (true, None) => {
+                return Err(fail!(
+                    "pack {} reads the diagram view but has no [grid]",
+                    declared.name
+                ));
+            }
+            (true, Some(g))
+                if [g.column, g.row, g.node_width, g.node_height]
+                    .iter()
+                    .any(|v| *v <= 0)
+                    || g.margin < 0
+                    || g.node_width >= g.column
+                    || g.node_height >= g.row =>
+            {
+                return Err(fail!(
+                    "pack {}: the grid's cells must be larger than its nodes, every size above 0",
+                    declared.name
+                ));
+            }
+            _ => {}
         }
         for map in &declared.maps {
             if !kyubi_templates::is_identifier(&map.name, limits.name_chars)
@@ -235,6 +262,7 @@ impl Pack {
             views: declared.views,
             maps: declared.maps,
             values: declared.values,
+            grid: declared.grid,
             files,
         })
     }
@@ -245,6 +273,12 @@ impl Pack {
         let mut context = Map::new();
         for view in self.views.keys() {
             context.insert(view.clone(), all.get(view).cloned().unwrap_or(Value::Null));
+        }
+        if let (true, Some(grid)) = (self.views.contains_key("diagram"), self.grid) {
+            context.insert(
+                "diagram".into(),
+                serde_json::to_value(diagram::layout(model, grid)).unwrap_or(Value::Null),
+            );
         }
         context.insert(
             "values".into(),

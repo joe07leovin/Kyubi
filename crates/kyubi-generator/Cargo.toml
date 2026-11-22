@@ -18,6 +18,8 @@ toml.workspace = true
 
 [dev-dependencies]
 kyubi-core = { workspace = true, features = ["test-support"] }
+# The DEXPI export is read back by the document engine's own reader (a round trip).
+kyubi-documents.workspace = true
 tempfile.workspace = true
 
 [lints]

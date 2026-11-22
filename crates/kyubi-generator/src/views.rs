@@ -8,8 +8,14 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 /// Each view and its version.
-pub const VERSIONS: &[(&str, u32)] =
-    &[("site", 1), ("machines", 1), ("signals", 1), ("schemas", 1)];
+pub const VERSIONS: &[(&str, u32)] = &[
+    ("site", 1),
+    ("machines", 1),
+    ("signals", 1),
+    ("schemas", 1),
+    ("relations", 1),
+    ("diagram", 1),
+];
 
 /// The site.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -47,6 +53,8 @@ pub struct Signal {
     pub measure: Option<String>,
     /// Whether both ends of the engineering range are known.
     pub range: bool,
+    /// An identifier unique in the set (`S1`, `S2`… in name order), for formats that need IDs.
+    pub xid: String,
 }
 
 /// A machine: a path with signals under it.
@@ -60,6 +68,10 @@ pub struct Machine {
     pub levels: Vec<String>,
     /// The segments joined with `_`, for targets whose names cannot hold `/`.
     pub flat: String,
+    /// An identifier unique in the set (`M1`, `M2`… in path order), for formats that need IDs.
+    pub xid: String,
+    /// Its kind in the model, when confirmed.
+    pub kind: Option<String>,
     /// Its signals, by name.
     pub signals: Vec<Signal>,
 }
@@ -84,6 +96,21 @@ pub struct Schema {
     pub fields: Vec<Field>,
 }
 
+/// A relation between two machines (a pipe, a feed, a conveyor), as the model holds it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Relation {
+    /// From this machine's path.
+    pub from: String,
+    /// To this machine's path.
+    pub to: String,
+    /// What the relation is.
+    pub kind: String,
+    /// The `from` machine's `xid`.
+    pub from_xid: String,
+    /// The `to` machine's `xid`.
+    pub to_xid: String,
+}
+
 /// Every view of one site, as one model position.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Views {
@@ -95,16 +122,19 @@ pub struct Views {
     pub signals: Vec<Signal>,
     /// Its schemas, by name.
     pub schemas: Vec<Schema>,
+    /// Relations between its machines, by `from`, `to`, `kind`.
+    pub relations: Vec<Relation>,
 }
 
 impl Views {
     /// The views of `site` from its signals and schemas; machines are the signals' paths.
     pub fn new(site: Site, mut signals: Vec<Signal>, mut schemas: Vec<Schema>) -> Self {
-        for signal in &mut signals {
-            signal.range = signal.low.is_some() && signal.high.is_some();
-        }
         signals.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.device.cmp(&b.device)));
         schemas.sort_by(|a, b| a.name.cmp(&b.name));
+        for (at, signal) in signals.iter_mut().enumerate() {
+            signal.range = signal.low.is_some() && signal.high.is_some();
+            signal.xid = format!("S{}", at + 1);
+        }
         for schema in &mut schemas {
             schema.fields.sort_by(|a, b| a.name.cmp(&b.name));
         }
@@ -122,18 +152,62 @@ impl Views {
                 Machine {
                     name: levels.last().cloned().unwrap_or_default(),
                     flat: levels.join("_"),
+                    xid: String::new(),
+                    kind: None,
                     id,
                     levels,
                     signals,
                 }
             })
-            .collect();
-        Self {
+            .collect::<Vec<Machine>>();
+        let mut views = Self {
             site,
             machines,
             signals,
             schemas,
+            relations: Vec::new(),
+        };
+        for (at, machine) in views.machines.iter_mut().enumerate() {
+            machine.xid = format!("M{}", at + 1);
         }
+        views
+    }
+
+    /// The machines' confirmed kinds, by path (a path with no machine is ignored).
+    #[must_use]
+    pub fn with_kinds(mut self, kinds: &BTreeMap<String, String>) -> Self {
+        for machine in &mut self.machines {
+            machine.kind = kinds.get(&machine.id).cloned();
+        }
+        self
+    }
+
+    /// Relations between machines, as (from path, to path, kind); one naming a path that is not
+    /// a machine is left out (a relation to a machine with no signals is not drawn).
+    #[must_use]
+    pub fn with_relations(mut self, relations: Vec<(String, String, String)>) -> Self {
+        let xid = |path: &str| {
+            self.machines
+                .iter()
+                .find(|m| m.id == path)
+                .map(|m| m.xid.clone())
+        };
+        let mut found: Vec<Relation> = relations
+            .into_iter()
+            .filter_map(|(from, to, kind)| {
+                Some(Relation {
+                    from_xid: xid(&from)?,
+                    to_xid: xid(&to)?,
+                    from,
+                    to,
+                    kind,
+                })
+            })
+            .collect();
+        found.sort_by(|a, b| (&a.from, &a.to, &a.kind).cmp(&(&b.from, &b.to, &b.kind)));
+        found.dedup();
+        self.relations = found;
+        self
     }
 
     /// The views as the template context's values.

@@ -1,0 +1,14 @@
+digraph plant {
+  graph [rankdir=LR, label="Press shop"];
+  node [shape=box];
+  "N1" [label="Press shop"];
+  "N2" [label="press-shop"];
+  "N3" [label="line-1"];
+  "N4" [label="oven-1", style=bold];
+  "N5" [label="press-3", style=bold];
+  "N3" -> "N4";
+  "N3" -> "N5";
+  "N2" -> "N3";
+  "N1" -> "N2";
+  "N4" -> "N5" [style=dashed, label="feeds"];
+}
