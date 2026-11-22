@@ -141,3 +141,9 @@ kyubi-context, kyubi-fins) are accepted as "predates this check; to move with it
 | touched crates' tests (with KYUBI_TEST_PLUGIN_PYTHON) | all pass |
 | `numeric_consts_are_units_formats_or_accepted` | passes; failed naming CODE_LIFE_MS when it was copied back, copy removed |
 | architecture | 36 passed |
+
+| Affected run, head 51c13e8f (1130 s, 90 crates) | Result |
+|---|---|
+| fmt, clippy | ok |
+| architecture | failed to compile in the shared build folder while another lane rebuilt kyubi-fs; rerun alone in its own folder: 36 passed |
+| tests | only `collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked` (expected storage refusal) |
