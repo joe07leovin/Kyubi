@@ -8,7 +8,7 @@ const LAKE: &str = "id = \"data-lake\"\ntitle = \"Data lake\"\ntemplate = \"plan
 fn site(dir: &Path) -> PathBuf {
     let config = config_in(dir);
     std::fs::write(
-        kyubi_base::output_schemas::file(&config),
+        kyubi_collector::output_schemas::file(&config),
         "[limits]\nschemas = 4\ntext_bytes = 4096\npage_records = 64\n[outputs]\nuns = \"data-lake\"\n",
     )
     .unwrap();
@@ -21,7 +21,7 @@ fn site(dir: &Path) -> PathBuf {
         at_ms: 1,
     })
     .unwrap();
-    kyubi_base::definitions_log::seal(&config, vec![record]).unwrap();
+    kyubi_collector::definitions_log::seal(&config, vec![record]).unwrap();
     config
 }
 

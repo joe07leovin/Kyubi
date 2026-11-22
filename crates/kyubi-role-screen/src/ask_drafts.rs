@@ -54,7 +54,7 @@ pub(crate) fn providers(
     credentials: &dyn kyubi_credentials::CredentialProvider,
 ) -> Result<(Vec<Box<dyn kyubi_ask::Drafter>>, kyubi_ask::Limits), String> {
     let base = config.parent().unwrap_or(Path::new("."));
-    let limit = kyubi_base::settings::bootstrap()
+    let limit = kyubi_collector::settings::bootstrap()
         .runtime
         .runtime_input_max_bytes;
     let bytes = kyubi_fs::read_bounded(&base.join("site.toml"), limit)

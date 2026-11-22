@@ -2,95 +2,14 @@
 
 use std::path::Path;
 
-use anyhow::{Context as _, anyhow};
+use anyhow::Context as _;
 use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
 use kyubi_context_contract::context_audit::{MappingApplyError, MappingChange};
 use kyubi_mapping_csv::read_mapping;
 
-use crate::cli::MappingReviewArgs;
-use crate::mapping_commit::head_digest;
-use crate::mapping_export::lock_destination;
 use crate::mapping_import::configured_channels;
-
-/// Runs `mapping review` on the terminal.
-pub fn run(config: &Path, args: &MappingReviewArgs) -> anyhow::Result<()> {
-    // CSV only; xlsx gives a clear message.
-    if args
-        .file
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("xlsx"))
-    {
-        return Err(anyhow!(
-            "{} is an xlsx file; export a CSV first:\n  kyubi mapping export --out {}.csv",
-            args.file.display(),
-            args.file.with_extension("").display()
-        ));
-    }
-
-    let terminal = crate::role::terminal()?;
-    let channels = crate::workspace::load_for_edit(config)?;
-    let schema = channels.context.mapping_schema()?;
-    let store = args
-        .into
-        .clone()
-        .unwrap_or_else(|| crate::state::store(config));
-
-    // Take the draft lock before reading the file so no other TUI or export races us.
-    let _draft_lock = lock_destination(&args.file)?;
-
-    // Read the draft using the same parser as mapping import.
-    // An edited draft comes back from outside: held and scanned before it is parsed.
-    let bytes = crate::scan::outside_file(config, &args.file)?;
-    let data = crate::mapping_export::read_state_context_bytes(&schema, &args.file, &bytes)?;
-    let metadata = data.export;
-    let rows = data.rows;
-    if metadata.is_none() {
-        eprintln!("warning: this draft has no base digest; the Removed list is not protected.");
-        if head_digest(&store)? != "none" && !args.allow_unprotected {
-            return Err(anyhow!(
-                "re-export the draft or pass --allow-unprotected to explicitly accept this legacy file"
-            ));
-        }
-    }
-
-    // Preserve the export-time base. Only explicitly accepted legacy drafts
-    // use an open-time head to protect the review session itself.
-    let open_digest = metadata
-        .as_ref()
-        .map(|m| m.base_digest.clone())
-        .unwrap_or(head_digest(&store)?);
-    let draft_meta = std::fs::metadata(&args.file)
-        .map(|m| (m.modified().ok(), m.len()))
-        .unwrap_or((None, 0));
-
-    // Build the stored mapping's current yes-rows for the diff baseline.
-    let held = crate::mapping_bundle::current(&store)?;
-    let stored_rows = read_stored_rows(&schema, &held.mapping)?;
-
-    let session =
-        kyubi_context::mapping_review::ReviewSession::new(rows, stored_rows, schema.clone());
-
-    let applier = BinMappingApply {
-        config: config.to_owned(),
-        store: store.clone(),
-        demo: args.demo_plant,
-        edge_name: args.edge.clone(),
-    };
-    let saver = BinDraftSave(metadata);
-
-    terminal.review(crate::role::MappingReview {
-        session,
-        open_digest,
-        draft_meta,
-        file: args.file.clone(),
-        by: args.by.clone(),
-        applier: Box::new(applier),
-        saver: Box::new(saver),
-    })
-}
-
 /// Reads the yes-rows of the stored mapping (for the diff baseline).
-fn read_stored_rows(
+pub(crate) fn read_stored_rows(
     schema: &kyubi_context::mapping_schema::MappingSchema,
     path: &Path,
 ) -> anyhow::Result<Vec<RawMappingRow>> {
@@ -109,11 +28,11 @@ fn read_stored_rows(
 }
 
 /// Validates the draft; the shared commit transaction owns the lock and base guard.
-struct BinMappingApply {
-    config: std::path::PathBuf,
-    store: std::path::PathBuf,
-    demo: bool,
-    edge_name: Option<String>,
+pub(crate) struct BinMappingApply {
+    pub(crate) config: std::path::PathBuf,
+    pub(crate) store: std::path::PathBuf,
+    pub(crate) demo: bool,
+    pub(crate) edge_name: Option<String>,
 }
 
 impl kyubi_context_contract::context_audit::MappingApply for BinMappingApply {
@@ -124,7 +43,7 @@ impl kyubi_context_contract::context_audit::MappingApply for BinMappingApply {
         change: MappingChange,
     ) -> Result<usize, MappingApplyError> {
         // Parse and validate the draft.
-        let channels = crate::workspace::load_for_edit(&self.config)
+        let channels = kyubi_collector::workspace::load_for_edit(&self.config)
             .map_err(|e| MappingApplyError::Other(e.to_string()))?;
 
         let schema = channels
@@ -158,7 +77,7 @@ impl kyubi_context_contract::context_audit::MappingApply for BinMappingApply {
         let edge = channels
             .edge_id(self.edge_name.as_deref())
             .map_err(|e| MappingApplyError::Other(e.to_string()))?;
-        crate::mapping_commit::commit(
+        kyubi_collector::mapping_commit::commit(
             &schema,
             &self.store,
             draft,
@@ -178,48 +97,15 @@ impl kyubi_context_contract::context_audit::MappingApply for BinMappingApply {
 
 /// `kyubi-bin`'s implementation of [`DraftSave`](kyubi_context::ports::DraftSave): serialises rows to CSV bytes.
 /// The App does the atomic file rename; this port only converts rows to bytes.
-struct BinDraftSave(Option<kyubi_context::mapping_revision::ExportMetadata>);
+pub(crate) struct BinDraftSave(pub(crate) Option<kyubi_context::mapping_revision::ExportMetadata>);
 
 impl kyubi_context::ports::DraftSave for BinDraftSave {
     fn serialize(
         &self,
         session: &kyubi_context::mapping_review::ReviewSession,
     ) -> Result<kyubi_context::mapping_review::SerializedReview, String> {
-        serialize(session, self.0.as_ref())
+        kyubi_collector::mapping_history::serialize(session, self.0.as_ref())
     }
-}
-
-/// Existing CSV writer and import approval helper shared with workspace apply.
-pub(crate) fn serialize(
-    session: &kyubi_context::mapping_review::ReviewSession,
-    metadata: Option<&kyubi_context::mapping_revision::ExportMetadata>,
-) -> Result<kyubi_context::mapping_review::SerializedReview, String> {
-    let snapshot = session.snapshot();
-    let mapped: Vec<_> = snapshot
-        .rows
-        .iter()
-        .filter(|r| MappingStatus::parse(&r.status) == Some(MappingStatus::Confirmed))
-        .cloned()
-        .collect();
-    let approved = crate::mapping_history::approvals(&mapped, &snapshot.changes, &[]);
-    let mapping = kyubi_mapping_csv::write_mapping_with(session.schema(), &snapshot.rows)
-        .map_err(|e| e.to_string())?;
-    let draft = match metadata {
-        Some(metadata) => kyubi_mapping_csv::write_mapping_with_metadata(
-            session.schema(),
-            &snapshot.rows,
-            Some(metadata),
-        )
-        .map_err(|e| e.to_string())?,
-        None => mapping.clone(),
-    };
-    Ok(kyubi_context::mapping_review::SerializedReview {
-        mapping,
-        draft,
-        mapped: snapshot.mapped,
-        changes: snapshot.changes,
-        approved,
-    })
 }
 
 #[cfg(test)]
@@ -233,6 +119,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
+    use kyubi_collector::mapping_commit::head_digest;
 
     fn make_row(i: usize, addr: &str, status: &str) -> RawMappingRow {
         RawMappingRow {

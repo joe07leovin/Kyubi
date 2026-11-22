@@ -1,0 +1,409 @@
+//! The document engine's read side (owner 2026-11-21: "docs and diagrams means manuals, DEXPI,
+//! P&IDs, notes"). Each reader takes a document's bytes and returns findings: what the document
+//! says about the plant, with where it says it (page, element, line). A finding is evidence, a
+//! proposal a person confirms; nothing here changes the model. Documents, findings and decisions
+//! are sealed under this crate's own record kinds.
+//!
+//! Readers, strongest first: DEXPI XML ([`dexpi`]), datasheets and manuals as PDF text
+//! ([`pdf`], [`datasheet`]), logbooks ([`logbook`]), P&ID text layers ([`pid`]).
+
+pub mod annotation;
+pub mod answer;
+pub mod datasheet;
+pub mod dexpi;
+pub mod filing;
+pub mod index;
+pub mod logbook;
+pub mod pdf;
+pub mod pid;
+pub mod settings;
+pub mod side;
+pub mod store;
+
+use kyubi_core::{DecodeError, Decoder, Encoder};
+use sha2::{Digest as _, Sha256};
+
+pub use settings::Settings;
+pub use side::{Budget, Documents, Look};
+
+/// What kind of document it is, so the right reader takes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Kind {
+    /// DEXPI (Proteus) XML: equipment, instruments and connections.
+    Dexpi,
+    /// A datasheet or manual as PDF.
+    Datasheet,
+    /// Notes or a logbook as text.
+    Logbook,
+    /// A P&ID as PDF.
+    Pid,
+}
+
+impl Kind {
+    /// The word a kind is stored and shown as.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Dexpi => "dexpi",
+            Self::Datasheet => "datasheet",
+            Self::Logbook => "logbook",
+            Self::Pid => "pid",
+        }
+    }
+
+    /// The kind a word names.
+    pub fn parse(word: &str) -> Option<Self> {
+        Some(match word {
+            "dexpi" => Self::Dexpi,
+            "datasheet" => Self::Datasheet,
+            "logbook" => Self::Logbook,
+            "pid" => Self::Pid,
+            _ => return None,
+        })
+    }
+}
+
+/// How sure a reader is of a finding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Sure {
+    /// Guessed from loose text.
+    Low,
+    /// Read from text with a clear pattern, or checked by Ask against its page.
+    Medium,
+    /// Stated by a structured document (DEXPI).
+    High,
+}
+
+impl Sure {
+    fn code(self) -> u8 {
+        match self {
+            Self::Low => 0,
+            Self::Medium => 1,
+            Self::High => 2,
+        }
+    }
+    fn from_code(code: u8) -> Self {
+        match code {
+            2 => Self::High,
+            1 => Self::Medium,
+            _ => Self::Low,
+        }
+    }
+    /// The word shown for it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+        }
+    }
+}
+
+/// One thing a document says about the plant.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Finding {
+    /// What it is: `machine`, `instrument`, `connection`, `type`, `range`, `alarm`, `unit`,
+    /// `event`, `tag`, `annotation`.
+    pub kind: String,
+    /// What it is about (a tag such as P-101).
+    pub subject: String,
+    /// What it says (a class, a range with its unit, the other end of a connection, an event).
+    pub value: String,
+    /// Page (1-based) for paged documents, line for text, 0 for XML.
+    pub page: u32,
+    /// Where on the page or in the document (an element id, a line, a position).
+    pub place: String,
+    /// How sure.
+    pub sure: Sure,
+    /// Which reader found it: `dexpi`, `rules`, `ask`, `logbook`, `pid`, `annotation`.
+    pub how: String,
+}
+
+/// A document's identity: the SHA-256 of its bytes, hex. The same bytes are one version.
+pub fn version(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    digest.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Why a document is refused: always with a reason, never a crash.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Refused(pub String);
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Refused {}
+
+fn refused(why: impl Into<String>) -> Refused {
+    Refused(why.into())
+}
+
+/// The document engine's sealed records: named kinds, owned here.
+#[derive(Debug, Clone, PartialEq)]
+pub enum DocumentRecord {
+    /// A document kept: its name, kind, version, size and pages.
+    DocumentKept {
+        /// The name people know it by (its file name).
+        name: String,
+        /// Its kind.
+        kind: Kind,
+        /// SHA-256 of its bytes.
+        version: String,
+        /// Its size.
+        bytes: u64,
+        /// Pages (1 for unpaged documents).
+        pages: u32,
+        /// When it was kept.
+        at_ms: i64,
+    },
+    /// One finding of a kept document version.
+    DocumentEvidence {
+        /// The document version it was found in.
+        version: String,
+        /// The finding.
+        finding: Finding,
+    },
+    /// A person's decision on a document version's findings.
+    DocumentDecision {
+        /// The document version.
+        version: String,
+        /// Confirmed (true) as evidence, or declined.
+        confirmed: bool,
+        /// Who decided.
+        by: String,
+        /// When.
+        at_ms: i64,
+        /// How many findings the decision covers.
+        findings: u32,
+    },
+    /// A document version linked to a place of the model or a kind (`machine:P-101`,
+    /// `area:Pumping`, `site:A1`, `kind:datasheet`); folders are views over these links.
+    DocumentLinked {
+        /// The document version.
+        version: String,
+        /// What it is linked to.
+        to: String,
+        /// Who linked it.
+        by: String,
+        /// When.
+        at_ms: i64,
+    },
+}
+
+impl kyubi_core::RecordKind for DocumentRecord {
+    const NAMES: &'static [&'static str] = &[
+        "DocumentKept",
+        "DocumentEvidence",
+        "DocumentDecision",
+        "DocumentLinked",
+    ];
+    fn name(&self) -> &'static str {
+        match self {
+            Self::DocumentKept { .. } => "DocumentKept",
+            Self::DocumentEvidence { .. } => "DocumentEvidence",
+            Self::DocumentDecision { .. } => "DocumentDecision",
+            Self::DocumentLinked { .. } => "DocumentLinked",
+        }
+    }
+    fn encode_body(&self, enc: &mut Encoder) {
+        match self {
+            Self::DocumentKept {
+                name,
+                kind,
+                version,
+                bytes,
+                pages,
+                at_ms,
+            } => {
+                enc.text(name)
+                    .text(kind.as_str())
+                    .text(version)
+                    .u64(*bytes)
+                    .u32(*pages)
+                    .i64(*at_ms);
+            }
+            Self::DocumentEvidence { version, finding } => {
+                enc.text(version)
+                    .text(&finding.kind)
+                    .text(&finding.subject)
+                    .text(&finding.value)
+                    .u32(finding.page)
+                    .text(&finding.place)
+                    .u8(finding.sure.code())
+                    .text(&finding.how);
+            }
+            Self::DocumentDecision {
+                version,
+                confirmed,
+                by,
+                at_ms,
+                findings,
+            } => {
+                enc.text(version)
+                    .u8(u8::from(*confirmed))
+                    .text(by)
+                    .i64(*at_ms)
+                    .u32(*findings);
+            }
+            Self::DocumentLinked {
+                version,
+                to,
+                by,
+                at_ms,
+            } => {
+                enc.text(version).text(to).text(by).i64(*at_ms);
+            }
+        }
+    }
+    fn decode_body(name: &str, _: u32, dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+        Ok(match name {
+            "DocumentKept" => {
+                let name = dec.text()?.to_owned();
+                let kind = Kind::parse(dec.text()?).ok_or(DecodeError::UnknownCode {
+                    field: "document kind",
+                    code: 0,
+                })?;
+                Self::DocumentKept {
+                    name,
+                    kind,
+                    version: dec.text()?.to_owned(),
+                    bytes: dec.u64()?,
+                    pages: dec.u32()?,
+                    at_ms: dec.i64()?,
+                }
+            }
+            "DocumentEvidence" => Self::DocumentEvidence {
+                version: dec.text()?.to_owned(),
+                finding: Finding {
+                    kind: dec.text()?.to_owned(),
+                    subject: dec.text()?.to_owned(),
+                    value: dec.text()?.to_owned(),
+                    page: dec.u32()?,
+                    place: dec.text()?.to_owned(),
+                    sure: Sure::from_code(dec.u8()?),
+                    how: dec.text()?.to_owned(),
+                },
+            },
+            "DocumentLinked" => Self::DocumentLinked {
+                version: dec.text()?.to_owned(),
+                to: dec.text()?.to_owned(),
+                by: dec.text()?.to_owned(),
+                at_ms: dec.i64()?,
+            },
+            _ => Self::DocumentDecision {
+                version: dec.text()?.to_owned(),
+                confirmed: dec.u8()? != 0,
+                by: dec.text()?.to_owned(),
+                at_ms: dec.i64()?,
+                findings: dec.u32()?,
+            },
+        })
+    }
+    fn check(&self) -> Result<(), String> {
+        let version = match self {
+            Self::DocumentKept { version, name, .. } => {
+                if name.is_empty() {
+                    return Err("a kept document has a name".into());
+                }
+                version
+            }
+            Self::DocumentEvidence { version, finding } => {
+                if finding.kind.is_empty() || finding.subject.is_empty() {
+                    return Err("a finding names what it is and what it is about".into());
+                }
+                version
+            }
+            Self::DocumentDecision { version, by, .. } => {
+                if by.is_empty() {
+                    return Err("a decision names who made it".into());
+                }
+                version
+            }
+            Self::DocumentLinked {
+                version, to, by, ..
+            } => {
+                // A folder: a model level (`site`, `area`, `machine`, the schema's own) or a
+                // document `kind`, then what it names.
+                let well_formed = to.len() <= 256
+                    && !to.chars().any(char::is_control)
+                    && to.split_once(':').is_some_and(|(k, n)| {
+                        !k.is_empty()
+                            && k.bytes().all(|b| {
+                                b.is_ascii_lowercase()
+                                    || b.is_ascii_digit()
+                                    || b == b'-'
+                                    || b == b'_'
+                            })
+                            && !n.trim().is_empty()
+                    });
+                if by.is_empty() || !well_formed {
+                    return Err("a link names who made it and a level:… or kind:… folder".into());
+                }
+                version
+            }
+        };
+        if version.len() != 64 || !version.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err("a document version is a SHA-256".into());
+        }
+        Ok(())
+    }
+}
+
+/// The owners of this crate's kinds, for a reader built by the composition root.
+pub fn owners() -> Vec<Box<dyn kyubi_core::KindOwner>> {
+    vec![kyubi_core::kinds::owner::<DocumentRecord>()]
+}
+
+/// Read one document of a known kind into findings, within the settings' bounds. Datasheets
+/// here use the rules only; Ask extraction is [`datasheet::ask`].
+///
+/// # Errors
+/// The document is too large or not of its kind.
+pub fn read(kind: Kind, bytes: &[u8], settings: &Settings) -> Result<Read, Refused> {
+    if bytes.len() > settings.document_bytes {
+        return Err(refused("the document is larger than document_bytes"));
+    }
+    let (pages, mut findings) = match kind {
+        Kind::Dexpi => (1, dexpi::read(bytes, settings)?),
+        Kind::Datasheet => {
+            let pages = pdf::pages(bytes, settings)?;
+            let mut findings = datasheet::rules(&pages);
+            findings.extend(annotation::read(&pages, settings)?);
+            (pages.len(), findings)
+        }
+        Kind::Logbook => (1, logbook::read(bytes, settings)?),
+        Kind::Pid => {
+            let pages = pdf::pages(bytes, settings)?;
+            let mut findings = pid::read(&pages, settings)?;
+            findings.extend(annotation::read(&pages, settings)?);
+            (pages.len(), findings)
+        }
+    };
+    findings.sort();
+    findings.dedup();
+    if findings.len() > settings.findings {
+        return Err(refused(
+            "the document holds more findings than findings allows",
+        ));
+    }
+    Ok(Read {
+        pages: u32::try_from(pages).unwrap_or(u32::MAX),
+        findings,
+    })
+}
+
+/// A document read: its pages and findings.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Read {
+    /// Pages (1 for unpaged documents).
+    pub pages: u32,
+    /// What it says, in order.
+    pub findings: Vec<Finding>,
+}
+
+#[cfg(test)]
+mod foundation_tests;
+#[cfg(test)]
+mod tests;

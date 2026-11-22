@@ -156,6 +156,7 @@
   --type-section: var(--weight-strong) var(--size-h3) / var(--lh-heading) var(--font-heading);
   --figures: tabular-nums;
   --measure: 70ch;
+  --search-min: 256px; /* a search field never narrower than this */
 
   /* ---------- Spacing: 8-point grid only ---------- */
   --space-1: 4px;

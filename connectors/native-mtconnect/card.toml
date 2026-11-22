@@ -2,6 +2,8 @@
 # package by tools/package_card.py and checked by the screens before they show it.
 icon = ["M2.5 3.5h11v9h-11z", "M5 6.5h6", "M5 9.5h3"]
 tags = ["Plant", "Poll", "MTConnect"]
+# One line for the first run's "Choose what to connect".
+description = "Reads machine tools through an MTConnect agent."
 
 # How the release packages it (tools/package_adapters.py): one package per entry.
 

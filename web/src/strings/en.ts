@@ -12,6 +12,12 @@ const HOUR_S = 3600;
 const DAY_S = 86_400;
 
 const count = (n: number) => counted.format(n);
+// Learned figures (means, spreads, fits) to four significant digits.
+const learned = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 4 });
+// Below this a learned figure is rounding noise and is written as 0.
+const TINY = 1e-9;
+const figure = (n: number) => learned.format(Math.abs(n) < TINY ? 0 : n);
+const PERCENT = 100;
 // Times people read in a sentence: 24-hour, no seconds (owner 2026-11-19). Evidence times
 // (readings, gaps) keep their seconds through `when`.
 const shortClock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -27,6 +33,10 @@ function bytes(value: number): string {
   return `${byteNumber.format(amount)} ${BYTE_UNITS[unit] ?? 'B'}`;
 }
 const plural = (n: number, singular: string, many: string) => `${count(n)} ${n === 1 ? singular : many}`;
+const DOCUMENT_KINDS: Readonly<Record<string, string>> = { dexpi: 'DEXPI', datasheet: 'Datasheet', logbook: 'Logbook', pid: 'P&ID' };
+const FINDING_KINDS: Readonly<Record<string, string>> = { machine: 'machine', instrument: 'instrument', connection: 'connects to', on: 'sits on', type: 'type', range: 'range', alarm: 'alarm', unit: 'unit', event: 'event', tag: 'tag' };
+const DOCUMENT_READERS: Readonly<Record<string, string>> = { dexpi: 'stated by the DEXPI model', rules: 'read from the text', ask: 'read by Ask, quote checked on the page', logbook: 'a dated logbook line', pid: 'a label on the drawing', annotation: 'a note a person added to the page' };
+const SURE_WORDS: Readonly<Record<string, string>> = { high: 'high', medium: 'medium', low: 'low' };
 
 /** What the first-run wizard and sign-in say for each refusal word of the front door. */
 const FIRST_RUN_REFUSALS: Readonly<Record<string, string>> = {
@@ -100,7 +110,7 @@ export const en = {
     unnamedSite: 'Site not named', siteSetup: 'Set the site identity and purpose in screens.toml.',
     sourcesTitle: (site: string) => `${site} sources`, allSites: 'All sites', breadcrumb: (place: string) => `All sites > ${place}`, siteScope: 'Site',
     summary: (sources: number, stopped: number) => `${plural(sources, 'source', 'sources')}, ${count(stopped)} stopped.`,
-    writes: 'Writes never come from here: they go through the command gateway and need a second signer.',
+    writes: 'Writes are asked for on Site › Writes; the write gateway checks every limit and another person approves each one before it is sent.',
     install: 'Install an adapter', addSource: 'Add a source', addDrawing: 'Add a drawing', replace: 'Replace', reviewed: 'Reviewed.',
     commandHelp: 'Command help', close: 'Close', installHelp: 'Install a reviewed adapter package', sourceHelp: 'Prepare a source connection',
     missing: (n: number) => `Missing, ${count(n)}`, profileMissing: 'No reviewed package is recorded.', addressMissing: 'No physical address declared.',
@@ -120,7 +130,7 @@ export const en = {
     flowEmpty: 'No connections to show.', link: (from: string, to: string, state: string) => `${from} to ${to}: ${state}`, links: 'Connections in this picture',
     flowStates: { ok: 'Working', warning: 'Needs attention', stopped: 'Stopped', not_set_up: 'Not set up', testing: 'In testing' },
     linkStates: { ok: 'Working', broken: 'Broken', late: 'Late', testing: 'In testing' }, brokenMark: '\u00d7',
-    askMissing: 'Ask is not set up here', beside: (screen: string) => `Beside you on ${screen}`, askInput: 'Ask about this screen', send: 'Send', newAsk: 'New',
+    askMissing: 'Ask is not set up here', askSetUp: 'Set up Ask in Settings', askWhy: (reason: string) => `${reason}.`, askNotHere: 'Ask answers on the Rules screen in this version.', beside: (screen: string) => `Beside you on ${screen}`, askInput: 'Ask about this screen', send: 'Send', newAsk: 'New',
     rolesMissing: 'Roles are not set up here', dark: 'Dark', light: 'Light', lastKnown: 'Last observed', loadMore: 'More items are outside this page.',
   },
   absent: 'Not set',
@@ -140,6 +150,8 @@ export const en = {
     model: 'Model',
     rules: 'Rules',
     decisions: 'Decisions',
+    learning: 'Learning',
+    teach: 'Teach something new',
     settings: 'Settings',
     setup: 'Set up a site',
   },
@@ -151,6 +163,23 @@ export const en = {
   settings: {
     title: 'Settings', viewer: 'Viewing as', person: 'Person', role: 'Role', otherRoles: 'Other roles', otherRolesNote: 'Each role comes with its own login.',
     theme: 'Theme', light: 'Light', dark: 'Dark', session: 'This browser', logout: 'Log out', rest: 'Everything else',
+    packages: 'Packages', installed: 'Installed', noInstalled: 'No package is installed yet.',
+    packageLine: (version: string, side: 'in' | 'out') => `${version} · ${side === 'in' ? 'reads' : 'sends'}`,
+    installRemove: 'Install or remove: not available in this version. The first run installs the connectors that came with Kyubi; kyubi adapters install adds one from the command line.',
+    ask: {
+      title: 'Ask',
+      provider: 'Who answers',
+      claude: 'Claude', claudeDetail: 'Anthropic\'s model over the internet. Needs an API key; the question and the matching part of the model leave this box.',
+      local: 'A model on this computer', localDetail: 'A local chat server, CPU only. Nothing leaves this box; slower, and the model is yours to fetch.',
+      off: 'Off', offDetail: 'Ask does not answer.',
+      other: 'Set up by hand in site.toml', otherNote: 'Choosing here replaces it.',
+      key: 'Claude API key', keyStored: 'A key is stored. Leave empty to keep it.', keyNew: 'Kept in this box\'s secret store. It is never shown again.',
+      ready: 'Ask answers.', keyKept: 'Key stored',
+      yourStep: 'Yours to do on this computer',
+      apply: 'Use this', applying: 'Saving…', saved: 'Saved.',
+      refused: (word: string) => (word === 'conflict' ? 'The site settings changed since this page read them, or [ask] in site.toml is written in a way this page cannot change. Nothing was changed.' : word === 'invalid_request' ? 'Not accepted: Claude needs a key of letters, digits and signs, without spaces.' : `Not saved (${word}). Nothing was changed.`),
+      uploads: (limit: number, types: string) => `Files sent with a question: text only, up to ${bytes(limit)} each (${types}).`,
+    },
   },
   site: {
     tabs: { overview: 'Overview', in: 'In', out: 'Out', kept: 'Kept', writes: 'Writes' }, sections: 'Parts of the site', soon: 'soon',
@@ -194,6 +223,42 @@ export const en = {
       holdsFrom: (from: number) => (from === 1 ? 'every link holds' : `every link holds from record ${count(from)}`), empty: 'nothing sealed yet',
       broken: (at: number, reason: string) => `The chain breaks at record ${count(at)}: ${reason}. Nothing has been changed; the records before it are as sealed.`, brokenShort: (at: number) => `breaks at record ${count(at)}`,
       kinds: KEPT_KINDS },
+  },
+  documents: {
+    none: 'No documents yet. Put DEXPI files, datasheets, logbooks and P&IDs in the documents folder beside the configuration; each is read once and kept encrypted.',
+    kinds: DOCUMENT_KINDS,
+    found: 'Found', why: 'Why', sure: 'Sure',
+    findingKinds: FINDING_KINDS,
+    readers: DOCUMENT_READERS,
+    where: (page: number, place: string) => (page === 0 ? place : `page ${count(page)}, ${place}`),
+    sureWords: SURE_WORDS,
+    meta: (pages: number, size: number, versions: number) => `${plural(pages, 'page', 'pages')} · ${bytes(size)} · ${plural(versions, 'version', 'versions')}`,
+    about: (meta: string, linked: string) => `${meta} · ${linked}`,
+    by: (reader: string) => `· ${reader}`,
+    linked: (links: readonly string[]) => (links.length === 0 ? 'not linked to a machine or site yet' : `linked to ${links.join(', ')}`),
+    adds: (n: number) => `This document adds · ${count(n)}`,
+    unchanged: 'Nothing changes until confirmed.',
+    confirm: (n: number) => `Confirm ${count(n)} →`,
+    decline: 'Decline',
+    working: 'Working…',
+    confirmed: (by: string) => `Confirmed by ${by}: evidence for naming and the model`,
+    declined: (by: string) => `Declined by ${by}: not used as evidence`,
+    done: 'Done. The decision is sealed.',
+    more: (n: number) => `${plural(n, 'finding', 'findings')} more not shown`,
+    search: 'Find in documents', find: 'Find',
+    searchHelp: 'Searches every page on this site; each passage names its page.',
+    noPassage: 'No passage matches these words.',
+    passage: (name: string, page: number) => `${name} · page ${count(page)}`,
+    refused: 'Not read',
+    index: (model: string, passages: number, size: number) => `Search index: ${model}, ${plural(passages, 'passage', 'passages')}, ${bytes(size)} in memory`,
+    notShown: (n: number) => `${plural(n, 'document', 'documents')} more not shown`,
+    filesTo: (links: readonly string[]) => `Files to ${links.join(' · ')}`,
+    upload: 'Add a document', uploadHelp: 'Or drop files anywhere. Kyubi reads each one, keeps it encrypted and proposes where it belongs.',
+    uploading: (name: string) => `Adding ${name}…`,
+    uploaded: (name: string, known: boolean) => (known ? `${name} is already kept.` : `${name} added. Kyubi proposes where it belongs in Model › From drawings.`),
+    uploadRefused: (name: string) => `${name} was not added: not a file Kyubi reads, too large, or not allowed here.`,
+    dropHere: 'Drop to add to the documents',
+    seeFiling: 'See the filing',
   },
   writes: {
     policy: (points: number) => `${plural(points, 'point', 'points')} may be written`,
@@ -242,6 +307,11 @@ export const en = {
       failed: 'No draft that passes Kyubi\'s check.',
       kept: 'Sent for approval. It does not run until it is approved.',
       draftOf: 'Rule draft from Ask',
+      attach: 'Attach a file', attached: 'Files sent with this question', remove: (name: string) => `Remove ${name}`,
+      tooLarge: (name: string, limit: number) => `${name} is larger than ${bytes(limit)}; not attached.`,
+      notText: (name: string) => `${name} is not a text file Kyubi takes (text, CSV, Markdown); not attached. PDF text: not in this version.`,
+      tooMany: (n: number) => `At most ${String(n)} files with one question.`,
+      uploadFailed: (name: string) => `${name} was not kept; not attached.`,
     },
     origins: { ask: 'from Ask', git: 'from Git', file: 'from a file' },
     asked: (by: string, at: string, approved: string | null) => `Asked by ${by} · ${at}${approved === null ? '' : ` · approved by ${approved}`}`,
@@ -249,6 +319,7 @@ export const en = {
     when: 'When · as Kyubi reads it', onlyIf: 'Only if · all of these', then: 'Do',
     cardStates: { met: 'met', not_met: 'not met', done: 'done', waiting: 'waiting', alarm: 'alarm', idle: 'idle' },
     pause: (name: string) => `Pause ${name}`, resume: (name: string) => `Start ${name}`, onOff: 'Running',
+    runs: (name: string) => `${name} runs`,
     wouldHave: (days: number, times: number, at: string) => `Last ${plural(days, 'day', 'days')}: would have fired ${plural(times, 'time', 'times')}${at === '' ? '' : ` · ${at}`}`,
     notRunYet: 'No result from the rules runtime for this rule yet: how each card stands appears with its first result.',
     wouldNever: (days: number) => `Last ${plural(days, 'day', 'days')}: would not have fired`,
@@ -263,10 +334,51 @@ export const en = {
     offer: (n: number) => `Offer to ${plural(n, 'site', 'sites')}`, offerHint: 'Each site’s admin approves before it runs.', pickSite: (site: string) => `Offer to ${site}`, thisSite: 'this site',
     done: 'Sent. It waits for approval in Decisions.',
   },
+  learning: {
+    title: 'Learning', teach: 'Teach something new', list: 'What Kyubi learns', filters: 'Which to show',
+    all: 'All', inUse: 'In use', waiting: 'Waiting for approval', learningNow: 'Learning',
+    none: 'Nothing to learn yet. A learning pack in config/learning names the signals to learn from.',
+    kinds: { 'normal-range': 'normal range', 'relation-curve': 'relation curve', linear: 'straight-line model', logistic: 'yes-or-no model', 'tiny-net': 'small network' },
+    states: { use: 'in use', waiting: 'waiting for approval', learning: 'learning' },
+    rowLine: (kind: string, inputs: readonly string[]) => `${kind} · ${inputs.join(', ')}`,
+    head: (kind: string) => `Learned · ${kind} · on this box`,
+    learnsFrom: 'Learns from', signals: 'Signals', target: 'Predicts', state: 'Operating state from', readings: 'Readings seen',
+    readingsOf: (n: number) => count(n),
+    checked: 'Checked against', outside: 'Outside their band', outsideOf: (n: number) => plural(n, 'reading', 'readings'),
+    ranges: 'Normal range per state', rangeColumns: { input: 'Signal', state: 'State', mean: 'Mean ± spread', band: 'Lowest to highest', readings: 'Readings' },
+    stateWord: (n: number) => (n === 0 ? 'stopped (0)' : `running (${count(n)})`),
+    meanSpread: (mean: number, spread: number) => `${figure(mean)} ± ${figure(spread)}`,
+    band: (low: number, high: number) => `${figure(low)} to ${figure(high)}`,
+    noRanges: 'No range yet: each state needs its warm-up readings first.',
+    curve: 'Relation', fit: 'Fit', fitLine: (a: number, b: number, c: number, x: string, y: string) => `${y} = ${[figure(a), ...(b === 0 ? [] : [`${figure(b)} × ${x}`]), ...(c === 0 ? [] : [`${figure(c)} × ${x}²`])].join(' + ')}`,
+    explains: 'Explains', explainsOf: (r2: number) => `${figure(r2 * PERCENT)} % of the spread (R²)`,
+    noCurve: 'No curve yet: it needs readings that vary.',
+    scale: (x: string, y: string, xLow: number, xHigh: number, yLow: number, yHigh: number) => [`${x} ${figure(xLow)}`, `${y} ${figure(yLow)} to ${figure(yHigh)}`, `${x} ${figure(xHigh)}`] as const,
+    chart: (x: string, y: string) => `${y} against ${x}: the mean of each band of ${x} and the fitted line`,
+    versions: 'Versions', noVersions: 'No version yet. Train one when enough readings are kept.',
+    versionWord: (n: number) => `v${count(n)}`,
+    versionState: (approved: boolean | null) => (approved === null ? 'waiting for approval' : approved ? 'in use' : 'refused'),
+    decided: (approved: boolean, by: string, at: string) => `${approved ? 'approved' : 'refused'} by ${by} · ${at}`,
+    score: (fit: number, n: number) => `explains ${figure(fit * PERCENT)} % on ${plural(n, 'held-out reading', 'held-out readings')}`,
+    inDecisions: 'waits in Decisions',
+    lastRun: 'Last training', ran: (samples: number, epochs: number, ms: number) => `${plural(samples, 'reading', 'readings')} · ${plural(epochs, 'pass', 'passes')} · ${count(ms)} ms`,
+    loss: (first: number, last: number) => `error ${figure(first)} → ${figure(last)}`,
+    train: 'Train now', trained: 'Trained. The new version waits for approval in Decisions.',
+    produces: 'Produces', producesNone: 'Rules cannot use a learned item in this version.',
+  },
+  teach: {
+    title: 'Teach something new', ask: 'Ask · Kyubi proposes the set-up', templates: 'Templates', packs: (n: number) => `Learning packs · ${count(n)}`, own: 'Bring your own',
+    packList: 'Learning packs on this box', installed: (kind: string) => `${kind} · installed`,
+    noPacks: 'No learning pack on this box. Put one in config/learning beside your settings.',
+  },
   decisions: {
     filters: 'What to decide', all: 'All', kinds: { names: 'Names', rules: 'Rules', ontology: 'Ontology', writes: 'Writes', learning: 'Learning' },
     columns: { what: 'What', proposes: 'Kyubi proposes', sure: 'Sure', action: 'Your answer' },
     names: 'Names', noMachine: 'No machine yet', notSure: 'not sure',
+    learningKind: 'Learning', learningWaiting: (n: number) => `${plural(n, 'model version', 'model versions')} waiting for approval`,
+    version: (label: string, version: string) => `${label} · ${version}`, approve: 'Approve', refuse: 'Refuse',
+    approveOf: (what: string) => `Approve ${what}`, refuseOf: (what: string) => `Refuse ${what}`,
+    learningDone: 'Recorded with your name and the time.',
     sureWord: (confidence: string) => confidence.toLowerCase(),
     change: 'Change', answer: 'Answer', changeOf: (tag: string) => `Change ${tag}`, answerOf: (tag: string) => `Answer ${tag}`,
     waiting: (n: number) => `${count(n)} waiting`, confirm: (n: number) => `Confirm ${count(n)}`,
@@ -298,6 +410,7 @@ export const en = {
     connectionExample: (direction: 'in' | 'out') => (direction === 'in' ? 'e.g. press-1' : 'e.g. corporate-uns'),
     nameRule: 'Lower-case letters, digits and hyphens; this is how it is named in the log.',
     readWith: 'Read with', sendWith: 'Send with',
+    installAnother: 'Install another: not available in this version. The connectors that came with Kyubi are installed in the first run; kyubi adapters install adds one from the command line.',
     noPackages: (direction: 'in' | 'out') => (direction === 'in' ? 'No installed package can read a source. Install one with kyubi adapters install, then come back.' : 'No installed package can send to an output. Install one with kyubi adapters install, then come back.'),
     library: 'Adding a package from the library or uploading your own is not available in this version.',
     add: 'Add', adding: 'Adding…',
@@ -365,7 +478,8 @@ export const en = {
     badName: 'Use one line of plain text, no longer than Kyubi allows.',
     badValue: 'Kyubi cannot keep this as it stands.',
     schemas: 'Schemas Kyubi has',
-    noSchemas: 'No schema folder is set for this Kyubi, so there is nothing to choose. Set [context] directory in channels.toml.',
+    noSchemas: 'This Kyubi has no schema packs: none came beside the program (context/schema) and no [context] directory is set in its settings.',
+    noSchemasBlocked: 'Set-up cannot go on without a schema. Reinstall Kyubi, or set [context] directory in its settings to a folder of schema packs; kyubi first-run schemas shows what it finds.',
     inUse: 'In use here',
     noLevels: 'No levels: each value keeps its source address.',
     levelJoin: ' \u203a ',
@@ -429,12 +543,15 @@ export const en = {
     logout: 'Log out',
   },
   firstRun: {
-    of: (step: number) => `${String(step)} of 3`,
+    starting: 'Kyubi is starting',
+    startingExplain: 'This page goes on by itself as soon as Kyubi answers.',
+    of: (step: number) => `${String(step)} of 4`,
     admin: {
       title: 'Make the first admin',
       explain: 'You can add more people later in Settings.',
       code: 'One-time code',
-      codeHelp: 'Printed when Kyubi was installed. A new one: kyubi first-run start.',
+      codeHelp: 'Printed when Kyubi was installed, as on the installer\'s last page. With or without the dash. A new one: kyubi first-run start.',
+      codeFormat: '1234-5678',
       name: 'Your name',
       password: 'Password',
       passwordHelp: 'At least 12 characters.',
@@ -449,6 +566,26 @@ export const en = {
       fileName: 'kyubi-recovery-key.txt',
       sheet: (key: string, box: string) => `Kyubi recovery key\n\nBox: ${box}\nKey: ${key}\n\nThis key opens the box's data on a new box. Keep it away from the box.\n`,
       loading: 'Making the key…',
+      make: 'Show the recovery key',
+      once: 'It stays the same until set-up ends. Store it before going on.',
+    },
+    connect: {
+      title: 'Choose what to connect',
+      explain: 'The connectors that came with Kyubi. Only the ticked ones are installed; add others later in Settings.',
+      search: 'Search connectors',
+      groups: { all: 'All', plant: 'Plant', business: 'Business', out: 'Out' },
+      filter: 'Show',
+      list: 'Connectors',
+      installed: 'installed',
+      ticked: (n: number) => n === 1 ? '1 ticked' : `${String(n)} ticked`,
+      none: 'No connector matches.',
+      loading: 'Reading the connectors…',
+      go: 'Install and go on',
+      goNone: 'Go on without installing',
+      notAll: 'Not every connector was installed. Each one says why below; add it later in Settings.',
+      results: 'What was installed',
+      outcome: { waiting: 'waiting', installed: 'installed', already_installed: 'already installed', refused: 'refused', failed: 'failed' },
+      goAnyway: 'Go on',
     },
     site: {
       title: 'Set up your first site',
@@ -463,6 +600,8 @@ export const en = {
       networkLater: 'Searching the network for devices: not in this version. Sources you add are browsed for their points.',
       ask: 'Ask Kyubi to help',
       askDetail: 'say what you have',
+      askProvider: 'Ask needs someone to answer: Claude, a model on this computer, or off.',
+      askChoose: 'Choose in Settings › Ask',
     },
     why: {
       code: 'the one-time code',
@@ -513,6 +652,7 @@ export const en = {
     audit_unavailable: 'Kyubi could not record the change, so it did not make it.',
   } satisfies Record<ErrorCode, string>,
   count,
+  figure,
   list: (items: readonly string[]) => items.join(' · '),
   cell: (column: string, value: string) => `${column}: ${value}`,
   when,
@@ -722,6 +862,10 @@ export const en = {
     wordsEmpty: 'Every word in the mapping is in the dictionary.',
     wordsMore: 'More words than one page shows.',
     wordIn: (column: string) => `in ${column}`,
+  },
+  visualisers: {
+    /** Told to a visualiser whose data request got no answer. */
+    noAnswer: 'the engine did not answer',
   },
 };
 

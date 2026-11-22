@@ -65,6 +65,11 @@ impl Prepared {
     pub(crate) fn pack(&self) -> &Pack {
         &self.pack
     }
+    /// Send `documents` with the sentence; the request's byte limit still holds.
+    pub(crate) fn with_documents(mut self, documents: Vec<kyubi_base::role::AskDocument>) -> Self {
+        self.context.documents = documents;
+        self
+    }
 }
 
 /// `kyubi rules draft`: draft, check and print a rule for `sentence`.
@@ -111,7 +116,7 @@ pub(crate) fn prepare(
     credentials: &dyn CredentialProvider,
 ) -> Result<Prepared> {
     let base = config.parent().unwrap_or(Path::new("."));
-    let limit = kyubi_base::settings::bootstrap()
+    let limit = kyubi_collector::settings::bootstrap()
         .runtime
         .runtime_input_max_bytes;
     let bytes = match kyubi_fs::read_bounded(&base.join("site.toml"), limit) {
@@ -141,13 +146,13 @@ pub(crate) fn prepare(
         "Enter a sentence within the configured byte limit"
     );
 
-    let store = kyubi_base::state::store(config);
-    let bundle = kyubi_base::mapping_bundle::current(&store)?;
-    let channels = kyubi_base::workspace::load(config)?;
+    let store = kyubi_collector::state::store(config);
+    let bundle = kyubi_collector::mapping_bundle::current(&store)?;
+    let channels = kyubi_collector::workspace::load(config)?;
     let schema = channels.context.mapping_schema()?;
     let mut stored = kyubi_base::mapping_view::load_captured(&bundle.mapping, &schema, limit)?;
     ensure!(
-        bundle == kyubi_base::mapping_bundle::current(&store)?,
+        bundle == kyubi_collector::mapping_bundle::current(&store)?,
         "Site context changed while drafting. Try again."
     );
 

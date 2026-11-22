@@ -49,6 +49,24 @@
   "ask_sentence": {
     "sentence": "For each pump, flag seal temperature above 80 degrees Celsius"
   },
+  "ask_setup": {
+    "key_stored": false,
+    "owner_steps": [],
+    "provider": "off",
+    "ready": false,
+    "reason": "No Ask provider is set up",
+    "upload_bytes": 32768,
+    "upload_per_question": 4,
+    "upload_types": [
+      "text/plain",
+      "text/csv"
+    ],
+    "view": "abababababababababababababababababababababababababababababababab"
+  },
+  "ask_setup_change": {
+    "provider": "claude",
+    "view": "abababababababababababababababababababababababababababababababab"
+  },
   "change": {
     "candidate": {
       "digest": "abababababababababababababababababababababababababababababababab",
@@ -62,6 +80,82 @@
       }
     },
     "resource": "mapping"
+  },
+  "document_change": {
+    "candidate": {
+      "digest": "abababababababababababababababababababababababababababababababab",
+      "id": "documents.confirm.abababababababababababababababababababababababababababababababab"
+    },
+    "resource": "model"
+  },
+  "document_upload": {
+    "content": "JVBERi0xLjc=",
+    "from": "machine:P-101",
+    "kind": null,
+    "name": "P-101 datasheet.pdf"
+  },
+  "document_uploaded": {
+    "kind": "datasheet",
+    "known": false,
+    "name": "P-101 datasheet.pdf",
+    "version": "abababababababababababababababababababababababababababababababab"
+  },
+  "documents": {
+    "documents": [
+      {
+        "at_ms": 1800000000000,
+        "bytes": 2048,
+        "decision": {
+          "at_ms": 1800000001000,
+          "by": "engineer",
+          "confirmed": true
+        },
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "findings": [
+          {
+            "how": "rules",
+            "kind": "alarm",
+            "page": 2,
+            "place": "line 5",
+            "subject": "P-101",
+            "sure": "medium",
+            "value": "high temperature 80 °C"
+          }
+        ],
+        "kind": "datasheet",
+        "links": [
+          "machine:P-101"
+        ],
+        "name": "p101-datasheet.pdf",
+        "not_shown": 0,
+        "pages": 2,
+        "proposed": [
+          "kind:datasheet",
+          "area:Pumping station"
+        ],
+        "version": "abababababababababababababababababababababababababababababababab",
+        "versions": 2
+      }
+    ],
+    "index_bytes": 26880,
+    "indexed": 14,
+    "model": "hashed-ngram",
+    "not_shown": 0,
+    "passages": [
+      {
+        "name": "p101-datasheet.pdf",
+        "page": 2,
+        "score": 412,
+        "text": "High temperature alarm at 80 °C",
+        "version": "abababababababababababababababababababababababababababababababab"
+      }
+    ],
+    "refused": [
+      {
+        "name": "scan.pdf",
+        "reason": "the PDF has no text layer (a scan); not read"
+      }
+    ]
   },
   "edits": [
     {
@@ -211,6 +305,155 @@
       "records": 0
     }
   ],
+  "learning": {
+    "packs": [
+      {
+        "curve": null,
+        "description": "Normal range per state",
+        "id": "drive-behaviour",
+        "inputs": [
+          "frequency"
+        ],
+        "kind": "normal-range",
+        "label": "Drive behaviour",
+        "last_run": null,
+        "outside": 3,
+        "ranges": [
+          {
+            "count": 1200,
+            "high": 50.6,
+            "input": "frequency",
+            "low": 49.1,
+            "mean": 49.9,
+            "spread": 0.2,
+            "state": 1
+          }
+        ],
+        "samples": 2400,
+        "state": "state",
+        "target": null,
+        "versions": []
+      },
+      {
+        "curve": {
+          "a": 1.0,
+          "b": 2.0,
+          "bins": [
+            [
+              10.0,
+              22.0,
+              40
+            ]
+          ],
+          "c": 0.02,
+          "r2": 0.98,
+          "samples": 800
+        },
+        "description": "Flow against speed",
+        "id": "pump-curve",
+        "inputs": [
+          "speed"
+        ],
+        "kind": "relation-curve",
+        "label": "Pump curve",
+        "last_run": null,
+        "outside": 0,
+        "ranges": [],
+        "samples": 800,
+        "state": null,
+        "target": "flow",
+        "versions": []
+      },
+      {
+        "curve": null,
+        "description": "Power from speed and load",
+        "id": "energy-per-machine",
+        "inputs": [
+          "speed",
+          "load"
+        ],
+        "kind": "linear",
+        "label": "Energy per machine",
+        "last_run": {
+          "epochs": 200,
+          "finished_ms": 1800000000400,
+          "first_loss": 1.0,
+          "last_loss": 0.03,
+          "samples": 5000,
+          "started_ms": 1800000000000
+        },
+        "outside": 0,
+        "ranges": [],
+        "samples": 5000,
+        "state": null,
+        "target": "power",
+        "versions": [
+          {
+            "decision": null,
+            "from_ms": 1799000000000,
+            "held_out": 1000,
+            "held_out_fit": 0.97,
+            "held_out_loss": 0.03,
+            "id": "energy-per-machine-v2-0011aabb",
+            "parameters": 3,
+            "to_ms": 1800000000000,
+            "version": 2
+          },
+          {
+            "decision": {
+              "approved": true,
+              "at_ms": 1799500000000,
+              "by": "engineer"
+            },
+            "from_ms": 1798000000000,
+            "held_out": 1000,
+            "held_out_fit": 0.95,
+            "held_out_loss": 0.05,
+            "id": "energy-per-machine-v1-2233ccdd",
+            "parameters": 3,
+            "to_ms": 1799000000000,
+            "version": 1
+          }
+        ]
+      }
+    ],
+    "view": "abababababababababababababababababababababababababababababababab"
+  },
+  "learning_changes": [
+    {
+      "candidate": {
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "id": "energy-per-machine"
+      },
+      "change": {
+        "change": "train"
+      },
+      "resource": "pack"
+    },
+    {
+      "candidate": {
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "id": "energy-per-machine-v2-0011aabb"
+      },
+      "change": {
+        "change": "approve"
+      },
+      "resource": "model"
+    },
+    {
+      "candidate": {
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "id": "energy-per-machine-v2-0011aabb"
+      },
+      "change": {
+        "change": "refuse"
+      },
+      "resource": "model"
+    }
+  ],
+  "learning_query": {
+    "operation": "learning"
+  },
   "machines": {
     "page": {
       "items": [
@@ -370,6 +613,11 @@
   "queries": [
     {
       "operation": "screens"
+    },
+    {
+      "limit": 1,
+      "operation": "documents",
+      "search": "high temperature alarm"
     },
     {
       "operation": "sources"
@@ -744,6 +992,7 @@
     "view": "abababababababababababababababababababababababababababababababab"
   },
   "screens": {
+    "change_wait_ms": 600000,
     "page_items": 100,
     "refresh_ms": 2000,
     "stale_after_ms": 15000
@@ -1387,6 +1636,19 @@
     },
     "total": 1,
     "view": "abababababababababababababababababababababababababababababababab"
+  },
+  "upload": {
+    "at_ms": 1800000000000,
+    "by": "anna",
+    "bytes": 25,
+    "digest": "abababababababababababababababababababababababababababababababab",
+    "media_type": "text/plain",
+    "name": "pumps.txt"
+  },
+  "upload_request": {
+    "media_type": "text/plain",
+    "name": "pumps.txt",
+    "text": "Pump 1 trips above 80 C.\n"
   },
   "viewer": {
     "person": "engineer",

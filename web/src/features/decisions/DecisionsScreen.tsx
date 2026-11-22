@@ -2,15 +2,17 @@
 // with counts; names grouped by machine with the reason once per group and one action per row;
 // rule changes waiting for approval; one "Confirm N" at the foot for every name Kyubi proposes.
 // How the names were checked is asked in that one question, never as a picker in the way.
-// Ontology, Writes and Learning hold no decisions in this version: shown once, marked soon.
+// model versions waiting for approval, approved or refused here through review and apply.
+// Ontology and Writes hold no decisions in this version: shown once, marked soon.
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { EvidenceKind, MappingEdit, UnsureTag, UnsureView } from '../../api/types';
-import { change, type Outcome } from '../../app/change';
+import { useEngineChange, type Outcome } from '../../app/change';
 import { useAttention } from '../../app/Faults';
 import { useDecisionCount } from '../../app/decisions';
 import { useUnsure } from '../../app/Naming';
 import { useEngine, usePoll } from '../../app/engine';
+import { Said, useLearning, useLearningChange, waitingVersions, type Waiting } from '../../app/learning';
 import { Show } from '../../app/Polled';
 import { useUrlState } from '../../app/url';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -20,6 +22,7 @@ import { Pager } from '../../components/Pager';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { ViewTabs, type Tab } from '../../components/ViewTabs';
 import { en } from '../../strings/en';
+import { queryKeys } from '../../api/queryKeys';
 
 const d = en.decisions;
 type Filter = 'all' | 'names' | 'rules' | 'ontology' | 'writes' | 'learning';
@@ -39,6 +42,8 @@ export function DecisionsScreen() {
   const decide = useDecide(() => { pages.first(); reload(); });
   const [pending, setPending] = useState<Pending | null>(null);
   const waitingRules = rules.kind === 'ready' ? rules.data.items.filter((r) => r.waiting) : [];
+  const [learning] = useLearning();
+  const waitingModels = learning.kind === 'ready' ? waitingVersions(learning.data) : [];
   const names = state.kind === 'ready' ? state.data.total : 0;
   // The same number as the rail's: one source.
   const all = useDecisionCount();
@@ -48,7 +53,7 @@ export function DecisionsScreen() {
     ...(rules.kind === 'ready' ? [{ id: 'rules' as const, label: d.kinds.rules, count: waitingRules.length }] : []),
     { id: 'ontology', label: d.kinds.ontology, soon: en.site.soon },
     { id: 'writes', label: d.kinds.writes, soon: en.site.soon },
-    { id: 'learning', label: d.kinds.learning, soon: en.site.soon },
+    ...(learning.kind === 'ready' ? [{ id: 'learning' as const, label: d.kinds.learning, count: waitingModels.length }] : [{ id: 'learning' as const, label: d.kinds.learning, soon: en.site.soon }]),
   ];
   const shown: Filter = tabs.find((x) => x.id === filter && x.soon === undefined)?.id ?? 'all';
   return <>
@@ -58,13 +63,13 @@ export function DecisionsScreen() {
     {pending === null || state.kind !== 'ready' ? null : (
       <Question pending={pending} kinds={state.data.evidence} busy={decide.busy} onCancel={() => { setPending(null); }} onConfirm={(evidence) => { decide.run(pending.view, pending.edits(evidence), () => { setPending(null); }); }} />
     )}
-    {shown === 'rules' ? null : (
+    {shown === 'rules' || shown === 'learning' ? null : (
       <Show state={state}>
         {(view) => {
           const ready = view.page.items.filter(confirmable);
           const next = view.page.next;
           if (view.total === 0) {
-            return shown === 'names' || waitingRules.length === 0 ? <EmptyState text={d.empty} /> : null;
+            return shown === 'names' || waitingRules.length + waitingModels.length === 0 ? <EmptyState text={d.empty} /> : null;
           }
           return <>
             {view.total > view.page.items.length ? (
@@ -81,7 +86,9 @@ export function DecisionsScreen() {
         }}
       </Show>
     )}
-    {shown === 'names' || waitingRules.length === 0 ? null : (
+    {shown === 'learning' && waitingModels.length === 0 ? <EmptyState text={d.empty} /> : null}
+    {(shown === 'all' || shown === 'learning') && learning.kind === 'ready' && waitingModels.length > 0 ? <ModelsWaiting view={learning.data.view} waiting={waitingModels} /> : null}
+    {shown === 'names' || shown === 'learning' || waitingRules.length === 0 ? null : (
       <table className="decisions">
         <caption className="sr-only">{d.ruleKind}</caption>
         <tbody>
@@ -96,6 +103,36 @@ export function DecisionsScreen() {
         </tbody>
       </table>
     )}
+  </>;
+}
+
+/** Model versions waiting for a person: each approved or refused on the view it was shown on. */
+function ModelsWaiting({ view, waiting }: { readonly view: string; readonly waiting: readonly Waiting[] }) {
+  const decide = useLearningChange();
+  const { now } = useEngine();
+  return <>
+    <Said decide={decide} done={d.learningDone} />
+    <table className="decisions">
+      <caption className="sr-only">{d.learningKind}</caption>
+      <tbody>
+        <tr className="decision-group"><th colSpan={3} scope="colgroup"><span className="kind">{d.learningKind}</span><strong>{d.learningWaiting(waiting.length)}</strong></th></tr>
+        {waiting.map(({ pack, version }) => {
+          const what = d.version(pack.label, en.learning.versionWord(version.version));
+          return (
+            <tr key={version.id}>
+              <td>{what}</td>
+              <td className="help">{en.list([en.learning.score(version.held_out_fit, version.held_out), en.learning.rowLine(en.learning.kinds[pack.kind], pack.inputs), en.at24(version.to_ms, now())])}</td>
+              <td className="end">
+                <span className="acts">
+                  <button type="button" className="btn-2" aria-label={d.refuseOf(what)} disabled={decide.busy} onClick={() => { decide.run(view, 'model', version.id, { change: 'refuse' }); }}>{d.refuse}</button>
+                  <button type="button" className="btn-2" aria-label={d.approveOf(what)} disabled={decide.busy} onClick={() => { decide.run(view, 'model', version.id, { change: 'approve' }); }}>{d.approve}</button>
+                </span>
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   </>;
 }
 
@@ -134,7 +171,8 @@ function Question({ pending, kinds, busy, onConfirm, onCancel }: {
 
 /** Several mapping edits in a row, each reviewed on the view the last one left. */
 function useDecide(after: () => void) {
-  const { client, settings } = useEngine();
+  const { client } = useEngine();
+  const engineChange = useEngineChange();
   const cache = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<Outcome | null>(null);
@@ -144,20 +182,19 @@ function useDecide(after: () => void) {
     run: (view: string, edits: readonly MappingEdit[], done: () => void) => {
       setBusy(true);
       setSaid(null);
-      const wait = () => new Promise<void>((resolve) => { window.setTimeout(resolve, settings.refresh_ms); });
       const all = async (): Promise<Outcome> => {
         let on = view;
         let last: Outcome = { kind: 'done' };
         for (const [at, edit] of edits.entries()) {
           if (at > 0) { on = (await client.unsure({ after: null, limit: 1 })).view; }
           const base = on;
-          last = await change(client, () => client.review(base, edit).then((review) => client.apply(review)), wait);
+          last = await engineChange(() => client.review(base, edit).then((review) => client.apply(review)));
           if (last.kind !== 'done') { break; }
         }
         return last;
       };
       void all().then(async (outcome) => {
-        await cache.invalidateQueries({ queryKey: ['engine'] });
+        await cache.invalidateQueries({ queryKey: queryKeys.engine });
         setBusy(false);
         setSaid(outcome);
         done();

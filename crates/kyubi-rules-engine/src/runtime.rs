@@ -573,6 +573,11 @@ impl Engine {
             .map(|m| u64::try_from(m.0.now().as_nanos()).unwrap_or(u64::MAX))
             .unwrap_or(0)
     }
+    /// Bytes of evidence this engine keeps for its checkpoint (bounded by its rule state budget).
+    pub fn retained_bytes(&self) -> usize {
+        self.retained_bytes
+    }
+
     /// Effective runtime bounds after the latest sealed tick.
     pub fn policy(&self) -> &Policy {
         &self.policy

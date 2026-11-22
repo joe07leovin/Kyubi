@@ -10,6 +10,8 @@ job_step_ms = 10
 refresh_ms = 2000
 page_items = 100
 stale_after_ms = 15000
+# How long a page waits for one change's job (a review applied) before it says it did not finish.
+change_wait_ms = 600000
 review_ms = 300000
 unsure_tags = 12
 cell_bytes = 256

@@ -15,6 +15,7 @@ export const icons = {
   model: <Icon><path d="M10 3h4v4h-4zM4 17h4v4H4zM16 17h4v4h-4z" /><path d="M12 7v4M6 17v-3h12v3" /></Icon>,
   rules: <Icon><path d="M3 12h4l2.5-6 5 12 2.5-6h4" /></Icon>,
   decisions: <Icon><path d="M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z" /><path d="m8 12.5 3 3 5-6" /></Icon>,
+  learning: <Icon><circle cx="7.5" cy="7.5" r="2.4" /><circle cx="16.5" cy="7.5" r="2.4" /><circle cx="12" cy="16.5" r="2.4" /><path d="M9.45 8.7l1.5 5.4M14.55 8.7l-1.5 5.4M9.9 7.5h4.2" /></Icon>,
   vault: <Icon><path d="M4 4h16v15H4zM6 19v1.5M18 19v1.5" /><circle cx="12" cy="11.5" r="3" /><path d="M12 8.5v-1M15 11.5h1" /></Icon>,
   settings: <Icon><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></Icon>,
 };

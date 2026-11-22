@@ -45,12 +45,12 @@ pub(super) fn bindings(
 
 pub(super) fn profiles(
     config: &Path,
-    channels: &kyubi_base::channels::Channels,
+    channels: &kyubi_collector::channels::Channels,
     limits: kyubi_adapter_contract::adapter::PackageLimits,
     shown: &HashMap<String, api::Presentation>,
 ) -> Result<HashMap<String, api::ConnectionView>, api::Error> {
     let repository = kyubi_config::packages::DirectoryPackages::in_state(
-        &kyubi_base::state::dir(config),
+        &kyubi_collector::state::dir(config),
         limits,
     )
     .map_err(|_| api::Error::Unavailable)?;
@@ -149,7 +149,7 @@ impl Ports {
     pub(super) fn overview(
         &self,
         snapshot: Option<&kyubi_adapter_contract::operations::Snapshot>,
-        channels: &kyubi_base::channels::Channels,
+        channels: &kyubi_collector::channels::Channels,
         profiles: &HashMap<String, api::ConnectionView>,
         budget: api::ReadBudget,
     ) -> Result<api::SiteOverview, api::Error> {
@@ -335,8 +335,8 @@ impl Ports {
         p: &Prepared,
         machines: &mut [api::MachineView],
     ) -> Result<(), api::Error> {
-        let policy =
-            kyubi_base::settings::effective(&self.config).map_err(|_| api::Error::Unavailable)?;
+        let policy = kyubi_collector::settings::effective(&self.config)
+            .map_err(|_| api::Error::Unavailable)?;
         let keys: Vec<_> = machines
             .iter()
             .flat_map(|m| p.bindings.get(&m.node.id).into_iter().flatten())
@@ -370,9 +370,9 @@ impl Ports {
         let start = offset(after, indices.len())?;
         let end = start.saturating_add(limit.get()).min(indices.len());
         let channels =
-            kyubi_base::workspace::load(&self.config).map_err(|_| api::Error::Unavailable)?;
-        let policy =
-            kyubi_base::settings::effective(&self.config).map_err(|_| api::Error::Unavailable)?;
+            kyubi_collector::workspace::load(&self.config).map_err(|_| api::Error::Unavailable)?;
+        let policy = kyubi_collector::settings::effective(&self.config)
+            .map_err(|_| api::Error::Unavailable)?;
         let keys: Vec<_> = indices[start..end]
             .iter()
             .map(|index| {
@@ -383,7 +383,7 @@ impl Ports {
             })
             .collect();
         let latest = self.latest_readings(&keys, policy.inspection)?;
-        let ontology = kyubi_base::ontology::selected(channels.ontology.as_ref());
+        let ontology = kyubi_collector::ontology::selected(channels.ontology.as_ref());
         let items = indices[start..end]
             .iter()
             .map(|index| {
@@ -449,7 +449,7 @@ impl Ports {
 
 pub(super) fn machine_inventory(
     nodes: &HashMap<api::Name, (api::PlantNode, Option<api::PlantNode>)>,
-    channels: &kyubi_base::channels::Channels,
+    channels: &kyubi_collector::channels::Channels,
     bindings: &HashMap<api::Name, Vec<usize>>,
     rows: &[RawMappingRow],
 ) -> Vec<api::MachineView> {

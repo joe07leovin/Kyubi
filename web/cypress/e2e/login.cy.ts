@@ -1,0 +1,36 @@
+// Log in and out with the front door token, in a browser, on the real engine (`kyubi run` with
+// KYUBI_FRONT_DOOR_TOKEN set). The home screen '#/' is where a log-in lands.
+
+function token(): Cypress.Chainable<string> {
+  return cy.task('token').then((value) => {
+    if (typeof value !== 'string' || value === '') {
+      throw new Error('set KYUBI_FRONT_DOOR_TOKEN to the token kyubi run was started with');
+    }
+    return value;
+  });
+}
+
+describe('log in', () => {
+  it('refuses a wrong token and says so, without logging in', () => {
+    cy.visit('/#/');
+    cy.contains('label', 'Front door token').click();
+    cy.focused().type('not-the-token');
+    cy.contains('button', 'Log in').click();
+    cy.contains('That token was not accepted').should('be.visible');
+    cy.get('nav[aria-label="Main"]').should('not.exist');
+  });
+
+  it('logs in to the home screen, and Log out in Settings goes back to the log-in page', () => {
+    cy.visit('/#/');
+    token().then((value) => {
+      cy.contains('label', 'Front door token').click();
+      cy.focused().type(value, { log: false });
+    });
+    cy.contains('button', 'Log in').click();
+    cy.get('nav[aria-label="Main"]').should('be.visible');
+    cy.location('hash').should('eq', '#/');
+    cy.visit('/#/settings');
+    cy.contains('button', 'Log out').click();
+    cy.contains('h1', 'Log in to Kyubi').should('be.visible');
+  });
+});

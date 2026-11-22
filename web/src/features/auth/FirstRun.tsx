@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Client, Unreachable, type Fetch } from '../../api/client';
-import { createAdmin, finishFirstRun, FirstRunRefused, recoveryKey, signIn, type Signed } from '../../api/firstRun';
+import { createAdmin, finishFirstRun, FirstRunRefused, installPlugins, plugins, recoveryKey, signIn, type PluginCard, type PluginResult, type Signed } from '../../api/firstRun';
 import type { DraftConnection } from '../../api/types';
+import { AdapterCards } from '../../components/AdapterCards';
 import { Brand } from '../../components/Brand';
 import { ChoiceCards } from '../../components/ChoiceCards';
 import { TextField } from '../../components/TextField';
@@ -19,20 +20,21 @@ function said(error: unknown): string {
   return error instanceof Unreachable ? en.unreachable.title : t.refused('unavailable');
 }
 
-/** Where set-up goes after step 3: the set-up form, the form with Ask open, or nowhere yet. */
-export type Start = 'template' | 'setup' | 'ask' | 'later';
+/** Where set-up goes after step 3: the set-up form, the form with Ask open, Settings › Ask, or nowhere yet. */
+export type Start = 'template' | 'setup' | 'ask' | 'ask-setup' | 'later';
 
 /** The reason a way on is closed, said beside it rather than only fading the button. */
 function Why({ id, missing }: { readonly id: string; readonly missing: readonly string[] }) {
   return missing.length === 0 ? <span /> : <p id={id} className="help step-why">{t.why.needs(missing)}</p>;
 }
 
-type Stage = { readonly kind: 'admin' } | { readonly kind: 'sign-in' } | { readonly kind: 'recovery'; readonly signed: Signed } | { readonly kind: 'site'; readonly signed: Signed };
+type Stage = { readonly kind: 'admin' } | { readonly kind: 'sign-in' } | { readonly kind: 'recovery'; readonly signed: Signed } | { readonly kind: 'connect'; readonly signed: Signed } | { readonly kind: 'site'; readonly signed: Signed };
 
 /**
  * The browser set-up of a new box, the same on every system: (1) the first admin, with the
- * installer's one-time code; (2) the recovery key, shown once, stored before going on; (3) the
- * hand-over to the set-up form. `start` is where the box is (a browser that closed after step 1
+ * installer's one-time code; (2) the recovery key, shown once, stored before going on; (3) what
+ * to connect: the packages that came with Kyubi, only the ticked ones installed, then the end of
+ * the first run; (4) the hand-over to the set-up form. `start` is where the box is (a browser that closed after step 1
  * signs in and goes on at step 2).
  */
 export function FirstRun({ start, fetcher, onDone }: {
@@ -42,13 +44,17 @@ export function FirstRun({ start, fetcher, onDone }: {
   readonly onDone: (signed: Signed, start: Start) => void;
 }) {
   const [stage, setStage] = useState<Stage>(start === 'admin' ? { kind: 'admin' } : { kind: 'sign-in' });
+  // The recovery key shown, held by the first run itself: a remount of its step keeps it.
+  const [recovery, setRecovery] = useState<string | null>(null);
   switch (stage.kind) {
     case 'admin':
       return <AdminStep fetcher={fetcher} onSigned={(signed) => { setStage({ kind: 'recovery', signed }); }} />;
     case 'sign-in':
       return <SignInStep fetcher={fetcher} onSigned={(signed) => { setStage({ kind: 'recovery', signed }); }} />;
     case 'recovery':
-      return <RecoveryStep signed={stage.signed} fetcher={fetcher} onStored={() => { setStage({ kind: 'site', signed: stage.signed }); }} />;
+      return <RecoveryStep signed={stage.signed} recoveryKey={recovery} onKey={setRecovery} onStored={() => { setStage({ kind: 'connect', signed: stage.signed }); }} fetcher={fetcher} />;
+    case 'connect':
+      return <ConnectStep signed={stage.signed} fetcher={fetcher} onDone={() => { setStage({ kind: 'site', signed: stage.signed }); }} />;
     case 'site':
       return <SiteStep signed={stage.signed} fetcher={fetcher} onChoose={(chosen) => { onDone(stage.signed, chosen); }} />;
   }
@@ -95,7 +101,7 @@ function AdminStep({ fetcher, onSigned }: { readonly fetcher?: Fetch | undefined
   return (
     <Page step={1} title={t.admin.title} explain={t.admin.explain}>
       <form onSubmit={submit}>
-        <TextField id="first-run-code" label={t.admin.code} value={code} onChange={setCode} autoComplete="one-time-code" required />
+        <TextField id="first-run-code" label={t.admin.code} type="text" placeholder={t.admin.codeFormat} value={code} onChange={setCode} autoComplete="one-time-code" required />
         <p className="help">{t.admin.codeHelp}</p>
         <TextField id="first-run-name" label={t.admin.name} value={name} onChange={setName} autoComplete="username" required />
         <TextField id="first-run-password" label={t.admin.password} type="password" value={password} onChange={setPassword} autoComplete="new-password" error={short ? t.admin.passwordHelp : null} required />
@@ -146,18 +152,27 @@ export function PasswordForm({ fetcher, onSigned }: { readonly fetcher?: Fetch |
   );
 }
 
-function RecoveryStep({ signed, fetcher, onStored }: { readonly signed: Signed; readonly fetcher?: Fetch | undefined; readonly onStored: () => void }) {
-  const [key, setKey] = useState<string | null>(null);
+function RecoveryStep({ signed, recoveryKey: key, onKey, fetcher, onStored }: {
+  readonly signed: Signed;
+  /** The key already shown in this first run, if any. */
+  readonly recoveryKey: string | null;
+  readonly onKey: (key: string) => void;
+  readonly fetcher?: Fetch | undefined;
+  readonly onStored: () => void;
+}) {
   const [stored, setStored] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [making, setMaking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
+  // Asked for on a click (no change is sent from an effect); the engine hands out the same key
+  // until set-up ends, so a reloaded page shows the key already given.
+  const make = () => {
+    setMaking(true);
+    setProblem(null);
     recoveryKey(signed.token, fetcher)
-      .then((made) => { if (live) { setKey(made); } })
-      .catch((error: unknown) => { if (live) { setProblem(said(error)); } });
-    return () => { live = false; };
-  }, [signed.token, fetcher]);
+      .then(onKey)
+      .catch((error: unknown) => { setProblem(said(error)); })
+      .finally(() => { setMaking(false); });
+  };
   const missing = key === null ? [t.why.key] : stored ? [] : [t.why.stored];
   const sheet = key === null ? '' : t.recovery.sheet(key, window.location.host);
   const save = () => {
@@ -167,20 +182,17 @@ function RecoveryStep({ signed, fetcher, onStored }: { readonly signed: Signed; 
     link.click();
     URL.revokeObjectURL(link.href);
   };
+  // The first run ends after step 3 (what to connect), so a package can still be installed.
   const finish = (event: { preventDefault: () => void }) => {
     event.preventDefault();
-    setBusy(true);
-    setProblem(null);
-    finishFirstRun(signed.token, fetcher)
-      .then(onStored)
-      .catch((error: unknown) => { setProblem(said(error)); setBusy(false); });
+    onStored();
   };
   return (
     <Page step={2} title={t.recovery.title} explain={t.recovery.explain}>
       <form onSubmit={finish}>
         <p className="caption" id="recovery-key-label">{t.recovery.key}</p>
         {key === null
-          ? <p className="help">{problem === null ? t.recovery.loading : null}</p>
+          ? <p className="help"><button type="button" className="btn-2" disabled={making} onClick={make}>{making ? t.recovery.loading : t.recovery.make}</button> {t.recovery.once}</p>
           : <p className="recovery-key mono" aria-labelledby="recovery-key-label">{key}</p>}
         <div className="acts">
           <button type="button" className="btn-2" disabled={key === null} onClick={() => { window.print(); }}>{t.recovery.print}</button>
@@ -193,9 +205,125 @@ function RecoveryStep({ signed, fetcher, onStored }: { readonly signed: Signed; 
         {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}
         <div className="step-foot">
           <Why id="recovery-why" missing={missing} />
-          <button type="submit" className="btn" data-primary aria-describedby={missing.length === 0 ? undefined : 'recovery-why'} disabled={busy || missing.length > 0}>{busy ? t.checking : t.next}</button>
+          <button type="submit" className="btn" data-primary aria-describedby={missing.length === 0 ? undefined : 'recovery-why'} disabled={missing.length > 0}>{t.next}</button>
         </div>
       </form>
+    </Page>
+  );
+}
+
+type Group = 'all' | PluginCard['group'];
+const GROUPS: readonly Group[] = ['all', 'plant', 'business', 'out'];
+
+/**
+ * Step 3: what to connect. The packages that came with Kyubi as cards (picture, tags, one line,
+ * all from each package's card file); searchable, shown by what they connect; some ticked for
+ * this box's role. Only the ticked ones are installed, then the first run ends. A box that offers
+ * none ends the first run and goes on.
+ */
+function ConnectStep({ signed, fetcher, onDone }: { readonly signed: Signed; readonly fetcher?: Fetch | undefined; readonly onDone: () => void }) {
+  const [offered, setOffered] = useState<readonly PluginCard[] | null>(null);
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const [query, setQuery] = useState('');
+  const [group, setGroup] = useState<Group>('all');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [results, setResults] = useState<readonly PluginResult[] | null>(null);
+  const finish = () => {
+    setBusy(true);
+    setProblem(null);
+    finishFirstRun(signed.token, fetcher)
+      .then(onDone)
+      .catch((error: unknown) => { setProblem(said(error)); setBusy(false); });
+  };
+  const end = (install: readonly string[]) => {
+    if (install.length === 0) {
+      finish();
+      return;
+    }
+    setBusy(true);
+    setProblem(null);
+    installPlugins(signed.token, install, fetcher, (job) => { setResults(job.results); })
+      .then((done) => {
+        // Every one installed: go on. Otherwise stay, each reason beside its connector.
+        if (done.every((r) => r.result === 'installed' || r.result === 'already_installed')) {
+          finish();
+        } else {
+          setProblem(t.connect.notAll);
+          setBusy(false);
+        }
+      })
+      .catch((error: unknown) => { setProblem(said(error)); setBusy(false); });
+  };
+  useEffect(() => {
+    let live = true;
+    plugins(signed.token, fetcher)
+      .then((cards) => {
+        if (!live) {
+          return;
+        }
+        if (cards === null || cards.length === 0) {
+          end([]);
+          return;
+        }
+        setOffered(cards);
+        setTicked(new Set(cards.filter((c) => c.ticked).map((c) => c.id)));
+      })
+      .catch((error: unknown) => { if (live) { setProblem(said(error)); } });
+    return () => { live = false; };
+    // Once per session: `end` is the same work each time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signed.token, fetcher]);
+  const words = query.trim().toLowerCase();
+  const shown = (offered ?? []).filter((c) => (group === 'all' || c.group === group)
+    && (words === '' || [c.id, c.description, ...c.tags].some((w) => w.toLowerCase().includes(words))));
+  const install = (offered ?? []).filter((c) => ticked.has(c.id) && !c.installed).map((c) => c.id);
+  const flip = (id: string) => {
+    const next = new Set(ticked);
+    if (next.has(id)) {
+      next.delete(id);
+    } else {
+      next.add(id);
+    }
+    setTicked(next);
+  };
+  return (
+    <Page step={3} title={t.connect.title} explain={t.connect.explain}>
+      {offered === null ? <p className="help">{problem === null ? t.connect.loading : null}</p> : <>
+        <TextField id="connect-search" label={t.connect.search} value={query} onChange={setQuery} />
+        <ChoiceCards
+          label={t.connect.filter}
+          name="connect-group"
+          selected={group}
+          onSelect={(id) => { setGroup(GROUPS.find((g) => g === id) ?? 'all'); }}
+          choices={GROUPS.map((g) => ({ id: g, title: t.connect.groups[g], detail: null }))}
+        />
+        <p className="caption" role="status">{t.connect.ticked(ticked.size)}</p>
+        {shown.length === 0 ? <p className="help">{t.connect.none}</p> : (
+          <AdapterCards
+            label={t.connect.list}
+            cards={shown.map((c) => ({ id: c.id, title: c.id, version: c.installed ? `${c.version} · ${t.connect.installed}` : c.version, description: c.description, icon: c.icon, tags: c.tags }))}
+            selected={null}
+            chosen={ticked}
+            onPick={flip}
+          />
+        )}
+      </>}
+      {results === null ? null : (
+        <section aria-label={t.connect.results}>
+          <h3 className="h3">{t.connect.results}</h3>
+          <ul className="install-results" aria-live="polite">
+            {results.map((r) => <li key={r.id}><span>{r.id}</span> <span className="caption">{t.connect.outcome[r.result]}{r.reason === null ? '' : `: ${r.reason}`}</span></li>)}
+          </ul>
+        </section>
+      )}
+      {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}
+      <div className="step-foot">
+        <span />
+        {results !== null && !busy && results.every((r) => r.result !== 'waiting')
+          ? <button type="button" className="btn" data-primary onClick={finish}>{t.connect.goAnyway}</button>
+          : <button type="button" className="btn" data-primary disabled={busy || offered === null} onClick={() => { end(install); }}>{busy ? t.checking : install.length === 0 ? t.connect.goNone : t.connect.go}</button>}
+      </div>
     </Page>
   );
 }
@@ -228,7 +356,7 @@ function SiteStep({ signed, fetcher, onChoose }: { readonly signed: Signed; read
       ? <><span>{t.site.nothingFound}</span><small>{t.site.networkLater}</small></>
       : found.map((c) => <span key={c.id}>{t.site.foundSource(c.id, c.found.length)}</span>);
   return (
-    <Page step={3} title={t.site.title} explain={t.site.explain}>
+    <Page step={4} title={t.site.title} explain={t.site.explain}>
       <ChoiceCards
         label={t.site.starts}
         name="first-site-start"
@@ -240,6 +368,7 @@ function SiteStep({ signed, fetcher, onChoose }: { readonly signed: Signed; read
           { id: 'ask', title: t.site.ask, detail: <span>{t.site.askDetail}</span> },
         ]}
       />
+      <p className="help">{t.site.askProvider} <button type="button" className="linkish" onClick={() => { onChoose('ask-setup'); }}>{t.site.askChoose}</button></p>
       <div className="step-foot">
         <button type="button" className="btn-2" onClick={() => { onChoose('later'); }}>{t.site.later}</button>
         <button type="button" className="btn" data-primary onClick={() => { onChoose(chosen); }}>{t.site.go}</button>

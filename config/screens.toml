@@ -1,8 +1,10 @@
 # Numbers the web screens use and the engine's bounds behind them. The page gets the first
-# three through the engine API; it holds none of its own.
+# four (refresh_ms to change_wait_ms) through the engine API; it holds none of its own.
 refresh_ms = 2000
 page_items = 100
 stale_after_ms = 15000
+# How long a page waits for one change's job (a review applied) before it says it did not finish.
+change_wait_ms = 600000
 # Latest readings: points kept, records read back at start and per step while following.
 tracked_points = 50000
 scan_records = 200000
@@ -26,6 +28,8 @@ icon_paths = 8
 icon_path_bytes = 1024
 tags = 6
 tag_chars = 24
+# The one-line description a card may carry (the first run's "Choose what to connect").
+description_chars = 120
 # What an output sends: its package fields that name where each message goes.
 send_fields = ["topic", "table", "bucket", "measurement", "stream", "index", "path"]
 
@@ -51,6 +55,9 @@ write_inbox = ""
 
 # The flows read side: seconds a readings-per-second figure covers, sources kept, channels whose
 # source is remembered (a gap names a channel). Beyond them records are counted, not kept.
+# Model versions the learning engine keeps per pack; older ones stay sealed in the learning log.
+learning_versions = 5
+
 [flows]
 rate_window_s = 60
 max_sources = 1000

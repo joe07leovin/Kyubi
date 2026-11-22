@@ -27,21 +27,33 @@ if [ ! -e {settings}/kyubi.toml ]; then
     chown {user}:{user} {settings}/kyubi.toml
     chmod 0640 {settings}/kyubi.toml
 fi
-# A role with screens finishes set-up in a browser: the front door for it and a one-time code,
-# made before the service starts (a fresh box serves only the front door until a source is set
-# up). An upgrade or a box already set up makes no new code.
-first_run=""
-if kyubi_role_opens_browser "$KYUBI_CHOSEN" && [ ! -e "{data}/first-run.json" ]; then
-    first_run=$({program}/kyubi --config {settings}/kyubi.toml first-run start) || first_run=""
+# A role with screens finishes set-up in a browser: the front door settings here (given to the
+# service's account); the one-time code is made by the service itself when it starts, under its
+# own account, and left in its state folder for this script to print.
+browser=""
+code_file="{data}/first-run-code.txt"
+if kyubi_role_opens_browser "$KYUBI_CHOSEN" && {program}/kyubi --config {settings}/kyubi.toml first-run prepare >/dev/null; then
+    browser=1
+    # A state made by root before 0.2.1 (unreadable by the service) goes back to its account.
     chown {user}:{user} "{settings}/front-door.toml" "{data}/first-run.json" 2>/dev/null || true
+    rm -f "$code_file"
 fi
+first_run=""
 if [ -d /run/systemd/system ]; then
     systemctl daemon-reload >/dev/null || true
     # Enabled to start with the machine; a role with screens starts now, for the browser
     # set-up; otherwise it starts once a source is set up (install.md).
     systemctl enable {name}.service >/dev/null || true
-    if [ -n "$first_run" ]; then
+    if [ -n "$browser" ]; then
         systemctl restart {name}.service >/dev/null || true
+        tries=0
+        while [ ! -s "$code_file" ] && [ "$tries" -lt 120 ]; do
+            sleep 0.5
+            tries=$((tries + 1))
+        done
+        if grep -q '^One-time code: ' "$code_file" 2>/dev/null; then
+            first_run=$(cat "$code_file")
+        fi
     else
         # An upgrade restarts a running service on the new program.
         systemctl try-restart {name}.service >/dev/null || true
@@ -51,6 +63,8 @@ echo "Kyubi installed as $KYUBI_CHOSEN. Settings: {settings}/kyubi.toml, data: {
 if [ -n "$first_run" ]; then
     echo "$first_run"
     echo "On a box without a browser: ssh -L 9470:127.0.0.1:9470 <this box>, then open the address on your PC."
+elif [ -n "$browser" ]; then
+    echo "The service made no one-time code yet; see: journalctl -u {name}. Then: kyubi first-run start"
 else
     echo "Set up a source, then: systemctl start {name}"
 fi
