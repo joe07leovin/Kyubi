@@ -709,7 +709,8 @@ fn preview_with_policy(
                 e.at = Some(r.at());
                 e.summary = r.to_string();
                 match r.event() {
-                    ExecutionEvent::ManualCheckRequired { id, previous } => {
+                    ExecutionEvent::ManualCheckRequired { id, previous }
+                    | ExecutionEvent::Cancelled { id, previous, .. } => {
                         e.command = Some(id.as_str().into());
                         e.links.push(previous.clone());
                     }

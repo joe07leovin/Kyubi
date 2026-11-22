@@ -130,15 +130,23 @@ Approving sent at once; there was no refuse, no queue, no "cancelled" record, no
 | 5 | The approval queue has no setting of its own: it holds sealed ids only and is bounded by the ledger's capacity (`ledger_capacity`). |
 | 6 | Refuse is an approver's action (MQTT action `refuse`, the same body as `approve`); it seals a refusal with code 20, "refused by approver". |
 | 7 | The end-to-end test uses the in-repo loopback broker, which speaks MQTT 3.1.1; the product command intake speaks MQTT 5. The test's fixture package serves a small 3.1.1 intake behind the same intake pipe (the gateway cannot tell), and the MQTT 5 intake keeps its own tests. No outside broker is needed. |
+| 9 | The screens reach the gateway through a folder intake package (`kyubi-command-inbox`), not a port: the front door leaves one file per request, approval or refusal (written whole, then renamed) in a folder only Kyubi may read and write (the package refuses one others can open). No network surface and no new secret. The gateway still runs one intake: a site picks the screen inbox or MQTT. A file is removed only when the gateway asks for the next one, so a crash hands it over again; the gateway knows each command by its id, so that is never a second write. |
+| 10 | A request or approval names the gateway policy the person saw: the gateway writes the policy in force to `<write_dir>.policies/current` at start; a change made on another policy is refused (`Conflict`). |
+| 11 | Who may ask and who may approve come from the gateway's settings (`requesters`, `approvers`), the same lists the gateway checks; the Writes view says which the person looking is. The screen does not pre-check range or step: the gateway checks them at approval and seals the refusal, so every refusal is on the record. |
+| 12 | A request's lifetime is the point's `ttl_ms` (the longest the point allows). |
+| 13 | Commands left in the same millisecond keep their order (each inbox name is later than the one before). |
 | 8 | Approvals per point per second became a point setting, `writes_per_s` (default 4, today's fixed number). The gateway-wide 10 per second and 20 per person per second stay fixed for now (listed under Not moved). |
 
 ## Result
 | Piece | Where | Commit |
 | --- | --- | --- |
 | Approval is not sending: `submit_one` (busy or replace), `refuse`, `dispatch` (send, wait, or cancel), `cancel_expired`, `cancel_unsent`; sealed `Cancelled` (expired, replaced, restarted, rechecked) | kyubi-command-contract, kyubi-command, kyubi-gateway runtime | 85d82d36 |
-| Gateway end to end against the simulator; expired cancellations published; `writes_per_s` per point | kyubi-gateway tests/write_path, fixture_package; kyubi-config gateway | step 2 |
+| Gateway end to end against the simulator; expired cancellations published; `writes_per_s` per point | kyubi-gateway tests/write_path, fixture_package; kyubi-config gateway | 4ec48148 |
+| Screen to gateway: folder intake package; `Writes` change port (`/v1/writes/review|apply`, the act group's rights) request, approve, refuse; view has the policy in force, `you_request`, `you_approve`, Approved and Cancelled outcomes; the fake engine simulates it | kyubi-command-inbox, kyubi-adapter-contract (InboxCommand), kyubi-engine-api, kyubi-front-door, kyubi-role-screen front_door_writes, kyubi-screen-reads, kyubi-gateway (current policy) | step 3b |
 
 | What breaks | Test |
 | --- | --- |
 | Busy or replace; refuse is final; late approval cancelled; queue order; recheck before send; restart; 32 concurrent requests and dispatches | kyubi-command `approval_queue` |
 | Each hostile case through the real gateway process, installed Sparkplug write package and broker: written and read back; over the range; over the step; not writable; busy, replace; refuse; silent device (uncertain); approval expired while the point is busy (cancelled, never sent); approval unsent at a crash (cancelled at start); the same command after restart (same receipt); exactly two commands reached the device; the sealed log agrees | kyubi-gateway `write_path` |
+| Inbox: order kept, removed only once taken, crash hands over again, a bad, empty-actor or oversized file set aside, a half-written file ignored, a folder others can open or a relative one refused | kyubi-command-inbox |
+| Screen port: only requesters ask, only approvers approve or refuse; a changed policy; not writable; out of the type; empty reason; mismatched candidate; a review burned when used by another person; no inbox or no running gateway | kyubi-role-screen `writes` |

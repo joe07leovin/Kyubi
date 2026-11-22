@@ -2377,6 +2377,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-command-inbox"
+version = "0.1.0"
+dependencies = [
+ "kyubi-adapter-contract",
+ "kyubi-core",
+ "kyubi-write-process",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-command-mqtt"
 version = "0.1.0"
 dependencies = [

@@ -234,6 +234,16 @@ pub struct WritesView {
     pub last: Vec<LastWrite>,
     /// Waiting requests beyond the read side's cap, not listed.
     pub not_kept: u64,
+    /// The gateway's policy in force (its digest), which a request or approval names; none
+    /// when the gateway has not started yet.
+    #[serde(default)]
+    pub policy: Option<String>,
+    /// Whether the person looking may ask for a write.
+    #[serde(default)]
+    pub you_request: bool,
+    /// Whether the person looking may approve or refuse one.
+    #[serde(default)]
+    pub you_approve: bool,
 }
 
 /// One point that may be written, with its limits.
@@ -296,6 +306,11 @@ pub enum WriteOutcome {
     Confirmed,
     /// A person must check the device.
     ManualCheck,
+    /// Approved; waits to be sent when the point is free.
+    Approved,
+    /// Never sent, and never will be (expired, replaced, the gateway restarted, or a check
+    /// failed just before sending).
+    Cancelled,
 }
 
 /// One write and how it ended.
@@ -2161,4 +2176,54 @@ pub struct AskDraftView {
     pub elapsed_ms: u64,
     /// Why there is no checked draft.
     pub problem: Option<String>,
+}
+
+/// What a person does on the Writes screen. The gateway checks every limit and seals the
+/// outcome; the screen only hands the command over.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "change", rename_all = "snake_case", deny_unknown_fields)]
+pub enum WriteChange {
+    /// Ask for a value on a writable point.
+    Request {
+        /// The point, by the name requests use.
+        point: String,
+        /// The value asked for.
+        value: i64,
+        /// Why, in the asker's words.
+        reason: String,
+        /// Replace the request already waiting on this point (it needs a fresh approval).
+        #[serde(default)]
+        replace: bool,
+    },
+    /// Approve a waiting request.
+    Approve {
+        /// Its id.
+        id: String,
+    },
+    /// Refuse a waiting request.
+    Refuse {
+        /// Its id.
+        id: String,
+    },
+}
+
+/// The only resource the writes change takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WriteResource {
+    /// One write.
+    Write,
+}
+
+/// A write change, made on the gateway policy the person saw (`candidate.digest`); a changed
+/// policy is refused. `candidate.id` is the point (a request) or the request's id.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WriteChangeRequest {
+    /// Always a write.
+    pub resource: WriteResource,
+    /// The point or request, and the policy digest seen.
+    pub candidate: crate::Artifact,
+    /// The change.
+    pub change: WriteChange,
 }

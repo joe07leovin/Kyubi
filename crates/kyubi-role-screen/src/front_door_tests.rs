@@ -2002,3 +2002,5 @@ fn trend_history_is_answered_from_the_sealed_log_and_hostile_queries_are_refused
 mod rules;
 #[path = "front_door_schemas_tests.rs"]
 mod schemas;
+#[path = "front_door_writes_tests.rs"]
+mod writes;

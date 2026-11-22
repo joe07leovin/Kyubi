@@ -60,6 +60,10 @@ pub enum Outcome {
     Confirmed,
     /// A person must check the device.
     ManualCheck,
+    /// Approved; waits to be sent when the point is free.
+    Approved,
+    /// Never sent, and never will be.
+    Cancelled,
 }
 
 /// One write and how it ended.
@@ -173,7 +177,7 @@ impl Feed for Writes {
                         },
                     );
                 } else if audit.is_approved() {
-                    self.waiting.remove(&id);
+                    self.ended(&id, Outcome::Approved, audit.at().get());
                 } else {
                     self.ended(&id, Outcome::Rejected, audit.at().get());
                 }
@@ -196,6 +200,9 @@ impl Feed for Writes {
                     }
                     ExecutionEvent::ManualCheckRequired { id, .. } => {
                         self.ended(id.as_str(), Outcome::ManualCheck, at);
+                    }
+                    ExecutionEvent::Cancelled { id, .. } => {
+                        self.ended(id.as_str(), Outcome::Cancelled, at);
                     }
                     ExecutionEvent::Attempt { .. } | ExecutionEvent::IngressRefused { .. } => {}
                 }

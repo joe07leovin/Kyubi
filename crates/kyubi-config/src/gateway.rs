@@ -52,6 +52,20 @@ pub struct Declared {
     /// Who may approve a write.
     #[serde(default)]
     pub approvers: Vec<String>,
+    /// Who may ask for a write.
+    #[serde(default)]
+    pub requesters: Vec<String>,
+}
+
+/// The file, in the gateway's policy archive (`<write_dir>.policies`), naming the policy in force.
+pub const CURRENT_POLICY: &str = "current";
+
+/// The digest of the policy the gateway runs now, as it wrote it at its last start.
+pub fn current_policy(write_dir: &Path) -> Option<String> {
+    let path = write_dir.with_extension("policies").join(CURRENT_POLICY);
+    let bytes = crate::input::read_bounded(&path, NonZeroUsize::new(128)?).ok()?;
+    let text = std::str::from_utf8(&bytes).ok()?.trim();
+    (text.len() == 64 && text.bytes().all(|b| b.is_ascii_hexdigit())).then(|| text.to_owned())
 }
 
 /// Read a gateway settings file's declared points; bounded by `limit` bytes.
