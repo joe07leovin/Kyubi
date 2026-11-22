@@ -1,5 +1,5 @@
 # Formula engine: any KPI as a data formula
-Status: BRIEF (reviewer 2026-11-22, known hole 15)
+Status: BUILT (reviewer 2026-11-22, known hole 15)
 
 Branch: main-work/formula-engine, from main. Never push to main.
 
@@ -84,3 +84,18 @@ readings and records; gaps with reasons; late data; refusals); load example; tut
   dropped while its readings are still kept.
 
 ## Result
+
+| Step | Commit | What |
+|---|---|---|
+| brief | cfd4c8c6 | this file |
+| 1-3 | 6e07edd4 | kyubi-formula: packs checked with the rules evaluator (units, cycles, windows); bindings (channel, fixed, business field); only touched windows evaluated; gaps with reasons; late data as revisions; `FormulaRecord`; Look, budget, checkpoint, health. Rules engine: `history::project`/`History::admit`, `references` public (no second copy) |
+| 4 | e7267012 | architecture test `no_kpi_is_named_in_code` (proved by planting a name); OEE parts named `oee_*` so plain words stay usable |
+| 5 | 60d12c7f | examples `shift` (tutorial 042, followed here) and `load` |
+
+| Check | Result |
+|---|---|
+| kyubi-formula, 11 tests | OEE per machine and line, energy per part, OTIF from business records, MTBF per week; gaps: division by zero, sealed gap, state outside its list, input not read; late reading: only the touched formula and its reader resealed as revision 1, same figure seals nothing, older than kept counted; overflowed input; 20 hostile packs and 6 bad bindings refused with reasons; records seal and read back |
+| Load (release, this container) | 1000 machines, 1.46 M readings: 314 k readings/s (3.2 us each); shift close 5001 results in 696 ms (139 us each) |
+| Affected run (head 60d12c7f, 96 crates, 1388 s) | fmt, clippy, architecture ok; tests: only `collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked` (expected storage refusal); web not affected |
+| Not covered | sealing results in a log and showing them in rules, charts, schemas, other sites (bus wiring, R1); adding a KPI by Ask with approval; shift calendars in local time; a line figure is a gap when one member's is (never a mean of fewer) |
+
