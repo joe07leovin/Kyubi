@@ -2337,3 +2337,281 @@ fn numeric_consts_are_units_formats_or_accepted() {
         found.join("\n")
     );
 }
+
+// ---- Rust audit (reviewer 2026-11-22): globals, sleep loops, copies, detached tasks ----
+
+/// Production source files of the workspace: (path from `crates/`, text without test modules).
+fn production_files() -> Vec<(String, String)> {
+    let meta = metadata();
+    let mut out = Vec::new();
+    for package in meta.workspace_packages() {
+        let root = package.manifest_path.parent().unwrap();
+        let src = root.join("src");
+        if !src.exists() {
+            continue;
+        }
+        let mut files = Vec::new();
+        rust_files(src.as_std_path(), &mut files);
+        for file in files {
+            let name = file
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or_default();
+            if name.contains("test") || name == "testing.rs" {
+                continue;
+            }
+            let text = std::fs::read_to_string(&file).unwrap();
+            let path = file
+                .strip_prefix(root.parent().unwrap().as_std_path())
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
+            out.push((path, without_test_module(&text).to_owned()));
+        }
+    }
+    out.sort();
+    out
+}
+
+/// Process-wide state: `static`s holding a lock, a once-cell or an atomic. May only shrink;
+/// state is built at the composition root and passed in.
+const PROCESS_STATICS: [&str; 26] = [
+    "kyubi-base/src/role.rs PORTS",
+    "kyubi-base/src/role.rs HEALTH_LOCK",
+    "kyubi-base/src/style.rs ENABLED",
+    "kyubi-collector/src/state.rs OVERRIDE",
+    "kyubi-collector/src/definitions_log.rs WRITING",
+    "kyubi-collector/src/learning_log.rs WRITING",
+    "kyubi-connectors/src/opcua/source_setup.rs DECLARATION",
+    "kyubi-connectors/src/opcua/certificate_subject.rs SCHEMA",
+    "kyubi-documents/src/logbook.rs DATED",
+    "kyubi-documents/src/datasheet.rs RANGE",
+    "kyubi-documents/src/datasheet.rs ALARM",
+    "kyubi-documents/src/datasheet.rs TYPE",
+    "kyubi-documents/src/datasheet.rs TAG",
+    "kyubi-fins/src/profile.rs PROFILE",
+    "kyubi-host/src/service/windows.rs PLAN",
+    "kyubi-iec104/src/profile.rs PROFILE",
+    "kyubi-ingest-json/src/server_settings.rs SCHEMA",
+    "kyubi-mqtt/src/settings.rs SCHEMA",
+    "kyubi-opcua-common/src/native_sdk.rs SCHEMA",
+    "kyubi-opcua-common/src/write_settings.rs SCHEMA",
+    "kyubi-role-deploy/src/limits.rs LIMITS",
+    "kyubi-role-rules/src/book.rs DEPTH",
+    "kyubi-role-rules/src/runtime/live.rs REMEMBERED",
+    "kyubi-role-screen/src/front_door_writes.rs LAST",
+    "kyubi-tui/src/theme.rs ASSET",
+    "native-mqtt-in/src/package.rs COUNTER",
+];
+
+/// Process-wide state in infrastructure crates: none may be added, and these go first.
+const INFRASTRUCTURE_STATICS: [&str; 3] = [
+    "kyubi-config/src/packages.rs VERIFIED",
+    "kyubi-fs/src/lib.rs COUNTER",
+    "kyubi-wal/src/config.rs DEFAULT_CIPHER",
+];
+
+/// The process-wide statics, as `"<file> <NAME>"`.
+fn process_statics() -> BTreeSet<String> {
+    let kinds = [
+        "Mutex", "OnceLock", "LazyLock", "Lazy<", "Atomic", "RwLock", "OnceCell",
+    ];
+    let mut found = BTreeSet::new();
+    for (path, text) in production_files() {
+        for line in text.lines() {
+            let line = line.trim_start();
+            let line = line
+                .strip_prefix("pub(crate) ")
+                .or_else(|| line.strip_prefix("pub(super) "))
+                .or_else(|| line.strip_prefix("pub "))
+                .unwrap_or(line);
+            let Some(rest) = line.strip_prefix("static ") else {
+                continue;
+            };
+            let Some((name, ty)) = rest.split_once(':') else {
+                continue;
+            };
+            if kinds.iter().any(|k| ty.contains(k)) {
+                found.insert(format!("{path} {}", name.trim()));
+            }
+        }
+    }
+    found
+}
+
+/// Statics holding process-wide state only shrink, and infrastructure gains none.
+#[test]
+fn process_wide_state_only_shrinks() {
+    let found = process_statics();
+    let listed: BTreeSet<String> = PROCESS_STATICS
+        .iter()
+        .chain(INFRASTRUCTURE_STATICS.iter())
+        .map(|s| (*s).to_owned())
+        .collect();
+    assert_eq!(
+        found, listed,
+        "process-wide statics: build the state at the composition root and pass it in; one that \
+         goes leaves PROCESS_STATICS (or INFRASTRUCTURE_STATICS) in the same commit"
+    );
+}
+
+/// Files with a `for _ in 0..N` loop that sleeps (a retry by waiting). May only shrink: wait on
+/// the event itself (a join, a channel, a notify), never a count of sleeps.
+const SLEEP_LOOPS: [&str; 1] = ["kyubi-role-screen/src/front_door_documents.rs"];
+
+/// No retry by counted sleeps beyond the shrinking list.
+#[test]
+fn no_retry_by_counted_sleeps() {
+    let mut found = BTreeSet::new();
+    for (path, text) in production_files() {
+        let mut rest = text.as_str();
+        while let Some(at) = rest.find("for _") {
+            rest = &rest[at..];
+            let head = &rest[..rest.find('{').unwrap_or(rest.len())];
+            if head.contains(" in 0..") {
+                let body = &rest[head.len()..];
+                let mut depth = 0usize;
+                let mut end = body.len();
+                for (i, c) in body.char_indices() {
+                    match c {
+                        '{' => depth += 1,
+                        '}' => {
+                            depth -= 1;
+                            if depth == 0 {
+                                end = i;
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                if body[..end].contains("sleep") {
+                    found.insert(path.clone());
+                }
+            }
+            rest = &rest[1..];
+        }
+    }
+    let listed = BTreeSet::from(SLEEP_LOOPS.map(str::to_owned));
+    assert_eq!(
+        found, listed,
+        "retry by counted sleeps: wait on the event; a file that stops leaves SLEEP_LOOPS"
+    );
+}
+
+/// Pairs of production files sharing more than half of their lines (at least 30 shared lines
+/// of 20 characters or more). May only shrink: one copy, used by both.
+const COPIED_FILES: [(&str, &str); 4] = [
+    (
+        "kyubi-collector/src/run_recovery.rs",
+        "kyubi-connectors/src/opcua/backfill.rs",
+    ),
+    ("kyubi-fins/src/package.rs", "kyubi-iec104/src/package.rs"),
+    (
+        "native-http-json/src/main.rs",
+        "template-business/src/main.rs",
+    ),
+    ("native-influxdb/src/lib.rs", "native-webhook/src/lib.rs"),
+];
+
+/// No two production files are mostly copies of each other beyond the shrinking list.
+#[test]
+fn no_file_is_mostly_a_copy_of_another() {
+    let files: Vec<(String, BTreeSet<String>)> = production_files()
+        .into_iter()
+        .map(|(path, text)| {
+            let lines = text
+                .lines()
+                .map(str::trim)
+                .filter(|l| l.len() >= 20 && !l.starts_with("//"))
+                .map(str::to_owned)
+                .collect();
+            (path, lines)
+        })
+        .collect();
+    let mut found = BTreeSet::new();
+    for (i, (a, left)) in files.iter().enumerate() {
+        for (b, right) in &files[i + 1..] {
+            let shared = left.intersection(right).count();
+            let smaller = left.len().min(right.len());
+            if shared >= 30 && shared * 2 > smaller {
+                found.insert((a.clone(), b.clone()));
+            }
+        }
+    }
+    let listed: BTreeSet<(String, String)> = COPIED_FILES
+        .iter()
+        .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
+        .collect();
+    assert_eq!(
+        found, listed,
+        "files that are mostly copies: keep one, used by both; a pair that stops leaves \
+         COPIED_FILES"
+    );
+}
+
+/// Detached tasks and threads in the roles, the engine and the base: a spawn whose handle is
+/// dropped (nobody joins it, so it can outlive its owner). Per file, may only shrink.
+const DETACHED_SPAWNS: [(&str, usize); 10] = [
+    ("kyubi-base/src/commands/workspace_ui.rs", 2),
+    ("kyubi-base/src/role.rs", 1),
+    ("kyubi-collector/src/operations/storage.rs", 1),
+    ("kyubi-collector/src/run.rs", 1),
+    ("kyubi-role-screen/src/ask_drafts.rs", 1),
+    ("kyubi-role-screen/src/front_door.rs", 3),
+    ("kyubi-role-screen/src/front_door_ask.rs", 1),
+    ("kyubi-role-screen/src/front_door_documents.rs", 1),
+    ("kyubi-role-screen/src/front_door_reads.rs", 1),
+    ("kyubi-role-screen/src/front_door_trend.rs", 1),
+];
+
+/// Spawns in roles, the engine and the base keep their handle beyond the shrinking list.
+#[test]
+fn no_detached_tasks_in_roles_engine_or_base() {
+    let starts = [
+        "tokio::spawn(",
+        "tokio::task::spawn(",
+        "std::thread::spawn(",
+        "thread::spawn(",
+        "std::thread::Builder::new()",
+    ];
+    let mut found: BTreeMap<String, usize> = BTreeMap::new();
+    for (path, text) in production_files() {
+        let owner = path.split('/').next().unwrap_or_default();
+        if !(owner.starts_with("kyubi-role-")
+            || matches!(owner, "kyubi-base" | COLLECTOR | ENGINE_CORE))
+        {
+            continue;
+        }
+        let lines: Vec<&str> = text.lines().collect();
+        for (i, line) in lines.iter().enumerate() {
+            let line = line.trim();
+            let statement = line
+                .strip_prefix("let _ = ")
+                .map(|s| (s, true))
+                .unwrap_or((line, false));
+            if !starts.iter().any(|s| statement.0.starts_with(s)) {
+                continue;
+            }
+            let previous = lines[..i]
+                .iter()
+                .rev()
+                .map(|l| l.trim())
+                .find(|l| !l.is_empty() && !l.starts_with("//"))
+                .unwrap_or("");
+            // A statement of its own (not a value returned, bound or passed): its handle drops.
+            if statement.1 || previous.ends_with([';', '{', '}']) {
+                *found.entry(path.clone()).or_default() += 1;
+            }
+        }
+    }
+    let listed: BTreeMap<String, usize> = DETACHED_SPAWNS
+        .iter()
+        .map(|(p, n)| ((*p).to_owned(), *n))
+        .collect();
+    assert_eq!(
+        found, listed,
+        "detached tasks: keep the handle and join it (or hand it to the bus); a file with fewer \
+         lowers DETACHED_SPAWNS"
+    );
+}
