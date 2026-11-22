@@ -2295,6 +2295,320 @@ pub struct AskDraftView {
     pub problem: Option<String>,
 }
 
+/// One finding of a kept document: what it says, where, how sure, which reader.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DocumentFindingView {
+    /// `machine`, `instrument`, `connection`, `on`, `type`, `range`, `alarm`, `unit`, `event`,
+    /// `tag`.
+    pub kind: String,
+    /// What it is about (a tag).
+    pub subject: String,
+    /// What it says.
+    pub value: String,
+    /// Page (1-based), line for text, 0 for XML.
+    pub page: u32,
+    /// Where on the page or in the document.
+    pub place: String,
+    /// `low`, `medium` or `high`.
+    pub sure: String,
+    /// `dexpi`, `rules`, `ask`, `logbook` or `pid`.
+    pub how: String,
+}
+
+/// A person's decision on a document version's findings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DocumentDecisionView {
+    /// Confirmed as evidence, or declined.
+    pub confirmed: bool,
+    /// Who decided.
+    pub by: String,
+    /// When.
+    pub at_ms: i64,
+}
+
+/// One uploaded file (`/v1/documents/upload`): the one upload flow every screen uses.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DocumentUpload {
+    /// The file's own name, without a folder.
+    pub name: String,
+    /// What kind it is, when the person says (`dexpi`, `datasheet`, `logbook`, `pid`); else
+    /// the engine decides from its name and content.
+    #[serde(default)]
+    pub kind: Option<String>,
+    /// Where it was uploaded from (`machine:P-101` on a machine's page), a hint for filing.
+    #[serde(default)]
+    pub from: Option<String>,
+    /// The bytes, base64.
+    pub content: String,
+}
+
+/// An upload taken: its version (the SHA-256 of its bytes) and kind; filing follows as a
+/// proposal on the document.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DocumentUploaded {
+    /// The document version.
+    pub version: String,
+    /// Its name.
+    pub name: String,
+    /// Its kind.
+    pub kind: String,
+    /// The same bytes were already kept: nothing new stored.
+    pub known: bool,
+}
+
+/// One kept document version.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DocumentView {
+    /// Its name (file name).
+    pub name: String,
+    /// `dexpi`, `datasheet`, `logbook` or `pid`.
+    pub kind: String,
+    /// SHA-256 of its bytes.
+    pub version: String,
+    /// Versions of this name kept so far (this is the newest shown).
+    pub versions: u32,
+    /// Pages.
+    pub pages: u32,
+    /// Size.
+    pub bytes: u64,
+    /// When it was kept.
+    pub at_ms: i64,
+    /// Machines and sites it is linked to.
+    pub links: Vec<String>,
+    /// Where the engine proposes to file it (`machine:P-101`, `area:Pumping`, `kind:datasheet`),
+    /// from its content, name and tags; confirming the document files it there.
+    #[serde(default)]
+    pub proposed: Vec<String>,
+    /// Findings, bounded by the page budget.
+    pub findings: Vec<DocumentFindingView>,
+    /// Findings not listed because of the page budget.
+    pub not_shown: u64,
+    /// A person's decision, when there is one.
+    pub decision: Option<DocumentDecisionView>,
+    /// The view a confirm or decline is reviewed on; a stale view is refused.
+    pub digest: Digest,
+}
+
+/// A passage the search found, with its source page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DocumentPassageView {
+    /// The document's name.
+    pub name: String,
+    /// Its version.
+    pub version: String,
+    /// The page (or first line).
+    pub page: u32,
+    /// The passage.
+    pub text: String,
+    /// Similarity, per thousand.
+    pub score: u32,
+}
+
+/// A document file the engine did not keep, with why.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RefusedDocument {
+    /// The file.
+    pub name: String,
+    /// Why.
+    pub reason: String,
+}
+
+/// The document engine's Look: kept documents (newest first), passages found for a search,
+/// files refused, the index's model and size.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DocumentsView {
+    /// Kept documents, the newest version of each name, newest first.
+    pub documents: Vec<DocumentView>,
+    /// Documents not listed because of the page budget.
+    pub not_shown: u64,
+    /// Passages found for the search, best first; empty without a search.
+    pub passages: Vec<DocumentPassageView>,
+    /// Files in the documents folder that were not kept.
+    pub refused: Vec<RefusedDocument>,
+    /// The embedding model of the passage index (a pack name).
+    pub model: String,
+    /// Passages indexed.
+    pub indexed: u64,
+    /// Bytes the index holds in memory.
+    pub index_bytes: u64,
+}
+
+/// What the learning engine learned (docs/designs/learning.md): one entry per learning pack.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LearningView {
+    /// Digest of the view: a change is made on the view it was read from.
+    pub view: Digest,
+    /// Each pack.
+    pub packs: Vec<LearningPackView>,
+}
+
+/// One learning pack and what it learned.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LearningPackView {
+    /// Stable id.
+    pub id: String,
+    /// Its name.
+    pub label: String,
+    /// What it learns.
+    pub description: String,
+    /// normal_range, relation_curve, linear, logistic or tiny_net.
+    pub kind: String,
+    /// Input words.
+    pub inputs: Vec<String>,
+    /// The state word (normal ranges).
+    pub state: Option<String>,
+    /// The target word.
+    pub target: Option<String>,
+    /// Normal range per input and operating state.
+    pub ranges: Vec<LearnedRange>,
+    /// Readings outside their state's range so far.
+    pub outside: u64,
+    /// The relation curve, once there is one.
+    pub curve: Option<LearnedCurve>,
+    /// Samples in the training window.
+    pub samples: u64,
+    /// Model versions, oldest first.
+    pub versions: Vec<ModelVersionView>,
+    /// The last training run.
+    pub last_run: Option<TrainingRunView>,
+}
+
+/// The normal range of one input in one operating state.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LearnedRange {
+    /// Input word.
+    pub input: String,
+    /// Operating state.
+    pub state: i64,
+    /// Readings learned from.
+    pub count: u64,
+    /// Mean.
+    pub mean: f64,
+    /// Spread (standard deviation).
+    pub spread: f64,
+    /// Lowest.
+    pub low: f64,
+    /// Highest.
+    pub high: f64,
+}
+
+/// A learned relation: y = a + b·x + c·x², with how well it fits and its bins.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LearnedCurve {
+    /// Constant.
+    pub a: f64,
+    /// Slope.
+    pub b: f64,
+    /// Curvature (zero for a straight line).
+    pub c: f64,
+    /// R², 0 to 1.
+    pub r2: f64,
+    /// Samples.
+    pub samples: u64,
+    /// Binned mean: (x, mean y, samples).
+    pub bins: Vec<(f64, f64, u64)>,
+}
+
+/// One model version and its decision.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModelVersionView {
+    /// Identity.
+    pub id: String,
+    /// Number within its pack.
+    pub version: u32,
+    /// Weights and biases.
+    pub parameters: u64,
+    /// R² (regression) or share answered right (logistic) on the data held back.
+    pub held_out_fit: f64,
+    /// Loss on the data held back.
+    pub held_out_loss: f64,
+    /// Samples held back.
+    pub held_out: u64,
+    /// The data window it learned from.
+    pub from_ms: i64,
+    /// End of the window.
+    pub to_ms: i64,
+    /// Its decision, if a person decided.
+    pub decision: Option<ModelDecisionView>,
+}
+
+/// A person's decision on a version.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModelDecisionView {
+    /// Approved for rules, or refused.
+    pub approved: bool,
+    /// Who.
+    pub by: String,
+    /// When.
+    pub at_ms: i64,
+}
+
+/// One training run.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TrainingRunView {
+    /// Started.
+    pub started_ms: i64,
+    /// Finished.
+    pub finished_ms: i64,
+    /// Samples used.
+    pub samples: u64,
+    /// Passes.
+    pub epochs: u32,
+    /// Loss after the first pass.
+    pub first_loss: f64,
+    /// After the last.
+    pub last_loss: f64,
+}
+
+/// What a person changes in learning.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "change", rename_all = "snake_case", deny_unknown_fields)]
+pub enum LearningChange {
+    /// Train the pack's next version now (the candidate is the pack).
+    Train {},
+    /// Approve a version for rules (the candidate is the version).
+    Approve {},
+    /// Refuse a version (the candidate is the version).
+    Refuse {},
+}
+
+/// What a learning change is made on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LearningResource {
+    /// A learning pack.
+    Pack,
+    /// A model version.
+    Model,
+}
+
+/// A learning change, made on the view it was read from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LearningChangeRequest {
+    /// A pack or a model version.
+    pub resource: LearningResource,
+    /// Its id and the learning view's digest; a stale view is refused.
+    pub candidate: crate::Artifact,
+    /// The change.
+    pub change: LearningChange,
+}
+
 /// What a person does on the Writes screen. The gateway checks every limit and seals the
 /// outcome; the screen only hands the command over.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

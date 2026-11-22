@@ -21,9 +21,6 @@ const INSTRUCTIONS: &str = concat!(
     "for this setting, return only {\"cannot\": \"<one short reason>\"}."
 );
 
-/// What the connection's browse found, at most this many points, goes to the model.
-const FOUND: usize = 200;
-
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Answer {
@@ -47,8 +44,12 @@ enum Outcome {
 }
 
 /// Kyubi's check of an answer: a refusal, or one value the field accepts (on one line).
-fn check(text: &str, field: &SetupField) -> Result<Outcome, Cow<'static, str>> {
-    if let Some(reason) = kyubi_ask::cannot(text) {
+fn check(
+    text: &str,
+    field: &SetupField,
+    cannot_chars: usize,
+) -> Result<Outcome, Cow<'static, str>> {
+    if let Some(reason) = kyubi_ask::cannot(text, cannot_chars) {
         return Ok(Outcome::Cannot(reason));
     }
     let answer: Answer = serde_json::from_str(kyubi_ask::http::unfenced(text))
@@ -70,7 +71,13 @@ fn check(text: &str, field: &SetupField) -> Result<Outcome, Cow<'static, str>> {
 
 /// What the model may see about the connection: the field, the other plain settings and what
 /// browse found. Reference fields (secrets) are left out by name and value.
-fn context(connection: &api::DraftConnection, field: &SetupField, fields: &[SetupField]) -> Value {
+/// What the connection's browse found, at most `found` points (screens setting), goes to the model.
+fn context(
+    connection: &api::DraftConnection,
+    field: &SetupField,
+    fields: &[SetupField],
+    found: usize,
+) -> Value {
     let plain: serde_json::Map<String, Value> = connection
         .values
         .iter()
@@ -89,7 +96,7 @@ fn context(connection: &api::DraftConnection, field: &SetupField, fields: &[Setu
     let found: Vec<Value> = connection
         .found
         .iter()
-        .take(FOUND)
+        .take(found)
         .map(|p| json!({"address": p.channel.address, "name": p.name, "under": p.path, "facts": p.details}))
         .collect();
     json!({
@@ -108,7 +115,10 @@ async fn draft(
     credentials: &dyn kyubi_credentials::CredentialProvider,
 ) -> Result<(String, String), String> {
     let (providers, limits) = crate::ask_drafts::providers(config, sentence, credentials)?;
-    let site = context(connection, field, fields);
+    let found = crate::front_door::Screens::load(config)
+        .map_err(|e| format!("{e:#}"))?
+        .found;
+    let site = context(connection, field, fields, found);
     let schema = answer_schema();
     let request = kyubi_ask::Request {
         instructions: INSTRUCTIONS,
@@ -125,7 +135,7 @@ async fn draft(
         &asking,
         &request,
         &limits,
-        |text| check(text, field),
+        |text| check(text, field, limits.cannot_chars),
         &|_: &str| {},
     )
     .await
@@ -233,11 +243,16 @@ mod tests {
         let Ok(Outcome::Value(value)) = check(
             "{\"value\": \"SELECT name,\\n  temperature\\nFROM machines\"}",
             &field(),
+            240,
         ) else {
             panic!()
         };
         assert_eq!(value, "SELECT name, temperature FROM machines");
-        let Err(reason) = check(&format!("{{\"value\": \"{}\"}}", "x".repeat(65)), &field()) else {
+        let Err(reason) = check(
+            &format!("{{\"value\": \"{}\"}}", "x".repeat(65)),
+            &field(),
+            240,
+        ) else {
             panic!()
         };
         assert!(reason.contains("64"), "{reason}");
@@ -247,10 +262,10 @@ mod tests {
             "{\"query\": \"x\"}",
             "SELECT 1",
         ] {
-            assert!(check(bad, &field()).is_err(), "{bad}");
+            assert!(check(bad, &field(), 240).is_err(), "{bad}");
         }
         assert!(matches!(
-            check("{\"cannot\": \"not about reading\"}", &field()),
+            check("{\"cannot\": \"not about reading\"}", &field(), 240),
             Ok(Outcome::Cannot(_))
         ));
     }
@@ -268,7 +283,7 @@ mod tests {
             "secrets": {}, "points": [], "found": [], "test": null
         }))
         .unwrap();
-        let shown = context(&connection, &field(), &[field(), password, host]).to_string();
+        let shown = context(&connection, &field(), &[field(), password, host], 200).to_string();
         assert!(shown.contains("db.local"));
         assert!(
             !shown.contains("DB_PASS") && !shown.contains("password"),

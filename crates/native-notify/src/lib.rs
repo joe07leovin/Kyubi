@@ -135,10 +135,6 @@ fn list(value: Option<&String>) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn hex(hash: &kyubi_core::Hash32) -> String {
-    hash.as_bytes().iter().map(|b| format!("{b:02x}")).collect()
-}
-
 /// Check one connection's settings against its provider; `Err` never holds a secret.
 fn checked(s: &SetupDraft) -> Result<provider::Provider, Error> {
     DOCUMENTS.validate(s)?;
@@ -217,7 +213,7 @@ impl Native {
             rule: request.principal.clone(),
             site: request.site.as_str().to_owned(),
             target: parameters.target.clone(),
-            action_id: hex(&request.action_id),
+            action_id: kyubi_fs::hex::encode(request.action_id.as_bytes()),
         };
         match self.route.as_ref().ok_or(Error::Protocol)? {
             Route::Http { client, url, body } => {
@@ -337,7 +333,10 @@ impl Backend for Native {
             .chars()
             .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
             .collect();
-        let path = folder.join(format!("{name}-{}.ledger", hex(&log.genesis())));
+        let path = folder.join(format!(
+            "{name}-{}.ledger",
+            kyubi_fs::hex::encode(log.genesis().as_bytes())
+        ));
         self.ledger = Some(
             kyubi_sink_process::ledger::Ledger::open(&path, policy.ledger_entries)
                 .map_err(|e| detail(format!("the sent-ledger cannot be read: {e}")))?,
@@ -354,7 +353,7 @@ impl Backend for Native {
             };
             match record {
                 RulesRecord::ActionRetraction(retraction) => {
-                    let id = hex(&retraction.action_id);
+                    let id = kyubi_fs::hex::encode(retraction.action_id.as_bytes());
                     self.retracted.push_back(id);
                     while self.retracted.len() > cap {
                         self.retracted.pop_front();
@@ -372,7 +371,7 @@ impl Backend for Native {
                     if !self.targets.contains(&parameters.target) {
                         continue;
                     }
-                    let id = hex(&request.action_id);
+                    let id = kyubi_fs::hex::encode(request.action_id.as_bytes());
                     let ledger = self.ledger.as_ref().ok_or(Error::Protocol)?;
                     if ledger.has(&id) {
                         continue;

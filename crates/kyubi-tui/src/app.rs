@@ -622,13 +622,8 @@ impl App {
                 return;
             }
         };
-        let tmp = self.ctx.draft_path.with_extension("csv.tmp");
-        if let Err(e) = std::fs::write(&tmp, &prepared.draft) {
-            self.status_message = Some(format!("cannot write temp file: {e}"));
-            return;
-        }
-        if let Err(e) = std::fs::rename(&tmp, &self.ctx.draft_path) {
-            self.status_message = Some(format!("cannot rename temp file: {e}"));
+        if let Err(e) = kyubi_fs::save(&self.ctx.draft_path, &prepared.draft) {
+            self.status_message = Some(format!("cannot save the draft: {e}"));
             return;
         }
         if let Ok(m) = std::fs::metadata(&self.ctx.draft_path) {

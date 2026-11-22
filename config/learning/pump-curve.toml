@@ -1,0 +1,7 @@
+# The pump's flow against its speed: a straight line or a curve, learnt from its readings.
+id = "pump-curve"
+label = "Pump curve"
+description = "Flow against speed for each pump; a reading off the curve is worth a look."
+kind = "relation-curve"
+inputs = ["speed"]
+target = "flow"

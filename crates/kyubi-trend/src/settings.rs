@@ -31,6 +31,22 @@ pub struct Limits {
     pub max_signals: NonZeroU32,
     /// Longest range, in days.
     pub max_range_days: NonZeroU32,
+    /// Most buckets one signal keeps over all resolutions: bounds memory per signal.
+    #[serde(default = "max_buckets_per_signal")]
+    pub max_buckets_per_signal: u64,
+    /// Longest source or point name a query may carry, in bytes.
+    #[serde(default = "max_name_bytes")]
+    pub max_name_bytes: usize,
+}
+
+/// Today's default: buckets per signal over all resolutions.
+fn max_buckets_per_signal() -> u64 {
+    100_000
+}
+
+/// Today's default: a source or point name, in bytes.
+fn max_name_bytes() -> usize {
+    256
 }
 
 /// The read side's settings.
@@ -42,9 +58,6 @@ pub struct Settings {
     /// Query and size limits.
     pub limits: Limits,
 }
-
-/// The most buckets one signal may keep over all resolutions: bounds memory per signal.
-const MAX_BUCKETS_PER_SIGNAL: u64 = 100_000;
 
 impl Settings {
     /// The shipped defaults.
@@ -77,9 +90,10 @@ impl Settings {
             .iter()
             .map(|r| u64::from(r.keep.get()))
             .sum();
-        if NonZeroU64::new(buckets).is_none_or(|b| b.get() > MAX_BUCKETS_PER_SIGNAL) {
+        let most = settings.limits.max_buckets_per_signal;
+        if NonZeroU64::new(buckets).is_none_or(|b| b.get() > most) {
             return Err(format!(
-                "trend settings: at most {MAX_BUCKETS_PER_SIGNAL} buckets per signal over all resolutions"
+                "trend settings: at most {most} buckets per signal over all resolutions"
             ));
         }
         Ok(settings)

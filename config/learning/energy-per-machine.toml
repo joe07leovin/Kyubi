@@ -1,0 +1,7 @@
+# A small linear model: a machine's power from its speed and load.
+id = "energy-per-machine"
+label = "Energy per machine"
+description = "Expected power from speed and load; the difference is energy to explain."
+kind = "linear"
+inputs = ["speed", "load"]
+target = "power"

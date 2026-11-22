@@ -80,6 +80,10 @@ struct State {
     setup_reviews: BTreeMap<[u8; 32], (Caller, SetupEdit, Digest)>,
     jobs: BTreeMap<Name, (Caller, Progress)>,
     next_job: u64,
+    /// Decisions on the EXAMPLE documents: version → (confirmed, by).
+    documents: BTreeMap<String, (bool, String)>,
+    /// Reviewed document decisions: key → (caller, version, confirmed, view digest).
+    document_reviews: BTreeMap<[u8; 32], (Caller, String, bool, Digest)>,
     /// The simulated writes: what waits, what ended; changed by the writes port.
     writes: WritesView,
     write_reviews: BTreeMap<[u8; 32], (Caller, WriteChangeRequest)>,
@@ -251,6 +255,21 @@ pub(crate) struct Plant {
     state: Mutex<State>,
 }
 
+/// The EXAMPLE documents: name, kind, version, pages.
+const EXAMPLE_DOCUMENTS: [(&str, &str, &str, u32); 2] = [
+    (
+        "pumping-a1.dexpi.xml",
+        "dexpi",
+        "6f1e0c3b9a2d4e5f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+        1,
+    ),
+    (
+        "p101-datasheet.pdf",
+        "datasheet",
+        "0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b",
+        2,
+    ),
+];
 /// The simulated gateway's policy digest (EXAMPLE).
 const SIMULATED_POLICY: &str = "5eed000000000000000000000000000000000000000000000000000000000001";
 
@@ -328,6 +347,8 @@ impl Plant {
                 setup_reviews: BTreeMap::new(),
                 jobs: BTreeMap::new(),
                 next_job: 1,
+                documents: BTreeMap::new(),
+                document_reviews: BTreeMap::new(),
                 writes: Self::writes(settings.at_ms),
                 write_reviews: BTreeMap::new(),
             }),
@@ -383,15 +404,21 @@ impl Plant {
         points: std::num::NonZeroUsize,
     ) -> Result<LookReply, Error> {
         use kyubi_engine_api::{TrendBucket, TrendSeries, TrendView};
-        const MAX_SIGNALS: usize = 8;
-        const MAX_POINTS: usize = 1000;
-        const MAX_SPAN_MS: i64 = 400 * 86_400_000;
+        // The same limits as the real trend read side: the shipped config/trend.toml.
+        let limits = trend_limits();
+        let most = |key: &str| {
+            limits
+                .get(key)
+                .and_then(toml::Value::as_integer)
+                .unwrap_or(0)
+        };
         if signals.is_empty() || to_ms <= from_ms {
             return Err(Error::InvalidRequest);
         }
-        if signals.len() > MAX_SIGNALS
-            || points.get() > MAX_POINTS
-            || to_ms.saturating_sub(from_ms) > MAX_SPAN_MS
+        if i64::try_from(signals.len()).unwrap_or(i64::MAX) > most("max_signals_per_query")
+            || i64::try_from(points.get()).unwrap_or(i64::MAX) > most("max_points")
+            || to_ms.saturating_sub(from_ms)
+                > most("max_range_days").saturating_mul(24 * 60 * 60 * 1000)
         {
             return Err(Error::Budget);
         }
@@ -882,7 +909,14 @@ impl Plant {
             }
             LookQuery::SetupChoices {} => Ok(LookReply::SetupChoices(Self::choices())),
             LookQuery::Flows {} => Ok(LookReply::Flows(self.flows())),
+            LookQuery::Learning {} => Ok(LookReply::Learning(Self::learning(self.settings.at_ms))),
             LookQuery::Writes {} => Ok(LookReply::Writes(state.writes.clone())),
+            LookQuery::Documents { search, limit } => Ok(LookReply::Documents(Self::documents(
+                &state,
+                self.settings.at_ms,
+                search.as_deref(),
+                *limit,
+            ))),
             LookQuery::Kept {} => Ok(LookReply::Kept(KeptView {
                 records: 48_213,
                 kinds: vec![
@@ -916,6 +950,195 @@ impl Plant {
                 draft: state.setup.clone(),
             })),
             _ => Err(Error::Unsupported),
+        }
+    }
+
+    fn review_document(
+        &self,
+        caller: &Caller,
+        change: &ContextChange,
+        version: String,
+        confirmed: bool,
+    ) -> Result<ReviewResult, Error> {
+        if change.edit.is_some() {
+            return Err(Error::InvalidRequest);
+        }
+        let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
+        let view = Self::document_digest(&state, &version).ok_or(Error::NotFound)?;
+        if change.candidate.digest != view {
+            return Err(Error::Conflict);
+        }
+        if state.document_reviews.len() >= self.settings.jobs.get() {
+            return Err(Error::TryLater);
+        }
+        let mut hasher = Sha256::new();
+        hasher.update(view.0.as_bytes());
+        hasher.update(serde_json::to_vec(caller).map_err(|_| Error::InvalidRequest)?);
+        hasher.update([u8::from(confirmed)]);
+        let key: [u8; 32] = hasher.finalize().into();
+        state
+            .document_reviews
+            .insert(key, (caller.clone(), version, confirmed, view));
+        Ok(ReviewResult::Ready(Review {
+            digest: Digest(kyubi_core::Hash32::from_bytes(key)),
+            expires_at_ms: self
+                .settings
+                .at_ms
+                .saturating_add(i64::try_from(self.settings.review_ms.get()).unwrap_or(i64::MAX)),
+            approval_required: false,
+        }))
+    }
+
+    /// The view digest of one EXAMPLE document: its version and decision.
+    fn document_digest(state: &State, version: &str) -> Option<Digest> {
+        EXAMPLE_DOCUMENTS.iter().find(|d| d.2 == version)?;
+        let decision = state.documents.get(version);
+        Some(digest(format!("{version} {decision:?}").as_bytes()))
+    }
+
+    /// The simulated plant's documents (EXAMPLE): a DEXPI file and a pump datasheet.
+    fn documents(
+        state: &State,
+        at: i64,
+        search: Option<&str>,
+        limit: NonZeroUsize,
+    ) -> DocumentsView {
+        let finding = |kind: &str,
+                       subject: &str,
+                       value: &str,
+                       page: u32,
+                       place: &str,
+                       sure: &str,
+                       how: &str| {
+            DocumentFindingView {
+                kind: kind.into(),
+                subject: subject.into(),
+                value: value.into(),
+                page,
+                place: place.into(),
+                sure: sure.into(),
+                how: how.into(),
+            }
+        };
+        let documents: Vec<DocumentView> = EXAMPLE_DOCUMENTS
+            .iter()
+            .enumerate()
+            .map(|(i, (name, kind, version, pages))| {
+                let findings = if *kind == "dexpi" {
+                    vec![
+                        finding(
+                            "machine",
+                            "P-101",
+                            "CentrifugalPump",
+                            0,
+                            "Equipment EQ-P101",
+                            "high",
+                            "dexpi",
+                        ),
+                        finding(
+                            "machine",
+                            "T-100",
+                            "Tank",
+                            0,
+                            "Equipment EQ-T100",
+                            "high",
+                            "dexpi",
+                        ),
+                        finding(
+                            "instrument",
+                            "FT-7",
+                            "FlowMeasurement",
+                            0,
+                            "ProcessInstrumentationFunction PI-FT7",
+                            "high",
+                            "dexpi",
+                        ),
+                        finding(
+                            "connection",
+                            "T-100",
+                            "P-101",
+                            0,
+                            "PipingNetworkSegment PS-1",
+                            "high",
+                            "dexpi",
+                        ),
+                    ]
+                } else {
+                    vec![
+                        finding(
+                            "type",
+                            "P-101",
+                            "Centrifugal pump, end suction",
+                            1,
+                            "line 3",
+                            "medium",
+                            "rules",
+                        ),
+                        finding(
+                            "range",
+                            "P-101",
+                            "flow 0 to 120 m3/h",
+                            1,
+                            "line 5",
+                            "medium",
+                            "rules",
+                        ),
+                        finding(
+                            "alarm",
+                            "P-101",
+                            "high temperature 80 °C",
+                            2,
+                            "line 5",
+                            "medium",
+                            "rules",
+                        ),
+                    ]
+                };
+                DocumentView {
+                    name: (*name).into(),
+                    kind: (*kind).into(),
+                    version: (*version).into(),
+                    versions: 1,
+                    pages: *pages,
+                    bytes: 2_048,
+                    at_ms: at - 3_600_000 * i64::try_from(i + 1).unwrap_or(1),
+                    links: vec!["machine:P-101".into(), "site:A1".into()],
+                    proposed: vec![format!("kind:{kind}"), "area:Pumping station".into()],
+                    not_shown: 0,
+                    findings,
+                    decision: state.documents.get(*version).map(|(confirmed, by)| {
+                        DocumentDecisionView {
+                            confirmed: *confirmed,
+                            by: by.clone(),
+                            at_ms: at,
+                        }
+                    }),
+                    digest: Self::document_digest(state, version).unwrap_or(digest(b"")),
+                }
+            })
+            .take(limit.get())
+            .collect();
+        let passages = match search {
+            Some(words) if words.to_lowercase().contains("alarm") => vec![DocumentPassageView {
+                name: EXAMPLE_DOCUMENTS[1].0.into(),
+                version: EXAMPLE_DOCUMENTS[1].2.into(),
+                page: 2,
+                text: "Motor and protection\nSpeed 740 to 1480 rpm\nBearing temperature 0 to 90 °C\nHigh temperature alarm at 80 °C\nLow flow alarm at 12 m3/h".into(),
+                score: 412,
+            }],
+            _ => vec![],
+        };
+        DocumentsView {
+            documents,
+            not_shown: 0,
+            passages,
+            refused: vec![RefusedDocument {
+                name: "scan-210b.pdf".into(),
+                reason: "the PDF has no text layer (a scan); not read".into(),
+            }],
+            model: "hashed-ngram".into(),
+            indexed: 14,
+            index_bytes: 26_880,
         }
     }
 
@@ -964,6 +1187,127 @@ impl Plant {
             policy: Some(SIMULATED_POLICY.into()),
             you_request: true,
             you_approve: true,
+        }
+    }
+
+    /// The simulated plant's learning (EXAMPLE): a drive's normal ranges per state, a pump
+    /// curve, and an energy model with one version approved and one waiting.
+    fn learning(at: i64) -> LearningView {
+        const DAY: i64 = 86_400_000;
+        let range = |input: &str, state: i64, mean: f64, spread: f64| LearnedRange {
+            input: input.into(),
+            state,
+            count: 1_200,
+            mean,
+            spread,
+            low: mean - 3.0 * spread,
+            high: mean + 3.0 * spread,
+        };
+        let version = |n: u32, fit: f64, decision: Option<ModelDecisionView>| ModelVersionView {
+            id: format!("{:032x}", 0x5ee_u128 + u128::from(n)),
+            version: n,
+            parameters: 3,
+            held_out_fit: fit,
+            held_out_loss: 1.0 - fit,
+            held_out: 2_000,
+            from_ms: at - 14 * DAY,
+            to_ms: at - i64::from(3 - n) * DAY,
+            decision,
+        };
+        let pack = |id: &str, label: &str, description: &str, kind: &str, inputs: &[&str]| {
+            LearningPackView {
+                id: id.into(),
+                label: label.into(),
+                description: description.into(),
+                kind: kind.into(),
+                inputs: inputs.iter().map(|s| (*s).to_owned()).collect(),
+                state: None,
+                target: None,
+                ranges: vec![],
+                outside: 0,
+                curve: None,
+                samples: 0,
+                versions: vec![],
+                last_run: None,
+            }
+        };
+        LearningView {
+            view: digest(b"simulated-learning"),
+            packs: vec![
+                LearningPackView {
+                    state: Some("state".into()),
+                    ranges: vec![
+                        range("frequency", 0, 0.0, 0.2),
+                        range("frequency", 1, 49.8, 0.4),
+                        range("current", 0, 0.3, 0.1),
+                        range("current", 1, 12.4, 0.9),
+                    ],
+                    outside: 3,
+                    samples: 4_800,
+                    ..pack(
+                        "drive-behaviour",
+                        "Drive behaviour",
+                        "Normal or not, per operating state: frequency and current of each drive.",
+                        "normal-range",
+                        &["frequency", "current"],
+                    )
+                },
+                LearningPackView {
+                    target: Some("flow".into()),
+                    samples: 4_320,
+                    curve: Some(LearnedCurve {
+                        a: 1.0,
+                        b: 0.0,
+                        c: 0.02,
+                        r2: 0.98,
+                        samples: 4_320,
+                        bins: (0..10)
+                            .map(|i| {
+                                let x = f64::from(i) * 5.0 + 2.5;
+                                (x, 0.02 * x * x + 1.0, 432)
+                            })
+                            .collect(),
+                    }),
+                    ..pack(
+                        "pump-curve",
+                        "Pump curve",
+                        "Flow against speed for each pump; a reading off the curve is worth a look.",
+                        "relation-curve",
+                        &["speed"],
+                    )
+                },
+                LearningPackView {
+                    target: Some("power".into()),
+                    samples: 5_000,
+                    versions: vec![
+                        version(
+                            1,
+                            0.97,
+                            Some(ModelDecisionView {
+                                approved: true,
+                                by: "j.engineer".into(),
+                                at_ms: at - 2 * DAY,
+                            }),
+                        ),
+                        version(2, 0.99, None),
+                    ],
+                    last_run: Some(TrainingRunView {
+                        started_ms: at - DAY,
+                        finished_ms: at - DAY + 1_800,
+                        samples: 5_000,
+                        epochs: 200,
+                        first_loss: 0.41,
+                        last_loss: 0.012,
+                    }),
+                    ..pack(
+                        "energy-per-machine",
+                        "Energy per machine",
+                        "Expected power from speed and load; the difference is energy to explain.",
+                        "linear",
+                        &["speed", "load"],
+                    )
+                },
+            ],
         }
     }
 
@@ -1313,6 +1657,9 @@ impl Plant {
         change: &ContextChange,
     ) -> Result<ReviewResult, Error> {
         caller.person.as_ref().ok_or(Error::Unauthorized)?;
+        if let Some((version, confirmed)) = change.document_decision() {
+            return self.review_document(caller, change, version, confirmed);
+        }
         let edit = change.edit.as_ref().ok_or(Error::Unsupported)?;
         if change.resource != ContextResource::Mapping || change.candidate.id.as_str() != "mapping"
         {
@@ -1349,6 +1696,25 @@ impl Plant {
     pub(crate) fn apply(&self, caller: &Caller, reviewed: &Apply) -> Result<JobHandle, Error> {
         let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
         let key = *reviewed.digest.0.as_bytes();
+        if let Some((owner, version, confirmed, view)) = state.document_reviews.get(&key).cloned() {
+            if &owner != caller || !reviewed.approvals.is_empty() {
+                return Err(Error::UnknownReview);
+            }
+            state.document_reviews.remove(&key);
+            let progress = if Self::document_digest(&state, &version) == Some(view) {
+                let by = owner.person.as_ref().map_or("", |p| p.as_str()).to_owned();
+                state.documents.insert(version, (confirmed, by));
+                Progress::Complete { result: None }
+            } else {
+                Progress::Failed {
+                    error: Error::Conflict,
+                }
+            };
+            let id = Name::new(format!("simulated-change-{}", state.next_job))?;
+            state.next_job += 1;
+            state.jobs.insert(id.clone(), (caller.clone(), progress));
+            return Ok(JobHandle { id });
+        }
         match state.reviews.get(&key) {
             Some((owner, ..)) if owner == caller && reviewed.approvals.is_empty() => {}
             _ => return Err(Error::UnknownReview),
@@ -1712,5 +2078,13 @@ fn fake_tags(reads: bool) -> Vec<String> {
     // A bundled, reviewed file: a parse failure shows no tags rather than failing the demo.
     toml::from_str::<Tags>(include_str!("fake_plant_tags.toml"))
         .map(|tags| if reads { tags.reads } else { tags.writes })
+        .unwrap_or_default()
+}
+
+/// The shipped trend settings' `[limits]` table.
+fn trend_limits() -> toml::Table {
+    toml::from_str::<toml::Table>(include_str!("../../../config/trend.toml"))
+        .ok()
+        .and_then(|t| t.get("limits").and_then(toml::Value::as_table).cloned())
         .unwrap_or_default()
 }

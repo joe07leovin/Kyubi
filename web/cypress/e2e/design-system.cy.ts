@@ -165,6 +165,54 @@ describe('design-system gate', () => {
           cy.screenshot(`${name}.built-${String(width)}x${String(height)}-${theme}`, { capture: 'viewport', overwrite: true });
         }
       });
+
+      // Model › From drawings beside docs/designs/v27/drawings.html: the fake engine's EXAMPLE
+      // documents, each finding with its page and how sure; nothing changes until confirmed.
+      it(`shoots From drawings, ${theme}, ${String(width)}x${String(height)}`, () => {
+        cy.viewport(width, height);
+        login('/#/model?tab=drawings');
+        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
+        cy.reload();
+        cy.get('html').should('have.attr', 'data-theme', theme);
+        cy.get('section[aria-label="pumping-a1.dexpi.xml"]').should('be.visible');
+        cy.contains(en.documents.unchanged).should('be.visible');
+        cy.contains('button', en.documents.upload).should('be.visible');
+        cy.contains(en.documents.filesTo(['kind:dexpi', 'area:Pumping station'])).should('exist');
+        cy.get('#documents-find').type('high temperature alarm{enter}');
+        cy.contains(en.documents.passage('p101-datasheet.pdf', 2)).should('be.visible');
+        cy.wait(500);
+        cy.scrollTo('top', { ensureScrollable: false });
+        cy.screenshot(`drawings.built-${String(width)}x${String(height)}-${theme}`, { capture: 'viewport', overwrite: true });
+      });
+    }
+  }
+
+  // Learning and Teach (v27 learning.html, teach.html) and a model version waiting in Decisions,
+  // from the fake engine's example learning engine.
+  for (const theme of ['light', 'dark']) {
+    for (const [width, height] of [[1280, 720], [1366, 768]] as const) {
+      it(`shoots Learning, Teach and a version waiting in Decisions, ${theme}, ${String(width)}x${String(height)}`, () => {
+        cy.viewport(width, height);
+        login('/#/learning');
+        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
+        for (const [name, route, ready] of [
+          ['learning', '/#/learning', en.learning.ranges],
+          ['learning-curve', '/#/learning?pack=pump-curve', en.learning.explains],
+          ['learning-model', '/#/learning?pack=energy-per-machine', en.learning.lastRun],
+          ['teach', '/#/learning/teach', en.teach.own],
+          ['decisions-learning', '/#/decisions?filter=learning', en.decisions.approve],
+        ] as const) {
+          cy.visit(route);
+          cy.get('html').should('have.attr', 'data-theme', theme);
+          cy.contains(ready).should('be.visible');
+          cy.get('main .btn').filter(':visible').should('have.length.at.most', 1);
+          cy.document().then((doc) => { expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth); });
+          cy.wait(500);
+          cy.scrollTo('top', { ensureScrollable: false });
+          cy.screenshot(`${name}.built-${String(width)}x${String(height)}-${theme}`, { capture: 'viewport', overwrite: true });
+        }
+        contrast();
+      });
     }
   }
 
@@ -190,7 +238,7 @@ describe('design-system gate', () => {
     it(`checks real contrast, one primary action and layout in ${theme}`, () => {
       login('/#/');
       if (theme === 'dark') { cy.get('nav a[href="#/settings"]').click(); cy.contains('button', en.settings.dark).click(); }
-      for (const route of ['#/', '#/site', '#/model', '#/model/naming']) {
+      for (const route of ['#/', '#/site', '#/model', '#/model/naming', '#/learning']) {
         cy.get(`nav a[href="${route === '#/model/naming' ? '#/model' : route}"]`).click();
         if (route === '#/model/naming') { cy.contains('button', /^Names/).click(); }
         cy.get('h1').should('be.visible');

@@ -66,6 +66,15 @@ pub(crate) struct Screens {
     pub icon_paths: NonZeroUsize,
     /// Longest path data in one icon path.
     pub icon_path_bytes: NonZeroUsize,
+    /// Longest sentence a person may give Ask for a rule, in bytes.
+    #[serde(default = "sentence_bytes")]
+    pub sentence_bytes: usize,
+    /// Rule drafts kept at once; the oldest finished one makes room.
+    #[serde(default = "drafts")]
+    pub drafts: usize,
+    /// Points a connection's browse found that go to Ask with a set-up field.
+    #[serde(default = "found")]
+    pub found: usize,
     /// Package fields that name where an output's messages go (topic, table).
     pub send_fields: Vec<String>,
     /// The flows read side's bounds.
@@ -82,6 +91,8 @@ pub(crate) struct Screens {
     pub gateway: String,
     /// The writes read side's bounds.
     pub writes: kyubi_screen_reads::WriteSettings,
+    /// Model versions the learning engine keeps per pack (older ones stay sealed).
+    pub learning_versions: NonZeroUsize,
     /// The write gateway's inbox folder (its folder intake's `folder`), beside the
     /// configuration or absolute; empty: writes cannot be asked for from the screens.
     #[serde(default)]
@@ -116,6 +127,17 @@ fn gateway_declared(
             None
         }
     }
+}
+
+/// Today's defaults of the Ask settings in screens.toml (a site's older copy may not name them).
+fn sentence_bytes() -> usize {
+    1024
+}
+fn drafts() -> usize {
+    16
+}
+fn found() -> usize {
+    200
 }
 
 pub(crate) fn beside(config: &Path, name: &str) -> PathBuf {
@@ -685,12 +707,20 @@ enum Work {
         id: String,
         put: Option<String>,
     },
+    /// A person's decision on a document version's findings, made on this view.
+    Document {
+        version: String,
+        confirmed: bool,
+        view: api::Digest,
+    },
     /// A rule change, checked on the view it names.
     Rule {
         change: api::RuleChangeRequest,
         /// The person sends a version they asked for: another person must approve it.
         approval_required: bool,
     },
+    /// A learning change (train, approve, refuse), checked again on the view it names.
+    Learning(api::LearningChangeRequest),
     /// A write command for the gateway's inbox, and the review's key (its file name part).
     Write {
         command: kyubi_adapter_contract::adapter_write::InboxCommand,
@@ -732,6 +762,8 @@ pub(crate) struct Ports {
     trend: Arc<crate::front_door_trend::TrendSide>,
     /// The screens' other read sides on the raw log (flows).
     reads: Arc<crate::front_door_reads::ScreenReads>,
+    /// The document engine: documents read into evidence, the passage index.
+    documents: Arc<crate::front_door_documents::DocumentSide>,
     _reads_stop: mpsc::SyncSender<()>,
     behaviour: Arc<kyubi_base::behaviour::Behaviour>,
     /// Confirmed rows whose behaviour asks for a new look, found at most once per stale
@@ -779,6 +811,15 @@ impl Ports {
         let channels = kyubi_base::workspace::load(config)?;
         let edge = channels.edge_id(None)?;
         let raw_log = LogId::raw(edge.clone());
+        let documents = crate::front_door_documents::DocumentSide::start(
+            config,
+            edge.clone(),
+            Duration::from_millis(screens.refresh_ms.get()),
+            kyubi_core::Limit::new(
+                u32::try_from(screens.follow_records.get()).unwrap_or(u32::MAX),
+            )?,
+            now,
+        )?;
         let access = AccessLog::start(
             kyubi_base::state::dir(config).join("access-log"),
             edge,
@@ -822,6 +863,7 @@ impl Ports {
             tracker,
             trend,
             reads,
+            documents,
             _reads_stop: reads_stop,
             behaviour,
             doubts: Mutex::new(None),
@@ -866,12 +908,35 @@ impl Ports {
             schemas: Some(self.clone()),
             ask_schemas: None,
             ask_field: None,
+            uploads: Some(self.clone()),
             rules: Some(self.clone()),
+            learning: Some(self.clone()),
             writes: Some(self.clone()),
             ask: None,
             link: None,
             link_admin: None,
         }
+    }
+
+    /// The model's places and machines a document can be filed to (`<level>:<label>`, and its
+    /// label); none until the model is prepared.
+    fn filing_targets(&self) -> Vec<(String, String)> {
+        self.prepared()
+            .map(|p| {
+                let mut targets: Vec<_> = p
+                    .nodes
+                    .values()
+                    .filter_map(|(node, _)| {
+                        node.level
+                            .as_ref()
+                            .map(|level| (format!("{level}:{}", node.label), node.label.clone()))
+                    })
+                    .collect();
+                targets.sort();
+                targets.dedup();
+                targets
+            })
+            .unwrap_or_default()
     }
 
     fn prepared(&self) -> Result<Arc<Prepared>, api::Error> {
@@ -893,6 +958,9 @@ impl Ports {
             api::Error::Unavailable
         })?);
         *cached = Some(fresh.clone());
+        // The learning engine reads signals by the words of the mapping just read.
+        self.reads
+            .bind(crate::front_door_learning::bindings(&fresh.rows));
         Ok(fresh)
     }
 
@@ -1693,6 +1761,10 @@ impl Ports {
                 .map(R::Trend),
             Q::Flows {} => self.flows().map(R::Flows),
             Q::Writes {} => Ok(R::Writes(self.writes(None))),
+            Q::Documents { search, limit } => self
+                .documents
+                .look(search.as_deref(), limit.get(), &self.filing_targets())
+                .map(R::Documents),
             Q::Kept {} => self
                 .reads
                 .with(|sides| {
@@ -1803,6 +1875,7 @@ impl Ports {
                 .schema_names(id.as_str(), after.as_deref(), limit)
                 .map(|v| R::Schema(Box::new(v))),
             Q::SignalNames { signal } => self.signal_names(&signal).map(R::SignalNames),
+            Q::Learning {} => self.learning_view().map(R::Learning),
             Q::Rules {} => self
                 .book()?
                 .rules(&self.config, budget.items.get())
@@ -2046,6 +2119,34 @@ impl Ports {
         change: api::ContextChange,
     ) -> Result<api::ReviewResult, api::Error> {
         let person = caller.person.as_ref().ok_or(api::Error::Unauthorized)?;
+        if let Some((version, confirmed)) = change.document_decision() {
+            if change.edit.is_some() {
+                return Err(api::Error::InvalidRequest);
+            }
+            let view = self
+                .documents
+                .view(&version, &self.filing_targets())?
+                .ok_or(api::Error::NotFound)?;
+            if change.candidate.digest != view {
+                return Err(api::Error::Conflict);
+            }
+            let mut hasher = Sha256::new();
+            hasher.update(view.0.as_bytes());
+            hasher.update(person.as_str().as_bytes());
+            hasher.update([u8::from(confirmed)]);
+            hasher.update((self.now)().get().to_be_bytes());
+            let key: [u8; 32] = hasher.finalize().into();
+            return self.pend(
+                key,
+                caller,
+                api::Group::Context,
+                Work::Document {
+                    version,
+                    confirmed,
+                    view,
+                },
+            );
+        }
         let edit = change.edit.as_ref().ok_or(api::Error::Unsupported)?;
         if change.resource != api::ContextResource::Mapping
             || change.candidate.id.as_str() != "mapping"
@@ -2351,6 +2452,21 @@ impl api::AuditSink for Ports {
 }
 
 #[async_trait]
+impl api::Uploads for Ports {
+    async fn upload(
+        &self,
+        _caller: &api::Caller,
+        file: api::DocumentUpload,
+    ) -> Result<api::DocumentUploaded, api::Error> {
+        use base64::Engine as _;
+        let content = base64::engine::general_purpose::STANDARD
+            .decode(file.content.as_bytes())
+            .map_err(|_| api::Error::InvalidRequest)?;
+        self.documents.upload(&file, &content)
+    }
+}
+
+#[async_trait]
 impl api::Look for Ports {
     async fn look(
         &self,
@@ -2400,6 +2516,31 @@ impl api::Context for Ports {
         reviewed: api::Apply,
     ) -> Result<api::JobHandle, api::Error> {
         let pending = self.take(caller, &reviewed, api::Group::Context)?;
+        if let Work::Document {
+            version,
+            confirmed,
+            view,
+        } = pending.work
+        {
+            let by = caller
+                .person
+                .as_ref()
+                .ok_or(api::Error::Unauthorized)?
+                .as_str()
+                .to_owned();
+            return self
+                .submit(caller, api::Group::Context, move |me| {
+                    me.documents.decide(
+                        &version,
+                        confirmed,
+                        &by,
+                        view,
+                        (me.now)().get(),
+                        &me.filing_targets(),
+                    )
+                })
+                .await;
+        }
         let Work::Mapping(draft, confirmed) = pending.work else {
             return Err(api::Error::UnknownReview);
         };
@@ -2439,6 +2580,8 @@ mod views;
 #[path = "front_door_setup.rs"]
 mod setup;
 
+#[path = "front_door_learning_port.rs"]
+mod learning_port;
 #[path = "front_door_rules.rs"]
 mod rules;
 #[path = "front_door_schemas.rs"]

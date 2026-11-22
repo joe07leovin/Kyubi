@@ -45,7 +45,7 @@ impl Layout {
                 continue;
             }
             use sha2::{Digest, Sha256};
-            let digest = crate::hex(&Sha256::digest(
+            let digest = kyubi_fs::hex::encode(&Sha256::digest(
                 serde_json::to_vec(definition).map_err(crate::failure)?,
             ));
             let shape = digest

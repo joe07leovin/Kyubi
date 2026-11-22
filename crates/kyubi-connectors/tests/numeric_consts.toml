@@ -1,0 +1,889 @@
+# Numeric consts accepted in source code (read by architecture.rs,
+# numeric_consts_are_units_formats_or_accepted). A limit belongs in settings with today's value
+# as its default; only units, format and crypto facts and protocol codes stay in code. Add an
+# entry only with its reason.
+
+# Name patterns: units, format versions, encodings, crypto sizes and rounds.
+
+[[pattern]]
+name = "*VERSION"
+reason = "format or protocol version"
+
+[[pattern]]
+name = "*FORMAT"
+reason = "format version"
+
+[[pattern]]
+name = "ENCODED_*"
+reason = "encoding of a value"
+
+[[pattern]]
+name = "*ROUNDS"
+reason = "crypto work factor"
+
+[[pattern]]
+name = "KEY_BYTES"
+reason = "crypto key size"
+
+[[pattern]]
+name = "SALT_BYTES"
+reason = "crypto salt size"
+
+[[pattern]]
+name = "SIGNATURE_BYTES"
+reason = "crypto signature size"
+
+[[pattern]]
+name = "DAY"
+reason = "unit"
+
+[[pattern]]
+name = "HOUR"
+reason = "unit"
+
+[[pattern]]
+name = "MINUTE"
+reason = "unit"
+
+[[pattern]]
+name = "SECOND"
+reason = "unit"
+
+[[pattern]]
+name = "MS"
+reason = "unit"
+
+[[pattern]]
+name = "DAY_MS"
+reason = "unit"
+
+[[pattern]]
+name = "HOUR_MS"
+reason = "unit"
+
+[[pattern]]
+name = "MINUTE_MS"
+reason = "unit"
+
+[[pattern]]
+name = "SECOND_MS"
+reason = "unit"
+
+[[pattern]]
+name = "TICKS_PER_MS"
+reason = "unit"
+
+[[pattern]]
+name = "MILLIS_PER_DAY"
+reason = "unit"
+
+[[pattern]]
+name = "SECONDS_PER_DAY"
+reason = "unit"
+
+# Accepted consts, by name and file (relative to crates/).
+
+[[accepted]]
+name = "PAGE_LIMIT"
+file = "kyubi-adapter-contract/src/inspect.rs"
+reason = "contract or record bound: changing it is contract work, not a setting"
+
+[[accepted]]
+name = "SCAN_LIMIT"
+file = "kyubi-adapter-contract/src/inspect.rs"
+reason = "contract or record bound: changing it is contract work, not a setting"
+
+[[accepted]]
+name = "POSITION_LEN"
+file = "kyubi-adapter-contract/src/kokonoe_position.rs"
+reason = "contract or record bound: changing it is contract work, not a setting"
+
+[[accepted]]
+name = "MAX_PAYLOAD_BYTES"
+file = "kyubi-adapter-contract/src/submission.rs"
+reason = "contract or record bound: changing it is contract work, not a setting"
+
+[[accepted]]
+name = "STREAM_OVERHEAD"
+file = "kyubi-ask/src/http.rs"
+reason = "bytes the event-stream framing adds per line (format fact)"
+
+[[accepted]]
+name = "MAX_BOOTSTRAP_CONFIG_BYTES"
+file = "kyubi-base/src/channels.rs"
+reason = "limit that predates this check (2026-11-22); to move into settings with its own lane"
+
+[[accepted]]
+name = "SLICE"
+file = "kyubi-base/src/run.rs"
+reason = "stop-check tick of the run loop; moving it needs an adapter-contract field"
+
+[[accepted]]
+name = "BYTES"
+file = "kyubi-bin/src/install.rs"
+reason = "size bound of the install.toml format"
+
+[[accepted]]
+name = "PASSES"
+file = "kyubi-clr/src/proof.rs"
+reason = "passes of the proof workload (measurement method)"
+
+[[accepted]]
+name = "MAX_DOCUMENT_BYTES"
+file = "kyubi-config/src/document.rs"
+reason = "limit that predates this check (2026-11-22); to move into settings with its own lane"
+
+[[accepted]]
+name = "MAX_HISTORY_PAGE"
+file = "kyubi-config/src/lib.rs"
+reason = "limit that predates this check (2026-11-22); to move into settings with its own lane"
+
+[[accepted]]
+name = "MAX_SNAPSHOT_BYTES"
+file = "kyubi-config/src/lib.rs"
+reason = "limit that predates this check (2026-11-22); to move into settings with its own lane"
+
+[[accepted]]
+name = "HAS_PROPERTY"
+file = "kyubi-connectors/src/opcua/browse.rs"
+reason = "OPC UA standard node id (HasProperty)"
+
+[[accepted]]
+name = "RESULT_FIELDS"
+file = "kyubi-connectors/src/opcua/browse.rs"
+reason = "OPC UA browse result mask"
+
+[[accepted]]
+name = "DEFAULT_VALIDITY_DAYS"
+file = "kyubi-connectors/src/opcua/certificate.rs"
+reason = "default of an existing setting"
+
+[[accepted]]
+name = "EXPIRY_WARNING"
+file = "kyubi-connectors/src/opcua/certificate.rs"
+reason = "alias of the declared default limits"
+
+[[accepted]]
+name = "KEY_BITS"
+file = "kyubi-connectors/src/opcua/certificate.rs"
+reason = "RSA key size (crypto fact)"
+
+[[accepted]]
+name = "COUNTRY_CODE_BYTES"
+file = "kyubi-connectors/src/opcua/certificate_subject.rs"
+reason = "X.509 country code size (format fact)"
+
+[[accepted]]
+name = "DELIVERY_QUEUE_FLOOR"
+file = "kyubi-connectors/src/opcua/config.rs"
+reason = "OPC UA bound derived from the declared defaults (settings already hold the value)"
+
+[[accepted]]
+name = "DELIVERY_QUEUE_MARGIN"
+file = "kyubi-connectors/src/opcua/config.rs"
+reason = "OPC UA bound derived from the declared defaults (settings already hold the value)"
+
+[[accepted]]
+name = "LIFETIME_KEEP_ALIVE_RATIO"
+file = "kyubi-connectors/src/opcua/config.rs"
+reason = "OPC UA bound derived from the declared defaults (settings already hold the value)"
+
+[[accepted]]
+name = "MAX_KEEP_ALIVE_COUNT"
+file = "kyubi-connectors/src/opcua/config.rs"
+reason = "OPC UA bound derived from the declared defaults (settings already hold the value)"
+
+[[accepted]]
+name = "MIN_DEAD_SESSION_MS"
+file = "kyubi-connectors/src/opcua/config.rs"
+reason = "OPC UA bound derived from the declared defaults (settings already hold the value)"
+
+[[accepted]]
+name = "MIN_LIFETIME_COUNT"
+file = "kyubi-connectors/src/opcua/config.rs"
+reason = "OPC UA bound derived from the declared defaults (settings already hold the value)"
+
+[[accepted]]
+name = "QUEUE_SIZE_CAP"
+file = "kyubi-connectors/src/opcua/config.rs"
+reason = "OPC UA bound derived from the declared defaults (settings already hold the value)"
+
+[[accepted]]
+name = "UNIX_EPOCH_MS_SINCE_1601"
+file = "kyubi-connectors/src/opcua/history.rs"
+reason = "epoch offset (unit fact)"
+
+[[accepted]]
+name = "HISTORY_READ_BIT"
+file = "kyubi-connectors/src/opcua/history_support.rs"
+reason = "OPC UA access level bit"
+
+[[accepted]]
+name = "OPC_UA_EPOCH_TO_UNIX_MS"
+file = "kyubi-connectors/src/opcua/mapping.rs"
+reason = "epoch offset (unit fact)"
+
+[[accepted]]
+name = "SLOT"
+file = "kyubi-connectors/src/opcua/queue.rs"
+reason = "size of one queue entry (computed by the compiler)"
+
+[[accepted]]
+name = "DEFAULT_PORT"
+file = "kyubi-connectors/src/opcua/transport.rs"
+reason = "OPC UA registered port"
+
+[[accepted]]
+name = "WORD_BYTES"
+file = "kyubi-context-contract/src/access_audit.rs"
+reason = "contract or record bound: changing it is contract work, not a setting"
+
+[[accepted]]
+name = "RARE"
+file = "kyubi-context/src/mapping_confidence.rs"
+reason = "alias of an evidence-policy value"
+
+[[accepted]]
+name = "ALPHA_MISSING"
+file = "kyubi-context/src/mapping_evidence.rs"
+reason = "alias of an evidence-policy value"
+
+[[accepted]]
+name = "BETA_UNEXPECTED"
+file = "kyubi-context/src/mapping_evidence.rs"
+reason = "alias of an evidence-policy value"
+
+[[accepted]]
+name = "COMMON"
+file = "kyubi-context/src/mapping_evidence.rs"
+reason = "alias of an evidence-policy value"
+
+[[accepted]]
+name = "EXPECTED"
+file = "kyubi-context/src/mapping_evidence.rs"
+reason = "alias of an evidence-policy value"
+
+[[accepted]]
+name = "PATTERN_MIN_ROWS"
+file = "kyubi-context/src/mapping_prefill.rs"
+reason = "limit that predates this check (2026-11-22); to move into settings with its own lane"
+
+[[accepted]]
+name = "MAX_BY_BYTES"
+file = "kyubi-context/src/schema_record.rs"
+reason = "bound of the sealed schema record format"
+
+[[accepted]]
+name = "MAX_TEXT_BYTES"
+file = "kyubi-context/src/schema_record.rs"
+reason = "bound of the sealed schema record format"
+
+[[accepted]]
+name = "MAX"
+file = "kyubi-core/src/id.rs"
+reason = "core record bound (kyubi-core is not changed by this check)"
+
+[[accepted]]
+name = "MAX_LEN"
+file = "kyubi-core/src/log.rs"
+reason = "core record bound (kyubi-core is not changed by this check)"
+
+[[accepted]]
+name = "MAX_CHARS"
+file = "kyubi-core/src/measurement.rs"
+reason = "core record bound (kyubi-core is not changed by this check)"
+
+[[accepted]]
+name = "MAX_LEN"
+file = "kyubi-core/src/reading.rs"
+reason = "core record bound (kyubi-core is not changed by this check)"
+
+[[accepted]]
+name = "BITS_PER_WORD"
+file = "kyubi-fins/src/codec.rs"
+reason = "FINS protocol fact (header, codes, frame and word sizes)"
+
+[[accepted]]
+name = "GATEWAYS"
+file = "kyubi-fins/src/codec.rs"
+reason = "FINS protocol fact (header, codes, frame and word sizes)"
+
+[[accepted]]
+name = "HEADER"
+file = "kyubi-fins/src/codec.rs"
+reason = "FINS protocol fact (header, codes, frame and word sizes)"
+
+[[accepted]]
+name = "MAX_BITS"
+file = "kyubi-fins/src/codec.rs"
+reason = "FINS protocol fact (header, codes, frame and word sizes)"
+
+[[accepted]]
+name = "MAX_FRAME"
+file = "kyubi-fins/src/codec.rs"
+reason = "FINS protocol fact (header, codes, frame and word sizes)"
+
+[[accepted]]
+name = "MAX_TCP_BODY"
+file = "kyubi-fins/src/codec.rs"
+reason = "FINS protocol fact (header, codes, frame and word sizes)"
+
+[[accepted]]
+name = "MAX_WORDS"
+file = "kyubi-fins/src/codec.rs"
+reason = "FINS protocol fact (header, codes, frame and word sizes)"
+
+[[accepted]]
+name = "NODE_MAX"
+file = "kyubi-fins/src/codec.rs"
+reason = "FINS protocol fact (header, codes, frame and word sizes)"
+
+[[accepted]]
+name = "PORT"
+file = "kyubi-fins/src/codec.rs"
+reason = "FINS protocol fact (header, codes, frame and word sizes)"
+
+[[accepted]]
+name = "TCP_COMMAND"
+file = "kyubi-fins/src/codec.rs"
+reason = "FINS protocol fact (header, codes, frame and word sizes)"
+
+[[accepted]]
+name = "TCP_PREFIX"
+file = "kyubi-fins/src/codec.rs"
+reason = "FINS protocol fact (header, codes, frame and word sizes)"
+
+[[accepted]]
+name = "WORD_BYTES"
+file = "kyubi-fins/src/codec.rs"
+reason = "FINS protocol fact (header, codes, frame and word sizes)"
+
+[[accepted]]
+name = "TEXT_WIDTH"
+file = "kyubi-fins/src/settings.rs"
+reason = "limit that predates this check (2026-11-22); to move into settings with its own lane"
+
+[[accepted]]
+name = "DEFAULT_DEDUPE_SKEW"
+file = "kyubi-history-contract/src/backfill.rs"
+reason = "contract or record bound: changing it is contract work, not a setting"
+
+[[accepted]]
+name = "SMALLEST_LOG_FILE"
+file = "kyubi-host/src/service.rs"
+reason = "limit that predates this check (2026-11-22); to move into settings with its own lane"
+
+[[accepted]]
+name = "CREATE_NO_WINDOW"
+file = "kyubi-host/src/service/windows.rs"
+reason = "Windows process creation flag"
+
+[[accepted]]
+name = "ACTIVATION"
+file = "kyubi-iec104/src/codec.rs"
+reason = "IEC 60870-5-104 protocol fact (APCI/ASDU codes, sizes, masks)"
+
+[[accepted]]
+name = "ACTIVATION_CON"
+file = "kyubi-iec104/src/codec.rs"
+reason = "IEC 60870-5-104 protocol fact (APCI/ASDU codes, sizes, masks)"
+
+[[accepted]]
+name = "ACTIVATION_END"
+file = "kyubi-iec104/src/codec.rs"
+reason = "IEC 60870-5-104 protocol fact (APCI/ASDU codes, sizes, masks)"
+
+[[accepted]]
+name = "ASDU_HEADER"
+file = "kyubi-iec104/src/codec.rs"
+reason = "IEC 60870-5-104 protocol fact (APCI/ASDU codes, sizes, masks)"
+
+[[accepted]]
+name = "CONTROL"
+file = "kyubi-iec104/src/codec.rs"
+reason = "IEC 60870-5-104 protocol fact (APCI/ASDU codes, sizes, masks)"
+
+[[accepted]]
+name = "COT_TEST_FLAG"
+file = "kyubi-iec104/src/codec.rs"
+reason = "IEC 60870-5-104 protocol fact (APCI/ASDU codes, sizes, masks)"
+
+[[accepted]]
+name = "CP56_BYTES"
+file = "kyubi-iec104/src/codec.rs"
+reason = "IEC 60870-5-104 protocol fact (APCI/ASDU codes, sizes, masks)"
+
+[[accepted]]
+name = "GI"
+file = "kyubi-iec104/src/codec.rs"
+reason = "IEC 60870-5-104 protocol fact (APCI/ASDU codes, sizes, masks)"
+
+[[accepted]]
+name = "INTERROGATED"
+file = "kyubi-iec104/src/codec.rs"
+reason = "IEC 60870-5-104 protocol fact (APCI/ASDU codes, sizes, masks)"
+
+[[accepted]]
+name = "IOA_BYTES"
+file = "kyubi-iec104/src/codec.rs"
+reason = "IEC 60870-5-104 protocol fact (APCI/ASDU codes, sizes, masks)"
+
+[[accepted]]
+name = "IOA_MAX"
+file = "kyubi-iec104/src/codec.rs"
+reason = "IEC 60870-5-104 protocol fact (APCI/ASDU codes, sizes, masks)"
+
+[[accepted]]
+name = "IV"
+file = "kyubi-iec104/src/codec.rs"
+reason = "IEC 60870-5-104 protocol fact (APCI/ASDU codes, sizes, masks)"
+
+[[accepted]]
+name = "MAX_APDU"
+file = "kyubi-iec104/src/codec.rs"
+reason = "IEC 60870-5-104 protocol fact (APCI/ASDU codes, sizes, masks)"
+
+[[accepted]]
+name = "MAX_BODY"
+file = "kyubi-iec104/src/codec.rs"
+reason = "IEC 60870-5-104 protocol fact (APCI/ASDU codes, sizes, masks)"
+
+[[accepted]]
+name = "MAX_ELEMENT"
+file = "kyubi-iec104/src/codec.rs"
+reason = "IEC 60870-5-104 protocol fact (APCI/ASDU codes, sizes, masks)"
+
+[[accepted]]
+name = "SEQUENCE_MASK"
+file = "kyubi-iec104/src/codec.rs"
+reason = "IEC 60870-5-104 protocol fact (APCI/ASDU codes, sizes, masks)"
+
+[[accepted]]
+name = "START"
+file = "kyubi-iec104/src/codec.rs"
+reason = "IEC 60870-5-104 protocol fact (APCI/ASDU codes, sizes, masks)"
+
+[[accepted]]
+name = "START_ACT"
+file = "kyubi-iec104/src/codec.rs"
+reason = "IEC 60870-5-104 protocol fact (APCI/ASDU codes, sizes, masks)"
+
+[[accepted]]
+name = "START_CON"
+file = "kyubi-iec104/src/codec.rs"
+reason = "IEC 60870-5-104 protocol fact (APCI/ASDU codes, sizes, masks)"
+
+[[accepted]]
+name = "STOP_ACT"
+file = "kyubi-iec104/src/codec.rs"
+reason = "IEC 60870-5-104 protocol fact (APCI/ASDU codes, sizes, masks)"
+
+[[accepted]]
+name = "STOP_CON"
+file = "kyubi-iec104/src/codec.rs"
+reason = "IEC 60870-5-104 protocol fact (APCI/ASDU codes, sizes, masks)"
+
+[[accepted]]
+name = "TEST_ACT"
+file = "kyubi-iec104/src/codec.rs"
+reason = "IEC 60870-5-104 protocol fact (APCI/ASDU codes, sizes, masks)"
+
+[[accepted]]
+name = "TEST_CON"
+file = "kyubi-iec104/src/codec.rs"
+reason = "IEC 60870-5-104 protocol fact (APCI/ASDU codes, sizes, masks)"
+
+[[accepted]]
+name = "RSA_BITS"
+file = "kyubi-iec104/src/tls.rs"
+reason = "RSA key size (crypto fact)"
+
+[[accepted]]
+name = "ACCEPTED_DUPLICATE"
+file = "kyubi-ingest-json/src/ingress_protocol.rs"
+reason = "ingress protocol code or token size"
+
+[[accepted]]
+name = "ACCEPTED_NEW"
+file = "kyubi-ingest-json/src/ingress_protocol.rs"
+reason = "ingress protocol code or token size"
+
+[[accepted]]
+name = "MIN_BYTES"
+file = "kyubi-ingest-json/src/ingress_protocol.rs"
+reason = "ingress protocol code or token size"
+
+[[accepted]]
+name = "REVISION_CONFLICT"
+file = "kyubi-ingest-json/src/ingress_protocol.rs"
+reason = "ingress protocol code or token size"
+
+[[accepted]]
+name = "TOKEN_MAX_BYTES"
+file = "kyubi-ingest-json/src/ingress_protocol.rs"
+reason = "ingress protocol code or token size"
+
+[[accepted]]
+name = "MAX_BODY_BYTES"
+file = "kyubi-ingest-json/src/lib.rs"
+reason = "limit that predates this check (2026-11-22); to move into settings with its own lane"
+
+[[accepted]]
+name = "JSON_ESCAPE_FACTOR"
+file = "kyubi-ingest-json/src/outbox.rs"
+reason = "JSON worst-case escape width (format fact)"
+
+[[accepted]]
+name = "JSON_QUOTES"
+file = "kyubi-ingest-json/src/outbox.rs"
+reason = "JSON syntax fact"
+
+[[accepted]]
+name = "V1_PAGE_ITEMS"
+file = "kyubi-ingest-json/src/outbox.rs"
+reason = "bound of the v1 outbox protocol"
+
+[[accepted]]
+name = "V1_TOKEN_BYTES"
+file = "kyubi-ingest-json/src/outbox.rs"
+reason = "bound of the v1 outbox protocol"
+
+[[accepted]]
+name = "LOCAL_QUEUE_RECORDS"
+file = "kyubi-kafka/src/lib.rs"
+reason = "limit that predates this check (2026-11-22); to move into settings with its own lane"
+
+[[accepted]]
+name = "EXAMPLE_ROW"
+file = "kyubi-mapping-xlsx/src/lib.rs"
+reason = "workbook layout or ZIP format fact"
+
+[[accepted]]
+name = "FIRST_TAG_ROW"
+file = "kyubi-mapping-xlsx/src/lib.rs"
+reason = "workbook layout or ZIP format fact"
+
+[[accepted]]
+name = "HEADER_ROW"
+file = "kyubi-mapping-xlsx/src/lib.rs"
+reason = "workbook layout or ZIP format fact"
+
+[[accepted]]
+name = "NEEDS_FIXING_COL"
+file = "kyubi-mapping-xlsx/src/lib.rs"
+reason = "workbook layout or ZIP format fact"
+
+[[accepted]]
+name = "PROGRESS_ROW"
+file = "kyubi-mapping-xlsx/src/lib.rs"
+reason = "workbook layout or ZIP format fact"
+
+[[accepted]]
+name = "SUMMARY_HEADER_ROW"
+file = "kyubi-mapping-xlsx/src/lib.rs"
+reason = "workbook layout or ZIP format fact"
+
+[[accepted]]
+name = "TOP_ROW"
+file = "kyubi-mapping-xlsx/src/lib.rs"
+reason = "workbook layout or ZIP format fact"
+
+[[accepted]]
+name = "ZIP_MADE_BY_SYSTEM_OFFSET"
+file = "kyubi-mapping-xlsx/src/lib.rs"
+reason = "workbook layout or ZIP format fact"
+
+[[accepted]]
+name = "ZIP_SYSTEM_DOS"
+file = "kyubi-mapping-xlsx/src/lib.rs"
+reason = "workbook layout or ZIP format fact"
+
+[[accepted]]
+name = "DEFAULT_FAILOVER_AFTER"
+file = "kyubi-mqtt/src/builder.rs"
+reason = "alias of the settings default"
+
+[[accepted]]
+name = "MAX_JSON_DEPTH"
+file = "kyubi-mqtt/src/kokonoe_payload.rs"
+reason = "alias of the settings default PAYLOAD_JSON_DEPTH"
+
+[[accepted]]
+name = "MQTT_MAX_PACKET"
+file = "kyubi-mqtt/src/kokonoe_template.rs"
+reason = "MQTT maximum packet size (protocol fact)"
+
+[[accepted]]
+name = "PUBLISH_OVERHEAD"
+file = "kyubi-mqtt/src/kokonoe_template.rs"
+reason = "MQTT PUBLISH header size (protocol fact)"
+
+[[accepted]]
+name = "MAX_ACK_TIMEOUT"
+file = "kyubi-mqtt/src/publisher.rs"
+reason = "alias of the settings default"
+
+[[accepted]]
+name = "MAX_WINDOW"
+file = "kyubi-mqtt/src/publisher.rs"
+reason = "alias of the settings default"
+
+[[accepted]]
+name = "MIN_ACK_TIMEOUT"
+file = "kyubi-mqtt/src/publisher.rs"
+reason = "alias of the settings default"
+
+[[accepted]]
+name = "CODE_BYTES"
+file = "kyubi-nexo/src/service.rs"
+reason = "invitation entropy requirement (crypto fact)"
+
+[[accepted]]
+name = "MINIMUM_RSA_BITS"
+file = "kyubi-nexo/src/settings.rs"
+reason = "RSA key size floor (crypto fact)"
+
+[[accepted]]
+name = "MIN_RSA_CHUNK_BYTES"
+file = "kyubi-opcua-common/src/native_sdk.rs"
+reason = "OPC UA asymmetric chunk floor (protocol fact)"
+
+[[accepted]]
+name = "SHA256_BYTES"
+file = "kyubi-parquet/src/lib.rs"
+reason = "digest size (crypto fact)"
+
+[[accepted]]
+name = "TOKEN_BYTES"
+file = "kyubi-plant-source/src/lib.rs"
+reason = "digits of u64::MAX (format fact)"
+
+[[accepted]]
+name = "CREATE_NO_WINDOW"
+file = "kyubi-process/src/lib.rs"
+reason = "Windows process creation flag"
+
+[[accepted]]
+name = "BAD_QUALITY"
+file = "kyubi-profiler/src/profile.rs"
+reason = "flag bit of the sealed profile format"
+
+[[accepted]]
+name = "DISTINCT"
+file = "kyubi-profiler/src/profile.rs"
+reason = "limit that predates this check (2026-11-22); to move into settings with its own lane"
+
+[[accepted]]
+name = "ENTRY_BYTES"
+file = "kyubi-profiler/src/profile.rs"
+reason = "limit that predates this check (2026-11-22); to move into settings with its own lane"
+
+[[accepted]]
+name = "FOLLOWED"
+file = "kyubi-profiler/src/profile.rs"
+reason = "limit that predates this check (2026-11-22); to move into settings with its own lane"
+
+[[accepted]]
+name = "OFF_RATE"
+file = "kyubi-profiler/src/profile.rs"
+reason = "flag bit of the sealed profile format"
+
+[[accepted]]
+name = "ONE_WAY_CHANGES"
+file = "kyubi-profiler/src/profile.rs"
+reason = "limit that predates this check (2026-11-22); to move into settings with its own lane"
+
+[[accepted]]
+name = "ONSETS"
+file = "kyubi-profiler/src/profile.rs"
+reason = "limit that predates this check (2026-11-22); to move into settings with its own lane"
+
+[[accepted]]
+name = "OUT_OF_RANGE"
+file = "kyubi-profiler/src/profile.rs"
+reason = "flag bit of the sealed profile format"
+
+[[accepted]]
+name = "OUT_OF_UNIT"
+file = "kyubi-profiler/src/profile.rs"
+reason = "flag bit of the sealed profile format"
+
+[[accepted]]
+name = "PACE_LEARN"
+file = "kyubi-profiler/src/profile.rs"
+reason = "limit that predates this check (2026-11-22); to move into settings with its own lane"
+
+[[accepted]]
+name = "REFUSED"
+file = "kyubi-profiler/src/profile.rs"
+reason = "flag bit of the sealed profile format"
+
+[[accepted]]
+name = "SPIKE"
+file = "kyubi-profiler/src/profile.rs"
+reason = "flag bit of the sealed profile format"
+
+[[accepted]]
+name = "SWEEP_SAMPLE_BYTES"
+file = "kyubi-profiler/src/profile.rs"
+reason = "sample size fixed by the profile format"
+
+[[accepted]]
+name = "TOKEN_BYTES"
+file = "kyubi-push-source/src/lib.rs"
+reason = "digits of u64::MAX (format fact)"
+
+[[accepted]]
+name = "MAX_ASKED_BYTES"
+file = "kyubi-rules-contract/src/rules.rs"
+reason = "contract or record bound: changing it is contract work, not a setting"
+
+[[accepted]]
+name = "MAX_FRAME_BYTES"
+file = "kyubi-rules-contract/src/rules.rs"
+reason = "contract or record bound: changing it is contract work, not a setting"
+
+[[accepted]]
+name = "MAX_LEN"
+file = "kyubi-rules-contract/src/rules.rs"
+reason = "contract or record bound: changing it is contract work, not a setting"
+
+[[accepted]]
+name = "MAX_PARAMETERS_BYTES"
+file = "kyubi-rules-contract/src/rules.rs"
+reason = "contract or record bound: changing it is contract work, not a setting"
+
+[[accepted]]
+name = "MAX_PRINCIPAL_BYTES"
+file = "kyubi-rules-contract/src/rules.rs"
+reason = "contract or record bound: changing it is contract work, not a setting"
+
+[[accepted]]
+name = "HOURS"
+file = "kyubi-screen-reads/src/flows.rs"
+reason = "hours in the 24 h window the screens report (unit fact)"
+
+[[accepted]]
+name = "RECOVERY_CHARS"
+file = "kyubi-security/src/keys.rs"
+reason = "length of the recovery code format"
+
+[[accepted]]
+name = "NAME_BYTES"
+file = "kyubi-security/src/secret_store.rs"
+reason = "bound of the secret store record format"
+
+[[accepted]]
+name = "RECORDS"
+file = "kyubi-sink-process/src/conformance.rs"
+reason = "conformance suite fixture size"
+
+[[accepted]]
+name = "REFUSED"
+file = "kyubi-sink-process/src/conformance.rs"
+reason = "conformance suite fixture size"
+
+[[accepted]]
+name = "REFUSED_EVERY"
+file = "kyubi-sink-process/src/conformance.rs"
+reason = "conformance suite fixture size"
+
+[[accepted]]
+name = "DOUBLE"
+file = "kyubi-sparkplug/src/proto.rs"
+reason = "Sparkplug B datatype code"
+
+[[accepted]]
+name = "STRING"
+file = "kyubi-sparkplug/src/proto.rs"
+reason = "Sparkplug B datatype code"
+
+[[accepted]]
+name = "UINT32"
+file = "kyubi-sparkplug/src/proto.rs"
+reason = "Sparkplug B datatype code"
+
+[[accepted]]
+name = "UINT64"
+file = "kyubi-sparkplug/src/proto.rs"
+reason = "Sparkplug B datatype code"
+
+[[accepted]]
+name = "EMPTY"
+file = "kyubi-trend/src/lib.rs"
+reason = "empty-bucket marker (format fact)"
+
+[[accepted]]
+name = "EGRESS"
+file = "kyubi-tui/src/operate.rs"
+reason = "tab index"
+
+[[accepted]]
+name = "INGRESS"
+file = "kyubi-tui/src/operate.rs"
+reason = "tab index"
+
+[[accepted]]
+name = "WRITES"
+file = "kyubi-tui/src/operate.rs"
+reason = "tab index"
+
+[[accepted]]
+name = "ACKED_LEN"
+file = "kyubi-wal/src/acked.rs"
+reason = "write-ahead log file format fact"
+
+[[accepted]]
+name = "FRAME_HEADER_LEN"
+file = "kyubi-wal/src/frame.rs"
+reason = "write-ahead log file format fact"
+
+[[accepted]]
+name = "MAX_FRAME_PAYLOAD"
+file = "kyubi-wal/src/frame.rs"
+reason = "write-ahead log file format fact"
+
+[[accepted]]
+name = "SEGMENT_HEADER_LEN"
+file = "kyubi-wal/src/header.rs"
+reason = "write-ahead log file format fact"
+
+[[accepted]]
+name = "MAX_MANIFEST_LEN"
+file = "kyubi-wal/src/manifest.rs"
+reason = "write-ahead log file format fact"
+
+[[accepted]]
+name = "DIGITS"
+file = "kyubi-wal/src/names.rs"
+reason = "digits of a segment file name (format fact)"
+
+[[accepted]]
+name = "STATUS"
+file = "native-bacnet/src/language.rs"
+reason = "tag of the package language (wire enum)"
+
+[[accepted]]
+name = "VALUES"
+file = "native-bacnet/src/language.rs"
+reason = "tag of the package language (wire enum)"
+
+[[accepted]]
+name = "STATUS_HISTORICAL"
+file = "native-mqtt-in/src/language.rs"
+reason = "Sparkplug datatype code or status bit of the package language"
+
+[[accepted]]
+name = "STATUS_NO_BIRTH"
+file = "native-mqtt-in/src/language.rs"
+reason = "Sparkplug datatype code or status bit of the package language"
+
+[[accepted]]
+name = "TEMPLATE"
+file = "native-mqtt-in/src/sparkplug_in.rs"
+reason = "Sparkplug datatype code or status bit of the package language"
+
+[[accepted]]
+name = "NONCE"
+file = "kyubi-documents/src/store.rs"
+reason = "file format: the AES-GCM nonce length in the kept file layout"

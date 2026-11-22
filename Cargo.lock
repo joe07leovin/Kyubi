@@ -2556,6 +2556,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-documents"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "flate2",
+ "kyubi-ask",
+ "kyubi-core",
+ "kyubi-fs",
+ "kyubi-names",
+ "kyubi-profiler",
+ "kyubi-security",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "tokio",
+ "toml",
+ "zeroize",
+]
+
+[[package]]
 name = "kyubi-engine-api"
 version = "0.1.0"
 dependencies = [
@@ -2820,6 +2842,17 @@ dependencies = [
  "kyubi-core",
  "kyubi-names",
  "serde",
+ "toml",
+]
+
+[[package]]
+name = "kyubi-learning"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "kyubi-profiler",
+ "serde",
+ "sha2 0.11.0",
  "toml",
 ]
 
@@ -3141,6 +3174,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "toml",
+ "tracing",
 ]
 
 [[package]]
@@ -3198,6 +3232,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "base64 0.22.1",
  "clap",
  "kyubi-adapter-contract",
  "kyubi-ask",
@@ -3208,9 +3243,11 @@ dependencies = [
  "kyubi-context-contract",
  "kyubi-core",
  "kyubi-credentials",
+ "kyubi-documents",
  "kyubi-engine-api",
  "kyubi-front-door",
  "kyubi-fs",
+ "kyubi-learning",
  "kyubi-mapping-csv",
  "kyubi-profiler",
  "kyubi-screen-reads",
@@ -3330,6 +3367,7 @@ dependencies = [
  "subtle",
  "tempfile",
  "thiserror",
+ "toml",
  "x509-cert 0.3.0",
  "zeroize",
 ]
@@ -3477,6 +3515,7 @@ dependencies = [
  "kyubi-context",
  "kyubi-context-contract",
  "kyubi-core",
+ "kyubi-fs",
  "kyubi-presentation",
  "ratatui",
  "serde",
@@ -3817,6 +3856,7 @@ dependencies = [
  "kyubi-config",
  "kyubi-core",
  "kyubi-credentials",
+ "kyubi-fs",
  "kyubi-plant-source",
  "kyubi-process",
  "kyubi-source-process",
@@ -3849,6 +3889,7 @@ dependencies = [
  "kyubi-config",
  "kyubi-core",
  "kyubi-credentials",
+ "kyubi-fs",
  "kyubi-plant-source",
  "kyubi-process",
  "kyubi-source-process",
@@ -3938,6 +3979,7 @@ dependencies = [
  "kyubi-config",
  "kyubi-core",
  "kyubi-credentials",
+ "kyubi-fs",
  "kyubi-plant-source",
  "kyubi-process",
  "kyubi-source-process",
@@ -4053,6 +4095,7 @@ dependencies = [
  "kyubi-adapter-contract",
  "kyubi-core",
  "kyubi-credentials",
+ "kyubi-fs",
  "kyubi-http-sink",
  "kyubi-process",
  "kyubi-protocol",

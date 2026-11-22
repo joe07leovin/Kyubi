@@ -431,7 +431,7 @@ mod golden_tests {
             server = back;
             out += &format!(
                 "request integrity={integrity} {}\n",
-                kyubi_plant_source::hex(&request)
+                kyubi_fs::hex::encode(&request)
             );
         }
         let path =

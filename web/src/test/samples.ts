@@ -137,3 +137,21 @@ export const ruleDetail: import('../api/types').RuleView = {
     { site: 'Third plant', box: 'edge-3', this_site: false, fits: false, note: 'missing · no oil temperature at this site', state: "can't run yet" },
   ],
 };
+
+/** What the learning engine learned (the front door's example plant has the same shape). */
+export const learningSample: import('../api/types').LearningView = {
+  view: 'learning-1',
+  packs: [
+    { id: 'drive-behaviour', label: 'Drive behaviour', description: 'Normal range of the drive per operating state.', kind: 'normal-range', inputs: ['frequency', 'current'], state: 'state', target: null,
+      ranges: [{ input: 'frequency', state: 0, count: 300, mean: 0, spread: 0, low: 0, high: 0 }, { input: 'frequency', state: 1, count: 1_200, mean: 49.9, spread: 0.2, low: 49.1, high: 50.6 }],
+      outside: 3, curve: null, samples: 1_500, versions: [], last_run: null },
+    { id: 'pump-curve', label: 'Pump curve', description: 'Flow against speed.', kind: 'relation-curve', inputs: ['speed'], state: null, target: 'flow', ranges: [], outside: 0,
+      curve: { a: 1, b: 2, c: 0.02, r2: 0.98, samples: 800, bins: [[10, 23, 100], [30, 79, 100], [50, 151, 100]] }, samples: 800, versions: [], last_run: null },
+    { id: 'energy-per-machine', label: 'Energy per machine', description: 'Power from speed and load.', kind: 'linear', inputs: ['speed', 'load'], state: null, target: 'power', ranges: [], outside: 0, curve: null, samples: 5_000,
+      versions: [
+        { id: 'energy-per-machine-v2-aa', version: 2, parameters: 3, held_out_fit: 0.97, held_out_loss: 0.03, held_out: 1_000, from_ms: AT - 1_000_000, to_ms: AT, decision: null },
+        { id: 'energy-per-machine-v1-bb', version: 1, parameters: 3, held_out_fit: 0.95, held_out_loss: 0.05, held_out: 1_000, from_ms: AT - 2_000_000, to_ms: AT - 1_000_000, decision: { approved: true, by: 'j.engineer', at_ms: AT - 500_000 } },
+      ],
+      last_run: { started_ms: AT - 400, finished_ms: AT, samples: 5_000, epochs: 200, first_loss: 1, last_loss: 0.03 } },
+  ],
+};

@@ -2003,6 +2003,470 @@ mod rules;
 #[path = "front_door_schemas_tests.rs"]
 mod schemas;
 
+fn documents(ports: &Ports, search: Option<&str>) -> api::DocumentsView {
+    match ports
+        .look_now(
+            api::LookQuery::Documents {
+                search: search.map(str::to_owned),
+                limit: NonZeroUsize::new(50).unwrap(),
+            },
+            budget(),
+        )
+        .unwrap()
+    {
+        api::LookReply::Documents(view) => view,
+        _ => panic!("not a documents reply"),
+    }
+}
+
+fn documents_kept(ports: &Ports, count: usize) -> api::DocumentsView {
+    for _ in 0..600 {
+        let view = documents(ports, None);
+        if view.documents.len() >= count {
+            return view;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    panic!("the documents were not kept");
+}
+
+#[test]
+fn documents_in_the_folder_are_kept_encrypted_searched_and_confirmed_through_the_context_port() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/documents");
+    // Without data keys nothing is kept: documents are kept only encrypted.
+    let folder = dir.path().join("documents");
+    std::fs::create_dir_all(folder.join("dexpi")).unwrap();
+    std::fs::create_dir_all(folder.join("datasheets")).unwrap();
+    std::fs::copy(
+        fixtures.join("pumping-a1.dexpi.xml"),
+        folder.join("dexpi/pumping-a1.dexpi.xml"),
+    )
+    .unwrap();
+    {
+        let ports = ports(&config);
+        let mut view = documents(&ports, None);
+        for _ in 0..600 {
+            if !view.refused.is_empty() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+            view = documents(&ports, None);
+        }
+        assert!(view.documents.is_empty());
+        assert!(
+            view.refused[0].reason.contains("data keys"),
+            "{:?}",
+            view.refused
+        );
+    }
+    let keys = kyubi_base::at_rest::keys(&config);
+    kyubi_security::keys::KeyProvider::issue_recovery(&keys).unwrap();
+    kyubi_security::keyring::KeyRing::open_or_create(
+        &kyubi_base::at_rest::ring_file(&config),
+        &keys,
+        NonZeroUsize::new(1 << 20).unwrap(),
+        AT,
+    )
+    .unwrap();
+    std::fs::copy(
+        fixtures.join("p101-datasheet.pdf"),
+        folder.join("datasheets/p101-datasheet.pdf"),
+    )
+    .unwrap();
+    // The same bytes under another name are one version.
+    std::fs::copy(
+        fixtures.join("p101-datasheet.pdf"),
+        folder.join("datasheets/copy.pdf"),
+    )
+    .unwrap();
+    let version;
+    {
+        let ports = ports(&config);
+        let view = documents_kept(&ports, 2);
+        assert_eq!(view.documents.len(), 2, "{:?}", view.documents);
+        let sheet = view
+            .documents
+            .iter()
+            .find(|d| d.kind == "datasheet")
+            .unwrap();
+        version = sheet.version.clone();
+        assert!(
+            sheet
+                .findings
+                .iter()
+                .any(|f| f.kind == "alarm" && f.page == 2)
+        );
+        assert!(sheet.decision.is_none());
+        // Kept encrypted: the stored file does not hold the text.
+        let stored = std::fs::read(
+            dir.path()
+                .join("state/documents")
+                .join(format!("{version}.kyd")),
+        )
+        .unwrap();
+        assert!(!String::from_utf8_lossy(&stored).contains("Centrifugal"));
+        // Search through the Look names the page.
+        let found = documents(&ports, Some("when do alarms sound for high temperatures"));
+        assert_eq!(
+            (found.passages[0].version.as_str(), found.passages[0].page),
+            (version.as_str(), 2)
+        );
+        // Confirm through review and apply; a stale view is refused.
+        let who = person("engineer");
+        let change = |digest| api::ContextChange {
+            resource: api::ContextResource::Model,
+            candidate: api::Artifact {
+                id: api::Name::new(format!("documents.confirm.{version}")).unwrap(),
+                digest,
+            },
+            edit: None,
+        };
+        run(async {
+            let reviewed = review(&ports, &who, change(sheet.digest)).await.unwrap();
+            assert!(matches!(
+                apply(&ports, &who, reviewed).await,
+                Ok(api::Progress::Complete { .. })
+            ));
+            assert_eq!(
+                review(&ports, &who, change(sheet.digest)).await,
+                Err(api::Error::Conflict)
+            );
+        });
+        let decided = documents(&ports, None);
+        let sheet = decided
+            .documents
+            .iter()
+            .find(|d| d.version == version)
+            .unwrap();
+        assert_eq!(
+            sheet
+                .decision
+                .as_ref()
+                .map(|d| (d.confirmed, d.by.as_str())),
+            Some((true, "engineer"))
+        );
+    }
+    // A restart rebuilds the read side from the documents log and the index from the store.
+    let ports = ports(&config);
+    let view = documents(&ports, Some("when do alarms sound for high temperatures"));
+    assert_eq!(view.documents.len(), 2);
+    let sheet = view
+        .documents
+        .iter()
+        .find(|d| d.version == version)
+        .unwrap();
+    assert!(
+        sheet.decision.as_ref().is_some_and(|d| d.confirmed),
+        "{sheet:?}"
+    );
+    assert_eq!(view.passages[0].page, 2);
+}
+
+#[test]
+fn one_upload_flow_files_a_document_where_it_belongs_and_takes_over_ask_attachments() {
+    use api::Uploads as _;
+    use base64::Engine as _;
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    let keys = kyubi_base::at_rest::keys(&config);
+    kyubi_security::keys::KeyProvider::issue_recovery(&keys).unwrap();
+    kyubi_security::keyring::KeyRing::open_or_create(
+        &kyubi_base::at_rest::ring_file(&config),
+        &keys,
+        NonZeroUsize::new(1 << 20).unwrap(),
+        AT,
+    )
+    .unwrap();
+    // The ask-setup lane's attachments: content-addressed by SHA-256 with an index of names;
+    // one is damaged (its bytes do not hash to its name).
+    let uploads = dir.path().join("state/uploads");
+    std::fs::create_dir_all(&uploads).unwrap();
+    let log = b"2026-11-21 06:10 P-101 tripped on high temperature\n".to_vec();
+    let digest = kyubi_documents::version(&log);
+    std::fs::write(uploads.join(&digest), &log).unwrap();
+    std::fs::write(uploads.join("ab".repeat(32)), b"not what its name says").unwrap();
+    std::fs::write(
+        uploads.join("index.jsonl"),
+        format!("{{\"digest\":\"{digest}\",\"name\":\"night shift.txt\",\"size\":51}}\n"),
+    )
+    .unwrap();
+    let ports = ports(&config);
+    let sheet = std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/documents/p101-datasheet.pdf"),
+    )
+    .unwrap();
+    let upload = |name: &str, bytes: &[u8]| api::DocumentUpload {
+        name: name.into(),
+        kind: None,
+        from: None,
+        content: base64::engine::general_purpose::STANDARD.encode(bytes),
+    };
+    let who = person("engineer");
+    let taken = run(async {
+        // A name with a folder, or a file no reader takes, is refused; nothing is kept.
+        assert_eq!(
+            ports.upload(&who, upload("../escape.pdf", &sheet)).await,
+            Err(api::Error::InvalidRequest)
+        );
+        assert_eq!(
+            ports
+                .upload(&who, upload("photo.jpg", b"\xff\xd8\xff"))
+                .await,
+            Err(api::Error::InvalidRequest)
+        );
+        ports
+            .upload(&who, upload("pump p101.pdf", &sheet))
+            .await
+            .unwrap()
+    });
+    assert_eq!((taken.kind.as_str(), taken.known), ("datasheet", false));
+    let view = documents_kept(&ports, 2);
+    // The attachment is adopted by its digest under its indexed name; the damaged one is not.
+    let adopted = view.documents.iter().find(|d| d.version == digest).unwrap();
+    assert_eq!(
+        (adopted.name.as_str(), adopted.kind.as_str()),
+        ("night shift.txt", "logbook")
+    );
+    assert!(
+        view.refused
+            .iter()
+            .any(|r| r.reason.contains("do not match"))
+    );
+    // The same bytes again are known, not stored twice.
+    let again = run(async {
+        ports
+            .upload(&who, upload("again.pdf", &sheet))
+            .await
+            .unwrap()
+    });
+    assert!(again.known);
+    // Filing is proposed, and sealed only when a person confirms.
+    let document = view
+        .documents
+        .iter()
+        .find(|d| d.version == taken.version)
+        .unwrap();
+    assert!(document.proposed.contains(&"kind:datasheet".to_owned()));
+    assert!(document.links.is_empty());
+    let change = api::ContextChange {
+        resource: api::ContextResource::Model,
+        candidate: api::Artifact {
+            id: api::Name::new(format!("documents.confirm.{}", taken.version)).unwrap(),
+            digest: document.digest,
+        },
+        edit: None,
+    };
+    run(async {
+        let reviewed = review(&ports, &who, change).await.unwrap();
+        let applied = apply(&ports, &who, reviewed).await;
+        assert!(
+            matches!(applied, Ok(api::Progress::Complete { .. })),
+            "{applied:?}"
+        );
+    });
+    let filed = documents(&ports, None);
+    let document = filed
+        .documents
+        .iter()
+        .find(|d| d.version == taken.version)
+        .unwrap();
+    assert!(document.links.contains(&"kind:datasheet".to_owned()));
+    assert!(document.proposed.is_empty());
+}
+
+#[test]
+fn a_model_is_trained_approved_through_review_and_apply_and_used_only_then_and_kept_sealed() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    let packs = config.parent().unwrap().join("learning");
+    std::fs::create_dir_all(&packs).unwrap();
+    std::fs::write(
+        packs.join("energy.toml"),
+        "id = \"energy\"\nlabel = \"Energy\"\ndescription = \"Power from speed and load\"\nkind = \"linear\"\ninputs = [\"speed\", \"load\"]\ntarget = \"power\"\n[settings]\nepochs = 80\nrate = 0.01\n",
+    )
+    .unwrap();
+    std::fs::write(
+        packs.join("range.toml"),
+        "id = \"range\"\nlabel = \"Range\"\ndescription = \"Speed range\"\nkind = \"normal-range\"\ninputs = [\"speed\"]\n",
+    )
+    .unwrap();
+    let bindings = || {
+        HashMap::from([
+            (("press-1".to_owned(), "D:1".to_owned()), "speed".to_owned()),
+            (("press-1".to_owned(), "D:2".to_owned()), "load".to_owned()),
+            (("press-1".to_owned(), "D:3".to_owned()), "power".to_owned()),
+        ])
+    };
+    let wait_for = |ports: &Ports, ready: &dyn Fn(&api::LearningView) -> bool| {
+        let deadline = std::time::Instant::now() + Duration::from_secs(60);
+        loop {
+            let view = ports.learning_view().unwrap();
+            if ready(&view) {
+                return view;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the learning engine did not follow"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    let alice = person("alice");
+    let change =
+        |view: &api::LearningView, resource, id: &str, change| api::LearningChangeRequest {
+            resource,
+            candidate: api::Artifact {
+                id: api::Name::new(id).unwrap(),
+                digest: view.view,
+            },
+            change,
+        };
+    run(async {
+        let records: Vec<Record> = (0..400_u16)
+            .flat_map(|n| {
+                let speed = n % 50;
+                let load = (n * 7) % 23;
+                [
+                    reading(1, speed, None),
+                    reading(2, load, None),
+                    reading(3, 2 * speed + 3 * load + 5, None),
+                ]
+            })
+            .collect();
+        seal(&config, records).await;
+        let ports = ports(&config);
+        let _ = ports.prepared();
+        ports.reads.bind(bindings());
+        let view = wait_for(&ports, &|v| {
+            v.packs.iter().any(|p| p.id == "energy" && p.samples >= 400)
+        });
+        // A range pack is not trained; a model pack is, through review and apply.
+        let not_a_model = change(
+            &view,
+            api::LearningResource::Pack,
+            "range",
+            api::LearningChange::Train {},
+        );
+        assert_eq!(
+            api::Learning::review(&*ports, &alice, not_a_model)
+                .await
+                .unwrap_err(),
+            api::Error::InvalidRequest
+        );
+        let train = change(
+            &view,
+            api::LearningResource::Pack,
+            "energy",
+            api::LearningChange::Train {},
+        );
+        let api::ReviewResult::Ready(reviewed) =
+            api::Learning::review(&*ports, &alice, train).await.unwrap()
+        else {
+            panic!("reviews are immediate");
+        };
+        let job = api::Learning::apply(
+            &*ports,
+            &alice,
+            api::Apply {
+                digest: reviewed.digest,
+                approvals: vec![],
+            },
+        )
+        .await
+        .unwrap();
+        wait_job(&ports, &alice, &job).await;
+        let view = ports.learning_view().unwrap();
+        let version = view
+            .packs
+            .iter()
+            .find(|p| p.id == "energy")
+            .unwrap()
+            .versions[0]
+            .clone();
+        assert!(version.held_out_fit > 0.99, "{version:?}");
+        // Not usable before a person approves it.
+        let usable = |ports: &Ports| {
+            ports
+                .reads
+                .with_learning(|l| l.engine.usable(&version.id).map(|_| ()))
+                .unwrap()
+        };
+        assert_eq!(usable(&ports), Err(kyubi_learning::Refused::NotApproved));
+        let approve = change(
+            &view,
+            api::LearningResource::Model,
+            &version.id,
+            api::LearningChange::Approve {},
+        );
+        let api::ReviewResult::Ready(reviewed) =
+            api::Learning::review(&*ports, &alice, approve.clone())
+                .await
+                .unwrap()
+        else {
+            panic!("reviews are immediate");
+        };
+        let job = api::Learning::apply(
+            &*ports,
+            &alice,
+            api::Apply {
+                digest: reviewed.digest,
+                approvals: vec![],
+            },
+        )
+        .await
+        .unwrap();
+        wait_job(&ports, &alice, &job).await;
+        assert_eq!(usable(&ports), Ok(()));
+        // A change made on the older view is refused.
+        assert_eq!(
+            api::Learning::review(&*ports, &alice, approve)
+                .await
+                .unwrap_err(),
+            api::Error::Conflict
+        );
+        drop(ports);
+        // Started again: the version and its decision come back from the learning log.
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let again = super::Ports::start_with(&config, pinned, true, &Default::default()).unwrap();
+        let _ = again.prepared();
+        again.reads.bind(bindings());
+        let view = wait_for(&again, &|v| {
+            v.packs
+                .iter()
+                .any(|p| p.id == "energy" && !p.versions.is_empty())
+        });
+        let kept = &view
+            .packs
+            .iter()
+            .find(|p| p.id == "energy")
+            .unwrap()
+            .versions[0];
+        assert_eq!(kept.id, version.id);
+        assert_eq!(
+            kept.decision.as_ref().map(|d| (d.approved, d.by.as_str())),
+            Some((true, "alice"))
+        );
+        assert_eq!(usable(&again), Ok(()));
+    });
+}
+
+async fn wait_job(ports: &Ports, who: &api::Caller, job: &api::JobHandle) {
+    let finished = tokio::time::timeout(Duration::from_secs(60), async {
+        loop {
+            match api::Jobs::progress(ports, who, job).await {
+                Ok(api::Progress::Queued | api::Progress::Running { .. }) => {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+                other => return other,
+            }
+        }
+    })
+    .await
+    .expect("the change did not finish");
+    assert_eq!(finished, Ok(api::Progress::Complete { result: None }));
+}
 fn name_groups(ports: &Ports) -> api::NameGroupsView {
     match ports
         .look_now(
