@@ -1261,6 +1261,16 @@ impl Eq for AdapterChoice {}
 pub struct SchemaChoice {
     /// Pack identifier.
     pub id: String,
+    /// Its name as people say it, from the pack's card.
+    pub title: String,
+    /// One line: what it is for.
+    pub line: String,
+    /// Its line icon, path data on a 16 grid.
+    pub icon: Vec<String>,
+    /// Offered first and chosen when none is in use.
+    pub recommended: bool,
+    /// Machine types a site starts with under it.
+    pub machine_types: Vec<String>,
     /// Its levels in order, by the pack's own column headers.
     pub levels: Vec<String>,
     /// How a value is named under it, from the pack's template and column examples.

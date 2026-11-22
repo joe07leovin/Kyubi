@@ -556,3 +556,11 @@ enabled_for = []
 required_always = false
 required_for = []
 order = 26
+
+# How this pack is offered where a schema is chosen (owner 2026-11-22).
+[card]
+title = "ISA-88"
+line = "Batch control: unit, equipment, signal"
+icon = ["M5 2.5h6", "M6 2.5v4l-3 6.5h10L10 6.5v-4", "M4.5 10h7"]
+machine_types = ["Reactor", "Mixer", "Tank", "Pump", "Valve"]
+example = { unit = "Reactor 1", equipment = "Agitator", signal = "speed", uom = "rpm" }

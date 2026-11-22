@@ -1761,25 +1761,16 @@ impl Plant {
     /// Fixture schema packs; fixture words only.
     fn choices() -> SetupChoices {
         SetupChoices {
-            schemas: vec![
-                SchemaChoice {
-                    id: "simulated-plant".into(),
-                    levels: vec![
-                        "Site".into(),
-                        "Area".into(),
-                        "Machine".into(),
-                        "Signal".into(),
-                    ],
-                    example: "simulated-site/press-hall/press-1/temperature".into(),
-                    in_use: true,
-                },
-                SchemaChoice {
-                    id: "simulated-flat".into(),
-                    levels: vec![],
-                    example: "D:100".into(),
-                    in_use: false,
-                },
-            ],
+            // The shipped schema packs, built exactly as the engine builds them (same cards); none when the repository's packs are not beside it.
+            schemas: kyubi_schema_choices::choices(
+                &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context/schema"),
+                &[],
+                &std::collections::BTreeMap::new(),
+                // A pack file is read up to 1 MiB; every shipped pack is offered.
+                std::num::NonZeroUsize::new(1 << 20).unwrap_or(std::num::NonZeroUsize::MIN),
+                usize::MAX,
+            )
+            .unwrap_or_default(),
             adapters: [
                 (
                     Direction::In,

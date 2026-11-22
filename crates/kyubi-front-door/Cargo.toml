@@ -5,12 +5,14 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 [features]
-test-support = ["kyubi-core/test-support", "dep:async-trait"]
+test-support = ["kyubi-core/test-support", "dep:async-trait", "dep:kyubi-schema-choices"]
 [dependencies]
 kyubi-adapter-contract.workspace = true
 kyubi-credentials.workspace = true
 kyubi-command-contract.workspace = true
 async-trait = { workspace = true, optional = true }
+# The simulator offers the shipped schema packs as the engine does (test-support only).
+kyubi-schema-choices = { workspace = true, optional = true }
 kyubi-engine-api.workspace = true
 kyubi-core.workspace = true
 kyubi-security.workspace = true

@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { MachineTypeDraft, SchemaChoice, SetupDraftView, SetupEdit } from '../../api/types';
 import { usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
-import { ChoiceCards } from '../../components/ChoiceCards';
+import { AdapterCards } from '../../components/AdapterCards';
 import { EmptyState } from '../../components/EmptyState';
 import { en } from '../../strings/en';
 import { StepFoot } from './StepPage';
@@ -32,15 +32,18 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
   const [choices] = usePoll((client, signal) => client.setupChoices(signal), 'setup_choices');
   const [picked, setPicked] = useState<string | null>(null);
   const [levels, setLevels] = useState<Level[] | null>(null);
-  const [types, setTypes] = useState<readonly MachineTypeDraft[]>([]);
+  const [edited, setTypes] = useState<readonly MachineTypeDraft[] | null>(null);
   const edit = useDraftEdit(view, reload);
-  const selected = picked ?? view.draft.schema;
   const offer = choices.kind === 'ready' ? choices.data : null;
+  // Nothing chosen yet: the pack its own card recommends is chosen to start with (owner 2026-11-22).
+  const selected = picked ?? view.draft.schema ?? offer?.schemas.find((s) => s.recommended)?.id ?? null;
   const template = offer?.templates.find((x) => x.id === view.draft.template) ?? null;
   const pack = offer?.schemas.find((s) => s.id === selected) ?? null;
   const shown = levels ?? levelsOf(pack);
-  const shaped = !same(shown.map((l) => l.name), pack?.levels ?? []) || types.length > 0;
-  const reset = () => { edit.clear(); setLevels(null); setTypes([]); };
+  // The pack's own machine types until the person changes them.
+  const types = edited ?? (pack?.machine_types ?? []).map((name) => ({ name, measures: [] }));
+  const shaped = !same(shown.map((l) => l.name), pack?.levels ?? []) || edited !== null;
+  const reset = () => { edit.clear(); setLevels(null); setTypes(null); };
   const save = (event: { preventDefault: () => void }) => {
     event.preventDefault();
     if (selected === null) {
@@ -69,24 +72,23 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
     <form className="step-form" onSubmit={save} aria-label={t.step.schema}>
       <Show state={choices}>
         {(data) => data.schemas.length === 0 ? <EmptyState text={t.noSchemas} /> : <>
-          <ChoiceCards
+          {/* Packs as cards, like the plugin cards: icon, name, one line, all from the pack's own data. */}
+          <AdapterCards
             label={t.schemaTiles}
-            name="schema"
             selected={selected}
-            onSelect={(id) => { reset(); setPicked(id); }}
-            choices={data.schemas.map((s) => ({ id: s.id, title: s.id, flag: s.in_use ? t.inUse : null, detail: null }))}
+            onPick={(id) => { reset(); setPicked(id); }}
+            cards={data.schemas.map((s) => ({ id: s.id, title: s.title, version: s.in_use ? t.inUse : s.recommended ? t.recommended : '', description: s.line, icon: s.icon }))}
           />
           {pack === null ? null : <>
-            <div className="step-block">
-              <div className="region-head">
-                <h3 id="schema-levels" className="caption">{t.levelsInOrder}</h3>
-                {shaped ? <button type="button" className="linkish" onClick={reset}>{t.reset}</button> : null}
+            <div className="step-block schema-preview">
+              <div>
+                <h3 className="caption">{t.structure}</h3>
+                <SchemaTree levels={shown.map((l) => l.name)} types={types.map((m) => m.name)} />
               </div>
-              <Levels levels={shown} onChange={(next) => { edit.clear(); setLevels(next); }} />
-            </div>
-            <div className="step-block">
-              <h3 className="caption">{t.valueNamed}</h3>
-              <p className="mono path">{same(shown.map((l) => l.name), pack.levels) ? pack.example : shown.map((l) => l.name).join(t.levelJoin)}</p>
+              <div>
+                <h3 className="caption">{t.valueNamed}</h3>
+                <p className="mono path">{same(shown.map((l) => l.name), pack.levels) ? pack.example : shown.map((l) => l.name).join(t.levelJoin)}</p>
+              </div>
             </div>
             {template === null || template.machine_kinds.length === 0 ? null : (
               <div className="step-block">
@@ -95,10 +97,20 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
                 {template.samples.length === 0 ? null : <><h3 className="caption">{t.samplesTitle}</h3>{template.samples.map((sample) => <p key={sample} className="mono path">{sample}</p>)}</>}
               </div>
             )}
+            <details className="step-block customise">
+              <summary>{t.customise}</summary>
+            <div className="step-block">
+              <div className="region-head">
+                <h3 id="schema-levels" className="caption">{t.levelsInOrder}</h3>
+                {shaped ? <button type="button" className="linkish" onClick={reset}>{t.reset}</button> : null}
+              </div>
+              <Levels levels={shown} onChange={(next) => { edit.clear(); setLevels(next); }} />
+            </div>
             <div className="step-block">
               <h3 id="schema-types" className="caption">{t.machineTypes}</h3>
               <Types types={types} onChange={(next) => { edit.clear(); setTypes(next); }} />
             </div>
+            </details>
           </>}
         </>}
       </Show>
@@ -187,4 +199,17 @@ function Types({ types, onChange }: { readonly types: readonly MachineTypeDraft[
       </tbody>
     </table>
   );
+}
+
+/** The chosen schema as a small tree, read only: each level under the one before, the machine
+ * types hung under the machine level (the last level but one). */
+function SchemaTree({ levels, types }: { readonly levels: readonly string[]; readonly types: readonly string[] }) {
+  // The machine level is the one above the signal, the last level.
+  const machineAt = levels.findLastIndex((_, at) => at < levels.length - 1);
+  const node = (at: number): ReactNode => {
+    const name = levels[at];
+    if (name === undefined) { return null; }
+    return <li>{name}{at === machineAt && types.length > 0 ? <span className="help"> {t.typesUnder(types)}</span> : null}{at + 1 < levels.length ? <ul>{node(at + 1)}</ul> : null}</li>;
+  };
+  return levels.length === 0 ? <p className="help">{t.flat}</p> : <ul className="schema-tree" aria-label={t.structure}>{node(0)}</ul>;
 }

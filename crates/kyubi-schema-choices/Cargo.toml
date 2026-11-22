@@ -1,0 +1,17 @@
+[package]
+name = "kyubi-schema-choices"
+description = "The shipped schema packs as a person chooses them: each pack's card (title, one line, icon, recommended, machine types), its levels, how a name reads under it. Used by the engine's screens and by the simulated front door alike."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kyubi-context.workspace = true
+kyubi-engine-api.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

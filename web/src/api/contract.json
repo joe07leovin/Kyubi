@@ -1119,12 +1119,21 @@
     "schemas": [
       {
         "example": "demo-company/site",
+        "icon": [
+          "M3 3.5h10v3H3z"
+        ],
         "id": "isa95",
         "in_use": true,
         "levels": [
           "Enterprise",
           "Site"
-        ]
+        ],
+        "line": "Plant hierarchy",
+        "machine_types": [
+          "Pump"
+        ],
+        "recommended": true,
+        "title": "ISA-95"
       }
     ],
     "templates": [

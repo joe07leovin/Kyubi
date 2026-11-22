@@ -1105,3 +1105,12 @@ h3.caption, .flow-heading, .flow-heading:last-child, .field-label, th, dt, .fact
 
 /* A fault open behind the Site (owner 2026-11-22): a small red dot on its rail item, off Home and Site. */
 .rail-dot { position: absolute; top: var(--space-2); right: var(--space-3); width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: var(--signal); }
+
+/* Set-up, Schema (owner 2026-11-22): the chosen schema's structure and how a name reads, side by
+   side; editing waits under Customise. */
+.schema-preview { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+.schema-tree, .schema-tree ul { list-style: none; margin: 0; padding-left: var(--space-3); }
+.schema-tree { padding-left: 0; }
+.schema-tree li { padding: var(--space-1) 0 0; }
+.customise > summary { cursor: pointer; color: var(--accent-primary); font: var(--type-label); }
+.customise[open] > summary { margin-bottom: var(--space-3); }

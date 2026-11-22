@@ -2691,6 +2691,7 @@ dependencies = [
  "kyubi-engine-api",
  "kyubi-http-authorization",
  "kyubi-process",
+ "kyubi-schema-choices",
  "kyubi-security",
  "reqwest",
  "rustls-pemfile",
@@ -3317,6 +3318,7 @@ dependencies = [
  "kyubi-learning",
  "kyubi-mapping-csv",
  "kyubi-profiler",
+ "kyubi-schema-choices",
  "kyubi-screen-reads",
  "kyubi-security",
  "kyubi-trend",
@@ -3405,6 +3407,15 @@ dependencies = [
  "seccompiler",
  "serde",
  "thiserror",
+]
+
+[[package]]
+name = "kyubi-schema-choices"
+version = "0.1.0"
+dependencies = [
+ "kyubi-context",
+ "kyubi-engine-api",
+ "serde_json",
 ]
 
 [[package]]

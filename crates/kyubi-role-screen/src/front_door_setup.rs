@@ -71,58 +71,15 @@ impl Ports {
             .runtime_input_max_bytes;
         let catalog = kyubi_context::schema_pack::Catalog::load(&directory, limit)
             .map_err(|e| unavailable(&e))?;
-        let mut schemas = Vec::new();
-        for id in catalog.selectable().into_iter().take(budget.items.get()) {
-            let engine = catalog
-                .select(&kyubi_context::schema_pack::Selection {
-                    directory: Some(directory.clone()),
-                    packs: vec![id.clone()],
-                    defaults: selection.defaults.clone(),
-                })
-                .map_err(|e| unavailable(&e))?;
-            let pack = &engine.pack;
-            let header = |field: &str| {
-                pack.columns
-                    .iter()
-                    .find(|c| c.name == field)
-                    .map_or_else(|| field.to_owned(), |c| c.header.clone())
-            };
-            let levels = pack
-                .levels
-                .iter()
-                .flatten()
-                .map(|l| header(l.field.as_deref().unwrap_or(&l.id)))
-                .collect();
-            let mut fields: std::collections::BTreeMap<String, String> = pack
-                .columns
-                .iter()
-                .map(|c| {
-                    let shown = if c.example.is_empty() {
-                        &c.header
-                    } else {
-                        &c.example
-                    };
-                    (c.name.clone(), shown.clone())
-                })
-                .collect();
-            for level in pack.levels.iter().flatten() {
-                fields
-                    .entry(level.field.clone().unwrap_or_else(|| level.id.clone()))
-                    .or_insert_with(|| level.id.clone());
-            }
-            fields.extend(selection.defaults.clone());
-            let example = pack
-                .topic_template
-                .as_deref()
-                .and_then(|t| kyubi_context::schema_pack::render_template(t, &fields, limit).ok())
-                .unwrap_or_default();
-            schemas.push(api::SchemaChoice {
-                in_use: selection.packs.contains(&id),
-                id,
-                levels,
-                example,
-            });
-        }
+        // The packs as cards, built as the simulated front door builds them.
+        let schemas = kyubi_schema_choices::choices(
+            &directory,
+            &selection.packs,
+            &selection.defaults,
+            limit,
+            budget.items.get(),
+        )
+        .map_err(|e| unavailable(&e))?;
         let mut templates = self.site_templates(
             &directory,
             catalog.selectable().into_iter().collect(),

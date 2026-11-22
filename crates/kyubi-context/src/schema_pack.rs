@@ -133,6 +133,28 @@ pub struct ReviewColumn {
     #[serde(default)]
     pub wide: bool,
 }
+/// How a schema pack is offered (owner 2026-11-22: packs chosen as cards like the plugin cards).
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct PackCard {
+    /// Its name as people say it ("ISA-95").
+    pub title: String,
+    /// One line: what it is for.
+    pub line: String,
+    /// Line icon as path data on a 16 grid (same form as a package card's).
+    #[serde(default)]
+    pub icon: Vec<String>,
+    /// Offered first and chosen to start with when nothing is in use.
+    #[serde(default)]
+    pub recommended: bool,
+    /// Machine types a site starts with under this pack.
+    #[serde(default)]
+    pub machine_types: Vec<String>,
+    /// One example value per level or column, used to show how a name reads under the pack.
+    #[serde(default)]
+    pub example: BTreeMap<String, String>,
+}
+
 /// Schema pack as stored. Parent composition is resolved before any consumer sees it.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -164,6 +186,10 @@ pub struct SchemaPack {
     pub mapping_path_fields: Option<Vec<String>>,
     /// Segment rules.
     pub segment: Option<SegmentRule>,
+    /// How the pack is offered where a person chooses one: its card (title, one line, icon,
+    /// whether recommended, machine types it starts with, and an example name). Data, never code.
+    #[serde(default)]
+    pub card: Option<PackCard>,
     /// Rendered publication path.
     pub topic_template: Option<String>,
     /// Owning entity level used for grouping.
@@ -279,6 +305,9 @@ impl Catalog {
                     }
                     if next.segment.is_some() {
                         merged.segment.clone_from(&next.segment);
+                    }
+                    if next.card.is_some() {
+                        merged.card.clone_from(&next.card);
                     }
                     if next.topic_template.is_some() {
                         merged.topic_template.clone_from(&next.topic_template);

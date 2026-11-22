@@ -291,6 +291,13 @@ export type LookQuery =
 
 export interface SchemaChoice {
   readonly id: string;
+  /** The pack's own card: its name, one line, icon; recommended packs come first. */
+  readonly title: string;
+  readonly line: string;
+  readonly icon: readonly string[];
+  readonly recommended: boolean;
+  /** Machine types a site starts with under it. */
+  readonly machine_types: readonly string[];
   readonly levels: readonly string[];
   readonly example: string;
   readonly in_use: boolean;

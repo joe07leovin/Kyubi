@@ -13,8 +13,8 @@ const empty: SetupDraftView = { view: 'draft-1', draft: { site_name: null, schem
 const named: SetupDraftView = { view: 'draft-2', draft: { site_name: 'Cork packaging', schema: null, template: null, stack: [], sources: [], outputs: [], parts: {}, signed: null, changed: { by: 'engineer', at_ms: AT } } };
 const schemaChosen: SetupDraftView = { view: 'draft-3', draft: { ...named.draft, schema: 'isa95' } };
 const choices = { schemas: [
-  { id: 'isa95', levels: ['Enterprise', 'Site', 'Area'], example: 'acme/cork/press-hall', in_use: false },
-  { id: 'company', levels: ['Site', 'Line'], example: 'cork/line-1', in_use: true },
+  { id: 'isa95', title: 'ISA-95', line: 'Plant hierarchy', icon: ['M3 3.5h10v3H3z'], recommended: true, machine_types: ['Pump'], levels: ['Enterprise', 'Site', 'Area'], example: 'acme/cork/press-hall', in_use: false },
+  { id: 'company', title: 'Company', line: 'Our own names', icon: [], recommended: false, machine_types: [], levels: ['Site', 'Line'], example: 'cork/line-1', in_use: true },
 ], adapters: [], collector: 'edge-a', templates: [] };
 const reviewed = ok({ state: 'ready', value: { digest: 'cd'.repeat(32), expires_at_ms: AT, approval_required: false } });
 
@@ -87,25 +87,34 @@ describe('SetupScreen, the schema step', () => {
     expectAccessible(container);
     fireEvent.click(go());
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', t.shapeRefused);
-    expect(fake.calls.find((c) => c.path === '/v1/set-up/review')?.body.edit).toEqual({ edit: 'schema_shape', levels: ['Site', 'Process cell', 'Equipment'], machine_types: [{ name: 'Press', measures: ['temperature', 'pressure'] }] });
+    expect(fake.calls.find((c) => c.path === '/v1/set-up/review')?.body.edit).toEqual({ edit: 'schema_shape', levels: ['Site', 'Process cell', 'Equipment'], machine_types: [{ name: 'Pump', measures: [] }, { name: 'Press', measures: ['temperature', 'pressure'] }] });
     // Reset goes back to the pack as it is, and the step goes on.
     fireEvent.click(screen.getByRole('button', { name: t.reset }));
     expect(screen.getByRole('list', { name: t.levelsInOrder }).textContent).toContain('Enterprise');
-    expect(screen.getByText(t.noTypes)).toBeTruthy();
+    // Back to the pack's own machine types.
+    expect(screen.getByRole('list', { name: t.structure }).textContent).toContain('Pump');
+    expect(screen.queryByText('Press')).toBeNull();
   });
 
 
   it('offers the schemas Kyubi has with levels and how a value is named, and keeps the choice', async () => {
     const { fake, node, } = engineFor(draftEngine(named), <SetupScreen />);
     const { container } = render(node);
-    const group = await screen.findByRole('group', { name: t.schemaTiles });
-    expect(within(group).getAllByRole('radio')).toHaveLength(2);
+    // Packs as cards from their own data, the recommended one first and chosen to start with.
+    const group = await screen.findByRole('list', { name: t.schemaTiles });
+    const cards = within(group).getAllByRole('button');
+    expect(cards).toHaveLength(2);
+    expect(cards[0]?.textContent).toContain('ISA-95');
+    expect(cards[0]?.textContent).toContain('Plant hierarchy');
+    expect(cards[0]?.getAttribute('aria-pressed')).toBe('true');
     expect(within(group).getByText(t.inUse)).toBeTruthy();
     expect(within(group).queryByText(t.uploadTile)).toBeNull();
-    expect(screen.queryByText(t.levelsInOrder)).toBeNull();
-    expect(go().hasAttribute('disabled')).toBe(true);
+    // Its structure as a tree with its machine types, and how a name reads under it.
+    expect(screen.getByRole('list', { name: t.structure }).textContent).toContain('Pump');
+    expect(screen.getByText('acme/cork/press-hall')).toBeTruthy();
+    expect(go().hasAttribute('disabled')).toBe(false);
     expectAccessible(container);
-    fireEvent.click(within(group).getByRole('radio', { name: /company/ }));
+    fireEvent.click(within(group).getByRole('button', { name: /Company/u }));
     // The chosen pack's levels in order and how a value is named.
     expect(screen.getByRole('button', { name: t.renameLevel('Line') })).toBeTruthy();
     expect(screen.getByRole('button', { name: t.removeLevel('Site') })).toBeTruthy();
@@ -160,8 +169,8 @@ describe('SetupScreen', () => {
     expect(fake.calls.find((c) => c.path === '/v1/set-up/apply')?.body).toEqual({ digest: 'cd'.repeat(32), approvals: [] });
     expect(within(list()).getByRole('button', { name: t.open(t.step.name, 'Cork packaging') })).toBeTruthy();
     expect(item(t.step.schema).getAttribute('aria-current')).toBe('step');
-    expect(await screen.findByRole('group', { name: t.schemaTiles })).toBeTruthy();
-    expect(go().hasAttribute('disabled')).toBe(true);
+    expect(await screen.findByRole('list', { name: t.schemaTiles })).toBeTruthy();
+    expect(go().hasAttribute('disabled')).toBe(false);
     expect(window.location.hash).toContain('step=schema');
     // Back returns to the name with it filled in.
     fireEvent.click(screen.getByRole('button', { name: t.back }));

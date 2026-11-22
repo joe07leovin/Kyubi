@@ -400,3 +400,11 @@ enabled_for = []
 required_always = false
 required_for = []
 order = 26
+
+# How this pack is offered where a schema is chosen (owner 2026-11-22).
+[card]
+title = "ISA-5.1"
+line = "Instrument tags as the drawings name them"
+icon = ["M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z", "M2.5 8h11"]
+machine_types = ["Transmitter", "Controller", "Valve", "Switch"]
+example = { address = "TT-101" }

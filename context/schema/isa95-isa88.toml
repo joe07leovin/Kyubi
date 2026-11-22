@@ -530,3 +530,11 @@ rule_meaning_help = "What a tag with that text means: equipment class, measures,
 rule_error = "Use equipment class, measures, eng. units, area or process unit."
 rules_sheet = "Site rules (advanced)"
 rules_diagnostic = "Site rules"
+
+# How this pack is offered where a schema is chosen (owner 2026-11-22).
+[card]
+title = "ISA-95 with ISA-88"
+line = "Plant hierarchy down to batch units"
+icon = ["M3 3.5h10v3H3z", "M6 9.5h4l1.5 3h-7z", "M8 6.5v3"]
+machine_types = ["Reactor", "Mixer", "Tank", "Pump", "Valve"]
+example = { enterprise = "Group", site = "Site A", area = "Batching", unit = "Reactor 1", equipment = "Agitator", signal = "speed", uom = "rpm" }

@@ -175,7 +175,8 @@ const GENERIC: [&str; 19] = [
 ];
 /// What the protocol layer and the codec crates may build on.
 const INFRASTRUCTURE: [&str; 4] = [CORE, FS, SECURITY, PROCESS];
-const NEW: [&str; 16] = [
+const NEW: [&str; 17] = [
+    "kyubi-schema-choices",
     "kyubi-profiler",
     "kyubi-trend",
     "kyubi-documents",
