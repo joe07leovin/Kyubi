@@ -269,6 +269,9 @@ class Run:
         chart = self.evidence / "chart"
         self.shell.run([sys.executable, ROOT / "tools/package_install.py", "chart", "--profile", build["central_profile"],
                         "--version", build["version"], "--out", chart])
+        # Helm on the node is the operator's own (Linux, checked by plan): no download there.
+        self.ssh.put(central, Path(shutil.which("helm")), "helm")
+        self.ssh(central, "sudo install -m 755 helm /usr/local/bin/helm")
         self.ssh.put(central, chart / self.places["name"], "nexo-chart")
         self.ssh.put(central, values, "nexo-values.json")
         self.helm("install", nexo["release"], "nexo-chart", "-f", "nexo-values.json", "--wait",

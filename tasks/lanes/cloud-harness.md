@@ -1,5 +1,5 @@
 # Cloud harness: Nexo and two sites on AWS, end to end, in one command
-Status: IN PROGRESS (owner via the reviewer 2026-11-22; R1 not landed, so this before health guard)
+Status: BUILT 2026-11-22 offline (owner via the reviewer; R1 not landed, so this before health guard). Not run against AWS: waits for the owner's keys.
 
 Branch: main-work/cloud-harness. Never push to main. Nothing is run against AWS until the owner
 gives keys: until then every step is built and checked offline (Terraform validated against
@@ -47,7 +47,7 @@ python tools/cloud/harness.py run --operator-cidr 203.0.113.7/32   # needs AWS k
 | 7 | The operator's address is required (`--operator-cidr`), never 0.0.0.0/0; Nexo's 443 is open to the two sites' addresses and the operator only. |
 | 9 | The provider is pinned exactly in `versions.tf`; no lock file is committed (one written here would hold only this machine's checksums and fail on the operator's Mac or Windows). |
 | 10 | The harness takes the release build's outputs (Nexo's OCI image, the boxes' .deb, the built template-source and sealed-link programs) instead of building: the same artifacts a customer gets. The operator runs it from Linux (the package programs are copied to the Ubuntu boxes as built). |
-| 11 | Helm runs on Nexo's node (installed there), driven over SSH: the Kubernetes API port is never opened to anyone. *Helm's install on the node is not yet in the node's user data*: `get.helm.sh` was refused from this sandbox, so its pinned checksum could not be read here; to do before the first run (rule: no unpinned download). |
+| 11 | Helm runs on Nexo's node, driven over SSH: the Kubernetes API port is never opened to anyone. The node gets the operator's own helm binary (Linux, checked by `plan`), copied over SSH: no download on the node, nothing unpinned. |
 | 12 | A box runs Kyubi from the .deb's program under its own transient unit with the harness's settings (the package's service is disabled), and the link key reaches it through a 600 file, never a command line; the source and link packages are installed with the smoke tools' own `install`, over SSH. |
 | 8 | Remote steps go through one small transport (SSH with a per-run key that Terraform registers); tests drive the same steps through a fake transport and a fake Terraform. |
 
@@ -65,3 +65,12 @@ python tools/cloud/harness.py run --operator-cidr 203.0.113.7/32   # needs AWS k
 | Chart `role: nexo`: `kyubi nexo --settings`, public files beside the settings, Service on 443 → container 8443 (unprivileged), TCP probe; edge unchanged with no Service; schema refuses an unknown role, nexo without settings, a privileged port, a file name with a path | helm 3.16.4 here: lint --strict, both roles rendered, 8 forbidden values refused; the same checks added to `packaging/tests/container_check.py` (helm step, laptop) | step 1 |
 | `deploy/cloud/aws`: VPC, public subnet, central (k3s pinned by version) and sites (fixed EIPs), groups (Nexo: link from the sites' /32 and the operator; sites: SSH from the operator only), per-run key, encrypted gp3, IMDSv2, each instance ends itself after `lifetime_minutes`, run-id tags | terraform 1.9.8 + aws 5.80.0 here (mirror from releases.hashicorp.com): fmt, validate, `terraform test` with a mocked provider 4/4 (lifetime and encryption, groups, 0.0.0.0/0 refused, unbounded lifetime refused); a mutation (stop instead of terminate) fails it | step 2 |
 | `tools/cloud/harness.py` + `harness.toml`: `plan` (tools, inputs, `terraform fmt/validate/test`, chart lint and Nexo render) and `run` (up, central, sites, cross-site, outage: link firewalled then Nexo pod deleted, update, rollback; teardown always, leftovers fail the run); refuses to start without AWS keys or with a wide operator range | `tools/tests/test_cloud_harness.py` 10 ok (keys, range, settings sections, order, failure named + teardown, --keep, leftovers, waits, head advance, Terraform folder, PKI SAN, no private key in Nexo's values); `plan` run here: ok; `checks.py tests tools-local` 89 ok | step 3 |
+| Tutorial `043-cloud-harness.md`; helm on Nexo's node is the operator's own binary (no download); proof `affected.py --base origin/main`: fmt, architecture ok (0 crates touched); `checks.py tests tools-local` 89 ok; `plan` ok here | `affected.py` log | step 4 |
+
+## Not covered (until the first run with the owner's keys)
+- Nothing has run in AWS: the remote commands (k3s, helm on the node, the boxes' installs over
+  SSH, iptables, pod replacement) are written but only their order, guards and checks are
+  tested here. The first run is the test of them; expect fixes from it.
+- The copy is checked by `kyubi verify` and by heads that keep moving, not yet byte for byte
+  against each box's log (the local rehearsal's `copy_witness` does that; it is not in the image).
+- One region, x86_64 only; no EKS (decision 1); no cost report (the lifetime guard bounds it).
