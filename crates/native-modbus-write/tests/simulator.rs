@@ -104,6 +104,7 @@ fn driver(
             acknowledge_insecure: true,
             document: Some(document.into()),
             saved: None,
+            encoding: None,
         },
     )
     .unwrap()
@@ -198,6 +199,7 @@ fn what_cannot_be_written_is_refused_at_open() {
                 acknowledge_insecure: consent,
                 document: None,
                 saved: None,
+                encoding: None,
             },
         )
         .map(|_| ())

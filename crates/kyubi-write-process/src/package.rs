@@ -64,7 +64,11 @@ pub fn target(adapter: &str, open: &DriverOpen) -> Result<SourceChannel, String>
         device: DeviceId::new(&open.device).map_err(|e| e.to_string())?,
         adapter: adapter.to_owned(),
         address: ChannelAddress::new(&open.address).map_err(|e| e.to_string())?,
-        encoding: PayloadEncoding::I16Be,
+        encoding: match open.encoding.as_deref() {
+            None => PayloadEncoding::I16Be,
+            Some(name) => PayloadEncoding::from_name(name)
+                .ok_or_else(|| format!("unknown encoding {name}"))?,
+        },
     };
     channel.validate().map_err(|e| e.to_string())?;
     Ok(channel)

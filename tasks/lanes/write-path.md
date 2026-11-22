@@ -141,6 +141,8 @@ Approving sent at once; there was no refuse, no queue, no "cancelled" record, no
 | 17 | Values beyond Int16 without a new record version: the sealed command value stays one signed 64-bit number, its meaning set by the target's payload encoding (the CLR's value model: integers of every width, U64 as its bits, bool 0/1, F32/F64 as exact IEEE bits). A point names its `datatype` (default `i16be`, today's); limits, step and tolerance are numbers. A read-back matches only the very same value. Integers beyond 2^53 cannot be asked for as a number (refused). Text, JSON and bytes are not writable. |
 | 18 | The screen does not check whether a number fits the point's datatype (it does not know it): the gateway refuses one that does not fit, sealed as refused input. |
 | 19 | The Modbus TCP write driver speaks the reader's address grammar (PLC4X, namespace `modbus-tcp`: `4x00001`, `holding-register:1`, `0x00001`, `coil:1`, 1-based), so a write is read back on the very channel it wrote. Coils by FC05, one register by FC06, more by FC16; 32/64-bit word order is a setting. Loopback only (simulators only, like the OPC UA write demo), with explicit consent: Modbus has no security. |
+| 20 | The write pipe's open frame carries the point's encoding (`encoding`, absent = `i16be` for older packages and hosts): before, the package side rebuilt every target as Int16, so a typed value was misread inside an installed write package. Found while wiring business writes; fixed, and the end-to-end test now writes a float point through the whole pipe. |
+| 21 | The Sparkplug write package gives each point's process its own broker client id (the configured id plus a short stable tag of the point): with one id, the second point's connection closed the first one's session and its writes went unacknowledged (uncertain). |
 | 8 | Approvals per point per second became a point setting, `writes_per_s` (default 4, today's fixed number). The gateway-wide 10 per second and 20 per person per second stay fixed for now (listed under Not moved). |
 
 ## Result
@@ -154,7 +156,8 @@ Approving sent at once; there was no refuse, no queue, no "cancelled" record, no
 | Written and reached: PV within tolerance in time, else not reached plus alarm | kyubi-command `after_the_read_back…`, `write_path` | f228e1fc |
 | Values beyond Int16 (every integer width, bool, f32, f64), exact read-back | contract `every_number_encoding_round_trips…`; driver value tests; OPC UA `simulator` (asyncua, `--ignored`) | caa421a2, this commit |
 | Tutorial | docs/tutorials/039-write-path.md | 2dc6075b |
-| (c) Modbus TCP write driver: coils, registers, 32/64-bit words, exceptions, uncertain on silence | native-modbus-write `simulator` (a Modbus TCP device in the test) | this commit |
+| Typed values through the package pipe (encoding in the open frame); one broker session per Sparkplug point | `write_path` (a float point end to end), write-process `the_package_side_target_holds_the_points_encoding` | this commit |
+| (c) Modbus TCP write driver: coils, registers, 32/64-bit words, exceptions, uncertain on silence | native-modbus-write `simulator` (a Modbus TCP device in the test) | b53e0e23 |
 
 Proof (rule 16): `python3 tools/affected.py --base origin/main` at caa421a2: 92 crates, 419 `test result: ok`, only the known Windows-only kyubi-base failure; its web check then found one `px` in the new styles (fixed, this commit), after which `tools/checks.py web` passes (Vitest 193, design-system 22/22). OPC UA simulator test run with asyncua: 1 passed.
 
