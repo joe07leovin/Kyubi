@@ -22,13 +22,8 @@ export interface NavProps {
 
 /** The left rail, the still frame: one link per declared screen (icon, short label), the current one marked. */
 export function Nav({ label, items, current, end }: NavProps) {
-  const link = (item: NavItem) => item.state === 'later' ? (
-    // Not in this version: shown once, here, marked soon; nothing to open.
-    <span key={item.id} className="rail-later" aria-disabled="true">
-      {item.icon}
-      <span className="rail-label">{item.label}<span className="rail-soon">{item.soon}</span></span>
-    </span>
-  ) : (
+  // A screen Kyubi does not have is not drawn (owner 2026-11-22).
+  const link = (item: NavItem) => item.state === 'later' ? null : (
     <a key={item.id} href={item.href} className={`rail-${item.state}`} aria-label={item.label} aria-describedby={item.countDescription === undefined ? undefined : `count-${item.id}`} title={item.countDescription} aria-current={item.id === current ? 'page' : undefined}>
       {item.icon}
       {/* No number in the rail (owner 2026-11-22): how many wait is said to screen readers here

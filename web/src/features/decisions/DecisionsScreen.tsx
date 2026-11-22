@@ -3,7 +3,7 @@
 // rule changes waiting for approval; one "Confirm N" at the foot for every name Kyubi proposes.
 // How the names were checked is asked in that one question, never as a picker in the way.
 // model versions waiting for approval, approved or refused here through review and apply.
-// Ontology and Writes hold no decisions in this version: shown once, marked soon.
+// Ontology and Writes hold no decisions yet: their filters are not drawn.
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { EvidenceKind, MappingEdit, UnsureTag, UnsureView } from '../../api/types';

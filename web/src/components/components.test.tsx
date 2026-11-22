@@ -272,7 +272,7 @@ describe('ConfirmDialog', () => {
 });
 
 describe('Nav', () => {
-  it('marks the current screen and the ones not in this version', () => {
+  it('marks the current screen and draws no screen Kyubi does not have', () => {
     const icon = <svg aria-hidden="true" />;
     const { container } = render(
       <Nav
@@ -289,7 +289,7 @@ describe('Nav', () => {
     expect(screen.getByRole('link', { name: 'Sources' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('link', { name: 'Home' }).getAttribute('aria-current')).toBeNull();
     expect(screen.queryByRole('link', { name: 'Rules' })).toBeNull();
-    expect(screen.getByText('Rules').closest('.rail-later')?.getAttribute('aria-disabled')).toBe('true');
+    expect(screen.queryByText('Rules')).toBeNull();
     expectAccessible(container);
   });
 });
