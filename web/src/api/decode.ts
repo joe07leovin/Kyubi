@@ -1,6 +1,11 @@
 // The one checked boundary: every byte from the engine is parsed here into the types in
 // types.ts or refused. Type assertions are allowed in this file only, and only after a check.
 import type {
+  GroupBy,
+  NameGroup,
+  NameGroupsView,
+  NamePreview,
+  UnknownName,
   SchemaDraftView,
   SchemaName,
   SchemaNamesView,
@@ -274,6 +279,26 @@ export const unsureView = object<UnsureView>({
   evidence: list(evidenceKind),
   total: count,
   page: page(unsureTag),
+});
+
+const nameGroup = object<NameGroup>({
+  key: text,
+  by: oneOf<GroupBy>(['sure', 'pattern', 'machine']),
+  label: text,
+  proposed: text,
+  count: count,
+  preview: list(object<NamePreview>({ tag: tagRef, name: text, proposed: text })),
+  digest: text,
+});
+
+export const nameGroupsView = object<NameGroupsView>({
+  view: text,
+  sure_at_percent: count,
+  sure: nameGroup,
+  likely: list(nameGroup),
+  likely_not_shown: count,
+  unknown: list(object<UnknownName>({ tag: tagRef, name: text, machine: text, machine_tags: count, reason: text })),
+  unknown_total: count,
 });
 
 export const unknownWords = page(object<UnknownWord>({ column: text, word: text }));

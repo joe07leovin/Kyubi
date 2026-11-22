@@ -2002,5 +2002,159 @@ fn trend_history_is_answered_from_the_sealed_log_and_hostile_queries_are_refused
 mod rules;
 #[path = "front_door_schemas_tests.rs"]
 mod schemas;
+
+fn name_groups(ports: &Ports) -> api::NameGroupsView {
+    match ports
+        .look_now(
+            api::LookQuery::NameGroups {
+                limit: NonZeroUsize::new(100).unwrap(),
+            },
+            budget(),
+        )
+        .unwrap()
+    {
+        api::LookReply::NameGroups(view) => view,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn sure_names_are_accepted_together_exactly_as_shown_and_unknown_ones_wait_biggest_machine_first() {
+    let dir = TempDir::new().unwrap();
+    let config = with_packs(dir.path());
+    run(async {
+        let mut records = Vec::new();
+        for second in 0..400_i64 {
+            let flip = u16::from(second % 100 >= 50);
+            records.push(demo_reading(RUNNING, second, flip));
+            records.push(demo_reading(
+                SPEED,
+                second,
+                u16::from((25..75).contains(&(second % 100))),
+            ));
+            records.push(demo_reading(SPARE, second, flip));
+            records.push(demo_reading(COUNTER, second, 7));
+        }
+        seal(&config, records).await;
+        let ports = ports(&config);
+        caught_up(&ports, 4).await;
+        let groups = name_groups(&ports);
+        assert_eq!(groups.sure_at_percent, 80, "the process pack's high mark");
+        // Names every pattern matched are Sure, with what each would become in the preview.
+        let sure = &groups.sure;
+        assert_eq!(sure.by, api::GroupBy::Sure);
+        let pressure = sure
+            .preview
+            .iter()
+            .find(|t| t.name == "Salts Area.U200.P-205.Discharge Pressure")
+            .unwrap_or_else(|| panic!("{sure:?}"));
+        assert!(pressure.proposed.contains("P-205"), "{pressure:?}");
+        // The rest with a proposal are Likely, by machine when no other name shares a pattern.
+        assert!(
+            groups
+                .likely
+                .iter()
+                .any(|g| g.by == api::GroupBy::Machine && g.label == "P-205")
+        );
+        // The speed whose values say on or off has no proposal, and the spare whose proposal
+        // leaves its machine empty: both wait, one at a time.
+        for name in [SPEED, SPARE] {
+            assert!(groups.unknown.iter().any(|t| t.name == name), "{name}");
+        }
+        let sizes: Vec<u64> = groups.unknown.iter().map(|t| t.machine_tags).collect();
+        assert!(
+            sizes.windows(2).all(|w| w[0] >= w[1]),
+            "biggest machine first: {sizes:?}"
+        );
+        assert!(groups.unknown_total as usize >= groups.unknown.len());
+
+        let tester = person("tester");
+        let accept =
+            |count: u64, digest: api::Digest, from: Option<i64>| api::MappingEdit::ConfirmGroup {
+                key: "sure".into(),
+                count,
+                digest,
+                evidence: "drawing".into(),
+                fix_past_from: from,
+            };
+        // A group that is not the one shown (another count, another digest, a key that is not
+        // there), or a past fixed from a time not yet come: refused, nothing stored.
+        let before = history(&config);
+        let other = api::Digest(kyubi_core::Hash32::from_bytes([7; 32]));
+        for edit in [
+            accept(sure.count + 1, sure.digest, None),
+            accept(sure.count, other, None),
+            accept(sure.count, sure.digest, Some(AT + 86_400_000)),
+            api::MappingEdit::ConfirmGroup {
+                key: "p:nothing".into(),
+                count: 1,
+                digest: sure.digest,
+                evidence: "drawing".into(),
+                fix_past_from: None,
+            },
+        ] {
+            assert!(
+                review(&ports, &tester, change(groups.view, edit.clone()))
+                    .await
+                    .is_err(),
+                "{edit:?}"
+            );
+        }
+        assert_eq!(history(&config), before);
+        // Exactly as shown: every Sure tag confirmed, in one sealed mapping change.
+        let digest = review(
+            &ports,
+            &tester,
+            change(groups.view, accept(sure.count, sure.digest, None)),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            apply(&ports, &tester, digest).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
+        // Which tags it covered, sealed first; then the one mapping change that stores them.
+        assert_eq!(history(&config).len(), before.len() + 2);
+        let dir = kyubi_base::mapping_history::dir_beside(&kyubi_base::state::store(&config));
+        let owners: kyubi_core::KindOwners = std::sync::Arc::new(kyubi_context::owners());
+        let reader = kyubi_base::log_view::open(&dir, &owners).unwrap();
+        let sealed = reader
+            .rows_since_blocking(None, kyubi_core::Limit::new(1000).unwrap())
+            .unwrap();
+        let confirmed = sealed[before.len()]
+            .record()
+            .open::<kyubi_context::names_confirmed::NamesConfirmed>()
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            (confirmed.by.as_str(), confirmed.group.as_str()),
+            ("tester", "Sure")
+        );
+        assert_eq!(confirmed.tags.len() as u64, sure.count);
+        assert!(sure.preview.iter().all(|t| {
+            confirmed
+                .tags
+                .contains(&(t.tag.device.clone(), t.tag.address.clone()))
+        }));
+        assert_eq!(confirmed.fix_past_from, None);
+        assert!(
+            sealed[before.len() + 1]
+                .record()
+                .open::<kyubi_context::names_confirmed::NamesConfirmed>()
+                .is_none(),
+            "the mapping change follows"
+        );
+        let stored = ports.prepared().unwrap();
+        for shown in &sure.preview {
+            let row = stored
+                .rows
+                .iter()
+                .find(|r| r.device == shown.tag.device && r.address == shown.tag.address)
+                .unwrap();
+            assert_eq!(row.cell("name_state"), "confirmed", "{}", shown.name);
+        }
+        assert_eq!(name_groups(&ports).sure.count, 0, "nothing Sure is left");
+    });
+}
 #[path = "front_door_writes_tests.rs"]
 mod writes;

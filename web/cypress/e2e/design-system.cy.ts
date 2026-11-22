@@ -155,7 +155,7 @@ describe('design-system gate', () => {
       if (theme === 'dark') { cy.get('nav a[href="#/settings"]').click(); cy.contains('button', en.settings.dark).click(); }
       for (const route of ['#/', '#/site', '#/model', '#/model/naming']) {
         cy.get(`nav a[href="${route === '#/model/naming' ? '#/model' : route}"]`).click();
-        if (route === '#/model/naming') { cy.contains('button', /Needs naming/).click(); }
+        if (route === '#/model/naming') { cy.contains('button', /^Names/).click(); }
         cy.get('h1').should('be.visible');
         cy.get('main .btn').filter(':visible').should('have.length', 1);
         contrast();

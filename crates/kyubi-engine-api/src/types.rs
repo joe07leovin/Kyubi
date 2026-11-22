@@ -267,6 +267,11 @@ pub enum LookQuery {
         /// Maximum tags.
         limit: NonZeroUsize,
     },
+    /// Every tag still to name, grouped to confirm many at once: Sure, Likely groups, Unknown.
+    NameGroups {
+        /// Most Likely groups and Unknown tags returned (each list).
+        limit: NonZeroUsize,
+    },
     /// Words the dictionary does not know.
     UnknownWords {
         /// Opaque engine-owned continuation.
@@ -333,6 +338,7 @@ impl LookQuery {
             | Self::Machines { limit, .. }
             | Self::Measures { limit, .. }
             | Self::Unsure { limit, .. }
+            | Self::NameGroups { limit }
             | Self::UnknownWords { limit, .. }
             | Self::Schema { limit, .. } => Some(*limit),
             Self::ReadLog { query } => Some(query.limit),
@@ -438,6 +444,8 @@ pub enum LookReply {
     Measures(MeasuresView),
     /// Unsure tags.
     Unsure(UnsureView),
+    /// Tags to name, grouped.
+    NameGroups(NameGroupsView),
     /// Unknown words.
     UnknownWords(Page<UnknownWord>),
     /// The set-up draft.
@@ -483,6 +491,7 @@ impl LookReply {
                 | (LookQuery::Machines { .. }, Self::Machines(_))
                 | (LookQuery::Measures { .. }, Self::Measures(_))
                 | (LookQuery::Unsure { .. }, Self::Unsure(_))
+                | (LookQuery::NameGroups { .. }, Self::NameGroups(_))
                 | (LookQuery::UnknownWords { .. }, Self::UnknownWords(_))
                 | (LookQuery::SetupDraft {}, Self::SetupDraft(_))
                 | (LookQuery::Viewer {}, Self::Viewer(_))
@@ -512,6 +521,7 @@ impl LookReply {
             Self::Machines(v) => v.page.items.len(),
             Self::Measures(v) => v.page.items.len(),
             Self::Unsure(v) => v.page.items.len().max(v.columns.len()),
+            Self::NameGroups(v) => v.likely.len().max(v.unknown.len()),
             Self::UnknownWords(p) => p.items.len(),
             Self::Viewer(v) => v.roles.len(),
             Self::SetupChoices(v) => v.schemas.len(),

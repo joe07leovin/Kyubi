@@ -4,6 +4,8 @@
 //! side fails one of the two tests. `KYUBI_WRITE_CONTRACT=1` rewrites the file after a
 //! deliberate change.
 #![allow(clippy::unwrap_used)]
+// One json! literal holds a sample of every view; it is deeper than the default limit.
+#![recursion_limit = "256"]
 use kyubi_engine_api::*;
 use std::{collections::BTreeMap, num::NonZeroUsize};
 
@@ -269,6 +271,15 @@ fn samples() -> serde_json::Value {
         },
         "machines": MachinesView { view: digest(), total: 1, places: 1, page: Page { items: vec![MachineView { node: PlantNode { id: name("n1"), label: "Press 1".into(), level: Some("custom-owner".into()), class: Some("press".into()), children: 0, measures: 1 }, place: "Packaging".into(), schema: "company-schema".into(), kind: Some("press".into()), requirements: vec!["press must have temperature".into()], sources: vec!["press-1".into()], last: None }], next: None } },
         "measures": MeasuresView { machine: None, view: digest(), node: PlantNode { id: name("n1"), label: "Press 1".into(), level: None, class: None, children: 0, measures: 1 }, parent: None, total: 1, page: Page { items: vec![MeasureView { tag: tag.clone(), measure: "oil temperature".into(), kind: Some("reading".into()), unit: Some("degC".into()), reading: Some(ReadingView { source: Some("press-1".into()), address: Some("D:100".into()), point: "press-1 D:100".into(), meaning: None, value: Some("41".into()), unit: Some("degC".into()), quality: Some("good".into()), at_ms: Some(1), gap: None, unconfirmed: false }) }], next: None } },
+        "name_groups": NameGroupsView {
+            view: digest(),
+            sure_at_percent: 80,
+            sure: NameGroup { key: "sure".into(), by: GroupBy::Sure, label: String::new(), proposed: String::new(), count: 2, preview: vec![NamePreview { tag: tag.clone(), name: "TT101_PV".into(), proposed: "Press 1 / temperature".into() }], digest: digest() },
+            likely: vec![NameGroup { key: "p:VSD*_SPEED\u{2192}drive speed".into(), by: GroupBy::Pattern, label: "VSD*_SPEED".into(), proposed: "drive speed".into(), count: 3, preview: vec![], digest: digest() }],
+            likely_not_shown: 0,
+            unknown: vec![UnknownName { tag: tag.clone(), name: "Z9".into(), machine: "P-205".into(), machine_tags: 4, reason: "No known pattern matched.".into() }],
+            unknown_total: 1,
+        },
         "unsure": UnsureView {
             view: digest(),
             columns: vec![ColumnView { column: "equipment".into(), header: "Machine".into() }],

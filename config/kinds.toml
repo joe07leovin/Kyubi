@@ -231,3 +231,11 @@ code = 36
 name = "Encrypted"
 owner = "kyubi-security"
 logs = ["any"]
+
+# A group of tag names confirmed in one step: who, when, which group, exactly the tags it covered
+# and, when asked, the time from which outputs are corrected. Sealed in the mapping log before
+# the mapping change it belongs to (both name the same mapping digest); a large group in parts.
+[[kind]]
+code = 37
+name = "NamesConfirmed"
+owner = "kyubi-context"
