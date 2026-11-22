@@ -15,7 +15,6 @@ use std::path::Path;
 use crate::schema_fixture;
 use anyhow::{Context as _, anyhow};
 use kyubi_context::MappingProblem;
-use kyubi_context::mapping_diff::MappingChanges;
 
 use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
 use kyubi_context::mapping_schema::MappingSchema;
@@ -28,8 +27,6 @@ use kyubi_context::mapping_workbook::{EquipmentAnswers, RuleLine};
 use kyubi_mapping_csv::write_mapping;
 
 use crate::channels::Channels;
-
-use crate::style::{self, Stream, Tone};
 
 /// What the command did.
 #[derive(Debug, PartialEq, Eq)]
@@ -194,43 +191,6 @@ pub(crate) fn write_rule_previews(
         if hits.len() > PREVIEW_TAGS {
             writeln!(out, "    and {} more", hits.len() - PREVIEW_TAGS)?;
         }
-    }
-    Ok(())
-}
-
-pub(crate) fn write_changes(
-    out: &mut dyn Write,
-    store: &Path,
-    changes: &MappingChanges,
-) -> anyhow::Result<()> {
-    writeln!(out, "What changes in {}:", store.display())?;
-    if changes.is_empty() {
-        writeln!(out, "  No mappings are added, changed or removed.")?;
-        return Ok(());
-    }
-    writeln!(out, "  Added ({}):", changes.added.len())?;
-    for tag in &changes.added {
-        writeln!(
-            out,
-            "    {}",
-            style::paint(Stream::Out, Tone::Ok, format!("+ {tag}"))
-        )?;
-    }
-    writeln!(out, "  Changed ({}):", changes.changed.len())?;
-    for tag in &changes.changed {
-        writeln!(
-            out,
-            "    {}",
-            style::paint(Stream::Out, Tone::Warn, format!("~ {tag}"))
-        )?;
-    }
-    writeln!(out, "  Removed ({}):", changes.removed.len())?;
-    for tag in &changes.removed {
-        writeln!(
-            out,
-            "    {}",
-            style::paint(Stream::Out, Tone::Bad, format!("- {tag}"))
-        )?;
     }
     Ok(())
 }
@@ -670,7 +630,13 @@ mod tests {
         assert_eq!(second.unwrap(), Outcome::Stored(3), "{out}");
 
         let mut verified = Vec::new();
-        crate::log_view::verify_to(&history, &mut verified, &Default::default()).unwrap();
+        crate::log_view::verify_to(
+            &history,
+            &mut verified,
+            &crate::engine_ports::Quiet,
+            &Default::default(),
+        )
+        .unwrap();
         let reader = crate::log_view::open(&history, &Default::default()).unwrap();
         let lines: Vec<String> = reader
             .rows_since_blocking(None, kyubi_core::Limit::new(10).unwrap())

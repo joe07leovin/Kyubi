@@ -1928,14 +1928,16 @@ fn crate_paths(code: &[String], modules: &BTreeSet<String>) -> BTreeSet<String> 
 }
 
 /// What the engine reaches carries no command handler: no module it reaches (by `crate::`
-/// paths) names `cli`, `role` or `commands` (locked empty; handlers live in `commands/`).
+/// paths) names `cli`, `role`, `commands` or `style` (locked empty; handlers live in
+/// `commands/`, and the engine reports through `engine_ports::Report`).
 #[test]
 fn what_the_engine_reaches_holds_no_command() {
     let meta = metadata();
     let ws = workspace_packages(&meta);
     let src = ws[BASE].manifest_path.parent().unwrap().join("src");
     let modules = crate_modules(ws[BASE]);
-    let commands = ["cli", "role", "commands"];
+    // The terminal's styling is the commands' too: the engine reports through its port.
+    let commands = ["cli", "role", "commands", "style"];
     let mut reached: BTreeSet<String> = BTreeSet::new();
     let mut todo: Vec<String> = ENGINE_IN_COMMANDS.iter().map(|m| (*m).to_owned()).collect();
     while let Some(module) = todo.pop() {

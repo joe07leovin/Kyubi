@@ -466,3 +466,41 @@ pub(crate) fn process(
     }
     Ok(Outcome::Stored(mapped.len()))
 }
+
+/// What an import changes in the stored mapping, marked added, changed and removed.
+pub(crate) fn write_changes(
+    out: &mut dyn Write,
+    store: &Path,
+    changes: &kyubi_context::mapping_diff::MappingChanges,
+) -> anyhow::Result<()> {
+    writeln!(out, "What changes in {}:", store.display())?;
+    if changes.is_empty() {
+        writeln!(out, "  No mappings are added, changed or removed.")?;
+        return Ok(());
+    }
+    writeln!(out, "  Added ({}):", changes.added.len())?;
+    for tag in &changes.added {
+        writeln!(
+            out,
+            "    {}",
+            style::paint(Stream::Out, Tone::Ok, format!("+ {tag}"))
+        )?;
+    }
+    writeln!(out, "  Changed ({}):", changes.changed.len())?;
+    for tag in &changes.changed {
+        writeln!(
+            out,
+            "    {}",
+            style::paint(Stream::Out, Tone::Warn, format!("~ {tag}"))
+        )?;
+    }
+    writeln!(out, "  Removed ({}):", changes.removed.len())?;
+    for tag in &changes.removed {
+        writeln!(
+            out,
+            "    {}",
+            style::paint(Stream::Out, Tone::Bad, format!("- {tag}"))
+        )?;
+    }
+    Ok(())
+}

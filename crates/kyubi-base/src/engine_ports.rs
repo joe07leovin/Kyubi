@@ -92,6 +92,49 @@ pub fn log_clock(clock: &Clock) -> kyubi_wal::Clock {
     Arc::new(move || clock.now())
 }
 
+/// How a line the engine reports is marked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tone {
+    /// Fine.
+    Ok,
+    /// A warning or a link not yet up.
+    Warn,
+    /// A failure.
+    Bad,
+    /// A name.
+    Bold,
+    /// Secondary.
+    Dim,
+}
+
+/// How the engine says what it is doing (its start summary, a status line every interval, its
+/// totals at the stop): the terminal in production, nothing in a test or a service host.
+pub trait Report: Send + Sync {
+    /// `text` marked with `tone` (plain when the output is not styled).
+    fn paint(&self, tone: Tone, text: &str) -> String;
+    /// `text` marked as done.
+    fn ok(&self, text: &str) -> String;
+    /// Say one line.
+    fn line(&self, text: &str);
+}
+
+/// The report as the engine holds it.
+pub type Reporter = Arc<dyn Report>;
+
+/// A report that marks nothing and says nothing.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Quiet;
+
+impl Report for Quiet {
+    fn paint(&self, _tone: Tone, text: &str) -> String {
+        text.to_owned()
+    }
+    fn ok(&self, text: &str) -> String {
+        text.to_owned()
+    }
+    fn line(&self, _text: &str) {}
+}
+
 /// Everything the engine takes from outside, built once at the composition root.
 #[derive(Clone)]
 pub struct Ports {

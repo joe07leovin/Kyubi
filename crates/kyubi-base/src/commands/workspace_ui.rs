@@ -1342,7 +1342,7 @@ impl WorkspaceIo for Backend {
                 revision.mapping.mapped,
                 revision.publishable.len()
             )?;
-            crate::mapping_import::write_changes(
+            crate::commands::mapping_import::write_changes(
                 &mut output,
                 &crate::state::store(&self.config),
                 &serialized.changes,

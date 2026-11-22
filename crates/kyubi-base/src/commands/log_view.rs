@@ -66,7 +66,7 @@ pub fn read(
         &selection,
         now,
         args.json,
-        &mut out,
+        (&mut out, &crate::style::Terminal),
         settings.inspection,
     ) {
         Ok(shown) => shown,
@@ -93,7 +93,7 @@ pub fn read(
                 &follow,
                 after,
                 args.json,
-                &mut out,
+                (&mut out, &crate::style::Terminal),
                 (policy.follow_name_width.get(), settings.inspection),
             ) {
                 Ok(next) => after = next,
@@ -114,6 +114,7 @@ pub fn verify(
     verify_to(
         &log_dir(config, args.log.as_deref()),
         &mut std::io::stdout(),
+        &crate::style::Terminal,
         owners,
     )
 }

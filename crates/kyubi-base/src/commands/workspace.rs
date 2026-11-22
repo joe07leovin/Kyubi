@@ -108,7 +108,11 @@ pub(crate) fn apply(config: &Path, args: &crate::cli::WorkspaceApplyArgs) -> any
         revision.mapping.mapped,
         revision.publishable.len()
     );
-    crate::mapping_import::write_changes(&mut std::io::stdout(), &store, &prepared.changes)?;
+    crate::commands::mapping_import::write_changes(
+        &mut std::io::stdout(),
+        &store,
+        &prepared.changes,
+    )?;
     for channel in &revision.collection_changes.enabled {
         println!("  Collect + {}:{}", channel.device, channel.address);
     }

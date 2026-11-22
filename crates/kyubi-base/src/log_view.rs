@@ -21,7 +21,7 @@ use kyubi_wal::names::MANIFEST_FILE;
 use kyubi_wal::{LogMode, Manifest, OpenError, WalConfig, WalReader, open_read_only};
 
 use crate::channels::{Channels, DEFAULT_LOG_DIR};
-use crate::style::{self, Stream, Tone};
+use crate::engine_ports::{Report, Tone};
 use kyubi_adapter_contract::configuration::InspectionPolicy;
 
 /// A reader never raises alarms: damage is returned to the caller, who prints it.
@@ -100,6 +100,7 @@ pub fn log_dir(config: &Path, given: Option<&Path>) -> PathBuf {
 pub fn verify_to(
     dir: &Path,
     out: &mut dyn Write,
+    paint: &dyn Report,
     owners: &kyubi_core::KindOwners,
 ) -> anyhow::Result<()> {
     let manifest = manifest_of(dir)?;
@@ -133,13 +134,10 @@ pub fn verify_to(
     writeln!(
         out,
         "{}",
-        style::ok(
-            Stream::Out,
-            format!(
-                "Hash chain: OK ({} records checked, nothing was written)",
-                found.records
-            )
-        )
+        paint.ok(&format!(
+            "Hash chain: OK ({} records checked, nothing was written)",
+            found.records
+        ))
     )?;
     Ok(())
 }
@@ -926,6 +924,9 @@ fn decode_value_with_policy(
     })
 }
 
+/// Where the lines go, and how they are marked.
+pub(crate) type Painted<'a> = (&'a mut dyn Write, &'a dyn Report);
+
 /// Reads the log as the selection says, writes the lines, and says where it got to.
 #[cfg(test)]
 fn show(
@@ -935,6 +936,7 @@ fn show(
     now: TimestampMs,
     json: bool,
     out: &mut dyn Write,
+    paint: &dyn Report,
 ) -> anyhow::Result<Shown> {
     show_with_policy(
         reader,
@@ -942,7 +944,7 @@ fn show(
         selection,
         now,
         json,
-        out,
+        (out, paint),
         InspectionPolicy::default(),
     )
 }
@@ -952,9 +954,10 @@ pub(crate) fn show_with_policy(
     selection: &Selection,
     now: TimestampMs,
     json: bool,
-    out: &mut dyn Write,
+    to: Painted<'_>,
     policy: InspectionPolicy,
 ) -> anyhow::Result<Shown> {
+    let (out, paint) = to;
     if let Some(error) = &names.quality_error {
         anyhow::bail!("{error}");
     }
@@ -968,6 +971,7 @@ pub(crate) fn show_with_policy(
     for line in &lines {
         write_line_with_words(
             out,
+            paint,
             line,
             width,
             json,
@@ -988,9 +992,10 @@ pub(crate) fn follow_with_policy(
     selection: &Selection,
     after: Option<SeqId>,
     json: bool,
-    out: &mut dyn Write,
+    to: Painted<'_>,
     formatting: (usize, InspectionPolicy),
 ) -> anyhow::Result<Option<SeqId>> {
+    let (out, paint) = to;
     if let Some(error) = &names.quality_error {
         anyhow::bail!("{error}");
     }
@@ -1014,6 +1019,7 @@ pub(crate) fn follow_with_policy(
     for line in &batch {
         write_line_with_words(
             out,
+            paint,
             line,
             name_width,
             json,
@@ -1120,6 +1126,7 @@ fn read_failure(error: kyubi_core::ReadError) -> anyhow::Error {
 
 fn write_line_with_words(
     out: &mut dyn Write,
+    paint: &dyn Report,
     line: &Line,
     width: usize,
     json: bool,
@@ -1160,9 +1167,9 @@ fn write_line_with_words(
                 out,
                 "{:>8}  {time}  {}  {}{unit}  [{}]",
                 line.id.get(),
-                style::paint(Stream::Out, Tone::Bold, format!("{name:<width$}")),
+                paint.paint(Tone::Bold, &format!("{name:<width$}")),
                 value.text,
-                style::paint(Stream::Out, tone, quality_text)
+                paint.paint(tone, &quality_text)
             )?;
         }
         What::Gap {
@@ -1174,11 +1181,10 @@ fn write_line_with_words(
             out,
             "{:>8}  {time}  {}  {}",
             line.id.get(),
-            style::paint(Stream::Out, Tone::Bold, format!("{name:<width$}")),
-            style::paint(
-                Stream::Out,
+            paint.paint(Tone::Bold, &format!("{name:<width$}")),
+            paint.paint(
                 Tone::Warn,
-                format!(
+                &format!(
                     "GAP: {} (no data since {})",
                     cause_word(*cause),
                     time_text(*last_seen)
@@ -1436,6 +1442,7 @@ mod tests {
             TimestampMs::new(11_000),
             json,
             &mut out,
+            &crate::engine_ports::Quiet,
         )
         .unwrap();
         String::from_utf8(out).unwrap()
@@ -1578,7 +1585,8 @@ mod tests {
                 &Selection::default(),
                 TimestampMs::new(0),
                 true,
-                &mut output
+                &mut output,
+                &crate::engine_ports::Quiet
             )
             .is_err()
         );
@@ -1609,7 +1617,15 @@ mod tests {
         assert_eq!(json["kind"], "context");
         assert!(json["text"].as_str().unwrap().starts_with("Context "));
         let mut output = Vec::new();
-        write_line_with_words(&mut output, &line, 10, false, &Default::default()).unwrap();
+        write_line_with_words(
+            &mut output,
+            &crate::engine_ports::Quiet,
+            &line,
+            10,
+            false,
+            &Default::default(),
+        )
+        .unwrap();
         assert!(String::from_utf8(output).unwrap().contains("Context "));
     }
     #[test]
@@ -1630,7 +1646,15 @@ mod tests {
         };
         assert_eq!(json_of_with_words(&line, &words)["quality"], "valid");
         let mut output = Vec::new();
-        write_line_with_words(&mut output, &line, 10, false, &words).unwrap();
+        write_line_with_words(
+            &mut output,
+            &crate::engine_ports::Quiet,
+            &line,
+            10,
+            false,
+            &words,
+        )
+        .unwrap();
         assert!(String::from_utf8(output).unwrap().contains("[valid]"));
     }
     #[test]
@@ -1742,7 +1766,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let _ = log(dir.path());
         let mut out = Vec::new();
-        verify_to(dir.path(), &mut out, &Default::default()).unwrap();
+        verify_to(
+            dir.path(),
+            &mut out,
+            &crate::engine_ports::Quiet,
+            &Default::default(),
+        )
+        .unwrap();
         let text = String::from_utf8(out).unwrap();
         assert!(text.contains("Log: edge-test/raw"), "{text}");
         assert!(text.contains("Records: 10"), "{text}");
@@ -1751,9 +1781,14 @@ mod tests {
         assert!(text.contains("Hash chain: OK"), "{text}");
         // A folder with no log says so in plain words.
         let empty = tempfile::tempdir().unwrap();
-        let error = verify_to(empty.path(), &mut Vec::new(), &Default::default())
-            .unwrap_err()
-            .to_string();
+        let error = verify_to(
+            empty.path(),
+            &mut Vec::new(),
+            &crate::engine_ports::Quiet,
+            &Default::default(),
+        )
+        .unwrap_err()
+        .to_string();
         assert!(error.contains("no log found at"), "{error}");
     }
 

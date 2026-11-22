@@ -26,10 +26,10 @@ use kyubi_wal::{BatchPolicy, Batcher, LogMode, Sealing, WalConfig, WalWriter};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
+use crate::engine_ports::{Report, Reporter, Tone};
 use crate::log_view::{Names, time_text};
 use crate::run_alarms::{self, AlarmCounts};
 use crate::run_backfill::{self, BackfillOutput, DeviceBackfill, Recent};
-use crate::style::{self, Stream, Tone};
 
 /// The engine's run options (from the command line or the program that embeds it).
 #[derive(Debug, Clone, Default)]
@@ -307,7 +307,7 @@ pub(crate) async fn pipeline(
     mut setup: Setup,
     stop: CancellationToken,
     status_every: Duration,
-    out: &mut dyn std::io::Write,
+    report: Reporter,
     packages: ReadServices,
 ) -> anyhow::Result<Totals> {
     let runtime_policy = setup.settings.runtime;
@@ -371,9 +371,8 @@ pub(crate) async fn pipeline(
         head.map(|h| h.id().get()),
         earlier.len(),
     ) {
-        writeln!(out, "{line}")?;
+        report.line(&line);
     }
-    out.flush()?;
 
     let counters = Arc::new(Counters::with_settings(&setup.settings));
     let stats = Arc::new(RunStats {
@@ -472,13 +471,13 @@ pub(crate) async fn pipeline(
         },
     )));
     let status = tokio::spawn(status_lines(
+        (report.clone(), setup.clock.clone()),
         status_every,
         counters.clone(),
         alarm_counts.clone(),
         states,
         stats.clone(),
         stop.clone(),
-        setup.clock.clone(),
     ));
 
     // Degraded policy (C02): a device that fails terminally stops, but the
@@ -540,7 +539,7 @@ pub(crate) async fn pipeline(
     }
 
     let totals = totals(&counters, &alarm_counts);
-    writeln!(out, "{}", style::ok(Stream::Out, stopped_line(&totals)))?;
+    report.line(&report.ok(&stopped_line(&totals)));
     operations.finish();
     Ok(totals)
 }
@@ -1222,6 +1221,7 @@ fn status_line(
     totals: &Totals,
     dropped_alarms: u64,
     devices: &[(String, &'static str)],
+    paint: &dyn Report,
 ) -> String {
     let links: Vec<String> = devices
         .iter()
@@ -1233,17 +1233,13 @@ fn status_line(
             };
             format!(
                 "{} {}",
-                style::paint(Stream::Out, Tone::Bold, id),
-                style::paint(Stream::Out, tone, word)
+                paint.paint(Tone::Bold, id),
+                paint.paint(tone, word)
             )
         })
         .collect();
     let dropped = if dropped_alarms > 0 {
-        style::paint(
-            Stream::Out,
-            Tone::Bad,
-            format!(" ({dropped_alarms} dropped)"),
-        )
+        paint.paint(Tone::Bad, &format!(" ({dropped_alarms} dropped)"))
     } else {
         String::new()
     };
@@ -1257,16 +1253,17 @@ fn status_line(
     )
 }
 
-/// Prints a status line every `every` until `stop`.
+/// Reports a status line every `every` until `stop`.
 async fn status_lines(
+    to: (Reporter, crate::engine_ports::Clock),
     every: Duration,
     counters: Arc<Counters>,
     alarms: AlarmCounts,
     devices: crate::run_sources::States,
     stats: Arc<RunStats>,
     stop: CancellationToken,
-    clock: crate::engine_ports::Clock,
 ) {
+    let (report, clock) = to;
     let mut tick = tokio::time::interval_at(tokio::time::Instant::now() + every, every);
     loop {
         tokio::select! {
@@ -1286,15 +1283,13 @@ async fn status_lines(
                     .collect()
             })
             .unwrap_or_default();
-        println!(
-            "{}",
-            status_line(
-                clock.now(),
-                &totals(&counters, &alarms),
-                alarms.dropped(),
-                &links
-            )
-        );
+        report.line(&status_line(
+            clock.now(),
+            &totals(&counters, &alarms),
+            alarms.dropped(),
+            &links,
+            &*report,
+        ));
     }
 }
 
@@ -1359,12 +1354,19 @@ mod tests {
             &totals,
             0,
             &[("a".into(), "connected"), ("b".into(), "down")],
+            &crate::engine_ports::Quiet,
         );
         assert_eq!(
             line,
             "1970-01-01 00:00:00.000 status: 120 values sealed, 3 gaps, 1 alarms; a connected, b down"
         );
-        let dropped = status_line(TimestampMs::new(0), &totals, 4, &[]);
+        let dropped = status_line(
+            TimestampMs::new(0),
+            &totals,
+            4,
+            &[],
+            &crate::engine_ports::Quiet,
+        );
         assert!(dropped.contains("1 alarms (4 dropped)"), "{dropped}");
     }
 
@@ -1651,6 +1653,7 @@ mod tests {
             },
             0,
             &[("plc".into(), state.word())],
+            &crate::engine_ports::Quiet,
         );
         assert!(line.ends_with("plc failed"), "{line}");
     }

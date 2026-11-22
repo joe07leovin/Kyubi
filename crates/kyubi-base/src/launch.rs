@@ -3,9 +3,11 @@
 //! engine's pipeline with the ports the program passed in (refactor R1).
 use crate::cli::RunArgs;
 use crate::run::{NoSources, ReadServices, RunOptions, pipeline, prepare_setup};
+use crate::style;
 use anyhow::Context as _;
 use kyubi_core::EdgeId;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
@@ -105,8 +107,8 @@ pub(crate) fn run(
         start_services(services);
     }
     runtime.block_on(async {
-        let mut out = std::io::stdout();
-        pipeline(setup, stop, status_every, &mut out, packages)
+        let report: crate::engine_ports::Reporter = Arc::new(style::Terminal);
+        pipeline(setup, stop, status_every, report, packages)
             .await
             .map(drop)
     })
