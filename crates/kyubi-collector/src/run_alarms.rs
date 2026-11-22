@@ -61,7 +61,7 @@ impl AlarmSink for HandOff {
 
 /// Starts the alarm adapter: the sink, its counters, and the task that prints. The task ends, after
 /// printing everything handed over and every pending summary, once `finish` is sent to.
-pub(crate) fn start_with_policy(
+pub fn start_with_policy(
     clock: crate::engine_ports::Clock,
     policy: kyubi_adapter_contract::configuration::RuntimePolicy,
 ) -> (

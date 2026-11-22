@@ -112,7 +112,7 @@ impl Pending {
 }
 
 /// Hex SHA-256 of `bytes`.
-pub(crate) fn digest_of(bytes: &[u8]) -> String {
+pub fn digest_of(bytes: &[u8]) -> String {
     let mut buf = String::with_capacity(64);
     for byte in Sha256::digest(bytes) {
         use std::fmt::Write as _;
@@ -137,7 +137,7 @@ pub fn head_digest(store: &Path) -> anyhow::Result<String> {
 }
 
 /// The same stale-base check is used for read-only previews and transactions.
-pub(crate) fn check_base(
+pub fn check_base(
     schema: &kyubi_context::mapping_schema::MappingSchema,
     store: &Path,
     expected: &str,
@@ -181,7 +181,7 @@ pub(crate) fn check_base(
 /// Stores `mapping` (and `rules`) as a new bundle and seals the audit as one recoverable unit.
 /// Returns the new current bundle. On a failure after the bundle is activated, the marker is left
 /// in place so the next import completes the audit; the error says so.
-pub(crate) fn commit(
+pub fn commit(
     schema: &kyubi_context::mapping_schema::MappingSchema,
     store: &Path,
     mapping: &[u8],
@@ -204,14 +204,18 @@ pub(crate) fn commit(
 
 /// Collection bytes and both collection/config bases are checked under the
 /// same lock as mapping activation; the original connection file is not edited.
-pub(crate) struct CollectionCommit<'a> {
+pub struct CollectionCommit<'a> {
+    /// The configuration the collection belongs to.
     pub config: &'a Path,
+    /// The collection head the change was made against.
     pub expected: &'a str,
+    /// The new collection bytes.
     pub bytes: &'a [u8],
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn commit_inner(
+/// Commits a mapping (and optionally a collection) change under the destination lock.
+pub fn commit_inner(
     schema: &kyubi_context::mapping_schema::MappingSchema,
     store: &Path,
     mapping: &[u8],
@@ -237,7 +241,7 @@ pub(crate) fn commit_inner(
 /// Recheck application-owned approval context under the existing revision lock,
 /// before staging or sealing this proposal. Prior pending work is reconciled first.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn commit_inner_checked(
+pub fn commit_inner_checked(
     schema: &kyubi_context::mapping_schema::MappingSchema,
     store: &Path,
     mapping: &[u8],
@@ -299,7 +303,7 @@ pub(crate) fn commit_inner_checked(
 
 /// Finishes an import interrupted between activation and its audit. Does nothing when there is no
 /// marker. Writes a line to `out` when it completed one.
-pub(crate) fn reconcile(store: &Path, out: &mut dyn Write) -> anyhow::Result<()> {
+pub fn reconcile(store: &Path, out: &mut dyn Write) -> anyhow::Result<()> {
     let Some(bytes) = mapping_bundle::read_marker(store)? else {
         return Ok(());
     };
@@ -358,7 +362,7 @@ pub(crate) fn reconcile(store: &Path, out: &mut dyn Write) -> anyhow::Result<()>
 }
 
 /// A workspace reader fails closed on mismatched mapping/collection/audit.
-pub(crate) fn verify_active(store: &Path) -> anyhow::Result<()> {
+pub fn verify_active(store: &Path) -> anyhow::Result<()> {
     let Some(name) = mapping_bundle::current_name(store)? else {
         return Ok(());
     };

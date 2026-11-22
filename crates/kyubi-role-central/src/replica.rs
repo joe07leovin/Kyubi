@@ -20,11 +20,11 @@ impl AlarmSink for ImportAlarms {
 
 fn policy(config: &Path) -> anyhow::Result<ConfigurationPolicy> {
     if config.try_exists()? {
-        kyubi_base::channels::Channels::load(config)?;
-        Ok(kyubi_base::settings::existing(config)?
-            .map_or_else(kyubi_base::settings::bootstrap, |s| s.policy))
+        kyubi_collector::channels::Channels::load(config)?;
+        Ok(kyubi_collector::settings::existing(config)?
+            .map_or_else(kyubi_collector::settings::bootstrap, |s| s.policy))
     } else {
-        Ok(kyubi_base::settings::bootstrap())
+        Ok(kyubi_collector::settings::bootstrap())
     }
 }
 
@@ -47,7 +47,7 @@ fn acknowledged(
     owners: &kyubi_core::KindOwners,
 ) -> anyhow::Result<WalReader> {
     kyubi_base::workspace_context::check_wal_filesystem(dir)?;
-    let manifest = kyubi_base::log_view::manifest_of(dir)?;
+    let manifest = kyubi_collector::log_view::manifest_of(dir)?;
     ensure!(
         !replica || manifest.mode == LogMode::Import,
         "publishing requires an import-mode replica"
@@ -59,7 +59,7 @@ fn acknowledged(
             .build()?;
         WalReader::open_replica(config)?
     } else {
-        kyubi_base::log_view::open_with_policy(dir, policy.storage, owners)?
+        kyubi_collector::log_view::open_with_policy(dir, policy.storage, owners)?
     };
     ensure!(
         reader.acked_head()?.is_some(),
@@ -172,7 +172,7 @@ pub(crate) fn run_command(
 ) -> anyhow::Result<()> {
     let policy = policy(config)?;
     let reader = open(directory, policy, owners)?;
-    let channels = kyubi_base::workspace::load(config)?;
+    let channels = kyubi_collector::workspace::load(config)?;
     let edge = channels.edge_id(None)?;
     ensure!(
         reader.log() == &kyubi_core::LogId::raw(edge.clone()),
@@ -183,10 +183,10 @@ pub(crate) fn run_command(
         .clone()
         .context("No enabled installed destinations configured")?;
     let positions = positions(config, directory)?;
-    let pinned = kyubi_base::run_kokonoe::Pinned::capture(
+    let pinned = kyubi_collector::run_kokonoe::Pinned::capture(
         &face_config,
         &channels,
-        &kyubi_base::workspace::sources(&channels),
+        &kyubi_collector::workspace::sources(&channels),
         &edge,
         config,
         owners,
@@ -195,7 +195,7 @@ pub(crate) fn run_command(
     .with_policy(policy.publishing)
     .with_positions(positions.clone());
     // Existing file lock prevents two replay processes racing the same positions.
-    let _lock = kyubi_base::files::lock_destination(&positions.join("publisher"))?;
+    let _lock = kyubi_collector::files::lock_destination(&positions.join("publisher"))?;
     let prepared = pinned.build()?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -203,7 +203,7 @@ pub(crate) fn run_command(
     runtime.block_on(async {
         let stop = CancellationToken::new();
         let signal = tokio::spawn(kyubi_base::launch::stop_on_signal(stop.clone()));
-        let faces = kyubi_base::run_kokonoe::KokonoeTasks::spawn(prepared, &reader);
+        let faces = kyubi_collector::run_kokonoe::KokonoeTasks::spawn(prepared, &reader);
         println!(
             "Publishing verified replica {}; positions {}. Ctrl+C stops publishing.",
             directory.display(),
@@ -223,8 +223,9 @@ pub(crate) fn run_command(
 }
 
 fn positions(config: &Path, replica: &Path) -> anyhow::Result<PathBuf> {
-    let plant = resolved(&kyubi_base::state::dir(config).join(kyubi_base::run_kokonoe::DIR))?;
-    let positions = resolved(&replica.join(kyubi_base::run_kokonoe::DIR))?;
+    let plant =
+        resolved(&kyubi_collector::state::dir(config).join(kyubi_collector::run_kokonoe::DIR))?;
+    let positions = resolved(&replica.join(kyubi_collector::run_kokonoe::DIR))?;
     ensure!(
         !positions.starts_with(&plant) && !plant.starts_with(&positions),
         "replica publish positions must be separate from plant positions"
@@ -243,7 +244,7 @@ mod tests {
     fn replica_positions_are_isolated_and_cannot_alias_plant_positions() {
         let root = tempfile::tempdir().unwrap();
         let state = root.path().join("plant");
-        std::fs::create_dir_all(state.join(kyubi_base::run_kokonoe::DIR)).unwrap();
+        std::fs::create_dir_all(state.join(kyubi_collector::run_kokonoe::DIR)).unwrap();
         let config = root.path().join("channels.toml");
         std::fs::write(
             &config,
@@ -254,21 +255,21 @@ mod tests {
         )
         .unwrap();
         let sentinel = state
-            .join(kyubi_base::run_kokonoe::DIR)
+            .join(kyubi_collector::run_kokonoe::DIR)
             .join("json.position");
         std::fs::write(&sentinel, b"plant cursor").unwrap();
         let replica = root.path().join("replica");
         let directory = positions(&config, &replica).unwrap();
         assert_eq!(
             directory,
-            resolved(&replica.join(kyubi_base::run_kokonoe::DIR)).unwrap()
+            resolved(&replica.join(kyubi_collector::run_kokonoe::DIR)).unwrap()
         );
         assert_ne!(
             directory,
-            resolved(&state.join(kyubi_base::run_kokonoe::DIR)).unwrap()
+            resolved(&state.join(kyubi_collector::run_kokonoe::DIR)).unwrap()
         );
         assert!(positions(&config, &state).is_err());
-        assert!(positions(&config, &state.join(kyubi_base::run_kokonoe::DIR)).is_err());
+        assert!(positions(&config, &state.join(kyubi_collector::run_kokonoe::DIR)).is_err());
         assert_eq!(std::fs::read(sentinel).unwrap(), b"plant cursor");
     }
 
@@ -325,7 +326,7 @@ mod tests {
         let mut wal = open_log(source.path()).await;
         wal.append(vec![reading(&channel("A"), 1)]).await.unwrap();
         wal.close().await.unwrap();
-        let policy = kyubi_base::settings::bootstrap();
+        let policy = kyubi_collector::settings::bootstrap();
         for damage in ["missing ACKED", "tampered segment", "incomplete tail"] {
             let destination = tempfile::tempdir().unwrap();
             crate::replica::import(
@@ -379,7 +380,7 @@ mod tests {
     #[tokio::test]
     async fn local_replica_import_refuses_and_alarms_a_fork() {
         let destination = tempfile::tempdir().unwrap();
-        let policy = kyubi_base::settings::bootstrap();
+        let policy = kyubi_collector::settings::bootstrap();
         let alarms = Arc::new(kyubi_core::testing::RecordingAlarms::new());
         for value in [1, 2] {
             let source = tempfile::tempdir().unwrap();
@@ -430,7 +431,7 @@ mod tests {
         let tail = wal.append(vec![reading(&channel("A"), 99)]).await.unwrap();
         wal.close().await.unwrap();
         std::fs::write(source.path().join(kyubi_wal::names::ACKED_FILE), &acked).unwrap();
-        let policy = kyubi_base::settings::bootstrap();
+        let policy = kyubi_collector::settings::bootstrap();
         assert_eq!(
             crate::replica::import(
                 source.path(),

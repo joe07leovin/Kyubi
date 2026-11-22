@@ -39,10 +39,10 @@ impl Edit {
         by: Option<&str>,
         expected_policy: kyubi_adapter_contract::configuration::ConfigurationPolicy,
     ) -> anyhow::Result<Self> {
-        let store = crate::state::store(config);
-        let _lock = crate::files::lock_destination(&store)?;
+        let store = kyubi_collector::state::store(config);
+        let _lock = kyubi_collector::files::lock_destination(&store)?;
         mapping_commit::verify_active(&store)?;
-        let policy = crate::settings::effective(config)?;
+        let policy = kyubi_collector::settings::effective(config)?;
         anyhow::ensure!(
             policy == expected_policy,
             "Workspace policy changed; reopen settings"
@@ -61,7 +61,7 @@ impl Edit {
             .validate(policy.admission)
             .map_err(anyhow::Error::msg)?;
         let package = kyubi_config::installed_sources::resolve_instance(
-            &crate::state::dir(config),
+            &kyubi_collector::state::dir(config),
             &definition.instance(),
             policy.packages,
             policy.packages.executable_bytes,
@@ -117,15 +117,15 @@ impl Edit {
             base: collection_head(config, &store)?,
             store,
             policy,
-            actor: crate::mapping_history::who(by)?.to_string(),
+            actor: kyubi_collector::mapping_history::who(by)?.to_string(),
             pending: None,
             tested: None,
         })
     }
     fn current(&self, config: &Path) -> anyhow::Result<()> {
         anyhow::ensure!(
-            crate::state::store(config) == self.store
-                && crate::settings::effective(config)? == self.policy,
+            kyubi_collector::state::store(config) == self.store
+                && kyubi_collector::settings::effective(config)? == self.policy,
             "Workspace location or policy changed; reopen settings"
         );
         mapping_commit::verify_active(&self.store)?;
@@ -141,7 +141,7 @@ impl Edit {
         config: &Path,
         draft: &SetupDraft,
     ) -> anyhow::Result<AdditionalConnection> {
-        let _lock = crate::files::lock_destination(&self.store)?;
+        let _lock = kyubi_collector::files::lock_destination(&self.store)?;
         self.current(config)?;
         self.schema
             .validate_draft_details(draft)
@@ -238,7 +238,7 @@ impl Edit {
                 draft,
                 self.policy,
             ))?),
-            now_ms: crate::log_view::now().get(),
+            now_ms: kyubi_collector::log_view::now().get(),
         })
     }
     pub fn report(&self) -> SetupReport {
@@ -329,7 +329,7 @@ impl Edit {
             self.schema.actions.iter().any(|item| item.id == action),
             "Preparation action is not declared for this owner"
         );
-        let _lock = crate::files::lock_destination(&self.store)?;
+        let _lock = kyubi_collector::files::lock_destination(&self.store)?;
         self.current(config)?;
         let context = self.context(&draft)?;
         let mut session = factory.setup(&self.definition.instance()).await?;

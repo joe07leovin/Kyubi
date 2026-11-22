@@ -1,8 +1,8 @@
 //! Workspace I/O adapter: retained draft and one cancellable discovery worker.
-use crate::channels::Channels;
-use crate::workspace::*;
-use crate::{mapping_bundle, mapping_commit};
 use anyhow::anyhow;
+use kyubi_collector::channels::Channels;
+use kyubi_collector::workspace::*;
+use kyubi_collector::{mapping_bundle, mapping_commit};
 use kyubi_context::mapping_review::{ReviewFilter, ReviewSession};
 use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
 use kyubi_context::mapping_workspace::{MappingWorkspace, SignalKey, WorkspaceBase};
@@ -105,7 +105,7 @@ struct Backend {
     worker: Option<Receiver<Result<Discovery, String>>>,
     cancel: CancellationToken,
     running: Arc<AtomicBool>,
-    _lock: Option<crate::files::DestinationLock>,
+    _lock: Option<kyubi_collector::files::DestinationLock>,
 }
 
 /// Open configured connections directly, resuming a retained draft if present.
@@ -134,7 +134,7 @@ pub(crate) fn open_with_setup(
     let terminal = crate::role::terminal()?;
     let appearance = kyubi_config::appearance::FileEdit::open(
         config.with_file_name("tui.toml"),
-        crate::settings::effective(config)?
+        kyubi_collector::settings::effective(config)?
             .runtime
             .runtime_input_max_bytes,
     )
@@ -180,8 +180,8 @@ pub(crate) fn open_with_setup(
                 .with_policy(policy.inspection)
                 .with_owners(owners.clone()),
             ),
-            status: Box::new(crate::operations::Backend {
-                state: crate::state::dir(config),
+            status: Box::new(kyubi_collector::operations::Backend {
+                state: kyubi_collector::state::dir(config),
                 max_bytes: policy.runtime.operations_max_bytes.get(),
             }),
             appearance: appearance.document,
@@ -199,15 +199,15 @@ impl Backend {
     }
     fn construct(config: &Path, by: Option<String>, editable: bool) -> anyhow::Result<Self> {
         let channels = load_for_edit(config)?;
-        let policy = crate::settings::load(config)?.policy;
-        let store = crate::state::store(config);
-        let folder = crate::state::dir(config);
+        let policy = kyubi_collector::settings::load(config)?.policy;
+        let store = kyubi_collector::state::store(config);
+        let folder = kyubi_collector::state::dir(config);
         if editable {
             std::fs::create_dir_all(&folder)?;
         }
         let path = folder.join(DRAFT);
         let lock = if editable {
-            Some(crate::files::lock_destination(&path)?)
+            Some(kyubi_collector::files::lock_destination(&path)?)
         } else {
             None
         };
@@ -309,10 +309,12 @@ impl Backend {
                 "collection catalog no longer matches the draft; refresh discovery"
             ));
         }
-        let serialized =
-            crate::mapping_history::serialize(draft.review(), Some(&draft.base().mapping))
-                .map_err(anyhow::Error::msg)?;
-        let store = crate::state::store(&self.config);
+        let serialized = kyubi_collector::mapping_history::serialize(
+            draft.review(),
+            Some(&draft.base().mapping),
+        )
+        .map_err(anyhow::Error::msg)?;
+        let store = kyubi_collector::state::store(&self.config);
         mapping_commit::verify_active(&store)?;
         mapping_commit::check_base(
             draft.review().schema(),
@@ -340,7 +342,7 @@ impl Backend {
     }
 
     fn restore(&mut self, mut saved: Saved) -> anyhow::Result<WorkspaceLoad> {
-        let store = crate::state::store(&self.config);
+        let store = kyubi_collector::state::store(&self.config);
         let current_base = collection_head(&self.config, &store)?;
         if saved.collection_base != current_base
             && let Some(collection) = applied_draft_collection(&self.config, &saved)?
@@ -410,9 +412,11 @@ impl Backend {
                 "draft changed outside this TUI; save refused; retain your edits before reopening"
             ));
         }
-        let serialized =
-            crate::mapping_history::serialize(draft.review(), Some(&draft.base().mapping))
-                .map_err(anyhow::Error::msg)?;
+        let serialized = kyubi_collector::mapping_history::serialize(
+            draft.review(),
+            Some(&draft.base().mapping),
+        )
+        .map_err(anyhow::Error::msg)?;
         let saved = Saved {
             browse_evidence: self.browse_evidence.clone(),
             version: 1,
@@ -436,7 +440,7 @@ impl Backend {
             bytes.len() <= self.policy.runtime.runtime_input_max_bytes.get(),
             "Retained workspace exceeds runtime.runtime_input_max_bytes; previous draft unchanged"
         );
-        crate::files::write_atomically(&self.path, &bytes)?;
+        kyubi_collector::files::write_atomically(&self.path, &bytes)?;
         self.fingerprint = Some(mapping_commit::digest_of(&bytes));
         Ok(())
     }
@@ -471,7 +475,7 @@ fn poll_probe<T>(worker: &mut Option<Receiver<Result<T, String>>>) -> Option<Res
 /// Rebase only an already-applied draft across empty additions or reviewed settings.
 /// Saved engineer edits, mapping changes and nonempty collection changes refuse.
 fn applied_draft_collection(config: &Path, saved: &Saved) -> anyhow::Result<Option<Collection>> {
-    let store = crate::state::store(config);
+    let store = kyubi_collector::state::store(config);
     applied_draft_collection_at(config, saved, &store)
 }
 
@@ -493,7 +497,7 @@ fn applied_draft_collection_at(
         return Ok(None);
     }
     let current_mapping = std::fs::read(mapping_bundle::current(store)?.mapping)?;
-    let schema = crate::workspace::load_for_edit(config)?
+    let schema = kyubi_collector::workspace::load_for_edit(config)?
         .context
         .mapping_schema()?;
     if kyubi_mapping_csv::write_mapping(
@@ -658,7 +662,7 @@ impl WorkspaceIo for Backend {
     fn component_settings(
         &self,
     ) -> Result<Vec<kyubi_adapter_contract::connection_setup::SetupAdapter>, String> {
-        crate::adapter_settings::component_settings(&self.config)
+        kyubi_collector::adapter_settings::component_settings(&self.config)
             .and_then(|owners| {
                 owners
                     .into_values()
@@ -674,7 +678,7 @@ impl WorkspaceIo for Backend {
         owner: &str,
     ) -> Result<kyubi_adapter_contract::connection_setup::SettingsEditor, String> {
         self.reset_setup()?;
-        if crate::state::dir(&self.config) != self.storage.state {
+        if kyubi_collector::state::dir(&self.config) != self.storage.state {
             return Err("Workspace location changed; reopen Kyubi".into());
         }
         let (editing, editor) =
@@ -733,7 +737,7 @@ impl WorkspaceIo for Backend {
             }
             if let Some(file) = &editing.file {
                 let file = file.clone();
-                let owner = crate::adapter_settings::component_owner(
+                let owner = kyubi_collector::adapter_settings::component_owner(
                     &self.config,
                     editing.owner.as_deref().ok_or("Missing settings owner")?,
                 )
@@ -756,8 +760,9 @@ impl WorkspaceIo for Backend {
             let (_, active, summary) = settings_candidate(&self.config, editing, draft)
                 .map_err(|error| format!("{error:#}"))?;
             if let Some(owner) = &editing.owner {
-                let registration = crate::adapter_settings::component_owner(&self.config, owner)
-                    .map_err(|error| format!("{error:#}"))?;
+                let registration =
+                    kyubi_collector::adapter_settings::component_owner(&self.config, owner)
+                        .map_err(|error| format!("{error:#}"))?;
                 let config = self.config.clone();
                 let diagnostics = self.diagnostics.clone();
                 let credentials = self
@@ -845,7 +850,7 @@ impl WorkspaceIo for Backend {
                 return Err("Test these exact settings before review".into());
             }
             if let Some(file) = &editing.file {
-                let owner = crate::adapter_settings::component_owner(
+                let owner = kyubi_collector::adapter_settings::component_owner(
                     &self.config,
                     editing.owner.as_deref().ok_or("Missing settings owner")?,
                 )
@@ -915,7 +920,7 @@ impl WorkspaceIo for Backend {
             let result =
                 commit_connection_change(&self.config, candidate, digest, self.by.as_deref())
                     .map_err(|e| format!("{e:#}"))?;
-            self.collection = capture(&self.config, &crate::state::store(&self.config))
+            self.collection = capture(&self.config, &kyubi_collector::state::store(&self.config))
                 .map_err(|e| format!("Settings stored; reopen to refresh: {e:#}"))?;
             self.connections = self
                 .collection
@@ -942,7 +947,7 @@ impl WorkspaceIo for Backend {
                 return Err("Test these exact settings before confirmation".into());
             }
             if let Some(file) = &editing.file {
-                let owner = crate::adapter_settings::component_owner(
+                let owner = kyubi_collector::adapter_settings::component_owner(
                     &self.config,
                     editing.owner.as_deref().ok_or("Missing settings owner")?,
                 )
@@ -1073,16 +1078,16 @@ impl WorkspaceIo for Backend {
         let by = self.by.clone();
         self.settings_worker = Some(start_probe("kyubi-settings", move || {
             let snapshot = match edit {
-                Some(edit) => crate::settings::update(
+                Some(edit) => kyubi_collector::settings::update(
                     &config,
                     edit.expected,
                     &edit.name,
                     edit.value,
                     by.as_deref(),
                 )?,
-                None => crate::settings::load(&config)?,
+                None => kyubi_collector::settings::load(&config)?,
             };
-            crate::settings::view(snapshot)
+            kyubi_collector::settings::view(snapshot)
         })?);
         Ok(())
     }
@@ -1282,7 +1287,7 @@ impl WorkspaceIo for Backend {
     }
     fn templates(&self) -> Result<Vec<String>, String> {
         crate::equipment_templates::read(
-            &crate::state::dir(&self.config).join("equipment-templates.json"),
+            &kyubi_collector::state::dir(&self.config).join("equipment-templates.json"),
         )
         .map(|items| items.into_iter().map(|p| p.name).collect())
         .map_err(|e| format!("{e:#}"))
@@ -1296,7 +1301,7 @@ impl WorkspaceIo for Backend {
         let pattern = kyubi_context::mapping_template::capture(draft, source, name)
             .map_err(|e| e.to_string())?;
         crate::equipment_templates::store(
-            &crate::state::dir(&self.config).join("equipment-templates.json"),
+            &kyubi_collector::state::dir(&self.config).join("equipment-templates.json"),
             pattern,
         )
         .map_err(|e| format!("{e:#}"))
@@ -1308,7 +1313,7 @@ impl WorkspaceIo for Backend {
         name: &str,
     ) -> Result<kyubi_context::mapping_template::TemplateProposal, String> {
         let pattern = crate::equipment_templates::read(
-            &crate::state::dir(&self.config).join("equipment-templates.json"),
+            &kyubi_collector::state::dir(&self.config).join("equipment-templates.json"),
         )
         .map_err(|e| format!("{e:#}"))?
         .into_iter()
@@ -1344,7 +1349,7 @@ impl WorkspaceIo for Backend {
             )?;
             crate::commands::mapping_import::write_changes(
                 &mut output,
-                &crate::state::store(&self.config),
+                &kyubi_collector::state::store(&self.config),
                 &serialized.changes,
             )?;
             for c in &revision.collection_changes.enabled {
@@ -1354,7 +1359,7 @@ impl WorkspaceIo for Backend {
                 writeln!(output, "Collect - {}:{}", c.device, c.address)?;
             }
             let ontology =
-                crate::ontology::selected(load_for_edit(&self.config)?.ontology.as_ref());
+                kyubi_collector::ontology::selected(load_for_edit(&self.config)?.ontology.as_ref());
             for warning in
                 kyubi_context::mapping_ontology::check_ontology(&ontology, &revision.mapping.rows)
                     .warnings
@@ -1375,11 +1380,11 @@ impl WorkspaceIo for Backend {
             let channels = validate_collection(&self.config, &collection)?;
             admit_packages(&self.config, &channels, &decode(&collection)?)?;
             let change = serialized.change(
-                crate::mapping_history::who(self.by.as_deref())?,
-                crate::log_view::now(),
+                kyubi_collector::mapping_history::who(self.by.as_deref())?,
+                kyubi_collector::log_view::now(),
                 DRAFT.into(),
             );
-            let store = crate::state::store(&self.config);
+            let store = kyubi_collector::state::store(&self.config);
             mapping_commit::commit_inner(
                 draft.review().schema(),
                 &store,
@@ -1419,7 +1424,7 @@ impl WorkspaceIo for Backend {
                 WorkspaceBase {
                     mapping: ExportMetadata {
                         base_digest: mapping_commit::head_digest(&store)?,
-                        captured_at: crate::log_view::utc_text(std::time::SystemTime::now()),
+                        captured_at: kyubi_collector::log_view::utc_text(std::time::SystemTime::now()),
                     },
                     collection_digest: collection_head(&self.config, &store)?,
                 },
@@ -1518,12 +1523,12 @@ pub(crate) fn export_book(config: &Path, out: &Path) -> anyhow::Result<()> {
         .write(
             &channels.context.mapping_schema()?,
             &data,
-            &crate::ontology::allowed_values(channels.ontology.as_ref()),
-            crate::settings::presentation(config)?,
+            &kyubi_collector::ontology::allowed_values(channels.ontology.as_ref()),
+            kyubi_collector::settings::presentation(config)?,
         )
         .map_err(anyhow::Error::from_boxed)?;
-    let _lock = crate::files::lock_destination(out)?;
-    crate::files::write_atomically(out, &bytes)?;
+    let _lock = kyubi_collector::files::lock_destination(out)?;
+    kyubi_collector::files::write_atomically(out, &bytes)?;
     println!(
         "Workspace workbook written. Edit mapping answers and independent Collection choices; close the TUI before importing."
     );
@@ -1643,12 +1648,12 @@ pub(crate) fn load_registered(
     registry: &kyubi_config::setup::DeclarationRegistry,
     limit: std::num::NonZeroUsize,
 ) -> anyhow::Result<kyubi_adapter_contract::connection_setup::SetupDraft> {
-    let bytes = crate::adapter_settings::read(path, limit)?;
+    let bytes = kyubi_collector::adapter_settings::read(path, limit)?;
     if let Ok(draft) = registry.parse_draft(&bytes, limit) {
         return Ok(draft);
     }
     let mut choices = Vec::new();
-    for package in crate::adapter_settings::installed_packages(config)? {
+    for package in kyubi_collector::adapter_settings::installed_packages(config)? {
         let declaration =
             kyubi_config::setup::installed_declaration(package.manifest.setup.clone(), limit)?;
         if let Ok(candidate) =

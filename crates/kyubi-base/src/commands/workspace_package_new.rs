@@ -9,9 +9,9 @@ const RUNTIME: &str = "runtime_profile";
 const PREFIX: &str = "setting_";
 
 pub(crate) fn adapters(config: &Path) -> anyhow::Result<Vec<SetupAdapter>> {
-    let policy = crate::settings::effective(config)?;
+    let policy = kyubi_collector::settings::effective(config)?;
     let repository = kyubi_config::packages::DirectoryPackages::in_state(
-        &crate::state::dir(config),
+        &kyubi_collector::state::dir(config),
         policy.packages,
     )
     .map_err(anyhow::Error::msg)?;
@@ -29,7 +29,7 @@ pub(crate) fn adapters(config: &Path) -> anyhow::Result<Vec<SetupAdapter>> {
         .collect()
 }
 fn form(config: &Path, package: &InstalledAdapter) -> anyhow::Result<SetupAdapter> {
-    let limit = crate::settings::effective(config)?
+    let limit = kyubi_collector::settings::effective(config)?
         .runtime
         .runtime_input_max_bytes;
     let mut schema = package.manifest.setup.clone();
@@ -120,13 +120,13 @@ impl Edit {
         by: Option<&str>,
         expected_policy: kyubi_adapter_contract::configuration::ConfigurationPolicy,
     ) -> anyhow::Result<Self> {
-        let store = crate::state::store(config);
-        let _lock = crate::files::lock_destination(&store)?;
-        let policy = crate::settings::effective(config)?;
+        let store = kyubi_collector::state::store(config);
+        let _lock = kyubi_collector::files::lock_destination(&store)?;
+        let policy = kyubi_collector::settings::effective(config)?;
         anyhow::ensure!(policy == expected_policy, "Policy changed; reopen setup");
         mapping_commit::verify_active(&store)?;
         let repository = kyubi_config::packages::DirectoryPackages::in_state(
-            &crate::state::dir(config),
+            &kyubi_collector::state::dir(config),
             policy.packages,
         )
         .map_err(anyhow::Error::msg)?;
@@ -195,7 +195,7 @@ impl Edit {
             security: policy.security,
         };
         kyubi_config::installed_sources::resolve_instance(
-            &crate::state::dir(config),
+            &kyubi_collector::state::dir(config),
             &definition.instance(),
             policy.packages,
             policy.packages.executable_bytes,
@@ -213,7 +213,7 @@ impl Edit {
             base,
             store,
             policy,
-            actor: crate::mapping_history::who(by)?.to_string(),
+            actor: kyubi_collector::mapping_history::who(by)?.to_string(),
         })
     }
     pub fn is_new(&self) -> bool {

@@ -6,14 +6,19 @@ use std::collections::{HashMap, HashSet};
 
 /// Capture one bounded independent traversal, rejecting repeated identities or
 /// cursors, and always attempt to release the owned session before returning.
-pub(crate) struct DiscoverySnapshot {
+pub struct DiscoverySnapshot {
+    /// The channels as the source named them.
     pub raw_names: Vec<kyubi_adapter_contract::adapter_capabilities::DiscoveredChannel>,
+    /// What the browse found, with its limits and skipped entries.
     pub report: BrowseSnapshot,
+    /// Engineering properties by channel.
     pub properties: HashMap<String, EngineeringProperties>,
+    /// The channels on the wire.
     pub channels: Vec<kyubi_adapter_contract::adapter_source::WireChannel>,
 }
 
-pub(crate) async fn discovery_snapshot(
+/// Browses `definition` once within `capacity` and closes the session.
+pub async fn discovery_snapshot(
     factory: &dyn BrowseFactory,
     definition: &kyubi_adapter_contract::adapter_capabilities::SourceDefinition,
     capacity: std::num::NonZeroUsize,

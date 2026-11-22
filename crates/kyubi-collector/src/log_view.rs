@@ -232,7 +232,8 @@ pub fn now() -> TimestampMs {
     TimestampMs::new(ms)
 }
 
-pub(crate) fn broken_pipe(error: &anyhow::Error) -> bool {
+/// Whether `error` is a closed output (the reader stopped reading).
+pub fn broken_pipe(error: &anyhow::Error) -> bool {
     error
         .downcast_ref::<std::io::Error>()
         .is_some_and(|e| e.kind() == std::io::ErrorKind::BrokenPipe)
@@ -821,7 +822,7 @@ impl Line {
 /// A scalar `value` of `encoding` as text and JSON; what is not a number, a flag or text is shown as
 /// hex (cut short if long).
 /// Reuses the CLI scalar decoder without allocating an unbounded text/JSON payload.
-pub(crate) fn payload_preview_with_policy(
+pub fn payload_preview_with_policy(
     encoding: PayloadEncoding,
     bytes: &[u8],
     policy: InspectionPolicy,
@@ -925,7 +926,7 @@ fn decode_value_with_policy(
 }
 
 /// Where the lines go, and how they are marked.
-pub(crate) type Painted<'a> = (&'a mut dyn Write, &'a dyn Report);
+pub type Painted<'a> = (&'a mut dyn Write, &'a dyn Report);
 
 /// Reads the log as the selection says, writes the lines, and says where it got to.
 #[cfg(test)]
@@ -948,7 +949,8 @@ fn show(
         InspectionPolicy::default(),
     )
 }
-pub(crate) fn show_with_policy(
+/// Reads the log as the selection says, writes the lines and says where it got to.
+pub fn show_with_policy(
     reader: &WalReader,
     names: &Names,
     selection: &Selection,
@@ -986,7 +988,7 @@ pub(crate) fn show_with_policy(
 }
 
 /// One look for records after `after`, for `--follow`.
-pub(crate) fn follow_with_policy(
+pub fn follow_with_policy(
     reader: &WalReader,
     names: &Names,
     selection: &Selection,
@@ -1297,7 +1299,7 @@ pub fn utc_text(time: std::time::SystemTime) -> String {
 }
 
 /// `2026-10-31 19:01:02.345` (UTC), to the millisecond.
-pub(crate) fn time_text(time: TimestampMs) -> String {
+pub fn time_text(time: TimestampMs) -> String {
     let ms = time.get();
     let (secs, millis) = (ms.div_euclid(1_000), ms.rem_euclid(1_000));
     let (days, rest) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));

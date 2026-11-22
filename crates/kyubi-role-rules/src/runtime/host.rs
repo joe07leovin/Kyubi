@@ -22,7 +22,7 @@ use tokio_util::sync::CancellationToken;
 
 /// The site's rules log folder: beside the state store, as the definitions log is.
 pub(crate) fn dir(config: &Path) -> PathBuf {
-    kyubi_base::state::store(config).with_file_name("rules")
+    kyubi_collector::state::store(config).with_file_name("rules")
 }
 
 /// The host, as a service of `run`.
@@ -86,7 +86,9 @@ impl Start for Prepared {
                             () = stop.cancelled() => break,
                             () = tokio::time::sleep(interval) => {}
                         }
-                        if let Err(error) = running.step(kyubi_base::log_view::now().get()).await {
+                        if let Err(error) =
+                            running.step(kyubi_collector::log_view::now().get()).await
+                        {
                             // The bookmark is not advanced; the next tick tries again.
                             tracing::warn!("rules runtime: {error:#}");
                         }
@@ -158,7 +160,7 @@ fn wal(dir: &Path, log: LogId, owners: &kyubi_core::KindOwners) -> anyhow::Resul
         dir,
         log,
         LogMode::Sealing,
-        Arc::new(kyubi_base::log_view::NoAlarms),
+        Arc::new(kyubi_collector::log_view::NoAlarms),
     )
     .owners(owners.clone())
     .build()?)
@@ -175,7 +177,7 @@ impl Running {
         owners: &kyubi_core::KindOwners,
         settings: Settings,
     ) -> anyhow::Result<Self> {
-        let channels = kyubi_base::workspace::load(config)?;
+        let channels = kyubi_collector::workspace::load(config)?;
         let edge = channels.edge_id(None)?;
         let site = super::plans::site(edge.as_str()).ok_or_else(|| {
             anyhow::anyhow!("the edge id {edge} cannot be spelled as a rules site (a-z, 0-9, -)")
@@ -241,7 +243,7 @@ impl Running {
         for (log, dir) in [
             (
                 self.raw.clone(),
-                kyubi_base::log_view::log_dir(&self.config, None),
+                kyubi_collector::log_view::log_dir(&self.config, None),
             ),
             (self.definitions.clone(), crate::book::dir(&self.config)),
         ] {

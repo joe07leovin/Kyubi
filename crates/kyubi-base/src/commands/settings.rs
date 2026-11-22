@@ -1,6 +1,6 @@
 //! The `settings` command handlers (refactor R1: commands apart from the engine library).
-use crate::settings::*;
 use anyhow::Context as _;
+use kyubi_collector::settings::*;
 use std::path::Path;
 
 pub(crate) fn command(config: &Path, args: &crate::cli::SettingsCommand) -> anyhow::Result<()> {

@@ -1,9 +1,9 @@
 //! The `names` command handlers (refactor R1: commands apart from the engine library).
-use crate::names::*;
 use anyhow::{Context as _, Result};
 use kyubi_adapter_contract::{
     adapter_capabilities::BrowseFactory, configuration::ConfigurationPolicy,
 };
+use kyubi_collector::names::*;
 
 use std::{path::Path, sync::Arc};
 
@@ -15,15 +15,15 @@ pub(crate) fn command(
 ) -> Result<()> {
     use crate::cli::NamesCommand;
     if let NamesCommand::Behaviour { key } = args {
-        return crate::behaviour::report(
+        return kyubi_collector::behaviour::report(
             config,
             key.as_deref(),
             &mut std::io::stdout().lock(),
             owners,
         );
     }
-    let channels = crate::workspace::load_for_edit(config)?;
-    let policy = crate::settings::effective(config)?;
+    let channels = kyubi_collector::workspace::load_for_edit(config)?;
+    let policy = kyubi_collector::settings::effective(config)?;
     match args {
         NamesCommand::Behaviour { .. } => {}
         NamesCommand::Import {
@@ -116,12 +116,12 @@ pub(crate) fn command(
                 println!("No captured names to count; import a file first");
                 return Ok(());
             }
-            let _lock = crate::files::lock_destination(&directory(config).join(STATE))?;
+            let _lock = kyubi_collector::files::lock_destination(&directory(config).join(STATE))?;
             let mut saved = read(config, policy)?;
-            let store = crate::state::store(config);
-            let _mapping = crate::files::lock_destination(&store)?;
-            let head = crate::mapping_commit::head_digest(&store)?;
-            let held = crate::mapping_bundle::current(&store)?;
+            let store = kyubi_collector::state::store(config);
+            let _mapping = kyubi_collector::files::lock_destination(&store)?;
+            let head = kyubi_collector::mapping_commit::head_digest(&store)?;
+            let held = kyubi_collector::mapping_bundle::current(&store)?;
             let rows = if held.mapping.is_file() {
                 kyubi_mapping_csv::read_mapping(
                     &channels.context.mapping_schema()?,

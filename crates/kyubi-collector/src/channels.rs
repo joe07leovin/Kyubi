@@ -197,7 +197,8 @@ impl Channels {
         Ok(())
     }
 
-    pub(crate) fn parse(text: &str) -> anyhow::Result<Self> {
+    /// Parses a collection file's text.
+    pub fn parse(text: &str) -> anyhow::Result<Self> {
         let file: ChannelsFile = kyubi_config::input::parse_toml(text)?;
         if let Some(settings) = file.json_ingress {
             settings.validate().map_err(anyhow::Error::msg)?;

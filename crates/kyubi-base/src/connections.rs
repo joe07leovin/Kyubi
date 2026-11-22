@@ -14,10 +14,13 @@ use std::{
 
 /// The current candidate as `connections export` writes it.
 pub fn exported(config: &Path) -> Result<SourceCandidate> {
-    let channels = crate::workspace::load(config)?;
+    let channels = kyubi_collector::workspace::load(config)?;
     Ok(SourceCandidate {
         version: 1,
-        expected: crate::workspace::collection_head(config, &crate::state::store(config))?,
+        expected: kyubi_collector::workspace::collection_head(
+            config,
+            &kyubi_collector::state::store(config),
+        )?,
         runtimes: channels.installed.runtimes,
         connections: channels.installed.connections,
     })
@@ -43,7 +46,7 @@ fn write_new(file: &Path, document: &SourceCandidate) -> Result<()> {
     Ok(())
 }
 fn read(config: &Path, file: &Path) -> Result<(SourceCandidate, String)> {
-    let policy = crate::settings::effective(config)?;
+    let policy = kyubi_collector::settings::effective(config)?;
     let bytes = kyubi_config::input::read_bounded(file, policy.runtime.runtime_input_max_bytes)
         .context("Cannot read source candidate within the input budget")?;
     let text = String::from_utf8(bytes).context("Source candidate must be UTF-8")?;
@@ -74,14 +77,17 @@ pub fn review_candidate(
     Vec<kyubi_config::installed_sources::Launch>,
     String,
 )> {
-    let policy = crate::settings::effective(config)?;
+    let policy = kyubi_collector::settings::effective(config)?;
     let repository = kyubi_config::packages::DirectoryPackages::in_state(
-        &crate::state::dir(config),
+        &kyubi_collector::state::dir(config),
         policy.packages,
     )
     .map_err(anyhow::Error::msg)?;
     let packages = repository.installed().map_err(anyhow::Error::msg)?;
-    let head = crate::workspace::collection_head(config, &crate::state::store(config))?;
+    let head = kyubi_collector::workspace::collection_head(
+        config,
+        &kyubi_collector::state::store(config),
+    )?;
     let review =
         kyubi_integration::sources::review(&candidate, &text, &head, &packages, policy.admission)
             .map_err(anyhow::Error::msg)?;
@@ -90,7 +96,7 @@ pub fn review_candidate(
         .validate_readiness(policy.runtime.handover_timeout_ms)
         .map_err(anyhow::Error::msg)?;
     let launches = kyubi_config::installed_sources::resolve_all(
-        &crate::state::dir(config),
+        &kyubi_collector::state::dir(config),
         &review.desired,
         policy.packages,
         policy.packages.executable_bytes,
@@ -253,9 +259,9 @@ pub fn add_connection(
     id: &String,
     program: Option<&std::path::PathBuf>,
 ) -> Result<()> {
-    let policy = crate::settings::effective(config)?;
+    let policy = kyubi_collector::settings::effective(config)?;
     let repository = kyubi_config::packages::DirectoryPackages::in_state(
-        &crate::state::dir(config),
+        &kyubi_collector::state::dir(config),
         policy.packages,
     )
     .map_err(anyhow::Error::msg)?;
@@ -346,13 +352,13 @@ pub fn apply_candidate(
     ) -> Result<ProbeServices>,
     by: Option<&str>,
 ) -> Result<String> {
-    let store = crate::state::store(config);
+    let store = kyubi_collector::state::store(config);
     if let Some(parent) = store.parent() {
         std::fs::create_dir_all(parent)?;
     }
     {
-        let _lock = crate::files::lock_destination(&store)?;
-        crate::mapping_commit::reconcile(&store, &mut std::io::stderr())?;
+        let _lock = kyubi_collector::files::lock_destination(&store)?;
+        kyubi_collector::mapping_commit::reconcile(&store, &mut std::io::stderr())?;
     }
     let (approved, launches, text) =
         review_candidate(config, candidate.clone(), text, credentials)?;
@@ -383,16 +389,16 @@ pub fn apply_candidate(
         final_review.digest == approved.digest && final_text == text,
         "Candidate, package or runtime changed during testing; review again"
     );
-    let mut collection = crate::workspace::capture(config, &store)?;
+    let mut collection = kyubi_collector::workspace::capture(config, &store)?;
     collection.version = 2;
     collection.replace_package_sources(final_review.desired);
-    let planned=crate::workspace::connection_change(config,&store,collection,Some(text),"Source desired revision stored. A running collector audits validation and affected-source handover; inspect activation and fresh readings separately. No device writes.".into())?;
+    let planned=kyubi_collector::workspace::connection_change(config,&store,collection,Some(text),"Source desired revision stored. A running collector audits validation and affected-source handover; inspect activation and fresh readings separately. No device writes.".into())?;
     ensure!(
         planned.collection_base == approved.expected,
         "Workspace changed during testing; review again"
     );
     let digest = planned.digest.clone();
-    crate::workspace::commit_connection_change(config, planned, &digest, by)
+    kyubi_collector::workspace::commit_connection_change(config, planned, &digest, by)
 }
 
 /// The command line's view of a found channel: one line each, never a stop.
@@ -493,8 +499,8 @@ pub async fn probe(
         operations::LinkState,
     };
     use kyubi_core::SourceEvent;
-    let policy = crate::settings::effective(config)?;
-    let edge = crate::channels::Channels::load(config)?.edge_id(None)?;
+    let policy = kyubi_collector::settings::effective(config)?;
+    let edge = kyubi_collector::channels::Channels::load(config)?.edge_id(None)?;
     let services = build(config, edge.clone(), policy)?;
     ensure!(
         trust
@@ -503,8 +509,10 @@ pub async fn probe(
                 .all(|launch| launch.connection.runtime.is_none()),
         "Review runtime executable/invocation, then explicitly use --trust-runtime for execution"
     );
-    let (alarms, counts, finish, task) =
-        crate::run_alarms::start_with_policy(crate::engine_ports::system_clock(), policy.runtime);
+    let (alarms, counts, finish, task) = kyubi_collector::run_alarms::start_with_policy(
+        kyubi_collector::engine_ports::system_clock(),
+        policy.runtime,
+    );
     let admission = Arc::new(kyubi_process::Admission::new(
         policy.runtime.max_source_workers,
     )?);
@@ -515,8 +523,8 @@ pub async fn probe(
                 ensure!(discovery.is_none(), "Delivery packages expose settings validation, not source discovery");
                 if launch.connection.enabled {
                     let id=launch.connection.id.clone();
-                    let root=std::path::absolute(crate::state::dir(config).join(crate::run_kokonoe::DIR))?;
-                    let (host,_)=crate::run_kokonoe::host(&edge,launch,credentials,&root,vec![],admission.clone(),owners)?;
+                    let root=std::path::absolute(kyubi_collector::state::dir(config).join(kyubi_collector::run_kokonoe::DIR))?;
+                    let (host,_)=kyubi_collector::run_kokonoe::host(&edge,launch,credentials,&root,vec![],admission.clone(),owners)?;
                     host.validate().await?;
                     println!("Destination {id}: settings valid, not connected; no records delivered or progress changed.");
                 }
@@ -535,12 +543,12 @@ pub async fn probe(
                     let device = kyubi_core::DeviceId::new(&definition.connection.id)?;
                     let mut unseen = definition.connection.channels.iter().map(|wire| wire.source_channel(&device).map(|channel| channel.id()))
                         .collect::<std::result::Result<BTreeSet<_>, _>>()?;
-                    let observed = Arc::new(crate::ops_metrics::LinkMetrics::new(crate::engine_ports::system_clock()));
+                    let observed = Arc::new(kyubi_collector::ops_metrics::LinkMetrics::new(kyubi_collector::engine_ports::system_clock()));
                     let origin=kyubi_integration::sources::origin(&definition.connection,definition.runtime_profile.as_ref()).map_err(anyhow::Error::msg)?;
                     let log=kyubi_core::LogId::raw(edge.clone());
-                    let directory=crate::channels::Channels::load(config)?.log_dir();
+                    let directory=kyubi_collector::channels::Channels::load(config)?.log_dir();
                     let position=if directory.join(kyubi_wal::names::MANIFEST_FILE).try_exists()? {
-                        let reader=crate::log_view::open_with_policy(&directory,policy.storage,owners)?;
+                        let reader=kyubi_collector::log_view::open_with_policy(&directory,policy.storage,owners)?;
                         ensure!(kyubi_core::LogReplay::log(&reader)==&log,"Connection test found a foreign source log");
                         kyubi_core::source_position::last_sealed(&reader,&device,origin).await?
                     } else {None};
@@ -548,7 +556,7 @@ pub async fn probe(
                         position,
                         lifecycle: Some(kyubi_core::source_lifecycle::SourceLifecycle {
                             by:kyubi_core::ActorId::new("connection-test")?,device:device.clone(),origin,selected:origin,
-                            history:kyubi_core::source_lifecycle::SourceHistory::Legacy,at:crate::log_view::now(),
+                            history:kyubi_core::source_lifecycle::SourceHistory::Legacy,at:kyubi_collector::log_view::now(),
                             transition:kyubi_core::source_lifecycle::SourceTransition::Opened,
                         }),
                         run: kyubi_core::RunId::new(0), last_seen: BTreeMap::new(), observer: observed.clone(),
@@ -643,7 +651,7 @@ pub(crate) fn command(
     ) -> Result<ProbeServices>,
 ) -> Result<()> {
     use crate::cli::ConnectionsCommand;
-    crate::channels::Channels::load(config)?;
+    kyubi_collector::channels::Channels::load(config)?;
     match args {
         ConnectionsCommand::List => {
             let snapshot = exported(config)?;
@@ -749,7 +757,7 @@ pub(crate) fn command(
                 *trust_runtime || launch.runtime.is_none(),
                 "Review the runtime executable/invocation, then use --trust-runtime for execution"
             );
-            let policy = crate::settings::effective(config)?;
+            let policy = kyubi_collector::settings::effective(config)?;
             let definition = kyubi_adapter_contract::adapter_capabilities::SourceDefinition {
                 connection: launch.connection,
                 runtime_profile: launch.runtime,
@@ -757,14 +765,14 @@ pub(crate) fn command(
             };
             let context = kyubi_adapter_contract::adapter_capabilities::SetupContext {
                 connection: id.clone(),
-                actor: crate::mapping_history::who(by.as_deref())?.to_string(),
-                configuration: crate::mapping_commit::digest_of(&serde_json::to_vec(&(
+                actor: kyubi_collector::mapping_history::who(by.as_deref())?.to_string(),
+                configuration: kyubi_collector::mapping_commit::digest_of(&serde_json::to_vec(&(
                     &planned.digest,
                     policy,
                 ))?),
-                now_ms: crate::log_view::now().get(),
+                now_ms: kyubi_collector::log_view::now().get(),
             };
-            let edge = crate::channels::Channels::load(config)?.edge_id(None)?;
+            let edge = kyubi_collector::channels::Channels::load(config)?.edge_id(None)?;
             let services = build(config, edge, policy)?;
             tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(async {
                 let mut setup=services.setup.setup(&definition.instance()).await?;
@@ -776,7 +784,7 @@ pub(crate) fn command(
                         return Ok::<_,anyhow::Error>(());
                     };
                     let proposal=setup.review(definition.connection.settings.clone(),action.clone(),context.clone()).await?;
-                    let binding=crate::mapping_commit::digest_of(&serde_json::to_vec(&(
+                    let binding=kyubi_collector::mapping_commit::digest_of(&serde_json::to_vec(&(
                         &context.configuration,&context.actor,id,action,&text,&proposal.digest,
                     ))?);
                     println!("{}",proposal.report.summary);
@@ -785,11 +793,11 @@ pub(crate) fn command(
                     println!("{table}\nReview digest: {binding}");
                     if let Some(expected)=confirm {
                         ensure!(expected==&binding,"Preparation/candidate/policy changed; review again");
-                        let store=crate::state::store(config);
-                        let _lock=crate::files::lock_destination(&store)?;
+                        let store=kyubi_collector::state::store(config);
+                        let _lock=kyubi_collector::files::lock_destination(&store)?;
                         let (current,_,current_text)=review(config,file,credentials)?;
                         ensure!(current.digest==planned.digest && current_text==text
-                            && crate::settings::effective(config)?==policy,
+                            && kyubi_collector::settings::effective(config)?==policy,
                             "Workspace, candidate or policy changed during review; review again");
                         let report=setup.confirm(definition.connection.settings.clone(),action.clone(),context,proposal.digest).await?;
                         println!("{}",report.summary);

@@ -45,7 +45,7 @@ fn reviewed_mapping_roundtrip(tag_name: &str) {
         ),
     )
     .unwrap();
-    let store = crate::state::store(&config);
+    let store = kyubi_collector::state::store(&config);
     let (report, _) = crate::demo_plant::browse().unwrap();
     let row = RawMappingRow {
         row: 2,
@@ -76,7 +76,7 @@ fn reviewed_mapping_roundtrip(tag_name: &str) {
         ReviewSession::new(
             vec![row],
             vec![],
-            crate::channels::Channels::load(&config)
+            kyubi_collector::channels::Channels::load(&config)
                 .unwrap()
                 .context
                 .mapping_schema()
@@ -118,7 +118,7 @@ fn reviewed_mapping_roundtrip(tag_name: &str) {
     );
     app.handle_key(key('y'));
     assert!(app.status_message.as_ref().unwrap().contains("Stored 1"));
-    let held = crate::mapping_bundle::current(&store).unwrap();
+    let held = kyubi_collector::mapping_bundle::current(&store).unwrap();
     let bytes = std::fs::read(held.mapping).unwrap();
     assert_eq!(
         read_mapping(&schema_fixture::schema(), &bytes).unwrap()[0].status,
@@ -162,19 +162,22 @@ fn reviewed_mapping_roundtrip(tag_name: &str) {
         change.at,
     )
     .unwrap();
-    let other = crate::mapping_bundle::current(&imported).unwrap();
+    let other = kyubi_collector::mapping_bundle::current(&imported).unwrap();
     assert_eq!(bytes, std::fs::read(other.mapping).unwrap());
-    let history = crate::mapping_history::last(&crate::mapping_history::dir_beside(&store))
-        .unwrap()
-        .unwrap();
-    let imported_history =
-        crate::mapping_history::last(&crate::mapping_history::dir_beside(&imported))
-            .unwrap()
-            .unwrap();
+    let history = kyubi_collector::mapping_history::last(
+        &kyubi_collector::mapping_history::dir_beside(&store),
+    )
+    .unwrap()
+    .unwrap();
+    let imported_history = kyubi_collector::mapping_history::last(
+        &kyubi_collector::mapping_history::dir_beside(&imported),
+    )
+    .unwrap()
+    .unwrap();
     assert_eq!(history, imported_history);
     assert_eq!(
         history.provenance.as_ref().unwrap().digest,
-        crate::mapping_commit::digest_of(&bytes)
+        kyubi_collector::mapping_commit::digest_of(&bytes)
     );
     let mut out = Vec::new();
     crate::model_show::run_with(

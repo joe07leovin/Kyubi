@@ -73,7 +73,7 @@ pub fn approvals(
 }
 
 /// The history entry for an import of `file` that stored `changes`.
-pub(crate) fn change_of_at(
+pub fn change_of_at(
     by: ActorId,
     file: &Path,
     changes: &MappingChanges,
@@ -161,7 +161,7 @@ pub fn describe(change: &MappingChange) -> String {
 }
 
 /// Existing CSV writer and import approval helper shared with workspace apply.
-pub(crate) fn serialize(
+pub fn serialize(
     session: &kyubi_context::mapping_review::ReviewSession,
     metadata: Option<&kyubi_context::mapping_revision::ExportMetadata>,
 ) -> Result<kyubi_context::mapping_review::SerializedReview, String> {

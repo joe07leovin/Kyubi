@@ -102,18 +102,22 @@ pub(crate) fn validate_batch(events: &[Record]) -> Result<()> {
     Ok(())
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Snapshot {
+/// What a running set-up was started from: the digests of its settings, configuration, collection and mapping.
+pub struct Snapshot {
+    /// The digest of the whole set-up.
     pub digest: Hash32,
     policy: Option<Hash32>,
     config: Hash32,
     collection: Option<Hash32>,
+    /// The mapping bundle in use, if any.
     pub bundle: Option<String>,
     imported: Option<RecordRef>,
 }
 fn hash(bytes: &[u8]) -> Hash32 {
     Hash32::from_bytes(Sha256::digest(bytes).into())
 }
-fn read(path: &Path, maximum: usize) -> Result<Option<Vec<u8>>> {
+/// Reads a file of at most `maximum` bytes; none if it is missing.
+pub fn read(path: &Path, maximum: usize) -> Result<Option<Vec<u8>>> {
     match std::fs::metadata(path) {
         Ok(meta) => {
             ensure!(
@@ -190,7 +194,8 @@ impl Probe {
     }
 }
 impl Snapshot {
-    pub(crate) fn capture(
+    /// Captures the set-up as it is on disk now.
+    pub fn capture(
         config: &Path,
         store: &Path,
         owners: &kyubi_core::KindOwners,

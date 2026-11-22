@@ -5,8 +5,8 @@ use std::path::Path;
 
 use crate::cli::MappingReviewArgs;
 use crate::commands::mapping_export::read_state_context;
-use crate::files::lock_destination;
-use crate::mapping_commit::head_digest;
+use kyubi_collector::files::lock_destination;
+use kyubi_collector::mapping_commit::head_digest;
 
 /// Runs `mapping review` on the terminal.
 pub fn run(config: &Path, args: &MappingReviewArgs) -> anyhow::Result<()> {
@@ -24,12 +24,12 @@ pub fn run(config: &Path, args: &MappingReviewArgs) -> anyhow::Result<()> {
     }
 
     let terminal = crate::role::terminal()?;
-    let channels = crate::workspace::load_for_edit(config)?;
+    let channels = kyubi_collector::workspace::load_for_edit(config)?;
     let schema = channels.context.mapping_schema()?;
     let store = args
         .into
         .clone()
-        .unwrap_or_else(|| crate::state::store(config));
+        .unwrap_or_else(|| kyubi_collector::state::store(config));
 
     // Take the draft lock before reading the file so no other TUI or export races us.
     let _draft_lock = lock_destination(&args.file)?;
@@ -58,7 +58,7 @@ pub fn run(config: &Path, args: &MappingReviewArgs) -> anyhow::Result<()> {
         .unwrap_or((None, 0));
 
     // Build the stored mapping's current yes-rows for the diff baseline.
-    let held = crate::mapping_bundle::current(&store)?;
+    let held = kyubi_collector::mapping_bundle::current(&store)?;
     let stored_rows = read_stored_rows(&schema, &held.mapping)?;
 
     let session =

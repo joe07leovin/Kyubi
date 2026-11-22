@@ -1,5 +1,5 @@
 //! The `kyubi keys` command, end to end over a site's keys and logs.
-use crate::at_rest::*;
+use kyubi_collector::at_rest::*;
 use kyubi_core::{Limit, LogStore as _};
 use kyubi_security::keys::KeyProvider as _;
 use kyubi_wal::config::RecordCipher as _;
@@ -11,7 +11,7 @@ fn config(dir: &std::path::Path, cipher: Option<Arc<AtRest>>) -> WalConfig {
         dir,
         kyubi_core::testing::sample_log(),
         LogMode::Sealing,
-        Arc::new(crate::log_view::NoAlarms),
+        Arc::new(kyubi_collector::log_view::NoAlarms),
     );
     let builder = match cipher {
         Some(cipher) => builder.cipher(cipher),
@@ -74,7 +74,7 @@ fn keys_rotate_and_restore_on_another_computer_with_the_recovery_key() {
     // Another computer: the state folder's ring came with the data, the master key did not.
     let other = tempfile::tempdir().unwrap();
     let moved = site(other.path(), Some("encrypt = true\nrotate_days = 0\n"));
-    std::fs::create_dir_all(crate::state::dir(&moved)).unwrap();
+    std::fs::create_dir_all(kyubi_collector::state::dir(&moved)).unwrap();
     std::fs::copy(ring_file(&config), ring_file(&moved)).unwrap();
     let lost = run(&moved, KeysCommand::Status).unwrap_err().to_string();
     assert!(lost.contains("kyubi keys restore"), "{lost}");

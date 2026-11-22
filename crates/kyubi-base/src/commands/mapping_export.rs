@@ -1,12 +1,12 @@
 //! The `mapping_export` command handlers (refactor R1: commands apart from the engine library).
 use crate::cli::{MappingExportArgs, MappingFormat};
-use crate::discovery::discovery_snapshot;
-use crate::files::{lock_destination, write_atomically};
-use crate::log_view::utc_text;
 use crate::mapping_export::*;
 use crate::style::{self, Stream, Tone};
 use anyhow::{Context as _, anyhow};
 use kyubi_adapter_contract::adapter_capabilities::BrowseFactory;
+use kyubi_collector::discovery::discovery_snapshot;
+use kyubi_collector::files::{lock_destination, write_atomically};
+use kyubi_collector::log_view::utc_text;
 
 use kyubi_context::mapping_evidence::{RuleAnswer, check_equipment_rules};
 use kyubi_context::mapping_export::{Suggest, merge};
@@ -30,7 +30,7 @@ pub fn run(
         kyubi_adapter_contract::configuration::ConfigurationPolicy,
     ) -> anyhow::Result<std::sync::Arc<dyn BrowseFactory>>,
 ) -> anyhow::Result<()> {
-    let channels = crate::workspace::load_for_edit(config)?;
+    let channels = kyubi_collector::workspace::load_for_edit(config)?;
     let format = resolve_format(args)?;
     if format == MappingFormat::Xlsx {
         // Before a browse that can take minutes, not after it.
@@ -38,8 +38,8 @@ pub fn run(
     }
     // Held from before the kept rows are read until the new file is in place.
     let _lock = args.out.as_deref().map(lock_destination).transpose()?;
-    let store = crate::state::store(config);
-    let base_digest = crate::mapping_commit::head_digest(&store)?;
+    let store = kyubi_collector::state::store(config);
+    let base_digest = kyubi_collector::mapping_commit::head_digest(&store)?;
     let captured_at = utc_text(std::time::SystemTime::now());
     let metadata = kyubi_context::mapping_revision::ExportMetadata {
         base_digest: base_digest.clone(),
@@ -52,9 +52,14 @@ pub fn run(
             let data = read_state_context(&schema, path)?;
             if let Some(export) = &data.export {
                 let csv = write_mapping(&schema, &data.rows)?;
-                crate::mapping_commit::check_base(&schema, &store, &export.base_digest, &csv)?;
+                kyubi_collector::mapping_commit::check_base(
+                    &schema,
+                    &store,
+                    &export.base_digest,
+                    &csv,
+                )?;
             } else if base_digest != "none"
-                && crate::mapping_commit::digest_of(&write_mapping(&schema, &data.rows)?)
+                && kyubi_collector::mapping_commit::digest_of(&write_mapping(&schema, &data.rows)?)
                     != base_digest
             {
                 return Err(anyhow!(
@@ -67,8 +72,11 @@ pub fn run(
     };
     // A kept CSV has no rules sheet: the rules stored by the last workbook import apply.
     if rule_lines.is_empty() {
-        let store = crate::state::store(config);
-        rule_lines = read_stored_rules(&schema, &crate::mapping_bundle::current(&store)?.rules)?;
+        let store = kyubi_collector::state::store(config);
+        rule_lines = read_stored_rules(
+            &schema,
+            &kyubi_collector::mapping_bundle::current(&store)?.rules,
+        )?;
     }
     let (device_id, report, properties) = if args.demo_plant {
         let (report, properties) = crate::demo_plant::browse()?;
@@ -78,7 +86,7 @@ pub fn run(
             .device
             .as_deref()
             .ok_or_else(|| anyhow!("give --device, or --demo-plant"))?;
-        let policy = crate::settings::effective(config)?;
+        let policy = kyubi_collector::settings::effective(config)?;
         let definition = channels
             .installed
             .definitions(policy.security)
@@ -96,7 +104,7 @@ pub fn run(
             .build()?;
         let browsing = style::spinner(
             format!("Browsing {id} (read only)"),
-            crate::settings::presentation(config)?,
+            kyubi_collector::settings::presentation(config)?,
         );
         let browsed = runtime.block_on(discovery_snapshot(
             factory.as_ref(),
@@ -108,7 +116,7 @@ pub fn run(
         (id.to_owned(), snapshot.report, snapshot.properties)
     };
 
-    let ontology = crate::ontology::selected(channels.ontology.as_ref());
+    let ontology = kyubi_collector::ontology::selected(channels.ontology.as_ref());
     // The pattern's rules are the Yes lines of the workbook's pattern rules sheet (ADR 0009).
     let rules: Vec<SiteRule> = rule_lines
         .iter()
@@ -116,7 +124,7 @@ pub fn run(
         .map(|line| line.rule.clone())
         .collect();
     let configured = crate::mapping_import::configured_channels(&channels, args.demo_plant)?;
-    crate::adapter_names::Names::new(&configured).supply(&mut existing);
+    kyubi_collector::adapter_names::Names::new(&configured).supply(&mut existing);
     let known = Known::from_rows(&existing, &schema);
     let every_rule: Vec<SiteRule> = rule_lines.iter().map(|l| l.rule.clone()).collect();
     let proposals = propose_rules(&existing, &every_rule, &schema);
@@ -195,14 +203,14 @@ pub fn run(
                         },
                         bulk: EquipmentAnswers::default(),
                     },
-                    &crate::ontology::allowed_values(channels.ontology.as_ref()),
-                    crate::settings::presentation(config)?,
+                    &kyubi_collector::ontology::allowed_values(channels.ontology.as_ref()),
+                    kyubi_collector::settings::presentation(config)?,
                 )
                 .map_err(anyhow::Error::from_boxed)?
         }
     };
     // A browse can take minutes: never stamp a newer head onto an older snapshot.
-    let current_base = crate::mapping_commit::head_digest(&store)?;
+    let current_base = kyubi_collector::mapping_commit::head_digest(&store)?;
     if current_base != base_digest {
         return Err(anyhow!(
             "stored mapping changed during export; re-export to a new file"
@@ -283,8 +291,8 @@ pub(crate) fn kept_file(config: &Path, args: &MappingExportArgs) -> Option<PathB
         return Some(keep.clone());
     }
     // The stored mapping is the current bundle's, or the older `mapping.csv` itself.
-    let store = crate::state::store(config);
-    let stored = crate::mapping_bundle::current(&store).map_or(store, |b| b.mapping);
+    let store = kyubi_collector::state::store(config);
+    let stored = kyubi_collector::mapping_bundle::current(&store).map_or(store, |b| b.mapping);
     let beside = [stored, config.with_file_name("mapping.xlsx")];
     args.out
         .iter()

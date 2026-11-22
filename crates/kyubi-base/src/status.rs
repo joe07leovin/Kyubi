@@ -1,8 +1,8 @@
 //! `kyubi status`: what the engine last reported, the roles that stopped and what was set
 //! aside, read from the state folder (a command, not the engine; refactor R1).
-use crate::operations::*;
 use anyhow::{Result, anyhow};
 use kyubi_adapter_contract::operations::*;
+use kyubi_collector::operations::*;
 use std::path::Path;
 use std::time::Duration;
 
@@ -10,12 +10,12 @@ pub(crate) fn status(
     config: &Path,
     json_output: bool,
     registry: &crate::role::Registry,
-    clock: &crate::engine_ports::Clock,
+    clock: &kyubi_collector::engine_ports::Clock,
 ) -> Result<()> {
-    let policy =
-        crate::settings::existing(config)?.map_or_else(crate::settings::bootstrap, |s| s.policy);
+    let policy = kyubi_collector::settings::existing(config)?
+        .map_or_else(kyubi_collector::settings::bootstrap, |s| s.policy);
     let snapshot = Backend {
-        state: crate::state::dir(config),
+        state: kyubi_collector::state::dir(config),
         max_bytes: policy.runtime.operations_max_bytes.get(),
     }
     .snapshot()
@@ -25,14 +25,16 @@ pub(crate) fn status(
         Duration::from_millis(policy.ui.freshness_ms.get()),
     );
     // Read from the store itself, so it is shown even while nothing runs.
-    let aside =
-        crate::run_kokonoe::positions(&crate::state::dir(config).join(crate::run_kokonoe::DIR))
-            .set_aside_summaries()
-            .map_err(|e| anyhow!("{e}"))?;
+    let aside = kyubi_collector::run_kokonoe::positions(
+        &kyubi_collector::state::dir(config).join(kyubi_collector::run_kokonoe::DIR),
+    )
+    .set_aside_summaries()
+    .map_err(|e| anyhow!("{e}"))?;
     // Roles that stopped are listed only when there are any, so a healthy status reads as before.
-    let mut roles: Vec<(String, String)> = crate::role::stopped(&crate::state::dir(config))
-        .into_iter()
-        .collect();
+    let mut roles: Vec<(String, String)> =
+        crate::role::stopped(&kyubi_collector::state::dir(config))
+            .into_iter()
+            .collect();
     roles.extend(registry.failed().iter().map(|(role, reason)| {
         (
             format!("the {role} role"),

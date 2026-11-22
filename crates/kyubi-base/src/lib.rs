@@ -2,30 +2,18 @@
 //! the model and ontology, and certificates. Optional roles join through [`role`]; the program
 //! crate hands them in with [`main`]. The base names no role.
 
-mod adapter_names;
-pub mod adapter_settings;
 mod adapters;
-pub mod behaviour;
 mod browse;
 mod business_preview;
 mod cert;
-pub mod channels;
 /// Command handlers apart from the engine library (refactor R1).
 pub mod commands;
 pub mod deploy_folder;
-/// One bounded browse of a source (the names reader and the mapping export).
-pub mod discovery;
-/// What the engine takes from outside (refactor R1).
-pub mod engine_ports;
-/// Safe file writes and the destination lock, shared by the engine and the commands.
-pub mod files;
 /// `kyubi run`: the roles' services composed around the engine.
 pub mod launch;
-mod site_settings;
 /// `kyubi status` (a command over the engine's state folder).
 mod status;
 // Clap turns doc comments into help text, so documenting every field would change the help.
-pub mod at_rest;
 #[allow(missing_docs)]
 pub mod cli;
 pub mod connections;
@@ -34,37 +22,16 @@ mod demo_plant;
 mod demo_reset;
 mod equipment_templates;
 mod inspect;
-mod kokonoe_config;
-pub mod log_view;
-pub mod mapping_bundle;
-pub mod mapping_commit;
 pub mod mapping_export;
-pub mod mapping_history;
 pub mod mapping_import;
 mod mapping_review;
 pub mod mapping_view;
 pub mod model_show;
-mod names;
-pub mod ontology;
 mod ontology_proposals;
 mod ontology_show;
-pub mod operations;
-mod ops_metrics;
 pub mod role;
-pub mod run;
-mod run_alarms;
-mod run_backfill;
-mod run_business;
-mod run_history;
-pub mod run_kokonoe;
-mod run_recovery;
-mod run_reload;
-mod run_sources;
 pub mod secrets;
-pub mod settings;
-pub mod state;
 mod style;
-pub mod workspace;
 pub mod workspace_context;
 
 use std::process::ExitCode;
@@ -105,7 +72,7 @@ pub fn package_factory(
     use kyubi_adapter_contract::adapter_source::*;
     use kyubi_core::SourceError;
     use std::{ffi::OsString, sync::Arc};
-    let state = std::path::absolute(state::dir(config))?;
+    let state = std::path::absolute(kyubi_collector::state::dir(config))?;
     let admission = Arc::new(kyubi_process::Admission::new(
         policy.runtime.max_source_workers,
     )?);
@@ -264,15 +231,15 @@ fn run(program: role::Program) -> anyhow::Result<()> {
         .with_ansi(style::enabled(style::Stream::Err))
         .init();
     if let Some(dir) = &cli.state {
-        state::set_override(dir.clone());
+        kyubi_collector::state::set_override(dir.clone());
     }
     if behaviour.layout && !matches!(cli.command, Some(Command::State(StateCommand::Migrate))) {
-        state::refuse_old_layout(&cli.config)?;
+        kyubi_collector::state::refuse_old_layout(&cli.config)?;
     }
     // Encryption at rest: the site's cipher for every log this process opens. `kyubi keys`
     // works on the keys themselves (a restore runs before the keys open).
     if !matches!(cli.command, Some(Command::Keys(_))) {
-        at_rest::install(&cli.config, log_view::now().get())?;
+        kyubi_collector::at_rest::install(&cli.config, kyubi_collector::log_view::now().get())?;
     }
     let credentials: std::sync::Arc<dyn kyubi_credentials::CredentialProvider> =
         secrets::resolver(&cli.config);
@@ -300,10 +267,15 @@ fn run(program: role::Program) -> anyhow::Result<()> {
             })
         }
         Some(Command::Kokonoe(cli::KokonoeCommand::Bookmark { destination, from })) => {
-            run_kokonoe::bookmark_command(&cli.config, destination, from, &owners)
+            kyubi_collector::run_kokonoe::bookmark_command(&cli.config, destination, from, &owners)
         }
         Some(Command::Kokonoe(cli::KokonoeCommand::Resend { destination })) => {
-            run_kokonoe::resend_command(&cli.config, destination, credentials.clone(), &owners)
+            kyubi_collector::run_kokonoe::resend_command(
+                &cli.config,
+                destination,
+                credentials.clone(),
+                &owners,
+            )
         }
         Some(Command::Connections(args)) => connections::command(
             &cli.config,
@@ -345,7 +317,12 @@ fn run(program: role::Program) -> anyhow::Result<()> {
         Some(Command::Check { file }) => {
             let file = match file {
                 Some(file) => file.clone(),
-                None => mapping_bundle::current(&state::store(&cli.config))?.mapping,
+                None => {
+                    kyubi_collector::mapping_bundle::current(&kyubi_collector::state::store(
+                        &cli.config,
+                    ))?
+                    .mapping
+                }
             };
             commands::mapping_import::check(
                 &cli.config,
@@ -379,7 +356,7 @@ fn run(program: role::Program) -> anyhow::Result<()> {
             })
         }
         Some(Command::Workspace(cli::WorkspaceCommand::Export { out })) => {
-            workspace::export(&cli.config, out)
+            commands::workspace::export(&cli.config, out)
         }
         Some(Command::Workspace(cli::WorkspaceCommand::Apply(args))) => {
             commands::workspace::apply(&cli.config, args)
@@ -398,7 +375,7 @@ fn run(program: role::Program) -> anyhow::Result<()> {
         Some(Command::Run(args)) => launch::run(
             &cli.config,
             args,
-            &engine_ports::Ports {
+            &kyubi_collector::engine_ports::Ports {
                 credentials: credentials.clone(),
                 owners: owners.clone(),
                 clock: clock.clone(),
@@ -407,7 +384,7 @@ fn run(program: role::Program) -> anyhow::Result<()> {
             &registry,
             |config, edge, policy| {
                 package_factory(config, edge, policy, credentials.clone()).map(|factory| {
-                    run::ReadServices {
+                    kyubi_collector::run::ReadServices {
                         source: factory.clone(),
                         browse: factory.clone(),
                         history: factory,
@@ -459,7 +436,9 @@ fn run(program: role::Program) -> anyhow::Result<()> {
         Some(Command::Demo(DemoCommand::Reset)) => {
             demo_reset::run(&cli.config, cli.state.as_deref())
         }
-        Some(Command::State(StateCommand::Migrate)) => state::migrate_command(&cli.config),
+        Some(Command::State(StateCommand::Migrate)) => {
+            kyubi_collector::state::migrate_command(&cli.config)
+        }
         Some(Command::Keys(command)) => {
             commands::keys::command(&cli.config, command, &owners, &mut std::io::stdout())
         }

@@ -2,11 +2,11 @@
 
 use crate::cli::{MappingCheckArgs, MappingImportArgs};
 use crate::commands::mapping_export::read_state_context;
-use crate::files::lock_destination;
 use crate::mapping_export::{read_stored_rules, rules_bytes};
 use crate::mapping_import::*;
 use crate::style::{self, Stream, Tone};
 use anyhow::{Context as _, anyhow};
+use kyubi_collector::files::lock_destination;
 
 use kyubi_context::mapping_diff::diff_mappings;
 use kyubi_context::mapping_equipment::disagreements;
@@ -47,7 +47,7 @@ pub fn check_with(
         &mut std::io::empty(),
         out,
         problems,
-        crate::log_view::now,
+        kyubi_collector::log_view::now,
     )
 }
 
@@ -80,7 +80,7 @@ pub fn run_with(
         input,
         out,
         problems,
-        crate::log_view::now,
+        kyubi_collector::log_view::now,
     )
 }
 
@@ -117,12 +117,12 @@ pub(crate) fn process(
     problems: &mut dyn Write,
     now: impl FnOnce() -> kyubi_core::TimestampMs,
 ) -> anyhow::Result<Outcome> {
-    let channels = crate::workspace::load_for_edit(config)?;
+    let channels = kyubi_collector::workspace::load_for_edit(config)?;
     // Who and which edge, known before anything is stored: an import is never left out of the
     // history.
     let history = match mode {
         Mode::Import => Some((
-            crate::mapping_history::who(args.by.as_deref())?,
+            kyubi_collector::mapping_history::who(args.by.as_deref())?,
             channels.edge_id(args.edge.as_deref())?,
         )),
         Mode::Check => None,
@@ -131,7 +131,7 @@ pub(crate) fn process(
     let store = args
         .into
         .clone()
-        .unwrap_or_else(|| crate::state::store(config));
+        .unwrap_or_else(|| kyubi_collector::state::store(config));
     // Held from before the stored file is read until the new one is in place. A check writes
     // nothing, not even the lock file, so it never creates the state folder either.
     let _lock = match mode {
@@ -146,7 +146,7 @@ pub(crate) fn process(
             let lock = lock_destination(&store)?;
             // Under the lock, before reading the stored mapping: finish any import that a crash left
             // between activation and its history record, so the state read below is consistent.
-            crate::mapping_commit::reconcile(&store, out)?;
+            kyubi_collector::mapping_commit::reconcile(&store, out)?;
             Some(lock)
         }
         Mode::Check => None,
@@ -154,7 +154,7 @@ pub(crate) fn process(
 
     let reading = style::spinner(
         format!("Reading {}", args.file.display()),
-        crate::settings::presentation(config)?,
+        kyubi_collector::settings::presentation(config)?,
     );
     let read = read_state_context(&schema, &args.file);
     reading.finish_and_clear();
@@ -170,10 +170,10 @@ pub(crate) fn process(
     // enrich the diagnostic and diff view below, not the reviewed CSV bytes.
     let bytes = kyubi_mapping_csv::write_mapping_with(&schema, &rows)?;
     let configured = configured_channels(&channels, args.demo_plant)?;
-    let names = crate::adapter_names::Names::new(&configured);
+    let names = kyubi_collector::adapter_names::Names::new(&configured);
     names.supply(&mut rows);
-    let names = crate::adapter_names::Names::from_rows(&rows);
-    let preview_head = crate::mapping_commit::head_digest(&store)?;
+    let names = kyubi_collector::adapter_names::Names::from_rows(&rows);
+    let preview_head = kyubi_collector::mapping_commit::head_digest(&store)?;
     if export.is_none() {
         writeln!(
             problems,
@@ -186,11 +186,11 @@ pub(crate) fn process(
         .is_some_and(|e| e.eq_ignore_ascii_case("xlsx"));
     // The workbook's pattern rules sheet is stored in the same bundle as the mapping; a CSV has none
     // and carries the stored rules over as they are.
-    let held = crate::mapping_bundle::current(&store)?;
+    let held = kyubi_collector::mapping_bundle::current(&store)?;
     let rules_path = held.rules.clone();
     let new_rules = if workbook {
         let bytes = rules_bytes(&rules)?;
-        let stored = crate::mapping_bundle::read_optional(&rules_path)?;
+        let stored = kyubi_collector::mapping_bundle::read_optional(&rules_path)?;
         let nothing_to_keep = rules.is_empty() && stored.is_none();
         (!nothing_to_keep && stored.as_deref() != Some(&bytes[..])).then_some(bytes)
     } else {
@@ -218,7 +218,7 @@ pub(crate) fn process(
     write_equipment_answers(out, problems, &answers)?;
 
     // Unknown machine types and measures are kept and proposed, never an error.
-    let ontology = crate::ontology::selected(channels.ontology.as_ref());
+    let ontology = kyubi_collector::ontology::selected(channels.ontology.as_ref());
     let check = check_ontology(&ontology, &rows);
     for warning in &check.warnings {
         let header = schema
@@ -348,7 +348,7 @@ pub(crate) fn process(
     let expected_base = export
         .as_ref()
         .map_or(preview_head.as_str(), |m| m.base_digest.as_str());
-    crate::mapping_commit::check_base(&schema, &store, expected_base, &bytes)?;
+    kyubi_collector::mapping_commit::check_base(&schema, &store, expected_base, &bytes)?;
     let same_mapping = std::fs::read(&held.mapping).is_ok_and(|current| current == bytes);
     if same_mapping && new_rules.is_none() {
         writeln!(
@@ -415,16 +415,17 @@ pub(crate) fn process(
     };
     // Mapping, rules and the history record are one recoverable transaction: the new bundle is
     // staged, switched in, and recorded as exactly one history event, with recovery on a crash.
-    let approved = crate::mapping_history::approvals(&mapped, &changes, &rules);
-    let change = crate::mapping_history::change_of_at(by, &args.file, &changes, approved, now());
+    let approved = kyubi_collector::mapping_history::approvals(&mapped, &changes, &rules);
+    let change =
+        kyubi_collector::mapping_history::change_of_at(by, &args.file, &changes, approved, now());
     let storing = style::spinner(
         "Storing the mapping",
-        crate::settings::presentation(config)?,
+        kyubi_collector::settings::presentation(config)?,
     );
     // Commit owns the write lock and checks the reviewed base again. A race
     // after this preview is refused rather than overwriting another import.
     drop(_lock);
-    let stored = crate::mapping_commit::commit(
+    let stored = kyubi_collector::mapping_commit::commit(
         &schema,
         &store,
         &bytes,
@@ -453,8 +454,8 @@ pub(crate) fn process(
     )?;
     let proposed = crate::ontology_proposals::from_warnings_with_limit(
         &check.warnings,
-        crate::log_view::now(),
-        crate::settings::presentation(config)?,
+        kyubi_collector::log_view::now(),
+        kyubi_collector::settings::presentation(config)?,
     );
     let proposals = crate::ontology_proposals::file_beside(&store);
     if crate::ontology_proposals::record(&proposals, &proposed)? > 0 {

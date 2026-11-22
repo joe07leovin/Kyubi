@@ -2,8 +2,8 @@
 
 use std::path::PathBuf;
 
-use crate::log_view::Since;
 use clap::{Args, Parser, Subcommand, ValueEnum};
+use kyubi_collector::log_view::Since;
 
 /// Kyubi: reads plant machine data into a tamper-evident log.
 #[derive(Debug, Parser)]

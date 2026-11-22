@@ -8,7 +8,7 @@
 //! New rows remain suggestions. Schema defaults come from the captured context selection.
 
 #[cfg(test)]
-use crate::log_view::utc_text;
+use kyubi_collector::log_view::utc_text;
 use kyubi_context::mapping_export::{Suggest, merge};
 use std::collections::HashMap;
 use std::path::Path;
@@ -77,7 +77,7 @@ pub(crate) fn reason_counts<'a>(reasons: impl Iterator<Item = &'a str>) -> Vec<(
 
 /// Shared suggestion/merge path for a live workspace; no export file required.
 pub(crate) fn workspace_rows(
-    channels: &crate::channels::Channels,
+    channels: &kyubi_collector::channels::Channels,
     device: &str,
     report: &BrowseSnapshot,
     properties: &HashMap<String, EngineeringProperties>,
@@ -85,7 +85,7 @@ pub(crate) fn workspace_rows(
     rules: &[RuleLine],
     schema: &MappingSchema,
 ) -> Vec<RawMappingRow> {
-    let ontology = crate::ontology::selected(channels.ontology.as_ref());
+    let ontology = kyubi_collector::ontology::selected(channels.ontology.as_ref());
     let confirmed: Vec<SiteRule> = rules
         .iter()
         .filter(|r| r.status == MappingStatus::Confirmed)
@@ -113,8 +113,8 @@ pub(crate) fn workspace_rows(
 mod tests {
     use crate::cli::{MappingExportArgs, MappingFormat};
     use crate::commands::mapping_export::{kept_file, read_state, resolve_format};
-    use crate::files::{lock_destination, write_atomically};
     use kyubi_adapter_contract::adapter_capabilities::BrowseIssue;
+    use kyubi_collector::files::{lock_destination, write_atomically};
     use kyubi_context::mapping_ontology::Ontology;
     use kyubi_context::mapping_workbook::WorkbookData;
     use kyubi_core::{EngineeringRange, PayloadEncoding, UnitOfMeasure};
@@ -126,7 +126,7 @@ mod tests {
     const PLC: &str = "urn:fixture";
 
     static ONTOLOGY: std::sync::LazyLock<Ontology> =
-        std::sync::LazyLock::new(crate::ontology::shipped);
+        std::sync::LazyLock::new(kyubi_collector::ontology::shipped);
 
     static KNOWN: std::sync::LazyLock<Known> = std::sync::LazyLock::new(Known::default);
 
@@ -721,7 +721,9 @@ mod tests {
             "isa88".to_owned(),
             "isa51".to_owned(),
         ]));
-        let allowed = crate::ontology::allowed_values(Some(&crate::ontology::test_dictionary()));
+        let allowed = kyubi_collector::ontology::allowed_values(Some(
+            &kyubi_collector::ontology::test_dictionary(),
+        ));
         let bytes = kyubi_mapping_xlsx::write_workbook(
             &schema,
             &WorkbookData {
@@ -876,7 +878,9 @@ mod tests {
             ("area", "salts".into()),
             ("unit", "u200".into()),
         ]);
-        let allowed = crate::ontology::allowed_values(Some(&crate::ontology::test_dictionary()));
+        let allowed = kyubi_collector::ontology::allowed_values(Some(
+            &kyubi_collector::ontology::test_dictionary(),
+        ));
         std::fs::write(
             &path,
             write_xlsx(
@@ -918,7 +922,9 @@ mod tests {
                 write_xlsx(
                     &schema_fixture::schema(),
                     std::slice::from_ref(&edited),
-                    &crate::ontology::allowed_values(Some(&crate::ontology::test_dictionary())),
+                    &kyubi_collector::ontology::allowed_values(Some(
+                        &kyubi_collector::ontology::test_dictionary(),
+                    )),
                 )
                 .unwrap(),
             ),
@@ -944,7 +950,9 @@ mod tests {
                 write_xlsx(
                     &schema_fixture::schema(),
                     &merged.rows,
-                    &crate::ontology::allowed_values(Some(&crate::ontology::test_dictionary())),
+                    &kyubi_collector::ontology::allowed_values(Some(
+                        &kyubi_collector::ontology::test_dictionary(),
+                    )),
                 )
                 .unwrap()
             };
@@ -1083,7 +1091,7 @@ mod tests {
 
     #[test]
     fn merge_infers_equipment_classes_and_evidence_confidence_on_opaque_tags() {
-        let mut ontology = crate::ontology::shipped();
+        let mut ontology = kyubi_collector::ontology::shipped();
         let mut classes = ontology.classes().to_vec();
         if let Some(reactor) = classes.iter_mut().find(|t| t.name == "reactor") {
             reactor.must_have = vec!["level".into(), "temperature".into()];

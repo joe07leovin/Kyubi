@@ -1,7 +1,7 @@
 //! The `ontology_proposals` command handlers (refactor R1: commands apart from the engine library).
-use crate::channels::Channels;
 use crate::cli::{OntologyProposalsArgs, OntologyRuleProposalsArgs};
 use crate::ontology_proposals::*;
+use kyubi_collector::channels::Channels;
 
 use std::path::Path;
 
@@ -10,7 +10,7 @@ pub fn run(config: &Path, args: &OntologyProposalsArgs) -> anyhow::Result<()> {
     let file = args
         .file
         .clone()
-        .unwrap_or_else(|| file_beside(&crate::state::store(config)));
+        .unwrap_or_else(|| file_beside(&kyubi_collector::state::store(config)));
     show(&file, &mut std::io::stdout())
 }
 
@@ -22,7 +22,7 @@ pub fn run_rule_proposals(config: &Path, args: &OntologyRuleProposalsArgs) -> an
         None
     };
     let path = channels.as_ref().and_then(|c| c.ontology.as_ref());
-    let ontology = crate::ontology::selected(path);
+    let ontology = kyubi_collector::ontology::selected(path);
     let stored = crate::mapping_view::load(config)?;
     render_rule_proposals(&ontology, &stored.rows, args.json, &mut std::io::stdout())
 }

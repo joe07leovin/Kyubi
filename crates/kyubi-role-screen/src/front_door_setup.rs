@@ -16,14 +16,14 @@ const DRAFT: &str = "setup-draft";
 
 impl Ports {
     fn setup_path(&self) -> PathBuf {
-        kyubi_base::state::dir(&self.config).join("setup-draft.json")
+        kyubi_collector::state::dir(&self.config).join("setup-draft.json")
     }
 
     /// The stored draft and its digest; an untouched site has the empty draft.
     pub(super) fn setup_draft(&self) -> Result<(api::Digest, api::SetupDraft), api::Error> {
         // A draft at rest: encrypted when the site encrypts.
         let read = std::fs::read(self.setup_path())
-            .and_then(|bytes| kyubi_base::at_rest::open_file(DRAFT_FILE, bytes));
+            .and_then(|bytes| kyubi_collector::at_rest::open_file(DRAFT_FILE, bytes));
         let draft = match read {
             Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| {
                 tracing::warn!("the set-up draft cannot be read: {e}");
@@ -49,7 +49,8 @@ impl Ports {
             tracing::warn!("the set-up choices cannot be read: {e}");
             api::Error::Unavailable
         };
-        let channels = kyubi_base::workspace::load(&self.config).map_err(|e| unavailable(&e))?;
+        let channels =
+            kyubi_collector::workspace::load(&self.config).map_err(|e| unavailable(&e))?;
         let collector = channels.edge_id(None).ok().map(|e| e.to_string());
         let mut adapters = self.packages()?;
         adapters.truncate(budget.items.get());
@@ -62,7 +63,7 @@ impl Ports {
                 templates: vec![],
             });
         };
-        let limit = kyubi_base::settings::bootstrap()
+        let limit = kyubi_collector::settings::bootstrap()
             .runtime
             .runtime_input_max_bytes;
         let catalog = kyubi_context::schema_pack::Catalog::load(&directory, limit)
@@ -229,11 +230,12 @@ impl Ports {
     /// A delivery package declares its fields without the read-side setup capability.
     fn packages(&self) -> Result<Vec<api::AdapterChoice>, api::Error> {
         use kyubi_adapter_contract::adapter::ResourceKind as R;
-        let installed = kyubi_base::adapter_settings::all_installed(&self.config).map_err(|e| {
-            tracing::warn!("the installed packages cannot be read: {e:#}");
-            api::Error::Unavailable
-        })?;
-        let shown = kyubi_base::settings::effective(&self.config)
+        let installed =
+            kyubi_collector::adapter_settings::all_installed(&self.config).map_err(|e| {
+                tracing::warn!("the installed packages cannot be read: {e:#}");
+                api::Error::Unavailable
+            })?;
+        let shown = kyubi_collector::settings::effective(&self.config)
             .map(|policy| self.presentations(policy.packages))
             .unwrap_or_default();
         Ok(installed
@@ -524,9 +526,11 @@ impl Ports {
                 cause: applied.err(),
             });
             let bytes = serde_json::to_vec_pretty(&next).map_err(|_| api::Error::Unavailable)?;
-            return kyubi_base::at_rest::seal_file(DRAFT_FILE, &bytes)
+            return kyubi_collector::at_rest::seal_file(DRAFT_FILE, &bytes)
                 .map_err(anyhow::Error::from)
-                .and_then(|sealed| kyubi_base::files::write_atomically(&self.setup_path(), &sealed))
+                .and_then(|sealed| {
+                    kyubi_collector::files::write_atomically(&self.setup_path(), &sealed)
+                })
                 .map_err(|e| {
                     tracing::warn!("the set-up draft was not stored: {e:#}");
                     api::Error::Unavailable
@@ -616,9 +620,11 @@ impl Ports {
             }
         };
         let bytes = serde_json::to_vec_pretty(&next).map_err(|_| api::Error::Unavailable)?;
-        kyubi_base::at_rest::seal_file(DRAFT_FILE, &bytes)
+        kyubi_collector::at_rest::seal_file(DRAFT_FILE, &bytes)
             .map_err(anyhow::Error::from)
-            .and_then(|sealed| kyubi_base::files::write_atomically(&self.setup_path(), &sealed))
+            .and_then(|sealed| {
+                kyubi_collector::files::write_atomically(&self.setup_path(), &sealed)
+            })
             .map_err(|e| {
                 tracing::warn!("the set-up draft was not stored: {e:#}");
                 api::Error::Unavailable

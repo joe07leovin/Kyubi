@@ -168,7 +168,7 @@ pub(crate) fn all(
     limits: Limits,
 ) -> HashMap<String, api::Presentation> {
     let listed = kyubi_config::packages::DirectoryPackages::in_state(
-        &kyubi_base::state::dir(config),
+        &kyubi_collector::state::dir(config),
         packages,
     )
     .and_then(|repository| repository.artifacts());

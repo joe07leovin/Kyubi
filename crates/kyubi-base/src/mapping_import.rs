@@ -26,7 +26,7 @@ use kyubi_context::mapping_workbook::{EquipmentAnswers, RuleLine};
 #[cfg(test)]
 use kyubi_mapping_csv::write_mapping;
 
-use crate::channels::Channels;
+use kyubi_collector::channels::Channels;
 
 /// What the command did.
 #[derive(Debug, PartialEq, Eq)]
@@ -118,7 +118,7 @@ pub fn configured_channels(channels: &Channels, demo: bool) -> anyhow::Result<Ve
     if let Some(catalog) = &channels.mapping_catalog {
         return Ok(catalog.clone());
     }
-    Ok(crate::workspace::sources(channels))
+    Ok(kyubi_collector::workspace::sources(channels))
 }
 
 /// The rows of the stored mapping; none if there is no file. A stored file that cannot be read is
@@ -338,7 +338,7 @@ mod tests {
             out.contains("Validation report: 5 Yes rows checked"),
             "{out}"
         );
-        let first = crate::mapping_bundle::current(&store).unwrap();
+        let first = kyubi_collector::mapping_bundle::current(&store).unwrap();
         assert!(first.mapping.is_file());
         assert!(
             out.contains("Changed (0):") && out.contains("Removed (0):"),
@@ -379,7 +379,7 @@ mod tests {
             "{out}"
         );
         // A new bundle was switched in; the previous one is kept whole.
-        let second = crate::mapping_bundle::current(&store).unwrap();
+        let second = kyubi_collector::mapping_bundle::current(&store).unwrap();
         assert_ne!(first, second);
         assert!(first.mapping.is_file());
     }
@@ -564,7 +564,7 @@ mod tests {
         let (result, out, problems) = import(&file, &store, true, "");
         assert_eq!(result.unwrap(), Outcome::Stored(5), "{out}{problems}");
         assert!(
-            crate::mapping_bundle::current(&store)
+            kyubi_collector::mapping_bundle::current(&store)
                 .unwrap()
                 .mapping
                 .is_file()
@@ -595,7 +595,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("demo.csv");
         let store = dir.path().join("mapping.csv");
-        let history = crate::mapping_history::dir_beside(&store);
+        let history = kyubi_collector::mapping_history::dir_beside(&store);
         export_demo(&file, MappingFormat::Csv);
         decided(&file, &FIVE[..3], "confirmed");
 
@@ -630,14 +630,14 @@ mod tests {
         assert_eq!(second.unwrap(), Outcome::Stored(3), "{out}");
 
         let mut verified = Vec::new();
-        crate::log_view::verify_to(
+        kyubi_collector::log_view::verify_to(
             &history,
             &mut verified,
-            &crate::engine_ports::Quiet,
+            &kyubi_collector::engine_ports::Quiet,
             &Default::default(),
         )
         .unwrap();
-        let reader = crate::log_view::open(&history, &Default::default()).unwrap();
+        let reader = kyubi_collector::log_view::open(&history, &Default::default()).unwrap();
         let lines: Vec<String> = reader
             .rows_since_blocking(None, kyubi_core::Limit::new(10).unwrap())
             .unwrap()
@@ -648,7 +648,7 @@ mod tests {
                     .open::<kyubi_context_contract::context_audit::MappingChange>()
                     .map(Result::unwrap)
                 {
-                    Some(c) => crate::mapping_history::describe(&c),
+                    Some(c) => kyubi_collector::mapping_history::describe(&c),
                     None => panic!("not a MappingChange"),
                 }
             })
@@ -727,7 +727,7 @@ mod tests {
         let file = dir.path().join("demo.xlsx");
         let store = dir.path().join("mapping.csv");
         export_demo(&file, MappingFormat::Xlsx);
-        let schema = crate::channels::Channels::load(&config_in(dir.path()))
+        let schema = kyubi_collector::channels::Channels::load(&config_in(dir.path()))
             .unwrap()
             .context
             .mapping_schema()
@@ -753,7 +753,9 @@ mod tests {
         let bytes = write_workbook(
             &schema,
             &with_rules,
-            &crate::ontology::allowed_values(Some(&crate::ontology::test_dictionary())),
+            &kyubi_collector::ontology::allowed_values(Some(
+                &kyubi_collector::ontology::test_dictionary(),
+            )),
         )
         .unwrap();
         std::fs::write(&file, bytes).unwrap();
@@ -766,7 +768,7 @@ mod tests {
             "{out}"
         );
         assert!(out.contains("affects 3 tags:"), "{out}");
-        let bundle = crate::mapping_bundle::current(&store).unwrap();
+        let bundle = kyubi_collector::mapping_bundle::current(&store).unwrap();
         assert!(
             bundle.rules.is_file(),
             "stored in the same bundle as the mapping"
@@ -841,7 +843,9 @@ mod tests {
             kyubi_mapping_xlsx::write_workbook(
                 &schema,
                 data,
-                &crate::ontology::allowed_values(Some(&crate::ontology::test_dictionary())),
+                &kyubi_collector::ontology::allowed_values(Some(
+                    &kyubi_collector::ontology::test_dictionary(),
+                )),
             )
             .unwrap()
         } else {
@@ -912,8 +916,8 @@ mod tests {
                 import_without_legacy_flag(&bb, &store).0.unwrap(),
                 Outcome::Stored(2)
             );
-            let head = crate::mapping_commit::head_digest(&store).unwrap();
-            let bundle = crate::mapping_bundle::current_name(&store).unwrap();
+            let head = kyubi_collector::mapping_commit::head_digest(&store).unwrap();
+            let bundle = kyubi_collector::mapping_bundle::current_name(&store).unwrap();
             let error = import(&a, &store, true, "").0.unwrap_err().to_string();
             assert!(
                 error.contains("stale mapping base")
@@ -923,8 +927,14 @@ mod tests {
             );
             let (checked, _, _) = check_file(&a, &store);
             assert_eq!(checked.unwrap_err().to_string(), error);
-            assert_eq!(crate::mapping_commit::head_digest(&store).unwrap(), head);
-            assert_eq!(crate::mapping_bundle::current_name(&store).unwrap(), bundle);
+            assert_eq!(
+                kyubi_collector::mapping_commit::head_digest(&store).unwrap(),
+                head
+            );
+            assert_eq!(
+                kyubi_collector::mapping_bundle::current_name(&store).unwrap(),
+                bundle
+            );
             // Export a fresh file from B's current mapping, preserving both tags.
             let fresh = dir.path().join(format!("fresh.{ext}"));
             export_demo(&fresh, format);
@@ -942,7 +952,7 @@ mod tests {
                 Outcome::Stored(3)
             );
             // Metadata is never part of stored mapping bytes (stable content digest).
-            let held = crate::mapping_bundle::current(&store).unwrap();
+            let held = kyubi_collector::mapping_bundle::current(&store).unwrap();
             assert!(
                 kyubi_mapping_csv::read_export_metadata(&std::fs::read(held.mapping).unwrap())
                     .unwrap()
@@ -957,7 +967,7 @@ mod tests {
             }
             let legacy = dir.path().join(format!("legacy.{ext}"));
             write_review_file(&legacy, &data);
-            let protected_head = crate::mapping_commit::head_digest(&store).unwrap();
+            let protected_head = kyubi_collector::mapping_commit::head_digest(&store).unwrap();
             let (result, warning) = import_without_legacy_flag(&legacy, &store);
             assert!(
                 result
@@ -970,7 +980,7 @@ mod tests {
                 "{warning}"
             );
             assert_eq!(
-                crate::mapping_commit::head_digest(&store).unwrap(),
+                kyubi_collector::mapping_commit::head_digest(&store).unwrap(),
                 protected_head
             );
             assert_eq!(

@@ -25,7 +25,7 @@ struct BusinessIndex {
 impl Default for BusinessIndex {
     fn default() -> Self {
         Self::with_capacity(
-            crate::settings::bootstrap()
+            kyubi_collector::settings::bootstrap()
                 .runtime
                 .inspect_index_capacity
                 .get(),
@@ -190,10 +190,10 @@ impl Backend {
         let diagnostics = self.diagnostics.clone();
         let _guard = tracing::dispatcher::set_default(&diagnostics);
         if !self.readers.contains_key(&kind) {
-            let state = crate::state::dir(&self.config);
+            let state = kyubi_collector::state::dir(&self.config);
             let path = match kind {
                 LogKind::Raw => {
-                    let channels = crate::channels::Channels::load(&self.config)
+                    let channels = kyubi_collector::channels::Channels::load(&self.config)
                         .map_err(|e| InspectError::Unavailable(e.to_string()))?;
                     if self.business
                         && let Some(path) = self
@@ -209,9 +209,9 @@ impl Backend {
                         channels.log_dir()
                     }
                 }
-                LogKind::Mapping => {
-                    crate::mapping_history::dir_beside(&crate::state::store(&self.config))
-                }
+                LogKind::Mapping => kyubi_collector::mapping_history::dir_beside(
+                    &kyubi_collector::state::store(&self.config),
+                ),
                 LogKind::Write => state.join("write"),
                 _ => {
                     return Err(InspectError::InvalidRequest(
@@ -230,10 +230,10 @@ impl Backend {
                 Err(e) => return Err(InspectError::ReadFailed(e.to_string())),
                 Ok(_) => {}
             }
-            let storage = crate::settings::effective(&self.config)
+            let storage = kyubi_collector::settings::effective(&self.config)
                 .map_err(|e| InspectError::ReadFailed(format!("{e:#}")))?
                 .storage;
-            let reader = crate::log_view::open_with_policy(&path, storage, &self.owners)
+            let reader = kyubi_collector::log_view::open_with_policy(&path, storage, &self.owners)
                 .map_err(|e| InspectError::ReadFailed(format!("{e:#}")))?;
             if reader.log().kind != kind {
                 return Err(InspectError::ReadFailed("foreign log kind".into()));
@@ -419,10 +419,10 @@ type Resources =
     std::collections::BTreeMap<String, kyubi_business::business_presentation::Resource>;
 fn resources(config: &Path) -> Result<Resources, InspectError> {
     (|| -> anyhow::Result<Resources> {
-        let channels = crate::workspace::load(config)?;
-        let policy = crate::settings::effective(config)?;
+        let channels = kyubi_collector::workspace::load(config)?;
+        let policy = kyubi_collector::settings::effective(config)?;
         let packages = kyubi_config::packages::DirectoryPackages::in_state(
-            &crate::state::dir(config),
+            &kyubi_collector::state::dir(config),
             policy.packages,
         )
         .map_err(anyhow::Error::msg)?;
@@ -546,7 +546,7 @@ fn preview_with_policy(
                 ("Encoding", format!("{:?}", r.channel.encoding)),
                 (
                     "Value (declared encoding)",
-                    crate::log_view::payload_preview_with_policy(
+                    kyubi_collector::log_view::payload_preview_with_policy(
                         r.channel.encoding,
                         r.payload.as_bytes(),
                         policy,
@@ -758,7 +758,7 @@ fn preview_with_policy(
                 row.open::<kyubi_context_contract::context_audit::MappingChange>()
             {
                 e.at = Some(r.at);
-                e.summary = crate::mapping_history::describe(&r);
+                e.summary = kyubi_collector::mapping_history::describe(&r);
                 fields.extend([
                     ("Actor", r.by.to_string()),
                     ("File", r.file.clone()),
@@ -942,7 +942,7 @@ mod tests {
             state.join("raw"),
             LogId::raw(EdgeId::new("test-edge").unwrap()),
             LogMode::Sealing,
-            Arc::new(crate::log_view::NoAlarms),
+            Arc::new(kyubi_collector::log_view::NoAlarms),
         )
         .build()
         .unwrap();
@@ -1219,7 +1219,7 @@ mod tests {
             dir.path().join("state/write"),
             LogId::write(EdgeId::new("test-edge").unwrap()),
             LogMode::Sealing,
-            Arc::new(crate::log_view::NoAlarms),
+            Arc::new(kyubi_collector::log_view::NoAlarms),
         )
         .build()
         .unwrap();

@@ -1,5 +1,5 @@
 //! The `kyubi keys` command handler (refactor R1: commands apart from the engine library).
-use crate::at_rest::*;
+use kyubi_collector::at_rest::*;
 use kyubi_security::keyring::KeyRing;
 
 /// `kyubi keys`.
@@ -13,10 +13,12 @@ pub fn command(
     out: &mut dyn std::io::Write,
 ) -> anyhow::Result<()> {
     use crate::cli::KeysCommand;
-    let limit = crate::settings::bootstrap().runtime.runtime_input_max_bytes;
+    let limit = kyubi_collector::settings::bootstrap()
+        .runtime
+        .runtime_input_max_bytes;
     let keys = keys(config);
     let path = ring_file(config);
-    let now = crate::log_view::now().get();
+    let now = kyubi_collector::log_view::now().get();
     match command {
         KeysCommand::Status => {
             let encrypt = settings(config)?.is_some_and(|s| s.encrypt);

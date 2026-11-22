@@ -76,7 +76,7 @@ pub(crate) fn run(
 ) -> Result<(), Error> {
     let bytes = kyubi_fs::read_bounded(
         path,
-        kyubi_base::settings::bootstrap()
+        kyubi_collector::settings::bootstrap()
             .runtime
             .runtime_input_max_bytes,
     )?;
@@ -174,13 +174,13 @@ impl kyubi_engine_api::Look for PlantLook {
 pub(crate) fn plant_sites(config: &Path, owners: &kyubi_core::KindOwners) -> Result<(), Error> {
     use kyubi_core::LogReplay;
     // The applied site (base file plus reviewed settings), the one `run` seals with.
-    let channels = kyubi_base::workspace::load(config)?;
-    let reader = kyubi_base::log_view::open(&channels.log_dir(), owners)?;
+    let channels = kyubi_collector::workspace::load(config)?;
+    let reader = kyubi_collector::log_view::open(&channels.log_dir(), owners)?;
     let log = reader.log().clone();
     let head = reader.head();
     let clock = SystemClock;
     let now = clock.now_ms();
-    let policy = kyubi_base::settings::bootstrap().inspection;
+    let policy = kyubi_collector::settings::bootstrap().inspection;
     let since = head.and_then(|h| {
         kyubi_core::SeqId::new(
             h.id()
@@ -227,7 +227,7 @@ pub(crate) fn plant_sites(config: &Path, owners: &kyubi_core::KindOwners) -> Res
             },
             kyubi_engine_api::ReadBudget {
                 items: NonZeroUsize::MIN,
-                bytes: kyubi_base::settings::bootstrap()
+                bytes: kyubi_collector::settings::bootstrap()
                     .runtime
                     .runtime_input_max_bytes,
             },

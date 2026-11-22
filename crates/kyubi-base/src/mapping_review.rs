@@ -43,7 +43,7 @@ impl kyubi_context_contract::context_audit::MappingApply for BinMappingApply {
         change: MappingChange,
     ) -> Result<usize, MappingApplyError> {
         // Parse and validate the draft.
-        let channels = crate::workspace::load_for_edit(&self.config)
+        let channels = kyubi_collector::workspace::load_for_edit(&self.config)
             .map_err(|e| MappingApplyError::Other(e.to_string()))?;
 
         let schema = channels
@@ -77,7 +77,7 @@ impl kyubi_context_contract::context_audit::MappingApply for BinMappingApply {
         let edge = channels
             .edge_id(self.edge_name.as_deref())
             .map_err(|e| MappingApplyError::Other(e.to_string()))?;
-        crate::mapping_commit::commit(
+        kyubi_collector::mapping_commit::commit(
             &schema,
             &self.store,
             draft,
@@ -104,7 +104,7 @@ impl kyubi_context::ports::DraftSave for BinDraftSave {
         &self,
         session: &kyubi_context::mapping_review::ReviewSession,
     ) -> Result<kyubi_context::mapping_review::SerializedReview, String> {
-        crate::mapping_history::serialize(session, self.0.as_ref())
+        kyubi_collector::mapping_history::serialize(session, self.0.as_ref())
     }
 }
 
@@ -119,7 +119,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
-    use crate::mapping_commit::head_digest;
+    use kyubi_collector::mapping_commit::head_digest;
 
     fn make_row(i: usize, addr: &str, status: &str) -> RawMappingRow {
         RawMappingRow {

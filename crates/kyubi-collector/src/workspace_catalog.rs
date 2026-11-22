@@ -13,7 +13,7 @@ use std::{
 impl Collection {
     /// Validate the complete inventory independently of delivery selection limits.
     /// Address-only workspace keys must be unambiguous across representations.
-    pub(crate) fn package_catalog(
+    pub fn package_catalog(
         &self,
         capacity: NonZeroUsize,
     ) -> Result<BTreeMap<String, Vec<WireChannel>>> {
@@ -68,7 +68,7 @@ impl Collection {
     /// Apply workspace selection without changing connection ownership or options.
     /// A disabled connection keeps its configured selection; selecting it requires
     /// the existing reviewed connection action, never an implicit enable.
-    pub(crate) fn select_package_channels(&mut self, selected: &BTreeSet<SignalKey>) -> Result<()> {
+    pub fn select_package_channels(&mut self, selected: &BTreeSet<SignalKey>) -> Result<()> {
         let Some(mut installed) = self.installed.clone() else {
             return Ok(());
         };
@@ -130,7 +130,7 @@ impl Collection {
     /// A separately reviewed connection edit supersedes selected channel options.
     /// Inventory from another package/version/pin or source settings revision
     /// cannot be silently reassigned.
-    pub(crate) fn replace_package_sources(&mut self, desired: InstalledSources) {
+    pub fn replace_package_sources(&mut self, desired: InstalledSources) {
         self.source_catalog
             .retain(|id, _| desired.connections.iter().any(|source| &source.id == id));
         for source in &desired.connections {
@@ -163,9 +163,10 @@ impl Collection {
     }
 }
 
-#[cfg(test)]
+/// A collection with one installed package, in a temporary folder, for tests.
+#[cfg(any(test, feature = "test-support"))]
 #[allow(clippy::unwrap_used)]
-pub(crate) fn fixture() -> (tempfile::TempDir, std::path::PathBuf, Collection) {
+pub fn fixture() -> (tempfile::TempDir, std::path::PathBuf, Collection) {
     use kyubi_adapter_contract::{
         adapter_source::WireProtocol,
         connection_setup::SetupDraft,

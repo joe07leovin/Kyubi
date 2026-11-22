@@ -33,22 +33,31 @@ pub fn allowed_values(dictionary: Option<&Dictionary>) -> AllowedValues {
     }
 }
 /// One selected machine kind or quantity, with its meaning.
-pub(crate) struct TermInfo {
+pub struct TermInfo {
+    /// Its name.
     pub name: String,
+    /// What it means.
     pub description: String,
+    /// The kind it belongs to, if any.
     pub parent: Option<String>,
+    /// Other names for it.
     pub synonyms: Vec<String>,
 }
 /// Selected dictionary details for the existing reference screen/command.
-pub(crate) struct OntologyInfo {
+pub struct OntologyInfo {
+    /// The dictionary's id.
     pub id: String,
+    /// Its version.
     pub version: String,
+    /// The machine kinds it selects.
     pub machine_types: Vec<TermInfo>,
+    /// The quantities it selects.
     pub measures: Vec<TermInfo>,
+    /// The loaded dictionary.
     pub ontology: Ontology,
 }
 /// Even an empty selection has a valid, empty reference view.
-pub(crate) fn info(dictionary: Option<&Dictionary>) -> Option<OntologyInfo> {
+pub fn info(dictionary: Option<&Dictionary>) -> Option<OntologyInfo> {
     let empty = Dictionary::default();
     let d = dictionary.unwrap_or(&empty);
     let terms = |items: &[kyubi_context::mapping_ontology::Term]| {
@@ -70,8 +79,10 @@ pub(crate) fn info(dictionary: Option<&Dictionary>) -> Option<OntologyInfo> {
         ontology: d.ontology.clone(),
     })
 }
-#[cfg(test)]
-pub(crate) fn test_dictionary() -> Dictionary {
+/// The sample dictionary (ONT-001) the tests use.
+#[cfg(any(test, feature = "test-support"))]
+#[allow(clippy::expect_used)]
+pub fn test_dictionary() -> Dictionary {
     Dictionary::load(
         &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context/dictionary"),
         &["ONT-001".into()],
@@ -79,8 +90,9 @@ pub(crate) fn test_dictionary() -> Dictionary {
     )
     .expect("valid sample dictionary")
 }
-#[cfg(test)]
-pub(crate) fn shipped() -> Ontology {
+/// The sample dictionary's ontology.
+#[cfg(any(test, feature = "test-support"))]
+pub fn shipped() -> Ontology {
     test_dictionary().ontology
 }
 #[cfg(test)]

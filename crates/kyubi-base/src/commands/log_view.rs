@@ -1,5 +1,5 @@
 //! The `log_view` command handlers (refactor R1: commands apart from the engine library).
-use crate::log_view::*;
+use kyubi_collector::log_view::*;
 
 use std::io::Write;
 use std::path::Path;
@@ -15,11 +15,11 @@ pub fn read(
     args: &crate::cli::ReadArgs,
     owners: &kyubi_core::KindOwners,
 ) -> anyhow::Result<()> {
-    let settings = crate::settings::effective(config)?;
+    let settings = kyubi_collector::settings::effective(config)?;
     let policy = settings.presentation;
     let history = args.mapping_history;
     let dir = if history {
-        crate::mapping_history::dir_beside(&crate::state::store(config))
+        kyubi_collector::mapping_history::dir_beside(&kyubi_collector::state::store(config))
     } else {
         log_dir(config, args.log.as_deref())
     };
@@ -47,9 +47,10 @@ pub fn read(
     let stdout = std::io::stdout();
     let mut out = stdout.lock();
     if !args.json && !history && args.log.is_none() {
-        for (owner, peers) in
-            crate::operations::peer_versions(config, settings.runtime.operations_max_bytes.get())
-        {
+        for (owner, peers) in kyubi_collector::operations::peer_versions(
+            config,
+            settings.runtime.operations_max_bytes.get(),
+        ) {
             for peer in peers {
                 writeln!(
                     out,

@@ -13,10 +13,12 @@ pub fn bootstrap() -> ConfigurationPolicy {
     )]
     kyubi_config::bootstrap_policy().expect("valid shipped runtime policy")
 }
-pub(crate) fn path(config: &Path) -> PathBuf {
+/// The site settings file beside the state store.
+pub fn path(config: &Path) -> PathBuf {
     crate::state::dir(config).join(FILE)
 }
-pub(crate) fn load(config: &Path) -> anyhow::Result<ConfigurationSnapshot> {
+/// Loads the site settings.
+pub fn load(config: &Path) -> anyhow::Result<ConfigurationSnapshot> {
     let (channels, snapshot) = desired(config)?;
     channels
         .installed
@@ -24,9 +26,9 @@ pub(crate) fn load(config: &Path) -> anyhow::Result<ConfigurationSnapshot> {
         .map_err(anyhow::Error::msg)?;
     Ok(snapshot)
 }
-// Configuration repair must remain available when source readiness admission fails.
-// The policy repository still validates its own schema, ranges and revision.
-pub(crate) fn desired(
+/// Configuration repair must remain available when source readiness admission fails.
+/// The policy repository still validates its own schema, ranges and revision.
+pub fn desired(
     config: &Path,
 ) -> anyhow::Result<(crate::channels::Channels, ConfigurationSnapshot)> {
     let channels = crate::channels::Channels::load(config)?;
@@ -40,7 +42,7 @@ pub fn existing(config: &Path) -> anyhow::Result<Option<ConfigurationSnapshot>> 
     existing_at(&crate::state::dir(config))
 }
 /// Read an explicitly selected state location before changing workspace selection.
-pub(crate) fn existing_at(state: &Path) -> anyhow::Result<Option<ConfigurationSnapshot>> {
+pub fn existing_at(state: &Path) -> anyhow::Result<Option<ConfigurationSnapshot>> {
     let path = state.join(FILE);
     match std::fs::metadata(&path) {
         Ok(_) => Ok(Some(kyubi_config::Database::read(&path)?.snapshot()?)),
@@ -49,7 +51,7 @@ pub(crate) fn existing_at(state: &Path) -> anyhow::Result<Option<ConfigurationSn
     }
 }
 /// Takes the workspace mutation lock before replacing policy; database CAS also applies.
-pub(crate) fn update(
+pub fn update(
     config: &Path,
     expected: kyubi_core::Hash32,
     name: &str,
@@ -66,7 +68,8 @@ pub(crate) fn update(
     replace(config, expected, policy, by)
 }
 
-pub(crate) fn replace(
+/// Replaces the stored settings with a reviewed document.
+pub fn replace(
     config: &Path,
     expected: kyubi_core::Hash32,
     policy: ConfigurationPolicy,
@@ -92,7 +95,8 @@ pub(crate) fn replace(
     )?;
     Ok(next)
 }
-pub(crate) fn view(
+/// The settings as a reviewable view.
+pub fn view(
     snapshot: ConfigurationSnapshot,
 ) -> anyhow::Result<kyubi_adapter_contract::configuration::SettingsView> {
     let body = serde_json::to_value(snapshot.policy)?;
@@ -117,7 +121,8 @@ pub(crate) fn view(
     })
 }
 
-pub(crate) fn read_document(
+/// Reads a settings document from `path`.
+pub fn read_document(
     path: &Path,
 ) -> anyhow::Result<(kyubi_config::document::Document, kyubi_core::Hash32)> {
     use std::io::Read as _;
@@ -138,7 +143,7 @@ pub(crate) fn read_document(
 
 /// Capture read-only presentation settings; an absent legacy store uses owned defaults.
 /// An existing invalid store always fails, never falls back.
-pub(crate) fn presentation(
+pub fn presentation(
     config: &Path,
 ) -> anyhow::Result<kyubi_adapter_contract::configuration::PresentationPolicy> {
     Ok(existing(config)?.map_or_else(Default::default, |v| v.policy.presentation))

@@ -16,7 +16,8 @@ pub const FILE: &str = "operations.json";
 fn micros(d: Duration) -> u64 {
     u64::try_from(d.as_micros()).unwrap_or(u64::MAX)
 }
-pub(crate) fn state_word(state: LinkState) -> &'static str {
+/// A link state in words.
+pub fn state_word(state: LinkState) -> &'static str {
     match state {
         LinkState::Connecting => "connecting",
         LinkState::Up => "up",
@@ -25,7 +26,8 @@ pub(crate) fn state_word(state: LinkState) -> &'static str {
         LinkState::Failed => "failed",
     }
 }
-pub(crate) fn phase_word(phase: Phase) -> &'static str {
+/// A run phase in words.
+pub fn phase_word(phase: Phase) -> &'static str {
     match phase {
         Phase::Running => "running",
         Phase::Stopped => "stopped",
@@ -97,7 +99,8 @@ fn rate_json(rate: Option<Rate>) -> Value {
         |r| json!({"per_second":r.per_second,"window_us":micros(r.window)}),
     )
 }
-pub(crate) fn encode(s: &Snapshot) -> Value {
+/// The operations snapshot as JSON.
+pub fn encode(s: &Snapshot) -> Value {
     json!({"version":s.version,"instance":s.instance.get(),"at_ms":s.at.get(),"phase":phase_word(s.phase),
     "sealed_values":s.sealed_values,"sealed_payload_bytes":s.sealed_payload_bytes,"sealed_gaps":s.sealed_gaps,
     "values_rate":rate_json(s.values_rate),"payload_rate":rate_json(s.payload_rate),
@@ -193,7 +196,8 @@ fn rate(v: &Value) -> Result<Option<Rate>> {
         window: Duration::from_micros(window),
     }))
 }
-fn decode(v: &Value) -> Result<Snapshot> {
+/// An operations snapshot from its JSON.
+pub fn decode(v: &Value) -> Result<Snapshot> {
     ensure!(
         number(v, "version")? == 1,
         "unsupported operations snapshot version"
@@ -590,7 +594,7 @@ impl Drop for Monitor {
 }
 
 /// Expose sampled versions through the same bounded status reader, not the WAL.
-pub(crate) fn peer_versions(
+pub fn peer_versions(
     config: &Path,
     max_bytes: usize,
 ) -> Vec<(
@@ -629,8 +633,9 @@ fn peers(value: &Value) -> Result<Vec<kyubi_adapter_contract::adapter_versions::
     Ok(peers)
 }
 
-#[cfg(test)]
-fn write(state: &Path, snapshot: &Snapshot) -> Result<()> {
+/// Writes an operations snapshot into the state folder, for tests.
+#[cfg(any(test, feature = "test-support"))]
+pub fn write(state: &Path, snapshot: &Snapshot) -> Result<()> {
     write_with_limit(
         state,
         snapshot,

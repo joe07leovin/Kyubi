@@ -186,7 +186,7 @@ pub fn show(file: &Path, out: &mut dyn Write) -> anyhow::Result<()> {
             p.kind.to_string(),
             style::paint(Stream::Out, Tone::Warn, format!("{} (proposed)", p.word)),
             p.count.to_string(),
-            crate::log_view::time_text(p.first_seen),
+            kyubi_collector::log_view::time_text(p.first_seen),
             p.examples.join(", "),
         ]);
     }
@@ -294,7 +294,7 @@ mod tests {
 
     #[test]
     fn rule_proposals_renders_table_and_json_when_two_machines_agree() {
-        let ontology = crate::ontology::shipped();
+        let ontology = kyubi_collector::ontology::shipped();
         let rows = vec![
             row_with_exception(
                 "TK-101",

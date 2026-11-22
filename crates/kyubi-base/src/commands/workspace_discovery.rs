@@ -1,7 +1,7 @@
 //! Workspace discovery over the same bounded package port as file exports.
 use super::*;
-use crate::discovery::DiscoverySnapshot;
 use kyubi_adapter_contract::adapter_capabilities::{BrowseFactory, BrowseIssue};
+use kyubi_collector::discovery::DiscoverySnapshot;
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct ReportEvidence {
@@ -58,9 +58,12 @@ pub(super) async fn discover(
         .connection
         .validate(policy.admission)
         .map_err(anyhow::Error::msg)?;
-    let snapshot =
-        crate::discovery::discovery_snapshot(factory, &definition, policy.admission.max_capacity)
-            .await?;
+    let snapshot = kyubi_collector::discovery::discovery_snapshot(
+        factory,
+        &definition,
+        policy.admission.max_capacity,
+    )
+    .await?;
     merge(
         config,
         id,
@@ -81,12 +84,12 @@ fn merge(
     snapshot: DiscoverySnapshot,
     policy: kyubi_adapter_contract::configuration::ConfigurationPolicy,
 ) -> anyhow::Result<Discovery> {
-    let store = crate::state::store(config);
-    let _lock = crate::files::lock_destination(&store)?;
+    let store = kyubi_collector::state::store(config);
+    let _lock = kyubi_collector::files::lock_destination(&store)?;
     mapping_commit::reconcile(&store, &mut std::io::sink())?;
     mapping_commit::verify_active(&store)?;
     anyhow::ensure!(
-        crate::settings::effective(config)? == policy,
+        kyubi_collector::settings::effective(config)? == policy,
         "Workspace policy changed; reopen before browsing again"
     );
     anyhow::ensure!(
@@ -153,7 +156,9 @@ fn merge(
                 WorkspaceBase {
                     mapping: ExportMetadata {
                         base_digest: mapping_commit::head_digest(&store)?,
-                        captured_at: crate::log_view::utc_text(std::time::SystemTime::now()),
+                        captured_at: kyubi_collector::log_view::utc_text(
+                            std::time::SystemTime::now(),
+                        ),
                     },
                     collection_digest: head,
                 },

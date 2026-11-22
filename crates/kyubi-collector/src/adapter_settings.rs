@@ -2,7 +2,8 @@
 use anyhow::{Context as _, Result, ensure};
 use std::{io::Write as _, num::NonZeroUsize, path::Path};
 
-pub(crate) fn read(path: &Path, limit: NonZeroUsize) -> Result<Vec<u8>> {
+/// Reads a settings file of at most `limit` bytes.
+pub fn read(path: &Path, limit: NonZeroUsize) -> Result<Vec<u8>> {
     kyubi_config::input::read_bounded(path, limit).context("Cannot read adapter document")
 }
 /// Every verified installed package, integrity-checked; no code runs.
@@ -22,7 +23,7 @@ pub fn all_installed(
 }
 /// Only verified installed packages advertising setup enter this metadata list.
 /// An arbitrary descriptor file never installs or registers an implementation.
-pub(crate) fn installed_packages(
+pub fn installed_packages(
     config: &Path,
 ) -> Result<Vec<kyubi_adapter_contract::adapter::InstalledAdapter>> {
     use kyubi_adapter_contract::adapter::ReadCapability;
@@ -37,7 +38,7 @@ pub(crate) fn installed_packages(
         .collect())
 }
 /// Reuse the protected create-new export mechanism for source and component files.
-pub(crate) fn write_new(file: &Path, encoded: &str) -> Result<()> {
+pub fn write_new(file: &Path, encoded: &str) -> Result<()> {
     let mut out = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -50,13 +51,16 @@ pub(crate) fn write_new(file: &Path, encoded: &str) -> Result<()> {
 }
 
 /// Composition only: owner implementation and existing runtime probe are paired here.
-pub(crate) struct RegisteredSettings {
+pub struct RegisteredSettings {
+    /// The component that owns the settings.
     pub owner: Box<dyn kyubi_adapter_contract::connection_setup::ConfigurationSettingsOwner>,
+    /// Tests the settings against the running source.
     pub probe: fn(
         &Path,
         &crate::channels::Channels,
         &dyn kyubi_credentials::CredentialProvider,
     ) -> Result<String>,
+    /// The settings file the component keeps, if any.
     pub file: Option<&'static str>,
 }
 /// Configuration owners are separate from ingress setup/package registrations.
@@ -92,7 +96,7 @@ pub(crate) fn collection_settings() -> Result<std::collections::BTreeMap<String,
     Ok(owners)
 }
 /// Register file-owned presentation separately from collector-owned revisions.
-pub(crate) fn component_settings(
+pub fn component_settings(
     config: &Path,
 ) -> Result<std::collections::BTreeMap<String, RegisteredSettings>> {
     let mut registrations = collection_settings()?;
@@ -122,7 +126,7 @@ pub(crate) fn component_settings(
     Ok(registrations)
 }
 /// Resolve an implementation identity without protocol-name switches.
-pub(crate) fn component_owner(config: &Path, id: &str) -> Result<RegisteredSettings> {
+pub fn component_owner(config: &Path, id: &str) -> Result<RegisteredSettings> {
     component_settings(config)?.remove(id).context(
         "Settings owner is unavailable; use a registered owner or restore a supported revision",
     )

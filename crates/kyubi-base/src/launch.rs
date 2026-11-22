@@ -2,9 +2,9 @@
 //! waits for a source while the services serve, starts them, stops on a signal, and runs the
 //! engine's pipeline with the ports the program passed in (refactor R1).
 use crate::cli::RunArgs;
-use crate::run::{NoSources, ReadServices, RunOptions, pipeline, prepare_setup};
 use crate::style;
 use anyhow::Context as _;
+use kyubi_collector::run::{NoSources, ReadServices, RunOptions, pipeline, prepare_setup};
 use kyubi_core::EdgeId;
 use std::path::Path;
 use std::sync::Arc;
@@ -25,7 +25,7 @@ impl From<&RunArgs> for RunOptions {
 pub(crate) fn run(
     config: &Path,
     args: &RunArgs,
-    ports: &crate::engine_ports::Ports,
+    ports: &kyubi_collector::engine_ports::Ports,
     registry: &crate::role::Registry,
     build_packages: impl FnOnce(
         &Path,
@@ -33,7 +33,7 @@ pub(crate) fn run(
         kyubi_adapter_contract::configuration::ConfigurationPolicy,
     ) -> anyhow::Result<ReadServices>,
 ) -> anyhow::Result<()> {
-    let crate::engine_ports::Ports {
+    let kyubi_collector::engine_ports::Ports {
         credentials,
         owners,
         clock,
@@ -53,7 +53,7 @@ pub(crate) fn run(
             services.push((service.name().to_owned(), prepared));
         }
     }
-    let state = crate::state::dir(config);
+    let state = kyubi_collector::state::dir(config);
     crate::role::clear_health(&state);
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -79,10 +79,13 @@ pub(crate) fn run(
             println!("No sources yet: serving only the roles' services until one is set up.");
             start_services(waiting.take().unwrap_or_default());
             let every = Duration::from_millis(reload_interval(config).get());
-            let store = crate::state::store(config);
-            let mut last = crate::run_reload::Snapshot::capture(config, &store, owners, logs).ok();
+            let store = kyubi_collector::state::store(config);
+            let mut last =
+                kyubi_collector::run_reload::Snapshot::capture(config, &store, owners, logs).ok();
             let changed = || {
-                let now = crate::run_reload::Snapshot::capture(config, &store, owners, logs).ok();
+                let now =
+                    kyubi_collector::run_reload::Snapshot::capture(config, &store, owners, logs)
+                        .ok();
                 let moved = now.is_some() && now != last;
                 if moved {
                     last = now;
@@ -107,7 +110,7 @@ pub(crate) fn run(
         start_services(services);
     }
     runtime.block_on(async {
-        let report: crate::engine_ports::Reporter = Arc::new(style::Terminal);
+        let report: kyubi_collector::engine_ports::Reporter = Arc::new(style::Terminal);
         pipeline(setup, stop, status_every, report, packages)
             .await
             .map(drop)
@@ -116,11 +119,11 @@ pub(crate) fn run(
 
 /// How often the set-up is looked at for a change: the collector's own reload interval.
 fn reload_interval(config: &Path) -> std::num::NonZeroU64 {
-    crate::settings::existing(config)
+    kyubi_collector::settings::existing(config)
         .ok()
         .flatten()
         .map_or_else(
-            || crate::settings::bootstrap().runtime,
+            || kyubi_collector::settings::bootstrap().runtime,
             |s| s.policy.runtime,
         )
         .reload_interval_ms
@@ -267,21 +270,21 @@ mod hand_over_tests {
             ),
         )
         .unwrap();
-        let store = crate::state::store(&config);
-        let before = crate::run_reload::Snapshot::capture(
+        let store = kyubi_collector::state::store(&config);
+        let before = kyubi_collector::run_reload::Snapshot::capture(
             &config,
             &store,
             &Default::default(),
-            &crate::engine_ports::disk(),
+            &kyubi_collector::engine_ports::disk(),
         )
         .unwrap();
         assert!(
             before
-                == crate::run_reload::Snapshot::capture(
+                == kyubi_collector::run_reload::Snapshot::capture(
                     &config,
                     &store,
                     &Default::default(),
-                    &crate::engine_ports::disk()
+                    &kyubi_collector::engine_ports::disk()
                 )
                 .unwrap()
         );
@@ -295,11 +298,11 @@ mod hand_over_tests {
         .unwrap();
         assert!(
             before
-                != crate::run_reload::Snapshot::capture(
+                != kyubi_collector::run_reload::Snapshot::capture(
                     &config,
                     &store,
                     &Default::default(),
-                    &crate::engine_ports::disk()
+                    &kyubi_collector::engine_ports::disk()
                 )
                 .unwrap()
         );

@@ -1,8 +1,8 @@
 #![allow(clippy::unwrap_used)]
 use crate::cli::SettingsCommand;
 use crate::commands::settings::command;
-use crate::settings::*;
 use kyubi_adapter_contract::configuration::ConfigurationRepository as _;
+use kyubi_collector::settings::*;
 
 #[test]
 fn loading_refuses_a_readiness_deadline_below_a_connection_exchange() {
@@ -62,14 +62,18 @@ fn loading_refuses_a_readiness_deadline_below_a_connection_exchange() {
             .contains("below its exchange budget")
     );
     // Refuse a pre-existing combination at startup, while retaining read-only/repair access.
-    let mut database =
-        kyubi_config::Database::open(&path(&config), bootstrap(), crate::log_view::now()).unwrap();
+    let mut database = kyubi_config::Database::open(
+        &path(&config),
+        bootstrap(),
+        kyubi_collector::log_view::now(),
+    )
+    .unwrap();
     let invalid = database
         .update(
             initial.revision,
             policy,
             kyubi_core::ActorId::new("fixture").unwrap(),
-            crate::log_view::now(),
+            kyubi_collector::log_view::now(),
         )
         .unwrap();
     let error = load(&config).unwrap_err();

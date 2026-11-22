@@ -83,7 +83,7 @@ fn package_settings_uncertain_preparation_is_read_back_and_never_automatically_r
     let reviewed = backend.review_setup_action(&draft, "prepare").unwrap();
     let error = prepared(&mut backend, &draft, &reviewed.digest).unwrap_err();
     assert!(error.contains("may have completed"), "{error}");
-    let material = crate::state::dir(&config)
+    let material = kyubi_collector::state::dir(&config)
         .join("adapter-data/source-fixture/package-source/fixture-preparation");
     let observed = std::fs::read(&material).unwrap();
     assert_eq!(observed, b"disposable local effect\n");
@@ -155,7 +155,7 @@ fn package_settings_pending_draft_is_preserved_and_applied_draft_rebases_only_re
     let resumed = reopened.resume().unwrap().unwrap();
     assert_eq!(
         resumed.workspace.base().collection_digest,
-        collection_head(&config, &crate::state::store(&config)).unwrap()
+        collection_head(&config, &kyubi_collector::state::store(&config)).unwrap()
     );
     assert_eq!(
         reopened.collection.source_catalog["package-source"]
@@ -173,13 +173,13 @@ fn package_settings_pending_draft_is_preserved_and_applied_draft_rebases_only_re
 
 #[test]
 fn package_settings_policy_guard_runs_inside_shared_lock_before_any_new_commit() {
-    let (_temporary, config, _) = crate::workspace::catalog::fixture();
-    let current = crate::settings::load(&config).unwrap();
-    let store = crate::state::store(&config);
+    let (_temporary, config, _) = kyubi_collector::workspace::catalog::fixture();
+    let current = kyubi_collector::settings::load(&config).unwrap();
+    let store = kyubi_collector::state::store(&config);
     let mapping = kyubi_mapping_csv::write_mapping(&schema_fixture::schema(), &[]).unwrap();
     let change = kyubi_context_contract::context_audit::MappingChange {
         by: kyubi_core::ActorId::new("fixture-reviewer").unwrap(),
-        at: crate::log_view::now(),
+        at: kyubi_collector::log_view::now(),
         file: "fixture-policy-check".into(),
         added: 0,
         changed: 0,
@@ -198,7 +198,7 @@ fn package_settings_policy_guard_runs_inside_shared_lock_before_any_new_commit()
         None,
         || {
             assert!(
-                crate::settings::update(
+                kyubi_collector::settings::update(
                     &config,
                     current.revision,
                     "security.validity_days",
@@ -213,7 +213,7 @@ fn package_settings_policy_guard_runs_inside_shared_lock_before_any_new_commit()
     )
     .unwrap_err();
     assert!(error.to_string().contains("fixture policy check"));
-    assert_eq!(crate::settings::load(&config).unwrap(), current);
+    assert_eq!(kyubi_collector::settings::load(&config).unwrap(), current);
     assert!(mapping_bundle::current_name(&store).unwrap().is_none());
 }
 fn tested(backend: &mut Backend, draft: &SetupDraft) -> Result<SetupReport, String> {
@@ -283,11 +283,11 @@ fn package_settings_connection_validates_exact_draft_and_commits_audited_revisio
     );
     assert_eq!(after.installed.connections[1], before.connections[1]);
     assert_eq!(after.installed.runtimes, before.runtimes);
-    mapping_commit::verify_active(&crate::state::store(&config)).unwrap();
+    mapping_commit::verify_active(&kyubi_collector::state::store(&config)).unwrap();
     assert!(
-        crate::mapping_history::last(&crate::mapping_history::dir_beside(&crate::state::store(
-            &config
-        )))
+        kyubi_collector::mapping_history::last(&kyubi_collector::mapping_history::dir_beside(
+            &kyubi_collector::state::store(&config)
+        ))
         .unwrap()
         .is_some()
     );
@@ -332,19 +332,19 @@ fn package_settings_disabled_channel_uses_its_own_schema_and_preserves_collectio
         after.installed.connections[1].channels[0].settings,
         editor.draft.values
     );
-    let retained = capture(&config, &crate::state::store(&config)).unwrap();
+    let retained = capture(&config, &kyubi_collector::state::store(&config)).unwrap();
     assert_eq!(
         retained.source_catalog["disabled-source"][0].settings,
         editor.draft.values
     );
     assert_eq!(sources(&after).len(), 1);
-    mapping_commit::verify_active(&crate::state::store(&config)).unwrap();
+    mapping_commit::verify_active(&kyubi_collector::state::store(&config)).unwrap();
 }
 
 #[test]
 fn package_settings_preparation_binds_owner_and_values_and_requires_fresh_validation() {
     let (_temporary, config, mut backend) = fixture();
-    let opening = collection_head(&config, &crate::state::store(&config)).unwrap();
+    let opening = collection_head(&config, &kyubi_collector::state::store(&config)).unwrap();
     let (draft, _) = backend
         .edit_connection_settings(&DeviceId::new("package-source").unwrap())
         .unwrap();
@@ -387,7 +387,7 @@ fn package_settings_preparation_binds_owner_and_values_and_requires_fresh_valida
             .contains("No settings changed")
     );
     assert_eq!(
-        collection_head(&config, &crate::state::store(&config)).unwrap(),
+        collection_head(&config, &kyubi_collector::state::store(&config)).unwrap(),
         opening,
         "Preparation is not a configuration commit"
     );
@@ -405,11 +405,11 @@ fn package_settings_stale_policy_base_and_unknown_fields_cannot_store_or_disclos
             .insert("endpoint".into(), "fixture://proposed".into());
         tested(&mut backend, &draft).unwrap();
         let review = backend.review_setup(&draft).unwrap();
-        let before = mapping_bundle::current_name(&crate::state::store(&config)).unwrap();
+        let before = mapping_bundle::current_name(&kyubi_collector::state::store(&config)).unwrap();
         match mutation {
             "policy" => {
-                let current = crate::settings::load(&config).unwrap();
-                crate::settings::update(
+                let current = kyubi_collector::settings::load(&config).unwrap();
+                kyubi_collector::settings::update(
                     &config,
                     current.revision,
                     "security.validity_days",
@@ -432,7 +432,7 @@ fn package_settings_stale_policy_base_and_unknown_fields_cannot_store_or_disclos
         let error = backend.confirm_setup(&draft, &review.digest).unwrap_err();
         assert!(!error.contains("fixture-sensitive-value"));
         assert_eq!(
-            mapping_bundle::current_name(&crate::state::store(&config)).unwrap(),
+            mapping_bundle::current_name(&kyubi_collector::state::store(&config)).unwrap(),
             before
         );
     }
@@ -484,7 +484,7 @@ fn package_new_connection_uses_pinned_form_owned_session_and_existing_transactio
             .iter()
             .any(|connection| connection.id.as_str() == "additional-source")
     );
-    mapping_commit::verify_active(&crate::state::store(&config)).unwrap();
+    mapping_commit::verify_active(&kyubi_collector::state::store(&config)).unwrap();
     assert!(!load_for_edit(&config).unwrap().log_dir().exists());
 }
 
@@ -527,7 +527,7 @@ fn package_metadata_file_prefills_owned_fields_without_inventing_connection_iden
     let (_temporary, config, mut backend) = fixture();
     let policy = backend.policy;
     let repository = kyubi_config::packages::DirectoryPackages::in_state(
-        &crate::state::dir(&config),
+        &kyubi_collector::state::dir(&config),
         policy.packages,
     )
     .unwrap();

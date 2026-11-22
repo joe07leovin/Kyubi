@@ -30,7 +30,7 @@ pub(crate) enum FirstRunCommand {
 
 /// The first run of the box this configuration belongs to.
 pub(crate) fn first_run(config: &Path) -> FirstRun {
-    let state = kyubi_base::state::dir(config);
+    let state = kyubi_collector::state::dir(config);
     FirstRun::new(&state, Arc::new(StoreKeys::new(state.join("secrets"))))
 }
 
@@ -67,7 +67,7 @@ pub(crate) fn run(context: &kyubi_base::role::Context, command: Command) -> anyh
     let Command::FirstRun(FirstRunCommand::Start) = command;
     let door = door_file(&context.config);
     if !door.exists() {
-        kyubi_base::files::write_atomically(&door, wizard_settings()?.as_bytes())?;
+        kyubi_collector::files::write_atomically(&door, wizard_settings()?.as_bytes())?;
         println!("Front door settings written: {}", door.display());
     }
     let settings = crate::front_door::door_settings(&context.config)?;
@@ -79,7 +79,7 @@ pub(crate) fn run(context: &kyubi_base::role::Context, command: Command) -> anyh
         ),
     };
     let code = first_run(&context.config)
-        .new_code(kyubi_base::log_view::now().get())
+        .new_code(kyubi_collector::log_view::now().get())
         .map_err(|e| anyhow::anyhow!("{e}"))
         .context("cannot make a one-time code")?;
     println!("Finish set-up in a browser on this computer:\n  {address}\nOne-time code: {code}");

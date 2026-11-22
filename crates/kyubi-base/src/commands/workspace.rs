@@ -1,8 +1,8 @@
 //! The `workspace` command handlers (refactor R1: commands apart from the engine library).
-use crate::channels::Channels;
-use crate::workspace::*;
-use crate::{mapping_bundle, mapping_commit};
 use anyhow::anyhow;
+use kyubi_collector::channels::Channels;
+use kyubi_collector::workspace::*;
+use kyubi_collector::{mapping_bundle, mapping_commit};
 use kyubi_context::mapping_review::{ReviewFilter, ReviewSession};
 use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
 use kyubi_context::mapping_workspace::{MappingWorkspace, SignalKey, WorkspaceBase};
@@ -13,11 +13,11 @@ use std::path::Path;
 /// Reuses the shared revision transaction rather than another serializer.
 pub(crate) fn apply(config: &Path, args: &crate::cli::WorkspaceApplyArgs) -> anyhow::Result<()> {
     Channels::load(config)?;
-    let store = crate::state::store(config);
+    let store = kyubi_collector::state::store(config);
     if let Some(parent) = store.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let lock = crate::files::lock_destination(&store)?;
+    let lock = kyubi_collector::files::lock_destination(&store)?;
     mapping_commit::reconcile(&store, &mut std::io::stdout())?;
     mapping_commit::verify_active(&store)?;
     let collection = std::fs::read(&args.collection)?;
@@ -87,8 +87,8 @@ pub(crate) fn apply(config: &Path, args: &crate::cli::WorkspaceApplyArgs) -> any
     }
     workspace.collect_selected(true);
     let revision = workspace.prepare_context(&active.context)?;
-    let prepared =
-        crate::mapping_history::serialize(workspace.review(), None).map_err(anyhow::Error::msg)?;
+    let prepared = kyubi_collector::mapping_history::serialize(workspace.review(), None)
+        .map_err(anyhow::Error::msg)?;
     mapping_commit::check_base(
         &schema,
         &store,
@@ -139,10 +139,10 @@ pub(crate) fn apply(config: &Path, args: &crate::cli::WorkspaceApplyArgs) -> any
             || args.settings_review.as_deref() == Some(settings_digest.as_str()),
         "Settings changed; preview the exact files and pass --settings-review with its digest"
     );
-    let actor = crate::mapping_history::who(args.by.as_deref())?;
+    let actor = kyubi_collector::mapping_history::who(args.by.as_deref())?;
     let change = prepared.change(
         actor,
-        crate::log_view::now(),
+        kyubi_collector::log_view::now(),
         args.mapping
             .file_name()
             .unwrap_or_default()
@@ -180,7 +180,8 @@ pub(crate) fn component_settings_command(
     match command {
         ComponentSettingsCommand::List => {
             let mut table = crate::style::table(&["Implementation", "Configuration owner"]);
-            for (id, registration) in crate::adapter_settings::component_settings(config)? {
+            for (id, registration) in kyubi_collector::adapter_settings::component_settings(config)?
+            {
                 table.add_row([
                     id,
                     registration
@@ -196,34 +197,36 @@ pub(crate) fn component_settings_command(
         }
         ComponentSettingsCommand::Export { owner, out } => {
             let (editing, editor) = component_edit(config, owner)?;
-            let registration = crate::adapter_settings::component_owner(config, owner)?;
+            let registration = kyubi_collector::adapter_settings::component_owner(config, owner)?;
             let declaration = component_declaration(config, registration.owner.as_ref())?;
             let mut file = kyubi_config::setup::DraftDocument::new(&declaration)?;
             file.expected_revision = Some(editing.base);
             file.draft = editor.draft;
             let encoded = file.encode(
-                crate::settings::effective(config)?
+                kyubi_collector::settings::effective(config)?
                     .runtime
                     .runtime_input_max_bytes,
             )?;
-            crate::adapter_settings::write_new(out, &encoded)?;
+            kyubi_collector::adapter_settings::write_new(out, &encoded)?;
             println!(
                 "Exported current component policy with schema and workspace revision bindings. Edit, then preview with workspace settings apply. Nothing was activated."
             );
         }
         ComponentSettingsCommand::Apply { file, confirm, by } => {
             Channels::load(config)?;
-            let budget = crate::settings::effective(config)?
+            let budget = kyubi_collector::settings::effective(config)?
                 .runtime
                 .runtime_input_max_bytes;
-            let bytes = crate::adapter_settings::read(file, budget)?;
+            let bytes = kyubi_collector::adapter_settings::read(file, budget)?;
             let envelope: kyubi_config::setup::DraftDocument = toml::from_str(
                 std::str::from_utf8(&bytes)
                     .map_err(|_| anyhow!("Component settings file must be UTF-8"))?,
             )
             .map_err(|_| anyhow!("Invalid component settings file schema"))?;
-            let registration =
-                crate::adapter_settings::component_owner(config, &envelope.draft.adapter)?;
+            let registration = kyubi_collector::adapter_settings::component_owner(
+                config,
+                &envelope.draft.adapter,
+            )?;
             let declaration = component_declaration(config, registration.owner.as_ref())?;
             let file = kyubi_config::setup::DraftDocument::parse(&bytes, &declaration, budget)?;
             let (editing, _) = component_edit(config, &file.draft.adapter)?;
@@ -286,5 +289,28 @@ pub(crate) fn component_settings_command(
             }
         }
     }
+    Ok(())
+}
+
+/// `kyubi workspace export`: the collection, written to `out` under its lock.
+pub(crate) fn export(config: &std::path::Path, out: &std::path::Path) -> anyhow::Result<()> {
+    // A malformed supplied configuration must never select the read fallback
+    // directory for a write or lock operation.
+    kyubi_collector::channels::Channels::load(config)?;
+    let store = kyubi_collector::state::store(config);
+    if let Some(parent) = store.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let _lock = kyubi_collector::files::lock_destination(&store)?;
+    kyubi_collector::mapping_commit::reconcile(&store, &mut std::io::stdout())?;
+    kyubi_collector::mapping_commit::verify_active(&store)?;
+    let bytes = serde_json::to_vec_pretty(&kyubi_collector::workspace::capture(config, &store)?)?;
+    let _out_lock = kyubi_collector::files::lock_destination(out)?;
+    kyubi_collector::files::write_atomically(out, &bytes)?;
+    println!(
+        "Mapping base: {}\nCollection base: {}",
+        kyubi_collector::mapping_commit::head_digest(&store)?,
+        kyubi_collector::workspace::collection_head(config, &store)?
+    );
     Ok(())
 }

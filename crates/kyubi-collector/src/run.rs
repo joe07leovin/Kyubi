@@ -44,7 +44,10 @@ pub struct RunOptions {
 
 /// Nothing is selected to read yet.
 #[derive(Debug)]
-pub(crate) struct NoSources(pub(crate) PathBuf);
+pub struct NoSources(
+    /// The configuration that names no source.
+    pub PathBuf,
+);
 
 impl std::fmt::Display for NoSources {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -59,7 +62,7 @@ impl std::fmt::Display for NoSources {
 impl std::error::Error for NoSources {}
 
 /// Pin one revision while resolving sources, names and both Kokonoe projections.
-pub(crate) fn prepare_setup(
+pub fn prepare_setup(
     config: &Path,
     args: &RunOptions,
     credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
@@ -204,7 +207,7 @@ pub(crate) fn prepare_setup(
 }
 
 /// What `run` needs, read from the configuration.
-pub(crate) struct Setup {
+pub struct Setup {
     settings: kyubi_adapter_contract::configuration::ConfigurationPolicy,
     business: Option<crate::run_business::Profile>,
     reload: crate::run_reload::Watch,
@@ -228,18 +231,18 @@ pub(crate) struct Setup {
 }
 impl Setup {
     /// The edge this run seals as.
-    pub(crate) fn edge(&self) -> EdgeId {
+    pub fn edge(&self) -> EdgeId {
         self.edge.clone()
     }
     /// The configuration policy this run was set up with.
-    pub(crate) fn settings(&self) -> kyubi_adapter_contract::configuration::ConfigurationPolicy {
+    pub fn settings(&self) -> kyubi_adapter_contract::configuration::ConfigurationPolicy {
         self.settings
     }
 }
 
 /// What a finished run counted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Totals {
+pub struct Totals {
     values: u64,
     gaps: u64,
     alarms: u64,
@@ -303,7 +306,7 @@ use crate::run_sources::{DeviceState, FeedOutcome};
 #[cfg(test)]
 use kyubi_core::{DeviceId, RunId};
 /// Opens the log, starts the sources and runs until `stop` is cancelled and everything is sealed.
-pub(crate) async fn pipeline(
+pub async fn pipeline(
     mut setup: Setup,
     stop: CancellationToken,
     status_every: Duration,
@@ -545,9 +548,12 @@ pub(crate) async fn pipeline(
 }
 
 /// Native composition; the worker supervisor receives only protocol-neutral launches.
-pub(crate) struct ReadServices {
+pub struct ReadServices {
+    /// Browses sources.
     pub browse: Arc<dyn kyubi_adapter_contract::adapter_capabilities::BrowseFactory>,
+    /// Opens source sessions.
     pub source: Arc<dyn kyubi_adapter_contract::adapter_capabilities::SourceFactory>,
+    /// Reads source history.
     pub history: Arc<dyn kyubi_adapter_contract::adapter_capabilities::HistoryFactory>,
 }
 #[derive(Clone)]

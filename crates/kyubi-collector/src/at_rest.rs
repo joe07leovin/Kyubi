@@ -38,9 +38,9 @@ mod tests;
 /// records.
 #[derive(Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct Settings {
+pub struct Settings {
     /// Encrypt new records.
-    pub(crate) encrypt: bool,
+    pub encrypt: bool,
     /// Make a new data key after this many days (0: only by `kyubi keys rotate`).
     rotate_days: u32,
 }
@@ -62,7 +62,8 @@ pub fn keys(config: &std::path::Path) -> kyubi_security::keys::StoreKeys {
 
 pub(crate) const DAY_MS: i64 = 86_400_000;
 
-pub(crate) fn settings(config: &std::path::Path) -> anyhow::Result<Option<Settings>> {
+/// The site's encryption settings, if it has any.
+pub fn settings(config: &std::path::Path) -> anyhow::Result<Option<Settings>> {
     let path = settings_file(config);
     match std::fs::read_to_string(&path) {
         Ok(text) => Ok(Some(
@@ -145,7 +146,7 @@ pub fn install(config: &std::path::Path, now_ms: i64) -> anyhow::Result<()> {
 
 /// Copy the log in `from` into the empty folder `to`: each record opened if it is encrypted,
 /// then encrypted with the current data key and sealed in a new chain, which is verified.
-pub(crate) fn encrypt_copy(
+pub fn encrypt_copy(
     config: &std::path::Path,
     from: &std::path::Path,
     to: &std::path::Path,
@@ -389,7 +390,7 @@ impl<W: std::io::Write> SealingWriter<W> {
     }
 
     /// The same with a given cipher.
-    pub(crate) fn with(cipher: std::sync::Arc<SiteCipher>, purpose: &str, out: W) -> Self {
+    pub fn with(cipher: std::sync::Arc<SiteCipher>, purpose: &str, out: W) -> Self {
         Self {
             cipher,
             purpose: purpose.to_owned(),
@@ -444,7 +445,7 @@ impl<W: std::io::Write> std::io::Write for SealingWriter<W> {
 }
 
 /// Write a readable copy of the file at rest `from` (chunked or whole) to the new file `to`.
-pub(crate) fn open_any(
+pub fn open_any(
     ring: &KeyRing,
     purpose: &str,
     from: &std::path::Path,

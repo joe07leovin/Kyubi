@@ -1,0 +1,76 @@
+//! The collector engine as a library (refactor R1): the run loop and its workers, operations,
+//! metrics and state, with the configuration and log readers they use. It takes its log, clock,
+//! secret store, record owners and report from outside (`engine_ports`); the program wires it.
+
+/// Adapter names as a site sees them.
+pub mod adapter_names;
+/// Installed adapters and their registered settings.
+pub mod adapter_settings;
+/// Records and files encrypted at rest with the site's keys.
+pub mod at_rest;
+/// What the value profiler says about each tag.
+pub mod behaviour;
+/// The configured sources and their channels.
+pub mod channels;
+/// One bounded browse of a source (the names reader and the mapping export).
+pub mod discovery;
+/// What the engine takes from outside (refactor R1).
+pub mod engine_ports;
+/// Safe file writes and the destination lock, shared by the engine and the commands.
+pub mod files;
+/// Kokonoe publishing settings.
+pub(crate) mod kokonoe_config;
+/// Reading the logs: names, latest values and the lines a viewer shows.
+pub mod log_view;
+/// The stored mapping and its files.
+pub mod mapping_bundle;
+/// Committing a mapping change under the destination lock.
+pub mod mapping_commit;
+/// The history of mapping changes and their approvals.
+pub mod mapping_history;
+/// Watched names folders and imported names.
+pub mod names;
+/// The selected ontology packs.
+pub mod ontology;
+/// The operations record of a run (backends, storage, status).
+pub mod operations;
+/// Run metrics.
+pub mod ops_metrics;
+/// The run loop: opens the log, starts the sources and seals until stopped.
+pub mod run;
+/// Alarms raised during a run.
+pub mod run_alarms;
+/// Backfill of gaps from sources that keep history.
+pub(crate) mod run_backfill;
+/// Business submissions sealed during a run.
+pub(crate) mod run_business;
+/// History reads for gap recovery.
+pub(crate) mod run_history;
+/// Delivery to Kokonoe from the sealed log.
+pub mod run_kokonoe;
+/// Gap recovery planning and records.
+pub(crate) mod run_recovery;
+/// Reloading the set-up while running.
+pub mod run_reload;
+/// The source workers.
+pub(crate) mod run_sources;
+/// The site settings.
+pub mod settings;
+/// Site-wide settings files.
+pub(crate) mod site_settings;
+/// The state folder beside the configuration.
+pub mod state;
+/// The collection workspace: configured sources and their edits.
+pub mod workspace;
+
+#[cfg(test)]
+#[path = "../../../testdata/credential_provider.rs"]
+mod credential_tests;
+
+#[cfg(test)]
+#[path = "../../kyubi-base/tests/support/context_fixture.rs"]
+mod context_fixture;
+
+#[cfg(test)]
+#[path = "../../kyubi-context/tests/support/schema.rs"]
+mod schema_fixture;

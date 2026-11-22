@@ -73,7 +73,7 @@ impl Prepared {
     }
 }
 /// Positions and set-aside records of every destination, under one delivery state folder.
-pub(crate) fn positions(root: &Path) -> kyubi_sink_process::FilePositions {
+pub fn positions(root: &Path) -> kyubi_sink_process::FilePositions {
     kyubi_sink_process::FilePositions::new(root.join("positions"))
 }
 /// The site's set-aside settings file in the delivery state folder, if any.
@@ -320,7 +320,7 @@ fn namespace(launch: &kyubi_config::installed_sources::Launch) -> Result<String>
     ))?))
 }
 /// Resolve one pinned package. Same composition is used by review/test and running delivery.
-pub(crate) fn host(
+pub fn host(
     edge: &EdgeId,
     launch: kyubi_config::installed_sources::Launch,
     provider: &dyn CredentialProvider,
@@ -519,7 +519,7 @@ mod tests;
 
 /// `kyubi kokonoe bookmark <destination> <beginning|now|SEQ>`: a person's choice after a
 /// bookmark could not be trusted. Writes the bookmark, then lets the destination continue.
-pub(crate) fn bookmark_command(
+pub fn bookmark_command(
     config: &Path,
     destination: &str,
     from: &str,
@@ -574,7 +574,7 @@ pub(crate) fn bookmark_command(
     Ok(())
 }
 /// `kyubi kokonoe resend <destination>`: resend set-aside records after the cause is fixed.
-pub(crate) fn resend_command(
+pub fn resend_command(
     config: &Path,
     destination: &str,
     credentials: Arc<dyn CredentialProvider>,

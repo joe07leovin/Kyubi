@@ -12,18 +12,25 @@ use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
 };
-pub(crate) const STATE: &str = "source-names.json";
+/// The file that keeps the imported names state.
+pub const STATE: &str = "source-names.json";
 #[derive(Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct Saved {
-    pub(crate) book: Book,
-    pub(crate) review: Option<String>,
-    pub(crate) feedback: BTreeMap<String, BTreeMap<String, (usize, usize)>>,
+/// The imported names state.
+pub struct Saved {
+    /// The names book.
+    pub book: Book,
+    /// The review in progress, if any.
+    pub review: Option<String>,
+    /// Accepted and refused proposals, by source and name.
+    pub feedback: BTreeMap<String, BTreeMap<String, (usize, usize)>>,
 }
-pub(crate) fn directory(config: &Path) -> PathBuf {
+/// The folder that keeps imported names beside the configuration.
+pub fn directory(config: &Path) -> PathBuf {
     crate::state::dir(config).join("source-names")
 }
-pub(crate) fn read(config: &Path, policy: ConfigurationPolicy) -> Result<Saved> {
+/// The saved names state.
+pub fn read(config: &Path, policy: ConfigurationPolicy) -> Result<Saved> {
     let path = directory(config).join(STATE);
     match kyubi_fs::read_bounded(&path, policy.runtime.runtime_input_max_bytes) {
         Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
@@ -31,7 +38,8 @@ pub(crate) fn read(config: &Path, policy: ConfigurationPolicy) -> Result<Saved> 
         Err(e) => Err(e.into()),
     }
 }
-pub(crate) fn write(path: &Path, bytes: &[u8], policy: ConfigurationPolicy) -> Result<()> {
+/// Writes a names file within the configured limits.
+pub fn write(path: &Path, bytes: &[u8], policy: ConfigurationPolicy) -> Result<()> {
     ensure!(
         bytes.len() <= policy.runtime.runtime_input_max_bytes.get(),
         "Names state exceeds runtime_input_max_bytes; existing state retained"
@@ -91,7 +99,8 @@ pub(crate) fn write(path: &Path, bytes: &[u8], policy: ConfigurationPolicy) -> R
     );
     crate::files::write_atomically(path, bytes)
 }
-pub(crate) fn definition(
+/// The names source definition of one reader.
+pub fn definition(
     config: &Path,
     id: &str,
     policy: ConfigurationPolicy,
@@ -112,7 +121,7 @@ pub(crate) fn definition(
 }
 /// Keep the original bytes before interpreting them. Unsupported encodings and
 /// malformed layouts therefore leave inspectable evidence, never a fabricated name.
-pub(crate) async fn import(
+pub async fn import(
     config: &Path,
     mut reader: SourceDefinition,
     device: &str,

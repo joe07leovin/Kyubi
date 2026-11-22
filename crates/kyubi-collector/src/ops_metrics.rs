@@ -4,25 +4,38 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 #[derive(Debug, Default, Clone)]
-pub(crate) struct Sample {
+/// What a delivery link reports.
+pub struct Sample {
+    /// The versions the peer speaks.
     pub peer_versions: Vec<kyubi_adapter_contract::adapter_versions::PeerVersion>,
+    /// The broker it delivers to.
     pub broker: Option<String>,
+    /// Its last diagnostic.
     pub diagnostic: Option<String>,
+    /// The last record the peer acknowledged.
     pub acknowledged: Option<kyubi_core::SeqId>,
+    /// The link's own sample.
     pub link: Option<LinkSample>,
+    /// The last acknowledgement round trip.
     pub puback: Option<Duration>,
+    /// When it was measured.
     pub puback_at: Option<kyubi_core::TimestampMs>,
+    /// The link state in words.
     pub state: Option<&'static str>,
+    /// When the link tries again.
     pub next_try: Option<kyubi_core::TimestampMs>,
+    /// The delivery sizes.
     pub sizes: Option<kyubi_adapter_contract::operations::DeliverySizes>,
 }
 #[derive(Debug)]
-pub(crate) struct LinkMetrics(Mutex<Sample>, crate::engine_ports::Clock);
+/// One delivery link's metrics, stamped with the engine's clock.
+pub struct LinkMetrics(Mutex<Sample>, crate::engine_ports::Clock);
 impl LinkMetrics {
     /// A link sample that stamps with the engine's clock.
-    pub(crate) fn new(clock: crate::engine_ports::Clock) -> Self {
+    pub fn new(clock: crate::engine_ports::Clock) -> Self {
         Self(Mutex::default(), clock)
     }
+    /// The link's metrics now.
     pub fn snapshot(&self) -> Sample {
         self.0
             .lock()

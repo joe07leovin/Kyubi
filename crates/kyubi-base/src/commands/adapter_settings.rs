@@ -1,6 +1,6 @@
 //! The `adapter_settings` command handlers (refactor R1: commands apart from the engine library).
-use crate::adapter_settings::*;
 use anyhow::{Context as _, Result, ensure};
+use kyubi_collector::adapter_settings::*;
 use kyubi_config::setup::{self, Declaration, DraftDocument};
 use std::{num::NonZeroUsize, path::Path};
 
@@ -8,7 +8,7 @@ pub(crate) fn declaration(
     config: &Path,
     source: &crate::cli::AdapterMetadataArgs,
 ) -> Result<(Declaration, NonZeroUsize)> {
-    let limit = crate::settings::effective(config)?
+    let limit = kyubi_collector::settings::effective(config)?
         .runtime
         .runtime_input_max_bytes;
     let declaration = if let Some(file) = &source.declaration {

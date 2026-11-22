@@ -263,3 +263,14 @@ the run loop and its workers reach each other, so they cannot move by group. Cra
 new engine crate (`kyubi-collector`) beside the core, not inside `kyubi-engine`, which holds
 the contract and the bus and "nothing of any one engine" (owner's engine core); noted for the
 reviewer.
+
+### 4d/5: the engine is a library (kyubi-collector)
+| What | How |
+|---|---|
+| Before the move | report port (`engine_ports::Report`, `Quiet`; `style::Terminal` in the commands); the workspace screen, `kyubi keys` and `kyubi settings` tests, `write_changes`, `workspace export` to commands/; 4 functions the engine took from the mapping commands moved beside their engine users |
+| Moved | 30 modules (18,196 lines with tests) from kyubi-base to kyubi-collector, one commit (the run loop and workers reach each other); kyubi-base keeps the commands (15,507 lines) |
+| Crate choice | an engine crate beside the core, not inside kyubi-engine (the core holds "nothing of any one engine") |
+| Imports | 63 files in kyubi-base, kyubi-bin and 5 roles, paths only; no forwarding re-export; items the commands use made `pub` with docs; test fixtures behind `test-support` |
+| Rules | ENGINE_IN_COMMANDS locked empty; clock, log opener and no-command rules read the engine library; new: `the_engine_library_depends_on_no_command_crate` (no kyubi-base, role, clap, terminal crates), `the_engine_library_prints_only_what_is_listed` (PRINTS_IN_ENGINE, 8 sites, may only shrink); checked both bite |
+| Tests | 261 = 121 commands + 139 engine (+1 ignored), same as before; 1 failed: the storage refusal |
+Not done: the collector as an `Engine` on the bus (E4) and the 8 print sites.

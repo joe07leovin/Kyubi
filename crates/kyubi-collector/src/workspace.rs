@@ -13,21 +13,28 @@ use crate::channels::Channels;
 use crate::{mapping_bundle, mapping_commit};
 
 #[path = "workspace_catalog.rs"]
-pub(crate) mod catalog;
+pub mod catalog;
 
-// One captured edit context and planner for read-settings transactions. The
-// terminal adapter supplies its retained-draft guard and network probing only.
-pub(crate) struct EditingSettings {
-    pub(crate) file: Option<kyubi_config::appearance::FileEdit>,
-    pub(crate) owner: Option<String>,
+/// One captured edit context and planner for read-settings transactions. The
+/// terminal adapter supplies its retained-draft guard and network probing only.
+pub struct EditingSettings {
+    /// The file being edited, if the edit came from a file.
+    pub file: Option<kyubi_config::appearance::FileEdit>,
+    /// The component that owns the settings, if any.
+    pub owner: Option<String>,
     pub(crate) store: PathBuf,
-    pub(crate) opening: kyubi_adapter_contract::connection_setup::SetupDraft,
-    pub(crate) base: String,
-    pub(crate) pending: Option<kyubi_adapter_contract::connection_setup::SetupDraft>,
-    pub(crate) tested: Option<kyubi_adapter_contract::connection_setup::SetupDraft>,
+    /// The settings as opened.
+    pub opening: kyubi_adapter_contract::connection_setup::SetupDraft,
+    /// The digest the edit started from.
+    pub base: String,
+    /// The edited settings not yet tested.
+    pub pending: Option<kyubi_adapter_contract::connection_setup::SetupDraft>,
+    /// The edited settings as last tested.
+    pub tested: Option<kyubi_adapter_contract::connection_setup::SetupDraft>,
 }
 
-pub(crate) fn prepare_settings_candidate(
+/// Prepares a settings change as a reviewable candidate.
+pub fn prepare_settings_candidate(
     config: &Path,
     editing: &EditingSettings,
     draft: &kyubi_adapter_contract::connection_setup::SetupDraft,
@@ -104,21 +111,27 @@ pub(crate) fn prepare_settings_candidate(
     Ok((candidate, active, summary))
 }
 
-// Shared revision actions: UI and file workflows reuse the existing transaction.
-pub(crate) struct AdditionalConnection {
+/// Shared revision actions: UI and file workflows reuse the existing transaction.
+pub struct AdditionalConnection {
     pub(crate) policy: kyubi_adapter_contract::configuration::ConfigurationPolicy,
-    pub(crate) evidence_name: &'static str,
-    pub(crate) store: PathBuf,
-    pub(crate) digest: String,
-    pub(crate) collection_base: String,
+    /// The evidence file the change writes beside the collection.
+    pub evidence_name: &'static str,
+    /// The mapping store.
+    pub store: PathBuf,
+    /// The digest a review approves.
+    pub digest: String,
+    /// The collection head the change was made against.
+    pub collection_base: String,
     pub(crate) mapping_base: String,
     pub(crate) collection: Vec<u8>,
     pub(crate) mapping: Vec<u8>,
     pub(crate) rules: Option<Vec<u8>>,
-    pub(crate) description: String,
+    /// What the change does, in words.
+    pub description: String,
 }
 
-pub(crate) fn connection_change(
+/// Prepares adding or changing one connection in the collection.
+pub fn connection_change(
     config: &Path,
     store: &Path,
     collection: Collection,
@@ -169,7 +182,8 @@ pub(crate) fn connection_change(
         description,
     })
 }
-pub(crate) fn commit_connection_change(
+/// Commits a prepared connection change.
+pub fn commit_connection_change(
     config: &Path,
     candidate: AdditionalConnection,
     expected: &str,
@@ -216,7 +230,9 @@ pub(crate) fn commit_connection_change(
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct Collection {
+/// The collection: the configured sources and their channels, as stored.
+pub struct Collection {
+    /// The collection format version.
     pub version: u32,
     /// Required package source configuration; native revision formats are retired.
     pub installed: Option<kyubi_adapter_contract::installed_sources::InstalledSources>,
@@ -231,12 +247,13 @@ pub(crate) struct Collection {
     pub component_settings: Vec<kyubi_adapter_contract::connection_setup::SetupDraft>,
 }
 
-pub(crate) fn config_text(config: &Path) -> anyhow::Result<String> {
+/// The configuration file's text.
+pub fn config_text(config: &Path) -> anyhow::Result<String> {
     std::fs::read_to_string(config).with_context(|| format!("cannot read {}", config.display()))
 }
 
 /// Both active collection and external configuration are part of the CAS base.
-pub(crate) fn collection_head(config: &Path, store: &Path) -> anyhow::Result<String> {
+pub fn collection_head(config: &Path, store: &Path) -> anyhow::Result<String> {
     let rules = match std::fs::read(mapping_bundle::current(store)?.rules) {
         Ok(bytes) => Some(bytes),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
@@ -256,7 +273,8 @@ pub(crate) fn collection_head(config: &Path, store: &Path) -> anyhow::Result<Str
     Ok(mapping_commit::digest_of(&bytes))
 }
 
-pub(crate) fn decode(bytes: &[u8]) -> anyhow::Result<Collection> {
+/// A collection from its stored bytes.
+pub fn decode(bytes: &[u8]) -> anyhow::Result<Collection> {
     let collection: Collection =
         serde_json::from_slice(bytes).context("invalid collection JSON")?;
     if collection.version != 2 || collection.installed.is_none() {
@@ -435,7 +453,8 @@ fn source_configuration_changes(
     Ok(changes)
 }
 
-pub(crate) fn settings_change_details(
+/// What a settings change changes, line by line.
+pub fn settings_change_details(
     config: &Path,
     before: &Collection,
     after: &Collection,
@@ -494,7 +513,8 @@ pub(crate) fn settings_change_details(
     Ok(changes)
 }
 
-pub(crate) fn settings_review_digest(
+/// The digest a settings review approves.
+pub fn settings_review_digest(
     base: &str,
     collection: &[u8],
     mapping: &[u8],
@@ -514,7 +534,7 @@ pub fn sources(channels: &Channels) -> Vec<SourceChannel> {
 
 /// Validates both enabled and disabled catalog entries; a bad disabled entry
 /// must not lie dormant until a later enable operation.
-pub(crate) fn validate_collection(config: &Path, bytes: &[u8]) -> anyhow::Result<Channels> {
+pub fn validate_collection(config: &Path, bytes: &[u8]) -> anyhow::Result<Channels> {
     let doc = decode(bytes)?;
     let text = config_text(config)?;
     let catalog = sources(&overlay(config, &text, &doc, false)?);
@@ -535,7 +555,7 @@ pub fn load(config: &Path) -> anyhow::Result<Channels> {
 }
 
 /// Recover before loading for an edit command; read-only views never recover.
-pub(crate) fn load_for_edit(config: &Path) -> anyhow::Result<Channels> {
+pub fn load_for_edit(config: &Path) -> anyhow::Result<Channels> {
     let store = crate::state::store(config);
     if mapping_bundle::read_marker(&store)?.is_some() {
         if let Some(parent) = store.parent() {
@@ -554,7 +574,8 @@ pub(crate) fn load_for_edit(config: &Path) -> anyhow::Result<Channels> {
     validate_collection(config, &serde_json::to_vec(&capture(config, &store)?)?)
 }
 
-pub(crate) fn capture(config: &Path, store: &Path) -> anyhow::Result<Collection> {
+/// The collection as stored beside the configuration.
+pub fn capture(config: &Path, store: &Path) -> anyhow::Result<Collection> {
     if let Some(bytes) = mapping_bundle::read_collection(store)? {
         let mut doc = decode(&bytes)?;
         doc.config_digest = mapping_commit::digest_of(config_text(config)?.as_bytes());
@@ -575,30 +596,8 @@ pub(crate) fn capture(config: &Path, store: &Path) -> anyhow::Result<Collection>
     })
 }
 
-pub(crate) fn export(config: &Path, out: &Path) -> anyhow::Result<()> {
-    // A malformed supplied configuration must never select the read fallback
-    // directory for a write or lock operation.
-    Channels::load(config)?;
-    let store = crate::state::store(config);
-    if let Some(parent) = store.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let _lock = crate::files::lock_destination(&store)?;
-    mapping_commit::reconcile(&store, &mut std::io::stdout())?;
-    mapping_commit::verify_active(&store)?;
-    let bytes = serde_json::to_vec_pretty(&capture(config, &store)?)?;
-    let _out_lock = crate::files::lock_destination(out)?;
-    crate::files::write_atomically(out, &bytes)?;
-    println!(
-        "Mapping base: {}\nCollection base: {}",
-        mapping_commit::head_digest(&store)?,
-        collection_head(config, &store)?
-    );
-    Ok(())
-}
-
 /// Shared admission for file and workspace package settings proposals; no execution.
-pub(crate) fn admit_packages(
+pub fn admit_packages(
     config: &Path,
     active: &Channels,
     collection: &Collection,
@@ -673,13 +672,15 @@ pub(crate) fn restart_component_settings(
         })
         .collect()
 }
-pub(crate) fn component_activation_notice(config: &Path, id: &str) -> anyhow::Result<&'static str> {
+/// What activating a component's settings needs (a restart or nothing).
+pub fn component_activation_notice(config: &Path, id: &str) -> anyhow::Result<&'static str> {
     Ok(crate::adapter_settings::component_owner(config, id)?
         .owner
         .activation()
         .notice())
 }
-pub(crate) fn component_edit(
+/// Edits one component's settings.
+pub fn component_edit(
     config: &Path,
     id: &str,
 ) -> anyhow::Result<(
@@ -777,7 +778,8 @@ pub(crate) fn component_edit(
     ))
 }
 
-pub(crate) fn component_declaration(
+/// A component's settings declaration.
+pub fn component_declaration(
     config: &Path,
     owner: &dyn kyubi_adapter_contract::connection_setup::ConfigurationSettingsOwner,
 ) -> anyhow::Result<kyubi_config::setup::Declaration> {

@@ -118,7 +118,7 @@ fn snapshot() -> Record {
 }
 
 fn raw_log(config: &Path, records: Vec<Record>) {
-    let dir = kyubi_base::log_view::log_dir(config, None);
+    let dir = kyubi_collector::log_view::log_dir(config, None);
     std::fs::create_dir_all(&dir).unwrap();
     let log = LogId {
         edge: EdgeId::new("edge-test").unwrap(),

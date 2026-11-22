@@ -158,9 +158,9 @@ pub fn spinner(
 /// The engine's report on the terminal: styled when standard output is a terminal.
 pub struct Terminal;
 
-impl crate::engine_ports::Report for Terminal {
-    fn paint(&self, tone: crate::engine_ports::Tone, text: &str) -> String {
-        use crate::engine_ports::Tone as T;
+impl kyubi_collector::engine_ports::Report for Terminal {
+    fn paint(&self, tone: kyubi_collector::engine_ports::Tone, text: &str) -> String {
+        use kyubi_collector::engine_ports::Tone as T;
         let tone = match tone {
             T::Ok => Tone::Ok,
             T::Warn => Tone::Warn,

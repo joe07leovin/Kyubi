@@ -50,7 +50,7 @@ pub(crate) fn mapping_path(store: &Path, name: &str) -> PathBuf {
 }
 
 /// The name in the `current` pointer, or `None` if nothing is current yet.
-pub(crate) fn current_name(store: &Path) -> anyhow::Result<Option<String>> {
+pub fn current_name(store: &Path) -> anyhow::Result<Option<String>> {
     let pointer = bundles_dir(store).join(CURRENT);
     match std::fs::read_to_string(&pointer) {
         Ok(text) => {
@@ -77,7 +77,7 @@ pub(crate) fn write_marker(store: &Path, bytes: &[u8]) -> anyhow::Result<()> {
 }
 
 /// The import marker's bytes, or `None` if there is none.
-pub(crate) fn read_marker(store: &Path) -> anyhow::Result<Option<Vec<u8>>> {
+pub fn read_marker(store: &Path) -> anyhow::Result<Option<Vec<u8>>> {
     let path = marker_path(store);
     match std::fs::read(&path) {
         Ok(bytes) => Ok(Some(bytes)),
@@ -220,7 +220,7 @@ pub(crate) fn create_dir_durable(dir: &Path) -> anyhow::Result<()> {
         .with_context(|| format!("cannot create durable directory {}", dir.display()))
 }
 /// Current collection overlay, absent for pre-workspace bundles.
-pub(crate) fn read_collection(store: &Path) -> anyhow::Result<Option<Vec<u8>>> {
+pub fn read_collection(store: &Path) -> anyhow::Result<Option<Vec<u8>>> {
     match current_name(store)? {
         None => Ok(None),
         Some(name) => read_collection_at(store, &name),
@@ -344,7 +344,7 @@ mod tests {
 /// An optional stored file: only "not found" means absent. Any other read failure (permissions,
 /// a directory in its place, an I/O error) is an error, never silently "no rules", so a new
 /// revision can never be staged without the rules it should carry over (peer review F01).
-pub(crate) fn read_optional(path: &std::path::Path) -> anyhow::Result<Option<Vec<u8>>> {
+pub fn read_optional(path: &std::path::Path) -> anyhow::Result<Option<Vec<u8>>> {
     match std::fs::read(path) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),

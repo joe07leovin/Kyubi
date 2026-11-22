@@ -403,6 +403,7 @@ fn workspace_has_the_expected_crates() {
             &SINK_DATA,
             &SINK_CONTEXT,
             &ENGINE_CORE,
+            &COLLECTOR,
             &PLANT_SOURCE,
             &PUSH_SOURCE,
             &PROTOCOL,
@@ -754,7 +755,7 @@ fn only_bin_depends_on_anyhow() {
         // one composition crate held before the roles moved out of it.
         if matches!(
             package.name.as_str(),
-            BIN | BASE | HOST | "kyubi-gateway" | BENCH
+            BIN | BASE | COLLECTOR | HOST | "kyubi-gateway" | BENCH
         ) || role_package(package)
         {
             continue;
@@ -1639,10 +1640,15 @@ fn adapters_and_infrastructure_depend_on_no_feature_crate() {
 
 // ---- R1: the engine is a library (tasks/lanes/refactor-r1.md) ----
 
-/// Engine modules still inside the command crate (kyubi-base). May only shrink: a module that
-/// moves to the engine library leaves this list in the same commit, and no engine module joins
-/// the command crate.
-const ENGINE_IN_COMMANDS: [&str; 12] = [
+/// Engine modules still inside the command crate (kyubi-base). Locked empty: the engine moved to
+/// its library (kyubi-collector), and no engine module joins the command crate.
+const ENGINE_IN_COMMANDS: [&str; 0] = [];
+
+/// The engine library: the collector run loop and its workers, with the readers they use.
+const COLLECTOR: &str = "kyubi-collector";
+
+/// The run loop and its workers, the modules the engine rules read (in the engine library).
+const ENGINE_MODULES: [&str; 12] = [
     "operations",
     "ops_metrics",
     "run",
@@ -1737,9 +1743,9 @@ fn the_program_and_the_commands_hold_no_engine_logic() {
 fn the_engine_takes_its_clock_from_outside() {
     let meta = metadata();
     let ws = workspace_packages(&meta);
-    let src = ws[BASE].manifest_path.parent().unwrap().join("src");
+    let src = ws[COLLECTOR].manifest_path.parent().unwrap().join("src");
     let mut found = BTreeMap::new();
-    for module in ENGINE_IN_COMMANDS {
+    for module in ENGINE_MODULES {
         let mut files = Vec::new();
         let file = src.join(format!("{module}.rs"));
         if file.exists() {
@@ -1780,9 +1786,9 @@ fn the_engine_takes_its_clock_from_outside() {
 fn the_engine_opens_its_logs_on_the_storage_it_is_given() {
     let meta = metadata();
     let ws = workspace_packages(&meta);
-    let src = ws[BASE].manifest_path.parent().unwrap().join("src");
+    let src = ws[COLLECTOR].manifest_path.parent().unwrap().join("src");
     let mut faults = Vec::new();
-    for module in ENGINE_IN_COMMANDS {
+    for module in ENGINE_MODULES {
         let mut files = Vec::new();
         let file = src.join(format!("{module}.rs"));
         if file.exists() {
@@ -1838,9 +1844,9 @@ fn the_engine_opens_its_logs_on_the_storage_it_is_given() {
 fn the_engine_names_no_command() {
     let meta = metadata();
     let ws = workspace_packages(&meta);
-    let src = ws[BASE].manifest_path.parent().unwrap().join("src");
+    let src = ws[COLLECTOR].manifest_path.parent().unwrap().join("src");
     let mut faults = Vec::new();
-    for module in ENGINE_IN_COMMANDS {
+    for module in ENGINE_MODULES {
         let mut files = Vec::new();
         let file = src.join(format!("{module}.rs"));
         if file.exists() {
@@ -1927,41 +1933,76 @@ fn crate_paths(code: &[String], modules: &BTreeSet<String>) -> BTreeSet<String> 
     found
 }
 
-/// What the engine reaches carries no command handler: no module it reaches (by `crate::`
-/// paths) names `cli`, `role`, `commands` or `style` (locked empty; handlers live in
-/// `commands/`, and the engine reports through `engine_ports::Report`).
+/// The engine library reaches no command: it depends on no command crate (kyubi-base, a role,
+/// the terminal screen) and on no terminal or argument library, so nothing it reaches can name a
+/// command handler or the terminal's styling; it reports through `engine_ports::Report`.
 #[test]
-fn what_the_engine_reaches_holds_no_command() {
+fn the_engine_library_depends_on_no_command_crate() {
     let meta = metadata();
     let ws = workspace_packages(&meta);
-    let src = ws[BASE].manifest_path.parent().unwrap().join("src");
-    let modules = crate_modules(ws[BASE]);
-    // The terminal's styling is the commands' too: the engine reports through its port.
-    let commands = ["cli", "role", "commands", "style"];
-    let mut reached: BTreeSet<String> = BTreeSet::new();
-    let mut todo: Vec<String> = ENGINE_IN_COMMANDS.iter().map(|m| (*m).to_owned()).collect();
-    while let Some(module) = todo.pop() {
-        if commands.contains(&module.as_str()) || !reached.insert(module.clone()) {
-            continue;
-        }
-        todo.extend(crate_paths(&module_code(&src, &module), &modules));
-    }
-    let holding: BTreeSet<String> = reached
+    let closure = normal_closure(&meta, &ws[COLLECTOR].id);
+    let banned: Vec<&String> = closure
         .iter()
-        .filter(|m| !ENGINE_IN_COMMANDS.contains(&m.as_str()))
-        .filter(|m| {
-            module_code(&src, m).iter().any(|code| {
-                commands
-                    .iter()
-                    .any(|c| code.contains(&format!("crate::{c}")))
-            })
+        .filter(|n| {
+            matches!(
+                n.as_str(),
+                BASE | BIN
+                    | "kyubi-tui"
+                    | "clap"
+                    | "comfy-table"
+                    | "indicatif"
+                    | "termtree"
+                    | "crossterm"
+                    | "tracing-subscriber"
+            ) || n.starts_with("kyubi-role-")
         })
-        .cloned()
         .collect();
     assert!(
-        holding.is_empty(),
-        "modules the engine reaches that hold command handlers (move them to commands/): \
-         {holding:?}"
+        banned.is_empty(),
+        "{COLLECTOR} reaches {banned:?}: the engine library holds no command and no terminal"
+    );
+}
+
+/// Where the engine library still prints by itself (`println!`, `eprintln!`, its own stdout or
+/// stderr) instead of reporting through `engine_ports::Report`. May only shrink.
+const PRINTS_IN_ENGINE: [(&str, usize); 5] = [
+    ("log_view", 2),
+    ("names", 2),
+    ("run", 1),
+    ("state", 2),
+    ("workspace", 1),
+];
+
+/// The engine library prints nothing beyond the shrinking list.
+#[test]
+fn the_engine_library_prints_only_what_is_listed() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let src = ws[COLLECTOR].manifest_path.parent().unwrap().join("src");
+    let mut found = BTreeMap::new();
+    for module in crate_modules(ws[COLLECTOR]) {
+        // `println!` also counts `eprintln!`, `print!(` also `eprint!(`.
+        let prints: usize = module_code(&src, &module)
+            .iter()
+            .map(|code| {
+                ["println!", "print!(", "io::stdout()", "io::stderr()"]
+                    .iter()
+                    .map(|p| code.matches(p).count())
+                    .sum::<usize>()
+            })
+            .sum();
+        if prints > 0 {
+            found.insert(module, prints);
+        }
+    }
+    let listed: BTreeMap<String, usize> = PRINTS_IN_ENGINE
+        .iter()
+        .map(|(m, n)| ((*m).to_owned(), *n))
+        .collect();
+    assert_eq!(
+        found, listed,
+        "prints in the engine library: report through engine_ports::Report instead; a module \
+         that prints less lowers PRINTS_IN_ENGINE in the same commit"
     );
 }
 
