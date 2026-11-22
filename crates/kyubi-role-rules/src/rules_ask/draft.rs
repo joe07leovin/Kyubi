@@ -10,7 +10,6 @@ use serde::Deserialize;
 use std::borrow::Cow;
 
 /// The most characters of a checker's reason passed on.
-const REASON_CHARS: usize = 300;
 use serde_json::{Value, json};
 
 pub const INSTRUCTIONS: &str = concat!(
@@ -218,12 +217,13 @@ pub async fn draft(
         response_bytes: limits.response_bytes,
         timeout_seconds: limits.timeout_seconds,
         retries: limits.retries,
+        cannot_chars: limits.cannot_chars,
     };
     let asked = kyubi_ask::ask(
         providers,
         &request,
         &ask_limits,
-        |text| match kyubi_ask::cannot(text) {
+        |text| match kyubi_ask::cannot(text, limits.cannot_chars) {
             Some(reason) => Ok(Outcome::Cannot(reason)),
             None => check(text, sentence, slice, limits, pack).map(Outcome::Rule),
         },
@@ -362,7 +362,7 @@ fn check(
     .map_err(|error| {
         let reason: String = format!("The rule failed Kyubi's check: {error}")
             .chars()
-            .take(REASON_CHARS)
+            .take(limits.reason_chars)
             .collect();
         Cow::Owned(reason)
     })?;

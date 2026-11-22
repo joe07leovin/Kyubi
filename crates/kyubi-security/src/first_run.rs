@@ -18,17 +18,48 @@ use std::sync::{Arc, Mutex};
 use subtle::ConstantTimeEq as _;
 
 const FILE: &str = "first-run.json";
-const CODE_DIGITS: u32 = 8;
-const CODE_LIFE_MS: i64 = 24 * 60 * 60 * 1000;
-const TRIES: u32 = 5;
-const TRY_WINDOW_MS: i64 = 10 * 60 * 1000;
-const PASSWORD_CHARS: usize = 12;
-const PASSWORD_BYTES: usize = 256;
-const NAME_CHARS: usize = 64;
 const SALT_BYTES: usize = 16;
 /// PBKDF2 rounds for passwords (OWASP's figure for PBKDF2-HMAC-SHA256).
 pub const PASSWORD_ROUNDS: u32 = 600_000;
-const STATE_BYTES: usize = 64 * 1024;
+
+/// The first run's policy (`first-run.toml` beside the configuration; these are the shipped
+/// defaults, config/first-run.toml): code length and life, tries before a lock-out, password
+/// and name bounds, and the state file's largest size.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Policy {
+    /// Digits of the one-time code.
+    pub code_digits: u32,
+    /// How long a one-time code is valid, in milliseconds.
+    pub code_life_ms: i64,
+    /// Wrong tries before a lock-out.
+    pub tries: u32,
+    /// How long a lock-out lasts after the last wrong try, in milliseconds.
+    pub try_window_ms: i64,
+    /// Shortest password, in characters.
+    pub password_chars: usize,
+    /// Longest password, in bytes.
+    pub password_bytes: usize,
+    /// Longest admin name, in characters.
+    pub name_chars: usize,
+    /// Largest first-run state file read, in bytes.
+    pub state_bytes: usize,
+}
+
+impl Default for Policy {
+    fn default() -> Self {
+        Self {
+            code_digits: 8,
+            code_life_ms: 24 * 60 * 60 * 1000,
+            tries: 5,
+            try_window_ms: 10 * 60 * 1000,
+            password_chars: 12,
+            password_bytes: 256,
+            name_chars: 64,
+            state_bytes: 64 * 1024,
+        }
+    }
+}
 
 /// Where the first run is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -122,11 +153,11 @@ struct Tries {
 }
 
 impl Tries {
-    fn locked(&self, now: i64) -> bool {
-        self.count >= TRIES && now - self.since_ms < TRY_WINDOW_MS
+    fn locked(&self, now: i64, policy: &Policy) -> bool {
+        self.count >= policy.tries && now - self.since_ms < policy.try_window_ms
     }
-    fn wrong(&mut self, now: i64) {
-        if now - self.since_ms >= TRY_WINDOW_MS {
+    fn wrong(&mut self, now: i64, policy: &Policy) {
+        if now - self.since_ms >= policy.try_window_ms {
             self.since_ms = now;
             self.count = 0;
         }
@@ -141,6 +172,7 @@ pub struct FirstRun {
     rounds: NonZeroU32,
     lock: Mutex<()>,
     at_rest: Option<Arc<dyn AtRest>>,
+    policy: Policy,
 }
 
 /// Encryption at rest as the wizard turns it on: the program supplies where the site's key ring
@@ -173,10 +205,10 @@ fn code_hash(salt: &[u8], code: &str) -> [u8; 32] {
 }
 
 /// A name people read: letters (any script), digits, spaces, `.`, `-` and `_`.
-fn checked_name(name: &str) -> Result<String, FirstRunError> {
+fn checked_name(name: &str, policy: &Policy) -> Result<String, FirstRunError> {
     let name = name.trim();
     if name.is_empty()
-        || name.chars().count() > NAME_CHARS
+        || name.chars().count() > policy.name_chars
         || !name
             .chars()
             .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '.' | '-' | '_'))
@@ -186,9 +218,9 @@ fn checked_name(name: &str) -> Result<String, FirstRunError> {
     Ok(name.to_owned())
 }
 
-fn checked_password(password: &str) -> Result<(), FirstRunError> {
-    if password.chars().count() < PASSWORD_CHARS
-        || password.len() > PASSWORD_BYTES
+fn checked_password(password: &str, policy: &Policy) -> Result<(), FirstRunError> {
+    if password.chars().count() < policy.password_chars
+        || password.len() > policy.password_bytes
         || password.chars().any(char::is_control)
     {
         return Err(FirstRunError::BadPassword);
@@ -215,7 +247,15 @@ impl FirstRun {
             rounds,
             lock: Mutex::new(()),
             at_rest: None,
+            policy: Policy::default(),
         }
+    }
+
+    /// The same under a site's policy (`first-run.toml`).
+    #[must_use]
+    pub fn with_policy(mut self, policy: Policy) -> Self {
+        self.policy = policy;
+        self
     }
 
     /// The same, turning encryption at rest on as the wizard goes: the key ring at the recovery
@@ -229,7 +269,7 @@ impl FirstRun {
     fn load(&self) -> Result<State, FirstRunError> {
         match kyubi_fs::read_bounded(
             &self.path,
-            std::num::NonZeroUsize::MIN.saturating_add(STATE_BYTES - 1),
+            std::num::NonZeroUsize::MIN.saturating_add(self.policy.state_bytes.max(1) - 1),
         ) {
             Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| FirstRunError::Unavailable),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(State::default()),
@@ -289,14 +329,14 @@ impl FirstRun {
             }
             let mut draw = [0_u8; 8];
             random(&mut draw)?;
-            let number = u64::from_le_bytes(draw) % 10_u64.pow(CODE_DIGITS);
+            let number = u64::from_le_bytes(draw) % 10_u64.pow(self.policy.code_digits);
             let code = format!("{:04}-{:04}", number / 10_000, number % 10_000);
             let mut salt = [0_u8; SALT_BYTES];
             random(&mut salt)?;
             state.code = Some(Code {
                 salt: kyubi_fs::hex::encode(&salt),
                 hash: kyubi_fs::hex::encode(&code_hash(&salt, &code)),
-                expires_ms: now_ms.saturating_add(CODE_LIFE_MS),
+                expires_ms: now_ms.saturating_add(self.policy.code_life_ms),
             });
             state.tries = Tries::default();
             Ok(code)
@@ -321,7 +361,7 @@ impl FirstRun {
             if state.admin.is_some() {
                 return Err(FirstRunError::AdminExists);
             }
-            if state.tries.locked(now_ms) {
+            if state.tries.locked(now_ms, &self.policy) {
                 return Err(FirstRunError::Locked);
             }
             let waiting = state.code.clone().ok_or(FirstRunError::NoCode)?;
@@ -333,11 +373,11 @@ impl FirstRun {
             let kept = kyubi_fs::hex::decode(&waiting.hash).ok_or(FirstRunError::Unavailable)?;
             let typed = code.len() <= 32 && code.chars().filter(char::is_ascii_digit).count() == 8;
             if !typed || !bool::from(code_hash(&salt, code).ct_eq(kept.as_slice())) {
-                state.tries.wrong(now_ms);
+                state.tries.wrong(now_ms, &self.policy);
                 return Err(FirstRunError::WrongCode);
             }
-            let name = checked_name(name)?;
-            checked_password(password)?;
+            let name = checked_name(name, &self.policy)?;
+            checked_password(password, &self.policy)?;
             let mut salt = [0_u8; SALT_BYTES];
             random(&mut salt)?;
             let mut hash = [0_u8; 32];
@@ -423,14 +463,14 @@ impl FirstRun {
         now_ms: i64,
     ) -> Result<String, FirstRunError> {
         self.with(|state| {
-            if state.tries.locked(now_ms) {
+            if state.tries.locked(now_ms, &self.policy) {
                 return Err(FirstRunError::Locked);
             }
             let admin = state.admin.clone().ok_or(FirstRunError::NotYet)?;
             let salt = kyubi_fs::hex::decode(&admin.salt).ok_or(FirstRunError::Unavailable)?;
             let hash = kyubi_fs::hex::decode(&admin.hash).ok_or(FirstRunError::Unavailable)?;
             let rounds = NonZeroU32::new(admin.rounds).ok_or(FirstRunError::Unavailable)?;
-            let password_ok = password.len() <= PASSWORD_BYTES
+            let password_ok = password.len() <= self.policy.password_bytes
                 && ring::pbkdf2::verify(
                     ring::pbkdf2::PBKDF2_HMAC_SHA256,
                     rounds,
@@ -441,7 +481,7 @@ impl FirstRun {
                 .is_ok();
             let name_ok = bool::from(name.trim().as_bytes().ct_eq(admin.name.as_bytes()));
             if !(password_ok && name_ok) {
-                state.tries.wrong(now_ms);
+                state.tries.wrong(now_ms, &self.policy);
                 return Err(FirstRunError::WrongSignIn);
             }
             state.tries = Tries::default();
@@ -452,3 +492,13 @@ impl FirstRun {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod policy_tests {
+    #[test]
+    fn the_shipped_policy_file_equals_the_defaults() {
+        let shipped: super::Policy =
+            toml::from_str(include_str!("../../../config/first-run.toml")).expect("valid");
+        assert_eq!(shipped, super::Policy::default());
+    }
+}

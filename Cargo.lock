@@ -3120,6 +3120,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "toml",
+ "tracing",
 ]
 
 [[package]]
@@ -3294,6 +3295,7 @@ dependencies = [
  "subtle",
  "tempfile",
  "thiserror",
+ "toml",
  "x509-cert 0.3.0",
  "zeroize",
 ]

@@ -214,15 +214,21 @@ impl Plant {
         points: std::num::NonZeroUsize,
     ) -> Result<LookReply, Error> {
         use kyubi_engine_api::{TrendBucket, TrendSeries, TrendView};
-        const MAX_SIGNALS: usize = 8;
-        const MAX_POINTS: usize = 1000;
-        const MAX_SPAN_MS: i64 = 400 * 86_400_000;
+        // The same limits as the real trend read side: the shipped config/trend.toml.
+        let limits = trend_limits();
+        let most = |key: &str| {
+            limits
+                .get(key)
+                .and_then(toml::Value::as_integer)
+                .unwrap_or(0)
+        };
         if signals.is_empty() || to_ms <= from_ms {
             return Err(Error::InvalidRequest);
         }
-        if signals.len() > MAX_SIGNALS
-            || points.get() > MAX_POINTS
-            || to_ms.saturating_sub(from_ms) > MAX_SPAN_MS
+        if i64::try_from(signals.len()).unwrap_or(i64::MAX) > most("max_signals_per_query")
+            || i64::try_from(points.get()).unwrap_or(i64::MAX) > most("max_points")
+            || to_ms.saturating_sub(from_ms)
+                > most("max_range_days").saturating_mul(24 * 60 * 60 * 1000)
         {
             return Err(Error::Budget);
         }
@@ -1299,5 +1305,13 @@ fn fake_tags(reads: bool) -> Vec<String> {
     // A bundled, reviewed file: a parse failure shows no tags rather than failing the demo.
     toml::from_str::<Tags>(include_str!("fake_plant_tags.toml"))
         .map(|tags| if reads { tags.reads } else { tags.writes })
+        .unwrap_or_default()
+}
+
+/// The shipped trend settings' `[limits]` table.
+fn trend_limits() -> toml::Table {
+    toml::from_str::<toml::Table>(include_str!("../../../config/trend.toml"))
+        .ok()
+        .and_then(|t| t.get("limits").and_then(toml::Value::as_table).cloned())
         .unwrap_or_default()
 }

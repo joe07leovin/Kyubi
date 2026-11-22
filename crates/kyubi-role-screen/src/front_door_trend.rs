@@ -87,12 +87,13 @@ impl TrendSide {
         points: std::num::NonZeroUsize,
     ) -> Result<api::TrendView, api::Error> {
         let points = u32::try_from(points.get()).map_err(|_| api::Error::Budget)?;
+        let trends = self.trends.read().map_err(|_| api::Error::Unavailable)?;
+        let longest = trends.settings().limits.max_name_bytes;
         let signals = signals
             .iter()
-            .map(|s| Signal::checked(&s.source, &s.address))
+            .map(|s| Signal::checked(&s.source, &s.address, longest))
             .collect::<Result<Vec<_>, _>>()
             .map_err(refused)?;
-        let trends = self.trends.read().map_err(|_| api::Error::Unavailable)?;
         let answers = trends
             .query(&Query {
                 signals,

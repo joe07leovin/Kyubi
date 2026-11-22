@@ -59,7 +59,7 @@ fn main() {
         peak_memory()
     );
     let wanted: Vec<Signal> = (0..16)
-        .map(|s| Signal::checked("line-1", &names[s * 7 % signals]).unwrap())
+        .map(|s| Signal::checked("line-1", &names[s * 7 % signals], 256).unwrap())
         .collect();
     for (label, span, points) in [
         ("1 hour, 300 points", 3_600_000, 300),

@@ -64,6 +64,15 @@ pub(crate) struct Screens {
     pub icon_paths: NonZeroUsize,
     /// Longest path data in one icon path.
     pub icon_path_bytes: NonZeroUsize,
+    /// Longest sentence a person may give Ask for a rule, in bytes.
+    #[serde(default = "sentence_bytes")]
+    pub sentence_bytes: usize,
+    /// Rule drafts kept at once; the oldest finished one makes room.
+    #[serde(default = "drafts")]
+    pub drafts: usize,
+    /// Points a connection's browse found that go to Ask with a set-up field.
+    #[serde(default = "found")]
+    pub found: usize,
     /// Package fields that name where an output's messages go (topic, table).
     pub send_fields: Vec<String>,
     /// The flows read side's bounds.
@@ -110,6 +119,17 @@ fn gateway_declared(
             None
         }
     }
+}
+
+/// Today's defaults of the Ask settings in screens.toml (a site's older copy may not name them).
+fn sentence_bytes() -> usize {
+    1024
+}
+fn drafts() -> usize {
+    16
+}
+fn found() -> usize {
+    200
 }
 
 pub(crate) fn beside(config: &Path, name: &str) -> PathBuf {
