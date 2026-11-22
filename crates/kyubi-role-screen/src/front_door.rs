@@ -786,6 +786,9 @@ pub(crate) struct Ports {
     _trend_stop: mpsc::SyncSender<()>,
     access: AccessLog,
     prepared: Mutex<Option<Arc<Prepared>>>,
+    /// Items the looks have visited (points, mapping rows): the work they did, counted so a
+    /// test bounds it by the site's size, never by this machine's speed.
+    visited: AtomicU64,
     reviews: Mutex<BTreeMap<[u8; 32], Pending>>,
     jobs: Mutex<BTreeMap<String, (api::Caller, api::Progress)>>,
     next_job: AtomicU64,
@@ -886,6 +889,7 @@ impl Ports {
             _trend_stop: trend_stop,
             access,
             prepared: Mutex::new(None),
+            visited: AtomicU64::new(0),
             reviews: Mutex::new(BTreeMap::new()),
             jobs: Mutex::new(BTreeMap::new()),
             owners: owners.clone(),
@@ -977,11 +981,24 @@ impl Ports {
             tracing::warn!("screens cannot read the mapping: {e:#}");
             api::Error::Unavailable
         })?);
+        self.visit(fresh.rows.len());
         *cached = Some(fresh.clone());
         // The learning engine reads signals by the words of the mapping just read.
         self.reads
             .bind(crate::front_door_learning::bindings(&fresh.rows));
         Ok(fresh)
+    }
+
+    /// Count `items` visited by a look.
+    pub(crate) fn visit(&self, items: usize) {
+        self.visited
+            .fetch_add(u64::try_from(items).unwrap_or(u64::MAX), Ordering::Relaxed);
+    }
+
+    /// Items the looks have visited so far.
+    #[cfg(test)]
+    pub(crate) fn visited(&self) -> u64 {
+        self.visited.load(Ordering::Relaxed)
     }
 
     /// Writable points from the gateway's settings, waiting requests and last writes from its
@@ -1337,6 +1354,7 @@ impl Ports {
             .points
             .read()
             .map_err(|_| api::Error::Unavailable)?;
+        self.visit(points.len());
         let scoped: Vec<_> = points
             .values()
             .filter(|envelope| {
@@ -1684,6 +1702,7 @@ impl Ports {
         let start = offset(after, listed.len())?;
         let end = start.saturating_add(limit.get()).min(listed.len());
         let wanted = &listed[start..end];
+        self.visit(listed.len() + wanted.len());
         let tagged =
             self.behaviour
                 .tagged(&p.rows, wanted, &p.naming, &p.weights, (self.now)().get());

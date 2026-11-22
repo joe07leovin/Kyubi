@@ -169,6 +169,8 @@ impl Ports {
             .points
             .read()
             .map_err(|_| api::Error::Unavailable)?;
+        // Each mapping row twice (named, missing) and each point twice (observed, missing).
+        self.visit(2 * (p.rows.len() + points.len()) + channels.installed_channels.len());
         let mut missing: std::collections::BTreeSet<(String, String)> = p
             .rows
             .iter()

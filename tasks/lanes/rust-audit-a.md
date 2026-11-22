@@ -44,3 +44,5 @@ Branch: main-work/rust-audit-a, from origin/main. Never push to main.
   per evidence record, updated as readings enter and leave the window, and pruning by time order
   from the front). That is a change to what the engine keeps, not only how it undoes, and is
   proposed as its own step with its own soak test over a whole tick.
+
+Screens' scale test (reviewer 2026-11-22): 20 runs each, origin/main 6.7–9.0 s (overview 263–322 ms), this branch merged with main 6.7–7.2 s (238–327 ms): not slower. The 1 s wall-clock bounds depended on the machine; the test now bounds the work done, items the looks visit (overview at most two passes over points and rows, a readings page one pass over the points, the unsure list never the points), counted by the front door (`visited`).
