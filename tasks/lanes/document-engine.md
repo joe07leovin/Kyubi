@@ -114,3 +114,9 @@ changes.
 | ask-setup takeover | scan adopts `<state>/uploads/<64-hex>` when SHA-256 = name, names from `index.jsonl`; same digest = same store version; damaged digest refused | same test |
 | Web | one `Upload` part (From drawings, machine page, Ask panel) + `DropAnywhere` around every screen; "Files to: …" on From drawings | Vitest Upload (3) + all (189) pass; tsc, eslint clean |
 
+
+| affected.py (base origin/main, 91 crates, head a403c989) | Outcome |
+|---|---|
+| fmt, clippy, architecture | ok |
+| tests | only expected `run_kokonoe::...collector_delivery_follows_synced_appends...` (storage refusal) after rerun; kyubi-bin update_cli (6) and opcua expired-certificate failed with "No space left on device" in the run, pass on rerun after freeing disk (update_cli 5 of 6 reruns clean; untouched by this lane) |
+| web | tsc, eslint, Vitest pass; Cypress gate cannot run here (binary not downloadable) — run it on the laptop |
