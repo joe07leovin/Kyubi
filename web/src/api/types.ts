@@ -282,7 +282,8 @@ export type LookQuery =
   | { readonly operation: 'rule'; readonly id: string }
   | { readonly operation: 'schemas' }
   | ({ readonly operation: 'schema'; readonly id: string } & PageRequest)
-  | { readonly operation: 'signal_names'; readonly signal: SignalRef };
+  | { readonly operation: 'signal_names'; readonly signal: SignalRef }
+  | { readonly operation: 'ask_setup' };
 
 export interface SchemaChoice {
   readonly id: string;
@@ -597,3 +598,29 @@ export interface SchemaNamesView { readonly schema: SchemaSummary; readonly text
 export interface SignalNamesView { readonly signal: SignalRef; readonly names: readonly { readonly schema: string; readonly name: string | null }[] }
 export type SchemaChange = { readonly change: 'put'; readonly text: string } | { readonly change: 'remove' };
 export interface SchemaDraftView { readonly sentence: string; readonly state: AskState; readonly text: string | null; readonly provider: string | null; readonly elapsed_ms: number; readonly problem: string | null }
+
+/** The provider Ask uses; `other` was set up by hand in site.toml and is shown, not changed here. */
+export type AskProvider = 'off' | 'claude' | 'local' | 'other';
+/** Ask's setup: the provider, whether Ask can be asked and why not, and the upload bounds. */
+export interface AskSetupView {
+  readonly view: string;
+  readonly provider: AskProvider;
+  readonly ready: boolean;
+  readonly reason: string | null;
+  /** A Claude key is kept in the engine's secret store; never the key. */
+  readonly key_stored: boolean;
+  /** Steps on this computer the engine does not take (starting a local model). */
+  readonly owner_steps: readonly string[];
+  readonly upload_bytes: number;
+  readonly upload_types: readonly string[];
+  readonly upload_per_question: number;
+}
+/** An upload as kept: by its SHA-256, with who sent it and when. */
+export interface UploadView {
+  readonly digest: string;
+  readonly name: string;
+  readonly media_type: string;
+  readonly bytes: number;
+  readonly by: string;
+  readonly at_ms: number;
+}

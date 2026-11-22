@@ -226,7 +226,7 @@ fn samples() -> serde_json::Value {
             state: "running".into(),
         }],
     };
-    serde_json::json!({
+    let mut samples = serde_json::json!({
         "errors": Error::ALL,
         "screens": ScreenSettings {
             refresh_ms: std::num::NonZeroU64::new(2000).unwrap(),
@@ -366,13 +366,44 @@ fn samples() -> serde_json::Value {
         "apply": Apply { digest: digest(), approvals: vec![] },
         "job": JobHandle { id: name("change-1") },
         "progress": [Progress::Queued, Progress::Running { completed: 1, total: None }, Progress::Complete { result: None }, Progress::Failed { error: Error::Conflict }],
-        "ask_sentence": AskSentence { sentence: "For each pump, flag seal temperature above 80 degrees Celsius".into() },
+        "ask_sentence": AskSentence { sentence: "For each pump, flag seal temperature above 80 degrees Celsius".into(), attachments: vec![] },
         "ask_drafts": [
             AskDraftView { sentence: "For each pump, flag seal temperature above 80 degrees Celsius".into(), state: AskState::Drafting, for_each: Some("every pump".into()), when: None, only_if: None, then: None, assumptions: vec![], id: None, provider: None, elapsed_ms: 1200, problem: None },
             AskDraftView { sentence: "For each pump, flag seal temperature above 80 degrees Celsius".into(), state: AskState::Ready, for_each: Some("every pump".into()), when: Some("temperature is above 80".into()), only_if: None, then: Some("Raise the flag \"high seal temperature\"".into()), assumptions: vec!["Owner: operator".into()], id: Some("hot-seal".into()), provider: Some("claude-sonnet".into()), elapsed_ms: 4300, problem: None },
             AskDraftView { sentence: "Flag the conveyor".into(), state: AskState::Failed, for_each: None, when: None, only_if: None, then: None, assumptions: vec![], id: None, provider: None, elapsed_ms: 9000, problem: Some("Could not draft a checked answer. Use a kind from the site context.".into()) },
         ],
-    })
+    });
+    // Ask's setup and uploads, beside the rest (one json! call has a recursion limit).
+    samples["ask_setup"] = serde_json::json!(AskSetupView {
+        view: digest(),
+        provider: AskProvider::Off,
+        ready: false,
+        reason: Some("No Ask provider is set up".into()),
+        key_stored: false,
+        owner_steps: vec![],
+        upload_bytes: 32_768,
+        upload_types: vec!["text/plain".into(), "text/csv".into()],
+        upload_per_question: 4
+    });
+    samples["ask_setup_change"] = serde_json::json!(AskSetupChange {
+        view: digest(),
+        provider: AskProvider::Claude,
+        key: None
+    });
+    samples["upload"] = serde_json::json!(UploadView {
+        digest: digest(),
+        name: "pumps.txt".into(),
+        media_type: "text/plain".into(),
+        bytes: 25,
+        by: "anna".into(),
+        at_ms: 1_800_000_000_000
+    });
+    samples["upload_request"] = serde_json::json!(Upload {
+        name: "pumps.txt".into(),
+        media_type: "text/plain".into(),
+        text: "Pump 1 trips above 80 C.\n".into()
+    });
+    samples
 }
 
 /// Keys in name order, whatever map order serde_json was built with in this workspace.

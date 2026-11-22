@@ -80,6 +80,18 @@ change_port!(
     RuleChangeRequest,
     "Rule changes (pause, resume, send, discard, restore, offer), each on the view it was made on; the person who asked for a version cannot approve it alone."
 );
+change_port!(
+    AskSetup,
+    AskSetupChange,
+    "Choosing Ask's provider, on the setup view it was made on; a key goes to the secret store only."
+);
+/// Bounded text uploads, kept by their SHA-256 in one engine-owned folder with an entry each
+/// (who, when, name, digest, size, type) for the document store to take over.
+#[async_trait]
+pub trait Uploads: Send + Sync {
+    /// Keep one upload after its access record is sealed.
+    async fn upload(&self, caller: &Caller, upload: Upload) -> Result<UploadView, Error>;
+}
 /// Drafting a schema from a sentence; the draft is checked against the model but kept only
 /// when a person saves it through the schema change.
 #[async_trait]

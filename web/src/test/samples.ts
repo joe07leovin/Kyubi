@@ -1,5 +1,5 @@
 // Engine answers for screen tests, in the engine's own shapes.
-import type { ConnectionView, PlantView, ReadingView, ReadingsView, SourceView, SourcesView, UnsureTag, UnsureView } from '../api/types';
+import type { AskSetupView, ConnectionView, PlantView, ReadingView, ReadingsView, SourceView, SourcesView, UnsureTag, UnsureView } from '../api/types';
 
 
 export const AT = 1_763_400_000_000;
@@ -137,3 +137,10 @@ export const ruleDetail: import('../api/types').RuleView = {
     { site: 'Third plant', box: 'edge-3', this_site: false, fits: false, note: 'missing · no oil temperature at this site', state: "can't run yet" },
   ],
 };
+
+/** Ask's setup: off (nothing set up yet), and Claude with a stored key. */
+export const askOff: AskSetupView = {
+  view: 'ab'.repeat(32), provider: 'off', ready: false, reason: 'No Ask provider is set up', key_stored: false,
+  owner_steps: [], upload_bytes: 32_768, upload_types: ['text/plain', 'text/csv', 'text/markdown'], upload_per_question: 4,
+};
+export const askClaude: AskSetupView = { ...askOff, view: 'cd'.repeat(32), provider: 'claude', ready: true, reason: null, key_stored: true };

@@ -1,5 +1,5 @@
-// Settings: who is viewing, the theme and Log out, moved here from the top bar (v27). The rest
-// of the settings arrive with their own screens.
+// Settings: who is viewing, the theme and Log out, moved here from the top bar (v27), and Ask:
+// who answers it. The rest of the settings arrive with their own screens.
 import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { DetailList } from '../../components/DetailList';
@@ -7,6 +7,7 @@ import { Panel } from '../../components/Panel';
 import { usePreferences } from '../../components/Preferences';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { en } from '../../strings/en';
+import { AskSetupSection } from './AskSetup';
 
 const t = en.settings;
 
@@ -50,6 +51,7 @@ export function SettingsScreen() {
           </div>
         </div>
       </Panel>
+      <AskSetupSection />
       <Panel title={t.session}>
         <div className="panel-body">
           <div className="acts"><button type="button" className="btn-2" disabled={logout === undefined} onClick={logout}>{t.logout}</button></div>

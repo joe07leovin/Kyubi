@@ -324,6 +324,8 @@ impl Installed {
                     move_data: None,
                     schemas: None,
                     ask_schemas: None,
+                    ask_setup: None,
+                    uploads: None,
                     ask_field: None,
                     rules: None,
                     ask: None,

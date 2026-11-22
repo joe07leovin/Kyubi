@@ -20,8 +20,8 @@ function said(error: unknown): string {
   return error instanceof Unreachable ? en.unreachable.title : t.refused('unavailable');
 }
 
-/** Where set-up goes after step 3: the set-up form, the form with Ask open, or nowhere yet. */
-export type Start = 'template' | 'setup' | 'ask' | 'later';
+/** Where set-up goes after step 3: the set-up form, the form with Ask open, Settings › Ask, or nowhere yet. */
+export type Start = 'template' | 'setup' | 'ask' | 'ask-setup' | 'later';
 
 /** The reason a way on is closed, said beside it rather than only fading the button. */
 function Why({ id, missing }: { readonly id: string; readonly missing: readonly string[] }) {
@@ -327,6 +327,7 @@ function SiteStep({ signed, fetcher, onChoose }: { readonly signed: Signed; read
           { id: 'ask', title: t.site.ask, detail: <span>{t.site.askDetail}</span> },
         ]}
       />
+      <p className="help">{t.site.askProvider} <button type="button" className="linkish" onClick={() => { onChoose('ask-setup'); }}>{t.site.askChoose}</button></p>
       <div className="step-foot">
         <button type="button" className="btn-2" onClick={() => { onChoose('later'); }}>{t.site.later}</button>
         <button type="button" className="btn" data-primary onClick={() => { onChoose(chosen); }}>{t.site.go}</button>

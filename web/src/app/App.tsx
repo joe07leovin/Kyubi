@@ -1,8 +1,8 @@
 import { Brand } from '../components/Brand';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Client, type Fetch } from '../api/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { AskPanel } from '../components/AskPanel';
+import { AskPanel, ASK_SETUP_HREF } from '../components/AskPanel';
 import { AskRule } from '../features/rules/AskRule';
 import { TopBar, type Crumb } from '../components/TopBar';
 import { Faults } from './Faults';
@@ -17,7 +17,7 @@ import { Login, type Session } from '../features/auth/Login';
 import { FirstRun } from '../features/auth/FirstRun';
 import { firstRunState, type FirstRunState } from '../api/firstRun';
 import { en } from '../strings/en';
-import { EngineContext, type Engine } from './engine';
+import { EngineContext, usePoll, type Engine } from './engine';
 import { siteName, useSite } from './site';
 import { useDecisionCount } from './decisions';
 import { icon, screenFor, screens } from './registry';
@@ -137,7 +137,9 @@ export function App({ fetcher, now = systemClock }: AppProps) {
           void client.screens().then((settings) => {
             remember(signed.token);
             setFirstRun('finished');
-            if (start !== 'later') {
+            if (start === 'ask-setup') {
+              window.location.hash = ASK_SETUP_HREF;
+            } else if (start !== 'later') {
               window.location.hash = '#/setup';
             }
             if (start === 'ask') {
@@ -199,7 +201,13 @@ function Workspace() {
           <Screen key={entry.route} />
         )}
       </main>
-      {!askOpen ? null : <AskPanel screen={en.nav[entry.id]} onClose={() => { setAskOpen(false); }}>{entry.id === 'rules' ? <AskRule /> : undefined}</AskPanel>}
+      {!askOpen ? null : <AskPanelOf screen={en.nav[entry.id]} onClose={() => { setAskOpen(false); }}>{entry.id === 'rules' ? <AskRule /> : undefined}</AskPanelOf>}
     </div>
   );
+}
+
+/** The Ask panel with Ask's setup read through the one engine cache. */
+function AskPanelOf({ screen, onClose, children }: { readonly screen: string; readonly onClose: () => void; readonly children?: ReactNode }) {
+  const [setup] = usePoll((client, signal) => client.askSetup(signal), 'ask-setup');
+  return <AskPanel screen={screen} onClose={onClose} setup={setup.kind === 'ready' ? setup.data : null}>{children}</AskPanel>;
 }

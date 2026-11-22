@@ -18,6 +18,7 @@ pub(crate) enum Reply {
     Resources(Page<Artifact>),
     Draft(Box<kyubi_engine_api::AskDraftView>),
     SchemaDraft(Box<kyubi_engine_api::SchemaDraftView>),
+    Upload(kyubi_engine_api::UploadView),
 }
 impl Serialize for Reply {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
@@ -30,6 +31,7 @@ impl Serialize for Reply {
             Self::Resources(value) => value.serialize(s),
             Self::Draft(value) => value.serialize(s),
             Self::SchemaDraft(value) => value.serialize(s),
+            Self::Upload(value) => value.serialize(s),
         }
     }
 }
@@ -58,6 +60,7 @@ impl Serialize for Look<'_> {
             LookReply::Rule(value) => value.serialize(s),
             LookReply::Trend(value) => value.serialize(s),
             LookReply::Schemas(value) => value.serialize(s),
+            LookReply::AskSetup(value) => value.serialize(s),
             LookReply::Schema(value) => value.serialize(s),
             LookReply::SignalNames(value) => value.serialize(s),
             LookReply::Flows(value) => value.serialize(s),

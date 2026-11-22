@@ -2204,6 +2204,9 @@ pub struct RuleChangeRequest {
 pub struct AskSentence {
     /// The person's sentence.
     pub sentence: String,
+    /// Uploads (by their SHA-256) whose text goes with this sentence.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<crate::Digest>,
 }
 
 /// A sentence to draft one set-up field's value from (a field its package lets Kyubi draft).

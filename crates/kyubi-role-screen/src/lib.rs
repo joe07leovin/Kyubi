@@ -3,6 +3,7 @@
 //! door and engine API libraries, and the base's own views of the log, mapping and model.
 
 mod ask_drafts;
+mod ask_setup;
 mod first_run;
 mod front_door;
 mod front_door_ask;
