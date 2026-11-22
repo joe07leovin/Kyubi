@@ -41,6 +41,7 @@ fn maths() -> Maths {
         Profiler::new(file.profiler, Arc::new(patterns)).unwrap(),
         settings,
     )
+    .unwrap()
 }
 
 fn envelopes(tags: usize, per_tag: usize, step_ms: i64, wave: bool) -> Vec<kyubi_core::Envelope> {

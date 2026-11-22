@@ -31,7 +31,7 @@ later, item 11); sealing the results in a log (the bus, R1).
 
 ## Build on
 `maths::Maths` and its `Feed`, `MathsRecord` named kinds and `owners()`, `MathsSettings` from
-config/maths.toml, the profiler's CUSUM onsets (a window with a change in it is not fitted).
+config/maths.toml.
 
 ## Build (each step pushed)
 1. This brief.
@@ -39,7 +39,8 @@ config/maths.toml, the profiler's CUSUM onsets (a window with a change in it is 
    mean removed; least-squares AR(order) by the normal equations (pivoted elimination); roots of
    the AR polynomial (Durand-Kerner, `root_iterations`); dominant pole radius, damping ratio and
    natural frequency from s = ln(z) / dt. Windows are not fitted, and are counted, when flat,
-   unevenly spaced (`max_interval_ratio`), cut by a change onset, or singular.
+   unevenly spaced (`max_interval_ratio`), when their level moved (the halves' means differ by
+   `level_shift` deviations: a step or a ramp), when a bad reading fell in them, or singular.
    `PoleVerdict` named kind.
 3. Row 5: `maths/balance.rs`: `Balances::parse` (validated: names, terms, scales, tolerances,
    units; refused, never a crash); windows by reading time, at most `max_open_windows` per
@@ -53,8 +54,9 @@ config/maths.toml, the profiler's CUSUM onsets (a window with a change in it is 
 
 ## What breaks (rules 14)
 - AR assumes the signal is stationary within the window: a step or ramp inside it gives
-  meaningless poles. A window cut by a CUSUM onset is not fitted; a slow drift is not caught
-  and can pull a pole toward 1 (a near flag on a drifting tag is a drift, not an oscillation).
+  meaningless poles. A window whose halves' means differ by `level_shift` deviations is not
+  fitted; a drift slower than that is not caught and can pull a pole toward 1 (a near flag on a
+  drifting tag is a drift, not an oscillation).
 - AR needs even sampling: a report-by-exception source (deadband, on change) is not evenly
   sampled; windows with an interval past `max_interval_ratio` times the mean are not fitted.
 - A quantised or flat signal makes the equations singular: not fitted, counted.
@@ -69,7 +71,7 @@ config/maths.toml, the profiler's CUSUM onsets (a window with a change in it is 
 
 ## Settings, not code
 `[poles]` and `[balances]` in config/maths.toml: order, window, caps, near radius, interval
-ratio, root iterations; balance caps, open windows, settle time. Balances themselves: data
+ratio, root iterations, level shift; balance caps, open windows, settle time. Balances themselves: data
 (config/maths-balances.toml, empty with a commented example).
 
 ## Don't
@@ -81,6 +83,9 @@ Touch kyubi-core or the contract crates; a second CUSUM or follower; depend on R
 ## Decisions taken as the safer option
 - Least squares (covariance method), not Burg or Yule-Walker: those two always return poles
   inside the unit circle, so they cannot show a loop going unstable.
+- Stationarity is judged inside the window (halves' means), not from the CUSUM onsets: the
+  CUSUM raises onsets on an oscillation itself, which would leave exactly the windows that
+  matter unfitted.
 - Report by exception, as rows 1-3: a verdict when the dominant pole is near or outside, and
   once when back inside; the Look shows the last fit of every declared tag.
 - Only declared tags are fitted (as units and limits): fitting every tag costs memory without a
