@@ -11,6 +11,7 @@ kyubi-adapter-contract.workspace = true
 kyubi-base = { path = "../kyubi-base" }
 kyubi-fs.workspace = true
 kyubi-core.workspace = true
+kyubi-templates.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 serde.workspace = true

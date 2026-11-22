@@ -1,5 +1,5 @@
 # Generator engine (GENERATE): the model into documents, diagrams and SCADA files, kept current
-Status: BRIEF (reviewer for the owner 2026-11-22, tasks/known-holes.md item 22; owner 2026-11-21:
+Status: IN PROGRESS, brief approved by the owner 2026-11-22 (reviewer for the owner 2026-11-22, tasks/known-holes.md item 22; owner 2026-11-21:
 "one engine on the bus turning model + template packs into artifacts"; the document engine is the
 READ side, this is the GENERATE side)
 
@@ -116,3 +116,4 @@ from scratch beyond DEXPI and the model's own diagrams; the formula engine's KPI
 ## Result
 | Piece | Proof | Commit |
 | --- | --- | --- |
+| The template language moved to `kyubi-templates` (no Kyubi dependency, its own error type: libraries carry no anyhow); bounds (block depth, identifier length) are the caller's settings; deploy plan unchanged | templates 5 ok (hostile values stay quoted, identifiers, lists, conditions, broken templates, bounds); deploy role tests unchanged and passing; architecture 36 ok | step 2 |

@@ -58,15 +58,7 @@ pub struct MachineKind {
 /// A name used in files, paths and identifiers: lower-case letters, digits, `-` and `_`,
 /// starting with a letter or digit.
 pub fn is_identifier(text: &str) -> bool {
-    !text.is_empty()
-        && text.len() <= crate::limits::get().name_chars
-        && text
-            .bytes()
-            .next()
-            .is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-        && text
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+    kyubi_templates::is_identifier(text, crate::limits::get().name_chars)
 }
 
 /// A host: a DNS name or an address, no spaces, quotes, slashes or control characters.

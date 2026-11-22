@@ -3170,6 +3170,7 @@ dependencies = [
  "kyubi-base",
  "kyubi-core",
  "kyubi-fs",
+ "kyubi-templates",
  "serde",
  "serde_json",
  "tempfile",
@@ -3493,6 +3494,15 @@ dependencies = [
  "thiserror",
  "tokio",
  "toml",
+]
+
+[[package]]
+name = "kyubi-templates"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror",
 ]
 
 [[package]]
