@@ -11,7 +11,7 @@ pub mod pack;
 pub mod records;
 pub mod settings;
 
-pub use engine::{Budget, Formulas, Health, Instance, Look, Source, Unbound};
+pub use engine::{Because, Budget, Explained, Formulas, Health, Instance, Look, Source, Unbound};
 pub use pack::{Catalogue, Counter, Formula, Input, InputKind, Refused};
 pub use records::{FormulaRecord, FormulaResult, Outcome, owners};
 pub use settings::Settings;

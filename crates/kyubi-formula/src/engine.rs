@@ -111,6 +111,36 @@ pub struct Look {
     pub open: Option<(i64, i64, Outcome)>,
 }
 
+/// One line of why a figure is what it is: an input or a formula it read, for which instance,
+/// and what it was in the window.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Because {
+    /// The input or formula, as the expression names it.
+    pub name: String,
+    /// Whose (the instance itself, or a member).
+    pub of: String,
+    /// What it was, in plain words: a value with its unit, readings in the window, or the gap's
+    /// reason.
+    pub what: String,
+}
+
+/// Why one figure is what it is (the formula design screen's breakdown).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Explained {
+    /// The window, start and end.
+    pub from_ms: i64,
+    /// End of the window (exclusive).
+    pub to_ms: i64,
+    /// The sealed figure, or (window not sealed yet) the figure computed now from what is kept.
+    pub outcome: Outcome,
+    /// Whether `outcome` is the sealed one.
+    pub sealed: bool,
+    /// What it read, at most `explain_items` lines.
+    pub because: Vec<Because>,
+    /// Lines beyond `explain_items`, counted.
+    pub not_shown: usize,
+}
+
 #[derive(Debug, Clone)]
 enum Bind {
     History(String),
@@ -508,6 +538,107 @@ impl Formulas {
             sealed,
             open,
         })
+    }
+
+    /// Why `formula` for `instance` is what it is in the window holding `at`: each input it
+    /// reads (readings in the window and the last value, or why there is none) and each formula
+    /// it reads (its figure, per member for a roll-up). `None` for an unknown formula or
+    /// instance.
+    pub fn explain(&self, formula: &str, instance: &str, at: i64) -> Option<Explained> {
+        let i = self.catalogue.position(formula)?;
+        let f = self.catalogue.formulas()[i].clone();
+        let bound = self.instances.get(instance)?;
+        let from = f.window_start(at);
+        let to = from.saturating_add(f.window_ms);
+        let sealed = self.sealed.get(&(i, instance.to_owned(), from));
+        let outcome = sealed.map_or_else(
+            || self.outcome(&f, instance, bound, from, to, None).0,
+            |s| s.outcome.clone(),
+        );
+        let mut because = Vec::new();
+        for input in &f.reads {
+            let what = match bound.inputs.get(input) {
+                None => format!("not bound for {instance}"),
+                Some(Bind::Fixed(v)) => format!("fixed at {v}"),
+                Some(Bind::History(key)) => self.histories.get(key).map_or_else(
+                    || "no reading".to_owned(),
+                    |history| {
+                        let inside = history
+                            .readings()
+                            .iter()
+                            .filter(|r| r.at >= from && r.at < to)
+                            .collect::<Vec<_>>();
+                        let gapped = history
+                            .gaps()
+                            .iter()
+                            .any(|g| g.start < to && g.end.is_none_or(|end| end > from));
+                        match inside.last() {
+                            _ if gapped => "a sealed gap in the window".to_owned(),
+                            None => "no reading in the window".to_owned(),
+                            Some(last) => format!(
+                                "{} readings, the last {}",
+                                inside.len(),
+                                shown(&last.value.value)
+                            ),
+                        }
+                    },
+                ),
+            };
+            because.push(Because {
+                name: input.clone(),
+                of: instance.to_owned(),
+                what,
+            });
+        }
+        let whose = if f.over_members {
+            bound.members.clone()
+        } else {
+            vec![instance.to_owned()]
+        };
+        for used in &f.uses {
+            let Some(j) = self.catalogue.position(used) else {
+                continue;
+            };
+            for who in &whose {
+                let what = match self.sealed.get(&(j, who.clone(), from)) {
+                    Some(s) => shown_outcome(&s.outcome),
+                    None => "no figure sealed for the window".to_owned(),
+                };
+                because.push(Because {
+                    name: used.clone(),
+                    of: who.clone(),
+                    what,
+                });
+            }
+        }
+        let not_shown = because.len().saturating_sub(self.settings.explain_items);
+        because.truncate(self.settings.explain_items);
+        Some(Explained {
+            from_ms: from,
+            to_ms: to,
+            outcome,
+            sealed: sealed.is_some(),
+            because,
+            not_shown,
+        })
+    }
+
+    /// Compute `formula` for `instance` again over the window holding `at` from what is kept,
+    /// sealing nothing (the design screen's replay). A window older than the windows kept is a
+    /// gap that says so; `None` for an unknown formula or instance.
+    pub fn replay(&self, formula: &str, instance: &str, at: i64) -> Option<Outcome> {
+        let i = self.catalogue.position(formula)?;
+        let f = &self.catalogue.formulas()[i];
+        let bound = self.instances.get(instance)?;
+        let from = f.window_start(at);
+        if let Some(next) = self.next_close[i] {
+            let kept = i64::from(self.settings.windows_kept).saturating_mul(f.window_ms);
+            if from < next.saturating_sub(kept) {
+                return Some(self.gap("older than the windows kept: its readings are gone".into()));
+            }
+        }
+        let to = from.saturating_add(f.window_ms);
+        Some(self.outcome(f, instance, bound, from, to, None).0)
     }
 
     /// What a schema's computed field shows for one place: the latest sealed figure of
@@ -1133,6 +1264,22 @@ fn number(value: &Value) -> Option<(f64, &str)> {
 }
 
 /// A raw value as a state list writes it: `1`, `2.5`, `true`, `RUN`.
+/// A kept value in plain words, with its unit.
+fn shown(value: &Value) -> String {
+    match number(value) {
+        Some((v, unit)) if !unit.is_empty() => format!("{v} {unit}"),
+        _ => raw_text(value),
+    }
+}
+
+/// A figure in plain words.
+fn shown_outcome(outcome: &Outcome) -> String {
+    match outcome {
+        Outcome::Value { value, unit, .. } => format!("{value} {unit}"),
+        Outcome::Gap(why) => format!("gap: {why}"),
+    }
+}
+
 fn raw_text(value: &Value) -> String {
     match value {
         Value::Integer(v, _) => v.to_string(),

@@ -1,6 +1,7 @@
 //! One simulated shift through the shipped KPI packs (or your own folder of packs):
-//! `cargo run -q -p kyubi-formula --example shift [packs-folder]`. Two machines and their line;
-//! prints every result the engine hands out to be sealed.
+//! `cargo run -q -p kyubi-formula --example shift [packs-folder]`. Two machines and their line
+//! (a group: every machine whose `work_centre` is `line-1`); prints every result the engine
+//! hands out to be sealed, then why the line's first figure is what it is.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::print_stdout)]
 use kyubi_core::{
     Chain, ChannelAddress, DeviceId, EdgeId, LogId, MonoNs, PayloadEncoding, RawReading, Record,
@@ -59,7 +60,7 @@ fn main() {
                 .into_iter()
                 .map(|(k, v)| (k.to_owned(), v))
                 .collect(),
-                members: Vec::new(),
+                attributes: [("work_centre".to_owned(), "line-1".to_owned())].into(),
                 ..Default::default()
             })
             .unwrap();
@@ -67,8 +68,7 @@ fn main() {
     engine
         .bind(Instance {
             name: "line-1".into(),
-            inputs: Default::default(),
-            members: vec!["press-1".into(), "press-2".into()],
+            members_where: [("work_centre".to_owned(), "line-1".to_owned())].into(),
             ..Default::default()
         })
         .unwrap();
@@ -127,5 +127,12 @@ fn main() {
             Outcome::Gap(why) => format!("gap: {why}"),
         };
         println!("{:<9} {:<17} {figure}", r.instance, r.formula);
+    }
+    // Why the line's figure is what it is: what it read, per member.
+    if let Some(why) = engine.explain("line_oee", "line-1", SHIFT) {
+        println!("why line-1 line_oee:");
+        for b in &why.because {
+            println!("  {} of {}: {}", b.name, b.of, b.what);
+        }
     }
 }

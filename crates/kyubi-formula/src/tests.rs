@@ -868,3 +868,75 @@ fn a_schema_computed_field_shows_a_sealed_figure_or_says_why_not() {
         Outcome::Value { value, .. } if (value - plant.value("oee", place)).abs() < 1e-9
     ));
 }
+
+#[test]
+fn a_figure_explains_what_it_read_and_a_window_replays_without_sealing() {
+    let mut plant = Plant::new(settings());
+    for m in ["m1", "m2"] {
+        plant.machine(m);
+    }
+    plant
+        .engine
+        .bind(Instance {
+            name: "line-1".into(),
+            members: vec!["m1".into(), "m2".into()],
+            ..Default::default()
+        })
+        .unwrap();
+    plant.shift("m1", 1000.0, 950.0, 250.0);
+    plant.shift("m2", 1000.0, 500.0, 250.0);
+    plant.next_shift("m1");
+    let at = SHIFT + H;
+    // A roll-up: each part per member.
+    let why = plant.engine.explain("line_oee", "line-1", at).unwrap();
+    assert!(why.sealed);
+    assert_eq!((why.from_ms, why.to_ms), (SHIFT, SHIFT + 8 * H));
+    let lines = why
+        .because
+        .iter()
+        .map(|b| (b.name.as_str(), b.of.as_str()))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        lines,
+        [
+            ("good_time", "m1"),
+            ("good_time", "m2"),
+            ("planned_time", "m1"),
+            ("planned_time", "m2")
+        ]
+    );
+    assert_eq!(why.because[0].what, "19000 s");
+    // A machine figure: its inputs, with readings in the window.
+    let why = plant.engine.explain("oee_quality", "m1", at).unwrap();
+    assert!(
+        why.because
+            .iter()
+            .any(|b| b.name == "good" && b.what.starts_with("2 readings, the last 1850"))
+    );
+    // Replay gives the sealed figure again and seals nothing.
+    let count = plant.results.len();
+    assert_eq!(
+        plant.engine.replay("oee", "m1", at).unwrap(),
+        plant.result("oee", "m1").outcome
+    );
+    assert_eq!(plant.engine.take().len(), 0);
+    assert_eq!(plant.results.len(), count);
+    // The open window: not sealed, computed from what is kept so far.
+    let open = plant
+        .engine
+        .explain("oee", "m1", SHIFT + 8 * H + MIN)
+        .unwrap();
+    assert!(!open.sealed);
+    // Unknown names: nothing to explain.
+    assert!(plant.engine.explain("nothing", "m1", at).is_none());
+    assert!(plant.engine.replay("oee", "nobody", at).is_none());
+    // Lines beyond explain_items are counted, not shown.
+    let mut tight = settings();
+    tight.explain_items = 1;
+    let mut plant = Plant::new(tight);
+    plant.machine("m1");
+    plant.shift("m1", 1000.0, 950.0, 250.0);
+    plant.next_shift("m1");
+    let why = plant.engine.explain("oee", "m1", at).unwrap();
+    assert_eq!((why.because.len(), why.not_shown), (1, 2));
+}
