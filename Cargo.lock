@@ -2373,6 +2373,7 @@ version = "0.1.0"
 dependencies = [
  "kyubi-command-contract",
  "kyubi-core",
+ "serde_json",
  "thiserror",
 ]
 

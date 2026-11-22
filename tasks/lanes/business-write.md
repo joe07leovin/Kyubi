@@ -1,5 +1,5 @@
 # Business writes: an openMAINT work order through approval
-Status: BRIEF (write path part (c), owner via the reviewer 2026-11-22)
+Status: IN PROGRESS (write path part (c), owner via the reviewer 2026-11-22)
 
 Branch: main-work/business-write, from main-work/write-path (it uses that lane's queue, inbox
 intake and Writes screen). Never push to main.
@@ -47,4 +47,10 @@ order = the system reports it created and the id is read back.
 | 1 | A business write is a command like any other, on the same coordinator, queue and approval: its target is a business point (device = the business system, address = the profile's action, e.g. `open-work-order`, encoding JSON) and it carries its parameters (a bounded JSON object) sealed with the request. The existing `BusinessCoordinator` is not used (it would be a second approval system). |
 | 2 | Limits for a business point are data in the profile: which parameter fields an action takes, each field's kind and length; range and step do not apply. No device reading is needed before sending; the approval is checked against the parameters shown. |
 | 3 | The package answers "created" with the far side's id; the gateway seals it with the result. Read-back: the business reader's next record with that id seals `Reached` ("created, id read back"); none before the settle time seals `NotReached`. |
+| 5 | A business request is sealed in the same command audit under its own tag (4): the request, then its parameters. A device request keeps tag 1 and exactly its old bytes, so the known-answer tests and old logs read as before; an older reader refuses a business request rather than misread it. |
 | 4 | The business write package is the generic `native-http-json` (actions as data: method, path, body from the parameters, where the id is in the answer); openMAINT is its first profile; nothing names a vendor in code. |
+
+## Result
+| Piece | Proof | Commit |
+| --- | --- | --- |
+| A command can carry a business point's parameters (a bounded JSON object), sealed with the request (audit tag 4); device requests unchanged | contract `a_business_request_seals_its_parameters…`, known-answer and old-layout tests unchanged | step 1 |

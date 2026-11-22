@@ -4,8 +4,8 @@
 //! must authenticate identities, seal the request and review before writing,
 //! and re-check freshness, current value and rate limits at execution time.
 use kyubi_core::{
-    ActorId, ChannelId, DecodeError, Hash32, LogKind, QualityClass, RecordRef, SourceChannel,
-    TimestampMs, ValueError,
+    ActorId, ChannelId, DecodeError, Hash32, LogKind, PayloadEncoding, QualityClass, RecordRef,
+    SourceChannel, TimestampMs, ValueError,
 };
 use kyubi_core::{Decoder, Encoder};
 
@@ -19,8 +19,11 @@ pub fn identity_valid(actor: &ActorId) -> bool {
         && !actor.as_str().chars().any(char::is_control)
 }
 
+/// Most bytes a business point's parameters (a JSON object) may have.
+pub const MAX_PARAMETERS: usize = 4096;
+
 fn target_valid(target: &SourceChannel) -> bool {
-    value::writable(target.encoding)
+    (value::writable(target.encoding) || target.encoding == PayloadEncoding::Json)
         && target.address.as_str().len() <= 4096
         && !target.address.as_str().chars().any(char::is_control)
         && target.device.as_str().len() <= 128
@@ -221,6 +224,8 @@ pub struct CommandRequest {
     target: SourceChannel,
     value: i64,
     context: CommandContext,
+    /// A business point's parameters (a JSON object); empty for a device point.
+    parameters: Vec<u8>,
 }
 impl CommandRequest {
     /// Validates the bounded request shape; does not approve or execute it.
@@ -238,7 +243,13 @@ impl CommandRequest {
             return Err(invalid("target must be a bounded number channel"));
         }
         // A value its encoding holds, and a finite one: a write never asks for NaN or infinity.
-        if value::number(target.encoding, value).is_none() {
+        // A business point (JSON) carries parameters instead, and the value 0.
+        let fits = if target.encoding == PayloadEncoding::Json {
+            value == 0
+        } else {
+            value::number(target.encoding, value).is_some()
+        };
+        if !fits {
             return Err(invalid("value does not fit the target's encoding"));
         }
         context.validate()?;
@@ -247,7 +258,35 @@ impl CommandRequest {
             target,
             value,
             context,
+            parameters: Vec::new(),
         })
+    }
+    /// The same request carrying a business point's parameters: a JSON object of at most
+    /// [`MAX_PARAMETERS`] bytes, for a target whose encoding is JSON.
+    ///
+    /// # Errors
+    /// Not a business point, or not a bounded JSON object.
+    pub fn with_parameters(mut self, parameters: Vec<u8>) -> Result<Self, ValueError> {
+        if self.target.encoding != PayloadEncoding::Json
+            || parameters.is_empty()
+            || parameters.len() > MAX_PARAMETERS
+            || !serde_json::from_slice::<serde_json::Value>(&parameters)
+                .is_ok_and(|v| v.is_object())
+        {
+            return Err(invalid(
+                "parameters must be a bounded JSON object for a business point",
+            ));
+        }
+        self.parameters = parameters;
+        Ok(self)
+    }
+    /// A business point's parameters (a JSON object); empty for a device point.
+    pub fn parameters(&self) -> &[u8] {
+        &self.parameters
+    }
+    /// Whether this writes a business record (parameters) rather than a device value.
+    pub fn is_business(&self) -> bool {
+        self.target.encoding == PayloadEncoding::Json
     }
     /// Retry-stable identity.
     pub fn id(&self) -> &CommandId {
@@ -271,6 +310,7 @@ impl CommandRequest {
         self.id == other.id
             && self.target == other.target
             && self.value == other.value
+            && self.parameters == other.parameters
             && self.context.same_intent(&other.context)
     }
 
@@ -288,8 +328,14 @@ impl CommandRequest {
             .i64(self.context.received_at.get())
             .text(&self.context.reason)
             .hash(&self.context.policy);
+        // Only a business request (audit tag 4) carries parameters: a device request keeps its
+        // bytes exactly.
+        if !self.parameters.is_empty() {
+            enc.bytes(&self.parameters);
+        }
     }
-    fn decode(dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+    /// Reads a request; `with_parameters` for a business request (audit tag 4).
+    fn decode(dec: &mut Decoder<'_>, with_parameters: bool) -> Result<Self, DecodeError> {
         let id = CommandId::new(dec.text()?)?;
         let target = SourceChannel::decode(dec)?;
         let value = dec.i64()?;
@@ -301,7 +347,14 @@ impl CommandRequest {
             reason: dec.text()?.to_owned(),
             policy: dec.hash()?,
         };
-        Ok(Self::new(id, target, value, context)?)
+        let request = Self::new(id, target, value, context)?;
+        if with_parameters {
+            let parameters = dec.bytes()?;
+            if !parameters.is_empty() {
+                return Ok(request.with_parameters(parameters.to_vec())?);
+            }
+        }
+        Ok(request)
     }
 }
 
@@ -755,7 +808,7 @@ impl CommandAudit {
     pub(crate) fn encode(&self, enc: &mut Encoder) {
         match &self.0 {
             AuditBody::Requested(r) => {
-                enc.u8(1);
+                enc.u8(if r.parameters.is_empty() { 1 } else { 4 });
                 r.encode(enc);
             }
             AuditBody::Approved {
@@ -788,8 +841,9 @@ impl CommandAudit {
     }
     pub(crate) fn decode(dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
         let tag = dec.u8()?;
-        if tag == 1 {
-            return Ok(Self::requested(CommandRequest::decode(dec)?));
+        // 1: a device request; 4: a business request, its parameters after it.
+        if tag == 1 || tag == 4 {
+            return Ok(Self::requested(CommandRequest::decode(dec, tag == 4)?));
         }
         if tag != 2 && tag != 3 {
             return Err(DecodeError::UnknownCode {

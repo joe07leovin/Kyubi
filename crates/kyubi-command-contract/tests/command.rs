@@ -468,3 +468,57 @@ fn every_number_encoding_round_trips_its_values_exactly() {
     assert_eq!(raw(E::F32Be, S::Float32(0.1)), Some(a));
     assert_ne!(raw(E::F32Be, S::Float32(0.100_000_01)), Some(a));
 }
+
+#[test]
+fn a_business_request_seals_its_parameters_and_a_device_request_keeps_its_bytes() {
+    use kyubi_core::{PayloadEncoding, Record};
+    let device = f::request("dev");
+    let mut target = f::target();
+    target.encoding = PayloadEncoding::Json;
+    target.address = kyubi_core::ChannelAddress::new("open-work-order").unwrap();
+    let business = CommandRequest::new(
+        CommandId::new("wo-1").unwrap(),
+        target.clone(),
+        0,
+        device.context().clone(),
+    )
+    .unwrap()
+    .with_parameters(br#"{"asset":"P-101","description":"vibration high, inspect"}"#.to_vec())
+    .unwrap();
+    let audit = CommandAudit::requested(business.clone());
+    let back = Record::of(&audit)
+        .unwrap()
+        .open::<CommandAudit>()
+        .unwrap()
+        .unwrap();
+    assert_eq!(back.request().unwrap().parameters(), business.parameters());
+    assert!(back.request().unwrap().same_intent(&business));
+    // Not an object, too large, a number point, or a value on a business point: refused.
+    let plain = || {
+        CommandRequest::new(
+            CommandId::new("wo-2").unwrap(),
+            target.clone(),
+            0,
+            device.context().clone(),
+        )
+        .unwrap()
+    };
+    for bad in [
+        b"[1]".to_vec(),
+        b"not json".to_vec(),
+        vec![b' '; 5000],
+        Vec::new(),
+    ] {
+        assert!(plain().with_parameters(bad).is_err());
+    }
+    assert!(device.clone().with_parameters(b"{}".to_vec()).is_err());
+    assert!(
+        CommandRequest::new(
+            CommandId::new("wo-3").unwrap(),
+            target,
+            7,
+            device.context().clone()
+        )
+        .is_err()
+    );
+}
