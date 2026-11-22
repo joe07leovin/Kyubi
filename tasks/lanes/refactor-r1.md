@@ -240,3 +240,13 @@ format through `role::format`, the roles' global port registry). It comes throug
 | Test | `the_engine_reads_its_logs_through_the_opener_it_is_given_and_stops_on_its_refusal` |
 | Affected (base origin/main, 89 crates) | fmt, clippy, architecture (39) ok; 2,544 passed, 1 failed: the storage refusal |
 `AFFECTED RUN FAILED: base origin/main, 89 crates, head 2b494fae` for that one only.
+
+### 4c: what the engine reaches holds no command (85ba69e3)
+| What | How |
+|---|---|
+| Moved to commands/ | `kyubi keys` handler (at_rest -> commands/keys.rs); `read_state_context` / `read_state_and_answers` (mapping_export -> commands/mapping_export.rs, the workbook format comes from the roles) |
+| Rule | `what_the_engine_reaches_holds_no_command` locked empty (was ["mapping_export"]); `commands` joins `cli` and `role` as command names (checked: fails when a reached module names one) |
+| Affected (base origin/main, 89 crates) | fmt, clippy, architecture (39) ok; 2,544 passed, 1 failed: the storage refusal |
+`AFFECTED RUN FAILED: base origin/main, 89 crates, head 85ba69e3` for that one only.
+Found next: the rule reads a module's own file and folder, not files it includes by `#[path]`;
+`workspace.rs` includes the workspace screen (`workspace_ui.rs`, which names `role` and `cli`).
