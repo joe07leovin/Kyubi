@@ -94,6 +94,15 @@ pub trait AskSchemas: Send + Sync {
     /// The draft as it stands.
     async fn draft(&self, caller: &Caller, job: &JobHandle) -> Result<SchemaDraftView, Error>;
 }
+/// Drafting one set-up field's value from a sentence (a field its package declares draftable).
+/// The draft is only shown: a person uses it, and the package checks it like a typed value.
+#[async_trait]
+pub trait AskField: Send + Sync {
+    /// Start drafting; the handle is the caller's alone.
+    async fn start(&self, caller: &Caller, ask: FieldAsk) -> Result<JobHandle, Error>;
+    /// The draft as it stands (its text is the drafted value).
+    async fn draft(&self, caller: &Caller, job: &JobHandle) -> Result<SchemaDraftView, Error>;
+}
 /// Shared progress belongs to the engine, not an HTTP connection/session.
 #[async_trait]
 pub trait Jobs: Send + Sync {

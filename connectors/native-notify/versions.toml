@@ -1,0 +1,7 @@
+# Each provider receives one message per notify action; the action id travels as its key.
+[[speaks]]
+label = "Notification receiver"
+accepted = ["notify-v1"]
+[[serves]]
+level = "notify-v1"
+shape = "notify-message-v1"

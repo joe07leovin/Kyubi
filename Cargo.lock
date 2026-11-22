@@ -3995,6 +3995,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "native-notify"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "kyubi-adapter-contract",
+ "kyubi-core",
+ "kyubi-credentials",
+ "kyubi-http-sink",
+ "kyubi-process",
+ "kyubi-protocol",
+ "kyubi-rules-contract",
+ "kyubi-sink-process",
+ "kyubi-sql-sink",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-rustls",
+ "toml",
+]
+
+[[package]]
 name = "native-postgres"
 version = "0.1.0"
 dependencies = [
@@ -4014,6 +4039,33 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tokio",
+ "tokio-postgres",
+ "tokio-util",
+ "toml",
+]
+
+[[package]]
+name = "native-sql-in"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "futures-util",
+ "kyubi-adapter-contract",
+ "kyubi-clr",
+ "kyubi-core",
+ "kyubi-credentials",
+ "kyubi-plant-source",
+ "kyubi-source-process",
+ "mysql_async",
+ "native-tls",
+ "postgres-native-tls",
+ "serde",
+ "serde_json",
+ "sqlparser",
+ "thiserror",
+ "tiberius",
  "tokio",
  "tokio-postgres",
  "tokio-util",
@@ -5769,6 +5821,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "sqlparser"
+version = "0.59.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4591acadbcf52f0af60eafbb2c003232b2b4cd8de5f0e9437cb8b1b59046cc0f"
+dependencies = [
+ "log",
+ "sqlparser_derive",
+]
+
+[[package]]
+name = "sqlparser_derive"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "da5fc6819faabb412da764b99d3b713bb55083c11e7e0c00144d386cd6a1939c"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "stable_deref_trait"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6044,6 +6117,7 @@ dependencies = [
  "asynchronous-codec",
  "byteorder",
  "bytes",
+ "chrono",
  "connection-string",
  "encoding_rs",
  "enumflags2",

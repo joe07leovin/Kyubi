@@ -1,0 +1,14 @@
+namespace = "sql"
+runtime_threads = 2
+# Bytes of one cell's text, and of one reading's payload.
+frame_bytes = 65536
+# One query, connection or browse, end to end.
+timeout_ms = 10000
+# Reference host pacing; a site sets its poll interval in the source's settings.
+poll_ms = 1000
+# Signals a source may select or browse.
+channels = 10000
+# Readings one poll may hold before the host takes them.
+pending = 50000
+# Bytes of the position (each read's watermark), sealed in the log.
+position_bytes = 4096

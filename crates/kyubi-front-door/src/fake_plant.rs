@@ -1252,6 +1252,9 @@ impl Plant {
                     .expect("valid fixture channel"),
                 name: None,
                 group: Some(if address.starts_with('M') { "Bits" } else { "Words" }.into()),
+                path: vec![if address.starts_with('M') { "Bits" } else { "Words" }.into()],
+                details: [("latest".to_owned(), if address.starts_with('M') { "true" } else { "1250" }.to_owned())]
+                    .into(),
             })
             .collect()
     }
@@ -1352,6 +1355,18 @@ impl Plant {
                             ok,
                             cause: (!ok).then(|| "connect failed: connection refused".into()),
                             settings: Self::setup_view(&state)?,
+                            preview: if ok {
+                                ["D:100", "D:101"]
+                                    .into_iter()
+                                    .map(|address| kyubi_engine_api::SeenReading {
+                                        address: address.into(),
+                                        value: "1250".into(),
+                                        at_ms: self.settings.at_ms,
+                                    })
+                                    .collect()
+                            } else {
+                                vec![]
+                            },
                         },
                     )?
                 }

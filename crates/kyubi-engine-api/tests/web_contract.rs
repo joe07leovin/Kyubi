@@ -17,15 +17,15 @@ fn digest() -> Digest {
 }
 
 fn samples() -> serde_json::Value {
-    let connection = DraftConnection {
+    let connection = DraftConnection { replaces: false,
         id: "press-1".into(),
         adapter: "reader".into(),
         version: "1.0.0".into(),
         values: BTreeMap::from([("host".to_owned(), "127.0.0.1".to_owned()), ("password".to_owned(), secret_reference("press-1", "password"))]),
         secrets: BTreeMap::from([("password".to_owned(), DraftChange { by: "engineer".into(), at_ms: 2 })]),
         points: vec!["D:100".into()],
-        found: vec![FoundPoint { channel: serde_json::from_value(serde_json::json!({"protocol": {"namespace": "fixture"}, "address": "D:100", "encoding": "u16be"})).unwrap(), name: Some("TT100".into()), group: Some("Words".into()) }],
-        test: Some(DraftTest { at_ms: 3, ok: false, cause: Some("connect failed".into()), settings: digest() }),
+        found: vec![FoundPoint { channel: serde_json::from_value(serde_json::json!({"protocol": {"namespace": "fixture"}, "address": "D:100", "encoding": "u16be"})).unwrap(), name: Some("TT100".into()), group: Some("Words".into()), path: vec!["Words".into()], details: [("latest".to_owned(), "1250".to_owned()), ("table rows".to_owned(), "about 30".to_owned())].into() }],
+        test: Some(DraftTest { at_ms: 3, ok: false, cause: Some("connect failed".into()), settings: digest(), preview: vec![kyubi_engine_api::SeenReading { address: "readings/1/temperature".into(), value: "21.5".into(), at_ms: 3 }] }),
     };
     let page = |items: serde_json::Value| serde_json::json!({ "items": items, "next": "10" });
     let tag = TagRef {
@@ -286,7 +286,7 @@ fn samples() -> serde_json::Value {
         "edits": edits,
         "setup_drafts": [
             SetupDraftView { view: digest(), draft: SetupDraft::default() },
-            SetupDraftView { view: digest(), draft: SetupDraft { site_name: Some("Cork packaging".into()), schema: Some("isa95".into()), template: Some("water-wastewater".into()), stack: vec!["historian".into()], sources: vec![connection.clone()], outputs: vec![DraftConnection { id: "uns".into(), adapter: "mqtt-json".into(), version: "1.0.0".into(), values: BTreeMap::new(), secrets: BTreeMap::new(), points: vec![], found: vec![], test: None }], parts: BTreeMap::from([("name".to_owned(), DraftChange { by: "engineer".into(), at_ms: 1 })]), signed: Some(DraftSign { by: "engineer".into(), at_ms: 4, ok: false, cause: Some("Workspace changed during testing; review again".into()) }), changed: Some(DraftChange { by: "engineer".into(), at_ms: 1 }) } },
+            SetupDraftView { view: digest(), draft: SetupDraft { site_name: Some("Cork packaging".into()), schema: Some("isa95".into()), template: Some("water-wastewater".into()), stack: vec!["historian".into()], sources: vec![connection.clone()], outputs: vec![DraftConnection { replaces: false, id: "uns".into(), adapter: "mqtt-json".into(), version: "1.0.0".into(), values: BTreeMap::new(), secrets: BTreeMap::new(), points: vec![], found: vec![], test: None }], parts: BTreeMap::from([("name".to_owned(), DraftChange { by: "engineer".into(), at_ms: 1 })]), signed: Some(DraftSign { by: "engineer".into(), at_ms: 4, ok: false, cause: Some("Workspace changed during testing; review again".into()) }), changed: Some(DraftChange { by: "engineer".into(), at_ms: 1 }) } },
         ],
         "setup_choices": SetupChoices { schemas: vec![SchemaChoice { id: "isa95".into(), levels: vec!["Enterprise".into(), "Site".into()], example: "demo-company/site".into(), in_use: true }], adapters: vec![AdapterChoice { direction: Direction::In, id: "reader".into(), version: "1.0.0".into(), setup: serde_json::from_value(serde_json::json!({
             "id": "reader", "label": "Reader", "description": "Reads a press", "actions": [],

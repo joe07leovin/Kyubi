@@ -1083,8 +1083,15 @@
                     "namespace": "fixture"
                   }
                 },
+                "details": {
+                  "latest": "1250",
+                  "table rows": "about 30"
+                },
                 "group": "Words",
-                "name": "TT100"
+                "name": "TT100",
+                "path": [
+                  "Words"
+                ]
               }
             ],
             "id": "press-1",
@@ -1101,6 +1108,13 @@
               "at_ms": 3,
               "cause": "connect failed",
               "ok": false,
+              "preview": [
+                {
+                  "address": "readings/1/temperature",
+                  "at_ms": 3,
+                  "value": "21.5"
+                }
+              ],
               "settings": "abababababababababababababababababababababababababababababababab"
             },
             "values": {
