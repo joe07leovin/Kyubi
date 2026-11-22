@@ -1100,7 +1100,7 @@ pub fn decode(
         if settings.payload == Payload::Canonical {
             let raw: &serde_json::value::RawValue =
                 serde_json::from_slice(&entry.payload).map_err(|_| "Invalid record")?;
-            let bytes = canonical::encode(raw)
+            let bytes = canonical::encode(raw, limits.page.json_depth)
                 .map_err(|_| "Record cannot be re-encoded canonically")?
                 .into_bytes();
             entry.identity.revision = Revision::Content(

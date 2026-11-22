@@ -520,6 +520,10 @@ fn adapters_depend_only_on_core_and_the_leaf_filesystem_utility() {
         if adapter == "kyubi-kafka" {
             allowed.extend([SINK.into(), SINK_CONTEXT.into()]);
         }
+        if adapter == "kyubi-tui" {
+            // The draft is saved through the one safe-save (R2).
+            allowed.insert(FS.into());
+        }
         assert!(
             deps.is_subset(&allowed),
             "{adapter} may depend only on {CORE}, found {deps:?}"
@@ -1700,5 +1704,226 @@ fn only_the_clr_forms_the_sealed_reading() {
     assert!(
         found.is_empty(),
         "crates forming the sealed reading themselves (use kyubi_clr::seal): {found:?}"
+    );
+}
+
+/// R2 + R5 (tasks/lanes/refactor-r2-r5.md): one safe-save, one calendar, one hex. A new
+/// hand-written copy in any crate's source fails here; use `kyubi_fs::{save, save_private,
+/// replace}`, `kyubi_fs::calendar` and `kyubi_fs::hex` instead.
+#[test]
+fn file_saves_dates_and_hex_have_one_home() {
+    // Files whose temporary-then-rename is not a plain file save, with why.
+    const SAVE_EXCEPTIONS: [&str; 7] = [
+        // the one safe-save itself
+        "kyubi-fs/src/lib.rs",
+        // log-format code: segments, the acknowledged head and recovery go through the WAL's
+        // own fault-injectable storage
+        "kyubi-wal/src/segment.rs",
+        "kyubi-wal/src/acked.rs",
+        "kyubi-wal/src/storage.rs",
+        "kyubi-wal/src/recovery.rs",
+        // a check between write and rename, and a create_new refusal kept as recovery evidence
+        "kyubi-config/src/appearance.rs",
+        "kyubi-config/src/packages.rs",
+    ];
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut found = Vec::new();
+    let mut stack = vec![root.clone()];
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            if path.is_dir() {
+                // Source only: tests, fixtures and benches may hold their own helpers.
+                if !matches!(
+                    name.as_str(),
+                    "tests" | "target" | "benches" | "fixtures" | "examples"
+                ) {
+                    stack.push(path);
+                }
+                continue;
+            }
+            let relative = path
+                .strip_prefix(&root)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
+            if !name.ends_with(".rs")
+                || !relative.contains("/src/")
+                || name == "tests.rs"
+                || name.ends_with("_tests.rs")
+                || name == "testing.rs"
+            {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            // Code before the first test module only.
+            let code = text.split("#[cfg(test)]").next().unwrap_or("");
+            if relative != "kyubi-fs/src/calendar.rs"
+                && ["719_468", "719468", "146_097", "146097"]
+                    .iter()
+                    .any(|n| code.contains(n))
+            {
+                found.push(format!(
+                    "{relative}: calendar arithmetic outside kyubi_fs::calendar"
+                ));
+            }
+            if relative != "kyubi-fs/src/hex.rs"
+                && [
+                    "fn hex(",
+                    "fn unhex(",
+                    "fn to_hex(",
+                    "fn from_hex(",
+                    "fn encode_hex(",
+                    "fn decode_hex(",
+                ]
+                .iter()
+                .any(|f| code.contains(f))
+            {
+                found.push(format!("{relative}: a hex helper outside kyubi_fs::hex"));
+            }
+            let renames_a_file = code.contains("rename(")
+                && (code.contains("sync_all")
+                    || code.contains(".tmp")
+                    || code.contains("temporary"));
+            let directory_move = relative.starts_with("kyubi-host/src/update/")
+                || relative == "kyubi-host/src/service/logs.rs"
+                || relative == "kyubi-base/src/state.rs";
+            if renames_a_file && !directory_move && !SAVE_EXCEPTIONS.contains(&relative.as_str()) {
+                found.push(format!(
+                    "{relative}: a hand-written safe-save (use kyubi_fs::save)"
+                ));
+            }
+        }
+    }
+    found.sort();
+    assert!(
+        found.is_empty(),
+        "one home each (R2, R5):\n{}",
+        found.join("\n")
+    );
+}
+
+/// A numeric const in source code is a limit unless it is a unit, a format or crypto fact, or a
+/// protocol code. Limits belong in settings with today's value as the default, so a new numeric
+/// const fails here unless `numeric_consts.toml` (beside this file) accepts it, by a name
+/// pattern or by name and file, each with its reason. An accepted const that is gone fails too,
+/// so the list stays true.
+#[test]
+fn numeric_consts_are_units_formats_or_accepted() {
+    const NUMERIC: [&str; 15] = [
+        "u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32", "i64", "i128", "isize",
+        "f32", "f64", "Duration",
+    ];
+    fn glob(pattern: &str, name: &str) -> bool {
+        match pattern.split_once('*') {
+            None => pattern == name,
+            Some((head, rest)) => {
+                name.starts_with(head)
+                    && (0..=name.len() - head.len()).any(|at| glob(rest, &name[head.len() + at..]))
+            }
+        }
+    }
+    let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/numeric_consts.toml");
+    let list: toml::Table = std::fs::read_to_string(&here).unwrap().parse().unwrap();
+    let entries = |key: &str| -> Vec<toml::Table> {
+        list.get(key)
+            .and_then(toml::Value::as_array)
+            .unwrap_or_else(|| panic!("numeric_consts.toml has no [[{key}]]"))
+            .iter()
+            .map(|entry| {
+                let entry = entry.as_table().unwrap().clone();
+                let reason = entry
+                    .get("reason")
+                    .and_then(toml::Value::as_str)
+                    .unwrap_or("");
+                assert!(
+                    !reason.trim().is_empty(),
+                    "{key} entry without a reason: {entry}"
+                );
+                entry
+            })
+            .collect()
+    };
+    let text = |entry: &toml::Table, key: &str| entry[key].as_str().unwrap().to_owned();
+    let patterns: Vec<String> = entries("pattern").iter().map(|e| text(e, "name")).collect();
+    let mut accepted: BTreeSet<(String, String)> = entries("accepted")
+        .iter()
+        .map(|e| (text(e, "file"), text(e, "name")))
+        .collect();
+
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut found = Vec::new();
+    let mut stack = vec![root.clone()];
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            if path.is_dir() {
+                // Source only: tests, fixtures and benches may size their own cases.
+                if !matches!(
+                    name.as_str(),
+                    "tests" | "target" | "benches" | "fixtures" | "examples"
+                ) {
+                    stack.push(path);
+                }
+                continue;
+            }
+            let relative = path
+                .strip_prefix(&root)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
+            if !name.ends_with(".rs")
+                || !relative.contains("/src/")
+                || matches!(name.as_str(), "tests.rs" | "testing.rs" | "bench.rs")
+                || name.ends_with("_tests.rs")
+            {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            // Code before the first test module only.
+            let code = text.split("#[cfg(test)]").next().unwrap_or("");
+            for line in code.lines() {
+                let mut rest = line.trim_start();
+                for visibility in ["pub(crate) ", "pub(super) ", "pub "] {
+                    rest = rest.strip_prefix(visibility).unwrap_or(rest);
+                }
+                let Some(rest) = rest.strip_prefix("const ") else {
+                    continue;
+                };
+                let Some((ident, rest)) = rest.split_once(':') else {
+                    continue;
+                };
+                let ident = ident.trim();
+                let ty = rest.split('=').next().unwrap_or("").trim();
+                let ty = ty.rsplit("::").next().unwrap_or(ty);
+                if ident.is_empty()
+                    || !ident
+                        .chars()
+                        .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+                    || !NUMERIC.contains(&ty)
+                    || patterns.iter().any(|p| glob(p, ident))
+                {
+                    continue;
+                }
+                if !accepted.remove(&(relative.clone(), ident.to_owned())) {
+                    found.push(format!(
+                        "[[accepted]]\nname = \"{ident}\"\nfile = \"{relative}\"\nreason = \"\""
+                    ));
+                }
+            }
+        }
+    }
+    found.sort();
+    for (file, name) in &accepted {
+        found.push(format!("accepted but gone: {name} in {file}"));
+    }
+    assert!(
+        found.is_empty(),
+        "numeric consts that are neither units nor formats nor accepted; move each limit into \
+         settings with today's value as the default, or accept it with a reason in {}:\n{}",
+        here.display(),
+        found.join("\n")
     );
 }

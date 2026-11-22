@@ -5,6 +5,7 @@
 //! replaces it with `--pack`. Secrets appear only as references. Same plan in, same files out.
 
 mod bundle;
+mod limits;
 mod pack;
 mod plan;
 mod render;

@@ -53,6 +53,28 @@ pub(crate) fn first_run(config: &Path) -> FirstRun {
     // encrypted when it finishes (the keys are the same store `kyubi keys` uses).
     FirstRun::new(&state, Arc::new(StoreKeys::new(state.join("secrets"))))
         .with_at_rest(Arc::new(kyubi_base::at_rest::Wizard::new(config)))
+        .with_policy(policy(config))
+}
+
+/// The site's first-run policy (`first-run.toml` beside the configuration); the shipped
+/// defaults when there is none. A file that cannot be read is said and the defaults hold:
+/// they are the safe values.
+fn policy(config: &Path) -> kyubi_security::first_run::Policy {
+    let path = config
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."))
+        .join("first-run.toml");
+    match std::fs::read_to_string(&path) {
+        Ok(text) => toml::from_str(&text).unwrap_or_else(|e| {
+            tracing::warn!(
+                "{} is not valid, the shipped first-run policy holds: {e}",
+                path.display()
+            );
+            kyubi_security::first_run::Policy::default()
+        }),
+        Err(_) => kyubi_security::first_run::Policy::default(),
+    }
 }
 
 fn door_file(config: &Path) -> PathBuf {
@@ -107,24 +129,10 @@ fn state_unavailable(config: &Path, e: FirstRunError) -> anyhow::Error {
 /// permissions (and only its owner's on Unix).
 fn write_code_file(config: &Path, text: &str) -> anyhow::Result<()> {
     let path = kyubi_base::state::dir(config).join(CODE_FILE);
-    let (temporary, file) = kyubi_fs::create_temporary(&path)
+    kyubi_fs::save_private(&path, text.as_bytes())
+        .and_then(|()| hand_to_folder(&path))
         .with_context(|| format!("cannot write {}", path.display()))?;
-    drop(file);
-    let written = owner_reads(&temporary)
-        .and_then(|()| std::fs::write(&temporary, text))
-        .and_then(|()| kyubi_fs::rename(&temporary, &path))
-        .and_then(|()| hand_to_folder(&path));
-    if let Err(e) = written {
-        let _ = std::fs::remove_file(&temporary);
-        return Err(e).with_context(|| format!("cannot write {}", path.display()));
-    }
     Ok(())
-}
-
-#[cfg(unix)]
-fn owner_reads(path: &Path) -> std::io::Result<()> {
-    use std::os::unix::fs::PermissionsExt as _;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
 }
 
 #[cfg(not(unix))]

@@ -87,7 +87,7 @@ fn no_code_an_expired_code_and_a_replaced_code_are_refused() {
         );
     }
     assert_eq!(
-        run.create_admin(&new, "Anna", PASSWORD, NOW + CODE_LIFE_MS)
+        run.create_admin(&new, "Anna", PASSWORD, NOW + Policy::default().code_life_ms)
             .unwrap_err(),
         FirstRunError::Expired
     );
@@ -106,7 +106,7 @@ fn wrong_codes_lock_after_five_tries_until_a_new_code_or_ten_minutes() {
     } else {
         "0000-0000"
     };
-    for _ in 0..TRIES {
+    for _ in 0..Policy::default().tries {
         assert_eq!(
             run.create_admin(wrong, "Anna", PASSWORD, NOW).unwrap_err(),
             FirstRunError::WrongCode
@@ -119,15 +119,20 @@ fn wrong_codes_lock_after_five_tries_until_a_new_code_or_ten_minutes() {
         FirstRunError::Locked
     );
     // Ten minutes later it may be tried again.
-    run.create_admin(&code, "Anna", PASSWORD, NOW + TRY_WINDOW_MS)
-        .unwrap();
+    run.create_admin(
+        &code,
+        "Anna",
+        PASSWORD,
+        NOW + Policy::default().try_window_ms,
+    )
+    .unwrap();
 }
 
 #[test]
 fn a_new_code_lifts_the_lock() {
     let (_dir, run) = first_run();
     run.new_code(NOW).unwrap();
-    for _ in 0..TRIES {
+    for _ in 0..Policy::default().tries {
         let _ = run.create_admin("9999-9998", "Anna", PASSWORD, NOW);
     }
     let code = run.new_code(NOW).unwrap();
@@ -194,7 +199,7 @@ fn sign_in_counts_wrong_tries_and_locks() {
         run.sign_in("anna", PASSWORD, NOW).unwrap_err(),
         FirstRunError::WrongSignIn
     );
-    for _ in 1..TRIES {
+    for _ in 1..Policy::default().tries {
         assert_eq!(
             run.sign_in("Anna", "wrong password!", NOW).unwrap_err(),
             FirstRunError::WrongSignIn
@@ -205,7 +210,8 @@ fn sign_in_counts_wrong_tries_and_locks() {
         FirstRunError::Locked
     );
     assert_eq!(
-        run.sign_in("Anna", PASSWORD, NOW + TRY_WINDOW_MS).unwrap(),
+        run.sign_in("Anna", PASSWORD, NOW + Policy::default().try_window_ms)
+            .unwrap(),
         "Anna"
     );
 }
@@ -260,7 +266,7 @@ fn a_wrongly_typed_code_counts_as_a_try_and_the_lock_is_unchanged() {
         format!("{digits}1"),
         letters,
         format!("{digits}.").replace('.', "/"),
-        "x".repeat(CODE_TYPED_BYTES + 1),
+        "x".repeat(Policy::default().code_typed_bytes + 1),
         if digits == "00000000" {
             "11111111".into()
         } else {
@@ -275,7 +281,7 @@ fn a_wrongly_typed_code_counts_as_a_try_and_the_lock_is_unchanged() {
         );
     }
     // Five wrong tries: locked, as before.
-    assert_eq!(wrong.len() as u32, TRIES);
+    assert_eq!(wrong.len() as u32, Policy::default().tries);
     assert_eq!(
         run.create_admin(&code, "Anna", PASSWORD, NOW + 1)
             .unwrap_err(),
@@ -289,7 +295,10 @@ fn a_code_waits_until_it_expires_or_the_admin_is_made() {
     assert!(!run.code_waiting(NOW).unwrap());
     let code = run.new_code(NOW).unwrap();
     assert!(run.code_waiting(NOW).unwrap());
-    assert!(!run.code_waiting(NOW + CODE_LIFE_MS).unwrap());
+    assert!(
+        !run.code_waiting(NOW + Policy::default().code_life_ms)
+            .unwrap()
+    );
     run.create_admin(&code, "Anna", PASSWORD, NOW).unwrap();
     assert!(!run.code_waiting(NOW).unwrap());
 }

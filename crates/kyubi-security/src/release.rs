@@ -153,7 +153,7 @@ impl Trust {
         let keys = keys_hex
             .iter()
             .map(|hex| {
-                let bytes = from_hex(hex).ok_or_else(|| {
+                let bytes = kyubi_fs::hex::decode(hex).ok_or_else(|| {
                     Refused::Unreadable("a trusted key is not 64 hex characters".into())
                 })?;
                 <[u8; KEY_BYTES]>::try_from(bytes.as_slice())
@@ -268,7 +268,10 @@ pub fn new_key() -> Result<(Vec<u8>, String), Refused> {
     let pair = ring::signature::Ed25519KeyPair::from_pkcs8(pkcs8.as_ref())
         .map_err(|_| Refused::Unreadable("the new key".into()))?;
     use ring::signature::KeyPair as _;
-    Ok((pkcs8.as_ref().to_vec(), to_hex(pair.public_key().as_ref())))
+    Ok((
+        pkcs8.as_ref().to_vec(),
+        kyubi_fs::hex::encode(pair.public_key().as_ref()),
+    ))
 }
 
 /// The SHA-256 of a file in lower-case hex and its size, reading at most `cap` bytes.
@@ -292,7 +295,7 @@ pub fn hash_capped(path: &Path, cap: u64) -> Result<(u64, String), Refused> {
         }
         hasher.update(&buffer[..read]);
     }
-    Ok((size, to_hex(&hasher.finalize())))
+    Ok((size, kyubi_fs::hex::encode(&hasher.finalize())))
 }
 
 fn read_capped(path: &Path, cap: u64, what: &'static str) -> Result<Vec<u8>, Refused> {
@@ -325,20 +328,6 @@ fn file_name(path: &Path) -> String {
     )
 }
 
-fn to_hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-fn from_hex(text: &str) -> Option<Vec<u8>> {
-    if !text.len().is_multiple_of(2) || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return None;
-    }
-    (0..text.len())
-        .step_by(2)
-        .map(|i| u8::from_str_radix(&text[i..i + 2], 16).ok())
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -360,7 +349,7 @@ mod tests {
             version: Version::parse(version).unwrap(),
             platform: PLATFORM.into(),
             program: "kyubi".into(),
-            sha256: to_hex(&Sha256::digest(program)),
+            sha256: kyubi_fs::hex::encode(&Sha256::digest(program)),
             size: program.len() as u64,
         };
         let bytes = serde_json::to_vec(&manifest).unwrap();

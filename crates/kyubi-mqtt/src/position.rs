@@ -4,8 +4,8 @@
 //! it is always the old or the new position. It sits outside the WAL and
 //! never changes the WAL format.
 
-use std::fs::{self, File};
-use std::io::{self, Write};
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use kyubi_adapter_contract::{KokonoePosition, PositionError};
@@ -79,16 +79,6 @@ impl PositionFile {
 
     /// Replaces the file with `position`, atomically.
     pub fn save(&self, position: &KokonoePosition) -> io::Result<()> {
-        let tmp = self.path.with_extension("tmp");
-        {
-            let mut file = File::create(&tmp)?;
-            file.write_all(&position.to_bytes())?;
-            file.sync_all()?;
-        }
-        kyubi_fs::rename(&tmp, &self.path)?;
-        if let Some(dir) = self.path.parent().filter(|d| !d.as_os_str().is_empty()) {
-            kyubi_fs::sync_dir(dir)?;
-        }
-        Ok(())
+        kyubi_fs::save(&self.path, &position.to_bytes())
     }
 }

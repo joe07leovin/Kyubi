@@ -735,9 +735,8 @@ fn context_hint(config: &Path) -> PathBuf {
     crate::state::dir(config).join("context-sealed")
 }
 fn remember_context(hint: &Path, at: &RecordRef) {
-    let temporary = hint.with_extension("tmp");
-    let written = std::fs::write(&temporary, format!("{}\n{}\n", at.log, at.seq.get()))
-        .and_then(|()| kyubi_fs::rename(&temporary, hint));
+    // A hint (the log is the truth): replaced atomically, not flushed (as before).
+    let written = kyubi_fs::replace(hint, format!("{}\n{}\n", at.log, at.seq.get()).as_bytes());
     if let Err(error) = written {
         tracing::warn!("context position hint not kept; the next start searches the log: {error}");
     }
