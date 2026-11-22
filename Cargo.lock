@@ -2556,6 +2556,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-data-sql"
+version = "0.1.0"
+dependencies = [
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tokio",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-engine-api"
 version = "0.1.0"
 dependencies = [
