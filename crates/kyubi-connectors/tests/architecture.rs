@@ -961,7 +961,7 @@ fn new_adapters_are_separate_and_address_types_are_a_leaf() {
     );
     assert_eq!(
         normal_workspace_deps(ws["kyubi-command-mqtt"], &ws),
-        BTreeSet::from([CORE.into(), WRITE_PROCESS.into()])
+        BTreeSet::from([CORE.into(), WRITE_PROCESS.into(), PACKAGE.into()])
     );
     assert_eq!(
         normal_workspace_deps(ws["kyubi-opcua-write"], &ws),
@@ -969,7 +969,8 @@ fn new_adapters_are_separate_and_address_types_are_a_leaf() {
             CORE.into(),
             COMMAND.into(),
             "kyubi-opcua-common".into(),
-            WRITE_PROCESS.into()
+            WRITE_PROCESS.into(),
+            PACKAGE.into()
         ])
     );
     for name in ADAPTERS.iter().copied().chain([BIN]) {
@@ -1716,16 +1717,11 @@ const PACKAGE: &str = "kyubi-package";
 /// Packages whose `main.rs` still builds its own runtime or reads `--package-manifest` itself.
 /// May only shrink: a package that moves onto the shared package runtime leaves the list in
 /// the same commit, and no new package joins it.
-const OWN_START_UP: [&str; 11] = [
-    "kyubi-command-mqtt",
+const OWN_START_UP: [&str; 6] = [
     "kyubi-mqtt",
-    "kyubi-opcua-write",
-    "kyubi-sparkplug-write",
     "native-http-json",
-    "native-influxdb",
     "native-mqtt-in",
     "native-sql-in",
-    "native-sqlserver",
     "sealed-link",
     "template-business",
 ];
