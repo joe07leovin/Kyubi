@@ -11,6 +11,7 @@ mod business_preview;
 mod cert;
 pub mod channels;
 pub mod deploy_folder;
+pub mod scan;
 mod site_settings;
 // Clap turns doc comments into help text, so documenting every field would change the help.
 pub mod at_rest;

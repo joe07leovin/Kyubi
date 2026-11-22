@@ -1196,3 +1196,35 @@ fn a_workbook_from_an_earlier_development_version_is_refused() {
         "{error}"
     );
 }
+
+#[test]
+fn a_hostile_workbook_is_refused_never_a_panic() {
+    // A workbook is a zip of XML parts: damaged, cut short or padded, it is refused with a reason.
+    let seed = write_xlsx(&schema_fixture::schema(), &sample(), &allowed()).unwrap();
+    let rows = sample().len();
+    kyubi_clr::proof::hostile_bytes(&[seed], |bytes| {
+        read_xlsx(&schema_fixture::schema(), bytes).map_or(true, |back| back.len() <= rows * 4 + 16)
+    })
+    .unwrap();
+}
+
+#[test]
+fn sheets_read_apart_from_the_file_give_the_same_workbook() {
+    use kyubi_mapping_xlsx::{read_workbook_sheets, sheets::Sheets};
+    let bytes = write_xlsx(&schema_fixture::schema(), &sample(), &allowed()).unwrap();
+    let direct = read_workbook(&schema_fixture::schema(), &bytes).unwrap();
+    // Opened in one place, carried as bytes, read by the schema in another.
+    let carried = Sheets::from_bytes(&Sheets::open(&bytes).unwrap().to_bytes()).unwrap();
+    assert_eq!(
+        read_workbook_sheets(&schema_fixture::schema(), carried).unwrap(),
+        direct
+    );
+    // Carried bytes that are not sheets are refused.
+    for bad in [
+        &b"not json"[..],
+        b"[{\"name\":1}]",
+        b"[{\"name\":\"a\",\"rows\":[[{\"x\":1}]]}]",
+    ] {
+        assert!(Sheets::from_bytes(bad).is_err());
+    }
+}

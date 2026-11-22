@@ -9,7 +9,7 @@ use kyubi_mapping_csv::read_mapping;
 
 use crate::cli::MappingReviewArgs;
 use crate::mapping_commit::head_digest;
-use crate::mapping_export::{lock_destination, read_state_context};
+use crate::mapping_export::lock_destination;
 use crate::mapping_import::configured_channels;
 
 /// Runs `mapping review` on the terminal.
@@ -39,7 +39,9 @@ pub fn run(config: &Path, args: &MappingReviewArgs) -> anyhow::Result<()> {
     let _draft_lock = lock_destination(&args.file)?;
 
     // Read the draft using the same parser as mapping import.
-    let data = read_state_context(&schema, &args.file)?;
+    // An edited draft comes back from outside: held and scanned before it is parsed.
+    let bytes = crate::scan::outside_file(config, &args.file)?;
+    let data = crate::mapping_export::read_state_context_bytes(&schema, &args.file, &bytes)?;
     let metadata = data.export;
     let rows = data.rows;
     if metadata.is_none() {

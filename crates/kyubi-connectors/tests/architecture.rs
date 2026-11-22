@@ -183,6 +183,7 @@ const NEW: [&str; 14] = [
     "kyubi-opcua-common",
     "kyubi-opcua-write",
     "kyubi-command-mqtt",
+    "kyubi-sandbox",
     "kyubi-command-inbox",
     "kyubi-gateway",
     "kyubi-engine-api",
@@ -959,6 +960,11 @@ fn new_adapters_are_separate_and_address_types_are_a_leaf() {
     assert_eq!(
         normal_workspace_deps(ws["kyubi-command-mqtt"], &ws),
         BTreeSet::from([CORE.into(), WRITE_PROCESS.into()])
+    );
+    // The sandbox is infrastructure: it parses nothing itself and knows no document format.
+    assert_eq!(
+        normal_workspace_deps(ws["kyubi-sandbox"], &ws),
+        BTreeSet::from([PROCESS.into()])
     );
     assert_eq!(
         normal_workspace_deps(ws["kyubi-command-inbox"], &ws),

@@ -96,6 +96,21 @@ fn text(value: &toml::Value) -> Option<String> {
     }
 }
 
+/// A short, stable tag of a point (FNV-1a over its device and address).
+fn point_tag(channel: &SourceChannel) -> u32 {
+    let mut hash: u32 = 0x811c_9dc5;
+    for byte in channel
+        .device
+        .as_str()
+        .bytes()
+        .chain([0])
+        .chain(channel.address.as_str().bytes())
+    {
+        hash = (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193);
+    }
+    hash
+}
+
 fn millis(values: &BTreeMap<String, String>, id: &str) -> Result<u64, String> {
     values
         .get(id)
@@ -172,7 +187,9 @@ pub fn open(
         port,
         tls: None,
         login: None,
-        client_id: values["client_id"].clone(),
+        // One broker session per point: each driver process gets its own client id, or the
+        // broker would close one point's session when the next point's process connects.
+        client_id: format!("{}-{:08x}", values["client_id"], point_tag(&channel)),
         keep_alive: Duration::from_millis(millis(values, "keep_alive_ms")?),
         max_packet_bytes: usize::try_from(millis(values, "max_packet_bytes")?)
             .map_err(|_| "packet bound too large")?,

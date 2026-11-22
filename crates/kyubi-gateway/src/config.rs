@@ -178,6 +178,7 @@ impl PointRules for Point {
             acknowledge_insecure: config.acknowledge_insecure_simulator,
             document: document.text.clone(),
             saved: document.saved.clone(),
+            encoding: PayloadEncoding::from_name(&self.datatype).map(|e| e.name().to_owned()),
         }
     }
 }

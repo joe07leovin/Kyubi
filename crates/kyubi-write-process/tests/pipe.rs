@@ -169,6 +169,7 @@ fn open(endpoint: &str) -> DriverOpen {
         acknowledge_insecure: true,
         document: None,
         saved: None,
+        encoding: None,
     }
 }
 
@@ -381,4 +382,25 @@ fn main() {
         intake_cases().await;
     });
     println!("write-v1 and intake-v1 pipes: all cases pass");
+}
+
+#[test]
+fn the_package_side_target_holds_the_points_encoding() {
+    use kyubi_core::PayloadEncoding;
+    let mut frame = open("127.0.0.1:1");
+    assert_eq!(
+        kyubi_write_process::package::target("fixture", &frame)
+            .unwrap()
+            .encoding,
+        PayloadEncoding::I16Be
+    );
+    frame.encoding = Some("f32be".into());
+    assert_eq!(
+        kyubi_write_process::package::target("fixture", &frame)
+            .unwrap()
+            .encoding,
+        PayloadEncoding::F32Be
+    );
+    frame.encoding = Some("utf9".into());
+    assert!(kyubi_write_process::package::target("fixture", &frame).is_err());
 }

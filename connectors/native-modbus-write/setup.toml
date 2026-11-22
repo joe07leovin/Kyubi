@@ -1,0 +1,41 @@
+id = "native-modbus-write"
+label = "Modbus TCP write"
+description = "Writes one coil or holding register (or a 32/64-bit value over several) per approved command"
+actions = []
+
+[[fields]]
+id = "unit_id"
+label = "Unit id"
+help = "The Modbus unit (slave) id of the device"
+required = false
+max_bytes = 3
+default = "1"
+[fields.kind]
+type = "unsigned"
+min = 0
+max = 255
+unit = "id"
+
+[[fields]]
+id = "word_order"
+label = "Word order"
+help = "For 32 and 64-bit values over several registers: big (high word first, the Modbus default) or little"
+required = false
+max_bytes = 6
+default = "big"
+[fields.kind]
+type = "choice"
+options = [{ value = "big", label = "High word first" }, { value = "little", label = "Low word first" }]
+
+[[fields]]
+id = "timeout_ms"
+label = "Answer within"
+help = "How long the device may take to confirm a write; without an answer it is uncertain"
+required = false
+max_bytes = 6
+default = "2000"
+[fields.kind]
+type = "unsigned"
+min = 50
+max = 30000
+unit = "ms"

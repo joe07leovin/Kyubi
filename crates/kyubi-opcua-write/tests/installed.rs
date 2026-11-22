@@ -46,6 +46,7 @@ async fn the_installed_driver_takes_reviewed_settings_and_refuses_what_its_profi
         acknowledge_insecure: true,
         document: document.map(str::to_owned),
         saved: None,
+        encoding: None,
     };
     let endpoint = format!("opc.tcp://127.0.0.1:{closed}");
     // No document: the frozen historical policy, reported for the digest.

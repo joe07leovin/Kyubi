@@ -76,6 +76,10 @@ pub struct DriverOpen {
     /// The retained settings draft for this package, when the workspace holds one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub saved: Option<SetupDraft>,
+    /// What the target holds: a payload encoding's name (`i16be`, `f32be`, `bool`…); `i16be`
+    /// when absent (packages and hosts from before typed writes).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub encoding: Option<String>,
 }
 
 /// One command attempt.
