@@ -54,3 +54,4 @@ order = the system reports it created and the id is read back.
 | Piece | Proof | Commit |
 | --- | --- | --- |
 | A command can carry a business point's parameters (a bounded JSON object), sealed with the request (audit tag 4); device requests unchanged | contract `a_business_request_seals_its_parameters…`, known-answer and old-layout tests unchanged | step 1 |
+| Business review needs no reading (approval tag 5), keeps two-person approval and rate limit; dispatch seals `Sending` (tag 9), never `Attempt`; `Created(id)` (code 5) → Confirmed; `Found` (tag 10) with the same id → Reached, once; no read-back in the settle time → NotReached | `a_work_order_is_approved_without_a_reading…`, `a_work_order_whose_id_is_never_read_back…`; screen-reads, role-screen, engine-api, web vitest 197 ok | step 2 |

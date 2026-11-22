@@ -329,13 +329,21 @@ impl<L: LogStore> CommandCoordinator<L> {
             return Ok(Dispatch::Done(self.receipt(id, false)?));
         }
         let operation = NativeWrite::from_request(&entry.request, timeout);
-        let event = ExecutionEvent::Attempt {
-            id: id.clone(),
-            approval: entry.latest.clone(),
-            baseline: state
-                .observation
-                .clone()
-                .ok_or(CoordinatorError::InvalidHistory("missing baseline"))?,
+        // A business write has no device reading to start from.
+        let event = if entry.request.is_business() {
+            ExecutionEvent::Sending {
+                id: id.clone(),
+                approval: entry.latest.clone(),
+            }
+        } else {
+            ExecutionEvent::Attempt {
+                id: id.clone(),
+                approval: entry.latest.clone(),
+                baseline: state
+                    .observation
+                    .clone()
+                    .ok_or(CoordinatorError::InvalidHistory("missing baseline"))?,
+            }
         };
         self.execution(gateway, state.now, event).await?;
         Ok(Dispatch::Send(self.receipt(id, false)?, operation))
@@ -502,6 +510,79 @@ impl<L: LogStore> CommandCoordinator<L> {
             return Ok(Some(self.receipt(id, false)?));
         }
         Ok(None)
+    }
+    /// A business system created the record a business write asked for, and named it: sealed as
+    /// written; the id is read back next ([`Self::found`]).
+    ///
+    /// # Errors
+    /// Unknown request, or storage.
+    pub async fn finish_created(
+        &mut self,
+        id: &CommandId,
+        external_id: &str,
+        by: ActorId,
+        now: TimestampMs,
+    ) -> Result<Receipt, CoordinatorError> {
+        self.ensure_running()?;
+        let entry = self
+            .journal
+            .state
+            .entries
+            .get(id)
+            .ok_or(CoordinatorError::UnknownRequest)?;
+        if entry.state != CommandState::Executing || !entry.request.is_business() {
+            return self.receipt(id, true);
+        }
+        let event = ExecutionEvent::Result {
+            id: id.clone(),
+            previous: entry.latest.clone(),
+            outcome: ExecutionResult::Created(external_id.to_owned()),
+            note: "created by the business system; its id is read back next".into(),
+        };
+        self.execution(by, now, event).await?;
+        self.receipt(id, false)
+    }
+    /// The business reader recorded the created record's id: sealed as reached.
+    ///
+    /// # Errors
+    /// Unknown request, or storage.
+    pub async fn found(
+        &mut self,
+        id: &CommandId,
+        record: RecordRef,
+        external_id: &str,
+        by: ActorId,
+        now: TimestampMs,
+    ) -> Result<Option<Receipt>, CoordinatorError> {
+        self.ensure_running()?;
+        let entry = self
+            .journal
+            .state
+            .entries
+            .get(id)
+            .ok_or(CoordinatorError::UnknownRequest)?;
+        if entry.state != CommandState::Confirmed || entry.created.as_deref() != Some(external_id) {
+            return Ok(None);
+        }
+        let event = ExecutionEvent::Found {
+            id: id.clone(),
+            previous: entry.latest.clone(),
+            record,
+            external_id: external_id.to_owned(),
+        };
+        self.execution(by, now, event).await?;
+        Ok(Some(self.receipt(id, false)?))
+    }
+    /// Business writes created and still waiting for their id to be read back: id, the id the
+    /// system gave, and when it was created.
+    pub fn awaiting_record(&self) -> Vec<(CommandId, String, TimestampMs)> {
+        self.journal
+            .state
+            .entries
+            .iter()
+            .filter(|(_, e)| e.state == CommandState::Confirmed)
+            .filter_map(|(id, e)| Some((id.clone(), e.created.clone()?, e.confirmed_at?)))
+            .collect()
     }
     /// Who asked for the command a receipt belongs to, and its id.
     pub fn request_of(&self, receipt: &Receipt) -> Option<(String, String)> {

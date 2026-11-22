@@ -960,6 +960,7 @@ impl Ports {
                             O::ManualCheck => api::WriteOutcome::ManualCheck,
                             O::Approved => api::WriteOutcome::Approved,
                             O::Cancelled => api::WriteOutcome::Cancelled,
+                            O::Created => api::WriteOutcome::Created,
                             O::Reached => api::WriteOutcome::Reached,
                             O::NotReached => api::WriteOutcome::NotReached,
                         },

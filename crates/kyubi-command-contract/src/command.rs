@@ -562,6 +562,14 @@ pub fn review(
         state.now,
         policy.limits.max_ttl_ms,
     )?;
+    // A business point has no device reading, range or step: its fields were checked against
+    // its profile before the request was taken.
+    if request.is_business() {
+        if !state.rate_limit_ok {
+            return Err(R::RateLimited);
+        }
+        return review_approver(&request.context, &policy.approvers, state.approver.as_ref());
+    }
     let observation = state
         .observation
         .as_ref()
@@ -652,7 +660,8 @@ enum AuditBody {
         by: ActorId,
         at: TimestampMs,
         policy: Hash32,
-        observation: CommandObservation,
+        /// The device reading judged against; none for a business point.
+        observation: Option<CommandObservation>,
     },
     Rejected {
         id: CommandId,
@@ -699,7 +708,9 @@ impl CommandAudit {
                     .ok_or_else(|| invalid("missing approver"))?,
                 at: state.now,
                 policy: request.context.policy,
-                observation: {
+                observation: if request.is_business() {
+                    None
+                } else {
                     let observation = state
                         .observation
                         .clone()
@@ -707,7 +718,7 @@ impl CommandAudit {
                     if observation.record.log.edge != at.log.edge {
                         return Err(invalid("observation belongs to another edge"));
                     }
-                    observation
+                    Some(observation)
                 },
             },
             Err(reason) => AuditBody::Rejected {
@@ -793,7 +804,7 @@ impl CommandAudit {
     /// Read evidence retained by an approval. Its quality is necessarily Good.
     pub fn observation(&self) -> Option<&CommandObservation> {
         match &self.0 {
-            AuditBody::Approved { observation, .. } => Some(observation),
+            AuditBody::Approved { observation, .. } => observation.as_ref(),
             _ => None,
         }
     }
@@ -819,12 +830,16 @@ impl CommandAudit {
                 policy,
                 observation,
             } => {
-                enc.u8(2).text(id.as_str());
+                // 2: approved on a device reading; 5: a business approval, no reading.
+                enc.u8(if observation.is_some() { 2 } else { 5 })
+                    .text(id.as_str());
                 request.encode(enc);
                 enc.text(by.as_str()).i64(at.get()).hash(policy);
-                observation.record.encode(enc);
-                enc.hash(observation.channel.as_hash());
-                enc.i64(observation.value).i64(observation.at.get());
+                if let Some(observation) = observation {
+                    observation.record.encode(enc);
+                    enc.hash(observation.channel.as_hash());
+                    enc.i64(observation.value).i64(observation.at.get());
+                }
             }
             AuditBody::Rejected {
                 id,
@@ -845,7 +860,7 @@ impl CommandAudit {
         if tag == 1 || tag == 4 {
             return Ok(Self::requested(CommandRequest::decode(dec, tag == 4)?));
         }
-        if tag != 2 && tag != 3 {
+        if tag != 2 && tag != 3 && tag != 5 {
             return Err(DecodeError::UnknownCode {
                 field: "command event",
                 code: tag,
@@ -858,14 +873,23 @@ impl CommandAudit {
         if request.log.kind != LogKind::Write || !identity_valid(&by) {
             return Err(invalid("invalid command review reference or actor").into());
         }
-        Ok(Self(if tag == 2 {
+        Ok(Self(if tag == 5 {
+            AuditBody::Approved {
+                id,
+                request,
+                by,
+                at,
+                policy: dec.hash()?,
+                observation: None,
+            }
+        } else if tag == 2 {
             AuditBody::Approved {
                 id,
                 request: request.clone(),
                 by,
                 at,
                 policy: dec.hash()?,
-                observation: {
+                observation: Some({
                     let record = RecordRef::decode(dec)?;
                     let channel = ChannelId::from_hash(dec.hash()?);
                     let value = dec.i64()?;
@@ -883,7 +907,7 @@ impl CommandAudit {
                         value,
                         at: observed_at,
                     }
-                },
+                }),
             }
         } else {
             AuditBody::Rejected {

@@ -562,3 +562,181 @@ async fn after_the_read_back_the_process_value_is_reached_or_not_in_time() {
     let r = settle(&mut c, Some(pv(0, 60)), 1_040).await.unwrap();
     assert_eq!(r.state, CommandState::NotReached);
 }
+
+fn business_target() -> kyubi_core::SourceChannel {
+    let mut target = f::target();
+    target.encoding = kyubi_core::PayloadEncoding::Json;
+    target.address = kyubi_core::ChannelAddress::new("open-work-order").unwrap();
+    target
+}
+fn business_policy() -> kyubi_command_contract::command::CommandPolicy {
+    kyubi_command_contract::command::CommandPolicy::new(
+        business_target(),
+        kyubi_command_contract::command::CommandLimits {
+            minimum: 0.0,
+            maximum: 0.0,
+            max_step: 0.0,
+            max_ttl_ms: 30_000,
+            max_observation_age_ms: 5_000,
+        },
+        kyubi_core::Hash32::from_bytes([0x11; 32]),
+        vec![ActorId::new("consumer-a").unwrap()],
+        vec![approver()],
+    )
+    .unwrap()
+}
+fn work_order(id: &str) -> kyubi_command_contract::command::CommandRequest {
+    kyubi_command_contract::command::CommandRequest::new(
+        kyubi_command_contract::command::CommandId::new(id).unwrap(),
+        business_target(),
+        0,
+        f::request(id).context().clone(),
+    )
+    .unwrap()
+    .with_parameters(br#"{"asset":"P-101","description":"vibration high"}"#.to_vec())
+    .unwrap()
+}
+
+#[tokio::test]
+async fn a_work_order_is_approved_without_a_reading_created_and_reached_once_its_id_is_read_back() {
+    let mut c = memory().await;
+    let id = work_order("wo").id().clone();
+    c.submit_one(work_order("wo"), false, gateway())
+        .await
+        .unwrap();
+    // No device reading at all: still approved by a second person.
+    let no_reading = CommandReview {
+        observation: None,
+        ..f::state()
+    };
+    let r = c
+        .review(&id, Some(&business_policy()), &no_reading, gateway())
+        .await
+        .unwrap();
+    assert_eq!(r.state, CommandState::Approved);
+    // Without the approver it is refused, as a device write.
+    let mut c2 = memory().await;
+    c2.submit_one(work_order("wo"), false, gateway())
+        .await
+        .unwrap();
+    let alone = CommandReview {
+        approver: None,
+        ..no_reading.clone()
+    };
+    let r = c2
+        .review(&id, Some(&business_policy()), &alone, gateway())
+        .await
+        .unwrap();
+    assert_ne!(r.state, CommandState::Approved);
+
+    let sent = c
+        .dispatch(
+            &id,
+            Some(&business_policy()),
+            &no_reading,
+            gateway(),
+            timeout(),
+        )
+        .await
+        .unwrap();
+    assert!(matches!(sent, Dispatch::Send(..)), "{sent:?}");
+    assert_eq!(c.lookup(&id).unwrap().state, CommandState::Executing);
+    // Sent once: a second dispatch does not send again.
+    let again = c
+        .dispatch(
+            &id,
+            Some(&business_policy()),
+            &no_reading,
+            gateway(),
+            timeout(),
+        )
+        .await
+        .unwrap();
+    assert!(!matches!(again, Dispatch::Send(..)), "{again:?}");
+
+    let at = |ms| TimestampMs::new(f::ISSUED + ms);
+    let r = c
+        .finish_created(&id, "WO-1042", gateway(), at(30))
+        .await
+        .unwrap();
+    assert_eq!(r.state, CommandState::Confirmed);
+    assert_eq!(c.awaiting_record().len(), 1);
+    // Another id, or a device record, does not reach it.
+    let record = f::observation().record;
+    assert!(
+        c.found(&id, record.clone(), "WO-9", gateway(), at(40))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let r = c
+        .found(&id, record.clone(), "WO-1042", gateway(), at(50))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(r.state, CommandState::Reached);
+    assert!(
+        c.found(&id, record, "WO-1042", gateway(), at(60))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(c.awaiting_record().is_empty());
+    let kinds: Vec<_> = events(&c.into_store()).await;
+    assert!(
+        kinds
+            .iter()
+            .any(|e| matches!(e, ExecutionEvent::Sending { .. }))
+    );
+    assert!(
+        kinds
+            .iter()
+            .any(|e| matches!(e, ExecutionEvent::Found { .. }))
+    );
+    assert!(
+        !kinds
+            .iter()
+            .any(|e| matches!(e, ExecutionEvent::Attempt { .. }))
+    );
+}
+
+#[tokio::test]
+async fn a_work_order_whose_id_is_never_read_back_is_not_reached_after_the_settle_time() {
+    let mut c = memory().await;
+    let id = work_order("wo").id().clone();
+    c.submit_one(work_order("wo"), false, gateway())
+        .await
+        .unwrap();
+    let no_reading = CommandReview {
+        observation: None,
+        ..f::state()
+    };
+    c.review(&id, Some(&business_policy()), &no_reading, gateway())
+        .await
+        .unwrap();
+    c.dispatch(
+        &id,
+        Some(&business_policy()),
+        &no_reading,
+        gateway(),
+        timeout(),
+    )
+    .await
+    .unwrap();
+    let at = |ms| TimestampMs::new(f::ISSUED + ms);
+    c.finish_created(&id, "WO-7", gateway(), at(30))
+        .await
+        .unwrap();
+    assert!(
+        c.settle(&id, None, 0.0, 1_000, gateway(), at(500))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let r = c
+        .settle(&id, None, 0.0, 1_000, gateway(), at(1_030))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(r.state, CommandState::NotReached);
+}

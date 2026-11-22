@@ -322,7 +322,10 @@ pub enum WriteOutcome {
     Confirmed,
     /// A person must check the device.
     ManualCheck,
-    /// Written, and the paired process value followed within its tolerance.
+    /// A business system created the record; its id is read back next.
+    Created,
+    /// Written, and the paired process value followed within its tolerance (for a business
+    /// record: its id was read back).
     Reached,
     /// Written, but the paired process value did not follow in time.
     NotReached,

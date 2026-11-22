@@ -220,7 +220,7 @@ export const en = {
     notKept: (n: number) => `${plural(n, 'more request', 'more requests')} waiting, not listed`,
     none: 'No point may be written from this box. A write gateway on this box declares the points it may write.',
     write: (source: string | null, address: string | null, value: number | null) => (source === null ? 'A write' : `${source} ${address ?? ''}${value === null ? '' : ` to ${count(value)}`}`),
-    outcomes: { rejected: 'refused at review', sent: 'sent', refused: 'refused by the device', not_sent: 'not sent', uncertain: 'sent, result unknown', confirmed: 'read back and confirmed', manual_check: 'a person must check the device', approved: 'approved, waits to be sent', cancelled: 'not sent: expired, replaced or stopped', reached: 'read back, and the process followed', not_reached: 'read back, but the process did not follow in time' },
+    outcomes: { rejected: 'refused at review', sent: 'sent', refused: 'refused by the device', not_sent: 'not sent', uncertain: 'sent, result unknown', confirmed: 'read back and confirmed', manual_check: 'a person must check the device', approved: 'approved, waits to be sent', cancelled: 'not sent: expired, replaced or stopped', reached: 'read back, and the process followed', not_reached: 'read back, but the process did not follow in time', created: 'created in the business system' },
   },
   rules: {
     title: 'Rules', newByAsking: 'New rule by asking', changeByAsking: 'Change by asking',

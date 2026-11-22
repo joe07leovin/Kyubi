@@ -64,7 +64,9 @@ pub enum Outcome {
     Approved,
     /// Never sent, and never will be.
     Cancelled,
-    /// Written, and the process value followed.
+    /// A business system created the record (its id still to be read back).
+    Created,
+    /// Written, and the process value followed (or, for a business record, its id was read back).
     Reached,
     /// Written, but the process value did not follow in time.
     NotReached,
@@ -196,6 +198,7 @@ impl Feed for Writes {
                             ExecutionResult::Rejected(_) => Outcome::Refused,
                             ExecutionResult::NotSent => Outcome::NotSent,
                             ExecutionResult::Uncertain => Outcome::Uncertain,
+                            ExecutionResult::Created(_) => Outcome::Created,
                         };
                         self.ended(id.as_str(), outcome, at);
                     }
@@ -208,13 +211,15 @@ impl Feed for Writes {
                     ExecutionEvent::Cancelled { id, .. } => {
                         self.ended(id.as_str(), Outcome::Cancelled, at);
                     }
-                    ExecutionEvent::Reached { id, .. } => {
+                    ExecutionEvent::Found { id, .. } | ExecutionEvent::Reached { id, .. } => {
                         self.ended(id.as_str(), Outcome::Reached, at);
                     }
                     ExecutionEvent::NotReached { id, .. } => {
                         self.ended(id.as_str(), Outcome::NotReached, at);
                     }
-                    ExecutionEvent::Attempt { .. } | ExecutionEvent::IngressRefused { .. } => {}
+                    ExecutionEvent::Attempt { .. }
+                    | ExecutionEvent::Sending { .. }
+                    | ExecutionEvent::IngressRefused { .. } => {}
                 }
             }
         }
