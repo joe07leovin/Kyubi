@@ -262,10 +262,7 @@ fn who_may_ask_or_approve_and_on_which_policy_is_checked_before_anything_is_left
             }
         };
         let burned = reviewed().await;
-        assert_eq!(
-            apply("bea", burned).await,
-            Some(api::Error::UnknownReview)
-        );
+        assert_eq!(apply("bea", burned).await, Some(api::Error::UnknownReview));
         assert_eq!(apply("ann", burned).await, Some(api::Error::UnknownReview));
         let digest = reviewed().await;
         assert_eq!(apply("ann", digest).await, None);

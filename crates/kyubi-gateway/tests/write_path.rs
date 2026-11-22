@@ -169,15 +169,17 @@ impl People {
 }
 
 /// The device: counts every command it receives and, while it answers, seals the new value as
-/// a fresh reading of the set point.
+/// a fresh reading of the set point; while the process follows, its process value too.
 struct Device {
     received: Arc<Mutex<Vec<i64>>>,
     answers: Arc<std::sync::atomic::AtomicBool>,
+    follows: Arc<std::sync::atomic::AtomicBool>,
 }
 async fn device(
     port: u16,
     raw: Arc<Mutex<WalWriter<Sealing>>>,
     channel: SourceChannel,
+    pv: SourceChannel,
     run: RunId,
 ) -> Device {
     let mut options = MqttOptions::new("device-sim", "127.0.0.1", port);
@@ -190,7 +192,8 @@ async fn device(
     let received = Arc::new(Mutex::new(Vec::new()));
     let answers = Arc::new(std::sync::atomic::AtomicBool::new(true));
     let (ready_tx, ready) = tokio::sync::oneshot::channel();
-    let (seen, answering) = (received.clone(), answers.clone());
+    let follows = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let (seen, answering, following) = (received.clone(), answers.clone(), follows.clone());
     tokio::spawn(async move {
         let _client = client;
         let mut ready_tx = Some(ready_tx);
@@ -215,6 +218,10 @@ async fn device(
                     if answering.load(std::sync::atomic::Ordering::SeqCst) {
                         mono += 1;
                         reading(&raw, &channel, run, i16::try_from(value).unwrap(), mono).await;
+                        if following.load(std::sync::atomic::Ordering::SeqCst) {
+                            mono += 1;
+                            reading(&raw, &pv, run, i16::try_from(value).unwrap(), mono).await;
+                        }
                     }
                 }
                 _ => {}
@@ -222,7 +229,11 @@ async fn device(
         }
     });
     ready.await.unwrap();
-    Device { received, answers }
+    Device {
+        received,
+        answers,
+        follows,
+    }
 }
 async fn reading(
     raw: &Mutex<WalWriter<Sealing>>,
@@ -320,7 +331,9 @@ async fn the_write_path_end_to_end_with_each_hostile_case() {
                 "alias": "speed", "device": DEVICE, "endpoint": endpoint, "address": ADDRESS,
                 "minimum": -100, "maximum": 100, "max_step": 10,
                 "ttl_ms": 30_000, "observation_age_ms": 60_000,
-                "write_timeout_ms": 2_000, "confirmation_timeout_ms": 1_500
+                "write_timeout_ms": 2_000, "confirmation_timeout_ms": 1_500,
+                "pv": "pump-1/speed_pv", "tolerance": 1, "settle_ms": 1_000,
+                "alarm_not_reached": true
             }]
         }))
         .unwrap(),
@@ -379,7 +392,11 @@ async fn the_write_path_end_to_end_with_each_hostile_case() {
     let digest =
         serde_json::from_slice::<Value>(&described.stdout).unwrap()["policyDigest"].clone();
 
-    let device = device(port, raw.clone(), channel.clone(), run).await;
+    let pv = SourceChannel {
+        address: ChannelAddress::new("pump-1/speed_pv").unwrap(),
+        ..channel.clone()
+    };
+    let device = device(port, raw.clone(), channel.clone(), pv, run).await;
     let people = People::connect(port).await;
     let mut gateway = Gateway::start(&config, root.join("gateway.log"));
     let request = |id: &str, target: &str, value: i64, life: i64, replace: bool| {
@@ -410,6 +427,11 @@ async fn the_write_path_end_to_end_with_each_hostile_case() {
     })
     .await;
     assert_eq!(*device.received.lock().await, [5]);
+    // The process value followed within its tolerance and settle time: reached.
+    until(&mut gateway, "w-1 not reached", |g| {
+        has(g, "w-1", "Reached")
+    })
+    .await;
 
     // 2. Over the limit: outside the range, and a step larger than allowed.
     people
@@ -502,6 +524,33 @@ async fn the_write_path_end_to_end_with_each_hostile_case() {
     .await;
     assert!(!has(&gateway, "b-1", "Approved"));
 
+    // Written and read back, but the process does not follow: not reached, and the alarm.
+    device
+        .follows
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    people
+        .send(
+            "requester",
+            "request",
+            request("n-1", "speed", 6, 30_000, false),
+        )
+        .await;
+    until(&mut gateway, "n-1 not pending", |g| {
+        has(g, "n-1", "Pending")
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(1_100)).await;
+    people.send("approver", "approve", approval("n-1")).await;
+    until(&mut gateway, "n-1 not confirmed", |g| {
+        has(g, "n-1", "Confirmed")
+    })
+    .await;
+    until(&mut gateway, "n-1 not 'not reached'", |g| {
+        has(g, "n-1", "NotReached")
+    })
+    .await;
+    assert!(gateway.text().contains("write alarm: n-1 on speed"));
+
     // 6. A silent device: sent once, then uncertain; the point stays claimed.
     device
         .answers
@@ -585,7 +634,7 @@ async fn the_write_path_end_to_end_with_each_hostile_case() {
     while !gateway
         .states("w-1")
         .iter()
-        .any(|s| s["duplicate"] == true && s["state"] == "Confirmed")
+        .any(|s| s["duplicate"] == true && s["state"] == "Reached")
     {
         gateway.alive();
         assert!(
@@ -601,8 +650,8 @@ async fn the_write_path_end_to_end_with_each_hostile_case() {
     tokio::time::sleep(Duration::from_secs(1)).await;
     gateway.alive();
     drop(gateway);
-    // Exactly two commands ever reached the device: w-1 and s-1.
-    assert_eq!(*device.received.lock().await, [5, 6]);
+    // Exactly three commands ever reached the device: w-1, n-1 and s-1.
+    assert_eq!(*device.received.lock().await, [5, 6, 6]);
 
     // The sealed record says the same.
     // Opened the way a restart opens it: recovery finds every durable record.
@@ -645,6 +694,16 @@ async fn the_write_path_end_to_end_with_each_hostile_case() {
             _ => None,
         })
         .collect();
-    assert_eq!(attempts, ["w-1", "s-1"]);
+    assert_eq!(attempts, ["w-1", "n-1", "s-1"]);
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, ExecutionEvent::Reached { id, .. } if id.as_str() == "w-1"))
+    );
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, ExecutionEvent::NotReached { id, .. } if id.as_str() == "n-1"))
+    );
     broker.stop().await;
 }

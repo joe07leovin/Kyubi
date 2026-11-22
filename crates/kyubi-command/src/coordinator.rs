@@ -420,6 +420,82 @@ impl<L: LogStore> CommandCoordinator<L> {
         )
         .await
     }
+    /// Written commands still waiting to show whether the process followed: id, point and when
+    /// the read-back confirmed it.
+    pub fn settling(&self) -> Vec<(CommandId, kyubi_core::ChannelId, TimestampMs)> {
+        self.journal
+            .state
+            .entries
+            .iter()
+            .filter(|(_, e)| e.state == CommandState::Confirmed)
+            .filter_map(|(id, e)| Some((id.clone(), e.request.target().id(), e.confirmed_at?)))
+            .collect()
+    }
+    /// After the read-back, whether the paired process value followed: `pv` within `tolerance`
+    /// of the target, read after the write was sent, seals `Reached`; none by
+    /// `settle_ms` after the confirmation seals `NotReached`. Otherwise nothing yet.
+    ///
+    /// # Errors
+    /// Unknown request, or storage.
+    pub async fn settle(
+        &mut self,
+        id: &CommandId,
+        pv: Option<CommandObservation>,
+        tolerance: u16,
+        settle_ms: u32,
+        by: ActorId,
+        now: TimestampMs,
+    ) -> Result<Option<Receipt>, CoordinatorError> {
+        self.ensure_running()?;
+        let entry = self
+            .journal
+            .state
+            .entries
+            .get(id)
+            .ok_or(CoordinatorError::UnknownRequest)?;
+        let Some(confirmed) = entry.confirmed_at else {
+            return Ok(None);
+        };
+        if entry.state != CommandState::Confirmed {
+            return Ok(None);
+        }
+        let target = i32::from(entry.request.value());
+        let Some(sent) = entry.started_at else {
+            return Ok(None);
+        };
+        let previous = entry.latest.clone();
+        if let Some(pv) = pv.filter(|pv| {
+            pv.at >= sent
+                && pv.at <= now
+                && pv.quality == Some(kyubi_core::QualityClass::Good)
+                && (i32::from(pv.value) - target).unsigned_abs() <= u32::from(tolerance)
+        }) {
+            self.execution(
+                by,
+                now,
+                ExecutionEvent::Reached {
+                    id: id.clone(),
+                    previous,
+                    observation: pv,
+                },
+            )
+            .await?;
+            return Ok(Some(self.receipt(id, false)?));
+        }
+        if i128::from(now.get()) - i128::from(confirmed.get()) >= i128::from(settle_ms) {
+            self.execution(
+                by,
+                now,
+                ExecutionEvent::NotReached {
+                    id: id.clone(),
+                    previous,
+                },
+            )
+            .await?;
+            return Ok(Some(self.receipt(id, false)?));
+        }
+        Ok(None)
+    }
     /// Who asked for the command a receipt belongs to, and its id.
     pub fn request_of(&self, receipt: &Receipt) -> Option<(String, String)> {
         self.journal

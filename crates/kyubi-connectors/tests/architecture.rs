@@ -1582,6 +1582,8 @@ const SPOKEN_CONTRACTS: &[(&str, &str)] = &[
     ("kyubi-tui", "kyubi-context-contract"),
     // The notify output sends a rule's sealed action requests: the rules records are its input.
     ("native-notify", "kyubi-rules-contract"),
+    // The write-suggest output hands a rule's sealed suggest_write requests to the gateway.
+    ("native-write-suggest", "kyubi-rules-contract"),
     // Business packages: the submission wire builds the business observation record through the
     // business ingest port, and the business template declares its business presentation
     // section. kyubi-business holds only business types and record kinds (its runtime is in

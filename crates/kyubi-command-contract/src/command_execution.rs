@@ -20,6 +20,22 @@ pub enum ExecutionResult {
 /// Execution events, all linked to existing command/review state.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ExecutionEvent {
+    /// After the read-back: the paired process value came within tolerance of the target.
+    Reached {
+        /// Command identity.
+        id: CommandId,
+        /// Its confirmation.
+        previous: RecordRef,
+        /// The process value's reading.
+        observation: CommandObservation,
+    },
+    /// After the read-back: the paired process value did not come within tolerance in time.
+    NotReached {
+        /// Command identity.
+        id: CommandId,
+        /// Its confirmation.
+        previous: RecordRef,
+    },
     /// A request or approval that was never sent, and now never will be.
     Cancelled {
         /// Command identity.
@@ -153,7 +169,18 @@ impl CommandExecutionRecord {
                     && baseline.at <= at
             }
             ExecutionEvent::ManualCheckRequired { previous, .. }
+            | ExecutionEvent::NotReached { previous, .. }
             | ExecutionEvent::Cancelled { previous, .. } => previous.log.kind == LogKind::Write,
+            ExecutionEvent::Reached {
+                previous,
+                observation,
+                ..
+            } => {
+                previous.log.kind == LogKind::Write
+                    && observation_valid(observation)
+                    && previous.log.edge == observation.record.log.edge
+                    && observation.at <= at
+            }
             ExecutionEvent::Result { previous, note, .. } => {
                 previous.log.kind == LogKind::Write && text_valid(note)
             }
@@ -189,6 +216,19 @@ impl CommandExecutionRecord {
     pub(crate) fn encode(&self, e: &mut Encoder) {
         e.text(self.by.as_str()).i64(self.at.get());
         match &self.event {
+            ExecutionEvent::Reached {
+                id,
+                previous,
+                observation,
+            } => {
+                e.u8(7).text(id.as_str());
+                previous.encode(e);
+                encode_observation(observation, e);
+            }
+            ExecutionEvent::NotReached { id, previous } => {
+                e.u8(8).text(id.as_str());
+                previous.encode(e);
+            }
             ExecutionEvent::Cancelled {
                 id,
                 previous,
@@ -258,6 +298,15 @@ impl CommandExecutionRecord {
         let by = ActorId::new(d.text()?)?;
         let at = TimestampMs::new(d.i64()?);
         let event = match d.u8()? {
+            7 => ExecutionEvent::Reached {
+                id: CommandId::new(d.text()?)?,
+                previous: RecordRef::decode(d)?,
+                observation: decode_observation(d)?,
+            },
+            8 => ExecutionEvent::NotReached {
+                id: CommandId::new(d.text()?)?,
+                previous: RecordRef::decode(d)?,
+            },
             6 => {
                 let id = CommandId::new(d.text()?)?;
                 let previous = RecordRef::decode(d)?;
@@ -345,6 +394,13 @@ fn decode_observation(d: &mut Decoder<'_>) -> Result<CommandObservation, DecodeE
 }
 impl std::fmt::Display for CommandExecutionRecord {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if let ExecutionEvent::NotReached { id, .. } = &self.event {
+            return write!(
+                f,
+                "command {}: written, but the process value did not reach the target in time",
+                id.as_str()
+            );
+        }
         if let ExecutionEvent::Cancelled { id, reason, .. } = &self.event {
             return write!(f, "command {}: cancelled, not sent: {reason}", id.as_str());
         }

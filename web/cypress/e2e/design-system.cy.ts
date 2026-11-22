@@ -168,6 +168,38 @@ describe('design-system gate', () => {
     });
   }
 
+  // Writes against the fake engine's simulated gateway: ask, approve, refuse, each outcome shown.
+  // The fake engine keeps its writes for the whole run, so this is one flow, checked in both themes.
+  it('asks for, approves and refuses writes, in light and dark', () => {
+      const w = en.writes;
+      login('/#/site?tab=writes');
+      cy.contains(w.approveMeans).should('be.visible');
+      // The simulated site has a stopped source: its banner's action is the one primary action.
+      cy.get('main .btn').filter(':visible').should('have.length', 1);
+      contrast();
+      cy.contains('button', w.approve).click();
+      cy.contains(w.handed).should('be.visible');
+      cy.contains(w.noneWaiting).should('be.visible');
+      cy.contains(w.outcomes.confirmed).should('be.visible');
+      cy.get('#writes-value').type('400');
+      cy.contains(w.outside(-100, 100)).should('be.visible');
+      cy.get('#writes-value').clear().type('50');
+      cy.get('#writes-reason').type('Next batch runs faster');
+      cy.contains('button', w.send).should('not.be.disabled').click();
+      cy.contains(w.set('simulated-source D:200', 50)).should('be.visible');
+      cy.contains('button', w.refuse).click();
+      cy.contains(w.noneWaiting).should('be.visible');
+      cy.contains(w.outcomes.rejected).should('be.visible');
+      contrast();
+      cy.document().then((doc) => { expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth); });
+      cy.get('nav a[href="#/settings"]').click();
+      cy.contains('button', en.settings.dark).click();
+      cy.visit('/#/site?tab=writes');
+      cy.get('html').should('have.attr', 'data-theme', 'dark');
+      cy.contains(w.outcomes.rejected).should('be.visible');
+      contrast();
+  });
+
   // The first-run wizard of a new box: its calls are answered here (the fake engine's box is set
   // up already), every step checked for contrast, one primary action and no sideways scroll.
   for (const theme of ['light', 'dark']) {

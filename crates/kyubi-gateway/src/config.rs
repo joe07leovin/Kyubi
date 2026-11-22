@@ -105,6 +105,15 @@ pub(crate) use kyubi_config::gateway::WritePoint as Point;
 /// The gateway's rules on a declared point.
 pub(crate) trait PointRules {
     fn target(&self, adapter: &str) -> Result<SourceChannel>;
+    /// The paired process value's channel, when the point names one.
+    fn pv_target(&self, adapter: &str) -> Option<Result<SourceChannel>>;
+    /// Whether `channel` is this point's set point or its process value.
+    fn watches(&self, adapter: &str, channel: &kyubi_core::ChannelId) -> bool {
+        self.target(adapter).is_ok_and(|t| t.id() == *channel)
+            || self
+                .pv_target(adapter)
+                .is_some_and(|t| t.is_ok_and(|t| t.id() == *channel))
+    }
     fn policy(&self, config: &Config, digest: Hash32) -> Result<CommandPolicy>;
     /// The open frame for this target's driver process.
     fn open(
@@ -121,6 +130,17 @@ impl PointRules for Point {
             address: ChannelAddress::new(&self.address)?,
             encoding: PayloadEncoding::I16Be,
         })
+    }
+    fn pv_target(&self, adapter: &str) -> Option<Result<SourceChannel>> {
+        let pv = self.pv.as_deref()?;
+        Some((|| {
+            Ok(SourceChannel {
+                device: DeviceId::new(&self.device)?,
+                adapter: adapter.into(),
+                address: ChannelAddress::new(pv)?,
+                encoding: PayloadEncoding::I16Be,
+            })
+        })())
     }
     fn policy(&self, config: &Config, digest: Hash32) -> Result<CommandPolicy> {
         Ok(CommandPolicy::new(
@@ -313,6 +333,12 @@ impl Config {
                     && targets.insert(p.target(c.adapter())?.id()),
                 "duplicate or invalid target"
             );
+            if let Some(pv) = p.pv_target(c.adapter()) {
+                ensure!(
+                    pv?.id() != p.target(c.adapter())?.id() && p.settle_ms > 0,
+                    "a point's process value is another address, with a settle time"
+                );
+            }
             ensure!(
                 (1..=30_000).contains(&p.ttl_ms)
                     && (1..=30_000).contains(&p.write_timeout_ms)

@@ -710,7 +710,8 @@ fn preview_with_policy(
                 e.summary = r.to_string();
                 match r.event() {
                     ExecutionEvent::ManualCheckRequired { id, previous }
-                    | ExecutionEvent::Cancelled { id, previous, .. } => {
+                    | ExecutionEvent::Cancelled { id, previous, .. }
+                    | ExecutionEvent::NotReached { id, previous } => {
                         e.command = Some(id.as_str().into());
                         e.links.push(previous.clone());
                     }
@@ -727,6 +728,11 @@ fn preview_with_policy(
                         e.links.push(previous.clone());
                     }
                     ExecutionEvent::Confirmed {
+                        id,
+                        previous,
+                        observation,
+                    }
+                    | ExecutionEvent::Reached {
                         id,
                         previous,
                         observation,

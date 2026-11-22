@@ -306,6 +306,10 @@ pub enum WriteOutcome {
     Confirmed,
     /// A person must check the device.
     ManualCheck,
+    /// Written, and the paired process value followed within its tolerance.
+    Reached,
+    /// Written, but the paired process value did not follow in time.
+    NotReached,
     /// Approved; waits to be sent when the point is free.
     Approved,
     /// Never sent, and never will be (expired, replaced, the gateway restarted, or a check

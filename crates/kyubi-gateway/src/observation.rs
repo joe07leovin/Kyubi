@@ -77,7 +77,7 @@ impl Observations {
                     self.retained.retain(|channel, _| {
                         !config.points.iter().any(|p| {
                             p.device == event.device.as_str()
-                                && p.target(config.adapter()).is_ok_and(|t| t.id() == *channel)
+                                && p.watches(config.adapter(), channel)
                         })
                     });
                     match &event.transition {
@@ -123,7 +123,7 @@ impl Observations {
                 if config
                     .points
                     .iter()
-                    .any(|p| p.target(config.adapter()).is_ok_and(|t| t.id() == channel))
+                    .any(|p| p.watches(config.adapter(), &channel))
                 {
                     if self.epochs.get(&r.channel.device) == Some(&r.run)
                         && r.channel.encoding == PayloadEncoding::I16Be
@@ -236,6 +236,10 @@ mod tests {
                 write_timeout_ms: 1000,
                 confirmation_timeout_ms: 1000,
                 writes_per_s: 4,
+                pv: None,
+                tolerance: 0,
+                settle_ms: 0,
+                alarm_not_reached: false,
             }],
         };
         let log = LogId::raw(EdgeId::new(&config.edge).unwrap());

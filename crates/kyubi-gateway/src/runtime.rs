@@ -649,6 +649,7 @@ async fn observe(shared: Shared, mut stop: watch::Receiver<bool>) -> Result<()> 
             }
             observations.latest.clone()
         };
+        settle(&shared, &latest, &actor).await?;
         let active = shared.coordinator.lock().await.active();
         for (id, state, started) in active {
             if state == CommandState::Executing {
@@ -717,6 +718,57 @@ async fn observe(shared: Shared, mut stop: watch::Receiver<bool>) -> Result<()> 
                     )
                     .await;
             }
+        }
+    }
+    Ok(())
+}
+
+/// After the read-back: whether each written point's process value followed (reached, or not
+/// in time; an alarm when the point asks for one).
+async fn settle(
+    shared: &Shared,
+    latest: &HashMap<kyubi_core::ChannelId, kyubi_command_contract::command::CommandObservation>,
+    actor: &ActorId,
+) -> Result<()> {
+    let settling = shared.coordinator.lock().await.settling();
+    for (id, channel, _) in settling {
+        let adapter = shared.config.adapter();
+        let Some(point) = shared
+            .config
+            .points
+            .iter()
+            .find(|p| p.target(adapter).is_ok_and(|t| t.id() == channel))
+        else {
+            continue;
+        };
+        let Some(Ok(pv)) = point.pv_target(adapter) else {
+            continue;
+        };
+        let receipt = shared
+            .coordinator
+            .lock()
+            .await
+            .settle(
+                &id,
+                latest.get(&pv.id()).cloned(),
+                point.tolerance,
+                point.settle_ms,
+                actor.clone(),
+                now(),
+            )
+            .await?;
+        let Some(receipt) = receipt else { continue };
+        if receipt.state == CommandState::NotReached && point.alarm_not_reached {
+            eprintln!(
+                "write alarm: {} on {} was written but the process value did not follow within {} ms",
+                id.as_str(),
+                point.alias,
+                point.settle_ms
+            );
+        }
+        let by = shared.coordinator.lock().await.request_of(&receipt);
+        if let Some((by, id)) = by {
+            shared.publish(&by, &id, Some(receipt), None).await;
         }
     }
     Ok(())

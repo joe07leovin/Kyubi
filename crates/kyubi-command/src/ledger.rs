@@ -47,6 +47,10 @@ pub enum CommandState {
     Refused(CommandRefusal),
     /// Requested or approved, never sent, and now never will be.
     Cancelled(CancelReason),
+    /// Read back, and the paired process value came within tolerance.
+    Reached,
+    /// Read back, but the paired process value did not come within tolerance in time.
+    NotReached,
 }
 #[derive(Debug, Clone)]
 pub(crate) struct Entry {
@@ -57,6 +61,8 @@ pub(crate) struct Entry {
     pub(crate) observation: Option<CommandObservation>,
     pub(crate) baseline: Option<CommandObservation>,
     pub(crate) started_at: Option<TimestampMs>,
+    /// When the read-back confirmed the write.
+    pub(crate) confirmed_at: Option<TimestampMs>,
 }
 pub(crate) struct Ledger {
     pub(crate) log: LogId,
@@ -129,6 +135,7 @@ impl Ledger {
                     observation: None,
                     baseline: None,
                     started_at: None,
+                    confirmed_at: None,
                 },
             );
         } else {
@@ -170,6 +177,8 @@ impl Ledger {
             ExecutionEvent::Attempt { id, approval, .. } => (id, approval),
             ExecutionEvent::ManualCheckRequired { id, previous }
             | ExecutionEvent::Cancelled { id, previous, .. }
+            | ExecutionEvent::Reached { id, previous, .. }
+            | ExecutionEvent::NotReached { id, previous }
             | ExecutionEvent::Result { id, previous, .. }
             | ExecutionEvent::Confirmed { id, previous, .. } => (id, previous),
             ExecutionEvent::IngressRefused { .. } => return Ok(()),
@@ -271,7 +280,25 @@ impl Ledger {
                     ));
                 }
                 entry.state = CommandState::Confirmed;
+                entry.confirmed_at = Some(audit.at());
                 self.active.remove(&channel);
+            }
+            ExecutionEvent::Reached { observation, .. } => {
+                if entry.state != CommandState::Confirmed
+                    || observation.record.log.edge != self.log.edge
+                    || entry.started_at.is_none_or(|at| observation.at < at)
+                {
+                    return Err(CoordinatorError::InvalidHistory("invalid reached record"));
+                }
+                entry.state = CommandState::Reached;
+            }
+            ExecutionEvent::NotReached { .. } => {
+                if entry.state != CommandState::Confirmed {
+                    return Err(CoordinatorError::InvalidHistory(
+                        "invalid not-reached record",
+                    ));
+                }
+                entry.state = CommandState::NotReached;
             }
             ExecutionEvent::IngressRefused { .. } => {}
         }

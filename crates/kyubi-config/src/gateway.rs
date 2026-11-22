@@ -35,6 +35,19 @@ pub struct WritePoint {
     /// Approvals this point takes per second, at most (`4` when not given).
     #[serde(default = "default_writes_per_s")]
     pub writes_per_s: u32,
+    /// The process value this set point drives: its address on the same device. With it, a
+    /// written value is also checked for being reached.
+    #[serde(default)]
+    pub pv: Option<String>,
+    /// How far the process value may stay from the target and still count as reached.
+    #[serde(default)]
+    pub tolerance: u16,
+    /// How long after the read-back the process value has to come within tolerance.
+    #[serde(default)]
+    pub settle_ms: u32,
+    /// Raise an alarm when the process value did not follow.
+    #[serde(default)]
+    pub alarm_not_reached: bool,
 }
 fn default_writes_per_s() -> u32 {
     4

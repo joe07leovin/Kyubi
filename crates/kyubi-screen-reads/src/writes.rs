@@ -64,6 +64,10 @@ pub enum Outcome {
     Approved,
     /// Never sent, and never will be.
     Cancelled,
+    /// Written, and the process value followed.
+    Reached,
+    /// Written, but the process value did not follow in time.
+    NotReached,
 }
 
 /// One write and how it ended.
@@ -203,6 +207,12 @@ impl Feed for Writes {
                     }
                     ExecutionEvent::Cancelled { id, .. } => {
                         self.ended(id.as_str(), Outcome::Cancelled, at);
+                    }
+                    ExecutionEvent::Reached { id, .. } => {
+                        self.ended(id.as_str(), Outcome::Reached, at);
+                    }
+                    ExecutionEvent::NotReached { id, .. } => {
+                        self.ended(id.as_str(), Outcome::NotReached, at);
                     }
                     ExecutionEvent::Attempt { .. } | ExecutionEvent::IngressRefused { .. } => {}
                 }

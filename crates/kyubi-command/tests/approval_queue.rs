@@ -481,3 +481,84 @@ async fn concurrent_requests_leave_one_waiting_and_one_send() {
     }
     assert_eq!(sent, 1);
 }
+
+async fn confirmed(c: &mut CommandCoordinator<InMemoryLogStore>, id: &str) {
+    let id = f::request(id).id().clone();
+    let mut back = f::observation();
+    back.value = 20_847;
+    back.record.seq = kyubi_core::SeqId::new(13).unwrap();
+    back.at = TimestampMs::new(f::ISSUED + 30);
+    c.finish(
+        &id,
+        WriteOutcome::Accepted(NativeStatus::new(0)),
+        "accepted",
+        gateway(),
+        TimestampMs::new(f::ISSUED + 25),
+    )
+    .await
+    .unwrap();
+    c.confirm(&id, back, gateway(), TimestampMs::new(f::ISSUED + 40), 5000)
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+fn pv(value: i16, at: i64) -> kyubi_command_contract::command::CommandObservation {
+    let mut o = f::observation();
+    o.value = value;
+    o.at = TimestampMs::new(f::ISSUED + at);
+    o.record.seq = kyubi_core::SeqId::new(20).unwrap();
+    o
+}
+
+async fn settle(
+    c: &mut CommandCoordinator<InMemoryLogStore>,
+    o: Option<kyubi_command_contract::command::CommandObservation>,
+    now: i64,
+) -> Option<Receipt> {
+    c.settle(
+        f::request("a").id(),
+        o,
+        5,
+        1_000,
+        gateway(),
+        TimestampMs::new(f::ISSUED + now),
+    )
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn after_the_read_back_the_process_value_is_reached_or_not_in_time() {
+    let mut c = memory().await;
+    requested_and_approved(&mut c, "a").await;
+    assert!(matches!(
+        dispatch(&mut c, "a", f::state()).await,
+        Dispatch::Send(..)
+    ));
+    confirmed(&mut c, "a").await;
+    assert_eq!(c.settling().len(), 1);
+    // Read before the confirmation, outside tolerance, or not good: not yet.
+    assert!(settle(&mut c, Some(pv(20_847, 10)), 100).await.is_none());
+    assert!(settle(&mut c, Some(pv(20_800, 50)), 100).await.is_none());
+    let mut bad = pv(20_847, 50);
+    bad.quality = Some(kyubi_core::QualityClass::Bad);
+    assert!(settle(&mut c, Some(bad), 100).await.is_none());
+    // Within tolerance, after the confirmation: reached, once.
+    let r = settle(&mut c, Some(pv(20_843, 60)), 100).await.unwrap();
+    assert_eq!(r.state, CommandState::Reached);
+    assert!(settle(&mut c, Some(pv(20_843, 70)), 2_000).await.is_none());
+    assert!(c.settling().is_empty());
+
+    // Another write whose process value never follows: not reached once the settle time ends.
+    let mut c = memory().await;
+    requested_and_approved(&mut c, "a").await;
+    assert!(matches!(
+        dispatch(&mut c, "a", f::state()).await,
+        Dispatch::Send(..)
+    ));
+    confirmed(&mut c, "a").await;
+    assert!(settle(&mut c, Some(pv(0, 60)), 1_000).await.is_none());
+    let r = settle(&mut c, Some(pv(0, 60)), 1_040).await.unwrap();
+    assert_eq!(r.state, CommandState::NotReached);
+}
