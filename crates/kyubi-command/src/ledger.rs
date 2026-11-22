@@ -2,7 +2,7 @@ use crate::CoordinatorError;
 use kyubi_command_contract::command::CommandObservation;
 use kyubi_command_contract::command::{CommandAudit, CommandId, CommandRefusal, CommandRequest};
 use kyubi_command_contract::command_execution::{
-    CommandExecutionRecord, ExecutionEvent, ExecutionResult,
+    CancelReason, CommandExecutionRecord, ExecutionEvent, ExecutionResult,
 };
 use kyubi_core::{ChainHead, Envelope, LogId, LogKind, QualityClass, RecordRef};
 use kyubi_core::{ChannelId, TimestampMs};
@@ -45,6 +45,8 @@ pub enum CommandState {
     Failed,
     /// Review refused the request.
     Refused(CommandRefusal),
+    /// Requested or approved, never sent, and now never will be.
+    Cancelled(CancelReason),
 }
 #[derive(Debug, Clone)]
 pub(crate) struct Entry {
@@ -167,6 +169,7 @@ impl Ledger {
         let (id, previous) = match audit.event() {
             ExecutionEvent::Attempt { id, approval, .. } => (id, approval),
             ExecutionEvent::ManualCheckRequired { id, previous }
+            | ExecutionEvent::Cancelled { id, previous, .. }
             | ExecutionEvent::Result { id, previous, .. }
             | ExecutionEvent::Confirmed { id, previous, .. } => (id, previous),
             ExecutionEvent::IngressRefused { .. } => return Ok(()),
@@ -182,6 +185,16 @@ impl Ledger {
         }
         let channel = entry.request.target().id();
         match audit.event() {
+            ExecutionEvent::Cancelled { reason, .. } => {
+                if !matches!(entry.state, CommandState::Pending | CommandState::Approved)
+                    || self.active.get(&channel) == Some(id)
+                {
+                    return Err(CoordinatorError::InvalidHistory(
+                        "only an unsent command can be cancelled",
+                    ));
+                }
+                entry.state = CommandState::Cancelled(*reason);
+            }
             ExecutionEvent::ManualCheckRequired { .. } => {
                 if !matches!(
                     entry.state,

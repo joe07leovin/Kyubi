@@ -1,5 +1,5 @@
 //! Durable execution intent, result, confirmation and rejected ingress (ADR 0012).
-use crate::command::{CommandId, CommandObservation};
+use crate::command::{CommandId, CommandObservation, CommandRefusal};
 use kyubi_core::{
     ActorId, ChannelId, DecodeError, Hash32, LogKind, QualityClass, RecordRef, TimestampMs,
     ValueError,
@@ -20,6 +20,15 @@ pub enum ExecutionResult {
 /// Execution events, all linked to existing command/review state.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ExecutionEvent {
+    /// A request or approval that was never sent, and now never will be.
+    Cancelled {
+        /// Command identity.
+        id: CommandId,
+        /// Its request or approval record.
+        previous: RecordRef,
+        /// Why it was not sent.
+        reason: CancelReason,
+    },
     /// The uncertainty timeout expired. The target is free, but this command stays uncertain.
     ManualCheckRequired {
         /// Command that must never be dispatched again.
@@ -66,6 +75,47 @@ pub enum ExecutionEvent {
         reason: String,
     },
 }
+/// Why a request or an approved command was cancelled before it was sent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CancelReason {
+    /// Its expiry passed before it could be sent; it is never sent late.
+    Expired,
+    /// A newer request for the same point took its place.
+    Replaced,
+    /// The gateway restarted after the approval and before sending.
+    Restarted,
+    /// Checked again just before sending, it no longer passed (the refusal says which check).
+    Rechecked(CommandRefusal),
+}
+impl CancelReason {
+    fn code(self) -> (u8, u8) {
+        match self {
+            Self::Expired => (1, 0),
+            Self::Replaced => (2, 0),
+            Self::Restarted => (3, 0),
+            Self::Rechecked(r) => (4, r.code()),
+        }
+    }
+    fn from_code(kind: u8, refusal: u8) -> Option<Self> {
+        Some(match (kind, refusal) {
+            (1, 0) => Self::Expired,
+            (2, 0) => Self::Replaced,
+            (3, 0) => Self::Restarted,
+            (4, r) => Self::Rechecked(CommandRefusal::from_code(r)?),
+            _ => return None,
+        })
+    }
+}
+impl std::fmt::Display for CancelReason {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Expired => f.write_str("its time ran out before it was sent"),
+            Self::Replaced => f.write_str("a newer request for the same point took its place"),
+            Self::Restarted => f.write_str("the gateway restarted before sending it"),
+            Self::Rechecked(r) => write!(f, "checked again before sending, it failed: {r:?}"),
+        }
+    }
+}
 /// One sealed execution event in the existing WAL engine's Write chain.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CommandExecutionRecord {
@@ -102,9 +152,8 @@ impl CommandExecutionRecord {
                     && approval.log.edge == baseline.record.log.edge
                     && baseline.at <= at
             }
-            ExecutionEvent::ManualCheckRequired { previous, .. } => {
-                previous.log.kind == LogKind::Write
-            }
+            ExecutionEvent::ManualCheckRequired { previous, .. }
+            | ExecutionEvent::Cancelled { previous, .. } => previous.log.kind == LogKind::Write,
             ExecutionEvent::Result { previous, note, .. } => {
                 previous.log.kind == LogKind::Write && text_valid(note)
             }
@@ -140,6 +189,16 @@ impl CommandExecutionRecord {
     pub(crate) fn encode(&self, e: &mut Encoder) {
         e.text(self.by.as_str()).i64(self.at.get());
         match &self.event {
+            ExecutionEvent::Cancelled {
+                id,
+                previous,
+                reason,
+            } => {
+                let (kind, refusal) = reason.code();
+                e.u8(6).text(id.as_str());
+                previous.encode(e);
+                e.u8(kind).u8(refusal);
+            }
             ExecutionEvent::ManualCheckRequired { id, previous } => {
                 e.u8(5).text(id.as_str());
                 previous.encode(e);
@@ -199,6 +258,21 @@ impl CommandExecutionRecord {
         let by = ActorId::new(d.text()?)?;
         let at = TimestampMs::new(d.i64()?);
         let event = match d.u8()? {
+            6 => {
+                let id = CommandId::new(d.text()?)?;
+                let previous = RecordRef::decode(d)?;
+                let (kind, refusal) = (d.u8()?, d.u8()?);
+                ExecutionEvent::Cancelled {
+                    id,
+                    previous,
+                    reason: CancelReason::from_code(kind, refusal).ok_or(
+                        DecodeError::UnknownCode {
+                            field: "cancel reason",
+                            code: kind,
+                        },
+                    )?,
+                }
+            }
             5 => ExecutionEvent::ManualCheckRequired {
                 id: CommandId::new(d.text()?)?,
                 previous: RecordRef::decode(d)?,
@@ -271,6 +345,9 @@ fn decode_observation(d: &mut Decoder<'_>) -> Result<CommandObservation, DecodeE
 }
 impl std::fmt::Display for CommandExecutionRecord {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if let ExecutionEvent::Cancelled { id, reason, .. } = &self.event {
+            return write!(f, "command {}: cancelled, not sent: {reason}", id.as_str());
+        }
         if let ExecutionEvent::ManualCheckRequired { id, .. } = &self.event {
             return write!(
                 f,

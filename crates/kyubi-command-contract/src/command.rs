@@ -312,6 +312,8 @@ pub enum CommandRefusal {
     ObservationUnusable = 18,
     /// A different command retains ownership of this target.
     TargetBusy = 19,
+    /// An approver looked at the request and refused it.
+    RefusedByApprover = 20,
 }
 impl CommandRefusal {
     /// Stable canonical code.
@@ -340,6 +342,7 @@ impl CommandRefusal {
             17 => Self::SelfApproval,
             18 => Self::ObservationUnusable,
             19 => Self::TargetBusy,
+            20 => Self::RefusedByApprover,
             _ => return None,
         })
     }

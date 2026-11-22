@@ -8,8 +8,8 @@ use crate::{
 use anyhow::{Result, anyhow};
 use kyubi_adapter_contract::adapter_write::{Delivery, IntakeOpen};
 use kyubi_command::{
-    CommandCoordinator, CommandState, LedgerLimits, NativeWrite, NotSentReason, Receipt,
-    WriteDriver, WriteOutcome, WriteTimeout,
+    CommandCoordinator, CommandState, Dispatch, LedgerLimits, Receipt, WriteDriver, WriteOutcome,
+    WriteTimeout,
 };
 use kyubi_command_contract::command::{CommandContext, CommandId, CommandRequest, CommandReview};
 use kyubi_core::{ActorId, EdgeId, Hash32, LogId};
@@ -17,11 +17,11 @@ use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 use kyubi_write_process::host::{IntakeEvent, PackageDriver, PackageIntake, ResultSender};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     sync::Arc,
     time::{Duration, Instant},
 };
-use tokio::sync::{Mutex, mpsc, watch};
+use tokio::sync::{Mutex, Notify, mpsc, watch};
 type Coordinator = CommandCoordinator<WalWriter<Sealing>>;
 #[derive(Clone)]
 struct Shared {
@@ -33,10 +33,19 @@ struct Shared {
     observations: Arc<Mutex<Observations>>,
     sender: ResultSender,
 }
+/// One approved command waiting to be sent, and who approved it (checked again at sending).
+#[derive(Clone)]
 struct Job {
-    operation: NativeWrite,
+    id: CommandId,
     approver: ActorId,
 }
+/// A point's approved commands, oldest approval first, and the bell that wakes its worker.
+#[derive(Default)]
+struct Queue {
+    jobs: Mutex<VecDeque<Job>>,
+    bell: Notify,
+}
+type Queues = HashMap<String, Arc<Queue>>;
 impl Shared {
     async fn review(&self, request: &CommandRequest, approver: ActorId) -> CommandReview {
         CommandReview {
@@ -139,6 +148,17 @@ pub(crate) async fn run(
             .ok_or_else(|| anyhow!("invalid capacity"))?,
     )
     .await?;
+    let mut coordinator = coordinator;
+    // An approval from before this start is never a permit to send: cancel and seal it.
+    for receipt in coordinator
+        .cancel_unsent(now(), ActorId::new(&config.gateway_user)?)
+        .await?
+    {
+        eprintln!(
+            "{}: approved before the gateway restarted and never sent; cancelled",
+            receipt.latest
+        );
+    }
     let mut observations =
         Observations::open_with_settings(&config, policy, settings.storage, owners)?;
     // A large existing log catches up over ticks. No stale cache is used on failure.
@@ -191,19 +211,20 @@ pub(crate) async fn run(
         }
     });
     let mut workers = Vec::new();
-    let mut queues = HashMap::new();
+    let mut queues = Queues::new();
     let mut drivers: HashMap<_, _> = drivers.into_iter().collect();
     for point in &shared.config.points {
         let driver = drivers
             .remove(&point.alias)
             .ok_or_else(|| anyhow!("no driver for target {}", point.alias))?;
-        let (tx, rx) = mpsc::channel(1);
-        queues.insert(point.alias.clone(), tx);
+        let queue = Arc::new(Queue::default());
+        queues.insert(point.alias.clone(), queue.clone());
         workers.push(tokio::spawn(worker(
             shared.clone(),
             point.clone(),
             driver,
-            rx,
+            queue,
+            stop.clone(),
         )));
     }
     let observer = tokio::spawn(observe(shared.clone(), stop.clone()));
@@ -229,12 +250,13 @@ pub(crate) async fn run(
             ));
         }
     };
-    // Stop accepting commands; owned workers finish their bounded attempt first.
+    // Stop accepting commands; owned workers finish their bounded attempt first. Approvals
+    // still queued are cancelled at the next start.
     drop(queues);
+    let _ = stop_tx.send(true);
     for worker in workers {
         worker.await??;
     }
-    let _ = stop_tx.send(true);
     observer.await??;
     transport.await?;
     let coordinator = Arc::try_unwrap(shared.coordinator)
@@ -245,7 +267,7 @@ pub(crate) async fn run(
 }
 async fn intake(
     shared: &Shared,
-    queues: &HashMap<String, mpsc::Sender<Job>>,
+    queues: &Queues,
     rates: &mut HashMap<String, (Instant, u32)>,
     delivery: Delivery,
 ) -> Result<()> {
@@ -340,7 +362,16 @@ async fn intake(
                     .await;
             }
         };
-        let result = shared.coordinator.lock().await.submit(request).await;
+        let result = shared
+            .coordinator
+            .lock()
+            .await
+            .submit_one(
+                request,
+                input.replace,
+                ActorId::new(&shared.config.gateway_user)?,
+            )
+            .await;
         match result {
             Ok(receipt) => {
                 shared
@@ -411,50 +442,26 @@ async fn intake(
                 && admit(rates, &format!("target:{}", point.alias), 4);
         }
         let policy = point.policy(&shared.config, shared.digest)?;
-        let timeout = WriteTimeout::from_millis(point.write_timeout_ms)
-            .ok_or_else(|| anyhow!("invalid timeout"))?;
-        let (receipt, operation) = shared
+        let receipt = shared
             .coordinator
             .lock()
             .await
-            .begin(
+            .review(
                 &id,
                 Some(&policy),
                 &state,
                 ActorId::new(&shared.config.gateway_user)?,
-                timeout,
             )
             .await?;
-        if let Some(operation) = operation {
-            let job = Job {
-                operation,
-                approver,
-            };
-            if queues
-                .get(&point.alias)
-                .is_none_or(|q| q.try_send(job).is_err())
-            {
-                let receipt = shared
-                    .coordinator
-                    .lock()
-                    .await
-                    .finish(
-                        &id,
-                        WriteOutcome::NotSent(NotSentReason::NotConnected),
-                        "worker unavailable",
-                        ActorId::new(&shared.config.gateway_user)?,
-                        now(),
-                    )
-                    .await?;
-                shared
-                    .publish(
-                        request.context().by.as_str(),
-                        id.as_str(),
-                        Some(receipt),
-                        None,
-                    )
-                    .await;
-                return Ok(());
+        if receipt.state == CommandState::Approved && !receipt.duplicate {
+            // Approved is not sent: the point's worker sends it when the point is free,
+            // in approval order, and only before it expires.
+            if let Some(queue) = queues.get(&point.alias) {
+                queue.jobs.lock().await.push_back(Job {
+                    id: id.clone(),
+                    approver,
+                });
+                queue.bell.notify_one();
             }
         }
         shared
@@ -465,6 +472,49 @@ async fn intake(
                 None,
             )
             .await;
+    } else if action == "refuse" && shared.config.approvers.iter().any(|s| s == actor) {
+        let input = match serde_json::from_slice::<wire::Approval>(&delivery.payload) {
+            Ok(v) => v,
+            Err(_) => {
+                return shared
+                    .refused(actor, &delivery, None, "invalid refusal JSON")
+                    .await;
+            }
+        };
+        let Ok(id) = CommandId::new(input.id) else {
+            return shared
+                .refused(actor, &delivery, None, "invalid refusal id")
+                .await;
+        };
+        if input.policy_digest.parse::<Hash32>().ok() != Some(shared.digest) {
+            return shared
+                .refused(actor, &delivery, Some(id), "policy digest mismatch")
+                .await;
+        }
+        let result = shared
+            .coordinator
+            .lock()
+            .await
+            .refuse(&id, ActorId::new(actor)?, now())
+            .await;
+        match result {
+            Ok(receipt) => {
+                let by = shared
+                    .coordinator
+                    .lock()
+                    .await
+                    .request(&id)
+                    .map(|r| r.context().by.as_str().to_owned())
+                    .unwrap_or_default();
+                shared.publish(&by, id.as_str(), Some(receipt), None).await;
+            }
+            Err(kyubi_command::CoordinatorError::UnknownRequest) => {
+                return shared
+                    .refused(actor, &delivery, Some(id), "unknown request")
+                    .await;
+            }
+            Err(e) => return Err(e.into()),
+        }
     } else {
         return shared
             .refused(actor, &delivery, None, "action not permitted for principal")
@@ -476,59 +526,82 @@ async fn worker(
     shared: Shared,
     point: Point,
     mut driver: PackageDriver,
-    mut input: mpsc::Receiver<Job>,
+    queue: Arc<Queue>,
+    mut stop: watch::Receiver<bool>,
 ) -> Result<()> {
     let policy = point.policy(&shared.config, shared.digest)?;
     let actor = ActorId::new(&shared.config.gateway_user)?;
-    while let Some(job) = input.recv().await {
-        let request = shared
-            .coordinator
-            .lock()
-            .await
-            .request(job.operation.id())
-            .cloned()
-            .ok_or_else(|| anyhow!("lost durable intent"))?;
-        let state = shared.review(&request, job.approver).await;
-        let remaining = request
-            .context()
-            .expires_at
-            .get()
-            .saturating_sub(state.now.get());
-        let outcome = if kyubi_command_contract::command::review(&request, Some(&policy), &state)
-            .is_err()
-            || remaining <= 0
-        {
-            WriteOutcome::NotSent(NotSentReason::DeadlineExpired)
-        } else {
+    // The point may free up without a new approval (a read-back confirms an earlier write).
+    let mut tick =
+        tokio::time::interval(Duration::from_millis(shared.policy.readback_poll_ms.get()));
+    loop {
+        tokio::select! {
+            _ = stop.changed() => break,
+            () = queue.bell.notified() => {},
+            _ = tick.tick() => {},
+        }
+        loop {
+            let Some(job) = queue.jobs.lock().await.front().cloned() else {
+                break;
+            };
+            let Some(request) = shared.coordinator.lock().await.request(&job.id).cloned() else {
+                queue.jobs.lock().await.pop_front();
+                continue;
+            };
+            let state = shared.review(&request, job.approver).await;
+            let remaining = request
+                .context()
+                .expires_at
+                .get()
+                .saturating_sub(state.now.get())
+                .max(1);
             let ms = u32::try_from(remaining)
                 .unwrap_or(u32::MAX)
                 .min(point.write_timeout_ms);
             let budget = WriteTimeout::from_millis(ms).ok_or_else(|| anyhow!("invalid budget"))?;
-            let operation = NativeWrite::from_request(&request, budget);
-            tokio::time::timeout(budget.duration(), driver.write(&operation))
+            let decided = shared
+                .coordinator
+                .lock()
                 .await
-                .unwrap_or(WriteOutcome::Uncertain)
-        };
-        let receipt = shared
-            .coordinator
-            .lock()
-            .await
-            .finish(
-                request.id(),
-                outcome,
-                "one native attempt; source read-back required",
-                actor.clone(),
-                now(),
-            )
-            .await?;
-        shared
-            .publish(
-                request.context().by.as_str(),
-                request.id().as_str(),
-                Some(receipt),
-                None,
-            )
-            .await;
+                .dispatch(&job.id, Some(&policy), &state, actor.clone(), budget)
+                .await?;
+            let by = request.context().by.as_str();
+            match decided {
+                Dispatch::Wait => break,
+                Dispatch::Done(receipt) => {
+                    queue.jobs.lock().await.pop_front();
+                    if !receipt.duplicate {
+                        shared
+                            .publish(by, job.id.as_str(), Some(receipt), None)
+                            .await;
+                    }
+                }
+                Dispatch::Send(receipt, operation) => {
+                    queue.jobs.lock().await.pop_front();
+                    shared
+                        .publish(by, job.id.as_str(), Some(receipt), None)
+                        .await;
+                    let outcome = tokio::time::timeout(budget.duration(), driver.write(&operation))
+                        .await
+                        .unwrap_or(WriteOutcome::Uncertain);
+                    let receipt = shared
+                        .coordinator
+                        .lock()
+                        .await
+                        .finish(
+                            &job.id,
+                            outcome,
+                            "one native attempt; source read-back required",
+                            actor.clone(),
+                            now(),
+                        )
+                        .await?;
+                    shared
+                        .publish(by, job.id.as_str(), Some(receipt), None)
+                        .await;
+                }
+            }
+        }
     }
     Ok(())
 }
@@ -544,6 +617,15 @@ async fn observe(shared: Shared, mut stop: watch::Receiver<bool>) -> Result<()> 
             .await
             .release_uncertain(now(), shared.uncertain_release_ms, actor.clone())
             .await?;
+        let expired = shared
+            .coordinator
+            .lock()
+            .await
+            .cancel_expired(now(), actor.clone())
+            .await?;
+        for receipt in expired {
+            eprintln!("{}: not sent before it expired; cancelled", receipt.latest);
+        }
         for receipt in released {
             // The durable manual-check record carries the reason; result publication
             // continues to say Uncertain, never successful or failed.

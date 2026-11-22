@@ -255,7 +255,7 @@ fn command_records_round_trip_and_reject_truncation_unknown_tags_and_tampering()
         bad[last] ^= 1;
         assert!(Envelope::decode(&bad).is_err());
     }
-    for code in 1..=19 {
+    for code in 1..=20 {
         assert_eq!(CommandRefusal::from_code(code).unwrap().code(), code);
     }
     assert_eq!(CommandRefusal::from_code(255), None);

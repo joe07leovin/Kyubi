@@ -79,3 +79,62 @@ Check:
 ## Result
 
 ## Review
+
+---
+
+# Part 2: the write path end to end
+Status: IN PROGRESS (owner, via the reviewer, 2026-11-22)
+
+Branch: main-work/write-path, from origin/main. Never push to main. Simulators only.
+
+## Goal
+A person asks for a value on a writable point; Kyubi checks it against the point's limits; a
+second person approves or refuses it on the Writes screen; the approved command is sealed, sent
+once through the point's write adapter (OPC UA, Sparkplug), read back, and its result sealed:
+written, reached, not reached, failed or timed out. Nothing is ever sent late or twice.
+
+## What already existed (origin/main)
+The gateway (kyubi-gateway) with a sealed command ledger (kyubi-command): requests and approvals
+over MQTT, limits per point (min, max, step, lifetime, reading age), a kill switch, rate limits,
+second-person approval, one claim per point, read-back confirmation, uncertain after restart.
+Approving sent at once; there was no refuse, no queue, no "cancelled" record, no screen action.
+
+## Build (one push each)
+| Step | What |
+| --- | --- |
+| 1 | Approval is not sending: per-point queue in approval order; Refuse; one request waiting per point (busy, or replace with a fresh approval); an approval not sent before its expiry is cancelled and sealed; after a restart unsent approvals are cancelled and sealed |
+| 2 | Gateway end to end against a simulator: request, approve, send, read back; each hostile case |
+| 3 | Writes screen: request, approve, refuse (engine API through to the gateway); rule suggestions enter the same queue |
+| 4 | Values beyond Int16, encoded through CLR (the point's datatype as data) |
+| 5 | Two outcomes: written (set point read back) and reached (the paired PV within tolerance within the settle time; per tag, as data); not reached sealed, plus an alarm when configured |
+| 6 | Tutorial (rule 12), proof (rule 16) |
+| later | Modbus TCP and an openMAINT work order as profiles over the same write contract |
+
+## What breaks (rule 14)
+| Case | Expected |
+| --- | --- |
+| Over the limit (range, step) | refused at approval, sealed with the reason |
+| A point that is not writable | refused, sealed as refused input |
+| A stale approval (expired before sending, or from before a restart) | cancelled and sealed, never sent |
+| A silent device | uncertain; the point stays claimed until a person checks; never resent |
+| The same command after a restart | the same receipt; never sent twice |
+| Two requests at once for one point | one waits for approval, the other is busy (or replaces it, needing a fresh approval) |
+
+## Decisions (taken without asking; the safer option)
+| # | Decision |
+| --- | --- |
+| 1 | "One pending write per point" means one request waiting for approval. Approved commands may queue behind a write in flight; they go in approval order, each only before its own expiry. |
+| 2 | Replacing cancels the waiting request (sealed "replaced") and the new one needs its own approval; a command already sent is never replaced. |
+| 3 | An approval does not survive a restart: at start the gateway cancels and seals every approval not yet sent ("restarted"). Requests still waiting for approval keep waiting. |
+| 4 | Just before sending, every check runs again with fresh evidence (kill switch, reading age, range, step). A failure cancels the command with that reason rather than holding it: holding would make a late send possible. |
+| 5 | The approval queue has no setting of its own: it holds sealed ids only and is bounded by the ledger's capacity (`ledger_capacity`). |
+| 6 | Refuse is an approver's action (MQTT action `refuse`, the same body as `approve`); it seals a refusal with code 20, "refused by approver". |
+
+## Result
+| Piece | Where | Commit |
+| --- | --- | --- |
+| Approval is not sending: `submit_one` (busy or replace), `refuse`, `dispatch` (send, wait, or cancel), `cancel_expired`, `cancel_unsent`; sealed `Cancelled` (expired, replaced, restarted, rechecked) | kyubi-command-contract, kyubi-command, kyubi-gateway runtime | step 1 |
+
+| What breaks | Test |
+| --- | --- |
+| Busy or replace; refuse is final; late approval cancelled; queue order; recheck before send; restart; 32 concurrent requests and dispatches | kyubi-command `approval_queue` |

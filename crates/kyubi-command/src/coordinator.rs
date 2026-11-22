@@ -6,7 +6,7 @@ use kyubi_command_contract::command::{
 };
 use kyubi_command_contract::command::{CommandObservation, CommandRefusal};
 use kyubi_command_contract::command_execution::{
-    CommandExecutionRecord, ExecutionEvent, ExecutionResult,
+    CancelReason, CommandExecutionRecord, ExecutionEvent, ExecutionResult,
 };
 use kyubi_core::{ActorId, LogStore, LogStoreError, Record, RecordRef, ValueError};
 use kyubi_core::{Hash32, TimestampMs};
@@ -32,6 +32,16 @@ impl Receipt {
             duplicate,
         }
     }
+}
+/// What [`CommandCoordinator::dispatch`] decided for one approved command.
+#[derive(Debug)]
+pub enum Dispatch {
+    /// Claimed and sealed: send this now, exactly once.
+    Send(Receipt, NativeWrite),
+    /// The point is still busy with an earlier write; ask again later.
+    Wait,
+    /// Nothing to send: already handled, or cancelled now (the receipt says which).
+    Done(Receipt),
 }
 /// Shared coordinator failure; no protocol-specific error reaches this layer.
 #[derive(Debug, thiserror::Error)]
@@ -188,6 +198,240 @@ impl<L: LogStore> CommandCoordinator<L> {
         };
         self.execution(gateway, state.now, event).await?;
         Ok((self.receipt(id, false)?, Some(operation)))
+    }
+    /// Stores a request when no other request for the same point waits for approval. With
+    /// `replace`, the waiting one is cancelled (sealed) and this one waits for a fresh
+    /// approval; without it, this one is refused as busy. A delivery retry is a duplicate.
+    ///
+    /// # Errors
+    /// As [`Self::submit`].
+    pub async fn submit_one(
+        &mut self,
+        request: CommandRequest,
+        replace: bool,
+        gateway: ActorId,
+    ) -> Result<Receipt, CoordinatorError> {
+        self.ensure_running()?;
+        if let Some(entry) = self.journal.state.admission(&request)? {
+            return Ok(Receipt::of(entry, true));
+        }
+        let now = request.context().received_at;
+        let waiting = self.waiting(&request.target().id());
+        if let Some(other) = &waiting
+            && replace
+        {
+            self.cancel(other, CancelReason::Replaced, gateway.clone(), now)
+                .await?;
+        }
+        let receipt = self.submit(request.clone()).await?;
+        if waiting.is_some() && !replace {
+            let audit = CommandAudit::denied(
+                receipt.request.clone(),
+                &request,
+                gateway,
+                now,
+                CommandRefusal::TargetBusy,
+            )?;
+            self.commit(
+                Record::of(&audit).map_err(|_| {
+                    CoordinatorError::InvalidHistory("command record does not encode")
+                })?,
+            )
+            .await?;
+            return self.receipt(request.id(), false);
+        }
+        Ok(receipt)
+    }
+    /// The request waiting for approval on this point, if any.
+    pub fn waiting(&self, point: &kyubi_core::ChannelId) -> Option<CommandId> {
+        self.journal
+            .state
+            .entries
+            .iter()
+            .find(|(_, e)| e.state == CommandState::Pending && &e.request.target().id() == point)
+            .map(|(id, _)| id.clone())
+    }
+    /// An approver refuses a waiting request; sealed, it can never be sent.
+    ///
+    /// # Errors
+    /// Unknown request, or storage.
+    pub async fn refuse(
+        &mut self,
+        id: &CommandId,
+        approver: ActorId,
+        now: TimestampMs,
+    ) -> Result<Receipt, CoordinatorError> {
+        self.ensure_running()?;
+        let entry = self
+            .journal
+            .state
+            .entries
+            .get(id)
+            .ok_or(CoordinatorError::UnknownRequest)?;
+        if entry.state != CommandState::Pending {
+            return Ok(Receipt::of(entry, true));
+        }
+        let audit = CommandAudit::denied(
+            entry.root.clone(),
+            &entry.request,
+            approver,
+            now,
+            CommandRefusal::RefusedByApprover,
+        )?;
+        self.commit(
+            Record::of(&audit)
+                .map_err(|_| CoordinatorError::InvalidHistory("command record does not encode"))?,
+        )
+        .await?;
+        self.receipt(id, false)
+    }
+    /// Sends an approved command if it still may be sent: before its expiry (never late), with
+    /// its point free, and passing every check again with fresh evidence. Otherwise it is
+    /// cancelled and sealed, or left waiting while the point is busy.
+    ///
+    /// # Errors
+    /// Unknown request, or storage.
+    pub async fn dispatch(
+        &mut self,
+        id: &CommandId,
+        policy: Option<&CommandPolicy>,
+        state: &CommandReview,
+        gateway: ActorId,
+        timeout: WriteTimeout,
+    ) -> Result<Dispatch, CoordinatorError> {
+        self.ensure_running()?;
+        let entry = self
+            .journal
+            .state
+            .entries
+            .get(id)
+            .ok_or(CoordinatorError::UnknownRequest)?;
+        if entry.state != CommandState::Approved {
+            return Ok(Dispatch::Done(Receipt::of(entry, true)));
+        }
+        if state.now >= entry.request.context().expires_at {
+            self.cancel(id, CancelReason::Expired, gateway, state.now)
+                .await?;
+            return Ok(Dispatch::Done(self.receipt(id, false)?));
+        }
+        if self
+            .journal
+            .state
+            .active
+            .contains_key(&entry.request.target().id())
+        {
+            return Ok(Dispatch::Wait);
+        }
+        if let Err(refusal) = kyubi_command_contract::command::review(&entry.request, policy, state)
+        {
+            self.cancel(id, CancelReason::Rechecked(refusal), gateway, state.now)
+                .await?;
+            return Ok(Dispatch::Done(self.receipt(id, false)?));
+        }
+        let operation = NativeWrite::from_request(&entry.request, timeout);
+        let event = ExecutionEvent::Attempt {
+            id: id.clone(),
+            approval: entry.latest.clone(),
+            baseline: state
+                .observation
+                .clone()
+                .ok_or(CoordinatorError::InvalidHistory("missing baseline"))?,
+        };
+        self.execution(gateway, state.now, event).await?;
+        Ok(Dispatch::Send(self.receipt(id, false)?, operation))
+    }
+    /// Seals the cancellation of every request or approval whose expiry has passed.
+    ///
+    /// # Errors
+    /// Storage.
+    pub async fn cancel_expired(
+        &mut self,
+        now: TimestampMs,
+        by: ActorId,
+    ) -> Result<Vec<Receipt>, CoordinatorError> {
+        self.cancel_where(CancelReason::Expired, now, by, |e| {
+            matches!(e.state, CommandState::Pending | CommandState::Approved)
+                && now >= e.request.context().expires_at
+        })
+        .await
+    }
+    /// After a restart, approvals that were never sent are cancelled and sealed: an old
+    /// approval is never a permit to send. Requests still waiting for approval stay.
+    ///
+    /// # Errors
+    /// Storage.
+    pub async fn cancel_unsent(
+        &mut self,
+        now: TimestampMs,
+        by: ActorId,
+    ) -> Result<Vec<Receipt>, CoordinatorError> {
+        self.cancel_where(CancelReason::Restarted, now, by, |e| {
+            e.state == CommandState::Approved
+        })
+        .await
+    }
+    async fn cancel_where(
+        &mut self,
+        reason: CancelReason,
+        now: TimestampMs,
+        by: ActorId,
+        due: impl Fn(&Entry) -> bool,
+    ) -> Result<Vec<Receipt>, CoordinatorError> {
+        self.ensure_running()?;
+        let mut ids: Vec<_> = self
+            .journal
+            .state
+            .entries
+            .iter()
+            .filter(|(_, e)| due(e))
+            .map(|(id, e)| (e.latest.seq, id.clone()))
+            .collect();
+        ids.sort_by_key(|(seq, _)| *seq);
+        let mut receipts = Vec::with_capacity(ids.len());
+        for (_, id) in ids {
+            self.cancel(&id, reason, by.clone(), now).await?;
+            receipts.push(self.receipt(&id, false)?);
+        }
+        Ok(receipts)
+    }
+    async fn cancel(
+        &mut self,
+        id: &CommandId,
+        reason: CancelReason,
+        by: ActorId,
+        now: TimestampMs,
+    ) -> Result<(), CoordinatorError> {
+        let previous = self
+            .journal
+            .state
+            .entries
+            .get(id)
+            .ok_or(CoordinatorError::UnknownRequest)?
+            .latest
+            .clone();
+        self.execution(
+            by,
+            now,
+            ExecutionEvent::Cancelled {
+                id: id.clone(),
+                previous,
+                reason,
+            },
+        )
+        .await
+    }
+    /// Approved commands not yet sent, oldest approval first.
+    pub fn approved(&self) -> Vec<CommandId> {
+        let mut ids: Vec<_> = self
+            .journal
+            .state
+            .entries
+            .iter()
+            .filter(|(_, e)| e.state == CommandState::Approved)
+            .map(|(id, e)| (e.latest.seq, id.clone()))
+            .collect();
+        ids.sort_by_key(|(seq, _)| *seq);
+        ids.into_iter().map(|(_, id)| id).collect()
     }
     /// Persists one driver outcome. Native acceptance retains the target claim.
     pub async fn finish(

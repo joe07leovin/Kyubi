@@ -9,6 +9,10 @@ pub(crate) struct Request {
     pub expires_at_ms: i64,
     pub policy_digest: String,
     pub reason: String,
+    /// Replace the request already waiting for approval on this point (it is cancelled and
+    /// this one needs a fresh approval); without it a second request is refused as busy.
+    #[serde(default)]
+    pub replace: bool,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
