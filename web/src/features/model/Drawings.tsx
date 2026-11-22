@@ -1,0 +1,121 @@
+// Model › From drawings (v27 drawings.html): what each plant document says about the plant —
+// found, why (page and reader), how sure — as proposals. Nothing changes until a person
+// confirms; the decision goes through the Context port's review and apply and is sealed.
+// Search finds passages across every page and always names the page.
+import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import type { DocumentFindingView, DocumentView, DocumentsView } from '../../api/types';
+import { change, type Outcome } from '../../app/change';
+import { useEngine, usePoll } from '../../app/engine';
+import { Show } from '../../app/Polled';
+import { EmptyState } from '../../components/EmptyState';
+import { Panel } from '../../components/Panel';
+import { StatusBadge, type Tone } from '../../components/StatusBadge';
+import { Table } from '../../components/Table';
+import { Upload } from '../../components/Upload';
+import { en } from '../../strings/en';
+
+const t = en.documents;
+const SURE: Readonly<Record<string, Tone>> = { high: 'ok', medium: 'warn', low: 'none' };
+
+export function Drawings() {
+  const { client, settings } = useEngine();
+  const [words, setWords] = useState('');
+  const [search, setSearch] = useState<string | null>(null);
+  const [state, reload] = usePoll((client, signal) => client.documents(search, settings.page_items, signal), `documents:${search ?? ''}`);
+  return (
+    <Panel title={en.model.tabs.drawings}>
+      <Upload client={client} />
+      <form className="documents-search" role="search" onSubmit={(e) => { e.preventDefault(); setSearch(words.trim() === '' ? null : words.trim()); }}>
+        <label htmlFor="documents-find" className="caption">{t.search}</label>
+        <input id="documents-find" type="search" value={words} onChange={(e) => { setWords(e.target.value); }} />
+        <button type="submit" className="btn-2">{t.find}</button>
+        <span className="help">{t.searchHelp}</span>
+      </form>
+      <Show state={state}>{(view) => <Body view={view} searched={search !== null} reload={reload} />}</Show>
+    </Panel>
+  );
+}
+
+function Body({ view, searched, reload }: { readonly view: DocumentsView; readonly searched: boolean; readonly reload: () => void }) {
+  return <>
+    {searched ? (
+      <section aria-label={t.search}>
+        {view.passages.length === 0 ? <p className="help">{t.noPassage}</p> : (
+          <ul className="plain documents-passages">
+            {view.passages.map((p) => (
+              <li key={`${p.version}:${String(p.page)}:${p.text}`}>
+                <span className="caption">{t.passage(p.name, p.page)}</span>
+                <blockquote>{p.text}</blockquote>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    ) : null}
+    {view.documents.length === 0 ? <EmptyState text={t.none} /> : view.documents.map((d) => <Document key={d.version} document={d} reload={reload} />)}
+    {view.not_shown > 0 ? <p className="help">{t.notShown(view.not_shown)}</p> : null}
+    {view.refused.length > 0 ? (
+      <section aria-label={t.refused}>
+        <h3 className="caption">{t.refused}</h3>
+        <ul className="plain">
+          {view.refused.map((r) => <li key={r.name}><span className="mono">{r.name}</span> <span className="help">{r.reason}</span></li>)}
+        </ul>
+      </section>
+    ) : null}
+    <p className="help">{t.index(view.model, view.indexed, view.index_bytes)}</p>
+  </>;
+}
+
+function Document({ document: d, reload }: { readonly document: DocumentView; readonly reload: () => void }) {
+  const { client, settings } = useEngine();
+  const cache = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const decide = (confirmed: boolean) => {
+    setBusy(true);
+    const wait = () => new Promise<void>((resolve) => { window.setTimeout(resolve, settings.refresh_ms); });
+    void change(client, () => client.reviewDocument(d.digest, d.version, confirmed).then((review) => client.apply(review)), wait).then(async (result) => {
+      await cache.invalidateQueries({ queryKey: ['engine'] });
+      setBusy(false);
+      setOutcome(result);
+      reload();
+    });
+  };
+  const title = `${t.kinds[d.kind] ?? d.kind} · ${d.name}`;
+  return (
+    <section className="documents-one" aria-label={d.name}>
+      <header className="documents-head">
+        <h3 className="h3">{title}</h3>
+        <span className="help">{t.about(t.meta(d.pages, d.bytes, d.versions), t.linked(d.links))}</span>
+        {d.proposed.length === 0 || d.decision !== null ? null : <span className="documents-filing">{t.filesTo(d.proposed)}</span>}
+      </header>
+      <Table<DocumentFindingView>
+        density="compact"
+        caption={t.adds(d.findings.length + d.not_shown)}
+        rows={d.findings}
+        rowKey={(f) => `${f.kind}:${f.subject}:${f.value}:${String(f.page)}:${f.place}`}
+        columns={[
+          { key: 'found', header: t.found, cell: (f) => <span><strong>{f.subject}</strong> {t.findingKinds[f.kind] ?? f.kind} <span className="mono">{f.value}</span></span> },
+          { key: 'why', header: t.why, cell: (f) => <span>{t.where(f.page, f.place)} <span className="help">{t.by(t.readers[f.how] ?? f.how)}</span></span> },
+          { key: 'sure', header: t.sure, cell: (f) => <StatusBadge tone={SURE[f.sure] ?? 'none'} label={t.sureWords[f.sure] ?? f.sure} /> },
+        ]}
+      />
+      {d.not_shown > 0 ? <p className="help">{t.more(d.not_shown)}</p> : null}
+      <div className="said">
+        {outcome === null ? null : outcome.kind === 'done' ? <p role="status">{t.done}</p> : (
+          <p role="alert">{outcome.kind === 'refused' ? en.refused[outcome.code] : en.unreachable.title}</p>
+        )}
+      </div>
+      {d.decision === null ? (
+        <footer className="documents-actions">
+          <span className="help">{t.unchanged}</span>
+          <button type="button" className="btn-2" disabled={busy} onClick={() => { decide(false); }}>{t.decline}</button>
+          <button type="button" className="btn" data-primary disabled={busy || d.findings.length === 0} onClick={() => { decide(true); }}>{busy ? t.working : t.confirm(d.findings.length + d.not_shown)}</button>
+        </footer>
+      ) : (
+        <StatusBadge tone={d.decision.confirmed ? 'ok' : 'none'} label={d.decision.confirmed ? t.confirmed(d.decision.by) : t.declined(d.decision.by)} />
+      )}
+    </section>
+  );
+}

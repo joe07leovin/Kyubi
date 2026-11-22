@@ -882,3 +882,8 @@ reason = "Sparkplug datatype code or status bit of the package language"
 name = "TEMPLATE"
 file = "native-mqtt-in/src/sparkplug_in.rs"
 reason = "Sparkplug datatype code or status bit of the package language"
+
+[[accepted]]
+name = "NONCE"
+file = "kyubi-documents/src/store.rs"
+reason = "file format: the AES-GCM nonce length in the kept file layout"

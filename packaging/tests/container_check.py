@@ -9,7 +9,7 @@
   stop         `podman stop` while readings arrive: the log verifies, nothing confirmed missing
   kill         ended hard (SIGKILL) and started again: the log verifies, nothing missing
   quadlet      Podman's own generator turns the unit into a service with the hardening asked for
-  helm         `helm lint --strict`, `helm template`; values the schema forbids are refused
+  helm         `helm lint --strict`, `helm template` for the edge and nexo roles; values the schema forbids are refused
 
 The data and settings volumes are folders on a disk the log accepts (`--disk`, ext4 or xfs): a
 container's own overlay is refused by the log, as it should be.
@@ -148,11 +148,22 @@ def helm(args, work):
     for expected in ("kind: StatefulSet", "readOnlyRootFilesystem: true", "runAsNonRoot: true",
                      f"mountPath: {CONTAINER['data']}", "terminationGracePeriodSeconds"):
         assert expected in rendered, expected
+    # The edge role has no Service: a site only calls out.
+    assert "kind: Service\n" not in rendered
+    nexo = ["--set", "role=nexo", "--set-string", "settings=role = 'central'",
+            "--set-string", "settingsFiles.ca\\.pem=PUBLIC"]
+    central = helm_run("template", "central", f"/charts/{name}", *nexo).stdout
+    for expected in ("kind: Service", "type: LoadBalancer", "port: 443", "targetPort: link",
+                     "containerPort: 8443", '"nexo"', "tcpSocket:", "ca.pem: |"):
+        assert expected in central, expected
     for hostile in (["--set", "replicas=2"], ["--set", "image.digest=latest; rm -rf /"],
-                    ["--set", "places.data=relative/path"], ["--set", "unknown=1"]):
+                    ["--set", "places.data=relative/path"], ["--set", "unknown=1"],
+                    ["--set", "role=other"], ["--set", "role=nexo"],
+                    ["--set", "role=nexo", "--set-string", "settings=x", "--set", "nexo.port=443"],
+                    ["--set-string", "settingsFiles.../key=x"]):
         refused = helm_run("template", "site", f"/charts/{name}", *hostile, check=False)
         assert refused.returncode != 0, f"helm accepted {hostile}"
-    print("    chart lints, renders, and refuses 4 forbidden values")
+    print("    chart lints, renders both roles, and refuses 8 forbidden values")
 
 
 def main():

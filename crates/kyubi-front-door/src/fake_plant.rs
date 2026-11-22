@@ -80,6 +80,10 @@ struct State {
     setup_reviews: BTreeMap<[u8; 32], (Caller, SetupEdit, Digest)>,
     jobs: BTreeMap<Name, (Caller, Progress)>,
     next_job: u64,
+    /// Decisions on the EXAMPLE documents: version → (confirmed, by).
+    documents: BTreeMap<String, (bool, String)>,
+    /// Reviewed document decisions: key → (caller, version, confirmed, view digest).
+    document_reviews: BTreeMap<[u8; 32], (Caller, String, bool, Digest)>,
     /// The simulated writes: what waits, what ended; changed by the writes port.
     writes: WritesView,
     write_reviews: BTreeMap<[u8; 32], (Caller, WriteChangeRequest)>,
@@ -251,6 +255,21 @@ pub(crate) struct Plant {
     state: Mutex<State>,
 }
 
+/// The EXAMPLE documents: name, kind, version, pages.
+const EXAMPLE_DOCUMENTS: [(&str, &str, &str, u32); 2] = [
+    (
+        "pumping-a1.dexpi.xml",
+        "dexpi",
+        "6f1e0c3b9a2d4e5f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f",
+        1,
+    ),
+    (
+        "p101-datasheet.pdf",
+        "datasheet",
+        "0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b",
+        2,
+    ),
+];
 /// The simulated gateway's policy digest (EXAMPLE).
 const SIMULATED_POLICY: &str = "5eed000000000000000000000000000000000000000000000000000000000001";
 
@@ -328,6 +347,8 @@ impl Plant {
                 setup_reviews: BTreeMap::new(),
                 jobs: BTreeMap::new(),
                 next_job: 1,
+                documents: BTreeMap::new(),
+                document_reviews: BTreeMap::new(),
                 writes: Self::writes(settings.at_ms),
                 write_reviews: BTreeMap::new(),
             }),
@@ -890,6 +911,12 @@ impl Plant {
             LookQuery::Flows {} => Ok(LookReply::Flows(self.flows())),
             LookQuery::Learning {} => Ok(LookReply::Learning(Self::learning(self.settings.at_ms))),
             LookQuery::Writes {} => Ok(LookReply::Writes(state.writes.clone())),
+            LookQuery::Documents { search, limit } => Ok(LookReply::Documents(Self::documents(
+                &state,
+                self.settings.at_ms,
+                search.as_deref(),
+                *limit,
+            ))),
             LookQuery::Kept {} => Ok(LookReply::Kept(KeptView {
                 records: 48_213,
                 kinds: vec![
@@ -923,6 +950,195 @@ impl Plant {
                 draft: state.setup.clone(),
             })),
             _ => Err(Error::Unsupported),
+        }
+    }
+
+    fn review_document(
+        &self,
+        caller: &Caller,
+        change: &ContextChange,
+        version: String,
+        confirmed: bool,
+    ) -> Result<ReviewResult, Error> {
+        if change.edit.is_some() {
+            return Err(Error::InvalidRequest);
+        }
+        let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
+        let view = Self::document_digest(&state, &version).ok_or(Error::NotFound)?;
+        if change.candidate.digest != view {
+            return Err(Error::Conflict);
+        }
+        if state.document_reviews.len() >= self.settings.jobs.get() {
+            return Err(Error::TryLater);
+        }
+        let mut hasher = Sha256::new();
+        hasher.update(view.0.as_bytes());
+        hasher.update(serde_json::to_vec(caller).map_err(|_| Error::InvalidRequest)?);
+        hasher.update([u8::from(confirmed)]);
+        let key: [u8; 32] = hasher.finalize().into();
+        state
+            .document_reviews
+            .insert(key, (caller.clone(), version, confirmed, view));
+        Ok(ReviewResult::Ready(Review {
+            digest: Digest(kyubi_core::Hash32::from_bytes(key)),
+            expires_at_ms: self
+                .settings
+                .at_ms
+                .saturating_add(i64::try_from(self.settings.review_ms.get()).unwrap_or(i64::MAX)),
+            approval_required: false,
+        }))
+    }
+
+    /// The view digest of one EXAMPLE document: its version and decision.
+    fn document_digest(state: &State, version: &str) -> Option<Digest> {
+        EXAMPLE_DOCUMENTS.iter().find(|d| d.2 == version)?;
+        let decision = state.documents.get(version);
+        Some(digest(format!("{version} {decision:?}").as_bytes()))
+    }
+
+    /// The simulated plant's documents (EXAMPLE): a DEXPI file and a pump datasheet.
+    fn documents(
+        state: &State,
+        at: i64,
+        search: Option<&str>,
+        limit: NonZeroUsize,
+    ) -> DocumentsView {
+        let finding = |kind: &str,
+                       subject: &str,
+                       value: &str,
+                       page: u32,
+                       place: &str,
+                       sure: &str,
+                       how: &str| {
+            DocumentFindingView {
+                kind: kind.into(),
+                subject: subject.into(),
+                value: value.into(),
+                page,
+                place: place.into(),
+                sure: sure.into(),
+                how: how.into(),
+            }
+        };
+        let documents: Vec<DocumentView> = EXAMPLE_DOCUMENTS
+            .iter()
+            .enumerate()
+            .map(|(i, (name, kind, version, pages))| {
+                let findings = if *kind == "dexpi" {
+                    vec![
+                        finding(
+                            "machine",
+                            "P-101",
+                            "CentrifugalPump",
+                            0,
+                            "Equipment EQ-P101",
+                            "high",
+                            "dexpi",
+                        ),
+                        finding(
+                            "machine",
+                            "T-100",
+                            "Tank",
+                            0,
+                            "Equipment EQ-T100",
+                            "high",
+                            "dexpi",
+                        ),
+                        finding(
+                            "instrument",
+                            "FT-7",
+                            "FlowMeasurement",
+                            0,
+                            "ProcessInstrumentationFunction PI-FT7",
+                            "high",
+                            "dexpi",
+                        ),
+                        finding(
+                            "connection",
+                            "T-100",
+                            "P-101",
+                            0,
+                            "PipingNetworkSegment PS-1",
+                            "high",
+                            "dexpi",
+                        ),
+                    ]
+                } else {
+                    vec![
+                        finding(
+                            "type",
+                            "P-101",
+                            "Centrifugal pump, end suction",
+                            1,
+                            "line 3",
+                            "medium",
+                            "rules",
+                        ),
+                        finding(
+                            "range",
+                            "P-101",
+                            "flow 0 to 120 m3/h",
+                            1,
+                            "line 5",
+                            "medium",
+                            "rules",
+                        ),
+                        finding(
+                            "alarm",
+                            "P-101",
+                            "high temperature 80 °C",
+                            2,
+                            "line 5",
+                            "medium",
+                            "rules",
+                        ),
+                    ]
+                };
+                DocumentView {
+                    name: (*name).into(),
+                    kind: (*kind).into(),
+                    version: (*version).into(),
+                    versions: 1,
+                    pages: *pages,
+                    bytes: 2_048,
+                    at_ms: at - 3_600_000 * i64::try_from(i + 1).unwrap_or(1),
+                    links: vec!["machine:P-101".into(), "site:A1".into()],
+                    proposed: vec![format!("kind:{kind}"), "area:Pumping station".into()],
+                    not_shown: 0,
+                    findings,
+                    decision: state.documents.get(*version).map(|(confirmed, by)| {
+                        DocumentDecisionView {
+                            confirmed: *confirmed,
+                            by: by.clone(),
+                            at_ms: at,
+                        }
+                    }),
+                    digest: Self::document_digest(state, version).unwrap_or(digest(b"")),
+                }
+            })
+            .take(limit.get())
+            .collect();
+        let passages = match search {
+            Some(words) if words.to_lowercase().contains("alarm") => vec![DocumentPassageView {
+                name: EXAMPLE_DOCUMENTS[1].0.into(),
+                version: EXAMPLE_DOCUMENTS[1].2.into(),
+                page: 2,
+                text: "Motor and protection\nSpeed 740 to 1480 rpm\nBearing temperature 0 to 90 °C\nHigh temperature alarm at 80 °C\nLow flow alarm at 12 m3/h".into(),
+                score: 412,
+            }],
+            _ => vec![],
+        };
+        DocumentsView {
+            documents,
+            not_shown: 0,
+            passages,
+            refused: vec![RefusedDocument {
+                name: "scan-210b.pdf".into(),
+                reason: "the PDF has no text layer (a scan); not read".into(),
+            }],
+            model: "hashed-ngram".into(),
+            indexed: 14,
+            index_bytes: 26_880,
         }
     }
 
@@ -1441,6 +1657,9 @@ impl Plant {
         change: &ContextChange,
     ) -> Result<ReviewResult, Error> {
         caller.person.as_ref().ok_or(Error::Unauthorized)?;
+        if let Some((version, confirmed)) = change.document_decision() {
+            return self.review_document(caller, change, version, confirmed);
+        }
         let edit = change.edit.as_ref().ok_or(Error::Unsupported)?;
         if change.resource != ContextResource::Mapping || change.candidate.id.as_str() != "mapping"
         {
@@ -1477,6 +1696,25 @@ impl Plant {
     pub(crate) fn apply(&self, caller: &Caller, reviewed: &Apply) -> Result<JobHandle, Error> {
         let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
         let key = *reviewed.digest.0.as_bytes();
+        if let Some((owner, version, confirmed, view)) = state.document_reviews.get(&key).cloned() {
+            if &owner != caller || !reviewed.approvals.is_empty() {
+                return Err(Error::UnknownReview);
+            }
+            state.document_reviews.remove(&key);
+            let progress = if Self::document_digest(&state, &version) == Some(view) {
+                let by = owner.person.as_ref().map_or("", |p| p.as_str()).to_owned();
+                state.documents.insert(version, (confirmed, by));
+                Progress::Complete { result: None }
+            } else {
+                Progress::Failed {
+                    error: Error::Conflict,
+                }
+            };
+            let id = Name::new(format!("simulated-change-{}", state.next_job))?;
+            state.next_job += 1;
+            state.jobs.insert(id.clone(), (caller.clone(), progress));
+            return Ok(JobHandle { id });
+        }
         match state.reviews.get(&key) {
             Some((owner, ..)) if owner == caller && reviewed.approvals.is_empty() => {}
             _ => return Err(Error::UnknownReview),

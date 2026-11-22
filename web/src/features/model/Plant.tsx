@@ -10,18 +10,19 @@ import { useEngine, usePages, usePoll } from '../../app/engine';
 import { EmptyState } from '../../components/EmptyState';
 import { CursorControls } from '../../components/CursorControls';
 import { Panel } from '../../components/Panel';
+import { Upload } from '../../components/Upload';
 import { Table } from '../../components/Table';
 import { Unavailable } from '../../components/Unavailable';
 import { en } from '../../strings/en';
 
 const m = en.model;
 function Selected({ id }: { readonly id: string }) {
-  const { settings } = useEngine();
+  const { client, settings } = useEngine();
   const pages = usePages('measures');
   const [state] = usePoll((client, signal) => client.measures(id, { after: pages.after, limit: settings.page_items }, signal), JSON.stringify(['measures', id, pages.after, settings.page_items]));
   const c = m.measureColumns;
   return <Show state={state}>{(view, at) => <>
-    <Panel title={view.node.label} sub={view.machine === null ? undefined : en.r3.typeFrom(view.machine.kind ?? en.r3.noType, view.machine.place || en.r3.noPlace, view.machine.schema || en.r3.noSchema)} actions={<a href="#/site">{en.r3.leaves}</a>}><div className="panel-body">{view.machine === null || view.machine.requirements.length === 0 ? <p className="help">{en.r3.requirementsMissing}</p> : view.machine.requirements.map((sentence) => <p key={sentence}>{sentence}</p>)}</div><Table density="compact" caption={m.measures} rows={view.page.items} rowKey={(item) => JSON.stringify(item.tag)} columns={[
+    <Panel title={view.node.label} sub={view.machine === null ? undefined : en.r3.typeFrom(view.machine.kind ?? en.r3.noType, view.machine.place || en.r3.noPlace, view.machine.schema || en.r3.noSchema)} actions={<><Upload client={client} from={view.node.level === null ? null : `${view.node.level}:${view.node.label}`} /><a href="#/site">{en.r3.leaves}</a></>}><div className="panel-body">{view.machine === null || view.machine.requirements.length === 0 ? <p className="help">{en.r3.requirementsMissing}</p> : view.machine.requirements.map((sentence) => <p key={sentence}>{sentence}</p>)}</div><Table density="compact" caption={m.measures} rows={view.page.items} rowKey={(item) => JSON.stringify(item.tag)} columns={[
       { key: 'measure', header: c.measure, cell: (item) => item.measure },
       { key: 'kind', header: c.kind, cell: (item) => item.kind ?? en.r2.noKind },
       { key: 'unit', header: c.unit, cell: (item) => item.unit ?? en.r2.noUnit },

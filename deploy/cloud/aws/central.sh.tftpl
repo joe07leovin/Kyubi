@@ -1,0 +1,6 @@
+#!/bin/sh
+# Nexo's node: k3s at an exact release, and the lifetime guard first of all.
+set -eu
+${lifetime}
+curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION='${k3s_version}' sh -s - server \
+  --write-kubeconfig-mode 0640 --disable traefik

@@ -8,4 +8,8 @@ metadata:
 data:
   kyubi.toml: |
     {{- .Values.settings | nindent 4 }}
+  {{- range $name, $text := .Values.settingsFiles }}
+  {{ $name }}: |
+    {{- $text | nindent 4 }}
+  {{- end }}
 {{- end }}
