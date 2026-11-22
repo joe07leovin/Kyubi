@@ -10,16 +10,18 @@ export const ASK_SETUP_HREF = '#/settings?section=ask';
  * answer (no provider, or Claude without a key) the panel says why, in the engine's words, and
  * links to Settings › Ask; the screen's part is shown only when Ask can answer.
  */
-export function AskPanel({ screen, onClose, setup, children }: {
+export function AskPanel({ screen, onClose, setup, children, leaving = false }: {
   readonly screen: string;
   readonly onClose: () => void;
   /** Whether Ask can answer and why not; null until it is read. */
   readonly setup: { readonly ready: boolean; readonly reason: string | null } | null;
   readonly children?: ReactNode;
+  /** Sliding out: kept on screen for the motion, not reachable. */
+  readonly leaving?: boolean;
 }) {
   const ready = setup?.ready === true;
   const reason = setup?.reason ?? en.r2.askMissing;
-  return <aside className="ask-panel" aria-label={en.ask}>
+  return <aside className={leaving ? 'ask-panel ask-panel-leaving' : 'ask-panel'} aria-label={en.ask} inert={leaving}>
     <header className="ask-header"><div><h2 className="h3">{en.ask}</h2><p className="caption">{en.r2.beside(screen)}</p></div><button type="button" className="linkish" disabled>{en.r2.newAsk}</button><DismissButton label={en.r3.closeAsk} onClick={onClose} /></header>
     {children !== undefined && ready ? children : <><div className="ask-body">{ready
       ? <p>{en.r2.askNotHere}</p>

@@ -27,6 +27,19 @@ describe('the built app', () => {
     }
     expect(readFileSync(join(import.meta.dirname, '..', 'src/fonts/NOTICE.md'), 'utf8')).toContain('SHA-256');
   });
+  it('ships Jost, Atkinson Hyperlegible Next and its mono as files the built CSS references', () => {
+    const css = built.filter((path) => path.endsWith('.css')).map((path) => readFileSync(path, 'utf8')).join('\n');
+    for (const [family, file] of [['Jost', 'Jost_wght_'], ['Atkinson Hyperlegible Next', 'AtkinsonHyperlegibleNext_wght_'], ['Atkinson Hyperlegible Mono', 'AtkinsonHyperlegibleMono_wght_']] as const) {
+      const font = built.find((path) => path.includes(file) && path.endsWith('.ttf'));
+      expect(font, `${family} is not in dist`).toBeDefined();
+      const name = font?.split(/[\\/]/).pop() ?? '';
+      expect(css).toContain(`url(/assets/${name})`);
+      expect(css).toMatch(new RegExp(`font-family:\\s*['"]?${family}['"]?`));
+    }
+    // The body and headings name the bundled faces first, so a system face is only a fallback.
+    expect(css).toMatch(/--font-heading:\s*['"]?Jost/);
+    expect(css).toMatch(/--font-body:\s*['"]?Atkinson Hyperlegible Next/);
+  });
   it('names no address outside Kyubi', () => {
     const outside: string[] = [];
     for (const file of built.filter((path) => /\.(js|css|html)$/.test(path))) {

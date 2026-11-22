@@ -1,3 +1,4 @@
+import { en } from '../strings/en';
 import type { ReactNode } from 'react';
 
 export interface NavItem {
@@ -25,13 +26,13 @@ export function Nav({ label, items, current, end }: NavProps) {
     // Not in this version: shown once, here, marked soon; nothing to open.
     <span key={item.id} className="rail-later" aria-disabled="true">
       {item.icon}
-      {item.label}<span className="rail-soon">{item.soon}</span>
-      {item.count === undefined ? null : <span className="nav-count" aria-hidden="true">{item.count}</span>}
+      <span className="rail-label">{item.label}<span className="rail-soon">{item.soon}</span></span>
     </span>
   ) : (
     <a key={item.id} href={item.href} className={`rail-${item.state}`} aria-label={item.label} aria-describedby={item.countDescription === undefined ? undefined : `count-${item.id}`} title={item.countDescription} aria-current={item.id === current ? 'page' : undefined}>
       {item.icon}
-      {item.label}{item.count === undefined ? null : <span className="nav-count" aria-hidden="true">{item.count}</span>}
+      {/* A count is quiet text after the label, never a badge on the icon. */}
+      <span className="rail-label">{item.label}{item.count === undefined ? null : <small className="nav-note" aria-hidden="true">{en.count(item.count)}</small>}</span>
       {item.countDescription === undefined ? null : <span id={`count-${item.id}`} className="sr-only">{item.countDescription}</span>}
     </a>
   );

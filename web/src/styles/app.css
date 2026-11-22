@@ -563,7 +563,9 @@ h3, .node-select strong { font-family: var(--font-heading); }
 .view-tabs button { padding: var(--space-2) var(--space-3); border: 0; border-right: var(--border); min-height: var(--control); }
 .view-tabs button:last-child { border-right: 0; }
 .view-tabs button[aria-pressed='true'] { background: var(--bg-selected); box-shadow: inset 0 calc(-1 * var(--focus)) 0 var(--accent-primary); }
-.nav-count { position: absolute; inset-block-start: var(--space-2); inset-inline-end: var(--space-2); padding: 0 var(--space-1); border-radius: var(--radius-sm); color: var(--accent-primary); background: var(--bg-selected); font-family: var(--font-data); }
+/* A rail count: quiet text after the label (owner 2026-11-22: no numbers on icons). */
+.rail-label { display: inline-flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 0 var(--space-1); }
+.nav-note { font: var(--type-caption); font-family: var(--font-data); font-variant-numeric: var(--figures); color: var(--text-muted); }
 .rail a { position: relative; }
 .icon-button { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--control); height: var(--control); padding: var(--space-2); border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-secondary); cursor: pointer; }
 .icon-button svg { width: var(--icon); height: var(--icon); stroke: currentColor; stroke-width: var(--icon-stroke); fill: none; }
@@ -773,7 +775,6 @@ button.step-item:hover .t { color: var(--accent-primary); }
 .rail a:hover { background: var(--bg-3); color: var(--text-primary); text-decoration: none; }
 .rail a[aria-current='page'] { background: var(--sel-bg); color: var(--sel-fg); box-shadow: none; }
 .rail a.rail-later { color: var(--text-muted); }
-.nav-count { inset-block-start: var(--space-1); inset-inline-end: var(--space-2); padding: 0; background: transparent; font: var(--type-caption); }
 main { padding: var(--app-padding-block) var(--app-padding); gap: var(--app-gap); }
 .ask-panel { top: var(--header-height); height: calc(100vh - var(--header-height)); }
 .h1 { font: var(--weight-strong) var(--size-h2) / var(--lh-heading) var(--font-heading); }
@@ -959,7 +960,7 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .version-row small { display: block; font: var(--type-caption); color: var(--text-secondary); }
 .rule-file { margin: 0; padding: var(--space-3); border: var(--rule) solid var(--edge-2); border-radius: var(--radius-sm); background: var(--bg-2); font: var(--type-body-sm); font-family: var(--font-data); white-space: pre-wrap; overflow-wrap: anywhere; }
 .rule-sites { display: flex; flex-direction: column; gap: var(--space-2); }
-.site-fit { display: grid; grid-template-columns: var(--space-4) minmax(0, 12rem) minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; padding: var(--space-2) var(--space-3); border: var(--rule) solid var(--edge-2); border-radius: var(--radius-sm); background: var(--bg-2); }
+.site-fit { display: grid; grid-template-columns: var(--space-4) minmax(0, var(--fit-name)) minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; padding: var(--space-2) var(--space-3); border: var(--rule) solid var(--edge-2); border-radius: var(--radius-sm); background: var(--bg-2); }
 .site-fit small { display: block; font: var(--type-caption); color: var(--text-secondary); }
 @media (max-width: 63.9375em) {
   .rules-split, .diff, .rule-history { grid-template-columns: minmax(0, 1fr); }
@@ -975,11 +976,11 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .chip-remove:focus-visible { outline: var(--focus) solid var(--accent-primary); }
 .trend-add { display: flex; align-items: center; gap: var(--space-2); }
 .trend-saved { margin-inline-start: auto; }
-.trend-slots { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 20rem); gap: var(--space-4); }
+.trend-slots { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, var(--trend-side)); gap: var(--space-4); }
 .trend-main, .trend-side { display: grid; gap: var(--space-3); align-content: start; }
 .visualiser-slot iframe { width: 100%; border: 0; display: block; }
-.trend-main .visualiser-slot iframe { height: 22rem; }
-.trend-side .visualiser-slot iframe { height: 22rem; }
+.trend-main .visualiser-slot iframe { height: var(--trend-frame); }
+.trend-side .visualiser-slot iframe { height: var(--trend-frame); }
 .trend-note { margin: 0; }
 /* The sealed log's newest record: its id, and its hash on its own line, wrapped. */
 .kept-head { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
@@ -997,3 +998,66 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 /* The optional stack a template offers: a plain group, no box. */
 .stack-choices { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--space-1); }
 .stack-choices legend { padding: 0; margin-bottom: var(--space-1); }
+/* Kyubi's line icons (app/icons.tsx): drawn on a 24 grid, the stroke stays 1.25 px at any size. */
+.k-icon { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+.k-icon * { vector-effect: non-scaling-stroke; stroke-width: var(--icon-stroke); }
+.rail a .k-icon, .rail .rail-later .k-icon { width: var(--icon-rail); height: var(--icon-rail); }
+
+
+/* Motion (owner 2026-11-22): slide-outs ease in and out over --dur-base, transform and opacity
+   only; the reduced-motion tokens make every duration 0, so nothing moves then. */
+@keyframes k-slide-in { from { opacity: 0; transform: translateX(var(--slide-offset)); } }
+@keyframes k-rise-in { from { opacity: 0; transform: translateY(var(--rise-offset)); } }
+@keyframes k-fade-in { from { opacity: 0; } }
+.ask-panel { animation: k-slide-in var(--dur-base) var(--ease-ui); }
+.ask-panel-leaving { opacity: 0; transform: translateX(var(--slide-offset)); transition: opacity var(--dur-base) var(--ease-ui), transform var(--dur-base) var(--ease-ui); }
+.dialog { animation: k-rise-in var(--dur-base) var(--ease-ui); }
+.scrim { animation: k-fade-in var(--dur-base) var(--ease-ui); }
+
+/* ===== Depth (owner 2026-11-22): layers, action roles and a five-step type scale. =====
+   Back to front: the page on --layer-page, panels and cards on --layer-panel, insets and the
+   selected thing on --layer-inset / --sel-bg; each edge a darker tone of its own ground. */
+body, main { background: var(--layer-page); }
+.top-bar { background: var(--layer-page); border-bottom-color: var(--edge-page); }
+.rail { background: var(--layer-panel); border-right: var(--rule) solid var(--edge-panel); }
+.panel, .list-detail-list > .column > .panel, .list-detail-overview > .column:last-child > .panel, .list-detail .columns > .panel { background: var(--layer-panel); border: var(--rule) solid var(--edge-panel); border-radius: var(--radius-md); }
+.panel-head { padding: var(--space-3) var(--space-4) var(--space-2); border-bottom-color: var(--edge-panel); }
+.panel-body { padding: var(--space-3) var(--space-4); }
+.panel-foot { padding: var(--space-2) var(--space-4) var(--space-3); }
+.panel .flow-map-scroll, .panel .flow-legend { padding-inline: var(--space-4); }
+.panel .empty { padding: var(--space-3) var(--space-4); }
+.panel th:first-child, .panel td:first-child { padding-left: var(--space-4); }
+.panel th:last-child, .panel td:last-child { padding-right: var(--space-4); }
+.panel caption { padding: var(--space-2) var(--space-4); }
+.panel .pager { padding: var(--space-2) var(--space-4) var(--space-3); }
+.panel th, .panel td { border-bottom-color: var(--edge-panel); }
+.panel .facts dt, .panel .facts dd { border-bottom-color: var(--edge-panel); }
+/* Something inside a panel that stands apart sits one layer further in. */
+.panel .panel, .panel .node-select, .panel .detail-row > td, .panel .chip { background: var(--layer-inset); border-color: var(--edge-inset); }
+.site-detail, .split-detail { padding: var(--space-3) var(--space-4); background: var(--layer-panel); border: var(--rule) solid var(--edge-panel); border-radius: var(--radius-md); }
+.site-detail .facts dt, .site-detail .facts dd, .split-detail .facts dt, .split-detail .facts dd, .detail-head { border-bottom-color: var(--edge-panel); }
+.hub { background: var(--layer-panel); border-color: var(--edge-panel); }
+.site-flow, .view-tabs, .region-head, .rv-group, .step-foot { border-color: var(--edge-page); }
+:is(.site-flow, .rules-split, .site-split) :is(.flow-node, .site-node) { background: var(--layer-panel); border-color: var(--edge-panel); }
+.rail a:hover, .machine-select:hover { background: var(--layer-inset); }
+.input, .select, .top-bar select, textarea { background: var(--layer-page); border-color: var(--edge-inset); }
+
+/* Actions: primary filled in blued, the one per screen; secondary an outline in the index ink;
+   tertiary a quiet text link. State colours (signal, gilt, sage) never mark an action. */
+.btn { background: var(--action-primary); border-color: var(--action-primary); color: var(--on-accent); }
+.btn:hover { background: var(--action-primary); color: var(--on-accent); }
+.btn-2, .btn-blued { background: transparent; border: var(--rule) solid var(--action-secondary-edge); color: var(--action-secondary-ink); }
+.btn-2:hover, .btn-blued:hover { border-color: var(--action-secondary-ink); color: var(--action-secondary-ink); background: var(--layer-inset); }
+a, .linkish, .more-settings summary { color: var(--action-tertiary); font-weight: var(--weight-regular); }
+a.btn, a.btn:hover { color: var(--on-accent); }
+a.btn-2, a.btn-2:hover { color: var(--action-secondary-ink); }
+.rail a, .rail a:hover { color: var(--text-muted); }
+.rail a[aria-current='page'] { color: var(--sel-fg); }
+
+/* Type: five steps. */
+.h1, .screen-title h1 { font: var(--type-title); color: var(--text-primary); }
+.h3, .detail-name, .group-name { font: var(--type-section); color: var(--text-primary); }
+h3.caption, .flow-heading, .flow-heading:last-child, .field-label, th, dt, .facts dt { font: var(--type-label); color: var(--text-secondary); }
+.flow-heading-stats { color: var(--text-secondary); }
+.screen-head .sub, .help, .sub, .panel-foot { font: var(--type-body-sm); color: var(--text-secondary); }
+.caption:not(h3), .nav-note, small { font: var(--type-caption); color: var(--text-secondary); }

@@ -20,6 +20,7 @@ import { en } from '../strings/en';
 import { EngineContext, usePoll, type Engine } from './engine';
 import { siteName, useSite } from './site';
 import { useDecisionCount } from './decisions';
+import { useLeaving } from './motion';
 import { icon, screenFor, screens } from './registry';
 
 const TOKEN_KEY = 'kyubi.front-door';
@@ -168,6 +169,7 @@ export function App({ fetcher, now = systemClock }: AppProps) {
 function Workspace() {
   const preferences = usePreferences();
   const { askOpen, setAskOpen } = preferences;
+  const askLeaving = useLeaving(askOpen);
   const hash = useLocationHash();
   const [site] = useSite();
   const entry = screenFor(hash);
@@ -180,7 +182,7 @@ function Workspace() {
     { label: entry.id === 'site' ? (siteLabel ?? en.nav.site) : en.nav[entry.id] },
   ];
   return (
-    <div className={`shell shell-ask-${askOpen ? 'open' : 'closed'}`}>
+    <div className={`shell shell-ask-${askOpen || askLeaving ? 'open' : 'closed'}`}>
       <TopBar crumb={crumb} box={site.kind === 'ready' ? site.data.overview.collector : null} askOpen={askOpen} onAsk={() => { setAskOpen(!askOpen); }} />
       <Nav
         label={en.nav.label}
@@ -201,13 +203,13 @@ function Workspace() {
           <Screen key={entry.route} />
         )}
       </main>
-      {!askOpen ? null : <AskPanelOf screen={en.nav[entry.id]} onClose={() => { setAskOpen(false); }}>{entry.id === 'rules' ? <AskRule /> : undefined}</AskPanelOf>}
+      {!askOpen && !askLeaving ? null : <AskPanelOf leaving={askLeaving} screen={en.nav[entry.id]} onClose={() => { setAskOpen(false); }}>{entry.id === 'rules' ? <AskRule /> : undefined}</AskPanelOf>}
     </div>
   );
 }
 
 /** The Ask panel with Ask's setup read through the one engine cache. */
-function AskPanelOf({ screen, onClose, children }: { readonly screen: string; readonly onClose: () => void; readonly children?: ReactNode }) {
+function AskPanelOf({ screen, onClose, children, leaving = false }: { readonly screen: string; readonly onClose: () => void; readonly children?: ReactNode; readonly leaving?: boolean }) {
   const [setup] = usePoll((client, signal) => client.askSetup(signal), 'ask-setup');
-  return <AskPanel screen={screen} onClose={onClose} setup={setup.kind === 'ready' ? setup.data : null}>{children}</AskPanel>;
+  return <AskPanel leaving={leaving} screen={screen} onClose={onClose} setup={setup.kind === 'ready' ? setup.data : null}>{children}</AskPanel>;
 }

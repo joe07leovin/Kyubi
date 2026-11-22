@@ -3,6 +3,10 @@ import stylelint from 'stylelint';
 const interactive = ['button', 'a[href]', 'summary', 'input', 'select', 'textarea'];
 const focusRule = 'kyubi/interactive-focus';
 const motionRule = 'kyubi/motion';
+const tokensRule = 'kyubi/tokens-only';
+// Colour, type and edge properties take a token (var()) or a keyword, never an ad-hoc value.
+const tokenProps = /^(color|background(-color)?|border(-(top|bottom|left|right|block-start|block-end|inline-start|inline-end))?(-color)?|outline(-color)?|fill|stroke|font(-size|-weight|-family)?|line-height|box-shadow)$/;
+const keywords = new Set(['inherit', 'initial', 'unset', 'currentcolor', 'transparent', 'none', '0', 'normal']);
 const plugins = [
   stylelint.createPlugin(focusRule, (controls) => (root, result) => {
     if (root.source.input.file?.endsWith('app.css') !== true) { return; }
@@ -25,6 +29,16 @@ const plugins = [
       if (invalidTransition || invalidProperty || invalidKeyframe) { stylelint.utils.report({ ruleName: motionRule, result, node: declaration, message: 'Motion may change transform and opacity only' }); }
     });
   }),
+  stylelint.createPlugin(tokensRule, () => (root, result) => {
+    if (root.source.input.file?.endsWith('tokens.css') === true) { return; }
+    root.walkDecls((declaration) => {
+      if (declaration.prop.startsWith('--') || !tokenProps.test(declaration.prop)) { return; }
+      if (declaration.parent?.type === 'atrule' && declaration.parent.name === 'font-face') { return; }
+      const value = declaration.value.trim().toLowerCase();
+      if (value.includes('var(') || value.includes('url(') || keywords.has(value)) { return; }
+      stylelint.utils.report({ ruleName: tokensRule, result, node: declaration, message: `${declaration.prop} must use a token from tokens.css` });
+    });
+  }),
 ];
 
 export default {
@@ -33,7 +47,8 @@ export default {
     'color-no-hex': true,
     'color-named': 'never',
     'function-disallowed-list': ['rgb', 'rgba', 'hsl', 'hsla', 'oklch', 'color-mix'],
-    'unit-disallowed-list': ['px'],
+    'unit-disallowed-list': ['px', 'rem', 'pt'],
+    [tokensRule]: true,
     [focusRule]: interactive,
     [motionRule]: true,
   },
