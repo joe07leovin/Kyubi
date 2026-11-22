@@ -30,6 +30,7 @@ import type {
   FlowsView,
   KeptView,
   WritesView,
+  WriteChange,
   SetupDraftView,
   SetupEdit,
   SourcesView,
@@ -254,6 +255,15 @@ export class Client {
   }
 
   /** Review a change to one rule on the view it was made on; applied like every other change. */
+  /** A write asked for, approved or refused, on the gateway policy the person saw. */
+  reviewWrite(policy: string, id: string, change: WriteChange): Promise<Review> {
+    return this.call('/v1/writes/review', { resource: 'write', candidate: { id, digest: policy }, change }, (v) => d.decode(d.reviewResult, v));
+  }
+
+  applyWrite(review: Review): Promise<JobHandle> {
+    return this.call('/v1/writes/apply', { digest: review.digest, approvals: [] }, (v) => d.decode(d.jobHandle, v));
+  }
+
   reviewRule(view: string, id: string, change: RuleChange): Promise<Review> {
     return this.call('/v1/rules/review', { resource: 'rule', candidate: { id, digest: view }, change }, (v) => d.decode(d.reviewResult, v));
   }

@@ -1,4 +1,4 @@
-//! The sent-ledger: one line per action id this output finished with (sent, expired,
+//! The sent-ledger: one line per action id an output finished with (sent, expired,
 //! retracted), appended and synced before the batch is confirmed, so a request redelivered
 //! after a restart is not sent again. Capped: past the cap the oldest entries are dropped
 //! (the file is rewritten through a temporary file and a rename).

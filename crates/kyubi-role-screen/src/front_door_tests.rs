@@ -1842,10 +1842,10 @@ fn writes_are_answered_from_the_gateway_settings_and_its_write_log_read_only() {
         assert_eq!(view.points.len(), 1);
         assert_eq!(
             (view.points[0].minimum, view.points[0].maximum),
-            (-100, 100)
+            (api::Number(-100.0), api::Number(100.0))
         );
         assert_eq!(view.approvers, 1);
-        assert_eq!(view.waiting[0].value, -5);
+        assert_eq!(view.waiting[0].value, api::Number(-5.0));
         assert_eq!(view.waiting[0].by, "consumer-a");
         assert!(
             !serde_json::to_string(&view)
@@ -2158,3 +2158,5 @@ fn sure_names_are_accepted_together_exactly_as_shown_and_unknown_ones_wait_bigge
         assert_eq!(name_groups(&ports).sure.count, 0, "nothing Sure is left");
     });
 }
+#[path = "front_door_writes_tests.rs"]
+mod writes;

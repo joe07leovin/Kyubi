@@ -91,6 +91,10 @@ pub(crate) struct Screens {
     pub gateway: String,
     /// The writes read side's bounds.
     pub writes: kyubi_screen_reads::WriteSettings,
+    /// The write gateway's inbox folder (its folder intake's `folder`), beside the
+    /// configuration or absolute; empty: writes cannot be asked for from the screens.
+    #[serde(default)]
+    pub write_inbox: String,
     /// Most tags one package shows.
     pub tags: NonZeroUsize,
     /// Longest tag, in characters.
@@ -720,6 +724,11 @@ enum Work {
         /// The person sends a version they asked for: another person must approve it.
         approval_required: bool,
     },
+    /// A write command for the gateway's inbox, and the review's key (its file name part).
+    Write {
+        command: kyubi_adapter_contract::adapter_write::InboxCommand,
+        key: [u8; 32],
+    },
 }
 
 impl Work {
@@ -896,6 +905,7 @@ impl Ports {
             ask_schemas: None,
             ask_field: None,
             rules: Some(self.clone()),
+            writes: Some(self.clone()),
             ask: None,
             link: None,
             link_admin: None,
@@ -926,7 +936,7 @@ impl Ports {
 
     /// Writable points from the gateway's settings, waiting requests and last writes from its
     /// write log. A box without a gateway has none of either.
-    fn writes(&self) -> api::WritesView {
+    fn writes(&self, person: Option<&str>) -> api::WritesView {
         let now = (self.now)().get();
         let declared = gateway_declared(&self.config, &self.screens).map(|(_, d)| d);
         let (waiting, last, not_kept) = self
@@ -943,9 +953,9 @@ impl Ports {
                             alias: p.alias.clone(),
                             source: p.device.clone(),
                             address: p.address.clone(),
-                            minimum: i64::from(p.minimum),
-                            maximum: i64::from(p.maximum),
-                            max_step: u64::from(p.max_step),
+                            minimum: p.minimum.into(),
+                            maximum: p.maximum.into(),
+                            max_step: p.max_step.into(),
                             ttl_ms: u64::from(p.ttl_ms),
                         })
                         .collect()
@@ -958,7 +968,7 @@ impl Ports {
                     id: w.id,
                     source: w.source,
                     address: w.address,
-                    value: i64::from(w.value),
+                    value: w.value.into(),
                     by: w.by,
                     at_ms: w.at_ms,
                     expires_ms: w.expires_ms,
@@ -970,7 +980,7 @@ impl Ports {
                 .map(|l| {
                     use kyubi_screen_reads::Outcome as O;
                     let (source, address, value) = match l.target {
-                        Some((s, a, v)) => (Some(s), Some(a), Some(i64::from(v))),
+                        Some((s, a, v)) => (Some(s), Some(a), Some(v.into())),
                         None => (None, None, None),
                     };
                     api::LastWrite {
@@ -986,12 +996,29 @@ impl Ports {
                             O::Uncertain => api::WriteOutcome::Uncertain,
                             O::Confirmed => api::WriteOutcome::Confirmed,
                             O::ManualCheck => api::WriteOutcome::ManualCheck,
+                            O::Approved => api::WriteOutcome::Approved,
+                            O::Cancelled => api::WriteOutcome::Cancelled,
+                            O::Reached => api::WriteOutcome::Reached,
+                            O::NotReached => api::WriteOutcome::NotReached,
                         },
                         at_ms: l.at_ms,
                     }
                 })
                 .collect(),
             not_kept,
+            policy: declared
+                .as_ref()
+                .and_then(|d| kyubi_config::gateway::current_policy(&d.write_dir)),
+            you_request: person.is_some_and(|p| {
+                declared
+                    .as_ref()
+                    .is_some_and(|d| d.requesters.iter().any(|r| r == p))
+            }),
+            you_approve: person.is_some_and(|p| {
+                declared
+                    .as_ref()
+                    .is_some_and(|d| d.approvers.iter().any(|r| r == p))
+            }),
         }
     }
 
@@ -1703,7 +1730,7 @@ impl Ports {
                 .look(&signals, from_ms, to_ms, points)
                 .map(R::Trend),
             Q::Flows {} => self.flows().map(R::Flows),
-            Q::Writes {} => Ok(R::Writes(self.writes())),
+            Q::Writes {} => Ok(R::Writes(self.writes(None))),
             Q::Kept {} => self
                 .reads
                 .with(|sides| {
@@ -2373,15 +2400,20 @@ impl api::AuditSink for Ports {
 impl api::Look for Ports {
     async fn look(
         &self,
-        _caller: &api::Caller,
+        caller: &api::Caller,
         query: api::LookQuery,
         budget: api::ReadBudget,
     ) -> Result<api::LookReply, api::Error> {
         // File reads stay off the async workers.
         let me = self.me.upgrade().ok_or(api::Error::Unavailable)?;
-        tokio::task::spawn_blocking(move || me.look_now(query, budget))
-            .await
-            .map_err(|_| api::Error::Unavailable)?
+        // The writes view says what the person looking may do.
+        let person = caller.person.as_ref().map(|p| p.as_str().to_owned());
+        tokio::task::spawn_blocking(move || match query {
+            api::LookQuery::Writes {} => Ok(api::LookReply::Writes(me.writes(person.as_deref()))),
+            query => me.look_now(query, budget),
+        })
+        .await
+        .map_err(|_| api::Error::Unavailable)?
     }
 }
 
@@ -2459,3 +2491,5 @@ mod ask_setup_port;
 mod rules;
 #[path = "front_door_schemas.rs"]
 mod schemas;
+#[path = "front_door_writes.rs"]
+mod writes;

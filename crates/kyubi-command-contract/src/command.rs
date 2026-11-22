@@ -4,8 +4,8 @@
 //! must authenticate identities, seal the request and review before writing,
 //! and re-check freshness, current value and rate limits at execution time.
 use kyubi_core::{
-    ActorId, ChannelId, DecodeError, Hash32, LogKind, PayloadEncoding, QualityClass, RecordRef,
-    SourceChannel, TimestampMs, ValueError,
+    ActorId, ChannelId, DecodeError, Hash32, LogKind, QualityClass, RecordRef, SourceChannel,
+    TimestampMs, ValueError,
 };
 use kyubi_core::{Decoder, Encoder};
 
@@ -20,12 +20,129 @@ pub fn identity_valid(actor: &ActorId) -> bool {
 }
 
 fn target_valid(target: &SourceChannel) -> bool {
-    target.encoding == PayloadEncoding::I16Be
+    value::writable(target.encoding)
         && target.address.as_str().len() <= 4096
         && !target.address.as_str().chars().any(char::is_control)
         && target.device.as_str().len() <= 128
         && !target.device.as_str().trim().is_empty()
         && !target.device.as_str().chars().any(char::is_control)
+}
+
+/// A command's value in its target's encoding. Sealed as one signed 64-bit number whose meaning
+/// is the target's `PayloadEncoding`, the same value model the CLR seals readings with:
+/// integers of every width as themselves (an unsigned 64-bit one as its bits), a boolean as 0
+/// or 1, a float as its exact IEEE-754 bits. A read-back matches only the exact same value.
+pub mod value {
+    use kyubi_core::{PayloadEncoding, ScalarValue};
+
+    /// Whether a command may write values of this encoding (numbers and booleans).
+    pub fn writable(encoding: PayloadEncoding) -> bool {
+        !matches!(
+            encoding,
+            PayloadEncoding::Json | PayloadEncoding::Utf8 | PayloadEncoding::Bytes
+        )
+    }
+
+    /// The sealed number of a typed value, when the encoding holds it exactly.
+    pub fn raw(encoding: PayloadEncoding, value: ScalarValue) -> Option<i64> {
+        use PayloadEncoding as E;
+        use ScalarValue as S;
+        let fits = |v: i128, lo: i128, hi: i128| (lo..=hi).contains(&v).then_some(v);
+        let int = |v: i128| -> Option<i64> {
+            match encoding {
+                E::I8 => fits(v, i8::MIN.into(), i8::MAX.into()),
+                E::I16Be => fits(v, i16::MIN.into(), i16::MAX.into()),
+                E::I32Be => fits(v, i32::MIN.into(), i32::MAX.into()),
+                E::I64Be => fits(v, i64::MIN.into(), i64::MAX.into()),
+                E::U8 => fits(v, 0, u8::MAX.into()),
+                E::U16Be => fits(v, 0, u16::MAX.into()),
+                E::U32Be => fits(v, 0, u32::MAX.into()),
+                E::U64Be => {
+                    return fits(v, 0, u64::MAX.into())
+                        .and_then(|v| u64::try_from(v).ok())
+                        .map(|v| i64::from_ne_bytes(v.to_ne_bytes()));
+                }
+                E::Bool => fits(v, 0, 1),
+                _ => None,
+            }
+            .and_then(|v| i64::try_from(v).ok())
+        };
+        match (encoding, value) {
+            (E::F32Be, S::Float32(v)) => Some(i64::from(v.to_bits())),
+            (E::F64Be, S::Float64(v)) => Some(i64::from_ne_bytes(v.to_bits().to_ne_bytes())),
+            (E::Bool, S::Boolean(v)) => Some(i64::from(v)),
+            (_, S::Signed(v)) => int(v.into()),
+            (_, S::Unsigned(v)) => int(v.into()),
+            _ => None,
+        }
+    }
+
+    /// The typed value a sealed number stands for in this encoding.
+    pub fn scalar(encoding: PayloadEncoding, raw: i64) -> Option<ScalarValue> {
+        use PayloadEncoding as E;
+        use ScalarValue as S;
+        let value = match encoding {
+            E::F32Be => S::Float32(f32::from_bits(u32::try_from(raw).ok()?)),
+            E::F64Be => S::Float64(f64::from_bits(u64::from_ne_bytes(raw.to_ne_bytes()))),
+            E::Bool => S::Boolean(match raw {
+                0 => false,
+                1 => true,
+                _ => return None,
+            }),
+            E::U8 | E::U16Be | E::U32Be | E::U64Be => {
+                S::Unsigned(u64::from_ne_bytes(raw.to_ne_bytes()))
+            }
+            _ => S::Signed(raw),
+        };
+        // Only a value the encoding holds: the same check both ways.
+        (self::raw(encoding, value) == Some(raw)).then_some(value)
+    }
+
+    /// The value as a number, for limits, steps and tolerance (a finite float, an integer
+    /// exactly up to 2^53, a boolean as 0 or 1).
+    pub fn number(encoding: PayloadEncoding, raw: i64) -> Option<f64> {
+        use ScalarValue as S;
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "limits compare in f64; documented"
+        )]
+        let n = match scalar(encoding, raw)? {
+            S::Float32(v) => f64::from(v),
+            S::Float64(v) => v,
+            S::Signed(v) => v as f64,
+            S::Unsigned(v) => v as f64,
+            S::Boolean(v) => f64::from(u8::from(v)),
+        };
+        n.is_finite().then_some(n)
+    }
+
+    /// The sealed number for a number a person or a rule asked for: an integer encoding takes
+    /// only a whole number within its range, a float encoding the nearest float, a boolean 0
+    /// or 1.
+    pub fn from_number(encoding: PayloadEncoding, n: f64) -> Option<i64> {
+        use PayloadEncoding as E;
+        use ScalarValue as S;
+        if !n.is_finite() {
+            return None;
+        }
+        #[expect(clippy::cast_possible_truncation, reason = "checked below to be exact")]
+        let value = match encoding {
+            E::F32Be => S::Float32(n as f32),
+            E::F64Be => S::Float64(n),
+            _ if n.fract() != 0.0 => return None,
+            E::Bool => S::Boolean(match n {
+                0.0 => false,
+                1.0 => true,
+                _ => return None,
+            }),
+            _ if n < 0.0 => S::Signed(n as i64),
+            _ => S::Unsigned(n as u64),
+        };
+        let raw = raw(encoding, value)?;
+        // Integers beyond 2^53 cannot be asked for exactly as a number: refused.
+        (!matches!(value, S::Signed(_) | S::Unsigned(_)) || number(encoding, raw) == Some(n))
+            .then_some(raw)
+    }
 }
 
 /// Stable command identity, reused unchanged across delivery retries.
@@ -95,29 +212,34 @@ impl CommandContext {
     }
 }
 
-/// One protocol-neutral Int16 command. The first value type is intentionally
-/// narrow; adapters validate and encode native addresses and values. No source
+/// One protocol-neutral command: a value (see [`value`]) for a target whose encoding says what
+/// the value is. Adapters validate and encode native addresses and values. No source
 /// namespace, MQTT topic or secondary source register syntax is interpreted here.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CommandRequest {
     id: CommandId,
     target: SourceChannel,
-    value: i16,
+    value: i64,
     context: CommandContext,
 }
 impl CommandRequest {
     /// Validates the bounded request shape; does not approve or execute it.
     ///
     /// # Errors
-    /// The target is not a bounded Int16 channel or the command context is invalid.
+    /// The target is not a bounded number channel, the value does not fit its encoding, or the
+    /// command context is invalid.
     pub fn new(
         id: CommandId,
         target: SourceChannel,
-        value: i16,
+        value: i64,
         context: CommandContext,
     ) -> Result<Self, ValueError> {
         if !target_valid(&target) {
-            return Err(invalid("target must be a bounded Int16 channel"));
+            return Err(invalid("target must be a bounded number channel"));
+        }
+        // A value its encoding holds, and a finite one: a write never asks for NaN or infinity.
+        if value::number(target.encoding, value).is_none() {
+            return Err(invalid("value does not fit the target's encoding"));
         }
         context.validate()?;
         Ok(Self {
@@ -135,9 +257,13 @@ impl CommandRequest {
     pub fn target(&self) -> &SourceChannel {
         &self.target
     }
-    /// Requested native Int16 value.
-    pub fn value(&self) -> i16 {
+    /// Requested value, sealed as a number in the target's encoding ([`value`]).
+    pub fn value(&self) -> i64 {
         self.value
+    }
+    /// The requested value as a number (always finite: checked when the request was made).
+    pub fn number(&self) -> f64 {
+        value::number(self.target.encoding, self.value).unwrap_or_default()
     }
     /// Compares delivery-stable intent. Gateway receive time is deliberately
     /// excluded: the same delivery received again is not a conflicting command.
@@ -155,7 +281,7 @@ impl CommandRequest {
     fn encode(&self, enc: &mut Encoder) {
         enc.text(self.id.as_str());
         self.target.encode(enc);
-        enc.i64(i64::from(self.value))
+        enc.i64(self.value)
             .text(self.context.by.as_str())
             .i64(self.context.issued_at.get())
             .i64(self.context.expires_at.get())
@@ -166,7 +292,7 @@ impl CommandRequest {
     fn decode(dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
         let id = CommandId::new(dec.text()?)?;
         let target = SourceChannel::decode(dec)?;
-        let value = i16::try_from(dec.i64()?).map_err(|_| invalid("value outside Int16"))?;
+        let value = dec.i64()?;
         let context = CommandContext {
             by: ActorId::new(dec.text()?)?,
             issued_at: TimestampMs::new(dec.i64()?),
@@ -179,15 +305,15 @@ impl CommandRequest {
     }
 }
 
-/// Configured bounds for the first simulator target.
+/// A point's configured bounds, as numbers in the point's own value ([`value::number`]).
 #[derive(Debug, Clone, Copy)]
 pub struct CommandLimits {
     /// Inclusive smallest value.
-    pub minimum: i16,
+    pub minimum: f64,
     /// Inclusive largest value.
-    pub maximum: i16,
+    pub maximum: f64,
     /// Largest absolute change from a fresh observation.
-    pub max_step: u16,
+    pub max_step: f64,
     /// Maximum requested lifetime, 1–300,000 ms.
     pub max_ttl_ms: u32,
     /// Maximum observation age, 1–60,000 ms.
@@ -215,7 +341,11 @@ impl CommandPolicy {
         approvers: Vec<ActorId>,
     ) -> Result<Self, ValueError> {
         if !target_valid(&target)
-            || limits.minimum > limits.maximum
+            || !(limits.minimum.is_finite()
+                && limits.maximum.is_finite()
+                && limits.max_step.is_finite()
+                && limits.minimum <= limits.maximum
+                && limits.max_step >= 0.0)
             || !(1..=300_000).contains(&limits.max_ttl_ms)
             || !(1..=60_000).contains(&limits.max_observation_age_ms)
             || requesters
@@ -245,8 +375,8 @@ pub struct CommandObservation {
     pub channel: ChannelId,
     /// Reported quality; unknown is not good.
     pub quality: Option<QualityClass>,
-    /// Its decoded native Int16 value.
-    pub value: i16,
+    /// Its value, sealed as a number in the channel's encoding ([`value`]).
+    pub value: i64,
     /// Its gateway receive time, used for freshness.
     pub at: TimestampMs,
 }
@@ -312,6 +442,8 @@ pub enum CommandRefusal {
     ObservationUnusable = 18,
     /// A different command retains ownership of this target.
     TargetBusy = 19,
+    /// An approver looked at the request and refused it.
+    RefusedByApprover = 20,
 }
 impl CommandRefusal {
     /// Stable canonical code.
@@ -340,6 +472,7 @@ impl CommandRefusal {
             17 => Self::SelfApproval,
             18 => Self::ObservationUnusable,
             19 => Self::TargetBusy,
+            20 => Self::RefusedByApprover,
             _ => return None,
         })
     }
@@ -386,18 +519,18 @@ pub fn review(
     if observation.quality != Some(QualityClass::Good) {
         return Err(R::ObservationUnusable);
     }
-    let current = observation.value;
+    let encoding = request.target.encoding;
+    let current = value::number(encoding, observation.value).ok_or(R::ObservationUnusable)?;
+    let asked = value::number(encoding, request.value).ok_or(R::OutOfRange)?;
     let at = observation.at;
     let age = i128::from(state.now.get()) - i128::from(at.get());
     if age < 0 || age > i128::from(policy.limits.max_observation_age_ms) {
         return Err(R::ObservationStale);
     }
-    if request.value < policy.limits.minimum || request.value > policy.limits.maximum {
+    if asked < policy.limits.minimum || asked > policy.limits.maximum {
         return Err(R::OutOfRange);
     }
-    if (i32::from(request.value) - i32::from(current)).unsigned_abs()
-        > u32::from(policy.limits.max_step)
-    {
+    if (asked - current).abs() > policy.limits.max_step {
         return Err(R::StepExceeded);
     }
     if !state.rate_limit_ok {
@@ -638,8 +771,7 @@ impl CommandAudit {
                 enc.text(by.as_str()).i64(at.get()).hash(policy);
                 observation.record.encode(enc);
                 enc.hash(observation.channel.as_hash());
-                enc.i64(i64::from(observation.value))
-                    .i64(observation.at.get());
+                enc.i64(observation.value).i64(observation.at.get());
             }
             AuditBody::Rejected {
                 id,
@@ -682,8 +814,7 @@ impl CommandAudit {
                 observation: {
                     let record = RecordRef::decode(dec)?;
                     let channel = ChannelId::from_hash(dec.hash()?);
-                    let value = i16::try_from(dec.i64()?)
-                        .map_err(|_| invalid("observation outside Int16"))?;
+                    let value = dec.i64()?;
                     let observed_at = TimestampMs::new(dec.i64()?);
                     if record.log.kind != LogKind::Raw
                         || record.log.edge != request.log.edge

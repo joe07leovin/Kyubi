@@ -395,8 +395,11 @@ export const writesView = object<WritesView>({
   points: list(object<WritablePoint>({ alias: text, source: text, address: text, minimum: count, maximum: count, max_step: count, ttl_ms: count })),
   approvers: count,
   waiting: list(object<WaitingWrite>({ id: text, source: text, address: text, value: count, by: text, at_ms: count, expires_ms: count, reason: text })),
-  last: list(object<LastWrite>({ id: text, source: nullable(text), address: nullable(text), value: nullable(count), outcome: oneOf<WriteOutcome>(['rejected', 'sent', 'refused', 'not_sent', 'uncertain', 'confirmed', 'manual_check']), at_ms: count })),
+  last: list(object<LastWrite>({ id: text, source: nullable(text), address: nullable(text), value: nullable(count), outcome: oneOf<WriteOutcome>(['rejected', 'sent', 'refused', 'not_sent', 'uncertain', 'confirmed', 'manual_check', 'approved', 'cancelled', 'reached', 'not_reached']), at_ms: count })),
   not_kept: count,
+  policy: nullable(text),
+  you_request: flag,
+  you_approve: flag,
 });
 
 export const keptView = object<KeptView>({

@@ -219,6 +219,22 @@ pub struct SendTarget {
     pub value: String,
 }
 
+/// A plain JSON number (a point's value, limit or step). Equal when its bits are equal.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Number(pub f64);
+impl PartialEq for Number {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.to_bits() == other.0.to_bits()
+    }
+}
+impl Eq for Number {}
+impl From<f64> for Number {
+    fn from(n: f64) -> Self {
+        Self(n)
+    }
+}
+
 /// Writes on this box: what may be written within which limits, what waits for approval, and
 /// the last writes with how each ended. Read only.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -234,6 +250,16 @@ pub struct WritesView {
     pub last: Vec<LastWrite>,
     /// Waiting requests beyond the read side's cap, not listed.
     pub not_kept: u64,
+    /// The gateway's policy in force (its digest), which a request or approval names; none
+    /// when the gateway has not started yet.
+    #[serde(default)]
+    pub policy: Option<String>,
+    /// Whether the person looking may ask for a write.
+    #[serde(default)]
+    pub you_request: bool,
+    /// Whether the person looking may approve or refuse one.
+    #[serde(default)]
+    pub you_approve: bool,
 }
 
 /// One point that may be written, with its limits.
@@ -247,11 +273,11 @@ pub struct WritablePoint {
     /// Its address there.
     pub address: String,
     /// Smallest value a write may set.
-    pub minimum: i64,
+    pub minimum: Number,
     /// Largest value a write may set.
-    pub maximum: i64,
+    pub maximum: Number,
     /// Largest change from the value read just before.
-    pub max_step: u64,
+    pub max_step: Number,
     /// How long a request stays valid.
     pub ttl_ms: u64,
 }
@@ -267,7 +293,7 @@ pub struct WaitingWrite {
     /// Address there.
     pub address: String,
     /// Value asked for.
-    pub value: i64,
+    pub value: Number,
     /// Who asked.
     pub by: String,
     /// When it arrived.
@@ -296,6 +322,15 @@ pub enum WriteOutcome {
     Confirmed,
     /// A person must check the device.
     ManualCheck,
+    /// Written, and the paired process value followed within its tolerance.
+    Reached,
+    /// Written, but the paired process value did not follow in time.
+    NotReached,
+    /// Approved; waits to be sent when the point is free.
+    Approved,
+    /// Never sent, and never will be (expired, replaced, the gateway restarted, or a check
+    /// failed just before sending).
+    Cancelled,
 }
 
 /// One write and how it ended.
@@ -309,7 +344,7 @@ pub struct LastWrite {
     /// Its address there.
     pub address: Option<String>,
     /// The value asked for.
-    pub value: Option<i64>,
+    pub value: Option<Number>,
     /// How it ended.
     pub outcome: WriteOutcome,
     /// When.
@@ -2261,4 +2296,54 @@ pub struct AskDraftView {
     pub elapsed_ms: u64,
     /// Why there is no checked draft.
     pub problem: Option<String>,
+}
+
+/// What a person does on the Writes screen. The gateway checks every limit and seals the
+/// outcome; the screen only hands the command over.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "change", rename_all = "snake_case", deny_unknown_fields)]
+pub enum WriteChange {
+    /// Ask for a value on a writable point.
+    Request {
+        /// The point, by the name requests use.
+        point: String,
+        /// The value asked for, in the point's own value (its encoding decides what it may be).
+        value: Number,
+        /// Why, in the asker's words.
+        reason: String,
+        /// Replace the request already waiting on this point (it needs a fresh approval).
+        #[serde(default)]
+        replace: bool,
+    },
+    /// Approve a waiting request.
+    Approve {
+        /// Its id.
+        id: String,
+    },
+    /// Refuse a waiting request.
+    Refuse {
+        /// Its id.
+        id: String,
+    },
+}
+
+/// The only resource the writes change takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WriteResource {
+    /// One write.
+    Write,
+}
+
+/// A write change, made on the gateway policy the person saw (`candidate.digest`); a changed
+/// policy is refused. `candidate.id` is the point (a request) or the request's id.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WriteChangeRequest {
+    /// Always a write.
+    pub resource: WriteResource,
+    /// The point or request, and the policy digest seen.
+    pub candidate: crate::Artifact,
+    /// The change.
+    pub change: WriteChange,
 }

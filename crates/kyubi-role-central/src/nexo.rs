@@ -123,6 +123,7 @@ pub(crate) fn run(
             uploads: None,
             ask_field: None,
             rules: None,
+            writes: None,
             ask: None,
         };
         let server = kyubi_front_door::Server::bind(settings.door, engine, credentials).await?;

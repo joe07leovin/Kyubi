@@ -1,0 +1,4 @@
+values_per_second = 1
+warmup_ms = 100
+measurement_ms = 1000
+conditions = "A local inbox folder, one suggest_write action per second"

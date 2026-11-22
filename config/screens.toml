@@ -45,8 +45,11 @@ drafts = 16
 found = 200
 
 # The write gateway's settings file on this box, beside this configuration or absolute; empty
-# when this box has no write gateway. Its points and its sealed write log are shown, read only.
+# when this box has no write gateway. Its points and its sealed write log are shown.
 gateway = ""
+# The gateway's inbox folder (the folder its Writes screen intake reads), beside this
+# configuration or absolute; empty: writes are shown but cannot be asked for or approved here.
+write_inbox = ""
 
 # The flows read side: seconds a readings-per-second figure covers, sources kept, channels whose
 # source is remembered (a gap names a channel). Beyond them records are counted, not kept.
