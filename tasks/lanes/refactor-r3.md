@@ -1,5 +1,5 @@
 # R3: one shared package runtime
-Status: BUILT in part (17 of 23 packages; see Result). Was BRIEF (reviewer for the owner 2026-11-22: tasks/known-holes.md "Refactoring" R3, holes 9
+Status: BUILT (17 of 23 packages on the shared runtime; 6 kept, see Result). Was BRIEF (reviewer for the owner 2026-11-22: tasks/known-holes.md "Refactoring" R3, holes 9
 and 19; plan shown before any code)
 
 Branch: main-work/refactor-r3, from origin/main. Never push to main.
@@ -75,3 +75,4 @@ protocol code of any package; R6 (commands).
 | left (6) | listed | kyubi-mqtt, native-mqtt-in, native-http-json, native-sql-in, template-business (tools with several modes, `--check`, `--simulate`, `--collect`, `record`, sharing one runtime synchronously), sealed-link (no async runtime). They need a modes hook in the runtime; owner to decide whether that is worth it |
 | tests | | moved packages 154 passed, 0 failed; kyubi-package 5; architecture 35; runtime_documents (runs `--package-manifest`) ok |
 | affected (base origin/main, 91 crates, head 4b189a2c) | | fmt, clippy, architecture ok; 2,587 passed, 1 failed: the storage refusal |
+| decision | | the 6 left stay listed (OWN_START_UP, may only shrink): their start-up is not the shared one (kyubi-mqtt takes `--format` before the manifest flag; native-mqtt-in reads its policy before the manifest; native-sql-in checks a profile with no runtime; native-http-json and template-business run several modes on one runtime; sealed-link has no async runtime). A hook for them would be a free-form `main`; safer to leave them (builder's choice, for the reviewer) |
