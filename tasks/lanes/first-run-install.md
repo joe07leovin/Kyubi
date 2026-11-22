@@ -54,7 +54,7 @@ administrators, system and the service account only).
 | test_data_folders, test_install_roles | 21 passed; NSIS compiles with warnings as errors (both profiles) |
 | Vitest | auth, app, setup: 77 passed |
 | Step 5 unit/security | kyubi-config: only chosen installed, unknown id installs nothing; kyubi-role-screen: 3 plugins tests (role ticks, unsafe card refused, every shipped card names real profiles); kyubi-front-door: admin only, >offered/not-a-list/unknown refused, 410 after finish; Vitest auth/app/components 83, settings/setup 21 passed |
-| affected.py (step 5) | fmt ok, clippy ok, architecture ok; tests FAILED, not valid: the disk filled mid-run (130 "No space left", 30M free); re-run on the laptop |
+| affected.py (head 7cd26a62 + Ask set-up merged, 90 crates, 1596 s) | fmt, clippy ok; architecture: Ask set-up's hex helper and the simulator's UPLOAD_BYTES flagged, fixed in the next commit (architecture 36 passed, Ask 11 passed); tests: only `collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked` (expected storage refusal); web: Cypress (below) |
 | web Cypress | review-layout.cy.ts:120 and check_web.py still name kyubi-ui-v26.html, deleted on main in a175335a (not this lane) |
 
 Windows, for the laptop (cannot run here):

@@ -88,10 +88,6 @@ fn sha(bytes: &[u8]) -> [u8; 32] {
     Sha256::digest(bytes).into()
 }
 
-fn hex(bytes: [u8; 32]) -> String {
-    kyubi_core::Hash32::from_bytes(bytes).to_string()
-}
-
 /// The site settings as read: their text (empty when there is none) and its digest.
 pub(crate) struct Site {
     text: String,
@@ -265,7 +261,10 @@ fn ask_table(settings: &Settings, written: &[(&str, String, &str)]) -> Option<to
             "file".into(),
             format!("{}/{name}.toml", settings.folder).into(),
         );
-        reviewed.insert("sha256".into(), hex(sha(text.as_bytes())).into());
+        reviewed.insert(
+            "sha256".into(),
+            kyubi_fs::hex::encode(&sha(text.as_bytes())).into(),
+        );
         reviewed.insert("network".into(), (*network).into());
         providers.insert((*name).into(), reviewed.into());
     }
@@ -454,7 +453,7 @@ pub(crate) fn keep_upload(
     let dir = uploads_dir(config);
     kyubi_fs::create_dir_durable(&dir).map_err(unavailable)?;
     let digest = sha(upload.text.as_bytes());
-    let name = hex(digest);
+    let name = kyubi_fs::hex::encode(&digest);
     let content = dir.join(&name);
     if !content.is_file() {
         let held = std::fs::read_dir(&dir)
