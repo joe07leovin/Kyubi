@@ -212,6 +212,7 @@ impl FakeEngine {
             ask_field: None,
             data: fake_data.clone().map(|d| d as Arc<dyn DataQuery>),
             ask_data: fake_data.map(|d| d as Arc<dyn AskData>),
+            uploads: None,
             rules: None,
             learning: None,
             writes: Some(self.clone()),
@@ -396,6 +397,7 @@ impl Look for FakeEngine {
             | LookQuery::Flows {}
             | LookQuery::Kept {}
             | LookQuery::Writes {}
+            | LookQuery::Documents { .. }
             | LookQuery::Learning {} => self.plant.look(&query, budget),
             // The door answers who is asking; an engine never does.
             // The fake plant keeps no rules and no custom schemas.

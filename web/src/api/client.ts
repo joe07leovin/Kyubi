@@ -29,6 +29,9 @@ import type {
   FlowsView,
   KeptView,
   WritesView,
+  DocumentsView,
+  DocumentUpload,
+  DocumentUploaded,
   LearningView,
   LearningChange,
   WriteChange,
@@ -153,6 +156,24 @@ export class Client {
 
   writes(signal: AbortSignal | null = null): Promise<WritesView> {
     return this.look({ operation: 'writes' }, d.writesView, signal);
+  }
+
+  documents(search: string | null, limit: number, signal: AbortSignal | null = null): Promise<DocumentsView> {
+    return this.look({ operation: 'documents', search, limit }, d.documentsView, signal);
+  }
+
+  /** Confirm or decline a document version's findings, on the view they were shown on. */
+  /** The one upload flow: the file goes into the document store; filing is proposed on it. */
+  uploadDocument(upload: DocumentUpload): Promise<DocumentUploaded> {
+    return this.call('/v1/documents/upload', upload, (v) => d.decode(d.documentUploaded, v));
+  }
+
+  reviewDocument(view: string, version: string, confirmed: boolean): Promise<Review> {
+    return this.call(
+      '/v1/context/review',
+      { resource: 'model', candidate: { id: `documents.${confirmed ? 'confirm' : 'decline'}.${version}`, digest: view } },
+      (v) => d.decode(d.reviewResult, v),
+    );
   }
 
   kept(signal: AbortSignal | null = null): Promise<KeptView> {

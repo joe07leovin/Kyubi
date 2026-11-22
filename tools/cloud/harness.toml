@@ -1,0 +1,53 @@
+# The cloud harness's settings: every type, version, size and wait it uses (rules.md 13).
+# Change them here, never in tools/cloud/harness.py.
+
+[aws]
+region = "eu-central-1"
+central_instance_type = "t3.medium"
+site_instance_type = "t3.small"
+sites = ["site-a", "site-b"]
+# The k3s release on Nexo's node (exact).
+k3s_version = "v1.31.4+k3s1"
+# Every instance terminates itself after this long, even if the harness never comes back.
+lifetime_minutes = 120
+volume_gb = 20
+vpc_cidr = "10.42.0.0/16"
+# The port the sites call Nexo on (the chart's Service port).
+nexo_port = 443
+# The AWS credentials a run needs, by environment variable (any one of these sets).
+credentials = [["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"], ["AWS_PROFILE"]]
+
+[build]
+# Nexo's image and the boxes' Linux package.
+central_profile = "central"
+site_profile = "edge"
+version = "0.1.0"
+# The second image tag Nexo is updated to and rolled back from (the same build, re-tagged).
+update_tag = "0.1.0-update"
+# Where the Nexo image is imported (k3s's containerd).
+image_repository = "localhost/kyubi-central"
+
+[nexo]
+release = "nexo"
+namespace = "kyubi"
+# The port its front door binds in the pod (the chart's nexo.port).
+container_port = 8443
+volume = "20Gi"
+validity_days = 2
+
+[outage]
+# How long site-a cannot reach Nexo.
+link_down_seconds = 60
+
+[waits]
+# Seconds.
+ssh_ready = 600
+k3s_ready = 600
+pod_ready = 300
+head_advance = 180
+catch_up = 300
+command = 900
+poll = 5
+request = 30
+# Records each site must have in Nexo's copy before the next step.
+minimum_records = 20
