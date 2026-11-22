@@ -3,6 +3,7 @@
 // / Do as Kyubi reads it with how each stands now. Change, History and Sites are tabs of the
 // picked rule, shown only when the rule has something there. Rules are made and changed by
 // asking; every change is reviewed and approved like any other.
+import { tone } from '../../components/State';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { RuleCard, RuleChange, RuleDiffLine, RuleSummary, RuleView } from '../../api/types';
@@ -200,7 +201,7 @@ function Cards({ title, cards }: { readonly title: string; readonly cards: reado
       <h3 className="caption">{title}</h3>
       <ul className="plain">
         {cards.map((card) => (
-          <li key={card.text} className="rule-card" data-state={card.state}>
+          <li key={card.text} className="rule-card" data-state={card.state} {...tone(card.state === 'alarm' ? 'fault' : 'none')}>
             <span className="rule-card-text">{card.text}{card.detail === null ? null : <small>{card.detail}</small>}</span>
             {card.now === null ? null : <span className="rule-card-now"><span className={`mark mark-${cardMarks[card.state]}`} aria-hidden="true" />{card.now}<span className="sr-only">{t.cardStates[card.state]}</span></span>}
           </li>
@@ -220,7 +221,7 @@ function Change({ view, decide }: { readonly view: RuleView; readonly decide: De
       <h3 className="caption">{title}</h3>
       <ul className="plain">
         {rows.map((line) => (
-          <li key={`${line.change}:${line.text}`} className="diff-line" data-change={line.change}>
+          <li key={`${line.change}:${line.text}`} className="diff-line" data-change={line.change} {...tone(line.change === 'added' ? 'ok' : line.change === 'changed' ? 'warn' : 'none')}>
             {line.text}
             {line.detail === null && line.was === null ? null : <small>{line.was === null ? null : <span className="was">{t.was(line.was)}</span>}{line.detail}</small>}
           </li>

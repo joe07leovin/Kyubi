@@ -3,6 +3,7 @@ import { useBoxes } from './useBoxes';
 import { en } from '../strings/en';
 import { EmptyState } from './EmptyState';
 import { StatusBadge } from './StatusBadge';
+import { tone } from './State';
 import { StatsCard } from './StatsCard';
 import type { Fact } from './DetailList';
 
@@ -15,7 +16,7 @@ export interface FlowMapProps { readonly columns: readonly FlowColumn[]; readonl
 const tones = { ok: 'ok', warning: 'warn', stopped: 'fault', not_set_up: 'none', testing: 'none' } satisfies Record<NodeState, 'ok' | 'warn' | 'fault' | 'none'>;
 
 export function NodeBox({ node, selected, onSelect }: { readonly node: FlowNode; readonly selected: string; readonly onSelect: (id: string) => void }) {
-  return <div className={`node-box node-${node.state}`} data-flow-node={node.id}>
+  return <div className={`node-box node-${node.state}`} {...tone(tones[node.state])} data-flow-node={node.id}>
     <button type="button" className="node-select" aria-pressed={selected === node.id} onClick={() => { onSelect(node.id); }}><strong>{node.name}</strong><span className="help">{node.subtitle}</span><StatusBadge tone={tones[node.state]} label={en.r2.flowStates[node.state]} /></button>
     {node.since ? <p className="help node-message">{node.since}</p> : null}
     {node.warning ? <p className="help node-message">{node.warning}</p> : null}

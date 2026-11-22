@@ -9,19 +9,26 @@ CTA conversion, SEO, bento grids) apply only to a future marketing site, never t
 ## Tokens
 - Colour by role only, from the NOMOS dial (owner 2026-11-20; supersedes v26's values; swatches
   and screens in docs/designs/v27/tokens.html):
-  - Grounds, back to front: --bg-1 dial (page) #f6f6f4, --bg-2 sub-dial (boxes, rail) #ebeceb,
-    --bg-3 inset (selected, focus) #dfe1e2. Cool silver-white, never warm cream.
+  - Grounds, back to front: --bg-1 dial (page) #f7f7f5, --bg-2 sub-dial (boxes, rail) #e7e9e8,
+    --bg-3 inset (selected, focus) #d8dbdd. Cool silver-white, never warm cream. The steps are wide
+    enough to read as three layers at a glance (owner 2026-11-22: "everything looks the same, no
+    order or depth").
   - Inks, strong to quiet: --fg-1 hands (titles, values) #111213, --fg-2 indexes (labels, body)
     #46494c, --fg-3 minute track (units, raw tags, captions) #8a8e92.
-  - Box borders are a darker tone of the box's own ground (--edge-1 #e4e6e5 rules on the bg-1
-    page, --edge-2 #d5d7d7 on bg-2, --edge-3 #c4c8cb on bg-3), never black or a solid colour. Selected items are one step darker than the box,
-    galvanised blue-grey --sel-bg #d3d9df with ink --sel-fg #14243d (dark: #24395a / #eef2f8); no
-    inner line. An alarm shows as a --signal border on that box only.
+  - Box borders are a darker tone of the box's own ground (--edge-1 #e3e5e4 rules on the bg-1
+    page, --edge-2 #d0d3d3 on bg-2, --edge-3 #bcc1c4 on bg-3), never black or a solid colour. Selected items are one step darker than the box,
+    galvanised blue-grey --sel-bg #c8d2dd with ink --sel-fg #14243d (dark: #2b4a76 / #eef2f8); no
+    inner line.
+  - States are a tinted ground, never a border (owner 2026-11-22: "errors don't need borders,
+    rather background changes"): --tint-error #f5d9d5, --tint-warning #f2e3c4, --tint-ok #d6e8de
+    (dark #44232b / #3d3420 / #183d3a), selected --sel-bg. A part gets its tint only through
+    data-tone from components/State.tsx; borders take edge tokens only (stylelint
+    kyubi/edge-borders, tools/states.test.ts).
   - Markers, meaning only: --blued #1f3c88 (links, selection, the one primary action), --signal
     #d0342c (alarm, loss, down; never decoration), --gilt #a8700f (stale, uncertain), --sage
     #2f6a55 (confirmed, verified).
-  - Dark is a midnight dial: bg #0e1a2b / #142338 / #1c2f4a, fg #eeeae0 / #b9bcc2 / #7d8796,
-    edges #1a2a40 / #22344f / #2c4466, markers #a9bff0 / #ff8a70 / #e2bf68 / #86c7b0.
+  - Dark is a midnight dial: bg #0b1625 / #15253b / #1f3554, fg #eeeae0 / #b9bcc2 / #7d8796,
+    edges #172638 / #23374f / #2f4a6e, markers #a9bff0 / #ff8a70 / #e2bf68 / #86c7b0.
   Categorical --cat-1..7 stay for charts only. No raw colour in a component.
 - Type, two families: Jost for headings, Atkinson Hyperlegible Next for body and UI, with its mono
   sibling for tags, addresses, codes and figures. Shipped as local files (OFL), never fetched.

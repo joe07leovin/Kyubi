@@ -263,12 +263,9 @@ th.end,
 td.end {
   text-align: end;
 }
-/* A row in alarm or stale: a 2px line at its left, no tinted fill. */
-tr.row-fault td:first-child {
-  box-shadow: inset var(--focus) 0 0 var(--signal);
-}
-tr.row-warn td:first-child {
-  box-shadow: inset var(--focus) 0 0 var(--gilt);
+/* A row in alarm or stale: its ground tinted (owner 2026-11-22: state by background, never a line). */
+tr[data-tone] td {
+  background: inherit;
 }
 
 /* Meaning: word, shape and colour together. */
@@ -519,8 +516,6 @@ tr.row-warn td:first-child {
 .node-box { border: var(--rule) solid var(--border-strong); border-radius: var(--radius-sm); background: var(--bg-surface); min-width: 0; }
 .node-select { width: 100%; display: flex; flex-direction: column; align-items: start; text-align: start; gap: var(--space-2); padding: var(--space-3); cursor: pointer; background: transparent; border: 0; overflow-wrap: anywhere; }
 .node-select[aria-pressed='true'] { background: var(--bg-selected); outline: var(--focus) solid var(--accent-primary); outline-offset: calc(-1 * var(--focus)); }
-.node-stopped { border-color: var(--status-error); }
-.node-warning { border-color: var(--status-warning); }
 .node-testing { border-style: dashed; }
 .node-message, .stats-card { padding: var(--space-2) var(--space-3); }
 .stats-card .facts { grid-template-columns: 1fr; }
@@ -569,10 +564,9 @@ h3, .node-select strong { font-family: var(--font-heading); }
 .rail a { position: relative; }
 .icon-button { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--control); height: var(--control); padding: var(--space-2); border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-secondary); cursor: pointer; }
 .icon-button svg { width: var(--icon); height: var(--icon); stroke: currentColor; stroke-width: var(--icon-stroke); fill: none; }
-.band { display: grid; grid-template-columns: var(--mark) minmax(0, 1fr) auto auto; gap: var(--space-3); align-items: start; padding: var(--space-3) var(--space-4); border: var(--rule) solid var(--status-error); background: var(--bg-canvas); }
-.band-warn { background: var(--bg-canvas); border-color: var(--status-warning); }
+.band { display: grid; grid-template-columns: var(--mark) minmax(0, 1fr) auto auto; gap: var(--space-3); align-items: start; padding: var(--space-3) var(--space-4); border: 0; border-radius: var(--radius-md); }
 .band .mark { margin-top: var(--space-2); background: var(--status-error); }
-.band-warn .mark { background: var(--status-warning); }
+.band[data-tone='warn'] .mark { background: var(--status-warning); }
 .fault-headline { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1); font: var(--type-body); }
 .fault-headline strong { color: var(--text-primary); }
 .fault-headline time { font-variant-numeric: var(--figures); }
@@ -673,7 +667,7 @@ button.step-item:hover .t { color: var(--accent-primary); }
 .fixed-value { display: flex; align-items: center; min-height: var(--control); }
 .field-with-help { display: flex; flex-direction: column; gap: var(--space-1); }
 .field-with-help .help, .field .help { margin: 0; }
-.field-problem { margin: 0; padding-left: var(--space-2); border-left: var(--focus) solid var(--signal); color: var(--text-primary); font: var(--type-body-sm); }
+.field-problem { margin: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--tint-error); color: var(--text-primary); font: var(--type-body-sm); }
 .more-settings summary { cursor: pointer; color: var(--accent-primary); font: var(--type-body-sm); margin: var(--space-2) 0; }
 /* Tiles and package cards: interactive, compared side by side, so boxed in the sub-dial tone. */
 .tiles, .choice-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); margin: 0; padding: 0; border: 0; min-width: 0; }
@@ -807,7 +801,6 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .flow-end:hover { border-color: var(--edge-3); }
 .flow-end[aria-pressed='true'] { background: var(--sel-bg); border-color: var(--sel-bg); color: var(--sel-fg); }
 .flow-end[aria-pressed='true'] small, .flow-end[aria-pressed='true'] .flow-end-note { color: var(--sel-fg); }
-.flow-end[data-state='down'] { border-color: var(--signal); }
 .flow-end-name { min-width: 0; overflow-wrap: anywhere; font-weight: var(--weight-strong); }
 .flow-end-name small { margin-inline-start: var(--space-2); font: var(--type-caption); color: var(--text-muted); }
 .flow-end-note { font: var(--type-body-sm); color: var(--text-secondary); font-family: var(--font-data); text-align: end; overflow-wrap: anywhere; }
@@ -941,15 +934,12 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .rule-block { display: flex; flex-direction: column; gap: var(--space-1); }
 .rule-block ul { display: flex; flex-direction: column; gap: var(--space-2); }
 .rule-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; padding: var(--space-2) var(--space-3); border: var(--rule) solid var(--edge-2); border-radius: var(--radius-sm); background: var(--bg-2); }
-.rule-card[data-state='alarm'] { border-color: var(--signal); }
 .rule-card-text { overflow-wrap: anywhere; }
 .rule-card-text small { display: block; font: var(--type-caption); color: var(--text-secondary); }
 .rule-card-now { display: inline-flex; align-items: center; gap: var(--space-2); font: var(--type-body-sm); font-family: var(--font-data); text-align: end; }
 .diff { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
 .diff-col ul { display: flex; flex-direction: column; gap: var(--space-2); }
 .diff-line { padding: var(--space-2) var(--space-3); border: var(--rule) solid var(--edge-2); border-radius: var(--radius-sm); background: var(--bg-2); overflow-wrap: anywhere; }
-.diff-line[data-change='added'] { box-shadow: inset var(--focus) 0 0 var(--sage); }
-.diff-line[data-change='changed'] { box-shadow: inset var(--focus) 0 0 var(--gilt); }
 .diff-line[data-change='removed'] { border-style: dashed; border-color: var(--edge-3); background: transparent; color: var(--text-secondary); text-decoration: line-through; }
 .diff-line small { display: block; font: var(--type-caption); color: var(--text-secondary); }
 .diff-line .was { margin-inline-end: var(--space-2); text-decoration: line-through; }
@@ -1096,3 +1086,10 @@ h3.caption, .flow-heading, .flow-heading:last-child, .field-label, th, dt, .fact
 @media (max-width: 63.9375em) { .cols2 { grid-template-columns: minmax(0, 1fr); } }
 .facts-list { display: flex; flex-direction: column; gap: var(--space-1); }
 .teach { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-4); }
+
+/* State (owner 2026-11-22): set only through components/State.tsx as data-tone; a tinted ground,
+   never a border. Selected parts keep --sel-bg. */
+[data-tone='fault'] { background: var(--tint-error); }
+[data-tone='warn'] { background: var(--tint-warning); }
+[data-tone='ok'] { background: var(--tint-ok); }
+[data-tone='selected'] { background: var(--tint-selected); color: var(--sel-fg); }

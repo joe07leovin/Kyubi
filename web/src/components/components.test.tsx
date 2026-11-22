@@ -169,8 +169,8 @@ describe('Table', () => {
     );
     expect(screen.getAllByRole('row')).toHaveLength(4);
     expect(screen.getByRole('columnheader', { name: 'Value' }).className).toBe('end');
-    expect(container.querySelectorAll('tr.row-fault')).toHaveLength(1);
-    expect(container.querySelectorAll('tr.row-warn')).toHaveLength(1);
+    expect(container.querySelectorAll('tr[data-tone="fault"]')).toHaveLength(1);
+    expect(container.querySelectorAll('tr[data-tone="warn"]')).toHaveLength(1);
     expectAccessible(container);
   });
 });

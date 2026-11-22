@@ -8,21 +8,24 @@
 :root,
 [data-theme='light'] {
   color-scheme: light;
-  --bg-1: #f6f6f4;
-  --bg-2: #ebeceb;
-  --bg-3: #dfe1e2;
-  --edge-1: #e4e6e5;
+  --bg-1: #f7f7f5;
+  --bg-2: #e7e9e8;
+  --bg-3: #d8dbdd;
+  --edge-1: #e3e5e4;
   --fg-1: #111213;
   --fg-2: #46494c;
   --fg-3: #8a8e92;
-  --edge-2: #d5d7d7;
-  --edge-3: #c4c8cb;
-  --sel-bg: #d3d9df;
+  --edge-2: #d0d3d3;
+  --edge-3: #bcc1c4;
+  --sel-bg: #c8d2dd;
   --sel-fg: #14243d;
   --blued: #1f3c88;
   --signal: #d0342c;
   --gilt: #a8700f;
   --sage: #2f6a55;
+  --tint-error: #f5d9d5;
+  --tint-warning: #f2e3c4;
+  --tint-ok: #d6e8de;
   --cat-1: #005b9c;
   --cat-2: #017862;
   --cat-3: #e26922;
@@ -35,21 +38,24 @@
 /* ---------- The midnight dial, dark ---------- */
 [data-theme='dark'] {
   color-scheme: dark;
-  --bg-1: #0e1a2b;
-  --bg-2: #142338;
-  --bg-3: #1c2f4a;
-  --edge-1: #1a2a40;
+  --bg-1: #0b1625;
+  --bg-2: #15253b;
+  --bg-3: #1f3554;
+  --edge-1: #172638;
   --fg-1: #eeeae0;
   --fg-2: #b9bcc2;
   --fg-3: #7d8796;
-  --edge-2: #22344f;
-  --edge-3: #2c4466;
-  --sel-bg: #24395a;
+  --edge-2: #23374f;
+  --edge-3: #2f4a6e;
+  --sel-bg: #2b4a76;
   --sel-fg: #eef2f8;
   --blued: #a9bff0;
   --signal: #ff8a70;
   --gilt: #e2bf68;
   --sage: #86c7b0;
+  --tint-error: #44232b;
+  --tint-warning: #3d3420;
+  --tint-ok: #183d3a;
   --cat-1: #5fa0d6;
   --cat-2: #3fb39b;
   --cat-3: #f2884a;
@@ -61,21 +67,24 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
-    --bg-1: #0e1a2b;
-    --bg-2: #142338;
-    --bg-3: #1c2f4a;
-    --edge-1: #1a2a40;
+    --bg-1: #0b1625;
+    --bg-2: #15253b;
+    --bg-3: #1f3554;
+    --edge-1: #172638;
     --fg-1: #eeeae0;
     --fg-2: #b9bcc2;
     --fg-3: #7d8796;
-    --edge-2: #22344f;
-    --edge-3: #2c4466;
-    --sel-bg: #24395a;
+    --edge-2: #23374f;
+    --edge-3: #2f4a6e;
+    --sel-bg: #2b4a76;
     --sel-fg: #eef2f8;
     --blued: #a9bff0;
     --signal: #ff8a70;
     --gilt: #e2bf68;
     --sage: #86c7b0;
+    --tint-error: #44232b;
+    --tint-warning: #3d3420;
+    --tint-ok: #183d3a;
     --cat-1: #5fa0d6;
     --cat-2: #3fb39b;
     --cat-3: #f2884a;
@@ -103,7 +112,9 @@
   --accent-primary: var(--blued);
   --accent-primary-hover: var(--blued);
   --on-accent: var(--bg-1);
-  /* State colour is for marks, lines and borders only; words stay in the inks. */
+  /* State (owner 2026-11-22): a state is a tinted ground (--tint-*), never a border; marks and
+     wires keep the solid marker; words stay in the inks. */
+  --tint-selected: var(--sel-bg);
   --status-success: var(--sage);
   --status-error: var(--signal);
   --status-warning: var(--gilt);

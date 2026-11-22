@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from 'react';
 import type { Tone } from './StatusBadge';
+import { tone } from './State';
 
 export interface Column<T> {
   readonly key: string;
@@ -45,7 +46,7 @@ function grouped<T>(rows: readonly T[], of: (row: T) => string): readonly (reado
 /** One row per item; each cell is rendered by its column. */
 export function Table<T>({ caption, columns, rows, rowKey, rowTone, details, group, density = 'standard' }: TableProps<T>) {
   const body = (items: readonly T[]) => items.map((row) => { const detail = details?.(row); return (
-    <Fragment key={rowKey(row)}><tr className={`row-${rowTone?.(row) ?? 'none'}`}>
+    <Fragment key={rowKey(row)}><tr {...tone(rowTone?.(row) === 'ok' ? 'none' : rowTone?.(row))}>
       {columns.map((c) => (
         <td key={c.key} className={c.align === 'end' ? 'end' : undefined}>
           {c.cell(row)}

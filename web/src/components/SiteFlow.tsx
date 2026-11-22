@@ -1,4 +1,5 @@
 import { useId, useRef, type ReactNode } from 'react';
+import { tone } from './State';
 import { en } from '../strings/en';
 import { AdapterIcon } from './AdapterIcon';
 import { useBoxes } from './useBoxes';
@@ -114,7 +115,7 @@ export function EndList({ ends, empty, selected, onSelect }: { readonly ends: re
   }
   return <>
     {ends.map((end) => (
-      <button key={end.id} type="button" className="flow-end" data-flow-box={end.id} data-state={end.state} aria-pressed={selected === end.id} onClick={() => { onSelect(end.id); }}>
+      <button key={end.id} type="button" className="flow-end" data-flow-box={end.id} data-state={end.state} {...tone(end.state === 'down' ? 'fault' : end.state === 'stale' ? 'warn' : 'none')} aria-pressed={selected === end.id} onClick={() => { onSelect(end.id); }}>
         <AdapterIcon paths={end.icon} />
         <span className="flow-end-name">{end.name}<small>{end.kind}</small></span>
         <span className="flow-end-note">{end.note}</span>
