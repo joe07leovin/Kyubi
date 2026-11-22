@@ -21,6 +21,7 @@ pub fn to_wire(outcome: WriteOutcome) -> WireOutcome {
         WriteOutcome::Accepted(status) => WireOutcome::Accepted(status.get()),
         WriteOutcome::Rejected(status) => WireOutcome::Rejected(status.get()),
         WriteOutcome::Uncertain => WireOutcome::Uncertain,
+        WriteOutcome::Created(id) => WireOutcome::Created(id),
         WriteOutcome::NotSent(reason) => WireOutcome::NotSent(match reason {
             NotSentReason::NotConnected => WireNotSent::NotConnected,
             NotSentReason::UnsupportedTarget => WireNotSent::UnsupportedTarget,
@@ -37,6 +38,7 @@ pub fn from_wire(outcome: WireOutcome) -> WriteOutcome {
         WireOutcome::Accepted(status) => WriteOutcome::Accepted(NativeStatus::new(status)),
         WireOutcome::Rejected(status) => WriteOutcome::Rejected(NativeStatus::new(status)),
         WireOutcome::Uncertain => WriteOutcome::Uncertain,
+        WireOutcome::Created(id) => WriteOutcome::Created(id),
         WireOutcome::NotSent(reason) => WriteOutcome::NotSent(match reason {
             WireNotSent::NotConnected => NotSentReason::NotConnected,
             WireNotSent::UnsupportedTarget => NotSentReason::UnsupportedTarget,

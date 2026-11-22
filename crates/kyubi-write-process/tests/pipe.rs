@@ -171,6 +171,7 @@ fn open(endpoint: &str) -> DriverOpen {
         document: None,
         saved: None,
         encoding: None,
+        secrets: Default::default(),
     }
 }
 

@@ -137,7 +137,8 @@ where
             WriteTimeout::from_millis(frame.timeout_ms),
         ) {
             (Ok(id), Some(timeout)) => {
-                let command = NativeWrite::new(id, channel.clone(), frame.value, timeout);
+                let command = NativeWrite::new(id, channel.clone(), frame.value, timeout)
+                    .with_parameters(frame.parameters.map(String::into_bytes).unwrap_or_default());
                 to_wire(driver.write(&command).await)
             }
             (Err(_), _) => WireOutcome::NotSent(WireNotSent::UnsupportedTarget),

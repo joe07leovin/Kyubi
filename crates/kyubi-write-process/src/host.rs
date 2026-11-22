@@ -194,11 +194,20 @@ impl PackageDriver {
         let Some(pipe) = self.pipe.as_mut() else {
             return WriteOutcome::NotSent(NotSentReason::NotConnected);
         };
+        let parameters = if command.parameters().is_empty() {
+            None
+        } else {
+            match String::from_utf8(command.parameters().to_vec()) {
+                Ok(text) => Some(text),
+                Err(_) => return WriteOutcome::NotSent(NotSentReason::InvalidValue),
+            }
+        };
         let frame = DriverRequest::Write(WriteFrame {
             id: command.id().as_str().to_owned(),
             value: command.value(),
             timeout_ms: u32::try_from(command.timeout().duration().as_millis()).unwrap_or(u32::MAX),
             fence: self.fence,
+            parameters,
         });
         self.in_flight = true;
         if pipe.send(&frame).await.is_err() {
