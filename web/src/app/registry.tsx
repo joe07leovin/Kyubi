@@ -11,7 +11,8 @@ import { SiteScreen } from '../features/site/SiteScreen';
 import { LearningScreen } from '../features/learning/LearningScreen';
 import { TeachScreen } from '../features/learning/TeachScreen';
 import type { Strings } from '../strings/en';
-import { icons } from './icons';
+import { Icon } from '../components/Icon';
+import type { IconName } from '../components/Icon';
 
 export type View = 'learning' | 'status' | 'sources' | 'readings' | 'machines' | 'measures' | 'unsure' | 'unknown_words' | 'setup_draft' | 'setup_choices' | 'rules' | 'rule';
 
@@ -49,7 +50,8 @@ export function screenFor(hash: string): ScreenEntry {
   return found;
 }
 
-const railIcons: Partial<Record<keyof Strings['nav'], ReactNode>> = icons;
+const railIcons: Partial<Record<keyof Strings['nav'], IconName>> = { home: 'home', site: 'site', model: 'model', rules: 'rules', decisions: 'decisions', learning: 'learning', settings: 'settings' };
 export function icon(entry: ScreenEntry): ReactNode {
-  return railIcons[entry.id] ?? null;
+  const name = railIcons[entry.id];
+  return name === undefined ? null : <Icon name={name} size={20} />;
 }

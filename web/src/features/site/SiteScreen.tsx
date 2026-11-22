@@ -3,7 +3,7 @@
 // every arrow with its own state; the machines below; the selected box at the right. In and Out:
 // the boxes at the left, the picked one in full at the right. Kept: the sealed log on this box.
 // Writes is not in this version: one tab, marked soon.
-import { icons } from '../../app/icons';
+import { Icon } from '../../components/Icon';
 import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { siteName, useSite } from '../../app/site';
@@ -85,11 +85,11 @@ function Hub({ view }: { readonly view: SourcesView }) {
   return <>
     <div className="hub-head"><strong>{t.kyubi}</strong><span className="mono">{en.list([o.collector, siteName(view)])}</span></div>
     <ul className="plain hub-parts">
-      <li>{icons.model}<span>{t.model}<small>{t.modelLine(o.assets, o.named)}</small></span>{o.needs_naming > 0 ? <a href="#/model?tab=naming">{t.uncertain(o.needs_naming)}</a> : <span />}</li>
+      <li><Icon name="model" /><span>{t.model}<small>{t.modelLine(o.assets, o.named)}</small></span>{o.needs_naming > 0 ? <a href="#/model?tab=naming">{t.uncertain(o.needs_naming)}</a> : <span />}</li>
     </ul>
     <p className="hub-sec">{t.kept}</p>
     <ul className="plain hub-parts">
-      <li>{icons.site}<span>{t.log}<small>{t.logHere}</small></span>{o.log_bytes === null || o.capacity_bytes === null ? <span /> : <a className="figure" href="#/site?tab=kept">{en.r2.storage(o.log_bytes, o.capacity_bytes)}</a>}</li>
+      <li><Icon name="log" /><span>{t.log}<small>{t.logHere}</small></span>{o.log_bytes === null || o.capacity_bytes === null ? <span /> : <a className="figure" href="#/site?tab=kept">{en.r2.storage(o.log_bytes, o.capacity_bytes)}</a>}</li>
     </ul>
   </>;
 }

@@ -791,6 +791,7 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .facts dt { color: var(--text-secondary); font: var(--type-body); }
 .facts dd { text-align: end; }
 .adapter-icon, .hub-parts svg, .detail-name svg { width: var(--icon); height: var(--icon); flex: none; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
+.adapter-icon * { vector-effect: non-scaling-stroke; }
 .region-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); margin-bottom: var(--space-1); }
 .region-head a, .site-detail > a { font: var(--type-body-sm); font-weight: var(--weight-strong); }
 
@@ -1015,7 +1016,7 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .drop-status { margin: var(--space-3) 0 0; }
 .documents-filing { display: block; font: var(--type-caption); color: var(--text-secondary); }
 
-/* Kyubi's line icons (app/icons.tsx): drawn on a 24 grid, the stroke stays 1.25 px at any size. */
+/* Icons (components/Icon.tsx, Lucide): 16 or 20 px, the stroke stays 1.5 px at any size; adapter pictures in the same style. */
 .k-icon { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
 .k-icon * { vector-effect: non-scaling-stroke; stroke-width: var(--icon-stroke); }
 .rail a .k-icon, .rail .rail-later .k-icon { width: var(--icon-rail); height: var(--icon-rail); }
