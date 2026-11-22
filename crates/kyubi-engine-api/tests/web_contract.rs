@@ -444,6 +444,30 @@ fn samples() -> serde_json::Value {
         provider: AskProvider::Claude,
         key: None
     });
+    // The packages that came with the program, and installing some of them.
+    samples["packages"] = serde_json::json!(PackagesView {
+        view: digest(),
+        bundled: vec![BundledPackageView {
+            id: "native-mqtt-in".into(),
+            version: "1.0.0".into(),
+            group: "plant".into(),
+            description: "Reads JSON readings from an MQTT broker.".into(),
+            icon: vec!["M2 2h4".into()],
+            tags: vec!["Plant".into(), "MQTT".into()],
+            suggested: true,
+            installed: false
+        }],
+        installing: false,
+        last: vec![InstallResultView {
+            id: "native-opcua-in".into(),
+            result: InstallOutcome::Failed,
+            reason: Some("does not match its pin".into())
+        }]
+    });
+    samples["packages_change"] = serde_json::json!(PackagesChange {
+        view: digest(),
+        install: vec!["native-mqtt-in".into()]
+    });
     samples["upload"] = serde_json::json!(UploadView {
         digest: digest(),
         name: "pumps.txt".into(),

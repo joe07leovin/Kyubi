@@ -287,6 +287,8 @@ pub enum LookQuery {
     SetupChoices {},
     /// Which provider Ask uses and why it cannot answer.
     AskSetup {},
+    /// The packages that came with the program, and the last install of some of them.
+    Packages {},
     /// The site's rules, bounded by the page budget.
     Rules {},
     /// What the learning engine learned: each pack's ranges, curve, versions and decisions.
@@ -369,6 +371,7 @@ impl LookQuery {
             | Self::Viewer {}
             | Self::SetupChoices {}
             | Self::AskSetup {}
+            | Self::Packages {}
             | Self::Schemas {}
             | Self::SignalNames { .. }
             | Self::Rules {}
@@ -471,6 +474,8 @@ pub enum LookReply {
     SetupChoices(SetupChoices),
     /// Ask's setup.
     AskSetup(crate::AskSetupView),
+    /// The packages that came with the program.
+    Packages(crate::PackagesView),
     /// The site's rules.
     Rules(RulesView),
     /// What the learning engine learned.
@@ -518,6 +523,7 @@ impl LookReply {
                 | (LookQuery::Viewer {}, Self::Viewer(_))
                 | (LookQuery::SetupChoices {}, Self::SetupChoices(_))
                 | (LookQuery::AskSetup {}, Self::AskSetup(_))
+                | (LookQuery::Packages {}, Self::Packages(_))
                 | (LookQuery::Rules {}, Self::Rules(_))
                 | (LookQuery::Learning {}, Self::Learning(_))
                 | (LookQuery::Rule { .. }, Self::Rule(_))
@@ -560,6 +566,7 @@ impl LookReply {
             Self::Kept(v) => v.kinds.len(),
             Self::Writes(v) => v.points.len().max(v.waiting.len()).max(v.last.len()),
             Self::AskSetup(v) => v.owner_steps.len().max(v.upload_types.len()),
+            Self::Packages(v) => v.bundled.len().max(v.last.len()),
             Self::Documents(v) => v.documents.len().max(v.passages.len()),
             Self::Health(_) | Self::Screens(_) | Self::SetupDraft(_) => 0,
         }

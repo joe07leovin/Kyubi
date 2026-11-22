@@ -8,6 +8,10 @@ import type {
   UnknownName,
   AskProvider,
   AskSetupView,
+  BundledPackageView,
+  InstallOutcome,
+  InstallResultView,
+  PackagesView,
   UploadView,
   SchemaDraftView,
   SchemaName,
@@ -577,5 +581,13 @@ export const askSetupView = object<AskSetupView>({
   upload_bytes: count,
   upload_types: list(text),
   upload_per_question: count,
+});
+const packageGroups: readonly BundledPackageView['group'][] = ['plant', 'business', 'out'];
+const installOutcomes: readonly InstallOutcome[] = ['waiting', 'installed', 'already_installed', 'refused', 'failed'];
+export const packagesView = object<PackagesView>({
+  view: text,
+  bundled: list(object<BundledPackageView>({ id: text, version: text, group: oneOf(packageGroups), description: text, icon: list(text), tags: list(text), suggested: flag, installed: flag })),
+  installing: flag,
+  last: list(object<InstallResultView>({ id: text, result: oneOf(installOutcomes), reason: nullable(text) })),
 });
 export const uploadView = object<UploadView>({ digest: text, name: text, media_type: text, bytes: count, by: text, at_ms: count });

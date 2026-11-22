@@ -287,7 +287,8 @@ export type LookQuery =
   | { readonly operation: 'schemas' }
   | ({ readonly operation: 'schema'; readonly id: string } & PageRequest)
   | { readonly operation: 'signal_names'; readonly signal: SignalRef }
-  | { readonly operation: 'ask_setup' };
+  | { readonly operation: 'ask_setup' }
+  | { readonly operation: 'packages' };
 
 export interface SchemaChoice {
   readonly id: string;
@@ -647,6 +648,29 @@ export interface AskSetupView {
   readonly upload_bytes: number;
   readonly upload_types: readonly string[];
   readonly upload_per_question: number;
+}
+/** One package that came with Kyubi, as its card shows it. */
+export interface BundledPackageView {
+  readonly id: string;
+  readonly version: string;
+  /** What it connects: plant, business or out. */
+  readonly group: 'plant' | 'business' | 'out';
+  readonly description: string;
+  readonly icon: readonly string[];
+  readonly tags: readonly string[];
+  /** Suggested for this box's role and not installed yet. */
+  readonly suggested: boolean;
+  readonly installed: boolean;
+}
+export type InstallOutcome = 'waiting' | 'installed' | 'already_installed' | 'refused' | 'failed';
+/** One chosen package's result, with the reason when it was refused or failed. */
+export interface InstallResultView { readonly id: string; readonly result: InstallOutcome; readonly reason: string | null }
+/** The packages that came with Kyubi and the last install of some of them. */
+export interface PackagesView {
+  readonly view: string;
+  readonly bundled: readonly BundledPackageView[];
+  readonly installing: boolean;
+  readonly last: readonly InstallResultView[];
 }
 /** An upload as kept: by its SHA-256, with who sent it and when. */
 export interface UploadView {

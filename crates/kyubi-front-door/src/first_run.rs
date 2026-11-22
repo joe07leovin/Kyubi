@@ -427,7 +427,12 @@ pub(crate) async fn handle(shared: Arc<Shared>, request: Request) -> Response {
                     return Err(Refused::Step(FirstRunError::Finished));
                 }
                 session.ok_or(Refused::Unauthorized)?;
-                let plugins = door.plugins.get().ok_or(Refused::NotHere)?;
+                let Some(plugins) = door.plugins.get() else {
+                    tracing::warn!(
+                        "first run: no packages are offered: none came beside the program"
+                    );
+                    return Err(Refused::NotHere);
+                };
                 if method == Method::GET {
                     // The reason is logged by the program's side.
                     let offered = plugins.offer().map_err(|_| Refused::Unavailable)?;
@@ -439,6 +444,10 @@ pub(crate) async fn handle(shared: Arc<Shared>, request: Request) -> Response {
                 let distinct: std::collections::BTreeSet<&String> = b.install.iter().collect();
                 if b.install.len() > most_items || distinct.len() != b.install.len() {
                     return Err(Refused::Request);
+                }
+                // "None" is a choice too: recorded, never a silent skip.
+                if b.install.is_empty() {
+                    tracing::info!("first run: no package chosen to install");
                 }
                 // Installing takes longer than a call may: a job, answered at once.
                 let job = door.start_install(plugins.clone(), b.install)?;
@@ -474,17 +483,7 @@ pub(crate) async fn handle(shared: Arc<Shared>, request: Request) -> Response {
 /// reason) as it comes; a package never reached, even after a panic, is recorded as failed.
 fn install_job(job: &Mutex<Option<InstallJob>>, plugins: &dyn Plugins, ids: &[String]) {
     let record = |result: PluginResult| {
-        match result.result {
-            Outcome::Refused | Outcome::Failed => tracing::warn!(
-                package = %result.id,
-                outcome = ?result.result,
-                "first run: package not installed: {}",
-                result.reason.as_deref().unwrap_or("no reason given")
-            ),
-            _ => {
-                tracing::info!(package = %result.id, outcome = ?result.result, "first run: package")
-            }
-        }
+        log_install("first run", &result);
         if let Ok(mut slot) = job.lock()
             && let Some(job) = slot.as_mut()
             && let Some(entry) = job
@@ -509,6 +508,20 @@ fn install_job(job: &Mutex<Option<InstallJob>>, plugins: &dyn Plugins, ids: &[St
         && let Some(job) = slot.as_mut()
     {
         stop(job, reason);
+    }
+}
+
+/// Log one package's install result under `during` (`first run`, `packages`): a refusal or a
+/// failure as a warning with its reason, anything else as information.
+pub fn log_install(during: &str, result: &PluginResult) {
+    match result.result {
+        Outcome::Refused | Outcome::Failed => tracing::warn!(
+            package = %result.id,
+            outcome = ?result.result,
+            "{during}: package not installed: {}",
+            result.reason.as_deref().unwrap_or("no reason given")
+        ),
+        _ => tracing::info!(package = %result.id, outcome = ?result.result, "{during}: package"),
     }
 }
 

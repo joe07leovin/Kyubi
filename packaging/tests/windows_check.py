@@ -172,8 +172,47 @@ def first_run_post(door, path, body, token=None):
         return e.code, e.read()
 
 
+def door_call(door, method, path, body=None, token=None):
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    data = None if body is None else json.dumps(body).encode()
+    request = urllib.request.Request(f"http://{door}{path}", data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(request, timeout=30) as answer:
+            return answer.status, json.loads(answer.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"{}")
+
+
+def wizard(door, code):
+    """The first run as a person walks it: the admin, then two connectors ticked and installed as
+    a job, then the set-up's own list of installed packages holds exactly what was ticked."""
+    status, body = door_call(door, "POST", "/v1/first-run/admin",
+                             {"code": code, "name": "check", "password": "check-" + "x" * 16})
+    assert status == 200, (status, body)
+    token = body["token"]
+    status, body = door_call(door, "GET", "/v1/first-run/plugins", token=token)
+    assert status == 200 and body["plugins"], (status, body)
+    ticked = [p["id"] for p in body["plugins"] if not p["installed"]][:2]
+    status, job = door_call(door, "POST", "/v1/first-run/plugins", {"install": ticked}, token)
+    assert status == 202, (status, job)
+    until(lambda: door_call(door, "GET", "/v1/first-run/plugins/job", token=token)[1].get("done"),
+          "the plugin install job", 300)
+    _, job = door_call(door, "GET", "/v1/first-run/plugins/job", token=token)
+    assert all(r["result"] == "installed" for r in job["results"]), job
+    status, choices = door_call(door, "POST", "/v1/look", {"operation": "setup_choices"}, token)
+    assert status == 200, (status, choices)
+    installed = sorted({a["id"] for a in choices["adapters"]})
+    assert installed == sorted(ticked), f"set-up lists {installed}, the first run ticked {ticked}"
+    # The packages are in the data folder, never elsewhere.
+    assert (DATA / "adapter-packages").is_dir(), "no adapter-packages in the data folder"
+    print(f"    first run installed {ticked}; the set-up lists the same")
+    return token
+
+
 @step("role (/S /ROLE=<role>) after uninstall keeps the data")
-def role(machine, installer, chosen):
+def role(machine, installer, chosen, walk=False):
     run([installer, "/S", f"/ROLE={chosen}"], timeout=600)
     until(lambda: KYUBI.is_file(), "the program", 60)
     assert installed_role() == chosen, installed_role()
@@ -208,9 +247,12 @@ def role(machine, installer, chosen):
         assert status == 401, status
         print(f"    /v1/first-run 200 step admin; code {code.group(1)[:2]}..-.... on the last page")
         # Set up, then installed again over the kept data: running, and "already set up".
-        status, body = first_run_post(door, "/v1/first-run/admin", {"code": code.group(1), "name": "check", "password": "check-password-" + "x" * 8})
-        assert status == 200, (status, body)
-        token = json.loads(body)["token"]
+        if walk:
+            token = wizard(door, code.group(1))
+        else:
+            status, body = first_run_post(door, "/v1/first-run/admin", {"code": code.group(1), "name": "check", "password": "check-password-" + "x" * 8})
+            assert status == 200, (status, body)
+            token = json.loads(body)["token"]
         status, _ = first_run_post(door, "/v1/first-run/recovery", {}, token)
         assert status == 200, status
         status, _ = first_run_post(door, "/v1/first-run/finish", {"stored": True}, token)
@@ -248,6 +290,9 @@ def main():
     parser.add_argument("--installer", required=True)
     parser.add_argument("--role", default=PACKAGE["role_default"],
                         help="a role this installer offers, for the last step")
+    parser.add_argument("--wizard", action="store_true",
+                        help="walk the first run (uses the code): admin, two connectors installed, "
+                             "the set-up lists the same")
     args = parser.parse_args()
     if os.name != "nt":
         raise SystemExit("windows_check.py installs a Windows service; run it on Windows")
@@ -262,7 +307,7 @@ def main():
         stop(machine)
         kill(machine)
         uninstall(machine)
-        role(machine, str(Path(args.installer).resolve()), args.role)
+        role(machine, str(Path(args.installer).resolve()), args.role, args.wizard)
         reset(machine, str(Path(args.installer).resolve()), args.role)
     finally:
         if producer:
