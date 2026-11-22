@@ -5,7 +5,7 @@
 // Views the simulator does not serve (rules, Ask drafts, a set-up draft, the first run) are
 // answered from web/src/api/contract.json, the engine's own sample of every view.
 import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 // Playwright as installed on the machine (a global install resolves through require only).
@@ -25,20 +25,47 @@ const looks = {
   rule: { ...contract.rule, asked: { ...contract.rule.asked, at_ms: minutesAgo(60 * 24 * 5) } },
   learning: contract.learning,
 };
-/** EXAMPLE packages for the first run's "Choose what to connect", from shipped card.toml files. */
-function card(id, group, ticked) {
+/** The REAL bundled catalogue the installer ships: every card.toml under connectors (owner
+ * 2026-11-22: "the owner can't see the adapters"), with its own title, icon, tags and the group its
+ * first tag names (Plant, Business, Output). Scan packages are not offered as connections. */
+const GROUPS = { Plant: 'plant', Business: 'business', Output: 'out' };
+function card(id) {
   const text = readFileSync(join(ROOT, 'connectors', id, 'card.toml'), 'utf8');
   const list = (key) => [...(text.match(new RegExp(`^${key} = \\[(.*)\\]`, 'm'))?.[1] ?? '').matchAll(/"([^"]*)"/g)].map((m) => m[1]);
-  const description = text.match(/^description = "([^"]*)"/m)?.[1] ?? '';
-  return { id, version: '0.3.0', group, description, icon: list('icon'), tags: list('tags'), ticked, installed: false };
+  const one = (key) => text.match(new RegExp(`^${key} = "([^"]*)"`, 'm'))?.[1] ?? '';
+  const tags = list('tags');
+  const group = GROUPS[tags[0]];
+  if (group === undefined) { return null; }
+  const suggested = list('suggested_for').includes('everything');
+  return { id, title: one('title') || id, version: '0.3.0', group, description: one('description'), icon: list('icon'), tags, ticked: suggested, installed: false, suggested };
 }
-const plugins = [card('native-mqtt', 'plant', true), card('native-opcua', 'plant', true), card('native-bacnet', 'plant', false), card('native-postgres', 'out', false), card('native-kafka', 'out', false), card('native-sap', 'business', false)];
+const catalogue = readdirSync(join(ROOT, 'connectors'))
+  .filter((d) => existsSync(join(ROOT, 'connectors', d, 'card.toml')))
+  .sort()
+  .map(card)
+  .filter((c) => c !== null);
+const plugins = catalogue.map(({ suggested: _s, ...c }) => c);
+const packages = { ...contract.packages, installing: false, last: [], bundled: catalogue.map(({ ticked: _t, ...c }) => c) };
+/** Set while a Sources or Outputs shot is taken: the box's installed adapters are the real bundled
+ * cards (In for Sources, Out for Outputs), each with the simulator's own set-up form shape. */
+let realCatalogue = false;
 const claude = { ...contract.ask_setup, provider: 'claude', ready: true, reason: null, key_stored: true };
 
 async function stub(page, { ask = false } = {}) {
   await page.route('**/v1/look', async (route) => {
     const body = route.request().postDataJSON() ?? {};
     if (ask && body.operation === 'ask_setup') { return route.fulfill({ json: claude }); }
+    if (body.operation === 'packages') { return route.fulfill({ json: packages }); }
+    if (realCatalogue && body.operation === 'setup_choices') {
+      const served = await (await route.fetch()).json();
+      const shape = served.adapters[0];
+      const adapters = catalogue.map((c) => ({
+        direction: c.group === 'out' ? 'out' : 'in', id: c.id, version: c.version,
+        setup: { ...shape.setup, id: c.id, label: c.title, description: c.description },
+        presentation: { icon: c.icon, tags: c.tags },
+      }));
+      return route.fulfill({ json: { ...served, adapters } });
+    }
     const sample = looks[body.operation];
     const real = await route.fetch();
     if (real.status() < 400 || sample === undefined) { return route.fulfill({ response: real }); }
@@ -144,9 +171,9 @@ const shots = {
   'setup-1.built': (p) => setupAt(p, 'Name'),
   'setup-1-templates.built': (p) => open(p, '#/setup?step=name'),
   'setup-2.built': (p) => setupAt(p, 'Schema'),
-  'setup-3.built': (p) => setupAt(p, 'Sources'),
+  'setup-3.built': async (p) => { await setupAt(p, 'Sources'); realCatalogue = true; await p.reload(); await p.waitForTimeout(1500); realCatalogue = false; },
   'setup-4.built': (p) => setupAt(p, 'Tag names'),
-  'setup-5.built': (p) => setupAt(p, 'Outputs'),
+  'setup-5.built': async (p) => { await setupAt(p, 'Outputs'); realCatalogue = true; await p.reload(); await p.waitForTimeout(1500); realCatalogue = false; },
   'setup-6.built': (p) => setupAt(p, 'Check and sign'),
 };
 async function wizard(page, theme, w, h, only) {

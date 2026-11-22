@@ -139,6 +139,7 @@ fn samples() -> serde_json::Value {
         LookQuery::SchemaPreview {
             pack: "isa95".into(),
             levels: Some(vec!["Enterprise".into(), "Site".into()]),
+            site: Some("Cork packaging".into()),
         },
         LookQuery::Rules {},
         LookQuery::Rule {
@@ -307,8 +308,8 @@ fn samples() -> serde_json::Value {
             SetupDraftView { view: digest(), draft: SetupDraft::default() },
             SetupDraftView { view: digest(), draft: SetupDraft { site_name: Some("Cork packaging".into()), schema: Some("isa95".into()), template: Some("water-wastewater".into()), stack: vec!["historian".into()], sources: vec![connection.clone()], outputs: vec![DraftConnection { replaces: false, id: "uns".into(), adapter: "mqtt-json".into(), version: "1.0.0".into(), values: BTreeMap::new(), secrets: BTreeMap::new(), points: vec![], found: vec![], test: None }], parts: BTreeMap::from([("name".to_owned(), DraftChange { by: "engineer".into(), at_ms: 1 })]), signed: Some(DraftSign { by: "engineer".into(), at_ms: 4, ok: false, cause: Some("Workspace changed during testing; review again".into()) }), changed: Some(DraftChange { by: "engineer".into(), at_ms: 1 }) } },
         ],
-        "schema_preview": SchemaPreview { pack: "isa95".into(), tree: SchemaTree { levels: vec!["Enterprise".into(), "Site".into()], machine_types: vec!["Pump".into()] }, sample: SchemaSample { topic: "Group/Site A".into(), payload: r#"{"schemaVersion":1,"value":1482,"quality":"good"}"#.into() } },
-        "setup_choices": SetupChoices { schemas: vec![SchemaChoice { id: "isa95".into(), title: "ISA-95".into(), line: "Plant hierarchy".into(), icon: vec!["M3 3.5h10v3H3z".into()], recommended: true, machine_types: vec!["Pump".into()], levels: vec!["Enterprise".into(), "Site".into()], example: "demo-company/site".into(), category: "Standards".into(), in_use: true }], adapters: vec![AdapterChoice { direction: Direction::In, id: "reader".into(), version: "1.0.0".into(), setup: serde_json::from_value(serde_json::json!({
+        "schema_preview": SchemaPreview { pack: "isa95".into(), tree: SchemaTree { levels: vec!["Enterprise".into(), "Site".into()], machine_types: vec!["Pump".into()] }, sample: SchemaSample { topic: "Group/Site A".into(), payload: r#"{"schemaVersion":1,"value":1482,"quality":"good"}"#.into(), lead: vec!["value".into(), "quality".into()] } },
+        "setup_choices": SetupChoices { schemas: vec![SchemaChoice { id: "isa95".into(), title: "ISA-95".into(), line: "Plant hierarchy".into(), icon: vec!["M3 3.5h10v3H3z".into()], recommended: true, machine_types: vec!["Pump".into()], measures: [("Pump".to_owned(), vec!["speed".into(), "pressure".into(), "flow".into()])].into_iter().collect(), levels: vec!["Enterprise".into(), "Site".into()], example: "demo-company/site".into(), category: "Standards".into(), in_use: true }], adapters: vec![AdapterChoice { direction: Direction::In, id: "reader".into(), version: "1.0.0".into(), setup: serde_json::from_value(serde_json::json!({
             "id": "reader", "label": "Reader", "description": "Reads a press", "actions": [],
             "fields": [
                 {"id": "host", "label": "Address", "help": "IP", "required": true, "max_bytes": 64, "kind": {"type": "text"}, "default": "127.0.0.1"},
@@ -454,6 +455,7 @@ fn samples() -> serde_json::Value {
         view: digest(),
         bundled: vec![BundledPackageView {
             id: "native-mqtt-in".into(),
+            title: "MQTT in".into(),
             version: "1.0.0".into(),
             group: "plant".into(),
             description: "Reads JSON readings from an MQTT broker.".into(),

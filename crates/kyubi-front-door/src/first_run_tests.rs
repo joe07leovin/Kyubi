@@ -412,6 +412,7 @@ impl Plugins for TwoCards {
             .iter()
             .map(|id| PluginCard {
                 id: (*id).into(),
+                title: String::new(),
                 version: "1.0.0".into(),
                 group: if *id == "reader" { "plant" } else { "out" }.into(),
                 description: String::new(),
@@ -609,6 +610,7 @@ impl Plugins for Slow {
             .iter()
             .map(|id| PluginCard {
                 id: (*id).into(),
+                title: String::new(),
                 version: "1.0.0".into(),
                 group: "plant".into(),
                 description: String::new(),

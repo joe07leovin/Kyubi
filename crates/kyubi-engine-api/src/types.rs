@@ -293,6 +293,9 @@ pub enum LookQuery {
         /// The levels as customised, outermost first.
         #[serde(default)]
         levels: Option<Vec<String>>,
+        /// The site's name as the person gave it, shown where the pack names its site.
+        #[serde(default)]
+        site: Option<String>,
     },
     /// Which provider Ask uses and why it cannot answer.
     AskSetup {},

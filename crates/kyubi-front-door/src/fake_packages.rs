@@ -55,6 +55,7 @@ impl PackagesSim {
             .iter()
             .map(|(id, group, line, tags)| BundledPackageView {
                 id: (*id).to_owned(),
+                title: (*tags).first().map(|t| (*t).to_owned()).unwrap_or_default(),
                 version: "1.0.0".into(),
                 group: (*group).to_owned(),
                 description: (*line).to_owned(),

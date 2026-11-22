@@ -153,6 +153,12 @@ pub struct PackCard {
     /// Machine types a site starts with under this pack.
     #[serde(default)]
     pub machine_types: Vec<String>,
+    /// What each machine type measures ("Pump" → speed, pressure, flow); data, never code.
+    #[serde(default)]
+    pub measures: BTreeMap<String, Vec<String>>,
+    /// The field the site's own name fills in a preview ("site"); data, never code.
+    #[serde(default)]
+    pub site_field: String,
     /// One example value per level or column, used to show how a name reads under the pack.
     #[serde(default)]
     pub example: BTreeMap<String, String>,

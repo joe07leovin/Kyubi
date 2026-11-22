@@ -49,6 +49,8 @@ struct Session {
 pub struct PluginCard {
     /// The package's manifest id: what is installed when it is ticked.
     pub id: String,
+    /// Its name as people say it, from its card; empty when the card has none.
+    pub title: String,
     /// Its version.
     pub version: String,
     /// `plant`, `business` or `out`: what it connects.

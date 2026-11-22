@@ -18,6 +18,7 @@ impl Plugins for Two {
             .iter()
             .map(|id| PluginCard {
                 id: (*id).to_owned(),
+                title: String::new(),
                 version: "1.0.0".into(),
                 group: "plant".into(),
                 description: "A fixture.".into(),

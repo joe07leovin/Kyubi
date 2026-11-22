@@ -55,7 +55,7 @@ fn the_preview_shows_the_tree_and_the_sample_the_real_encoder_publishes() {
     let offered = offered();
     // The recommended pack (ISA-95) and one other.
     for pack in offered.iter().take(2) {
-        let shown = preview(&shipped(), &pack.id, None, &BTreeMap::new(), LIMIT).unwrap();
+        let shown = preview(&shipped(), &pack.id, None, None, &BTreeMap::new(), LIMIT).unwrap();
         assert_eq!(shown.tree.levels, pack.levels, "{}", pack.id);
         assert_eq!(shown.tree.machine_types, pack.machine_types, "{}", pack.id);
         // The topic: the pack's own example name, below the output's root (the output's setting,
@@ -87,14 +87,32 @@ fn a_customised_schema_is_previewed_as_customised_and_an_unknown_pack_is_refused
     let pack = &offered()[0];
     let mut levels = pack.levels.clone();
     levels.push("Cell".into());
-    let shown = preview(&shipped(), &pack.id, Some(&levels), &BTreeMap::new(), LIMIT).unwrap();
+    let shown = preview(
+        &shipped(),
+        &pack.id,
+        Some(&levels),
+        None,
+        &BTreeMap::new(),
+        LIMIT,
+    )
+    .unwrap();
     assert_eq!(shown.tree.levels, levels);
     assert!(
         shown.sample.topic.ends_with("/Cell"),
         "{}",
         shown.sample.topic
     );
-    assert!(preview(&shipped(), "no-such-pack", None, &BTreeMap::new(), LIMIT).is_err());
+    assert!(
+        preview(
+            &shipped(),
+            "no-such-pack",
+            None,
+            None,
+            &BTreeMap::new(),
+            LIMIT
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -107,5 +125,31 @@ fn every_shipped_level_is_named_as_people_name_it_never_by_its_identifier() {
                 pack.id
             );
         }
+    }
+}
+
+#[test]
+fn the_site_name_given_fills_the_field_the_pack_names_and_measures_come_from_the_pack() {
+    let isa95 = offered().into_iter().find(|p| p.id == "isa95").unwrap();
+    let shown = preview(
+        &shipped(),
+        "isa95",
+        None,
+        Some("Cork packaging"),
+        &BTreeMap::new(),
+        LIMIT,
+    )
+    .unwrap();
+    assert!(
+        shown.sample.topic.contains("/Cork packaging/"),
+        "{}",
+        shown.sample.topic
+    );
+    // Every machine type the pack offers says what it measures.
+    for kind in &isa95.machine_types {
+        assert!(
+            isa95.measures.get(kind).is_some_and(|m| !m.is_empty()),
+            "{kind}"
+        );
     }
 }

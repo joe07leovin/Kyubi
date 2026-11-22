@@ -42,7 +42,7 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
   const pack = offer?.schemas.find((s) => s.id === selected) ?? null;
   const shown = levels ?? levelsOf(pack);
   // The pack's own machine types until the person changes them.
-  const types = edited ?? (pack?.machine_types ?? []).map((name) => ({ name, measures: [] }));
+  const types = edited ?? (pack?.machine_types ?? []).map((name) => ({ name, measures: [...(pack?.measures[name] ?? [])] }));
   const shaped = !same(shown.map((l) => l.name), pack?.levels ?? []) || edited !== null;
   const reset = () => { edit.clear(); setLevels(null); setTypes(null); };
   const save = (event: { preventDefault: () => void }) => {
@@ -74,8 +74,8 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
   // shown), and a query no longer shown is aborted.
   const asked = useDeferredValue(same(shown.map((l) => l.name), pack?.levels ?? []) || shown.some((l) => l.name.trim() === '') ? null : shown.map((l) => l.name));
   const [preview] = usePoll(
-    (client, signal) => client.schemaPreview(selected ?? '', asked, signal),
-    `schema_preview:${selected ?? ''}:${asked === null ? '' : JSON.stringify(asked)}`,
+    (client, signal) => client.schemaPreview(selected ?? '', asked, view.draft.site_name, signal),
+    `schema_preview:${selected ?? ''}:${asked === null ? '' : JSON.stringify(asked)}:${view.draft.site_name ?? ''}`,
     selected !== null,
   );
   return (
@@ -109,7 +109,7 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
                 <div>
                   <h3 className="caption">{t.publishedAs}</h3>
                   <Show state={preview}>
-                    {(shownPreview) => <Published topic={shownPreview.sample.topic} payload={shownPreview.sample.payload} />}
+                    {(shownPreview) => <Published topic={shownPreview.sample.topic} payload={shownPreview.sample.payload} lead={shownPreview.sample.lead} />}
                   </Show>
                 </div>
               </div>
@@ -229,13 +229,30 @@ function Types({ types, onChange }: { readonly types: readonly MachineTypeDraft[
 
 /** One sample signal as the engine publishes it under the chosen schema: its topic (below the
  * output's own root) and its message, read only. */
-function Published({ topic, payload }: { readonly topic: string; readonly payload: string }) {
-  let pretty = payload;
-  try { pretty = JSON.stringify(JSON.parse(payload), null, '  '); } catch { /* shown as sent */ }
+function Published({ topic, payload, lead }: { readonly topic: string; readonly payload: string; readonly lead: readonly string[] }) {
+  const { first, rest } = split(payload, lead);
   return <div className="published">
     <p className="mono path topic">{topic}</p>
-    <pre className="mono payload" aria-label={t.payload}>{pretty}</pre>
+    <pre className="mono payload" aria-label={t.payload}>{first}</pre>
+    {rest === null ? null : <details className="more-fields"><summary>{t.moreFields}</summary><pre className="mono payload">{rest}</pre></details>}
   </div>;
+}
+
+/** The message as sent, its `lead` keys first (in that order) and the others apart; display only:
+ * the payload itself is never changed. Not JSON: shown as sent. */
+function split(payload: string, lead: readonly string[]): { readonly first: string; readonly rest: string | null } {
+  let parsed: unknown;
+  try { parsed = JSON.parse(payload); } catch { return { first: payload, rest: null }; }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed) || lead.length === 0) {
+    return { first: JSON.stringify(parsed, null, '  '), rest: null };
+  }
+  const entries = Object.entries(parsed);
+  const shownFirst = lead.flatMap((key) => entries.filter(([k]) => k === key));
+  const others = entries.filter(([k]) => !lead.includes(k));
+  return {
+    first: JSON.stringify(Object.fromEntries(shownFirst), null, '  '),
+    rest: others.length === 0 ? null : JSON.stringify(Object.fromEntries(others), null, '  '),
+  };
 }
 
 /** The deepest level the tree draws apart; deeper ones line up with it (no runaway indent). */

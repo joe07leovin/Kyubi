@@ -10,6 +10,9 @@ use serde::{Deserialize, Serialize};
 pub struct BundledPackageView {
     /// The package's manifest id: what is installed when it is chosen.
     pub id: String,
+    /// Its name as people say it, from its card; empty when the card has none.
+    #[serde(default)]
+    pub title: String,
     /// Its version.
     pub version: String,
     /// `plant`, `business` or `out`: what it connects.

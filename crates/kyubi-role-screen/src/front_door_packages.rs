@@ -72,6 +72,7 @@ impl Ports {
                 .into_iter()
                 .map(|c| api::BundledPackageView {
                     id: c.id,
+                    title: c.title,
                     version: c.version,
                     group: c.group,
                     description: c.description,

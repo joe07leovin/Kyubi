@@ -409,4 +409,6 @@ title = "ISA-5.1"
 line = "Instrument tags as the drawings name them"
 icon = ["M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z", "M2.5 8h11"]
 machine_types = ["Transmitter", "Controller", "Valve", "Switch"]
+# What each machine type measures.
+measures = { Transmitter = ["value", "status"], Controller = ["setpoint", "output", "mode"], Valve = ["position", "command"], Switch = ["state"] }
 example = { address = "TT-101" }

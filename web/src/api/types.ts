@@ -277,7 +277,7 @@ export type LookQuery =
   | { readonly operation: 'setup_draft' }
   | { readonly operation: 'viewer' }
   | { readonly operation: 'setup_choices' }
-  | { readonly operation: 'schema_preview'; readonly pack: string; readonly levels: readonly string[] | null }
+  | { readonly operation: 'schema_preview'; readonly pack: string; readonly levels: readonly string[] | null; readonly site: string | null }
   | { readonly operation: 'flows' }
   | { readonly operation: 'kept' }
   | { readonly operation: 'writes' }
@@ -295,7 +295,8 @@ export type LookQuery =
 export interface SchemaPreview {
   readonly pack: string;
   readonly tree: { readonly levels: readonly string[]; readonly machine_types: readonly string[] };
-  readonly sample: { readonly topic: string; readonly payload: string };
+  /** `lead`: the message's keys a person reads first, in order; the rest are shown folded. */
+  readonly sample: { readonly topic: string; readonly payload: string; readonly lead: readonly string[] };
 }
 
 export interface SchemaChoice {
@@ -307,6 +308,8 @@ export interface SchemaChoice {
   readonly recommended: boolean;
   /** Machine types a site starts with under it. */
   readonly machine_types: readonly string[];
+  /** What each of those machine types measures, from the pack's card. */
+  readonly measures: Readonly<Record<string, readonly string[]>>;
   readonly levels: readonly string[];
   readonly example: string;
   /** The catalogue category the pack files itself under (pack data). */
@@ -669,6 +672,8 @@ export interface AskSetupView {
 /** One package that came with Kyubi, as its card shows it. */
 export interface BundledPackageView {
   readonly id: string;
+  /** Its name as people say it, from its card (empty when the card has none). */
+  readonly title: string;
   readonly version: string;
   /** What it connects: plant, business or out. */
   readonly group: 'plant' | 'business' | 'out';

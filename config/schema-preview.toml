@@ -11,3 +11,6 @@ value = 1482.0
 quality = "good"
 # When the source read it, UTC milliseconds since 1970.
 source_time_ms = 1795852800000
+# The message's slots a person reads first, in order (slot names of the publication layout);
+# every other field is folded under "More fields".
+lead = ["value", "quality", "source_time", "unit", "site"]

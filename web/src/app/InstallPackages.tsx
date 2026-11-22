@@ -70,7 +70,7 @@ function Install({ id, view, groups, onInstalled }: {
             onPick={() => undefined}
             action={{ label: () => (busy || view.installing ? en.catalogue.installing : en.catalogue.install), run: go, busy: busy || view.installing }}
             items={available.map((b) => ({
-              id: b.id, title: b.id, line: b.description, icon: b.icon,
+              id: b.id, title: b.title === '' ? b.id : b.title, line: b.description, icon: b.icon,
               // The package's own first tag is its category (card data); its group when it has none.
               category: b.tags[0] ?? t.groups[b.group],
               badge: b.version,

@@ -107,6 +107,8 @@ export async function recoveryKey(token: string, fetcher: Fetch = defaultFetch):
 /** A package that came with the program, as the first run offers it (its card is data). */
 export interface PluginCard {
   readonly id: string;
+  /** Its name as people say it, from its card; the id when the card gives none. */
+  readonly title: string;
   readonly version: string;
   /** What it connects: plant, business or out. */
   readonly group: 'plant' | 'business' | 'out';
@@ -123,7 +125,9 @@ function cards(value: unknown): readonly PluginCard[] {
   if (!Array.isArray(list)) {
     throw new FirstRunRefused('unavailable');
   }
-  return list.filter((c): c is PluginCard => typeof c === 'object' && c !== null && typeof Reflect.get(c, 'id') === 'string');
+  return list
+    .filter((c): c is PluginCard => typeof c === 'object' && c !== null && typeof Reflect.get(c, 'id') === 'string')
+    .map((c) => ({ ...c, title: typeof c.title === 'string' && c.title !== '' ? c.title : c.id }));
 }
 
 /** The packages offered, and how many rows the list shows at once. */

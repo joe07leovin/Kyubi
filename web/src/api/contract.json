@@ -586,6 +586,7 @@
           "Plant",
           "MQTT"
         ],
+        "title": "MQTT in",
         "version": "1.0.0"
       }
     ],
@@ -704,7 +705,8 @@
         "Site"
       ],
       "operation": "schema_preview",
-      "pack": "isa95"
+      "pack": "isa95",
+      "site": "Cork packaging"
     },
     {
       "operation": "rules"
@@ -995,6 +997,10 @@
   "schema_preview": {
     "pack": "isa95",
     "sample": {
+      "lead": [
+        "value",
+        "quality"
+      ],
       "payload": "{\"schemaVersion\":1,\"value\":1482,\"quality\":\"good\"}",
       "topic": "Group/Site A"
     },
@@ -1191,6 +1197,13 @@
         "machine_types": [
           "Pump"
         ],
+        "measures": {
+          "Pump": [
+            "speed",
+            "pressure",
+            "flow"
+          ]
+        },
         "recommended": true,
         "title": "ISA-95"
       }

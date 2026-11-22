@@ -134,12 +134,20 @@ impl Plugins for Bundled {
                         .is_some_and(|p| c.suggested_for.iter().any(|s| s == p))
                 });
                 let is_installed = installed.contains(&manifest.id);
-                let (icon, tags, description) = card.map_or_else(
-                    || (Vec::new(), Vec::new(), String::new()),
-                    |c| (c.presentation.icon, c.presentation.tags, c.description),
+                let (icon, tags, title, description) = card.map_or_else(
+                    || (Vec::new(), Vec::new(), String::new(), String::new()),
+                    |c| {
+                        (
+                            c.presentation.icon,
+                            c.presentation.tags,
+                            c.title,
+                            c.description,
+                        )
+                    },
                 );
                 Some(PluginCard {
                     id: manifest.id.clone(),
+                    title,
                     version: manifest.version.clone(),
                     group: group.to_owned(),
                     description,
@@ -455,6 +463,7 @@ mod tests {
             let offer = presentation::offer(&text, limits(), NonZeroUsize::new(120).unwrap())
                 .unwrap_or_else(|why| panic!("{}: {why}", card.display()));
             assert!(!offer.description.is_empty(), "{}", card.display());
+            assert!(!offer.title.is_empty(), "{} has no title", card.display());
             for profile in &offer.suggested_for {
                 assert!(known.contains_key(profile), "{}: {profile}", card.display());
             }

@@ -462,11 +462,11 @@ export const keptView = object<KeptView>({
 export const schemaPreview = object<SchemaPreview>({
   pack: text,
   tree: object({ levels: list(text), machine_types: list(text) }),
-  sample: object({ topic: text, payload: text }),
+  sample: object({ topic: text, payload: text, lead: (value, path) => (value === undefined ? [] : list(text)(value, path)) }),
 });
 
 export const setupChoices = object<SetupChoices>({
-  schemas: list(object({ id: text, title: text, line: text, icon: list(text), recommended: flag, machine_types: list(text), levels: list(text), example: text, category: text, in_use: flag })),
+  schemas: list(object({ id: text, title: text, line: text, icon: list(text), recommended: flag, machine_types: list(text), measures: (value, path) => (value === undefined ? {} : record(list(text))(value, path)), levels: list(text), example: text, category: text, in_use: flag })),
   adapters: list(object<AdapterChoice>({ direction: oneOf<Direction>(['in', 'out']), id: text, version: text, setup: object({ label: text, description: text, fields: list(setupField) }), presentation: nullable(presentation) })),
   collector: nullable(text),
   templates: list(object<TemplateChoice>({
@@ -593,7 +593,7 @@ const packageGroups: readonly BundledPackageView['group'][] = ['plant', 'busines
 const installOutcomes: readonly InstallOutcome[] = ['waiting', 'installed', 'already_installed', 'refused', 'failed'];
 export const packagesView = object<PackagesView>({
   view: text,
-  bundled: list(object<BundledPackageView>({ id: text, version: text, group: oneOf(packageGroups), description: text, icon: list(text), tags: list(text), suggested: flag, installed: flag })),
+  bundled: list(object<BundledPackageView>({ id: text, title: (value, path) => (value === undefined ? '' : text(value, path)), version: text, group: oneOf(packageGroups), description: text, icon: list(text), tags: list(text), suggested: flag, installed: flag })),
   installing: flag,
   last: list(object<InstallResultView>({ id: text, result: oneOf(installOutcomes), reason: nullable(text) })),
 });

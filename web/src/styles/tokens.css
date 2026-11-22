@@ -108,6 +108,8 @@
   /* Quiet text is the indexes ink: the minute track (--fg-3) is below WCAG AA as text on the
      sub-dial, so it draws rules, wires and idle marks only. */
   --text-secondary: var(--fg-2);
+  /* Connector lines that are read (the schema tree): secondary-text contrast in both themes. */
+  --line-read: var(--fg-2);
   --text-muted: var(--fg-2);
   --accent-primary: var(--blued);
   --accent-primary-hover: var(--blued);

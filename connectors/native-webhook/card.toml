@@ -1,5 +1,7 @@
 # What this package's card shows in the screens (its picture and tags); packed with the
 # package by tools/package_card.py and checked by the screens before they show it.
+# Its name as people say it; the cards show this, the id only in details.
+title = "Webhook"
 icon = ["M8 2.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11z", "M2.5 8h11", "M8 2.5c-2 2-2 9 0 11", "M8 2.5c2 2 2 9 0 11"]
 tags = ["Output", "HTTP"]
 # One line for the first run's "Choose what to connect".

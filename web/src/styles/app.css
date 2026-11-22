@@ -1124,12 +1124,12 @@ h3.caption, .flow-heading, .flow-heading:last-child, .field-label, th, dt, .fact
 .schema-tree li[data-depth='6'] { --tree-depth: 6; }
 .schema-tree li[data-depth='7'] { --tree-depth: 7; }
 .schema-tree li[data-depth='8'] { --tree-depth: 8; }
-.schema-tree .tree-line { color: var(--edge-3); }
+.schema-tree .tree-line { color: var(--line-read); }
 .schema-tree .schema-type { color: var(--text-secondary); }
 .published { display: flex; flex-direction: column; gap: var(--space-1); }
 .published .topic { margin: 0; }
 .published .payload { margin: 0; padding: var(--space-2); background: var(--layer-inset); white-space: pre-wrap; overflow-wrap: anywhere; font: var(--type-caption); }
-/* The schema tree drawn with connector lines (├─ └─), in the edge tone. */
+/* The schema tree drawn with connector lines (├─ └─), at secondary-text contrast. */
 
 /* Autofill: a field the browser fills starts this animation, so the page reads the form again
    (components/useFilled.ts); autofill sends no input event of its own. */

@@ -14,6 +14,8 @@ export type PluginOutcome = 'waiting' | 'installed' | 'already_installed' | 'ref
 /** One package as its card shows it. */
 export interface PluginCardData {
   readonly id: string;
+  /** Its name as people say it (the card title); the id shows only in its details. */
+  readonly title: string;
   readonly version: string;
   readonly group: PluginGroup;
   readonly description: string;
@@ -42,7 +44,7 @@ export function PluginCards({ id, cards, groups, ticked, onFlip, size }: {
   const [shown, setShown] = useState<string | null>(offered[0]?.id ?? null);
   const items: readonly CatalogueItem[] = offered.map((c) => ({
     id: c.id,
-    title: c.id,
+    title: c.title,
     line: c.description,
     icon: c.icon,
     // The package's own first tag is its category (card data); its group when it has none.
@@ -67,8 +69,8 @@ export function PluginCards({ id, cards, groups, ticked, onFlip, size }: {
           const card = offered.find((c) => c.id === item.id);
           return card === undefined ? null : (
             <div className="catalogue-card">
-              <h3 className="h3">{card.id}</h3>
-              <p className="caption">{item.badge}</p>
+              <h3 className="h3">{card.title}</h3>
+              <p className="caption mono">{en.catalogue.idAndVersion(card.id, item.badge ?? '')}</p>
               <p>{card.description}</p>
               {card.tags.length === 0 ? null : <p className="pkg-tags" aria-label={en.catalogue.tags}>{card.tags.map((tag) => <span key={tag}>{tag}</span>)}</p>}
               {card.installed ? null : (

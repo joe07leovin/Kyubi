@@ -188,8 +188,8 @@ export class Client {
   }
 
   /** A schema pack's structure and one sample signal as published; `levels` when customised. */
-  schemaPreview(pack: string, levels: readonly string[] | null, signal: AbortSignal | null = null): Promise<SchemaPreview> {
-    return this.look({ operation: 'schema_preview', pack, levels }, d.schemaPreview, signal);
+  schemaPreview(pack: string, levels: readonly string[] | null, site: string | null, signal: AbortSignal | null = null): Promise<SchemaPreview> {
+    return this.look({ operation: 'schema_preview', pack, levels, site }, d.schemaPreview, signal);
   }
 
   setupChoices(signal: AbortSignal | null = null): Promise<SetupChoices> {

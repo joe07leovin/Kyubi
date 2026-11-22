@@ -1,4 +1,6 @@
 # What this package's card shows in the screens (its picture and tags).
+# Its name as people say it; the cards show this, the id only in details.
+title = "Notifications"
 icon = ["M2.5 4.5h11v7h-11z", "M2.5 4.5l5.5 4 5.5-4"]
 tags = ["Output", "Rules", "Notify"]
 # One line for the first run's "Choose what to connect".

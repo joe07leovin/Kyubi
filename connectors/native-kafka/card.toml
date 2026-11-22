@@ -1,5 +1,7 @@
 # What this package's card shows in the screens (its picture and tags); packed with the
 # package by tools/package_card.py and checked by the screens before they show it.
+# Its name as people say it; the cards show this, the id only in details.
+title = "Kafka"
 icon = ["M8 6.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3z", "M3 3.5l3.8 3.4", "M13 3.5l-3.8 3.4", "M8 9.5v4"]
 tags = ["Output", "Kafka"]
 # One line for the first run's "Choose what to connect".

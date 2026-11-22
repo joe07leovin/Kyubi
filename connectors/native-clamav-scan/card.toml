@@ -1,4 +1,6 @@
 # What this package's card shows in the screens (its picture and tags).
+# Its name as people say it; the cards show this, the id only in details.
+title = "ClamAV scan"
 icon = ["M8 2.5l5 2v4c0 3-2.2 4.8-5 5.5-2.8-.7-5-2.5-5-5.5v-4z", "M5.8 8.2l1.6 1.6 3-3.2"]
 tags = ["Scan", "Malware"]
 # One line for the first run's "Choose what to connect".

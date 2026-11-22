@@ -90,6 +90,7 @@ fn choice(
         recommended: card.recommended,
         category: card.category,
         machine_types: card.machine_types,
+        measures: card.measures,
         id,
         levels,
         example,
@@ -136,6 +137,9 @@ struct Sample {
     value: f64,
     quality: String,
     source_time_ms: i64,
+    /// The message's slots a person reads first, in order; the rest fold under "More fields".
+    #[serde(default)]
+    lead: Vec<String>,
 }
 
 /// `pack`'s structure (its levels, or `levels` as the person customised them, and its machine
@@ -147,6 +151,7 @@ pub fn preview(
     directory: &Path,
     pack_id: &str,
     levels: Option<&[String]>,
+    site: Option<&str>,
     defaults: &BTreeMap<String, String>,
     limit: NonZeroUsize,
 ) -> Result<kyubi_engine_api::SchemaPreview, String> {
@@ -163,7 +168,13 @@ pub fn preview(
         .map_err(|e| e.to_string())?;
     let shown = choice(&engine, pack_id.to_owned(), false, defaults, limit);
     let card = engine.pack.card.clone().unwrap_or_default();
-    let fields = example_fields(&engine, defaults, &card.example);
+    let mut fields = example_fields(&engine, defaults, &card.example);
+    // The site's own name, where the pack says which field names the site (card data).
+    if let Some(site) = site.map(str::trim).filter(|s| !s.is_empty())
+        && !card.site_field.is_empty()
+    {
+        fields.insert(card.site_field.clone(), site.to_owned());
+    }
     let template = engine
         .pack
         .topic_template
@@ -194,7 +205,15 @@ pub fn preview(
             levels: levels_now,
             machine_types: card.machine_types,
         },
-        sample: kyubi_engine_api::SchemaSample { topic, payload },
+        sample: kyubi_engine_api::SchemaSample {
+            topic,
+            payload,
+            lead: sample
+                .lead
+                .iter()
+                .filter_map(|slot| shipped.keys.get(slot).cloned())
+                .collect(),
+        },
     })
 }
 

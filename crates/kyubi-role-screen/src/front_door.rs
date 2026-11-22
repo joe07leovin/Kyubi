@@ -1902,8 +1902,8 @@ impl Ports {
                 .setup_draft()
                 .map(|(view, draft)| R::SetupDraft(api::SetupDraftView { view, draft })),
             Q::SetupChoices {} => self.setup_choices(budget).map(R::SetupChoices),
-            Q::SchemaPreview { pack, levels } => self
-                .schema_preview(&pack, levels.as_deref())
+            Q::SchemaPreview { pack, levels, site } => self
+                .schema_preview(&pack, levels.as_deref(), site.as_deref())
                 .map(R::SchemaPreview),
             Q::AskSetup {} => self.ask_setup_view().map(R::AskSetup),
             Q::Packages {} => self.packages_view().map(R::Packages),

@@ -1286,6 +1286,10 @@ pub struct SchemaSample {
     pub topic: String,
     /// The message, as published (compact JSON).
     pub payload: String,
+    /// The message's keys a person reads first, in order (from the preview settings); the
+    /// others are shown folded.
+    #[serde(default)]
+    pub lead: Vec<String>,
 }
 
 /// One schema pack a site can keep its context in.
@@ -1304,6 +1308,9 @@ pub struct SchemaChoice {
     pub recommended: bool,
     /// Machine types a site starts with under it.
     pub machine_types: Vec<String>,
+    /// What each of those machine types measures, from the pack's card.
+    #[serde(default)]
+    pub measures: std::collections::BTreeMap<String, Vec<String>>,
     /// Its levels in order, by the pack's own column headers.
     pub levels: Vec<String>,
     /// How a value is named under it, from the pack's template and column examples.
