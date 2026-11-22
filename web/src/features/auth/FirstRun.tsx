@@ -60,9 +60,9 @@ export function FirstRun({ start, fetcher, onDone }: {
   }
 }
 
-function Page({ step, title, explain, children }: { readonly step: number | null; readonly title: string; readonly explain: string; readonly children: ReactNode }) {
+function Page({ step, title, explain, children, wide = false }: { readonly step: number | null; readonly title: string; readonly explain: string; readonly children: ReactNode; readonly wide?: boolean }) {
   return (
-    <main className="login first-run">
+    <main className={wide ? 'login first-run first-run-wide' : 'login first-run'}>
       <p className="brand-head"><Brand named hero /></p>
       <section className="panel" aria-labelledby="first-run-title">
         <div className="panel-head">
@@ -288,7 +288,7 @@ function ConnectStep({ signed, fetcher, onDone }: { readonly signed: Signed; rea
     setTicked(next);
   };
   return (
-    <Page step={3} title={t.connect.title} explain={t.connect.explain}>
+    <Page step={3} title={t.connect.title} explain={t.connect.explain} wide>
       {offered === null ? <p className="help">{problem === null ? t.connect.loading : null}</p> : <>
         <TextField id="connect-search" label={t.connect.search} value={query} onChange={setQuery} />
         <ChoiceCards

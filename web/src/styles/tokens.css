@@ -209,6 +209,7 @@
   --flow-arrow: '\2192';
   --dialog-width: 560px;
   --login-width: 416px;
+  --wizard-wide-width: 880px;
   --ask-width: 320px;
   --link-dash: 4 4;
   --flow-gap: var(--space-6);
