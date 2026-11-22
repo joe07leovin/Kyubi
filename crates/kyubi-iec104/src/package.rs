@@ -46,6 +46,7 @@ fn capabilities() -> Vec<ReadCapability> {
 pub fn manifest(artifact: String, sha256: String, bytes: u64) -> Result<AdapterManifest, String> {
     let source = kyubi_source_process::package::NativeSource {
         version: env!("CARGO_PKG_VERSION"),
+        contract: "source-v3",
         protocol: "iec104",
         compatibility: compatibility()?,
         performance: Some(

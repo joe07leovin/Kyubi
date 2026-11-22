@@ -15,6 +15,8 @@ use std::path::PathBuf;
 pub struct NativeSource {
     /// The package's version (its crate's).
     pub version: &'static str,
+    /// The source contract it speaks (`source-v3`, `source-v4`).
+    pub contract: &'static str,
     /// The protocol it speaks.
     pub protocol: &'static str,
     /// The engine and host versions it works with.
@@ -52,7 +54,7 @@ pub fn manifest(
             bytes,
         },
         source.version,
-        "source-v3",
+        source.contract,
         kyubi_adapter_contract::adapter::ResourceKind::Signals,
     )
     .map_err(|_| "Invalid artifact inventory".to_owned())?;
