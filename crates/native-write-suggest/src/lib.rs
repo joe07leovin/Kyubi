@@ -25,6 +25,9 @@ use std::path::{Path, PathBuf};
 
 /// The operation a rule names to suggest a write.
 pub const OPERATION: &str = "suggest_write";
+/// The operation a rule names to suggest a business record (a work order) on a business point;
+/// its `fields` are the record's, checked by the point's profile when it is sent.
+pub const WORK_ORDER: &str = "suggest_work_order";
 
 /// Reviewed package documents.
 pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Documents {
@@ -88,6 +91,16 @@ pub fn manifest(
 struct Parameters {
     point: String,
     value: i64,
+    #[serde(default)]
+    reason: Option<String>,
+}
+
+/// What a `suggest_work_order` action's parameters hold.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WorkOrder {
+    point: String,
+    fields: serde_json::Map<String, serde_json::Value>,
     #[serde(default)]
     reason: Option<String>,
 }
@@ -179,8 +192,26 @@ impl Native {
     /// Leave the request for this action in the inbox; `false` when the action holds no usable
     /// suggestion (it is recorded as such and never retried).
     fn leave(&self, request: &ActionRequest, now: i64) -> Result<bool, Error> {
-        let Ok(parameters) = serde_json::from_slice::<Parameters>(&request.parameters.0) else {
-            return Ok(false);
+        let bytes = &request.parameters.0;
+        // A device value or a business record's fields: never both, never neither.
+        let (point, what, reason) = if request.operation == WORK_ORDER {
+            let Ok(order) = serde_json::from_slice::<WorkOrder>(bytes) else {
+                return Ok(false);
+            };
+            (
+                order.point,
+                ("parameters", serde_json::Value::Object(order.fields)),
+                order.reason,
+            )
+        } else {
+            let Ok(write) = serde_json::from_slice::<Parameters>(bytes) else {
+                return Ok(false);
+            };
+            (
+                write.point,
+                ("value", serde_json::json!(write.value)),
+                write.reason,
+            )
         };
         let Some(actor) = asker(&request.principal) else {
             return Ok(false);
@@ -188,8 +219,7 @@ impl Native {
         let policy = self.policy.as_ref().ok_or(Error::Protocol)?;
         let inbox = self.inbox.as_ref().ok_or(Error::Protocol)?;
         let digest = Self::gateway_policy(self.policy_file.as_ref().ok_or(Error::Protocol)?)?;
-        let reason: String = parameters
-            .reason
+        let reason: String = reason
             .unwrap_or_else(|| format!("suggested by {}", request.principal))
             .chars()
             .filter(|c| !c.is_control())
@@ -199,15 +229,17 @@ impl Native {
             "r{}",
             &kyubi_fs::hex::encode(request.action_id.as_bytes())[..40]
         );
+        let mut body = serde_json::json!({
+            "id": id, "target": point,
+            "issued_at_ms": now,
+            "expires_at_ms": request.valid_until_wall.min(now.saturating_add(self.lifetime_ms)),
+            "policy_digest": digest, "reason": reason, "replace": false,
+        });
+        body[what.0] = what.1;
         let command = InboxCommand {
             actor,
             action: "request".into(),
-            body: serde_json::json!({
-                "id": id, "target": parameters.point, "value": parameters.value,
-                "issued_at_ms": now,
-                "expires_at_ms": request.valid_until_wall.min(now.saturating_add(self.lifetime_ms)),
-                "policy_digest": digest, "reason": reason, "replace": false,
-            }),
+            body,
         };
         let bytes = serde_json::to_vec(&command).map_err(|_| Error::Protocol)?;
         let at = u64::try_from(now).unwrap_or(0);
@@ -287,7 +319,9 @@ impl Backend for Native {
                         self.retracted.pop_front();
                     }
                 }
-                RulesRecord::ActionRequest(request) if request.operation == OPERATION => {
+                RulesRecord::ActionRequest(request)
+                    if request.operation == OPERATION || request.operation == WORK_ORDER =>
+                {
                     let id = kyubi_fs::hex::encode(request.action_id.as_bytes());
                     if self.ledger.as_ref().ok_or(Error::Protocol)?.has(&id) {
                         continue;

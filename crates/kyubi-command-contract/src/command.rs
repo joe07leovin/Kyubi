@@ -4,8 +4,8 @@
 //! must authenticate identities, seal the request and review before writing,
 //! and re-check freshness, current value and rate limits at execution time.
 use kyubi_core::{
-    ActorId, ChannelId, DecodeError, Hash32, LogKind, QualityClass, RecordRef, SourceChannel,
-    TimestampMs, ValueError,
+    ActorId, ChannelId, DecodeError, Hash32, LogKind, PayloadEncoding, QualityClass, RecordRef,
+    SourceChannel, TimestampMs, ValueError,
 };
 use kyubi_core::{Decoder, Encoder};
 
@@ -20,7 +20,7 @@ pub fn identity_valid(actor: &ActorId) -> bool {
 }
 
 fn target_valid(target: &SourceChannel) -> bool {
-    value::writable(target.encoding)
+    (value::writable(target.encoding) || target.encoding == PayloadEncoding::Json)
         && target.address.as_str().len() <= 4096
         && !target.address.as_str().chars().any(char::is_control)
         && target.device.as_str().len() <= 128
@@ -221,6 +221,8 @@ pub struct CommandRequest {
     target: SourceChannel,
     value: i64,
     context: CommandContext,
+    /// A business point's parameters (a JSON object); empty for a device point.
+    parameters: Vec<u8>,
 }
 impl CommandRequest {
     /// Validates the bounded request shape; does not approve or execute it.
@@ -238,7 +240,13 @@ impl CommandRequest {
             return Err(invalid("target must be a bounded number channel"));
         }
         // A value its encoding holds, and a finite one: a write never asks for NaN or infinity.
-        if value::number(target.encoding, value).is_none() {
+        // A business point (JSON) carries parameters instead, and the value 0.
+        let fits = if target.encoding == PayloadEncoding::Json {
+            value == 0
+        } else {
+            value::number(target.encoding, value).is_some()
+        };
+        if !fits {
             return Err(invalid("value does not fit the target's encoding"));
         }
         context.validate()?;
@@ -247,7 +255,39 @@ impl CommandRequest {
             target,
             value,
             context,
+            parameters: Vec::new(),
         })
+    }
+    /// The same request carrying a business point's parameters: a JSON object of at most
+    /// `limit` bytes (the gateway's setting), for a target whose encoding is JSON.
+    ///
+    /// # Errors
+    /// Not a business point, or not a JSON object within `limit`.
+    pub fn with_parameters(
+        mut self,
+        parameters: Vec<u8>,
+        limit: usize,
+    ) -> Result<Self, ValueError> {
+        if self.target.encoding != PayloadEncoding::Json
+            || parameters.is_empty()
+            || parameters.len() > limit
+            || !serde_json::from_slice::<serde_json::Value>(&parameters)
+                .is_ok_and(|v| v.is_object())
+        {
+            return Err(invalid(
+                "parameters must be a bounded JSON object for a business point",
+            ));
+        }
+        self.parameters = parameters;
+        Ok(self)
+    }
+    /// A business point's parameters (a JSON object); empty for a device point.
+    pub fn parameters(&self) -> &[u8] {
+        &self.parameters
+    }
+    /// Whether this writes a business record (parameters) rather than a device value.
+    pub fn is_business(&self) -> bool {
+        self.target.encoding == PayloadEncoding::Json
     }
     /// Retry-stable identity.
     pub fn id(&self) -> &CommandId {
@@ -271,6 +311,7 @@ impl CommandRequest {
         self.id == other.id
             && self.target == other.target
             && self.value == other.value
+            && self.parameters == other.parameters
             && self.context.same_intent(&other.context)
     }
 
@@ -288,8 +329,14 @@ impl CommandRequest {
             .i64(self.context.received_at.get())
             .text(&self.context.reason)
             .hash(&self.context.policy);
+        // Only a business request (audit tag 4) carries parameters: a device request keeps its
+        // bytes exactly.
+        if !self.parameters.is_empty() {
+            enc.bytes(&self.parameters);
+        }
     }
-    fn decode(dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+    /// Reads a request; `with_parameters` for a business request (audit tag 4).
+    fn decode(dec: &mut Decoder<'_>, with_parameters: bool) -> Result<Self, DecodeError> {
         let id = CommandId::new(dec.text()?)?;
         let target = SourceChannel::decode(dec)?;
         let value = dec.i64()?;
@@ -301,7 +348,16 @@ impl CommandRequest {
             reason: dec.text()?.to_owned(),
             policy: dec.hash()?,
         };
-        Ok(Self::new(id, target, value, context)?)
+        let request = Self::new(id, target, value, context)?;
+        if with_parameters {
+            let parameters = dec.bytes()?;
+            if !parameters.is_empty() {
+                // Sealed already within the gateway's limit; the record's own bound holds it.
+                let length = parameters.len();
+                return Ok(request.with_parameters(parameters.to_vec(), length)?);
+            }
+        }
+        Ok(request)
     }
 }
 
@@ -509,6 +565,14 @@ pub fn review(
         state.now,
         policy.limits.max_ttl_ms,
     )?;
+    // A business point has no device reading, range or step: its fields were checked against
+    // its profile before the request was taken.
+    if request.is_business() {
+        if !state.rate_limit_ok {
+            return Err(R::RateLimited);
+        }
+        return review_approver(&request.context, &policy.approvers, state.approver.as_ref());
+    }
     let observation = state
         .observation
         .as_ref()
@@ -599,7 +663,8 @@ enum AuditBody {
         by: ActorId,
         at: TimestampMs,
         policy: Hash32,
-        observation: CommandObservation,
+        /// The device reading judged against; none for a business point.
+        observation: Option<CommandObservation>,
     },
     Rejected {
         id: CommandId,
@@ -646,7 +711,9 @@ impl CommandAudit {
                     .ok_or_else(|| invalid("missing approver"))?,
                 at: state.now,
                 policy: request.context.policy,
-                observation: {
+                observation: if request.is_business() {
+                    None
+                } else {
                     let observation = state
                         .observation
                         .clone()
@@ -654,7 +721,7 @@ impl CommandAudit {
                     if observation.record.log.edge != at.log.edge {
                         return Err(invalid("observation belongs to another edge"));
                     }
-                    observation
+                    Some(observation)
                 },
             },
             Err(reason) => AuditBody::Rejected {
@@ -740,7 +807,7 @@ impl CommandAudit {
     /// Read evidence retained by an approval. Its quality is necessarily Good.
     pub fn observation(&self) -> Option<&CommandObservation> {
         match &self.0 {
-            AuditBody::Approved { observation, .. } => Some(observation),
+            AuditBody::Approved { observation, .. } => observation.as_ref(),
             _ => None,
         }
     }
@@ -755,7 +822,7 @@ impl CommandAudit {
     pub(crate) fn encode(&self, enc: &mut Encoder) {
         match &self.0 {
             AuditBody::Requested(r) => {
-                enc.u8(1);
+                enc.u8(if r.parameters.is_empty() { 1 } else { 4 });
                 r.encode(enc);
             }
             AuditBody::Approved {
@@ -766,12 +833,16 @@ impl CommandAudit {
                 policy,
                 observation,
             } => {
-                enc.u8(2).text(id.as_str());
+                // 2: approved on a device reading; 5: a business approval, no reading.
+                enc.u8(if observation.is_some() { 2 } else { 5 })
+                    .text(id.as_str());
                 request.encode(enc);
                 enc.text(by.as_str()).i64(at.get()).hash(policy);
-                observation.record.encode(enc);
-                enc.hash(observation.channel.as_hash());
-                enc.i64(observation.value).i64(observation.at.get());
+                if let Some(observation) = observation {
+                    observation.record.encode(enc);
+                    enc.hash(observation.channel.as_hash());
+                    enc.i64(observation.value).i64(observation.at.get());
+                }
             }
             AuditBody::Rejected {
                 id,
@@ -788,10 +859,11 @@ impl CommandAudit {
     }
     pub(crate) fn decode(dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
         let tag = dec.u8()?;
-        if tag == 1 {
-            return Ok(Self::requested(CommandRequest::decode(dec)?));
+        // 1: a device request; 4: a business request, its parameters after it.
+        if tag == 1 || tag == 4 {
+            return Ok(Self::requested(CommandRequest::decode(dec, tag == 4)?));
         }
-        if tag != 2 && tag != 3 {
+        if tag != 2 && tag != 3 && tag != 5 {
             return Err(DecodeError::UnknownCode {
                 field: "command event",
                 code: tag,
@@ -804,14 +876,23 @@ impl CommandAudit {
         if request.log.kind != LogKind::Write || !identity_valid(&by) {
             return Err(invalid("invalid command review reference or actor").into());
         }
-        Ok(Self(if tag == 2 {
+        Ok(Self(if tag == 5 {
+            AuditBody::Approved {
+                id,
+                request,
+                by,
+                at,
+                policy: dec.hash()?,
+                observation: None,
+            }
+        } else if tag == 2 {
             AuditBody::Approved {
                 id,
                 request: request.clone(),
                 by,
                 at,
                 policy: dec.hash()?,
-                observation: {
+                observation: Some({
                     let record = RecordRef::decode(dec)?;
                     let channel = ChannelId::from_hash(dec.hash()?);
                     let value = dec.i64()?;
@@ -829,7 +910,7 @@ impl CommandAudit {
                         value,
                         at: observed_at,
                     }
-                },
+                }),
             }
         } else {
             AuditBody::Rejected {

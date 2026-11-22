@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 kyubi-collector.workspace = true
 kyubi-engine.workspace = true
+kyubi-health.workspace = true
 kyubi-credentials.workspace = true
 kyubi-context-contract.workspace = true
 kyubi-base = { path = "../kyubi-base" }

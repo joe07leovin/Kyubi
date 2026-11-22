@@ -6,7 +6,7 @@ use kyubi_core::{
 };
 use kyubi_core::{Decoder, Encoder};
 /// Native operation result. Acceptance is not confirmation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ExecutionResult {
     /// Server accepted the write; read-back is still required.
     Accepted(u32),
@@ -16,10 +16,30 @@ pub enum ExecutionResult {
     NotSent,
     /// Side effects cannot be excluded; ownership remains held.
     Uncertain,
+    /// A business system created the record and named it: written; the id is read back next.
+    Created(String),
 }
 /// Execution events, all linked to existing command/review state.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ExecutionEvent {
+    /// A business write's durable intent, before touching a driver (no device reading).
+    Sending {
+        /// Command identity.
+        id: CommandId,
+        /// Approval being acted on.
+        approval: RecordRef,
+    },
+    /// After a business write: the business reader recorded the created record's id.
+    Found {
+        /// Command identity.
+        id: CommandId,
+        /// Its result.
+        previous: RecordRef,
+        /// The business record that shows it.
+        record: RecordRef,
+        /// The id the business system gave it.
+        external_id: String,
+    },
     /// After the read-back: the paired process value came within tolerance of the target.
     Reached {
         /// Command identity.
@@ -181,8 +201,15 @@ impl CommandExecutionRecord {
                     && previous.log.edge == observation.record.log.edge
                     && observation.at <= at
             }
-            ExecutionEvent::Result { previous, note, .. } => {
-                previous.log.kind == LogKind::Write && text_valid(note)
+            ExecutionEvent::Result {
+                previous,
+                note,
+                outcome,
+                ..
+            } => {
+                previous.log.kind == LogKind::Write
+                    && text_valid(note)
+                    && !matches!(outcome, ExecutionResult::Created(id) if !text_valid(id))
             }
             ExecutionEvent::Confirmed {
                 previous,
@@ -195,6 +222,18 @@ impl CommandExecutionRecord {
                     && observation.at <= at
             }
             ExecutionEvent::IngressRefused { reason, .. } => text_valid(reason),
+            ExecutionEvent::Sending { approval, .. } => approval.log.kind == LogKind::Write,
+            ExecutionEvent::Found {
+                previous,
+                record,
+                external_id,
+                ..
+            } => {
+                previous.log.kind == LogKind::Write
+                    && record.log.kind == LogKind::Raw
+                    && record.log.edge == previous.log.edge
+                    && text_valid(external_id)
+            }
         };
         if !valid {
             return Err(invalid());
@@ -216,6 +255,21 @@ impl CommandExecutionRecord {
     pub(crate) fn encode(&self, e: &mut Encoder) {
         e.text(self.by.as_str()).i64(self.at.get());
         match &self.event {
+            ExecutionEvent::Sending { id, approval } => {
+                e.u8(9).text(id.as_str());
+                approval.encode(e);
+            }
+            ExecutionEvent::Found {
+                id,
+                previous,
+                record,
+                external_id,
+            } => {
+                e.u8(10).text(id.as_str());
+                previous.encode(e);
+                record.encode(e);
+                e.text(external_id);
+            }
             ExecutionEvent::Reached {
                 id,
                 previous,
@@ -273,6 +327,9 @@ impl CommandExecutionRecord {
                     ExecutionResult::Uncertain => {
                         e.u8(4);
                     }
+                    ExecutionResult::Created(id) => {
+                        e.u8(5).text(id);
+                    }
                 }
                 e.text(note);
             }
@@ -298,6 +355,16 @@ impl CommandExecutionRecord {
         let by = ActorId::new(d.text()?)?;
         let at = TimestampMs::new(d.i64()?);
         let event = match d.u8()? {
+            9 => ExecutionEvent::Sending {
+                id: CommandId::new(d.text()?)?,
+                approval: RecordRef::decode(d)?,
+            },
+            10 => ExecutionEvent::Found {
+                id: CommandId::new(d.text()?)?,
+                previous: RecordRef::decode(d)?,
+                record: RecordRef::decode(d)?,
+                external_id: d.text()?.into(),
+            },
             7 => ExecutionEvent::Reached {
                 id: CommandId::new(d.text()?)?,
                 previous: RecordRef::decode(d)?,
@@ -339,6 +406,7 @@ impl CommandExecutionRecord {
                     2 => ExecutionResult::Rejected(d.u32()?),
                     3 => ExecutionResult::NotSent,
                     4 => ExecutionResult::Uncertain,
+                    5 => ExecutionResult::Created(d.text()?.into()),
                     n => {
                         return Err(DecodeError::UnknownCode {
                             field: "execution result",

@@ -40,6 +40,8 @@ kyubi-command-mqtt.workspace = true
 kyubi-sparkplug-write = { path = "../kyubi-sparkplug-write" }
 kyubi-sparkplug.workspace = true
 native-mqtt-in = { path = "../native-mqtt-in" }
+# Test only: the business write test runs the generic HTTP JSON write package.
+native-http-json-write.workspace = true
 rumqttc.workspace = true
 proptest.workspace = true
 tempfile.workspace = true

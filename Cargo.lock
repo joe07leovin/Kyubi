@@ -2296,6 +2296,7 @@ dependencies = [
  "kyubi-core",
  "kyubi-credentials",
  "kyubi-fs",
+ "kyubi-health",
  "kyubi-history-contract",
  "kyubi-host",
  "kyubi-mapping-csv",
@@ -2423,6 +2424,7 @@ version = "0.1.0"
 dependencies = [
  "kyubi-command-contract",
  "kyubi-core",
+ "serde_json",
  "thiserror",
 ]
 
@@ -2744,6 +2746,7 @@ dependencies = [
  "kyubi-sparkplug-write",
  "kyubi-wal",
  "kyubi-write-process",
+ "native-http-json-write",
  "native-mqtt-in",
  "proptest",
  "rumqttc",
@@ -2769,6 +2772,23 @@ dependencies = [
  "sha2 0.11.0",
  "tempfile",
  "thiserror",
+ "toml",
+]
+
+[[package]]
+name = "kyubi-health"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "kyubi-core",
+ "kyubi-engine",
+ "kyubi-fs",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
  "toml",
 ]
 
@@ -3307,6 +3327,7 @@ dependencies = [
  "kyubi-engine",
  "kyubi-engine-api",
  "kyubi-fs",
+ "kyubi-health",
  "kyubi-process",
  "kyubi-rules-contract",
  "kyubi-rules-engine",
@@ -3348,6 +3369,7 @@ dependencies = [
  "kyubi-engine-api",
  "kyubi-front-door",
  "kyubi-fs",
+ "kyubi-health",
  "kyubi-learning",
  "kyubi-mapping-csv",
  "kyubi-profiler",
@@ -3449,6 +3471,7 @@ dependencies = [
  "kyubi-core",
  "kyubi-profiler",
  "serde",
+ "serde_json",
  "tokio",
 ]
 
@@ -3665,6 +3688,7 @@ dependencies = [
  "kyubi-command",
  "kyubi-command-contract",
  "kyubi-core",
+ "kyubi-fs",
  "kyubi-process",
  "serde",
  "serde_json",
@@ -4054,6 +4078,25 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-util",
+ "toml",
+]
+
+[[package]]
+name = "native-http-json-write"
+version = "0.1.0"
+dependencies = [
+ "kyubi-adapter-contract",
+ "kyubi-command",
+ "kyubi-command-contract",
+ "kyubi-core",
+ "kyubi-fs",
+ "kyubi-write-process",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "tokio",
  "toml",
 ]
 

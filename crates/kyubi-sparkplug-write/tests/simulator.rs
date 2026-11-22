@@ -325,6 +325,7 @@ async fn the_installed_package_writes_through_the_gateway_pipe() {
         document: Some(document.into()),
         saved: None,
         encoding: None,
+        secrets: Default::default(),
     };
     let endpoint = format!("127.0.0.1:{port}");
     let (mut driver, settings) = PackageDriver::open(
