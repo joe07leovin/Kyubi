@@ -48,4 +48,5 @@ proof) is in [holes-detail.md](holes-detail.md); this page stays short. Updated 
 | 23 | More write adapters (Modbus, openMAINT work orders) | ⏳ with item 5 |
 | 24 | Real-system tests: Ignition (Mac mini), Tulip (needs account), MySQL/SQL Server | ⏳ |
 | 25 | Kyubi OS desktop shell; LoRA for the small Ask model | 🅿 after the pilot |
+| 25b | Plugin SDK (owner 2026-11-22: "must"): one SDK for every plugin kind (adapters in/out/write, actions, visualisers, formula/grammar/model/learning/generator packs, document readers, Ask providers, scanners, later engines): `kyubi new <kind>` templates, docs, a contract test suite per kind, signing, sandbox limits; package feed/marketplace after. Ship a small core set; the rest installs from the feed | ⏳ after the pilot |
 | 26 | Licensing: signed offline licence file (per site/box; tiers; tag and adapter limits; premium adapters and packs as entitlements; yearly expiry, grace, never stops reading); Nexo/marketplace billing | ⏳ after the pilot |
