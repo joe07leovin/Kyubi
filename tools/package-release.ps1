@@ -33,8 +33,11 @@ try {
     $python = $null
     foreach ($candidate in @('python3', 'python', 'py')) {
         if (Get-Command $candidate -ErrorAction SilentlyContinue) {
-            & $candidate -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>$null
-            if ($LASTEXITCODE -eq 0) { $python = $candidate; break }
+            # A stub writes to stderr, which $ErrorActionPreference = 'Stop' turns into an error.
+            try {
+                & $candidate -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>$null
+                if ($LASTEXITCODE -eq 0) { $python = $candidate; break }
+            } catch { continue }
         }
     }
     if (-not $python) { throw 'Python 3.11 or newer is needed to package the data folders' }
