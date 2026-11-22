@@ -250,3 +250,16 @@ format through `role::format`, the roles' global port registry). It comes throug
 `AFFECTED RUN FAILED: base origin/main, 89 crates, head 85ba69e3` for that one only.
 Found next: the rule reads a module's own file and folder, not files it includes by `#[path]`;
 `workspace.rs` includes the workspace screen (`workspace_ui.rs`, which names `role` and `cli`).
+
+### 4c: the workspace screen is a command (086962ec)
+| What | How |
+|---|---|
+| Moved to commands/ | the workspace screen (`workspace_ui.rs` with discovery, package setup, package new; 2,526 lines) from a `#[path]` child of workspace.rs; `adapter_settings::{registered, load_registered}` (used only by it) |
+| Rule | the reach rule follows `#[path]` includes (checked: fails when workspace.rs includes the screen again) |
+| Affected (base origin/main, 89 crates) | fmt, clippy, architecture (39) ok; 2,544 passed, 1 failed: the storage refusal |
+`AFFECTED RUN FAILED: base origin/main, 89 crates, head 086962ec` for that one only.
+Next (4d): the engine closure, 33 modules (19,348 lines), moves to a library crate. One commit:
+the run loop and its workers reach each other, so they cannot move by group. Crate choice: a
+new engine crate (`kyubi-collector`) beside the core, not inside `kyubi-engine`, which holds
+the contract and the bus and "nothing of any one engine" (owner's engine core); noted for the
+reviewer.
