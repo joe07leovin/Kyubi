@@ -565,6 +565,8 @@ export const en = {
       fileName: 'kyubi-recovery-key.txt',
       sheet: (key: string, box: string) => `Kyubi recovery key\n\nBox: ${box}\nKey: ${key}\n\nThis key opens the box's data on a new box. Keep it away from the box.\n`,
       loading: 'Making the key…',
+      make: 'Make the recovery key',
+      once: 'It is shown once. Making a key again makes the earlier one open nothing.',
     },
     connect: {
       title: 'Choose what to connect',

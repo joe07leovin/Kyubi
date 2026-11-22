@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { App } from '../../app/App';
 import { en } from '../../strings/en';
@@ -27,6 +28,7 @@ async function toStepThree() {
   type(en.password.name, 'Anna');
   type(en.password.password, 'correct horse battery');
   fireEvent.click(screen.getByRole('button', { name: en.password.submit }));
+  fireEvent.click(await screen.findByRole('button', { name: t.recovery.make }));
   await screen.findByText(KEY);
   fireEvent.click(screen.getByLabelText(t.recovery.stored));
   fireEvent.click(screen.getByRole('button', { name: t.next }));
@@ -90,6 +92,7 @@ describe('First run', () => {
     type(t.admin.code, '4821-7736');
     fireEvent.click(next());
     expect(await screen.findByRole('heading', { name: t.recovery.title })).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: t.recovery.make }));
     expect(await screen.findByText(KEY)).toBeTruthy();
     expect(tries).toBe(2);
     expectAccessible(container);
@@ -132,7 +135,8 @@ describe('First run', () => {
     type(en.password.name, 'Anna');
     type(en.password.password, 'correct horse battery');
     fireEvent.click(screen.getByRole('button', { name: en.password.submit }));
-    await screen.findByText(KEY);
+    fireEvent.click(await screen.findByRole('button', { name: t.recovery.make }));
+  await screen.findByText(KEY);
     fireEvent.click(screen.getByLabelText(t.recovery.stored));
     fireEvent.click(screen.getByRole('button', { name: t.next }));
     expect(await screen.findByRole('heading', { name: t.connect.title })).toBeTruthy();
@@ -230,7 +234,32 @@ describe('First run', () => {
     type(en.password.name, 'Anna');
     type(en.password.password, 'correct horse battery');
     fireEvent.click(screen.getByRole('button', { name: en.password.submit }));
+    fireEvent.click(await screen.findByRole('button', { name: t.recovery.make }));
     expect(await screen.findByText(KEY)).toBeTruthy();
+  });
+
+  it('issues the recovery key only on a click, once, and a remount keeps the key shown', async () => {
+    let issued = 0;
+    const fake = fakeEngine({
+      'look:screens': ok(settings), 'look:sources': ok(sources),
+      '/v1/first-run': ok({ step: 'recovery', code_required: true }),
+      '/v1/login': ok({ token: TOKEN, name: 'Anna' }),
+      '/v1/first-run/recovery': () => { issued += 1; return { status: 200, body: { key: `${KEY}-${String(issued)}` } }; },
+    });
+    // StrictMode mounts, unmounts and mounts every component again: a remount.
+    render(<StrictMode><App fetcher={fake.fetcher} now={() => NOW} /></StrictMode>);
+    await screen.findByRole('heading', { name: t.signIn.title });
+    type(en.password.name, 'Anna');
+    type(en.password.password, 'correct horse battery');
+    fireEvent.click(screen.getByRole('button', { name: en.password.submit }));
+    const make = await screen.findByRole('button', { name: t.recovery.make });
+    expect(issued).toBe(0);
+    fireEvent.click(make);
+    expect(await screen.findByText(`${KEY}-1`)).toBeTruthy();
+    await new Promise((settle) => { setTimeout(settle, 50); });
+    expect(issued).toBe(1);
+    expect(screen.queryByRole('button', { name: t.recovery.make })).toBeNull();
+    expect(screen.getByText(`${KEY}-1`)).toBeTruthy();
   });
 
   it('a box set up in the browser signs in with name and password, a token still works', async () => {

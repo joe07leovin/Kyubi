@@ -44,13 +44,16 @@ export function FirstRun({ start, fetcher, onDone }: {
   readonly onDone: (signed: Signed, start: Start) => void;
 }) {
   const [stage, setStage] = useState<Stage>(start === 'admin' ? { kind: 'admin' } : { kind: 'sign-in' });
+  // The recovery key shown, held by the first run itself: a remount of its step keeps it, and no
+  // key is ever issued without a person's click (a second key would make the shown one useless).
+  const [recovery, setRecovery] = useState<string | null>(null);
   switch (stage.kind) {
     case 'admin':
       return <AdminStep fetcher={fetcher} onSigned={(signed) => { setStage({ kind: 'recovery', signed }); }} />;
     case 'sign-in':
       return <SignInStep fetcher={fetcher} onSigned={(signed) => { setStage({ kind: 'recovery', signed }); }} />;
     case 'recovery':
-      return <RecoveryStep signed={stage.signed} onStored={() => { setStage({ kind: 'connect', signed: stage.signed }); }} fetcher={fetcher} />;
+      return <RecoveryStep signed={stage.signed} recoveryKey={recovery} onKey={setRecovery} onStored={() => { setStage({ kind: 'connect', signed: stage.signed }); }} fetcher={fetcher} />;
     case 'connect':
       return <ConnectStep signed={stage.signed} fetcher={fetcher} onDone={() => { setStage({ kind: 'site', signed: stage.signed }); }} />;
     case 'site':
@@ -150,17 +153,26 @@ export function PasswordForm({ fetcher, onSigned }: { readonly fetcher?: Fetch |
   );
 }
 
-function RecoveryStep({ signed, fetcher, onStored }: { readonly signed: Signed; readonly fetcher?: Fetch | undefined; readonly onStored: () => void }) {
-  const [key, setKey] = useState<string | null>(null);
+function RecoveryStep({ signed, recoveryKey: key, onKey, fetcher, onStored }: {
+  readonly signed: Signed;
+  /** The key already shown in this first run, if any. */
+  readonly recoveryKey: string | null;
+  readonly onKey: (key: string) => void;
+  readonly fetcher?: Fetch | undefined;
+  readonly onStored: () => void;
+}) {
   const [stored, setStored] = useState(false);
+  const [making, setMaking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
+  // Issued only on a click, never on mount: a mount issuing a key would make a shown one useless.
+  const make = () => {
+    setMaking(true);
+    setProblem(null);
     recoveryKey(signed.token, fetcher)
-      .then((made) => { if (live) { setKey(made); } })
-      .catch((error: unknown) => { if (live) { setProblem(said(error)); } });
-    return () => { live = false; };
-  }, [signed.token, fetcher]);
+      .then(onKey)
+      .catch((error: unknown) => { setProblem(said(error)); })
+      .finally(() => { setMaking(false); });
+  };
   const missing = key === null ? [t.why.key] : stored ? [] : [t.why.stored];
   const sheet = key === null ? '' : t.recovery.sheet(key, window.location.host);
   const save = () => {
@@ -180,7 +192,7 @@ function RecoveryStep({ signed, fetcher, onStored }: { readonly signed: Signed; 
       <form onSubmit={finish}>
         <p className="caption" id="recovery-key-label">{t.recovery.key}</p>
         {key === null
-          ? <p className="help">{problem === null ? t.recovery.loading : null}</p>
+          ? <p className="help"><button type="button" className="btn-2" disabled={making} onClick={make}>{making ? t.recovery.loading : t.recovery.make}</button> {t.recovery.once}</p>
           : <p className="recovery-key mono" aria-labelledby="recovery-key-label">{key}</p>}
         <div className="acts">
           <button type="button" className="btn-2" disabled={key === null} onClick={() => { window.print(); }}>{t.recovery.print}</button>
