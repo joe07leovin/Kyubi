@@ -531,3 +531,34 @@ Reference guidance (not a prior-art search):
 - [x] Validate all 35 combined task rows, seven execution stages, retained M/P
   references, local links and whitespace. Delivery is one private documentation
   commit; no runtime code, settings or behavior changed.
+
+## Inventor's notes, 2026-11-22 (owner and reviewer; design as built or approved)
+
+Not legal advice; for the patent attorney. Keep confidential until filed.
+
+1. **Context from behaviour and documents, fused as evidence with approval.** Per-tag constant-memory
+   maths (range, steps, rate, jitter, CUSUM onsets, single-frequency DFT, FFT sweeps, response/AR
+   poles, conservation balances) and document readers (DEXPI, P&ID OCR and symbols, manuals, notes)
+   all emit evidence with its source (tag window or document page) to ONE context engine, which
+   proposes ontology changes (machine, measure, relation); a person confirms, by group or pattern;
+   every confirmation is sealed with the evidence it covered; drift against the stored fingerprint
+   returns a name to "re-confirm"; corrections propagate to outputs from a stated time.
+2. **One model, many schemas from a sealed log.** Each schema is data (levels bound to ontology
+   types, naming rules, filters); its names are a read side kept current from the log (only what
+   changes), with a reverse table from any schema's name back to the one signal; history follows a
+   rename because read sides key on raw identity and resolve names at read time.
+3. **CLR plus engine bus.** Every wire language is a two-way profile onto one typed model; only the
+   CLR converts. Every engine (rules, maths, naming, context, learning, document, generator) plugs
+   into one contract: subscribe to changes, own state with checkpoint, seal results through its own
+   record kinds, answer through a read side, declare pools and budgets; engines never call each
+   other; the bus owns shutdown order.
+4. **Plant-specific learned models with sealed provenance.** Normal range per operating state,
+   relation curves (e.g. pump current vs drive frequency), small weight-and-bias models; each a
+   sealed version with its data window, settings and scores; approved before any rule uses it;
+   offered across sites only by consent.
+5. **Guarded writes measured against the process.** Limits as data, second-person approval with
+   expiry, exactly-once by sealed command id, read-back "written" and process-value "reached"
+   within a tolerance and settle time taken from the learned response model.
+6. **Documents filed into the ontology.** Uploads are stored once by content, filed to model views,
+   attached to machines and relations as evidence, searchable by a local vector index, and every
+   answer quotes its source page.
