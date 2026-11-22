@@ -226,6 +226,7 @@ function RecoveryStep({ signed, recoveryKey: key, onKey, fetcher, onStored }: {
  */
 function ConnectStep({ signed, fetcher, onDone }: { readonly signed: Signed; readonly fetcher?: Fetch | undefined; readonly onDone: () => void }) {
   const [offered, setOffered] = useState<readonly PluginCard[] | null>(null);
+  const [rows, setRows] = useState(0);
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -263,10 +264,12 @@ function ConnectStep({ signed, fetcher, onDone }: { readonly signed: Signed; rea
   useEffect(() => {
     let live = true;
     plugins(signed.token, fetcher)
-      .then((cards) => {
+      .then((offer) => {
         if (!live) {
           return;
         }
+        const cards = offer?.cards ?? null;
+        setRows(offer?.pageItems ?? 0);
         // The step always shows: with none beside the program it says so, and going on records
         // that none was chosen.
         setOffered(cards ?? []);
@@ -289,7 +292,7 @@ function ConnectStep({ signed, fetcher, onDone }: { readonly signed: Signed; rea
     <Page step={3} title={t.connect.title} explain={t.connect.explain} wide>
       {offered === null ? <p className="help">{problem === null ? t.connect.loading : null}</p> : (
         offered.length === 0 ? <p className="help">{en.plugins.noneBundled}</p>
-          : <PluginCards id="connect" cards={offered} groups={['plant', 'business', 'out']} ticked={ticked} onFlip={flip} />
+          : <PluginCards id="connect" cards={offered.map((c) => ({ ...c, suggested: c.ticked && !c.installed }))} groups={['plant', 'business', 'out']} ticked={ticked} onFlip={flip} size={rows} />
       )}
       {results === null ? null : <PluginResults results={results} />}
       {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}

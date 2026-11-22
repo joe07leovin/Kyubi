@@ -31,7 +31,7 @@ function Install({ id, view, groups, onInstalled }: {
   readonly groups: readonly PluginGroup[];
   readonly onInstalled?: (() => void) | undefined;
 }) {
-  const { client } = useEngine();
+  const { client, settings } = useEngine();
   const engineChange = useEngineChange();
   const cache = useQueryClient();
   const available = view.bundled.filter((b) => !b.installed && groups.includes(b.group));
@@ -72,7 +72,7 @@ function Install({ id, view, groups, onInstalled }: {
     <div className="install-packages">
       {available.length === 0
         ? <p className="help">{t.allInstalled}</p>
-        : <PluginCards id={id} cards={available} groups={groups} ticked={ticked} onFlip={flip} />}
+        : <PluginCards id={id} cards={available} groups={groups} ticked={ticked} onFlip={flip} size={settings.page_items} />}
       {results === null ? null : <PluginResults results={results} />}
       {failed && !busy ? <p className="field-problem" role="alert">{t.notAll}</p> : null}
       {said === null || said.kind === 'done' ? null

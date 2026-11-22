@@ -126,8 +126,11 @@ function cards(value: unknown): readonly PluginCard[] {
   return list.filter((c): c is PluginCard => typeof c === 'object' && c !== null && typeof Reflect.get(c, 'id') === 'string');
 }
 
+/** The packages offered, and how many rows the list shows at once. */
+export interface PluginOffer { readonly cards: readonly PluginCard[]; readonly pageItems: number }
+
 /** The packages offered; null when this box offers none (the step is left out). */
-export async function plugins(token: string, fetcher: Fetch = defaultFetch): Promise<readonly PluginCard[] | null> {
+export async function plugins(token: string, fetcher: Fetch = defaultFetch): Promise<PluginOffer | null> {
   const answer = await send(fetcher, 'GET', '/v1/first-run/plugins', null, token);
   if (answer.status === NOT_HERE || answer.status === NOT_KNOWN) {
     return null;
@@ -141,7 +144,15 @@ export async function plugins(token: string, fetcher: Fetch = defaultFetch): Pro
     }
     throw new FirstRunRefused(word);
   }
-  return cards(answer.value);
+  const offered = cards(answer.value);
+  return { cards: offered, pageItems: pageItems(answer.value, offered.length) };
+}
+
+/** How many rows the connector list shows at once: the screens' page size the engine sends with
+ * the packages, else all of them. */
+function pageItems(value: unknown, offered: number): number {
+  const given: unknown = typeof value === 'object' && value !== null ? Reflect.get(value, 'page_items') : null;
+  return typeof given === 'number' && Number.isInteger(given) && given > 0 ? given : offered;
 }
 
 /** What became of one chosen package. */

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { App } from '../../app/App';
@@ -153,26 +153,29 @@ describe('First run', () => {
     expect(screen.getByText(t.of(3))).toBeTruthy();
     // Not finished yet: a package can still be installed.
     expect(fake.calls.some((c) => c.path === '/v1/first-run/finish')).toBe(false);
-    const list = () => screen.getByRole('list', { name: en.plugins.list });
-    const pressed = (name: string) => screen.getByRole('button', { name: new RegExp(name) }).getAttribute('aria-pressed');
-    expect(list().querySelectorAll('li')).toHaveLength(3);
+    // One catalogue: the suggested ones (this box's role) on top, the compact list below.
+    const list = () => screen.getByRole('listbox', { name: en.plugins.list });
+    const rows = () => within(list()).queryAllByRole('option');
+    const ticked = (name: string) => within(list()).getByRole('option', { name: new RegExp(name) }).getAttribute('aria-selected');
+    expect(rows()).toHaveLength(3);
+    expect(within(screen.getByRole('region', { name: en.catalogue.suggested })).getAllByRole('button')).toHaveLength(1);
     // Ticked for this box's role (and the one already installed).
-    expect(pressed('native-opcua')).toBe('true');
-    expect(pressed('native-sap')).toBe('false');
+    expect(ticked('native-opcua')).toBe('true');
+    expect(ticked('native-sap')).toBe('false');
     expect(screen.getByText(en.plugins.ticked(2))).toBeTruthy();
     expectAccessible(container);
-    // By kind, and by a word of its card.
-    fireEvent.click(screen.getByRole('radio', { name: en.plugins.groups.business }));
-    expect(list().querySelectorAll('li')).toHaveLength(1);
-    fireEvent.click(screen.getByRole('radio', { name: en.plugins.groups.all }));
-    type(en.plugins.search, 'mqtt');
-    expect(list().querySelectorAll('li')).toHaveLength(1);
-    type(en.plugins.search, 'nothing like it');
-    expect(screen.getByText(en.plugins.none)).toBeTruthy();
-    type(en.plugins.search, '');
+    // By the package's own category, and by a word of its card.
+    fireEvent.click(screen.getByRole('button', { name: en.catalogue.count('Business', 1) }));
+    expect(rows()).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: en.catalogue.all(3) }));
+    type(en.catalogue.search, 'mqtt');
+    expect(rows()).toHaveLength(1);
+    type(en.catalogue.search, 'nothing like it');
+    expect(screen.getByText(en.catalogue.none)).toBeTruthy();
+    type(en.catalogue.search, '');
     // Untick OPC UA, tick SAP: only SAP is installed (MQTT already is).
-    fireEvent.click(screen.getByRole('button', { name: new RegExp('native-opcua') }));
-    fireEvent.click(screen.getByRole('button', { name: new RegExp('native-sap') }));
+    fireEvent.click(within(list()).getByRole('option', { name: /native-opcua/u }));
+    fireEvent.click(within(list()).getByRole('option', { name: /native-sap/u }));
     fireEvent.click(screen.getByRole('button', { name: t.connect.go }));
     expect(await screen.findByRole('heading', { name: t.site.title })).toBeTruthy();
     const installs = fake.calls.filter((c) => c.path === '/v1/first-run/plugins' && Array.isArray(c.body.install));

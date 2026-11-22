@@ -436,7 +436,10 @@ pub(crate) async fn handle(shared: Arc<Shared>, request: Request) -> Response {
                 if method == Method::GET {
                     // The reason is logged by the program's side.
                     let offered = plugins.offer().map_err(|_| Refused::Unavailable)?;
-                    return Ok(json(serde_json::json!({ "plugins": offered })));
+                    // The screens' page size goes with them: the list renders one window of rows.
+                    return Ok(json(
+                        serde_json::json!({ "plugins": offered, "page_items": shared.settings.limits.page_items.get() }),
+                    ));
                 }
                 let b: PluginsBody = serde_json::from_slice(&body).map_err(|_| Refused::Request)?;
                 // Bounded without reading the catalogue here (that read is the slow part): the

@@ -503,6 +503,8 @@ async fn the_admin_chooses_what_to_connect_before_the_end_and_never_after() {
     assert_eq!(status, 200);
     assert_eq!(offered["plugins"].as_array().unwrap().len(), 2);
     assert_eq!(offered["plugins"][0]["ticked"], true);
+    // The screens' page size goes with them, so the list renders one window of rows.
+    assert!(offered["page_items"].as_u64().is_some_and(|n| n > 0), "{offered}");
     // A package twice, or not a list: refused, nothing installed.
     let many = r#"{"install":["reader","sender","reader"]}"#;
     assert_eq!(

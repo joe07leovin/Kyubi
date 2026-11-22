@@ -229,6 +229,10 @@
   --trend-side: 320px;
   --trend-frame: 352px;
   --adapter-icon: 22px;
+  /* A catalogue's list and details sit side by side down to this width each, then stack. */
+  --catalogue-min: 340px;
+  /* A suggested card is never narrower than this; fewer per row instead. */
+  --catalogue-card-min: 200px;
   --pkg-columns: 3;
   --field-columns: 3;
   --step-num-width: 64px;

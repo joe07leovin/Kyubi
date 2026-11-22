@@ -4,9 +4,7 @@
 // set-up's Sources and Outputs, so a connector looks and is chosen the same everywhere.
 import { useState } from 'react';
 import { en } from '../strings/en';
-import { AdapterCards } from './AdapterCards';
-import { ChoiceCards } from './ChoiceCards';
-import { TextField } from './TextField';
+import { Catalogue, type CatalogueItem } from './Catalogue';
 
 const t = en.plugins;
 
@@ -22,50 +20,66 @@ export interface PluginCardData {
   readonly icon: readonly string[];
   readonly tags: readonly string[];
   readonly installed: boolean;
+  /** Suggested for this box by the package's own data. */
+  readonly suggested?: boolean | undefined;
 }
 
 /** One chosen package's result, with the reason when it was refused or failed. */
 export interface PluginOutcomeRow { readonly id: string; readonly result: PluginOutcome; readonly reason: string | null }
 
-type Shown = 'all' | PluginGroup;
-
-export function PluginCards({ id, cards, groups, ticked, onFlip }: {
-  /** Unique per screen: names the search field and the filter. */
+export function PluginCards({ id, cards, groups, ticked, onFlip, size }: {
+  /** Unique per screen: names the search field and the list. */
   readonly id: string;
   readonly cards: readonly PluginCardData[];
-  /** The groups offered in the filter; one group shows no filter. */
+  /** The groups offered here. */
   readonly groups: readonly PluginGroup[];
   readonly ticked: ReadonlySet<string>;
   readonly onFlip: (id: string) => void;
+  /** Rows shown at once: the screens' page size. */
+  readonly size: number;
 }) {
-  const [query, setQuery] = useState('');
-  const [group, setGroup] = useState<Shown>('all');
-  const words = query.trim().toLowerCase();
-  const shown = cards.filter((c) => groups.includes(c.group) && (group === 'all' || c.group === group)
-    && (words === '' || [c.id, c.description, ...c.tags].some((w) => w.toLowerCase().includes(words))));
-  const choices: readonly Shown[] = ['all', ...groups];
+  const offered = cards.filter((c) => groups.includes(c.group));
+  const [shown, setShown] = useState<string | null>(offered[0]?.id ?? null);
+  const items: readonly CatalogueItem[] = offered.map((c) => ({
+    id: c.id,
+    title: c.id,
+    line: c.description,
+    icon: c.icon,
+    // The package's own first tag is its category (card data); its group when it has none.
+    category: c.tags[0] ?? t.groups[c.group],
+    badge: c.installed ? `${c.version} · ${t.installed}` : c.version,
+    // Suggested for this box by the package's own data (its suggested_for roles).
+    suggested: c.suggested === true ? 0 : null,
+    words: c.tags,
+  }));
   return (
     <>
-      <TextField id={`${id}-search`} label={t.search} value={query} onChange={setQuery} />
-      {groups.length > 1 ? (
-        <ChoiceCards
-          label={t.filter}
-          name={`${id}-group`}
-          selected={group}
-          onSelect={(picked) => { setGroup(choices.find((g) => g === picked) ?? 'all'); }}
-          choices={choices.map((g) => ({ id: g, title: t.groups[g], detail: null }))}
-        />
-      ) : null}
       <p className="caption" role="status">{t.ticked(ticked.size)}</p>
-      {shown.length === 0 ? <p className="help">{t.none}</p> : (
-        <AdapterCards
-          label={t.list}
-          cards={shown.map((c) => ({ id: c.id, title: c.id, version: c.installed ? `${c.version} · ${t.installed}` : c.version, description: c.description, icon: c.icon, tags: c.tags }))}
-          selected={null}
-          chosen={ticked}
-          onPick={onFlip}
-        />
-      )}
+      <Catalogue
+        id={id}
+        label={t.list}
+        items={items}
+        size={size}
+        selected={shown}
+        chosen={ticked}
+        onPick={(picked) => { setShown(picked); onFlip(picked); }}
+        detail={(item) => {
+          const card = offered.find((c) => c.id === item.id);
+          return card === undefined ? null : (
+            <div className="catalogue-card">
+              <h3 className="h3">{card.id}</h3>
+              <p className="caption">{item.badge}</p>
+              <p>{card.description}</p>
+              {card.tags.length === 0 ? null : <p className="pkg-tags" aria-label={en.catalogue.tags}>{card.tags.map((tag) => <span key={tag}>{tag}</span>)}</p>}
+              {card.installed ? null : (
+                <button type="button" className={ticked.has(card.id) ? 'btn-2' : 'btn'} onClick={() => { onFlip(card.id); }}>
+                  {ticked.has(card.id) ? en.catalogue.untick : en.catalogue.install}
+                </button>
+              )}
+            </div>
+          );
+        }}
+      />
     </>
   );
 }

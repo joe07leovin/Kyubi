@@ -91,7 +91,7 @@ function stateful(start: SetupDraft) {
 const go = () => screen.getByRole('button', { name: new RegExp(`^${t.nextTo('')}|^${t.sign}$`) });
 /** Pick a package card, name the new connection and add it; its settings open in place. */
 const addConnection = async (card: RegExp, direction: 'in' | 'out', name: string) => {
-  fireEvent.click(await screen.findByRole('button', { name: card }));
+  fireEvent.click(await screen.findByRole('option', { name: card }));
   fireEvent.change(screen.getByLabelText(t.connectionName(direction)), { target: { value: name } });
   fireEvent.click(screen.getByRole('button', { name: t.addToSite }));
   return screen.findByRole('region', { name: t.settingsOf(name) });
@@ -109,20 +109,20 @@ describe('the sources step', () => {
     expect(await screen.findByText(t.thisSite(0))).toBeTruthy();
     // Nothing that is not in this version is mentioned.
     expect(document.body.textContent).not.toMatch(/not available|in this version/iu);
-    // Only packages that read a source are offered here, each with its version and state.
-    const cards = screen.getByRole('list', { name: t.adapters('in', 1) });
-    expect(within(cards).getByText(t.pkgVersion('1.0.0'))).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Broker sender/ })).toBeNull();
-    // The package's own picture and tags are on its card; its tags find it.
-    const reader = within(cards).getByRole('button', { name: /Press reader/ });
-    expect(within(reader).getByText('Plant')).toBeTruthy();
+    // Only packages that read a source are offered here, in the one catalogue, each with its version.
+    const list = screen.getByRole('listbox', { name: t.adapters('in', 1) });
+    expect(within(list).getByText(t.pkgVersion('1.0.0'))).toBeTruthy();
+    expect(screen.queryByRole('option', { name: /Broker sender/ })).toBeNull();
+    // The package's own picture is on its row; its tags find it and its details show them.
+    const reader = within(list).getByRole('option', { name: /Press reader/ });
     expect(reader.querySelector('.adapter-icon path')?.getAttribute('d')).toBe('M3 3.5h10v9H3z');
-    fireEvent.change(screen.getByRole('searchbox', { name: t.searchLabel('in') }), { target: { value: 'poll' } });
-    expect(within(screen.getByRole('list', { name: t.adapters('in', 1) })).getByRole('button', { name: /Press reader/ })).toBeTruthy();
-    // Search narrows the cards; nothing found says so.
-    fireEvent.change(screen.getByRole('searchbox', { name: t.searchLabel('in') }), { target: { value: 'kafka' } });
-    expect(screen.getByText(t.noMatch)).toBeTruthy();
-    fireEvent.change(screen.getByRole('searchbox', { name: t.searchLabel('in') }), { target: { value: 'press' } });
+    const search = screen.getByRole('searchbox', { name: en.catalogue.search });
+    fireEvent.change(search, { target: { value: 'poll' } });
+    expect(within(screen.getByRole('listbox', { name: t.adapters('in', 1) })).getByRole('option', { name: /Press reader/ })).toBeTruthy();
+    // Search narrows the list; nothing found says so.
+    fireEvent.change(search, { target: { value: 'kafka' } });
+    expect(screen.getByText(en.catalogue.none)).toBeTruthy();
+    fireEvent.change(search, { target: { value: 'press' } });
     const form = await addSource('press-1');
     expect(screen.getByText(t.thisSite(1))).toBeTruthy();
     expect(within(form).getByLabelText('Address')).toHaveProperty('value', '127.0.0.1');
@@ -191,7 +191,7 @@ describe('the outputs step', () => {
     const tested: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, preview: [] }, replaces: false };
     const { container, } = render(engineFor(stateful({ ...base, sources: [tested] }), <SetupScreen />).node);
     expect(await screen.findByText(t.nothingLeaves)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Press reader/ })).toBeNull();
+    expect(screen.queryByRole('option', { name: /Press reader/ })).toBeNull();
     const form = await addConnection(/Broker sender/, 'out', 'corporate-uns');
     expectAccessible(container);
     expect(within(form).queryByRole('button', { name: t.browse })).toBeNull();

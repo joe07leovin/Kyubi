@@ -1,8 +1,8 @@
 import { useDeferredValue, useState, type ReactNode } from 'react';
 import type { MachineTypeDraft, SchemaChoice, SetupDraftView, SetupEdit } from '../../api/types';
-import { usePoll } from '../../app/engine';
+import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
-import { AdapterCards } from '../../components/AdapterCards';
+import { Catalogue } from '../../components/Catalogue';
 import { EmptyState } from '../../components/EmptyState';
 import { en } from '../../strings/en';
 import { StepFoot } from './StepPage';
@@ -29,6 +29,7 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
   readonly onDone: () => void;
   readonly label: string;
 }) {
+  const { settings } = useEngine();
   const [choices] = usePoll((client, signal) => client.setupChoices(signal), 'setup_choices');
   const [picked, setPicked] = useState<string | null>(null);
   const [levels, setLevels] = useState<Level[] | null>(null);
@@ -82,29 +83,40 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
       <Show state={choices}>
         {(data) => data.schemas.length === 0 ? <EmptyState text={t.noSchemas} /> : <>
           {/* Packs as cards, like the plugin cards: icon, name, one line, all from the pack's own data. */}
-          <AdapterCards
+          <Catalogue
+            id="schemas"
             label={t.schemaTiles}
+            size={settings.page_items}
             selected={selected}
             onPick={(id) => { reset(); setPicked(id); }}
-            cards={data.schemas.map((s) => ({ id: s.id, title: s.title, version: s.in_use ? t.inUse : s.recommended ? t.recommended : '', description: s.line, icon: s.icon }))}
+            items={data.schemas.map((s) => ({
+              id: s.id, title: s.title, line: s.line, icon: s.icon,
+              // The pack's own category (card data).
+              category: s.category,
+              badge: s.in_use ? t.inUse : s.recommended ? t.recommended : '',
+              // No schema evidence is gathered yet: the pack's recommended flag suggests it.
+              suggested: s.recommended ? 0 : null,
+            }))}
+            detail={() => pack === null ? null : (
+              <div className="schema-preview">
+                <div>
+                  <h3 className="caption">{t.structure}</h3>
+                  <Show state={preview}>
+                    {(shownPreview) => <SchemaTree levels={shownPreview.tree.levels} types={edited === null ? shownPreview.tree.machine_types : types.map((m) => m.name)} />}
+                  </Show>
+                </div>
+                <div>
+                  <h3 className="caption">{t.valueNamed}</h3>
+                  <p className="mono path">{same(shown.map((l) => l.name), pack.levels) ? pack.example : shown.map((l) => l.name).join(t.levelJoin)}</p>
+                  <h3 className="caption">{t.publishedAs}</h3>
+                  <Show state={preview}>
+                    {(shownPreview) => <Published topic={shownPreview.sample.topic} payload={shownPreview.sample.payload} />}
+                  </Show>
+                </div>
+              </div>
+            )}
           />
           {pack === null ? null : <>
-            <div className="step-block schema-preview">
-              <div>
-                <h3 className="caption">{t.structure}</h3>
-                <Show state={preview}>
-                  {(shownPreview) => <SchemaTree levels={shownPreview.tree.levels} types={edited === null ? shownPreview.tree.machine_types : types.map((m) => m.name)} />}
-                </Show>
-              </div>
-              <div>
-                <h3 className="caption">{t.valueNamed}</h3>
-                <p className="mono path">{same(shown.map((l) => l.name), pack.levels) ? pack.example : shown.map((l) => l.name).join(t.levelJoin)}</p>
-                <h3 className="caption">{t.publishedAs}</h3>
-                <Show state={preview}>
-                  {(shownPreview) => <Published topic={shownPreview.sample.topic} payload={shownPreview.sample.payload} />}
-                </Show>
-              </div>
-            </div>
             {template === null || template.machine_kinds.length === 0 ? null : (
               <div className="step-block">
                 <h3 className="caption">{t.fromTemplate(template.label)}</h3>
@@ -235,7 +247,9 @@ function SchemaTree({ levels, types }: { readonly levels: readonly string[]; rea
   const node = (at: number): ReactNode => {
     const name = levels[at];
     if (name === undefined) { return null; }
-    return <li>{name}{at === machineAt && types.length > 0 ? <span className="help"> {t.typesUnder(types)}</span> : null}{at + 1 < levels.length ? <ul>{node(at + 1)}</ul> : null}</li>;
+    // The machine types hang under the machine level, beside the next level.
+    const typed = at === machineAt ? types.map((type) => <li key={`type-${type}`} className="schema-type">{type}</li>) : [];
+    return <li key={`level-${String(at)}`}>{name}{at + 1 < levels.length || typed.length > 0 ? <ul>{typed}{node(at + 1)}</ul> : null}</li>;
   };
   return levels.length === 0 ? <p className="help">{t.flat}</p> : <ul className="schema-tree" aria-label={t.structure}>{node(0)}</ul>;
 }

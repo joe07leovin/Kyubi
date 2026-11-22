@@ -8,9 +8,8 @@ import { useEffect, useState } from 'react';
 import type { AdapterChoice, Direction, DraftConnection, FoundPoint, SetupDraftView, SetupField } from '../../api/types';
 import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
-import { AdapterCards } from '../../components/AdapterCards';
+import { Catalogue } from '../../components/Catalogue';
 import { AdapterIcon } from '../../components/AdapterIcon';
-import { EmptyState } from '../../components/EmptyState';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Table } from '../../components/Table';
 import { TextField } from '../../components/TextField';
@@ -54,7 +53,7 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
     setChange('', true);
   }, [change, connections, edit, setChange]);
   const [adding, setAdding] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
+  const { settings } = useEngine();
   return (
     <Show state={choices}>
       {(offer) => {
@@ -62,7 +61,6 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
         const template = offer.templates.find((x) => x.id === view.draft.template) ?? null;
         const typical = new Set(direction === 'in' ? (template?.sources ?? []) : (template?.outputs ?? []));
         const packages = offer.adapters.filter((a) => a.direction === direction).sort((a, b) => Number(typical.has(b.id)) - Number(typical.has(a.id)));
-        const found = packages.filter((p) => `${p.setup.label} ${p.setup.description} ${p.id} ${(p.presentation?.tags ?? []).join(' ')}`.toLowerCase().includes(search.trim().toLowerCase()));
         const packOf = (c: DraftConnection) => packages.find((p) => p.id === c.adapter && p.version === c.version) ?? null;
         const newPack = packages.find((p) => p.id === adding) ?? null;
         return (
@@ -104,7 +102,6 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
             <section className="add-side" aria-labelledby={`add-${direction}`}>
               <div className="add-head">
                 <h3 id={`add-${direction}`} className="caption">{t.addSide(direction)}</h3>
-                <input className="input" type="search" aria-label={t.searchLabel(direction)} placeholder={t.search(packages.length)} value={search} onChange={(e) => { setSearch(e.target.value); }} />
               </div>
               <h3 className="caption">{t.adapters(direction, packages.length)}</h3>
               {packages.length === 0 ? (
@@ -112,12 +109,30 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
                   <p className="help">{t.noPackages(direction)}</p>
                   <InstallPackages id={`install-${direction}`} groups={direction === 'in' ? INSTALL_IN : INSTALL_OUT} />
                 </>
-              ) : found.length === 0 ? <EmptyState text={t.noMatch} /> : (
-                <AdapterCards
+              ) : (
+                <Catalogue
+                  id={`adapters-${direction}`}
                   label={t.adapters(direction, packages.length)}
+                  size={settings.page_items}
                   selected={adding}
                   onPick={(id) => { edit.clear(); setOpen(null); setAdding(id); }}
-                  cards={found.map((p) => ({ id: p.id, title: p.setup.label, version: t.pkgVersion(p.version), description: p.setup.description, icon: p.presentation?.icon, tags: typical.has(p.id) ? [t.typical, ...(p.presentation?.tags ?? [])] : p.presentation?.tags }))}
+                  items={packages.map((p) => ({
+                    id: p.id, title: p.setup.label, line: p.setup.description, icon: p.presentation?.icon,
+                    // The package's own first tag is its category (card data).
+                    category: p.presentation?.tags[0] ?? t.adapters(direction, packages.length),
+                    badge: t.pkgVersion(p.version),
+                    // The chosen template's typical packages are the suggestions (template data).
+                    suggested: typical.has(p.id) ? 0 : null,
+                    words: p.presentation?.tags,
+                  }))}
+                  detail={(item) => (
+                    <div className="catalogue-card">
+                      <h3 className="h3">{item.title}</h3>
+                      <p className="caption">{item.badge}</p>
+                      <p>{item.line}</p>
+                      {item.words === undefined || item.words.length === 0 ? null : <p className="pkg-tags">{item.words.map((tag) => <span key={tag}>{tag}</span>)}</p>}
+                    </div>
+                  )}
                 />
               )}
               {packages.length === 0 ? null : (

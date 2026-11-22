@@ -1111,9 +1111,13 @@ h3.caption, .flow-heading, .flow-heading:last-child, .field-label, th, dt, .fact
 /* Set-up, Schema (owner 2026-11-22): the chosen schema's structure and how a name reads, side by
    side; editing waits under Customise. */
 .schema-preview { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
-.schema-tree, .schema-tree ul { list-style: none; margin: 0; padding-left: var(--space-3); }
-.schema-tree { padding-left: 0; }
-.schema-tree li { padding: var(--space-1) 0 0; }
+/* The schema tree drawn with connector lines (├─ └─), in the edge tone. */
+.schema-tree, .schema-tree ul { list-style: none; margin: 0; padding: 0; }
+.schema-tree ul { margin-left: var(--space-2); }
+.schema-tree ul > li { position: relative; padding: var(--space-1) 0 0 var(--space-4); }
+.schema-tree ul > li::before { content: ''; position: absolute; left: 0; top: 0; width: var(--space-3); height: calc(var(--space-1) + var(--space-3) / 2 + var(--space-1)); border-left: var(--rule) solid var(--edge-3); border-bottom: var(--rule) solid var(--edge-3); }
+.schema-tree ul > li:not(:last-child)::after { content: ''; position: absolute; left: 0; top: 0; bottom: 0; border-left: var(--rule) solid var(--edge-3); }
+.schema-tree .schema-type { color: var(--text-secondary); }
 .published { margin: 0; display: grid; gap: var(--space-1); }
 .published dd { margin: 0; }
 .published .payload { margin: 0; padding: var(--space-2); background: var(--layer-inset); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -1124,3 +1128,21 @@ h3.caption, .flow-heading, .flow-heading:last-child, .field-label, th, dt, .fact
    (components/useFilled.ts); autofill sends no input event of its own. */
 @keyframes k-autofill { from { opacity: 1; } to { opacity: 1; } }
 .input:-webkit-autofill, .input:autofill { animation: k-autofill var(--dur-base); }
+
+/* One catalogue for every list of packs (owner 2026-11-22): suggestions, search and chips, a compact
+   list with its window of rows, the picked one's details on the right. */
+.catalogue { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--catalogue-min), 1fr)); gap: var(--space-4); align-items: start; }
+.catalogue .pkgs { grid-template-columns: repeat(auto-fill, minmax(var(--catalogue-card-min), 1fr)); }
+.catalogue-main { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.catalogue-find { display: flex; flex-direction: column; gap: var(--space-2); }
+.catalogue-chips { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.catalogue-chips .chip[aria-pressed='true'] { background: var(--sel-bg); color: var(--sel-fg); }
+.catalogue-rows [role='listbox'] { display: flex; flex-direction: column; background: var(--layer-panel); border: var(--rule) solid var(--edge-panel); border-radius: var(--radius-sm); }
+.catalogue-row { display: grid; grid-template-columns: var(--adapter-icon) minmax(0, 1fr) auto var(--icon); align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); background: transparent; border: 0; border-bottom: var(--rule) solid var(--edge-panel); color: var(--text-primary); text-align: start; cursor: pointer; }
+.catalogue-row:last-child { border-bottom: 0; }
+.catalogue-row[data-active='true'], .catalogue-row:hover { background: var(--layer-inset); }
+.catalogue-row[aria-selected='true'] { background: var(--sel-bg); color: var(--sel-fg); }
+.catalogue-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.catalogue-detail { padding: var(--space-3); background: var(--layer-panel); border: var(--rule) solid var(--edge-panel); border-radius: var(--radius-sm); min-width: 0; }
+.catalogue-detail .schema-preview { grid-template-columns: minmax(0, 1fr); }
+.catalogue-card { display: flex; flex-direction: column; gap: var(--space-2); align-items: start; }
