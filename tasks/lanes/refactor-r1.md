@@ -275,3 +275,4 @@ reviewer.
 | Tests | 261 = 121 commands + 139 engine (+1 ignored), same as before; 1 failed: the storage refusal |
 Not done: the collector as an `Engine` on the bus (E4) and the 8 print sites.
 | Affected (base origin/main, 90 crates, head 9bbe1d84) | fmt, architecture (40) ok; 2,546 passed, 1 failed: the storage refusal; clippy refused one helper the removed reach rule left unused (`crate_paths`), removed in the next commit (clippy on kyubi-connectors clean after) |
+| Freeze (main 1dd1d6b2 merged, head 73d017f4, 99 crates) | fmt, clippy, architecture (43) ok; 2,700 passed, 1 failed: the storage refusal. Main's new code moved with the engine where it belongs: deploy_folder, learning_log, output_schemas, definitions_log to kyubi-collector; the first-run installer and screen role import from the library |
