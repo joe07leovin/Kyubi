@@ -858,6 +858,10 @@ export const en = {
     wordsMore: 'More words than one page shows.',
     wordIn: (column: string) => `in ${column}`,
   },
+  visualisers: {
+    /** Told to a visualiser whose data request got no answer. */
+    noAnswer: 'the engine did not answer',
+  },
 };
 
 export type Strings = typeof en;
