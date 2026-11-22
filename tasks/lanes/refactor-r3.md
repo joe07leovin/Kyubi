@@ -81,3 +81,4 @@ protocol code of any package; R6 (commands).
 | rule | | `adapters_and_infrastructure_depend_on_no_feature_crate` counts kyubi-command as a feature (checked: fails when native-modbus-write depends on it again) |
 | tests | | command, contract, gateway, the write and intake packages: 117 passed; architecture 35; runtime_documents ok |
 | affected (base origin/main, 94 crates, head df90b2d3) | | fmt, clippy, architecture ok; 2,615 passed, 1 failed: the storage refusal |
+| main merged again | | origin/main afa846c3: its new native-clamav-scan (a one-shot scanner) starts through the shared runtime's new blocking entry (`main_blocking`: manifest flag, serve in place, stop line; a cause with no words says nothing, so a closed output still fails silently); the list stays at 6 |

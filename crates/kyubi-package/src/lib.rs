@@ -50,10 +50,71 @@ where
     match run(package, args, &mut std::io::stdout()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("{}", stop_line(stop, &error));
+            say(stop, &error);
             ExitCode::FAILURE
         }
     }
+}
+
+/// A one-shot package with no async runtime (it answers once on its standard streams and
+/// exits): the same manifest flag, stop line and exit code, with `serve` run in place.
+pub fn main_blocking<M, S>(package: Package<M, S>) -> ExitCode
+where
+    M: serde::Serialize,
+    S: FnOnce(Vec<String>) -> Result<(), String>,
+{
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let stop = package.stop;
+    match run_blocking(package, args, &mut std::io::stdout()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            say(stop, &error);
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Prints the stop line; a cause with no words (a closed output) says nothing.
+fn say(stop: Stop, error: &str) {
+    let line = stop_line(stop, error);
+    if !line.is_empty() {
+        eprintln!("{line}");
+    }
+}
+
+/// [`main_blocking`] without the process.
+///
+/// # Errors
+/// The manifest arguments are wrong, the manifest cannot be made, or the package stops with
+/// an error.
+pub fn run_blocking<M, S>(
+    package: Package<M, S>,
+    args: Vec<String>,
+    out: &mut dyn std::io::Write,
+) -> Result<(), String>
+where
+    M: serde::Serialize,
+    S: FnOnce(Vec<String>) -> Result<(), String>,
+{
+    if args.first().is_some_and(|arg| arg == "--package-manifest") {
+        return manifest(package.manifest, &args, out);
+    }
+    (package.serve)(args)
+}
+
+/// Prints the manifest for `--package-manifest ARTIFACT DIGEST LENGTH`.
+fn manifest<M: serde::Serialize>(
+    make: fn(String, String, u64) -> Result<M, String>,
+    args: &[String],
+    out: &mut dyn std::io::Write,
+) -> Result<(), String> {
+    let [_, artifact, digest, length] = args else {
+        return Err("Expected artifact, fingerprint and length".into());
+    };
+    let length = length.parse().map_err(|_| "Invalid length")?;
+    let manifest = make(artifact.clone(), digest.clone(), length)?;
+    let text = toml::to_string(&manifest).map_err(|e| e.to_string())?;
+    write!(out, "{text}").map_err(|e| e.to_string())
 }
 
 /// The line a package prints when it stops with `error`.
@@ -81,13 +142,7 @@ where
     F: Future<Output = Result<(), String>>,
 {
     if args.first().is_some_and(|arg| arg == "--package-manifest") {
-        let [_, artifact, digest, length] = args.as_slice() else {
-            return Err("Expected artifact, fingerprint and length".into());
-        };
-        let length = length.parse().map_err(|_| "Invalid length")?;
-        let manifest = (package.manifest)(artifact.clone(), digest.clone(), length)?;
-        let text = toml::to_string(&manifest).map_err(|e| e.to_string())?;
-        return write!(out, "{text}").map_err(|e| e.to_string());
+        return manifest(package.manifest, &args, out);
     }
     let mut builder = match package.runtime {
         Runtime::CurrentThread => tokio::runtime::Builder::new_current_thread(),

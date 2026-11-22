@@ -121,3 +121,38 @@ fn the_stop_line_withholds_or_says_the_cause() {
     );
     assert_eq!(stop_line(Stop::Said(None), "no route"), "no route");
 }
+
+#[test]
+fn a_one_shot_package_serves_in_place_and_prints_its_manifest() {
+    let mut out = Vec::new();
+    let package = Package {
+        manifest,
+        runtime: Runtime::CurrentThread,
+        stop: Stop::Said(None),
+        serve: |given: Vec<String>| {
+            assert_eq!(given, ["--scan"]);
+            Err("Unexpected package arguments".to_owned())
+        },
+    };
+    assert_eq!(
+        run_blocking(package, args(&["--scan"]), &mut Vec::new()),
+        Err("Unexpected package arguments".to_owned())
+    );
+    let package = Package {
+        manifest,
+        runtime: Runtime::CurrentThread,
+        stop: Stop::Said(None),
+        serve: |_: Vec<String>| -> Result<(), String> { panic!("served for a manifest") },
+    };
+    run_blocking(
+        package,
+        args(&["--package-manifest", "a.exe", "abc", "12"]),
+        &mut out,
+    )
+    .unwrap();
+    assert!(
+        String::from_utf8(out)
+            .unwrap()
+            .starts_with("artifact = \"a.exe\"")
+    );
+}
