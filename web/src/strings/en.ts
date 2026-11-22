@@ -33,6 +33,10 @@ function bytes(value: number): string {
   return `${byteNumber.format(amount)} ${BYTE_UNITS[unit] ?? 'B'}`;
 }
 const plural = (n: number, singular: string, many: string) => `${count(n)} ${n === 1 ? singular : many}`;
+const DOCUMENT_KINDS: Readonly<Record<string, string>> = { dexpi: 'DEXPI', datasheet: 'Datasheet', logbook: 'Logbook', pid: 'P&ID' };
+const FINDING_KINDS: Readonly<Record<string, string>> = { machine: 'machine', instrument: 'instrument', connection: 'connects to', on: 'sits on', type: 'type', range: 'range', alarm: 'alarm', unit: 'unit', event: 'event', tag: 'tag' };
+const DOCUMENT_READERS: Readonly<Record<string, string>> = { dexpi: 'stated by the DEXPI model', rules: 'read from the text', ask: 'read by Ask, quote checked on the page', logbook: 'a dated logbook line', pid: 'a label on the drawing', annotation: 'a note a person added to the page' };
+const SURE_WORDS: Readonly<Record<string, string>> = { high: 'high', medium: 'medium', low: 'low' };
 
 /** What the first-run wizard and sign-in say for each refusal word of the front door. */
 const FIRST_RUN_REFUSALS: Readonly<Record<string, string>> = {
@@ -219,6 +223,42 @@ export const en = {
       holdsFrom: (from: number) => (from === 1 ? 'every link holds' : `every link holds from record ${count(from)}`), empty: 'nothing sealed yet',
       broken: (at: number, reason: string) => `The chain breaks at record ${count(at)}: ${reason}. Nothing has been changed; the records before it are as sealed.`, brokenShort: (at: number) => `breaks at record ${count(at)}`,
       kinds: KEPT_KINDS },
+  },
+  documents: {
+    none: 'No documents yet. Put DEXPI files, datasheets, logbooks and P&IDs in the documents folder beside the configuration; each is read once and kept encrypted.',
+    kinds: DOCUMENT_KINDS,
+    found: 'Found', why: 'Why', sure: 'Sure',
+    findingKinds: FINDING_KINDS,
+    readers: DOCUMENT_READERS,
+    where: (page: number, place: string) => (page === 0 ? place : `page ${count(page)}, ${place}`),
+    sureWords: SURE_WORDS,
+    meta: (pages: number, size: number, versions: number) => `${plural(pages, 'page', 'pages')} · ${bytes(size)} · ${plural(versions, 'version', 'versions')}`,
+    about: (meta: string, linked: string) => `${meta} · ${linked}`,
+    by: (reader: string) => `· ${reader}`,
+    linked: (links: readonly string[]) => (links.length === 0 ? 'not linked to a machine or site yet' : `linked to ${links.join(', ')}`),
+    adds: (n: number) => `This document adds · ${count(n)}`,
+    unchanged: 'Nothing changes until confirmed.',
+    confirm: (n: number) => `Confirm ${count(n)} →`,
+    decline: 'Decline',
+    working: 'Working…',
+    confirmed: (by: string) => `Confirmed by ${by}: evidence for naming and the model`,
+    declined: (by: string) => `Declined by ${by}: not used as evidence`,
+    done: 'Done. The decision is sealed.',
+    more: (n: number) => `${plural(n, 'finding', 'findings')} more not shown`,
+    search: 'Find in documents', find: 'Find',
+    searchHelp: 'Searches every page on this site; each passage names its page.',
+    noPassage: 'No passage matches these words.',
+    passage: (name: string, page: number) => `${name} · page ${count(page)}`,
+    refused: 'Not read',
+    index: (model: string, passages: number, size: number) => `Search index: ${model}, ${plural(passages, 'passage', 'passages')}, ${bytes(size)} in memory`,
+    notShown: (n: number) => `${plural(n, 'document', 'documents')} more not shown`,
+    filesTo: (links: readonly string[]) => `Files to ${links.join(' · ')}`,
+    upload: 'Add a document', uploadHelp: 'Or drop files anywhere. Kyubi reads each one, keeps it encrypted and proposes where it belongs.',
+    uploading: (name: string) => `Adding ${name}…`,
+    uploaded: (name: string, known: boolean) => (known ? `${name} is already kept.` : `${name} added. Kyubi proposes where it belongs in Model › From drawings.`),
+    uploadRefused: (name: string) => `${name} was not added: not a file Kyubi reads, too large, or not allowed here.`,
+    dropHere: 'Drop to add to the documents',
+    seeFiling: 'See the filing',
   },
   writes: {
     policy: (points: number) => `${plural(points, 'point', 'points')} may be written`,

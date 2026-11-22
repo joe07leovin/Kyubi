@@ -1,0 +1,7 @@
+EXAMPLE shift log, pumping station area A1
+2026-11-02 06:10 P-101 started after maintenance, flow steady
+2026-11-02 08:14 P-101 mechanical seal leaking, isolated with V-12
+2026-11-02 11:30 Seal kit replaced on P-101, test run OK (EXAMPLE fitter)
+2026-11-03 07:45 VSD-1 tripped on overcurrent, reset, P-101 back in service
+Remember to order spare filters
+FT-7 reading low, check calibration next week

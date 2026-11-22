@@ -320,13 +320,13 @@ fn uploads_are_bounded_and_kept_by_their_digest_with_an_entry_each() {
             ),
         ] {
             assert_eq!(
-                api::Uploads::upload(&*ports, &alice, bad).await.err(),
+                api::AskUploads::upload(&*ports, &alice, bad).await.err(),
                 Some(refused)
             );
         }
         assert!(!ask_setup::uploads_dir(&config).exists());
         let text = "Pump 1 trips above 80 C.\n".to_owned();
-        let kept = api::Uploads::upload(
+        let kept = api::AskUploads::upload(
             &*ports,
             &alice,
             upload("pumps.md", "text/markdown", text.clone()),
@@ -337,7 +337,7 @@ fn uploads_are_bounded_and_kept_by_their_digest_with_an_entry_each() {
         assert_eq!(*kept.digest.0.as_bytes(), digest);
         assert_eq!((kept.bytes, kept.by.as_str()), (text.len() as u64, "alice"));
         // The same bytes again: one file, two entries.
-        api::Uploads::upload(
+        api::AskUploads::upload(
             &*ports,
             &person("bob"),
             upload("copy.md", "text/markdown", text.clone()),

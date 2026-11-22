@@ -3,6 +3,8 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Client, type Fetch } from '../api/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AskPanel, ASK_SETUP_HREF } from '../components/AskPanel';
+import { DropAnywhere, Upload } from '../components/Upload';
+import { useEngine } from './engine';
 import { AskRule } from '../features/rules/AskRule';
 import { TopBar, type Crumb } from '../components/TopBar';
 import { Faults } from './Faults';
@@ -169,6 +171,7 @@ export function App({ fetcher, now = systemClock }: AppProps) {
 function Workspace() {
   const preferences = usePreferences();
   const { askOpen, setAskOpen } = preferences;
+  const { client } = useEngine();
   const askLeaving = useLeaving(askOpen);
   const hash = useLocationHash();
   const [site] = useSite();
@@ -191,6 +194,7 @@ function Workspace() {
         end={screens.filter((s) => s.placement === 'end').map(item)}
       />
       <main id="view">
+        <DropAnywhere client={client}>
         <Faults />
         {Screen === null ? (
           <>
@@ -202,14 +206,15 @@ function Workspace() {
         ) : (
           <Screen key={entry.route} />
         )}
+        </DropAnywhere>
       </main>
-      {!askOpen && !askLeaving ? null : <AskPanelOf leaving={askLeaving} screen={en.nav[entry.id]} onClose={() => { setAskOpen(false); }}>{entry.id === 'rules' ? <AskRule /> : undefined}</AskPanelOf>}
+      {!askOpen && !askLeaving ? null : <AskPanelOf leaving={askLeaving} upload={<Upload client={client} />} screen={en.nav[entry.id]} onClose={() => { setAskOpen(false); }}>{entry.id === 'rules' ? <AskRule /> : undefined}</AskPanelOf>}
     </div>
   );
 }
 
 /** The Ask panel with Ask's setup read through the one engine cache. */
-function AskPanelOf({ screen, onClose, children, leaving = false }: { readonly screen: string; readonly onClose: () => void; readonly children?: ReactNode; readonly leaving?: boolean }) {
+function AskPanelOf({ screen, onClose, children, upload, leaving = false }: { readonly screen: string; readonly onClose: () => void; readonly children?: ReactNode; readonly upload?: ReactNode; readonly leaving?: boolean }) {
   const [setup] = usePoll((client, signal) => client.askSetup(signal), 'ask-setup');
-  return <AskPanel leaving={leaving} screen={screen} onClose={onClose} setup={setup.kind === 'ready' ? setup.data : null}>{children}</AskPanel>;
+  return <AskPanel leaving={leaving} upload={upload} screen={screen} onClose={onClose} setup={setup.kind === 'ready' ? setup.data : null}>{children}</AskPanel>;
 }

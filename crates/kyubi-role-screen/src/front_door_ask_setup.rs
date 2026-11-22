@@ -97,7 +97,7 @@ impl api::AskSetup for Ports {
 }
 
 #[async_trait]
-impl api::Uploads for Ports {
+impl api::AskUploads for Ports {
     async fn upload(
         &self,
         caller: &api::Caller,

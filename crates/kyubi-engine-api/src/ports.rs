@@ -98,7 +98,7 @@ change_port!(
 /// Bounded text uploads, kept by their SHA-256 in one engine-owned folder with an entry each
 /// (who, when, name, digest, size, type) for the document store to take over.
 #[async_trait]
-pub trait Uploads: Send + Sync {
+pub trait AskUploads: Send + Sync {
     /// Keep one upload after its access record is sealed.
     async fn upload(&self, caller: &Caller, upload: Upload) -> Result<UploadView, Error>;
 }
@@ -119,6 +119,18 @@ pub trait AskField: Send + Sync {
     async fn start(&self, caller: &Caller, ask: FieldAsk) -> Result<JobHandle, Error>;
     /// The draft as it stands (its text is the drafted value).
     async fn draft(&self, caller: &Caller, job: &JobHandle) -> Result<SchemaDraftView, Error>;
+}
+/// The one upload flow for documents (Ask, Model › From drawings, a machine's page,
+/// drag-and-drop): the bytes go into the document store; filing is proposed on the document
+/// and confirmed through the context review and apply.
+#[async_trait]
+pub trait Uploads: Send + Sync {
+    /// Take one file.
+    async fn upload(
+        &self,
+        caller: &Caller,
+        file: DocumentUpload,
+    ) -> Result<DocumentUploaded, Error>;
 }
 /// Shared progress belongs to the engine, not an HTTP connection/session.
 #[async_trait]

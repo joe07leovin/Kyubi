@@ -209,8 +209,9 @@ impl FakeEngine {
             schemas: None,
             ask_schemas: None,
             ask_setup: Some(self.clone()),
-            uploads: Some(self.clone()),
+            ask_uploads: Some(self.clone()),
             ask_field: None,
+            uploads: None,
             rules: None,
             learning: None,
             writes: Some(self.clone()),
@@ -395,6 +396,7 @@ impl Look for FakeEngine {
             | LookQuery::Flows {}
             | LookQuery::Kept {}
             | LookQuery::Writes {}
+            | LookQuery::Documents { .. }
             | LookQuery::Learning {} => self.plant.look(&query, budget),
             LookQuery::AskSetup {} => self.ask.view().map(LookReply::AskSetup),
             // The door answers who is asking; an engine never does.
@@ -525,7 +527,7 @@ impl AskSetup for FakeEngine {
     }
 }
 #[async_trait]
-impl Uploads for FakeEngine {
+impl AskUploads for FakeEngine {
     async fn upload(&self, caller: &Caller, upload: Upload) -> Result<UploadView, Error> {
         increment(&self.review_calls);
         self.ask.upload(caller, upload)

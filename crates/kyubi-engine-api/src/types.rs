@@ -314,6 +314,14 @@ pub enum LookQuery {
     Kept {},
     /// Writable points and their limits, requests waiting for approval, last writes.
     Writes {},
+    /// Plant documents read into evidence, and passages found for a search.
+    Documents {
+        /// Words to search the documents' passages for; absent lists documents only.
+        #[serde(default)]
+        search: Option<String>,
+        /// Maximum documents and passages.
+        limit: NonZeroUsize,
+    },
     /// The site's schemas.
     Schemas {},
     /// One schema and a page of its names.
@@ -344,7 +352,8 @@ impl LookQuery {
             | Self::Unsure { limit, .. }
             | Self::NameGroups { limit }
             | Self::UnknownWords { limit, .. }
-            | Self::Schema { limit, .. } => Some(*limit),
+            | Self::Schema { limit, .. }
+            | Self::Documents { limit, .. } => Some(*limit),
             Self::ReadLog { query } => Some(query.limit),
             // The trend read side applies its own points and signals limits from its settings.
             Self::Trend { .. }
@@ -482,6 +491,8 @@ pub enum LookReply {
     Kept(crate::views::KeptView),
     /// Writes.
     Writes(crate::views::WritesView),
+    /// Documents.
+    Documents(crate::views::DocumentsView),
 }
 impl LookReply {
     /// Whether this reply answers `query`'s kind.
@@ -517,6 +528,7 @@ impl LookReply {
                 | (LookQuery::SignalNames { .. }, Self::SignalNames(_))
                 | (LookQuery::Kept {}, Self::Kept(_))
                 | (LookQuery::Writes {}, Self::Writes(_))
+                | (LookQuery::Documents { .. }, Self::Documents(_))
         )
     }
     /// Items in the reply's list or page.
@@ -548,6 +560,7 @@ impl LookReply {
             Self::Kept(v) => v.kinds.len(),
             Self::Writes(v) => v.points.len().max(v.waiting.len()).max(v.last.len()),
             Self::AskSetup(v) => v.owner_steps.len().max(v.upload_types.len()),
+            Self::Documents(v) => v.documents.len().max(v.passages.len()),
             Self::Health(_) | Self::Screens(_) | Self::SetupDraft(_) => 0,
         }
     }
@@ -668,6 +681,24 @@ pub struct ContextChange {
     /// A person's edit on that view; None for a prepared candidate.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edit: Option<crate::MappingEdit>,
+}
+impl ContextChange {
+    /// A confirm or decline of a document version's findings: a prepared Model candidate named
+    /// `documents.confirm.<version>` or `documents.decline.<version>`; the version and whether
+    /// it confirms.
+    pub fn document_decision(&self) -> Option<(String, bool)> {
+        if self.resource != ContextResource::Model {
+            return None;
+        }
+        let id = self.candidate.id.as_str();
+        let (confirmed, version) = if let Some(v) = id.strip_prefix("documents.confirm.") {
+            (true, v)
+        } else {
+            (false, id.strip_prefix("documents.decline.")?)
+        };
+        (version.len() == 64 && version.bytes().all(|b| b.is_ascii_hexdigit()))
+            .then(|| (version.to_owned(), confirmed))
+    }
 }
 /// Data movement uses reviewed engine-owned artifacts and existing log identities.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

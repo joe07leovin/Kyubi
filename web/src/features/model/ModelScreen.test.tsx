@@ -299,7 +299,7 @@ describe('ModelScreen', () => {
     expect(screen.getByText('41')).toBeTruthy();
     expect(screen.getByText(en.age.ago(4000))).toBeTruthy();
     for (const name of [m.relations, m.context]) { expect(within(screen.getByRole('region', { name })).getByText(en.unavailable)).toBeTruthy(); }
-    for (const name of [m.tabs.ontology, m.tabs.drawings]) {
+    for (const name of [m.tabs.ontology]) {
       fireEvent.click(screen.getByRole('button', { name }));
       expect(within(screen.getByRole('region', { name })).getByText(en.unavailable)).toBeTruthy();
     }

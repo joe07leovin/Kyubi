@@ -1303,13 +1303,63 @@ expires = "2027-02-15"
 scope = "workspace-licensing"
 
 [suites.tools]
-python_modules = ["tools.smoke.test_run", "tools.smoke.test_cleanup", "tools.test_build_setup", "tools.test_repeat_load", "tools.tests.test_checks", "tools.tests.test_line_endings", "tools.tests.test_install_roles", "tools.tests.test_package_card", "tools.tests.test_package_adapters", "tools.tests.test_sbom"]
+python_modules = ["tools.smoke.test_run", "tools.smoke.test_cleanup", "tools.test_build_setup", "tools.test_repeat_load", "tools.tests.test_checks", "tools.tests.test_line_endings", "tools.tests.test_install_roles", "tools.tests.test_package_card", "tools.tests.test_package_adapters", "tools.tests.test_sbom", "tools.tests.test_cloud_harness"]
 
 [suites.tools-local]
-python_modules = ["tools.smoke.test_run", "tools.smoke.test_cleanup", "tools.test_build_setup", "tools.test_repeat_load", "tools.tests.test_checks", "tools.tests.test_line_endings", "tools.tests.test_install_roles", "tools.tests.test_package_card", "tools.tests.test_package_adapters", "tools.tests.test_sbom"]
+python_modules = ["tools.smoke.test_run", "tools.smoke.test_cleanup", "tools.test_build_setup", "tools.test_repeat_load", "tools.tests.test_checks", "tools.tests.test_line_endings", "tools.tests.test_install_roles", "tools.tests.test_package_card", "tools.tests.test_package_adapters", "tools.tests.test_sbom", "tools.tests.test_cloud_harness"]
 
 [suites.tools-windows]
 python_modules = ["tools.tests.test_checks", "tools.tests.test_line_endings"]
+
+[[expected_python]]
+name = "tools.tests.test_cloud_harness.Checks.test_a_site_counts_as_resumed_only_when_its_head_moved"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_cloud_harness.Checks.test_a_wait_returns_the_first_answer_and_fails_naming_what_it_waited_for"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_cloud_harness.Checks.test_nexos_certificate_names_its_public_address_and_nexos_values_hold_no_private_key"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_cloud_harness.Checks.test_terraform_runs_in_the_runs_own_folder_and_reports_what_is_left"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_cloud_harness.Guards.test_a_run_without_aws_keys_starts_nothing"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_cloud_harness.Guards.test_the_operator_is_one_address_or_a_small_range_never_the_internet"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_cloud_harness.Guards.test_the_settings_are_exactly_the_known_sections"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_cloud_harness.Order.test_a_failing_step_is_named_the_rest_skipped_and_still_torn_down"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_cloud_harness.Order.test_every_step_in_order_then_teardown_with_nothing_left"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_cloud_harness.Order.test_kept_machines_are_not_torn_down_and_leftovers_fail_the_run"
+status = "ok"
+suites = ["tools", "tools-local"]
 
 [[expected_python]]
 name = "tools.tests.test_sbom.Sbom.test_it_lists_the_program_every_package_and_the_screens_npm_parts"

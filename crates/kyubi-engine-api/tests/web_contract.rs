@@ -101,6 +101,10 @@ fn samples() -> serde_json::Value {
     ];
     let queries = [
         LookQuery::Screens {},
+        LookQuery::Documents {
+            search: Some("high temperature alarm".into()),
+            limit: NonZeroUsize::MIN,
+        },
         LookQuery::Sources {},
         LookQuery::Readings {
             source: None,
@@ -342,6 +346,32 @@ fn samples() -> serde_json::Value {
             WriteChangeRequest { resource: WriteResource::Write, candidate: Artifact { id: name("w-3"), digest: digest() }, change: WriteChange::Approve { id: "w-3".into() } },
             WriteChangeRequest { resource: WriteResource::Write, candidate: Artifact { id: name("w-3"), digest: digest() }, change: WriteChange::Refuse { id: "w-3".into() } },
         ],
+        "document_upload": DocumentUpload { name: "P-101 datasheet.pdf".into(), kind: None, from: Some("machine:P-101".into()), content: "JVBERi0xLjc=".into() },
+        "document_uploaded": DocumentUploaded { version: "ab".repeat(32), name: "P-101 datasheet.pdf".into(), kind: "datasheet".into(), known: false },
+        "documents": DocumentsView {
+            documents: vec![DocumentView {
+                name: "p101-datasheet.pdf".into(),
+                kind: "datasheet".into(),
+                version: "ab".repeat(32),
+                versions: 2,
+                pages: 2,
+                bytes: 2048,
+                at_ms: 1_800_000_000_000,
+                links: vec!["machine:P-101".into()],
+                proposed: vec!["kind:datasheet".into(), "area:Pumping station".into()],
+                findings: vec![DocumentFindingView { kind: "alarm".into(), subject: "P-101".into(), value: "high temperature 80 °C".into(), page: 2, place: "line 5".into(), sure: "medium".into(), how: "rules".into() }],
+                not_shown: 0,
+                decision: Some(DocumentDecisionView { confirmed: true, by: "engineer".into(), at_ms: 1_800_000_001_000 }),
+                digest: digest(),
+            }],
+            not_shown: 0,
+            passages: vec![DocumentPassageView { name: "p101-datasheet.pdf".into(), version: "ab".repeat(32), page: 2, text: "High temperature alarm at 80 °C".into(), score: 412 }],
+            refused: vec![RefusedDocument { name: "scan.pdf".into(), reason: "the PDF has no text layer (a scan); not read".into() }],
+            model: "hashed-ngram".into(),
+            indexed: 14,
+            index_bytes: 26_880,
+        },
+        "document_change": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name(&format!("documents.confirm.{}", "ab".repeat(32))), digest: digest() }, edit: None },
         "learning": LearningView { view: digest(), packs: vec![
             LearningPackView { id: "drive-behaviour".into(), label: "Drive behaviour".into(), description: "Normal range per state".into(), kind: "normal-range".into(), inputs: vec!["frequency".into()], state: Some("state".into()), target: None, ranges: vec![LearnedRange { input: "frequency".into(), state: 1, count: 1_200, mean: 49.9, spread: 0.2, low: 49.1, high: 50.6 }], outside: 3, curve: None, samples: 2_400, versions: vec![], last_run: None },
             LearningPackView { id: "pump-curve".into(), label: "Pump curve".into(), description: "Flow against speed".into(), kind: "relation-curve".into(), inputs: vec!["speed".into()], state: None, target: Some("flow".into()), ranges: vec![], outside: 0, curve: Some(LearnedCurve { a: 1.0, b: 2.0, c: 0.02, r2: 0.98, samples: 800, bins: vec![(10.0, 22.0, 40)] }), samples: 800, versions: vec![], last_run: None },

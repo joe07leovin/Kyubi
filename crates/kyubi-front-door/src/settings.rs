@@ -54,12 +54,20 @@ pub enum StartError {
 fn session_ms() -> NonZeroU64 {
     NonZeroU64::MIN.saturating_add(12 * 60 * 60 * 1000 - 1)
 }
+/// One document upload: 8 MiB, base64 included (about 6 MiB of file).
+fn default_upload_bytes() -> NonZeroUsize {
+    NonZeroUsize::MIN.saturating_add(8 * 1024 * 1024 - 1)
+}
 /// Every operational number is captured deployment data.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Limits {
     /// Maximum submitted bytes, including chunked bodies.
     pub body_bytes: NonZeroUsize,
+    /// Maximum bytes of one document upload (`/v1/documents/upload`, base64 included); every
+    /// other route keeps `body_bytes`.
+    #[serde(default = "default_upload_bytes")]
+    pub upload_bytes: NonZeroUsize,
     /// Maximum encoded response bytes.
     pub reply_bytes: NonZeroUsize,
     /// HTTP parser's bounded input buffer.

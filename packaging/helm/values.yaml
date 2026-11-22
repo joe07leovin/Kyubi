@@ -9,6 +9,10 @@ image:
   digest: ""
   pullPolicy: IfNotPresent
 
+# What this Kyubi is: `edge` (a site box, `kyubi run`) or `nexo` (the central verified copy of
+# many sites, `kyubi nexo`; needs an image of a profile with the central role).
+role: edge
+
 # One Kyubi per site box: the sealed log has exactly one writer.
 replicas: 1
 
@@ -26,6 +30,18 @@ persistence:
   size: 20Gi
   storageClassName: ""
   accessModes: ["ReadWriteOnce"]
+
+# Public files beside the settings (certificates, CA): name to content, in the same ConfigMap.
+# Private keys never go here: they are Secrets (secretRefs) read through `env:` references.
+settingsFiles: {}
+
+# Nexo only: the port its front door binds in the container (its settings' `door.bind`), and
+# the Service the sites call. A LoadBalancer on k3s is served on the node's own address.
+nexo:
+  port: 8443
+service:
+  type: LoadBalancer
+  port: 443
 
 # Secrets are references only: names of existing Kubernetes Secrets whose keys become
 # environment variables, read through `env:NAME` references in the settings.
