@@ -13,7 +13,7 @@ mod server;
 pub mod settings;
 mod web;
 mod wire;
-pub use first_run::{Outcome, PluginCard, PluginResult, Plugins};
+pub use first_run::{Outcome, PluginCard, PluginResult, Plugins, log_install};
 pub use limiter::Clock;
 pub use server::{Application, Engine, Server, Usage};
 
@@ -22,6 +22,8 @@ pub use server::{Application, Engine, Server, Usage};
 pub mod fake;
 #[cfg(any(test, feature = "test-support"))]
 mod fake_ask;
+#[cfg(any(test, feature = "test-support"))]
+mod fake_packages;
 #[cfg(any(test, feature = "test-support"))]
 mod fake_plant;
 

@@ -237,6 +237,11 @@ impl DirectoryPackages {
         )
     }
 
+    /// The folder the installed packages are kept in.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     /// Verify one bounded registry snapshot, returning immutable artifact locations.
     pub fn artifacts(&self) -> Result<Vec<(InstalledAdapter, PathBuf)>, String> {
         let (registry, _) = self.registry()?;

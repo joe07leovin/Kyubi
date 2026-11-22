@@ -22,6 +22,8 @@ pub(crate) struct Bundled {
     profile: Option<String>,
     limits: presentation::Limits,
     description_chars: NonZeroUsize,
+    /// One install at a time, whether the first run or Settings asked for it.
+    one_install: std::sync::Mutex<()>,
 }
 
 /// The program's own folder: the real file, not a link to it.
@@ -76,6 +78,7 @@ impl Bundled {
             profile: installed_profile(&folder),
             limits,
             description_chars,
+            one_install: std::sync::Mutex::new(()),
         })
     }
 
@@ -93,16 +96,13 @@ impl Bundled {
             profile,
             limits,
             description_chars,
+            one_install: std::sync::Mutex::new(()),
         }
     }
 
+    /// The one store of installed packages the set-up and Settings read too.
     fn repository(&self) -> Result<kyubi_config::packages::DirectoryPackages, String> {
-        let policy =
-            kyubi_collector::settings::effective(&self.config).map_err(|e| format!("{e:#}"))?;
-        kyubi_config::packages::DirectoryPackages::in_state(
-            &kyubi_collector::state::dir(&self.config),
-            policy.packages,
-        )
+        kyubi_collector::adapter_settings::repository(&self.config).map_err(|e| format!("{e:#}"))
     }
 }
 
@@ -153,6 +153,11 @@ impl Plugins for Bundled {
     }
 
     fn install(&self, ids: &[String], each: &mut dyn FnMut(PluginResult)) {
+        // A poisoned lock only means an earlier install panicked: this one still runs alone.
+        let _one = self
+            .one_install
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let result = |id: &str, result: Outcome, reason: Option<String>| PluginResult {
             id: id.to_owned(),
             result,
@@ -195,15 +200,22 @@ impl Plugins for Bundled {
         }
         let mut answered = BTreeSet::new();
         let ran = self.repository().and_then(|mut repository| {
+            let into = repository.root().display().to_string();
+            tracing::info!(
+                packages = new.len(),
+                repository = %into,
+                catalogue = %self.catalog.display(),
+                "installing packages that came with the program"
+            );
             repository.install_bundled_each(&self.catalog, &new, &mut |id, installed| {
                 answered.insert(id.to_owned());
                 match installed {
                     Ok(_) => {
-                        tracing::info!(package = id, "installed in the first run");
+                        tracing::info!(package = id, repository = %into, "package installed");
                         each(result(id, Outcome::Installed, None));
                     }
                     Err(e) => {
-                        tracing::warn!(package = id, "not installed in the first run: {e}");
+                        tracing::warn!(package = id, repository = %into, "package not installed: {e}");
                         each(result(id, Outcome::Failed, Some(e)));
                     }
                 }
@@ -409,6 +421,11 @@ mod tests {
                 .len(),
             1
         );
+        // One store: the one the set-up reads, in the configured state (data) folder.
+        let store = kyubi_collector::adapter_settings::repository(&config).unwrap();
+        assert_eq!(bundled.repository().unwrap().root(), store.root());
+        assert!(store.root().starts_with(dir.path().join("state")));
+        assert!(store.root().is_dir());
     }
 
     #[test]
