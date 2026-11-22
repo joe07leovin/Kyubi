@@ -52,9 +52,46 @@ describe('design-system gate', () => {
       }
       const style = doc.defaultView?.getComputedStyle(doc.querySelector('h1') ?? doc.body);
       expect(style?.fontFamily).to.contain('Jost');
-      expect(style?.fontWeight).to.equal('500');
-      expect(style?.fontSize).to.equal('20px');
+      // Page title: 24 regular Jost (owner 2026-11-22, five-step scale); body in Atkinson.
+      expect(style?.fontWeight).to.equal('400');
+      expect(style?.fontSize).to.equal('24px');
+      expect(doc.defaultView?.getComputedStyle(doc.body).fontFamily).to.match(/^"?Atkinson Hyperlegible Next/);
       expect(outside).to.deep.equal([]);
+    });
+  });
+
+  it('UX polish (owner 2026-11-22): no numbers on rail icons, layered grounds, three action roles, eased Ask', () => {
+    login('/#/');
+    // A count is quiet text inside the label, never a badge beside the icon.
+    cy.get('.rail .nav-count').should('not.exist');
+    cy.get('.rail a').each(($link) => {
+      for (const child of $link.children()) {
+        if (child.classList.contains('rail-label') || child.classList.contains('sr-only')) { continue; }
+        expect(child.textContent, 'no number beside a rail icon').not.to.match(/\d/);
+      }
+    });
+    // Page, panel and inset grounds differ: regions read as layers.
+    cy.get('main').then(($main) => {
+      const page = getComputedStyle($main[0]).backgroundColor;
+      cy.get('main .panel').first().should(($panel) => {
+        expect(getComputedStyle($panel[0]).backgroundColor, 'panel on its own ground').not.to.equal(page);
+      });
+    });
+    // Secondary actions are an outline in the index ink, not a second blue.
+    cy.get('.btn').first().then(($primary) => {
+      const blued = getComputedStyle($primary[0]).backgroundColor;
+      cy.get('main .btn-2').first().should(($button) => {
+        const style = getComputedStyle($button[0]);
+        expect(style.backgroundColor).to.equal('rgba(0, 0, 0, 0)');
+        expect(style.borderTopColor, 'secondary outline is not the primary blue').not.to.equal(blued);
+      });
+    });
+    // The Ask panel eases in over --dur-base, transform and opacity only.
+    cy.contains('button', en.ask).click();
+    cy.get('.ask-panel').should(($panel) => {
+      const style = getComputedStyle($panel[0]);
+      expect(style.animationName).to.equal('k-slide-in');
+      expect(style.animationDuration).to.equal('0.18s');
     });
   });
 
