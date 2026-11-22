@@ -112,3 +112,32 @@ Follow-ups for the owner: the MQTT package's own bookmark file (republish on dam
 | conflicts | kyubi-clr seal.rs and the architecture test: kept the shared helpers and the scan; main's new keyring line uses kyubi_fs::hex |
 | the scan found 3 new copies from main | native-notify: ledger compaction → kyubi_fs::save, a hex helper → kyubi_fs::hex, the mail date → kyubi_fs::calendar |
 | checks | fmt, clippy ok; architecture 35 passed; native-notify tests pass; affected run's other failure only the expected storage refusal |
+
+### Limits into settings (after merging main c8c8bd14)
+
+Commits: 2051352e (move), a744eeff (architecture test). Today's values are the defaults; each
+shipped file is checked equal to its defaults; no behaviour change. No kyubi-core or contract
+crate touched.
+
+| Const | Setting | File |
+|---|---|---|
+| CANNOT_CHARS (kyubi-ask) | `Limits.cannot_chars`; ask `[limits] cannot_chars` | rules ask settings; screens `AskLimits` |
+| REASON_CHARS (rules ask) | `[limits] reason_chars` | rules ask settings (`slice.rs` Limits) |
+| SENTENCE_BYTES, DRAFTS, FOUND (front door) | `sentence_bytes`, `drafts`, `found` | config/screens.toml |
+| MAX_BUCKETS_PER_SIGNAL, NAME_CHARS → MAX_NAME_BYTES (trend) | `[limits] max_buckets_per_signal`, `max_name_bytes` | config/trend.toml |
+| MAX_SIGNALS, MAX_POINTS, MAX_SPAN_MS (simulated plant) | read from `[limits]` max_signals_per_query, max_points, max_range_days | config/trend.toml |
+| CODE_DIGITS, CODE_LIFE_MS, TRIES, TRY_WINDOW_MS, PASSWORD_CHARS, PASSWORD_BYTES, NAME_CHARS, STATE_BYTES (first run) | `Policy` fields of the same names | config/first-run.toml (beside the configuration) |
+| DEPTH (template), FILE_BYTES, FILES, NAME_CHARS, ITEMS (deploy) | `template_depth`, `file_bytes`, `files`, `name_chars`, `items` | deploy/limits.toml (beside the packs) |
+| DEPTH (native-http-json canonical) | `[page] json_depth` | connection settings (`PageLimits`) |
+
+Left in code, accepted with a reason in `crates/kyubi-connectors/tests/numeric_consts.toml`:
+CHUNK (encrypted file format), SLICE (stop-check tick; moving it needs an adapter-contract field),
+units, versions, encodings, crypto sizes and rounds. CAP and PROGRAM_BYTES are in test files.
+Nine older limits (kyubi-config, kyubi-base, kyubi-host, kyubi-kafka, kyubi-ingest-json,
+kyubi-context, kyubi-fins) are accepted as "predates this check; to move with its own lane".
+
+| Check | Result |
+|---|---|
+| touched crates' tests (with KYUBI_TEST_PLUGIN_PYTHON) | all pass |
+| `numeric_consts_are_units_formats_or_accepted` | passes; failed naming CODE_LIFE_MS when it was copied back, copy removed |
+| architecture | 36 passed |
