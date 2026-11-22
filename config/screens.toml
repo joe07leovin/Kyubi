@@ -51,6 +51,9 @@ write_inbox = ""
 
 # The flows read side: seconds a readings-per-second figure covers, sources kept, channels whose
 # source is remembered (a gap names a channel). Beyond them records are counted, not kept.
+# Model versions the learning engine keeps per pack; older ones stay sealed in the learning log.
+learning_versions = 5
+
 [flows]
 rate_window_s = 60
 max_sources = 1000
