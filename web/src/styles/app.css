@@ -303,6 +303,7 @@ tr[data-tone] td {
   color: var(--text-primary);
 }
 .band {
+  margin-bottom: var(--space-4);
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -391,12 +392,11 @@ tr[data-tone] td {
 .facts {
   display: grid;
   grid-template-columns: max-content 1fr;
-  gap: 0 var(--space-3);
+  gap: 0;
   margin: 0;
 }
 .facts dt {
   color: var(--text-secondary);
-  padding-top: var(--rule);
 }
 .facts dt.state-warn {
   color: var(--text-secondary);
@@ -782,6 +782,8 @@ th, td { height: var(--row); padding: var(--space-1) var(--space-2); }
 th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(--weight-regular); }
 .facts { gap: 0 var(--space-3); }
 .facts dt, .facts dd { padding: var(--space-1) 0; border-bottom: var(--rule) solid var(--border-subtle); }
+/* One rule under each label and value pair, unbroken (owner 2026-11-22: follow the design). */
+.facts dd { padding-left: var(--space-3); }
 .facts dt { color: var(--text-secondary); font: var(--type-body); }
 .facts dd { text-align: end; }
 .adapter-icon, .hub-parts svg, .detail-name svg { width: var(--icon); height: var(--icon); flex: none; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
