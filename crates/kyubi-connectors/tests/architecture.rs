@@ -404,6 +404,7 @@ fn workspace_has_the_expected_crates() {
             &SINK_CONTEXT,
             &PLANT_SOURCE,
             &PUSH_SOURCE,
+            &PACKAGE,
             &PROTOCOL,
             &WRITE_PROCESS,
         ])
@@ -550,6 +551,8 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
             SINK_CONTEXT,
             PLANT_SOURCE,
             PUSH_SOURCE,
+            // The shared package runtime: start-up, manifest output, exit (leaf, no feature).
+            PACKAGE,
             // The gateway's write port and package pipe, for write and intake packages.
             COMMAND,
             WRITE_PROCESS,
@@ -1704,6 +1707,9 @@ fn only_the_clr_forms_the_sealed_reading() {
 }
 
 // ---- R3: one shared package runtime (tasks/lanes/refactor-r3.md) ----
+
+/// The shared package runtime.
+const PACKAGE: &str = "kyubi-package";
 
 /// Packages whose `main.rs` still builds its own runtime or reads `--package-manifest` itself.
 /// May only shrink: a package that moves onto the shared package runtime leaves the list in

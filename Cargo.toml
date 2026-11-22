@@ -30,6 +30,7 @@ kyubi-command-contract = { path = "crates/kyubi-command-contract" }
 kyubi-history = { path = "crates/kyubi-history" }
 kyubi-history-contract = { path = "crates/kyubi-history-contract" }
 kyubi-retry = { path = "crates/kyubi-retry" }
+kyubi-package = { path = "crates/kyubi-package" }
 kyubi-credentials = { path = "crates/kyubi-credentials" }
 kyubi-adapter-contract = { path = "crates/kyubi-adapter-contract" }
 kyubi-presentation = { path = "crates/kyubi-presentation" }

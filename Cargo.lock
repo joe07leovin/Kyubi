@@ -2961,6 +2961,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-package"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "tokio",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-parquet"
 version = "0.1.0"
 dependencies = [
