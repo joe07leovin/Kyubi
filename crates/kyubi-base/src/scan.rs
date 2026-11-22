@@ -162,6 +162,13 @@ pub(crate) fn outside_file(config: &Path, path: &Path) -> Result<Vec<u8>> {
         .runtime_input_max_bytes;
     let bytes = kyubi_fs::read_bounded(path, limit)
         .with_context(|| format!("cannot read {}", path.display()))?;
+    // Kyubi's own files (a draft the screens wrote in its state folder) did not come from outside.
+    let state = crate::state::dir(config);
+    if let (Ok(file), Ok(state)) = (path.canonicalize(), state.canonicalize())
+        && file.starts_with(&state)
+    {
+        return Ok(bytes);
+    }
     let scanner = scanner(config)?;
     let name = path.file_name().map_or_else(
         || path.display().to_string(),

@@ -16,6 +16,10 @@ commands but only the gateway writes (signed write policy or two signers, expiry
 SAP/eMaint are packages with neutral references and signed cross-references. Replaces 0012's
 "NCMD never subscribed".
 
+Privacy direction (2026-11-22, proposed): [0044 — Erasing a person by deleting their key](0044-gdpr-crypto-shredding.md).
+Names and people's own text are sealed under a per-person key; erasing deletes the key, so the
+chain stays whole and the person is unreadable; retained Part 11 signatures wait for their date.
+
 Earlier decision (2026-11-09): [0038 — Web removal and driver priority](0038-web-removal-and-driver-priority.md)
 supersedes ADR0036 presentation direction by explicit owner request. PLC4X and
 Kyubi-owned adapters remain the active integration direction.

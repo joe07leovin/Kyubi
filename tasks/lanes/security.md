@@ -1,5 +1,5 @@
 # Security and compliance: SBOM, fuzzing, sandboxed parsing, malware hook, crypto-shredding
-Status: IN PROGRESS (owner via the reviewer, 2026-11-22; known-holes item 19)
+Status: BUILT, waiting for review (owner via the reviewer, 2026-11-22; known-holes item 19)
 
 Branch: main-work/security, from origin/main. Never push to main.
 
@@ -46,4 +46,19 @@ CycloneDX SBOM of kyubi-bin only, with a hash, not checked.
 | One SBOM per release of everything shipped, verified against the lockfiles; release step writes then verifies | tools/tests/test_sbom (missing, extra, altered, checksum, profile without screens) | 9dcf2ae1 |
 | Fuzzing: every CLR language (10, through the shared proof), FINS and IEC 104 frames, Sparkplug payloads, mapping workbooks, rule documents | kyubi-clr `the_hostile_pass_finds…` (a trusting and an unbounded language are caught); each crate's `hostile` test 9b5e1d10 |
 | Workbooks opened in a confined child: no network (seccomp), bounded memory, CPU, files, input, output and time; the engine gets only the cells | kyubi-sandbox `child` (local listener unreachable, memory refused, slow stopped, loud refused); mapping-xlsx `sheets_read_apart…`; kyubi-bin `confined_workbook` (import works, hostile files refused once) df05f69a |
-| Malware scan hook: scan contract and package kind, quarantine (held, flagged), wired into mapping import, mapping review and workspace import; ClamAV package | kyubi-base `scan` (clean, flagged, unavailable, none); native-clamav-scan `clamd` (EICAR flagged, chunked, clamd down or odd, bad settings); kyubi-bin `confined_workbook` (no scanner said; a missing scanner stops the import) | step 4 |
+| Malware scan hook: scan contract and package kind, quarantine (held, flagged), wired into mapping import, mapping review and workspace import; ClamAV package | kyubi-base `scan` (clean, flagged, unavailable, none); native-clamav-scan `clamd` (EICAR flagged, chunked, clamd down or odd, bad settings); kyubi-bin `confined_workbook` (no scanner said; a missing scanner stops the import) 7a103ff9 |
+| GDPR crypto-shredding design: per-person keys, pseudonyms for checks, erase by deleting the key, epoch backups, retained Part 11 signatures wait for their date | docs/adr/0044-gdpr-crypto-shredding.md (design only) | this commit |
+| Tutorial | docs/tutorials/041-security-checks.md | this commit |
+
+Proof (rule 16): `python3 tools/affected.py --base origin/main` at 7a103ff9: 92 crates, 415
+`test result: ok`; the known Windows-only kyubi-base failure, and one role-screen test that
+treated the screens' own draft as an outside file (fixed, this commit: Kyubi's own state folder
+is not outside; role-screen 49/49, kyubi-base only the known failure, confined_workbook 1/1).
+
+## Not covered (open)
+- Windows and macOS: the workbook process is separate and bounded by the parent, but its network
+  is not denied yet (AppContainer or a job object with a firewall rule; decision 7).
+- Crypto-shredding is designed, not built: it follows encryption at rest (ADR 0044's build list).
+- Ask uploads are not wired to quarantine yet: they do not reach the engine on main; the same
+  `scan::outside_file` applies when they do.
+- Fuzzing is deterministic and structure-aware, not coverage-guided (decision 4).
