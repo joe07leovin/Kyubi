@@ -118,9 +118,11 @@ const STILL_NAMED: &[(&str, &str)] = &[
     ("envelope.rs", "backfill"),
 ];
 
-/// Lines of Rust in kyubi-core/src, sub-folders included. Set in 3e just above the contract
-/// (7,958 lines then); it may only go down. Over it needs a brief.
-const CORE_LINES_CAP: usize = 8_000;
+/// Lines of Rust in kyubi-core/src, sub-folders included, without the test support kit
+/// (`testing.rs`, `testing/`: fixtures other crates' tests use, not the contract). Set just
+/// above the contract (6,093 lines on 2026-11-22; it was 8,000 with the kit counted); it may only
+/// go down. Over it needs a brief.
+const CORE_LINES_CAP: usize = 6_100;
 const BIN: &str = "kyubi-bin";
 /// The base program every profile carries; optional roles join it through its role port.
 const BASE: &str = "kyubi-base";
@@ -1200,6 +1202,10 @@ fn core_stays_under_its_size_cap() {
     rust_files(&core_src(&meta), &mut files);
     let lines: usize = files
         .iter()
+        .filter(|f| {
+            !f.components()
+                .any(|c| c.as_os_str() == "testing" || c.as_os_str() == "testing.rs")
+        })
         .map(|f| std::fs::read_to_string(f).unwrap().lines().count())
         .sum();
     assert!(
