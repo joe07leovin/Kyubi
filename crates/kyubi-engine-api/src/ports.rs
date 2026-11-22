@@ -108,6 +108,18 @@ pub trait AskField: Send + Sync {
     /// The draft as it stands (its text is the drafted value).
     async fn draft(&self, caller: &Caller, job: &JobHandle) -> Result<SchemaDraftView, Error>;
 }
+/// The one upload flow for documents (Ask, Model › From drawings, a machine's page,
+/// drag-and-drop): the bytes go into the document store; filing is proposed on the document
+/// and confirmed through the context review and apply.
+#[async_trait]
+pub trait Uploads: Send + Sync {
+    /// Take one file.
+    async fn upload(
+        &self,
+        caller: &Caller,
+        file: DocumentUpload,
+    ) -> Result<DocumentUploaded, Error>;
+}
 /// Shared progress belongs to the engine, not an HTTP connection/session.
 #[async_trait]
 pub trait Jobs: Send + Sync {

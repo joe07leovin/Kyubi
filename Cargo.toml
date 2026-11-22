@@ -15,6 +15,7 @@ kyubi-front-door = { path = "crates/kyubi-front-door" }
 kyubi-engine-api = { path = "crates/kyubi-engine-api" }
 kyubi-names = { path = "crates/kyubi-names" }
 quick-xml = "0.42"
+flate2 = "1"
 comfy-table = { version = "8", features = ["custom_styling"] }
 termtree = "1"
 indicatif = "0.18"
@@ -42,6 +43,8 @@ kyubi-core = { path = "crates/kyubi-core" }
 kyubi-context = { path = "crates/kyubi-context" }
 kyubi-profiler = { path = "crates/kyubi-profiler" }
 kyubi-trend = { path = "crates/kyubi-trend" }
+kyubi-ask = { path = "crates/kyubi-ask" }
+kyubi-documents = { path = "crates/kyubi-documents" }
 kyubi-learning = { path = "crates/kyubi-learning" }
 kyubi-screen-reads = { path = "crates/kyubi-screen-reads" }
 kyubi-config = { path = "crates/kyubi-config" }

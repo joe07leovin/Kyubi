@@ -25,7 +25,7 @@ proof) is in [holes-detail.md](holes-detail.md); this page stays short. Updated 
 | # | Item | Status |
 |---|---|---|
 | 11 | Context engine as the ontology hub on the bus; one "submit evidence" contract | ⏳ after R1 |
-| 12 | Document engine: store + vector index, DEXPI, manuals, notes, P&IDs, annotations, filing | ⏳ |
+| 12 | Document engine: store + vector index, DEXPI, manuals, notes, P&IDs, annotations, filing | 🔄 merge pending |
 | 13 | Maths engine rows 4–5: AR poles, conservation | ⏳ |
 | 14 | Learning engine (normal range, curves, weights and biases) + Learning/Teach tabs | 🔄 merge pending |
 | 15 | Formula engine: any KPI as a data formula (OEE, OTIF… as packs) | 🔄 built, review pending |
