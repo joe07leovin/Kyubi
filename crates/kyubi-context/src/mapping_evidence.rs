@@ -405,10 +405,6 @@ impl EvidenceWeights {
         measures: &BTreeSet<String>,
         parts: &BTreeSet<String>,
     ) -> ClassCandidate {
-        // Shipped values from config/evidence-policy.toml (build time).
-        const ALPHA_MISSING: f64 = MISSING_WEIGHT;
-        const BETA_UNEXPECTED: f64 = UNEXPECTED_WEIGHT;
-        const EXPECTED: f64 = EXPECTED_SHARE;
         let listed_parts: BTreeSet<String> = ontology
             .effective_rules(class)
             .parts
@@ -423,7 +419,7 @@ impl EvidenceWeights {
             let theta = self.theta(class, measure);
             matched += theta;
             unexpected += 1.0 - theta;
-            if theta >= EXPECTED {
+            if theta >= EXPECTED_SHARE {
                 matched_measures.push(measure.clone());
             }
         }
@@ -434,12 +430,12 @@ impl EvidenceWeights {
                 continue;
             }
             let theta = weight.mean();
-            if theta >= EXPECTED {
+            if theta >= EXPECTED_SHARE {
                 missing += theta;
                 missing_must_have.push(measure.clone());
             }
         }
-        let denominator = matched + ALPHA_MISSING * missing + BETA_UNEXPECTED * unexpected;
+        let denominator = matched + MISSING_WEIGHT * missing + UNEXPECTED_WEIGHT * unexpected;
         ClassCandidate {
             equipment_class: class.to_owned(),
             tversky_score: if denominator > 0.0 {

@@ -74,7 +74,7 @@ fn validate_paths(value: &toml::Value) -> anyhow::Result<()> {
     Ok(())
 }
 fn validate_config(config: &Path) -> anyhow::Result<()> {
-    let channels = crate::channels::Channels::load(config)?;
+    let channels = kyubi_collector::channels::Channels::load(config)?;
     if !channels.log_dir().is_absolute() {
         bail!("selected workspace requires an absolute [edge] log_dir");
     }
@@ -86,7 +86,7 @@ fn select(path: &Path, dir: &Path, state: Option<&Path>) -> anyhow::Result<Selec
     let config = std::fs::canonicalize(dir.join("channels.toml"))
         .context("workspace directory must contain channels.toml")?;
     validate_config(&config)?;
-    let channels = crate::channels::Channels::load(&config)?;
+    let channels = kyubi_collector::channels::Channels::load(&config)?;
     let state = match state {
         Some(p) => std::path::absolute(p)?,
         None => channels.state_dir(),
@@ -106,8 +106,8 @@ fn select(path: &Path, dir: &Path, state: Option<&Path>) -> anyhow::Result<Selec
     };
     let parent = path.parent().context("invalid workspace registry path")?;
     std::fs::create_dir_all(parent)?;
-    let _lock = crate::mapping_export::lock_destination(path)?;
-    crate::mapping_export::write_atomically(path, &serde_json::to_vec_pretty(&selection)?)?;
+    let _lock = kyubi_collector::files::lock_destination(path)?;
+    kyubi_collector::files::write_atomically(path, &serde_json::to_vec_pretty(&selection)?)?;
     Ok(selection)
 }
 fn show(selection: &Selection) {
@@ -136,7 +136,7 @@ pub(crate) fn handle(cli: &Cli) -> anyhow::Result<bool> {
         WorkspaceCommand::Forget => {
             let path = location()?;
             if path.exists() {
-                let _lock = crate::mapping_export::lock_destination(&path)?;
+                let _lock = kyubi_collector::files::lock_destination(&path)?;
                 match std::fs::remove_file(&path) {
                     Ok(()) => {}
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -237,17 +237,17 @@ fn create_workspace(
         ),
     ]);
     let text = toml::to_string(&std::collections::BTreeMap::from([("edge", edge)]))?;
-    crate::channels::Channels::parse(&text)?;
+    kyubi_collector::channels::Channels::parse(&text)?;
     std::fs::create_dir_all(workspace)?;
     let config = workspace.join("channels.toml");
-    let _lock = crate::mapping_export::lock_destination(&config)?;
+    let _lock = kyubi_collector::files::lock_destination(&config)?;
     if config.try_exists()? {
         bail!("Workspace already has channels.toml; use kyubi workspace use DIR");
     }
     if state.try_exists()? {
         bail!("Workspace already has a state directory; choose a fresh workspace path");
     }
-    crate::mapping_export::write_atomically(&config, text.as_bytes())?;
+    kyubi_collector::files::write_atomically(&config, text.as_bytes())?;
     select(registry, workspace, None)
 }
 
@@ -261,8 +261,10 @@ pub(crate) fn install_bundled(state: &Path, executable: &Path) -> anyhow::Result
     if !catalog.try_exists()? {
         return Ok(());
     }
-    let policy = crate::settings::existing_at(state)?
-        .map_or_else(crate::settings::bootstrap, |snapshot| snapshot.policy);
+    let policy = kyubi_collector::settings::existing_at(state)?
+        .map_or_else(kyubi_collector::settings::bootstrap, |snapshot| {
+            snapshot.policy
+        });
     let mut repository =
         kyubi_config::packages::DirectoryPackages::in_state(state, policy.packages)
             .map_err(anyhow::Error::msg)?;
@@ -304,7 +306,7 @@ mod tests {
         let selection = create_workspace(&registry, &workspace, &wal, "test-edge").unwrap();
         let original = std::fs::read(&selection.config).unwrap();
         assert_eq!(
-            crate::channels::Channels::load(&selection.config)
+            kyubi_collector::channels::Channels::load(&selection.config)
                 .unwrap()
                 .log_dir(),
             wal.canonicalize().unwrap()

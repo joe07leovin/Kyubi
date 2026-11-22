@@ -57,7 +57,7 @@ fn reader(dir: &Path, log: LogId) -> Option<WalReader> {
         dir,
         log,
         LogMode::Sealing,
-        Arc::new(kyubi_base::log_view::NoAlarms),
+        Arc::new(kyubi_collector::log_view::NoAlarms),
     )
     .owners(owners())
     .build()
@@ -66,7 +66,7 @@ fn reader(dir: &Path, log: LogId) -> Option<WalReader> {
 }
 
 fn edge(config: &Path) -> Option<kyubi_core::EdgeId> {
-    kyubi_base::channels::Channels::load(config)
+    kyubi_collector::channels::Channels::load(config)
         .and_then(|c| c.edge_id(None))
         .ok()
 }
@@ -171,7 +171,10 @@ pub(crate) fn would_have_fired(
         edge,
         kind: LogKind::Raw,
     };
-    let reader = reader(&kyubi_base::log_view::log_dir(config, None), raw.clone())?;
+    let reader = reader(
+        &kyubi_collector::log_view::log_dir(config, None),
+        raw.clone(),
+    )?;
     let head = reader.durable_head().ok().flatten()?.id().get();
     let key = (
         kyubi_rules_contract::rules::definition_hash(canonical),
@@ -198,7 +201,7 @@ fn replay(
     id: &str,
     canonical: &[u8],
 ) -> Option<(u32, Vec<i64>)> {
-    let channels = kyubi_base::workspace::load(config).ok()?;
+    let channels = kyubi_collector::workspace::load(config).ok()?;
     let site = plans::site(raw.edge.as_str())?;
     let pack = crate::book::shipped_pack().ok()?;
     let checked = plans::check(

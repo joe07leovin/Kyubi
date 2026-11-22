@@ -17,12 +17,12 @@ pub fn create(
         kyubi_adapter_contract::configuration::ConfigurationPolicy,
     ) -> Result<Arc<dyn SetupFactory>>,
 ) -> Result<()> {
-    let stored_policy = crate::settings::effective(config)?;
+    let stored_policy = kyubi_collector::settings::effective(config)?;
     let days = lifetime(stored_policy, args.days)?;
     let mut policy = stored_policy;
     policy.security.validity_days =
         std::num::NonZeroU32::new(days).context("Invalid identity lifetime")?;
-    let channels = crate::workspace::load_for_edit(config)?;
+    let channels = kyubi_collector::workspace::load_for_edit(config)?;
     let edge = channels.edge_id(args.edge.as_deref())?;
     let definition = channels
         .installed
@@ -35,18 +35,21 @@ pub fn create(
         .connection
         .validate(policy.admission)
         .map_err(anyhow::Error::msg)?;
-    let head = crate::workspace::collection_head(config, &crate::state::store(config))?;
-    let actor = crate::mapping_history::who(None)?.to_string();
+    let head = kyubi_collector::workspace::collection_head(
+        config,
+        &kyubi_collector::state::store(config),
+    )?;
+    let actor = kyubi_collector::mapping_history::who(None)?.to_string();
     let context = SetupContext {
         connection: args.device.clone(),
         actor,
-        configuration: crate::mapping_commit::digest_of(&serde_json::to_vec(&(
+        configuration: kyubi_collector::mapping_commit::digest_of(&serde_json::to_vec(&(
             &head,
             edge.as_str(),
             &definition,
             policy,
         ))?),
-        now_ms: crate::log_view::now().get(),
+        now_ms: kyubi_collector::log_view::now().get(),
     };
     let factory = build(edge, policy)?;
     tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(async {
@@ -58,15 +61,15 @@ pub fn create(
             let action = actions[0].id.clone();
             let proposal = setup.review(definition.connection.settings.clone(), action.clone(), context.clone()).await
                 .context("Identity action refused; inspect existing material and the adapter's preparation requirements before retrying")?;
-            let binding = crate::mapping_commit::digest_of(&serde_json::to_vec(&(&context.configuration, &context.actor, &action, &proposal.digest))?);
+            let binding = kyubi_collector::mapping_commit::digest_of(&serde_json::to_vec(&(&context.configuration, &context.actor, &action, &proposal.digest))?);
             println!("{}", proposal.report.summary);
             report(proposal.report);
             println!("Review digest: {binding}");
             if let Some(expected) = &args.confirm {
                 ensure!(expected == &binding, "Identity, source, policy or requested lifetime changed; review again");
-                let store = crate::state::store(config);
-                let _lock = crate::mapping_export::lock_destination(&store)?;
-                ensure!(crate::workspace::collection_head(config, &store)? == head && crate::settings::effective(config)? == stored_policy,
+                let store = kyubi_collector::state::store(config);
+                let _lock = kyubi_collector::files::lock_destination(&store)?;
+                ensure!(kyubi_collector::workspace::collection_head(config, &store)? == head && kyubi_collector::settings::effective(config)? == stored_policy,
                     "Workspace or policy changed during review; review again");
                 let completed = setup.confirm(definition.connection.settings.clone(), action, context, proposal.digest).await
                     .context("Local identity action may have completed; inspect the package receipts and identity material before retrying")?;
@@ -115,7 +118,7 @@ mod tests {
     use super::*;
     #[test]
     fn desired_lifetime_and_explicit_override_share_admission() {
-        let mut policy = crate::settings::bootstrap();
+        let mut policy = kyubi_collector::settings::bootstrap();
         assert_eq!(
             lifetime(policy, None).unwrap(),
             policy.security.validity_days.get()

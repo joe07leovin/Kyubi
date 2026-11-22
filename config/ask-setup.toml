@@ -1,0 +1,44 @@
+# Ask's setup from Settings › Ask: what the engine writes into the site's [ask] table when a
+# person chooses Claude, a local CPU model, or off, and the bounds of files attached to a
+# question. Copy beside your configuration as ask-setup.toml to change it.
+
+# The folder beside the configuration that the chosen provider files and the rules pack are
+# written into. A plain name.
+folder = "ask"
+# The secret store name the Claude key is kept under (the provider file names kyubi:<name>).
+key_name = "ask__claude"
+# The longest key accepted, in bytes.
+key_bytes = 4096
+# The largest site.toml read or written.
+site_bytes = 262144
+# The local model is the owner's to fetch and start: the engine downloads no model.
+local_step = "Start a local chat server on this computer, CPU only: llama-server -m <model.gguf> -ngl 0 --port 8080. Kyubi does not download the model: get a GGUF model from a publisher you trust and check its SHA-256 against theirs."
+
+# Written as [ask.limits] (see docs/tutorials/030-draft-a-rule.md).
+[limits]
+sentence_bytes = 4096
+slice_bytes = 16384
+items = 64
+relation_steps = 2
+request_bytes = 262144
+response_bytes = 262144
+document_depth = 64
+timeout_seconds = 90
+retries = 1
+examples = 3
+
+# Files attached to a question: kept by their SHA-256 in the state folder's uploads/ for the
+# document store to take over. Text only: no PDF text extractor is part of this build.
+[uploads]
+# The largest file, in bytes. It travels as JSON text, so it stays well below the front door's
+# body_bytes (front-door.toml); its text also counts toward request_bytes above.
+max_bytes = 32768
+media_types = ["text/plain", "text/csv", "text/markdown"]
+# The most files one question may name.
+per_question = 4
+# The most files kept; beyond it an upload is refused until the document store takes them over.
+max_files = 1000
+# The longest file name, in characters.
+name_chars = 200
+# Entries (who, when, name) kept per file; the oldest goes first.
+entries = 32

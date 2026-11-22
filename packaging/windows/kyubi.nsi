@@ -39,6 +39,7 @@ VIAddVersionKey "LegalCopyright" "Kyubi"
 
 Var Role
 Var FirstRun
+Var Browser
 !include "${ROLES}"
 
 !define MUI_WELCOMEPAGE_TITLE "Install Kyubi"
@@ -160,22 +161,29 @@ Section "Kyubi"
     Abort
   ${EndIf}
 
-  ; A role with screens finishes set-up in a browser: the front door and a one-time code, made
-  ; after the folders are closed (its files inherit that) and before the service starts (a fresh box serves only the front door until a source is set
-  ; up). An upgrade or a box already set up makes no new code.
+  ; A role with screens finishes set-up in a browser: the front door settings are written here
+  ; (after the folders are closed, so they take their folder's permissions); the one-time code
+  ; is made by the service itself when it starts, under its own account (see the end).
   StrCpy $FirstRun ""
+  StrCpy $Browser 0
   StrCpy $0 $Role
   Call RoleOpensBrowser
   ${If} $1 == 1
-  ${AndIfNot} ${FileExists} "${DATA}\first-run.json"
-    nsExec::ExecToStack '"$INSTDIR\kyubi.exe" --config "${SETTINGS}\kyubi.toml" first-run start'
+    nsExec::ExecToStack '"$INSTDIR\kyubi.exe" --config "${SETTINGS}\kyubi.toml" first-run prepare'
     Pop $0
-    Pop $FirstRun
+    Pop $1
     ${If} $0 != 0
-      DetailPrint "The browser set-up could not be prepared: $FirstRun"
-      StrCpy $FirstRun ""
+      DetailPrint "The browser set-up could not be prepared: $1"
     ${Else}
-      DetailPrint "$FirstRun"
+      StrCpy $Browser 1
+      ; A state made by an administrator before 0.2.1 (owner-only, unreadable by the service):
+      ; it takes its folder's permissions (administrators, the system, the service's account).
+      ${If} ${FileExists} "${DATA}\first-run.json"
+        nsExec::ExecToLog 'icacls "${DATA}\first-run.json" /reset /Q'
+        Pop $0
+      ${EndIf}
+      ; The code the service writes when it starts; an old one is never shown.
+      Delete "${DATA}\first-run-code.txt"
     ${EndIf}
   ${EndIf}
 
@@ -191,10 +199,39 @@ Section "Kyubi"
   WriteRegDWORD HKLM "${UNINSTALL_KEY}" "NoRepair" 1
 
   DetailPrint "Kyubi installed. Settings: ${SETTINGS}\kyubi.toml, data: ${DATA}."
-  ${If} $FirstRun != ""
-    ; Started now, for the browser set-up.
+  ${If} $Browser == 1
+    ; Started now, for the browser set-up: the service makes the one-time code and leaves it
+    ; in the code file (administrators may read it), shown on the last page.
     nsExec::ExecToLog 'sc start ${NAME}'
     Pop $0
+    StrCpy $2 0
+    ${DoUntil} ${FileExists} "${DATA}\first-run-code.txt"
+      ${If} $2 >= 120
+        ${Break}
+      ${EndIf}
+      Sleep 500
+      IntOp $2 $2 + 1
+    ${Loop}
+    ClearErrors
+    FileOpen $3 "${DATA}\first-run-code.txt" r
+    ${IfNot} ${Errors}
+      ${Do}
+        FileRead $3 $4
+        ${If} ${Errors}
+          ${Break}
+        ${EndIf}
+        StrCpy $FirstRun "$FirstRun$4"
+      ${Loop}
+      FileClose $3
+    ${EndIf}
+    ; Only a waiting code is shown; a box past it says nothing more.
+    StrCpy $4 $FirstRun 6
+    ${If} $4 == "Finish"
+      DetailPrint "$FirstRun"
+    ${Else}
+      StrCpy $FirstRun ""
+      DetailPrint "No one-time code from the service; see ${LOGS}. A new one: kyubi first-run start"
+    ${EndIf}
   ${Else}
     DetailPrint "Set up a source, then start the service: sc start ${NAME}"
   ${EndIf}

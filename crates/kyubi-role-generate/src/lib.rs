@@ -61,23 +61,17 @@ enum GenerateCommand {
     },
 }
 
-/// generate/ beside the program, else the repository's (a development build).
+/// generate/ beside the program, else the repository's (a development build): the one data
+/// folder lookup (packaging/data-folders.toml).
 fn folder(given: Option<PathBuf>) -> anyhow::Result<PathBuf> {
     if let Some(folder) = given {
         return Ok(folder);
     }
-    let beside = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(|p| p.join("generate")));
-    if let Some(folder) = beside.filter(|f| f.join("packs").is_dir()) {
-        return Ok(folder);
-    }
-    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generate");
-    ensure!(
-        repository.join("packs").is_dir(),
-        "no generator packs found: put generate/ beside the program or give --packs"
-    );
-    Ok(repository)
+    kyubi_collector::deploy_folder::data_folder("generate", "packs").ok_or_else(|| {
+        anyhow::anyhow!(
+            "no generator packs found: put generate/ beside the program or give --packs"
+        )
+    })
 }
 
 fn load(folder: &Path, pack: &str) -> anyhow::Result<(Pack, Limits)> {
@@ -103,10 +97,10 @@ fn kyubi_generator_name(text: &str) -> bool {
 
 /// The site's views from its confirmed mappings and the configured channels' encodings.
 pub fn views(config: &Path) -> anyhow::Result<Views> {
-    let channels = kyubi_base::workspace::load(config)?;
+    let channels = kyubi_collector::workspace::load(config)?;
     let edge = channels.edge_id(None)?.to_string();
     let encodings: std::collections::BTreeMap<(String, String), String> =
-        kyubi_base::workspace::sources(&channels)
+        kyubi_collector::workspace::sources(&channels)
             .into_iter()
             .map(|c| {
                 (
@@ -115,7 +109,7 @@ pub fn views(config: &Path) -> anyhow::Result<Views> {
                 )
             })
             .collect();
-    let signals = kyubi_base::output_schemas::confirmed(config)?
+    let signals = kyubi_collector::output_schemas::confirmed(config)?
         .into_iter()
         .map(|m| {
             let name = m

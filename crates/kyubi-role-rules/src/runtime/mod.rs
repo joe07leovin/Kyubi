@@ -54,6 +54,40 @@ pub(crate) fn reads(config: &Path) -> Reads {
 }
 
 const SHIPPED: &str = include_str!("../../rules-runtime.toml");
+const SHIPPED_LIMITS: &str = include_str!("../../rules-engine-limits.toml");
+
+/// The rules engine's declared budget on the engine bus.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct EngineLimits {
+    /// Resident memory it may hold, in bytes.
+    pub(crate) memory_bytes: std::num::NonZeroU64,
+    /// CPU it may use, in milliseconds per second of wall time.
+    pub(crate) cpu_ms_per_s: std::num::NonZeroU32,
+}
+
+impl EngineLimits {
+    /// The site's budget beside its configuration, else the shipped one.
+    ///
+    /// # Errors
+    /// The site's file is present but not valid.
+    pub(crate) fn load(config: &Path) -> anyhow::Result<kyubi_engine::Limits> {
+        let path = config.with_file_name("rules-engine-limits.toml");
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => SHIPPED_LIMITS.to_owned(),
+            Err(e) => return Err(e.into()),
+        };
+        let limits: Self =
+            toml::from_str(&text).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+        Ok(kyubi_engine::Limits {
+            memory_bytes: limits.memory_bytes,
+            cpu_ms_per_s: limits.cpu_ms_per_s,
+            // The rules engine opens no connections: it reads its logs through the bus.
+            pools: Vec::new(),
+        })
+    }
+}
 
 impl Settings {
     /// The shipped settings.

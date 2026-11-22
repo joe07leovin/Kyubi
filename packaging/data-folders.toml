@@ -1,0 +1,28 @@
+# The data folders the program reads at run time. Every release form ships them beside the
+# program, as in the repository: tools/package-release.ps1 copies them into the archive that the
+# .deb, .rpm, Kyubi-Setup.exe, the macOS .pkg, the container image and so the Helm chart are
+# all made from (tools/data_folders.py). The program finds them with one lookup,
+# kyubi_base::deploy_folder::data_folder: beside itself, else the repository's.
+#
+# tools/tests/test_data_folders.py finds every folder the code looks up at run time and refuses
+# one that is not named here, or a named one that is missing.
+
+[[folders]]
+path = "deploy"
+why = "deploy packs and starters: kyubi deploy plan, the Form's starters"
+
+[[folders]]
+path = "context"
+why = "schema packs, dictionary, naming, units, patterns, site templates: the Form's Schema step"
+# The drafting bench's cases: read by its tests only.
+leave_out = ["bench"]
+
+[[folders]]
+path = "connectors"
+why = "the Ask provider files a site copies into its settings (tutorial 030)"
+# Only the provider files: adapter packages ship built, in adapters/.
+only = ["ask-*"]
+
+[[folders]]
+path = "generate"
+why = "generator packs and limits: kyubi generate set, generate import"
