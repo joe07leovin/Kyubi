@@ -1,0 +1,123 @@
+# Health guard: watch memory, CPU, disk and lag; shed load; fail over to a warm standby
+Status: BRIEF (reviewer for the owner 2026-11-22, tasks/known-holes.md item 18; builds on R1's
+engine bus, tasks/lanes/refactor-r1.md "Engine core"; nothing is built before R1 lands)
+
+Branch: main-work/health-guard, from origin/main after R1. Never push to main.
+Prompt: `Read rules.md and tasks/lanes/health-guard.md on branch main-work/health-guard, then build it.`
+
+## Why
+A box runs for years unattended. Today it reports disk space in `kyubi status` and the
+operations view, and stops when the log cannot write; nothing watches memory, CPU or lag,
+nothing chooses what to slow down first when the box is short, and when the box dies the
+plant's records stop until a person replaces it. The owner's line: "watch memory, CPU, disk,
+lag; shed load; fail over to warm standby".
+
+## What already exists (and is reused, not copied)
+| Piece | Where | Used for |
+|---|---|---|
+| Disk total/free/available of the log's volume, on a bounded probe thread | kyubi-fs `volume_bytes`, kyubi-base operations/storage.rs | the disk watch |
+| The log refuses to write when it cannot, and alarms | kyubi-wal | the last line of defence (unchanged) |
+| Declared budgets per engine (memory, CPU, named pools), held bytes reported, Degraded over budget, engines stopped in reverse order | R1 engine core (`kyubi-engine`) | the guard reads these; it adds no second registry |
+| Source pacing (interval, backpressure through the outbox), the sinks' delivery pace | sources, kyubi-sink-process, delivery-adaptive | slowing without losing anything |
+| Verified replica import through the source's ACKED head | `kyubi replica import`, sealed-link, Nexo | the standby's copy |
+| Alarms and the one banner | alarms, front door, the screens | telling a person |
+
+## Target
+1. **The guard is an engine on the bus** (R1's contract: subscribe, state, results, answers,
+   limits, life). It reads the bus's own engine reports (declared budget, held bytes, position
+   behind the log head) and three probes of its own: process memory (resident bytes), CPU
+   (process time per wall second), and the log volume's free bytes (the existing probe). It
+   seals its findings as its own record kind (`HealthEvent`: what, measured, limit, since, what
+   it did), so every action it took is in the log.
+2. **Levels, as settings** (`health.toml`, no number in code, rules.md 13): for each watch an
+   `attention` and a `short` level (memory bytes or percent of the box, CPU percent over a
+   window, disk free bytes or percent, lag records or seconds per engine), and how long a level
+   must hold before it counts (no flapping on one spike).
+3. **Shedding is an order, also a setting, never a guess.** Each engine declares its class in
+   its limits: `keep` (the collector run loop and the log: never shed), `essential` (rules and
+   writes: slowed, never paused), `deferrable` (maths, learning, documents, generator, exports:
+   paused). When a watch is `short`, the guard asks the bus to pause the deferrable engines one
+   by one, lowest priority first, then to slow the essential ones (longer step interval), and
+   undoes it in reverse when the watch is back below `attention` for its hold time. A paused
+   engine keeps its checkpoint and catches up from the log when resumed: nothing is lost,
+   nothing is computed twice. The collector is never paused; when the disk is short, the guard
+   says so before the log has to stop (the log's own refusal stays the floor).
+4. **Lag** is each engine's position behind the log head and each source's read lag; an engine
+   whose lag keeps growing for its hold time is reported (Degraded through the bus) and, if
+   deferrable, paused so it does not compete with catching up the essential ones.
+5. **Warm standby (fail over).** A second box of the same site, role `standby`, keeps a
+   verified copy of the primary's log (the replica import over the existing link) and its
+   settings, and runs nothing that seals. It holds no lease. The primary renews a lease (a
+   sealed `LeaseRenewed` every `lease_ms`, read by the standby through the link). When the
+   lease is older than `takeover_ms`, the standby takes over only if it can **fence** the
+   primary: the takeover is a sealed record with a fencing number one higher than the last the
+   primary sealed, and every source package and write gateway accepts commands only from the
+   highest fencing number it has seen. The primary that comes back reads the higher number and
+   stays standby. A person can also hand over on purpose (`kyubi standby take-over`), with the
+   same record.
+6. **One writer, always.** If the standby cannot be sure the primary is gone (it cannot fence
+   it), it does not take over: it alarms and waits for a person. Safer an outage that a person
+   sees than two boxes sealing the same site.
+7. Screens: the Health part of the Site screen shows each watch with its level and since when,
+   what was paused or slowed and why, and the standby's state (copy behind by N records, lease
+   age). One banner at most (the most severe), as the design rules say.
+
+## Steps (one commit each, each passes `python3 tools/affected.py`)
+1. This brief (owner sees it first).
+2. `health.toml` and its checks (levels, holds, shedding order, standby times; every value a
+   setting, refused when inconsistent: `attention` above `short`, a hold of zero).
+3. The probes: resident memory and process CPU (Linux `/proc/self`, Windows process counters,
+   macOS `task_info`, behind one small port; tests with a fake), plus the existing disk probe.
+4. The guard engine on the bus: watches, levels with holds, `HealthEvent` record kind (new
+   owner in kinds.toml, known-answer test), Look answers.
+5. Shedding: pause and resume deferrable engines, slow essential ones, through the bus; undo in
+   reverse; the collector never touched.
+6. Lag watch per engine and per source.
+7. Standby role: replica import kept current, lease records, fencing number in the source and
+   write packages' contracts (new field, old packages refuse a fenced takeover rather than
+   accept two writers), takeover and hand-back commands.
+8. Screens: Site › Health; the banner rule.
+9. Tutorial, Result, proof.
+
+## Proof
+- Unit: each level with its hold (a spike shorter than the hold does nothing; a held one acts
+  once), the shedding order and its reverse, inconsistent settings refused.
+- Integration: a box under a memory hog (a test engine that holds more each tick) pauses the
+  deferrable engines in order, keeps sealing readings, and resumes them when the hog stops;
+  each paused engine catches up exactly (its results the same as without the pause).
+- Stress (tools/stress): a long run with a filling disk: the guard warns at `attention`,
+  sheds at `short`, and the log never loses a record; the collector's throughput unchanged
+  until the log's own floor.
+- Failover: kill the primary: the standby takes over within `takeover_ms` + one lease, the
+  plant's records continue with no gap the standby could have read and no record sealed twice;
+  the old primary comes back and stays standby. Network split (primary alive, link down): the
+  standby does not take over unless it can fence; both boxes' logs verify after.
+- Integrity: every action is a sealed `HealthEvent`; the log verifies before and after.
+
+## What breaks (rule 14; each a named test in Result)
+| Case | Expected |
+|---|---|
+| A probe cannot measure (no /proc, permission) | that watch reports "not measured" with the reason; it never reads as healthy |
+| A spike shorter than the hold | nothing is shed |
+| Every deferrable engine paused and still short | essential engines slowed; still short: alarm, the collector untouched |
+| An engine without a declared class | refused at registration (the bus refuses an engine without limits, R1) |
+| The standby's copy is behind when the lease expires | it takes over only from its verified head, says how far behind, and the primary's tail is recovered when it is reachable (never invented) |
+| Split brain (both boxes think they are primary) | impossible by fencing: a package or gateway rejects the lower number; test with both boxes alive |
+| Clock jump on either box | leases use elapsed time on the box that judges them, never compared wall clocks |
+
+## Design (decisions, the safer option)
+| # | Decision |
+|---|---|
+| 1 | The guard is one engine on R1's bus, not a separate process: it sees the bus's budgets directly and its actions are sealed like any engine's results. A supervisor process (systemd, Kubernetes) still restarts the whole program; the guard does not replace it. |
+| 2 | Shed by pausing whole engines, never by dropping records or sampling readings: the log is the product. |
+| 3 | No automatic takeover without fencing (decision 6 in Target): a site prefers a visible outage over two writers. |
+| 4 | The standby copies through the existing replica import and link, not a new replication path. |
+| 5 | Kubernetes: one replica per site box stays (the chart refuses 2); a standby is a second release with role `standby`, not a second replica of the same StatefulSet. |
+
+## Not in this lane
+R1 itself; a cluster of more than two boxes per site; automatic hardware replacement;
+balancing load between sites (Nexo).
+
+## Result
+| Piece | Proof | Commit |
+| --- | --- | --- |
