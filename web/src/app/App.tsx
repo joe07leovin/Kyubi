@@ -3,7 +3,7 @@ import { Client, type Fetch } from '../api/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AskPanel } from '../components/AskPanel';
 import { AskRule } from '../features/rules/AskRule';
-import { AskData } from '../features/data/AskData';
+import { AskData } from '../features/ask-data/AskData';
 import { TopBar, type Crumb } from '../components/TopBar';
 import { Faults } from './Faults';
 import { PreferencesContext, usePreferences } from '../components/Preferences';
