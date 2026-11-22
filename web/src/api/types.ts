@@ -309,6 +309,8 @@ export interface SchemaChoice {
   readonly machine_types: readonly string[];
   readonly levels: readonly string[];
   readonly example: string;
+  /** The catalogue category the pack files itself under (pack data). */
+  readonly category: string;
   readonly in_use: boolean;
 }
 

@@ -13,8 +13,8 @@ const empty: SetupDraftView = { view: 'draft-1', draft: { site_name: null, schem
 const named: SetupDraftView = { view: 'draft-2', draft: { site_name: 'Cork packaging', schema: null, template: null, stack: [], sources: [], outputs: [], parts: {}, signed: null, changed: { by: 'engineer', at_ms: AT } } };
 const schemaChosen: SetupDraftView = { view: 'draft-3', draft: { ...named.draft, schema: 'isa95' } };
 const choices = { schemas: [
-  { id: 'isa95', title: 'ISA-95', line: 'Plant hierarchy', icon: ['M3 3.5h10v3H3z'], recommended: true, machine_types: ['Pump'], levels: ['Enterprise', 'Site', 'Area'], example: 'acme/cork/press-hall', in_use: false },
-  { id: 'company', title: 'Company', line: 'Our own names', icon: [], recommended: false, machine_types: [], levels: ['Site', 'Line'], example: 'cork/line-1', in_use: true },
+  { id: 'isa95', title: 'ISA-95', line: 'Plant hierarchy', icon: ['M3 3.5h10v3H3z'], recommended: true, machine_types: ['Pump'], levels: ['Enterprise', 'Site', 'Area'], example: 'acme/cork/press-hall', category: 'Standards', in_use: false },
+  { id: 'company', title: 'Company', line: 'Our own names', icon: [], recommended: false, machine_types: [], levels: ['Site', 'Line'], example: 'cork/line-1', category: 'Company', in_use: true },
 ], adapters: [], collector: 'edge-a', templates: [] };
 /** The engine's preview of a pack (its real encoder there; a stub of its answer here). */
 const preview: Handler = (body) => {

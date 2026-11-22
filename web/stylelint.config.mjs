@@ -11,7 +11,16 @@ const edgesRule = 'kyubi/edge-borders';
 // Borders take the edge tokens (and the action, selection and focus ones), never a state colour:
 // a state is a tinted ground (owner 2026-11-22).
 const stateTokens = /var\(--(signal|gilt|sage|status-[a-z]+|tint-[a-z]+)\)/;
+const dashRule = 'kyubi/no-dashed-edges';
 const plugins = [
+  // A dashed or dotted edge reads as a state; a state is a tinted ground with its words (owner 2026-11-22).
+  stylelint.createPlugin(dashRule, () => (root, result) => {
+    root.walkDecls((declaration) => {
+      if (/^(border|outline)(-|$)/.test(declaration.prop) && /\b(dashed|dotted)\b/.test(declaration.value)) {
+        stylelint.utils.report({ ruleName: dashRule, result, node: declaration, message: `${declaration.prop} must not be dashed or dotted; tint the ground and say the state in words` });
+      }
+    });
+  }),
   stylelint.createPlugin(edgesRule, () => (root, result) => {
     if (root.source.input.file?.endsWith('tokens.css') === true) { return; }
     root.walkDecls((declaration) => {
@@ -63,6 +72,7 @@ export default {
     [focusRule]: interactive,
     [motionRule]: true,
     [edgesRule]: true,
+    [dashRule]: true,
   },
   overrides: [{ files: ['src/styles/tokens.css'], rules: { 'color-no-hex': null, 'color-named': null, 'function-disallowed-list': null, 'unit-disallowed-list': null } }],
 };

@@ -13,7 +13,7 @@ export interface FlowNode { readonly id: string; readonly name: string; readonly
 export interface FlowColumn { readonly id: string; readonly title: string; readonly nodes: readonly FlowNode[] }
 export interface FlowLink { readonly id: string; readonly from: string; readonly to: string; readonly state: LinkState }
 export interface FlowMapProps { readonly columns: readonly FlowColumn[]; readonly links: readonly FlowLink[]; readonly selected: string; readonly onSelect: (id: string) => void; readonly children?: ReactNode }
-const tones = { ok: 'ok', warning: 'warn', stopped: 'fault', not_set_up: 'none', testing: 'none' } satisfies Record<NodeState, 'ok' | 'warn' | 'fault' | 'none'>;
+const tones = { ok: 'ok', warning: 'warn', stopped: 'fault', not_set_up: 'none', testing: 'warn' } satisfies Record<NodeState, 'ok' | 'warn' | 'fault' | 'none'>;
 
 export function NodeBox({ node, selected, onSelect }: { readonly node: FlowNode; readonly selected: string; readonly onSelect: (id: string) => void }) {
   return <div className={`node-box node-${node.state}`} {...tone(tones[node.state])} data-flow-node={node.id}>

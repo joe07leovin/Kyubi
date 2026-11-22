@@ -20,6 +20,7 @@ member_template = "{signal}"
 
 [[levels]]
 id = "enterprise"
+label = "Enterprise"
 
 [[levels]]
 id = "site"
@@ -572,6 +573,8 @@ order = 26
 
 # How this pack is offered where a schema is chosen (owner 2026-11-22).
 [card]
+# The catalogue category it is filed under.
+category = "Standards"
 title = "ISA-95"
 line = "Plant hierarchy: enterprise, site, area, line, machine, signal"
 icon = ["M3 3.5h10v3H3z", "M3 9.5h4v3H3zM9 9.5h4v3H9z", "M8 6.5v1.5M5 8h6v1.5M5 8v1.5"]

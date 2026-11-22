@@ -97,6 +97,8 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
                 </Show>
               </div>
               <div>
+                <h3 className="caption">{t.valueNamed}</h3>
+                <p className="mono path">{same(shown.map((l) => l.name), pack.levels) ? pack.example : shown.map((l) => l.name).join(t.levelJoin)}</p>
                 <h3 className="caption">{t.publishedAs}</h3>
                 <Show state={preview}>
                   {(shownPreview) => <Published topic={shownPreview.sample.topic} payload={shownPreview.sample.payload} />}

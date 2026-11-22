@@ -76,6 +76,42 @@ async function askRules(page, which) {
   await page.unroute('**/v1/ask/start'); await page.unroute('**/v1/ask/draft');
 }
 
+
+/** Walks the set-up wizard from its first step to `target` (its step's own name) as a person does:
+ * the EXAMPLE site name, the recommended schema, one source and one output from the simulated
+ * adapters, each tested, so every shot shows its own step. */
+async function setupAt(page, target) {
+  const main = page.locator('main');
+  const button = (name) => main.getByRole('button', { name }).first();
+  await open(page, '#/setup?step=name');
+  const name = page.getByLabel('Site name');
+  if (await name.count() > 0 && (await name.inputValue()) === '') { await name.fill('Site A'); }
+  for (let tries = 0; tries < 16; tries += 1) {
+    const at = ((await page.locator('[aria-current="step"]').first().textContent()) ?? '').replace(/^\d+/u, '').trim();
+    if (at === target) { break; }
+    const next = main.getByRole('button', { name: /^Next/u }).last();
+    if (await next.count() === 0) { break; }
+    if (await next.isDisabled()) {
+      if (await button(/^Edit$/u).count() > 0) {
+        await button(/^Edit$/u).click();
+      } else if (await button(/^Simulated (reader|sender)/u).count() > 0) {
+        await button(/^Simulated (reader|sender)/u).click();
+        await page.waitForTimeout(600);
+        const fresh = main.locator('#new-in, #new-out').first();
+        await fresh.fill(at === 'Sources' ? 'press-1' : 'broker-1');
+        await button(/Add to site/u).click();
+      }
+      await page.waitForTimeout(1200);
+      await button(/^Test$/u).click().catch(() => {});
+      await page.waitForTimeout(2500);
+      continue;
+    }
+    await next.click();
+    await page.waitForTimeout(2000);
+  }
+  await page.waitForTimeout(800);
+}
+
 async function clickFirst(page, name) {
   const button = page.locator('main').getByRole('button', { name }).first();
   if (await button.count() > 0) { await button.click(); await page.waitForTimeout(600); }
@@ -103,22 +139,15 @@ const shots = {
   'ask-rules.built': (p) => open(p, '#/rules', true),
   'ask-rules-live.built-drafting': (p) => askRules(p, 0),
   'ask-rules-live.built-ready': (p) => askRules(p, 1),
-  'setup-33.built': async (p) => { await open(p, '#/setup?step=sources'); await clickFirst(p, /Change|Settings|Open/u); },
-  'setup-2-edit.built': async (p) => { await open(p, '#/setup?step=schema'); await clickFirst(p, /Change|Edit|Rename/u); },
-  'setup-1.built': (p) => open(p, '#/setup?step=name'),
+  'setup-33.built': async (p) => { await setupAt(p, 'Sources'); await clickFirst(p, /^Edit$/u); },
+  'setup-2-edit.built': async (p) => { await setupAt(p, 'Schema'); await p.locator('main summary').first().click().catch(() => {}); await clickFirst(p, /Rename/u); },
+  'setup-1.built': (p) => setupAt(p, 'Name'),
   'setup-1-templates.built': (p) => open(p, '#/setup?step=name'),
-  'setup-2.built': async (p) => {
-    // The Schema step opens once the site has a name: the EXAMPLE name is typed and kept first.
-    await open(p, '#/setup?step=name');
-    const name = p.getByLabel('Site name');
-    if (await name.count() > 0 && (await name.inputValue()) === '') { await name.fill('Site A'); }
-    await p.getByRole('button', { name: /Next: Schema/u }).click().catch(() => {});
-    await p.waitForTimeout(1500);
-  },
-  'setup-3.built': (p) => open(p, '#/setup?step=sources'),
-  'setup-4.built': (p) => open(p, '#/setup?step=tags'),
-  'setup-5.built': (p) => open(p, '#/setup?step=outputs'),
-  'setup-6.built': (p) => open(p, '#/setup?step=sign'),
+  'setup-2.built': (p) => setupAt(p, 'Schema'),
+  'setup-3.built': (p) => setupAt(p, 'Sources'),
+  'setup-4.built': (p) => setupAt(p, 'Tag names'),
+  'setup-5.built': (p) => setupAt(p, 'Outputs'),
+  'setup-6.built': (p) => setupAt(p, 'Check and sign'),
 };
 async function wizard(page, theme, w, h, only) {
   await page.route('**/v1/first-run', (r) => r.fulfill({ json: { step: 'admin', code_required: true } }));

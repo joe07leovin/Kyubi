@@ -466,7 +466,7 @@ export const schemaPreview = object<SchemaPreview>({
 });
 
 export const setupChoices = object<SetupChoices>({
-  schemas: list(object({ id: text, title: text, line: text, icon: list(text), recommended: flag, machine_types: list(text), levels: list(text), example: text, in_use: flag })),
+  schemas: list(object({ id: text, title: text, line: text, icon: list(text), recommended: flag, machine_types: list(text), levels: list(text), example: text, category: text, in_use: flag })),
   adapters: list(object<AdapterChoice>({ direction: oneOf<Direction>(['in', 'out']), id: text, version: text, setup: object({ label: text, description: text, fields: list(setupField) }), presentation: nullable(presentation) })),
   collector: nullable(text),
   templates: list(object<TemplateChoice>({

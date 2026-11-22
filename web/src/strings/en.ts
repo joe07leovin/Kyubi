@@ -84,6 +84,21 @@ const DAY_MS = 86_400_000;
 
 export const en = {
   /** The packages that came with Kyubi as cards: the first run, Settings and set-up share them. */
+  catalogue: {
+    suggested: 'Suggested',
+    search: 'Search',
+    categories: 'Categories',
+    all: (n: number) => `All ${String(n)}`,
+    count: (name: string, n: number) => `${name} ${String(n)}`,
+    none: 'Nothing matches.',
+    details: 'Details',
+    pick: 'Pick one to see what it is.',
+    install: 'Install',
+    ticked: 'Ticked to install',
+    untick: 'Untick',
+    tags: 'Tags',
+    window: (from: number, to: number, of: number) => `${String(from)}–${String(to)} of ${String(of)} · ↑↓ to move`,
+  },
   plugins: {
     search: 'Search connectors',
     groups: { all: 'All', plant: 'Plant', business: 'Business', out: 'Out' },

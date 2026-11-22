@@ -32,6 +32,9 @@ pub struct LevelRule {
     pub id: String,
     /// Mapping column; absence means the identifier itself.
     pub field: Option<String>,
+    /// How people name the level where it has no column of its own ("Enterprise").
+    #[serde(default)]
+    pub label: Option<String>,
 }
 /// Segment validation and normalization, owned by data rather than a named standard.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -153,6 +156,9 @@ pub struct PackCard {
     /// One example value per level or column, used to show how a name reads under the pack.
     #[serde(default)]
     pub example: BTreeMap<String, String>,
+    /// The catalogue category it is filed under ("Standards"); data, never code.
+    #[serde(default)]
+    pub category: String,
 }
 
 /// Schema pack as stored. Parent composition is resolved before any consumer sees it.

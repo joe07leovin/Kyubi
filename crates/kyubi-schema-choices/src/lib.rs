@@ -52,17 +52,25 @@ fn choice(
     limit: NonZeroUsize,
 ) -> SchemaChoice {
     let pack = &engine.pack;
+    // Each level as people name it: its own label, else its column's header; the identifier only
+    // for a pack that gives neither.
     let header = |field: &str| {
         pack.columns
             .iter()
             .find(|c| c.name == field)
-            .map_or_else(|| field.to_owned(), |c| c.header.clone())
+            .map(|c| c.header.clone())
     };
     let levels = pack
         .levels
         .iter()
         .flatten()
-        .map(|l| header(l.field.as_deref().unwrap_or(&l.id)))
+        .map(|l| {
+            let field = l.field.as_deref().unwrap_or(&l.id);
+            l.label
+                .clone()
+                .or_else(|| header(field))
+                .unwrap_or_else(|| field.to_owned())
+        })
         .collect();
     let card = pack.card.clone().unwrap_or_default();
     let fields = example_fields(engine, defaults, &card.example);
@@ -80,6 +88,7 @@ fn choice(
         line: card.line,
         icon: card.icon,
         recommended: card.recommended,
+        category: card.category,
         machine_types: card.machine_types,
         id,
         levels,

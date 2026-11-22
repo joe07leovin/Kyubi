@@ -1308,6 +1308,9 @@ pub struct SchemaChoice {
     pub levels: Vec<String>,
     /// How a value is named under it, from the pack's template and column examples.
     pub example: String,
+    /// The catalogue category the pack files itself under, from its card.
+    #[serde(default)]
+    pub category: String,
     /// Whether this engine's configuration uses it now.
     pub in_use: bool,
 }

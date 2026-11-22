@@ -1176,6 +1176,7 @@
     "collector": "edge-1",
     "schemas": [
       {
+        "category": "Standards",
         "example": "demo-company/site",
         "icon": [
           "M3 3.5h10v3H3z"

@@ -512,7 +512,7 @@ tr[data-tone] td {
 .numbered-list { margin: 0; padding-left: var(--space-4); }
 .item-name { display: inline-flex; align-items: center; gap: var(--space-2); }
 .item-name svg { width: var(--icon); height: var(--icon); fill: none; stroke: var(--text-secondary); stroke-width: var(--icon-stroke); }
-.discovery-strip { padding: var(--space-3) var(--space-4); border: var(--rule) dashed var(--border-strong); }
+.discovery-strip { padding: var(--space-3) var(--space-4); background: var(--layer-inset); border: var(--rule) solid var(--edge-inset); }
 .command-help { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-data); max-height: var(--map-height); overflow: auto; }
 .flow-map-scroll { overflow-x: auto; padding: var(--space-4); }
 .flow-map, .flow-headings { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--flow-gap); position: relative; min-width: 0; }
@@ -520,8 +520,7 @@ tr[data-tone] td {
 .flow-column { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; z-index: 1; }
 .node-box { border: var(--rule) solid var(--border-strong); border-radius: var(--radius-sm); background: var(--bg-surface); min-width: 0; }
 .node-select { width: 100%; display: flex; flex-direction: column; align-items: start; text-align: start; gap: var(--space-2); padding: var(--space-3); cursor: pointer; background: transparent; border: 0; overflow-wrap: anywhere; }
-.node-select[aria-pressed='true'] { background: var(--bg-selected); outline: var(--focus) solid var(--accent-primary); outline-offset: calc(-1 * var(--focus)); }
-.node-testing { border-style: dashed; }
+.node-select[aria-pressed='true'] { background: var(--sel-bg); color: var(--sel-fg); }
 .node-message, .stats-card { padding: var(--space-2) var(--space-3); }
 .stats-card .facts { grid-template-columns: 1fr; }
 .flow-wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
@@ -682,7 +681,7 @@ button.step-item:hover .t { color: var(--accent-primary); }
 .choice-card:hover { border-color: var(--edge-3); }
 .tile[data-selected='true'], .choice-card[data-selected='true'] { background: var(--sel-bg); border-color: var(--sel-bg); color: var(--sel-fg); }
 .choice-card[data-selected='true'] small { color: var(--sel-fg); }
-.tile-later, .choice-later { background: transparent; border-style: dashed; color: var(--text-muted); cursor: default; }
+.tile-later, .choice-later { background: var(--layer-inset); color: var(--text-muted); cursor: default; }
 .choice-card input { position: absolute; opacity: 0; pointer-events: none; }
 .choice-card:has(input:focus-visible) { outline: var(--focus) solid var(--accent-primary); outline-offset: var(--focus); }
 .choice-top { display: flex; justify-content: space-between; gap: var(--space-2); align-items: baseline; }
@@ -905,7 +904,7 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .chip small { font: var(--type-caption); color: var(--text-secondary); }
 .chip-edit { border-color: var(--blued); background: var(--bg-1); }
 .chip-input { border: 0; background: transparent; padding: 0; width: var(--progress-width); max-width: 100%; color: var(--text-primary); }
-.levels .chip-add { display: inline-flex; align-items: center; min-height: var(--control); padding: 0 var(--space-2); border: var(--rule) dashed var(--edge-3); border-radius: var(--radius-sm); color: var(--blued); }
+.levels .chip-add { display: inline-flex; align-items: center; min-height: var(--control); padding: 0 var(--space-2); border: var(--rule) solid var(--edge-3); border-radius: var(--radius-sm); color: var(--blued); }
 .levels li.levels-add::before { content: none; }
 .types { max-width: calc(var(--measure) + var(--space-7)); }
 .types td .input { width: 100%; }
@@ -949,7 +948,7 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .diff { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
 .diff-col ul { display: flex; flex-direction: column; gap: var(--space-2); }
 .diff-line { padding: var(--space-2) var(--space-3); border: var(--rule) solid var(--edge-2); border-radius: var(--radius-sm); background: var(--bg-2); overflow-wrap: anywhere; }
-.diff-line[data-change='removed'] { border-style: dashed; border-color: var(--edge-3); background: transparent; color: var(--text-secondary); text-decoration: line-through; }
+.diff-line[data-change='removed'] { border-color: var(--edge-3); background: var(--layer-inset); color: var(--text-secondary); text-decoration: line-through; }
 .diff-line small { display: block; font: var(--type-caption); color: var(--text-secondary); }
 .diff-line .was { margin-inline-end: var(--space-2); text-decoration: line-through; }
 .rule-history { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); align-items: start; }
@@ -1010,7 +1009,7 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 /* The one upload flow: a button with its line; a drop anywhere shows one hint and one status. */
 .upload { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
 .drop-anywhere { position: relative; min-height: 100%; }
-.drop-anywhere[data-over='true'] { outline: var(--rule) dashed var(--accent-primary); outline-offset: calc(-1 * var(--space-2)); }
+.drop-anywhere[data-over='true'] { background: var(--sel-bg); outline: var(--rule) solid var(--accent-primary); outline-offset: calc(-1 * var(--space-2)); }
 .drop-hint { position: sticky; top: 0; margin: 0; padding: var(--space-2) var(--space-3); background: var(--bg-surface); border-bottom: var(--rule) solid var(--border-subtle); }
 .drop-status { margin: var(--space-3) 0 0; }
 .documents-filing { display: block; font: var(--type-caption); color: var(--text-secondary); }
@@ -1051,6 +1050,9 @@ body, main { background: var(--layer-page); }
 .panel .facts dt, .panel .facts dd { border-bottom-color: var(--edge-panel); }
 /* Something inside a panel that stands apart sits one layer further in. */
 .panel .panel, .panel .node-select, .panel .detail-row > td, .panel .chip { background: var(--layer-inset); border-color: var(--edge-inset); }
+.panel .node-select[aria-pressed='true'] { background: var(--sel-bg); color: var(--sel-fg); }
+/* A node's state is its box's tinted ground (data-tone); the button on it lets it show. */
+.panel .node-box[data-tone] .node-select:not([aria-pressed='true']) { background: transparent; }
 .site-detail, .split-detail { padding: var(--space-3) var(--space-4); background: var(--layer-panel); border: var(--rule) solid var(--edge-panel); border-radius: var(--radius-md); }
 .site-detail .facts dt, .site-detail .facts dd, .split-detail .facts dt, .split-detail .facts dd, .detail-head { border-bottom-color: var(--edge-panel); }
 .hub { background: var(--layer-panel); border-color: var(--edge-panel); }

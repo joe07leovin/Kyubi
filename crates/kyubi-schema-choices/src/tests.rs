@@ -88,3 +88,16 @@ fn a_customised_schema_is_previewed_as_customised_and_an_unknown_pack_is_refused
     );
     assert!(preview(&shipped(), "no-such-pack", None, &BTreeMap::new(), LIMIT).is_err());
 }
+
+#[test]
+fn every_shipped_level_is_named_as_people_name_it_never_by_its_identifier() {
+    for pack in offered() {
+        for level in &pack.levels {
+            assert!(
+                level.chars().next().is_some_and(char::is_uppercase),
+                "{}: level {level:?} reads as an identifier",
+                pack.id
+            );
+        }
+    }
+}
