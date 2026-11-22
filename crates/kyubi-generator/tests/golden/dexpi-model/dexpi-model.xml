@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PlantModel>
+  <PlantInformation SchemaVersion="4.1.1" OriginatingSystem="Kyubi" Discipline="PID" Is3D="no" Units="mm"/>
+  <Drawing Name="press-shop" Title="Press shop"/>
+  <Equipment ID="M1" ComponentClass="Vessel" TagName="oven-1">
+    <Description>press-shop/line-1/oven-1</Description>
+    <Nozzle ID="M1-N" ComponentClass="Nozzle"/>
+  </Equipment>
+  <Equipment ID="M2" ComponentClass="Equipment" TagName="press-3">
+    <Description>press-shop/line-1/press-3</Description>
+    <Nozzle ID="M2-N" ComponentClass="Nozzle"/>
+  </Equipment>
+  <ProcessInstrumentationFunction ID="S2" ComponentClass="ProcessInstrumentationFunction" TagName="temperature">
+    <Association Type="is located in" ItemID="M1"/>
+  </ProcessInstrumentationFunction>
+  <ProcessInstrumentationFunction ID="S3" ComponentClass="ProcessInstrumentationFunction" TagName="running">
+    <Association Type="is located in" ItemID="M2"/>
+  </ProcessInstrumentationFunction>
+  <ProcessInstrumentationFunction ID="S4" ComponentClass="ProcessInstrumentationFunction" TagName="speed">
+    <Association Type="is located in" ItemID="M2"/>
+  </ProcessInstrumentationFunction>
+  <PipingNetworkSystem ID="M1-M2" ComponentClass="PipingNetworkSystem">
+    <PipingNetworkSegment ID="M1-M2-S" ComponentClass="PipingNetworkSegment">
+      <Connection FromID="M1-N" ToID="M2-N"/>
+    </PipingNetworkSegment>
+  </PipingNetworkSystem>
+</PlantModel>

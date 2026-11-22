@@ -1,0 +1,57 @@
+[
+  {
+    "id": "d_press-shop_d1",
+    "name": "opc-plc",
+    "type": "OPCUA",
+    "enabled": true,
+    "polling": 1000,
+    "property": {
+      "address": "",
+      "port": ""
+    },
+    "tags": { 
+      "t_press-shop_s1": {
+        "id": "t_press-shop_s1",
+        "name": "ns=2;s=Spare.7",
+        "label": "",
+        "type": "UInt32",
+        "address": "ns=2;s=Spare.7",
+        "memaddress": "",
+        "divisor": 1,
+        "init": ""
+      },
+      "t_press-shop_s2": {
+        "id": "t_press-shop_s2",
+        "name": "press-shop/line-1/oven-1/temperature",
+        "label": "temperature",
+        "type": "Int16",
+        "address": "ns=2;s=Oven1.Temp",
+        "memaddress": "",
+        "divisor": 1,
+        "init": "",
+        "description": "°C"
+      },
+      "t_press-shop_s3": {
+        "id": "t_press-shop_s3",
+        "name": "press-shop/line-1/press-3/running",
+        "label": "running",
+        "type": "Boolean",
+        "address": "ns=2;s=Press3.Run",
+        "memaddress": "",
+        "divisor": 1,
+        "init": ""
+      },
+      "t_press-shop_s4": {
+        "id": "t_press-shop_s4",
+        "name": "press-shop/line-1/press-3/speed",
+        "label": "speed",
+        "type": "Float",
+        "address": "ns=2;s=Press3.Speed",
+        "memaddress": "",
+        "divisor": 1,
+        "init": "",
+        "description": "rpm"
+      }
+    }
+  }
+]

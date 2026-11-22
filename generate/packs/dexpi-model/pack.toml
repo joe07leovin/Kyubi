@@ -1,0 +1,30 @@
+name = "dexpi-model"
+version = "1.0.0"
+licence = "Apache-2.0"
+description = "The plant model as DEXPI (Proteus XML): each machine as Equipment with a nozzle, each signal as a process instrumentation function located on its machine, each relation between machines as a piping connection. The document engine reads it back."
+cites = [
+  "https://dexpi.org/specifications/ (DEXPI P&ID specification 1.3, Proteus XML schema 4.1.1: PlantModel, Equipment, Nozzle, ProcessInstrumentationFunction, Association, PipingNetworkSystem, Connection)",
+]
+
+[views]
+site = 1
+machines = 1
+relations = 1
+
+# The model's machine kinds as DEXPI classes; a kind not listed stays plain Equipment.
+[[map]]
+name = "dexpi_class"
+view = "machines"
+from = "kind"
+default = "Equipment"
+[map.table]
+pump = "CentrifugalPump"
+tank = "Tank"
+vessel = "Vessel"
+heat-exchanger = "HeatExchanger"
+compressor = "Compressor"
+valve = "Valve"
+
+[[file]]
+template = "model.xml"
+out = "dexpi-model.xml"

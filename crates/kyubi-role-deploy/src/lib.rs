@@ -8,7 +8,6 @@ mod bundle;
 mod limits;
 mod pack;
 mod plan;
-mod render;
 
 use std::path::PathBuf;
 

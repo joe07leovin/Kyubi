@@ -27,6 +27,9 @@ kyubi-opcua-common = { path = "crates/kyubi-opcua-common" }
 kyubi-opcua-write = { path = "crates/kyubi-opcua-write" }
 kyubi-command-mqtt = { path = "crates/kyubi-command-mqtt" }
 kyubi-sandbox = { path = "crates/kyubi-sandbox" }
+kyubi-templates = { path = "crates/kyubi-templates" }
+kyubi-generator = { path = "crates/kyubi-generator" }
+kyubi-role-generate = { path = "crates/kyubi-role-generate" }
 kyubi-health = { path = "crates/kyubi-health" }
 kyubi-command-inbox = { path = "crates/kyubi-command-inbox" }
 native-modbus-write = { path = "crates/native-modbus-write" }

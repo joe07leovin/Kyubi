@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="982" height="120" viewBox="0 0 982 120" font-family="sans-serif" font-size="12">
+<title>Press shop</title>
+<path d="M636,53 C636,53 676,31 676,31" fill="none" stroke="#6b7280" stroke-width="1"><title>part</title></path>
+<path d="M636,53 C636,53 676,75 676,75" fill="none" stroke="#6b7280" stroke-width="1"><title>part</title></path>
+<path d="M416,53 C416,53 456,53 456,53" fill="none" stroke="#6b7280" stroke-width="1"><title>part</title></path>
+<path d="M196,53 C196,53 236,53 236,53" fill="none" stroke="#6b7280" stroke-width="1"><title>part</title></path>
+<path d="M856,31 C966,31 966,75 856,75" fill="none" stroke="#6b7280" stroke-width="1" stroke-dasharray="4 3"><title>feeds</title></path>
+<g><rect x="16" y="38" width="180" height="30" rx="3" fill="#ffffff" stroke="#374151" stroke-width="1"/><text x="16" y="38" dx="8" dy="19">Press shop</text></g>
+<g><rect x="236" y="38" width="180" height="30" rx="3" fill="#ffffff" stroke="#374151" stroke-width="1"/><text x="236" y="38" dx="8" dy="19">press-shop</text></g>
+<g><rect x="456" y="38" width="180" height="30" rx="3" fill="#ffffff" stroke="#374151" stroke-width="1"/><text x="456" y="38" dx="8" dy="19">line-1</text></g>
+<g><rect x="676" y="16" width="180" height="30" rx="3" fill="#ffffff" stroke="#374151" stroke-width="1"/><text x="676" y="16" dx="8" dy="19" font-weight="600">oven-1</text></g>
+<g><rect x="676" y="60" width="180" height="30" rx="3" fill="#ffffff" stroke="#374151" stroke-width="1"/><text x="676" y="60" dx="8" dy="19" font-weight="600">press-3</text></g>
+</svg>
