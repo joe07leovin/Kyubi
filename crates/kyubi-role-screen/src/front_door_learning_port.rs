@@ -93,7 +93,7 @@ impl Ports {
         self.learning_check(change)?;
         let now = (self.now)().get();
         let id = change.candidate.id.as_str();
-        let _writing = kyubi_base::learning_log::WRITING
+        let _writing = kyubi_collector::learning_log::WRITING
             .lock()
             .map_err(|_| api::Error::Unavailable)?;
         let records = self
@@ -117,7 +117,7 @@ impl Ports {
             .map(kyubi_core::Record::of)
             .collect::<Result<Vec<_>, _>>()
             .map_err(|_| api::Error::Unavailable)?;
-        kyubi_base::learning_log::seal(&self.config, sealed).map_err(|e| {
+        kyubi_collector::learning_log::seal(&self.config, sealed).map_err(|e| {
             tracing::warn!("learning: the learning log: {e:#}");
             api::Error::Unavailable
         })

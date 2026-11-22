@@ -1,0 +1,8 @@
+# The rules engine's declared budget on the engine bus (shipped). A site overrides it with a
+# rules-engine-limits.toml beside its configuration. Kept apart from rules-runtime.toml, whose
+# text the engine seals.
+
+# Resident memory the rules engine may hold, in bytes.
+memory_bytes = 268435456
+# CPU it may use, in milliseconds per second of wall time.
+cpu_ms_per_s = 500

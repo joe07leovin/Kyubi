@@ -81,8 +81,8 @@ impl ScreenReads {
             }),
             writes: RwLock::new(Writes::new(writes)),
         });
-        let policy = kyubi_base::settings::effective(config)?;
-        let dir = kyubi_base::log_view::log_dir(config, None);
+        let policy = kyubi_collector::settings::effective(config)?;
+        let dir = kyubi_collector::log_view::log_dir(config, None);
         let worker = Arc::downgrade(&reads);
         let config = config.to_owned();
         std::thread::Builder::new()
@@ -98,9 +98,12 @@ impl ScreenReads {
                 let mut learning_follower = Follower::default();
                 loop {
                     if reader.is_none() {
-                        reader =
-                            kyubi_base::log_view::open_with_policy(&dir, policy.storage, &owners)
-                                .ok();
+                        reader = kyubi_collector::log_view::open_with_policy(
+                            &dir,
+                            policy.storage,
+                            &owners,
+                        )
+                        .ok();
                     }
                     let Some(reads) = worker.upgrade() else {
                         return;
@@ -128,7 +131,7 @@ impl ScreenReads {
                                 learning.max_versions,
                             );
                             learning_follower = Follower::default();
-                            match kyubi_base::learning_log::read(&config, page) {
+                            match kyubi_collector::learning_log::read(&config, page) {
                                 Ok(rows) => {
                                     for row in &rows {
                                         learning.engine.feed(row);
@@ -147,7 +150,7 @@ impl ScreenReads {
                     }
                     if let Some(write_dir) = &write_dir {
                         if write_reader.is_none() {
-                            write_reader = kyubi_base::log_view::open_with_policy(
+                            write_reader = kyubi_collector::log_view::open_with_policy(
                                 write_dir,
                                 policy.storage,
                                 &owners,

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { DataAnswerView, DataViewsView, SchemaDraftView } from '../../api/types';
 import { App } from '../../app/App';
@@ -26,7 +27,7 @@ async function onHome(routes: Record<string, Handler>) {
   window.location.hash = '#/';
   const fake = fakeEngine({ 'look:screens': ok(settings), 'look:ask_setup': ok(askClaude), '/v1/data/views': ok(views), ...routes });
   render(<App fetcher={fake.fetcher} now={() => NOW} />);
-  fireEvent.change(await screen.findByLabelText(en.login.token), { target: { value: 'good-token' } });
+  await userEvent.type(await screen.findByLabelText(en.login.token), 'good-token');
   fireEvent.click(screen.getByRole('button', { name: en.login.submit }));
   await screen.findByRole('navigation', { name: en.nav.label });
   fireEvent.click(screen.getByRole('button', { name: en.ask }));
@@ -46,7 +47,7 @@ describe('Ask the data', () => {
       '/v1/data/run': ok({ id: 'data-query-1' }),
       '/v1/data/answer': ok(answer()),
     });
-    fireEvent.change(await within(panel).findByLabelText(t.label), { target: { value: 'Which source received the most?' } });
+    await userEvent.type(await within(panel).findByLabelText(t.label), 'Which source received the most?');
     fireEvent.click(within(panel).getByRole('button', { name: t.ask }));
     expect((await within(panel).findByLabelText(t.queryLabel)).textContent).toBe(SQL);
     // Nothing has run yet: drafting is not running.
@@ -66,7 +67,7 @@ describe('Ask the data', () => {
       '/v1/data/run': ok({ id: 'data-query-1' }),
       '/v1/data/answer': ok(answer({ state: 'refused', refused: 'only a SELECT is allowed', rows: [], columns: [], views: [] })),
     });
-    fireEvent.change(await within(panel).findByLabelText(t.label), { target: { value: 'Delete everything' } });
+    await userEvent.type(await within(panel).findByLabelText(t.label), 'Delete everything');
     fireEvent.click(within(panel).getByRole('button', { name: t.ask }));
     fireEvent.click(await within(panel).findByRole('button', { name: t.run }));
     expect((await within(panel).findByRole('alert')).textContent).toContain('only a SELECT is allowed');
@@ -79,7 +80,7 @@ describe('Ask the data', () => {
       '/v1/data/run': ok({ id: 'data-query-1' }),
       '/v1/data/answer': ok(answer({ truncated: 'rows', views: [{ view: 'sources', rows: 2, complete: false }] })),
     });
-    fireEvent.change(await within(panel).findByLabelText(t.label), { target: { value: 'All sources' } });
+    await userEvent.type(await within(panel).findByLabelText(t.label), 'All sources');
     fireEvent.click(within(panel).getByRole('button', { name: t.ask }));
     fireEvent.click(await within(panel).findByRole('button', { name: t.run }));
     expect(await within(panel).findByText(t.truncated('rows'))).toBeTruthy();
@@ -91,7 +92,7 @@ describe('Ask the data', () => {
       '/v1/data/ask/start': ok({ id: 'data-draft-1' }),
       '/v1/data/ask/draft': ok(draft({ state: 'failed', text: null, problem: 'Ask is not set up here' })),
     });
-    fireEvent.change(await within(panel).findByLabelText(t.label), { target: { value: 'Anything' } });
+    await userEvent.type(await within(panel).findByLabelText(t.label), 'Anything');
     fireEvent.click(within(panel).getByRole('button', { name: t.ask }));
     await waitFor(() => { expect(within(panel).getByRole('alert').textContent).toContain('Ask is not set up here'); });
     expect(within(panel).queryByRole('button', { name: t.run })).toBeNull();

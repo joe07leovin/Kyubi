@@ -992,6 +992,7 @@
     "view": "abababababababababababababababababababababababababababababababab"
   },
   "screens": {
+    "change_wait_ms": 600000,
     "page_items": 100,
     "refresh_ms": 2000,
     "stale_after_ms": 15000

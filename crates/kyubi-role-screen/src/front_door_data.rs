@@ -73,7 +73,7 @@ fn check_answer(
 /// A file is there but cannot be read or is not valid.
 pub(crate) fn load(config: &Path) -> Result<Option<(Views, Limits)>, String> {
     let base = config.parent().unwrap_or(Path::new("."));
-    let limit = kyubi_base::settings::bootstrap()
+    let limit = kyubi_collector::settings::bootstrap()
         .runtime
         .runtime_input_max_bytes;
     let read = |name: &str| -> Result<Option<String>, String> {
@@ -167,7 +167,7 @@ impl api::DataQuery for DataJobs {
         self.ports
             .seal_read(caller, &format!("data_query.{digest}"))
             .await?;
-        let dir = kyubi_base::state::dir(self.ports.config()).join(KEPT_DIR);
+        let dir = kyubi_collector::state::dir(self.ports.config()).join(KEPT_DIR);
         let (text, kept) = (sql.clone(), self.limits.kept_queries);
         tokio::task::spawn_blocking(move || keep(&dir, &digest, &text, kept))
             .await

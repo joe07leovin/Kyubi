@@ -11,8 +11,10 @@ use kyubi_security::secret_store::{SecretStore, StoreError};
 /// The store's folder or key cannot be created or read.
 pub fn store(config: &Path) -> Result<SecretStore, StoreError> {
     SecretStore::open(
-        &crate::state::dir(config).join("secrets"),
-        crate::settings::bootstrap().runtime.runtime_input_max_bytes,
+        &kyubi_collector::state::dir(config).join("secrets"),
+        kyubi_collector::settings::bootstrap()
+            .runtime
+            .runtime_input_max_bytes,
     )
 }
 
@@ -22,8 +24,10 @@ pub fn store(config: &Path) -> Result<SecretStore, StoreError> {
 pub fn resolver(config: &Path) -> Arc<dyn CredentialProvider> {
     let mut resolver = kyubi_security::credentials::Resolver::environment();
     let provider = kyubi_security::secret_store::StoreProvider::new(
-        crate::state::dir(config).join("secrets"),
-        crate::settings::bootstrap().runtime.runtime_input_max_bytes,
+        kyubi_collector::state::dir(config).join("secrets"),
+        kyubi_collector::settings::bootstrap()
+            .runtime
+            .runtime_input_max_bytes,
     );
     if resolver
         .register(kyubi_engine_api::SECRET_SCHEME, Arc::new(provider))

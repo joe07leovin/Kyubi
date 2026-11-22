@@ -37,7 +37,7 @@ impl Default for Limits {
 pub fn get() -> &'static Limits {
     static LIMITS: OnceLock<Limits> = OnceLock::new();
     LIMITS.get_or_init(|| {
-        let Ok(folder) = kyubi_base::deploy_folder::packs_folder(None) else {
+        let Ok(folder) = kyubi_collector::deploy_folder::packs_folder(None) else {
             return Limits::default();
         };
         let path = folder.join("limits.toml");

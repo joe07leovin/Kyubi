@@ -78,6 +78,9 @@ describe('SetupScreen, the schema step', () => {
     // A machine type and what it measures.
     fireEvent.click(screen.getByRole('button', { name: t.addType }));
     fireEvent.change(screen.getByLabelText(t.typeName), { target: { value: 'Press' } });
+    // Typed as it goes: the comma and the space stay in the field until Done.
+    fireEvent.change(screen.getByLabelText(t.typeMeasures), { target: { value: 'temperature, ' } });
+    expect(screen.getByLabelText(t.typeMeasures)).toHaveProperty('value', 'temperature, ');
     fireEvent.change(screen.getByLabelText(t.typeMeasures), { target: { value: 'temperature, pressure' } });
     fireEvent.click(screen.getByRole('button', { name: t.typeDone }));
     expect(screen.getByText('temperature \u00b7 pressure')).toBeTruthy();

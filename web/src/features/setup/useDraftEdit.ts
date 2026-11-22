@@ -1,11 +1,12 @@
 // One edit to the engine-held set-up draft: review on the draft it was made on, apply, wait for
 // the engine's job. A stale draft is loaded again and said so; nothing is kept in the browser.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { SetupDraftView, SetupEdit } from '../../api/types';
-import { change } from '../../app/change';
+import { useEngineChange } from '../../app/change';
 import { useEngine } from '../../app/engine';
 import { en } from '../../strings/en';
+import { queryKeys } from '../../api/queryKeys';
 
 const t = en.setup;
 
@@ -22,22 +23,33 @@ export interface DraftEdit {
 }
 
 export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdit {
-  const { client, settings } = useEngine();
+  const { client } = useEngine();
+  const engineChange = useEngineChange();
   const cache = useQueryClient();
   const [running, setRunning] = useState<SetupEdit['edit'] | null>(null);
   const busy = running !== null;
   const [problem, setProblem] = useState<string | null>(null);
+  // A finished edit goes on only once this screen holds the draft it left: the step it opens
+  // must be one that draft can reach. Waits for the new draft, never for a timer.
+  const waiting = useRef<{ readonly from: string; readonly done: () => void } | null>(null);
+  useEffect(() => {
+    const next = waiting.current;
+    if (next !== null && next.from !== view.view) {
+      waiting.current = null;
+      next.done();
+    }
+  }, [view.view]);
   const run = (edits: readonly SetupEdit[], done: () => void) => {
-    if (busy) {
+    const first = edits[0];
+    if (busy || first === undefined) {
       return;
     }
     setRunning(edits.at(-1)?.edit ?? null);
     setProblem(null);
-    const wait = () => new Promise<void>((resolve) => { window.setTimeout(resolve, settings.refresh_ms); });
-    const one = (on: string, edit: SetupEdit) => change(client, () => client.reviewSetup(on, edit).then((review) => client.applySetup(review)), wait);
+    const one = (on: string, edit: SetupEdit) => engineChange(() => client.reviewSetup(on, edit).then((review) => client.applySetup(review)));
     const all = async () => {
       let on = view.view;
-      let last = await one(on, edits[0] ?? { edit: 'site_name', name: '' });
+      let last = await one(on, first);
       for (const edit of edits.slice(1)) {
         if (last.kind !== 'done') {
           break;
@@ -49,13 +61,12 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
       return last;
     };
     void all().then(async (outcome) => {
-      await cache.invalidateQueries({ queryKey: ['engine', 'setup_draft'] });
-      // The cache tells the screens about the new draft on its next tick; moving on before it
-      // lands would open a step the old draft cannot reach yet, and the page would stay put.
-      await new Promise<void>((resolve) => { window.setTimeout(resolve); });
+      if (outcome.kind === 'done') {
+        waiting.current = { from: view.view, done };
+      }
+      await cache.invalidateQueries({ queryKey: queryKeys.view('setup_draft') });
       setRunning(null);
       if (outcome.kind === 'done') {
-        done();
         return;
       }
       if (outcome.kind === 'unreachable') {

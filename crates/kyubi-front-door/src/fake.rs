@@ -40,6 +40,8 @@ pub struct FakeSettings {
     pub page_items: NonZeroUsize,
     /// Stale time for a simulated source.
     pub stale_after_ms: NonZeroU64,
+    /// How long a page waits for one change's job before it says the change did not finish.
+    pub change_wait_ms: NonZeroU64,
     /// How long a simulated mapping review stays valid.
     pub review_ms: NonZeroU64,
     /// Simulated tags in the mapping, all unsure at start.
@@ -171,6 +173,7 @@ impl FakeEngine {
             refresh_ms: config.refresh_ms,
             page_items: config.page_items,
             stale_after_ms: config.stale_after_ms,
+            change_wait_ms: config.change_wait_ms,
             review_ms: config.review_ms,
             unsure_tags: config.unsure_tags,
             jobs: config.jobs,

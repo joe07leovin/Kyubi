@@ -128,6 +128,36 @@ impl DirectoryPackages {
         self.install_admitted(candidates)
     }
 
+    /// Install the bundled packages named in `chosen`, one at a time and in that order, through
+    /// the same pins, review and registry as [`Self::install_bundled`]: the catalogue is admitted
+    /// once, then each package gets its own result in `each`, so one that fails does not stop the
+    /// others.
+    ///
+    /// # Errors
+    /// The catalogue cannot be admitted; nothing is installed then.
+    pub fn install_bundled_each(
+        &mut self,
+        catalog: &Path,
+        chosen: &[String],
+        each: &mut dyn FnMut(&str, Result<InstalledAdapter, String>),
+    ) -> Result<(), String> {
+        let mut admitted: std::collections::BTreeMap<String, Bundled> = self
+            .bundled(catalog)?
+            .into_iter()
+            .map(|b| (b.package.manifest.id.clone(), b))
+            .collect();
+        for id in chosen {
+            let result = match admitted.remove(id) {
+                None => Err("not in the bundled catalogue".to_owned()),
+                Some(bundled) => self
+                    .install_admitted(vec![bundled])
+                    .and_then(|mut done| done.pop().ok_or_else(|| "nothing installed".to_owned())),
+            };
+            each(id, result);
+        }
+        Ok(())
+    }
+
     /// The whole bundled catalogue admitted (every pin matches its package) before anything is
     /// offered or installed: each package's folder and its reviewed manifest.
     pub fn bundled(&self, catalog: &Path) -> Result<Vec<Bundled>, String> {

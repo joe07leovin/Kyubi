@@ -110,7 +110,7 @@ export const en = {
     unnamedSite: 'Site not named', siteSetup: 'Set the site identity and purpose in screens.toml.',
     sourcesTitle: (site: string) => `${site} sources`, allSites: 'All sites', breadcrumb: (place: string) => `All sites > ${place}`, siteScope: 'Site',
     summary: (sources: number, stopped: number) => `${plural(sources, 'source', 'sources')}, ${count(stopped)} stopped.`,
-    writes: 'Writes never come from here: they go through the command gateway and need a second signer.',
+    writes: 'Writes are asked for on Site › Writes; the write gateway checks every limit and another person approves each one before it is sent.',
     install: 'Install an adapter', addSource: 'Add a source', addDrawing: 'Add a drawing', replace: 'Replace', reviewed: 'Reviewed.',
     commandHelp: 'Command help', close: 'Close', installHelp: 'Install a reviewed adapter package', sourceHelp: 'Prepare a source connection',
     missing: (n: number) => `Missing, ${count(n)}`, profileMissing: 'No reviewed package is recorded.', addressMissing: 'No physical address declared.',
@@ -319,6 +319,7 @@ export const en = {
     when: 'When · as Kyubi reads it', onlyIf: 'Only if · all of these', then: 'Do',
     cardStates: { met: 'met', not_met: 'not met', done: 'done', waiting: 'waiting', alarm: 'alarm', idle: 'idle' },
     pause: (name: string) => `Pause ${name}`, resume: (name: string) => `Start ${name}`, onOff: 'Running',
+    runs: (name: string) => `${name} runs`,
     wouldHave: (days: number, times: number, at: string) => `Last ${plural(days, 'day', 'days')}: would have fired ${plural(times, 'time', 'times')}${at === '' ? '' : ` · ${at}`}`,
     notRunYet: 'No result from the rules runtime for this rule yet: how each card stands appears with its first result.',
     wouldNever: (days: number) => `Last ${plural(days, 'day', 'days')}: would not have fired`,
@@ -565,6 +566,8 @@ export const en = {
       fileName: 'kyubi-recovery-key.txt',
       sheet: (key: string, box: string) => `Kyubi recovery key\n\nBox: ${box}\nKey: ${key}\n\nThis key opens the box's data on a new box. Keep it away from the box.\n`,
       loading: 'Making the key…',
+      make: 'Show the recovery key',
+      once: 'It stays the same until set-up ends. Store it before going on.',
     },
     connect: {
       title: 'Choose what to connect',
@@ -579,6 +582,10 @@ export const en = {
       loading: 'Reading the connectors…',
       go: 'Install and go on',
       goNone: 'Go on without installing',
+      notAll: 'Not every connector was installed. Each one says why below; add it later in Settings.',
+      results: 'What was installed',
+      outcome: { waiting: 'waiting', installed: 'installed', already_installed: 'already installed', refused: 'refused', failed: 'failed' },
+      goAnyway: 'Go on',
     },
     site: {
       title: 'Set up your first site',
@@ -873,6 +880,10 @@ export const en = {
     wordsEmpty: 'Every word in the mapping is in the dictionary.',
     wordsMore: 'More words than one page shows.',
     wordIn: (column: string) => `in ${column}`,
+  },
+  visualisers: {
+    /** Told to a visualiser whose data request got no answer. */
+    noAnswer: 'the engine did not answer',
   },
 };
 

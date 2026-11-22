@@ -407,6 +407,8 @@ fn workspace_has_the_expected_crates() {
             &SINK,
             &SINK_DATA,
             &SINK_CONTEXT,
+            &ENGINE_CORE,
+            &COLLECTOR,
             &PLANT_SOURCE,
             &PUSH_SOURCE,
             &PROTOCOL,
@@ -762,7 +764,7 @@ fn only_bin_depends_on_anyhow() {
         // one composition crate held before the roles moved out of it.
         if matches!(
             package.name.as_str(),
-            BIN | BASE | HOST | "kyubi-gateway" | BENCH
+            BIN | BASE | COLLECTOR | HOST | "kyubi-gateway" | BENCH
         ) || role_package(package)
         {
             continue;
@@ -1658,6 +1660,399 @@ fn adapters_and_infrastructure_depend_on_no_feature_crate() {
     }
 }
 
+// ---- R1: the engine is a library (tasks/lanes/refactor-r1.md) ----
+
+/// Engine modules still inside the command crate (kyubi-base). Locked empty: the engine moved to
+/// its library (kyubi-collector), and no engine module joins the command crate.
+const ENGINE_IN_COMMANDS: [&str; 0] = [];
+
+/// The engine library: the collector run loop and its workers, with the readers they use.
+const COLLECTOR: &str = "kyubi-collector";
+
+/// The run loop and its workers, the modules the engine rules read (in the engine library).
+const ENGINE_MODULES: [&str; 12] = [
+    "operations",
+    "ops_metrics",
+    "run",
+    "run_alarms",
+    "run_backfill",
+    "run_business",
+    "run_history",
+    "run_kokonoe",
+    "run_recovery",
+    "run_reload",
+    "run_sources",
+    "state",
+];
+
+/// Text of a source file without its trailing `#[cfg(test)] mod`.
+fn without_test_module(text: &str) -> &str {
+    let mut from = 0;
+    while let Some(at) = text[from..].find("#[cfg(test)]") {
+        let start = from + at;
+        let mut rest = text[start + "#[cfg(test)]".len()..].trim_start();
+        while rest.starts_with("#[") {
+            rest = rest[rest.find(']').map_or(rest.len(), |i| i + 1)..].trim_start();
+        }
+        if rest.starts_with("mod ") {
+            return &text[..start];
+        }
+        from = start + 1;
+    }
+    text
+}
+
+/// Top-level modules of a crate: `src/<name>.rs` files and `src/<name>/` folders.
+fn crate_modules(package: &Package) -> BTreeSet<String> {
+    let src = package.manifest_path.parent().unwrap().join("src");
+    std::fs::read_dir(src.as_std_path())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter_map(|path| {
+            let stem = path.file_stem()?.to_str()?.to_owned();
+            (path.is_dir() || path.extension().is_some_and(|e| e == "rs")).then_some(stem)
+        })
+        .filter(|stem| !matches!(stem.as_str(), "lib" | "main"))
+        .collect()
+}
+
+/// The program wires; it runs nothing itself: no log, no source or delivery host, no engine
+/// module, and the command crate's engine modules only shrink.
+#[test]
+fn the_program_and_the_commands_hold_no_engine_logic() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let bin = raw_workspace_deps(ws[BIN], &ws);
+    for engine_part in [
+        "kyubi-wal",
+        "kyubi-source-process",
+        "kyubi-sink-process",
+        PROCESS,
+    ] {
+        assert!(
+            !bin.contains(engine_part),
+            "{BIN} depends on {engine_part}: the engine runs in its library, the program wires it"
+        );
+    }
+    let bin_modules = crate_modules(ws[BIN]);
+    let engine_named: Vec<_> = bin_modules
+        .iter()
+        .filter(|m| m.starts_with("run") || ENGINE_IN_COMMANDS.contains(&m.as_str()))
+        .collect();
+    assert!(
+        engine_named.is_empty(),
+        "{BIN} holds engine modules {engine_named:?}"
+    );
+    let base = crate_modules(ws[BASE]);
+    let listed = BTreeSet::from(ENGINE_IN_COMMANDS.map(str::to_owned));
+    let joined: Vec<_> = base
+        .iter()
+        .filter(|m| m.starts_with("run") && !listed.contains(*m))
+        .collect();
+    assert!(
+        joined.is_empty(),
+        "engine modules {joined:?} joined {BASE}; they belong in the engine library"
+    );
+    let stale: Vec<_> = listed.iter().filter(|m| !base.contains(*m)).collect();
+    assert!(
+        stale.is_empty(),
+        "{stale:?} left {BASE}: remove them from ENGINE_IN_COMMANDS in the same commit"
+    );
+}
+
+/// The engine stamps with the clock the program passes in; reads in place only shrink.
+#[test]
+fn the_engine_takes_its_clock_from_outside() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let src = ws[COLLECTOR].manifest_path.parent().unwrap().join("src");
+    let mut found = BTreeMap::new();
+    for module in ENGINE_MODULES {
+        let mut files = Vec::new();
+        let file = src.join(format!("{module}.rs"));
+        if file.exists() {
+            files.push(file.into_std_path_buf());
+        }
+        let folder = src.join(module);
+        if folder.exists() {
+            rust_files(folder.as_std_path(), &mut files);
+        }
+        let reads: usize = files
+            .iter()
+            .filter(|f| {
+                !f.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.contains("test"))
+            })
+            .map(|f| {
+                let text = std::fs::read_to_string(f).unwrap();
+                let code = without_test_module(&text);
+                code.matches("log_view::now").count() + code.matches("SystemTime::now").count()
+            })
+            .sum();
+        if reads > 0 {
+            found.insert(module.to_owned(), reads);
+        }
+    }
+    // Locked: every engine path stamps with the clock the program passes in.
+    assert!(
+        found.is_empty(),
+        "clock reads in place in the engine (use the injected engine_ports::Clock): {found:?}"
+    );
+}
+
+/// The engine opens its logs on the storage the program passes in: no engine module opens a
+/// log on the disk by itself (`log_view::open`, `open_with_policy`), and every log it builds
+/// names its storage.
+#[test]
+fn the_engine_opens_its_logs_on_the_storage_it_is_given() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let src = ws[COLLECTOR].manifest_path.parent().unwrap().join("src");
+    let mut faults = Vec::new();
+    for module in ENGINE_MODULES {
+        let mut files = Vec::new();
+        let file = src.join(format!("{module}.rs"));
+        if file.exists() {
+            files.push(file.into_std_path_buf());
+        }
+        let folder = src.join(module);
+        if folder.exists() {
+            rust_files(folder.as_std_path(), &mut files);
+        }
+        for file in files {
+            let name = file
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or_default();
+            if name.contains("test") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&file).unwrap();
+            let code = without_test_module(&text);
+            for opener in [
+                "log_view::open(",
+                "log_view::open_with_policy(",
+                // The writer and readers open through the log opener the program passes in.
+                ">::open(",
+                ">::open_blocking(",
+                "WalWriter::open(",
+                "WalReader::open_detached(",
+            ] {
+                if code.contains(opener) {
+                    faults.push(format!("{module}: {opener}"));
+                }
+            }
+            let mut rest = code;
+            while let Some(at) = rest.find("WalConfig::builder(") {
+                let built = &rest[at..];
+                let end = built.find(".build()").unwrap_or(built.len());
+                if !built[..end].contains(".storage(") {
+                    faults.push(format!("{module}: a log built without its storage"));
+                }
+                rest = &rest[at + 1..];
+            }
+        }
+    }
+    assert!(
+        faults.is_empty(),
+        "the engine opens logs on its own (use the log opener, engine_ports::Logs): {faults:?}"
+    );
+}
+
+/// The engine names no command: not the command line, the roles, the run command or the status
+/// command. The program composes them around the engine.
+#[test]
+fn the_engine_names_no_command() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let src = ws[COLLECTOR].manifest_path.parent().unwrap().join("src");
+    let mut faults = Vec::new();
+    for module in ENGINE_MODULES {
+        let mut files = Vec::new();
+        let file = src.join(format!("{module}.rs"));
+        if file.exists() {
+            files.push(file.into_std_path_buf());
+        }
+        let folder = src.join(module);
+        if folder.exists() {
+            rust_files(folder.as_std_path(), &mut files);
+        }
+        for file in files {
+            let name = file
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or_default();
+            if name.contains("test") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&file).unwrap();
+            let code = without_test_module(&text);
+            for command in [
+                "crate::cli",
+                "crate::role",
+                "crate::launch",
+                "crate::status",
+            ] {
+                if code.contains(command) {
+                    faults.push(format!("{module}: {command}"));
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "the engine names commands: {faults:?}");
+}
+
+/// Production text of one kyubi-base module (its file and folder, without test modules).
+fn module_code(src: &cargo_metadata::camino::Utf8Path, module: &str) -> Vec<String> {
+    let mut files = Vec::new();
+    let file = src.join(format!("{module}.rs"));
+    if file.exists() {
+        files.push(file.into_std_path_buf());
+    }
+    let folder = src.join(module);
+    if folder.exists() {
+        rust_files(folder.as_std_path(), &mut files);
+    }
+    let mut code = Vec::new();
+    while let Some(file) = files.pop() {
+        if file
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.contains("test"))
+        {
+            continue;
+        }
+        let text = without_test_module(&std::fs::read_to_string(&file).unwrap()).to_owned();
+        // A file the module includes by `#[path]` is part of the module.
+        let mut rest = text.as_str();
+        while let Some(at) = rest.find("#[path = \"") {
+            rest = &rest[at + "#[path = \"".len()..];
+            let included = &rest[..rest.find('"').unwrap_or(0)];
+            files.push(file.parent().unwrap().join(included));
+        }
+        code.push(text);
+    }
+    code
+}
+
+/// The engine library reaches no command: it depends on no command crate (kyubi-base, a role,
+/// the terminal screen) and on no terminal or argument library, so nothing it reaches can name a
+/// command handler or the terminal's styling; it reports through `engine_ports::Report`.
+#[test]
+fn the_engine_library_depends_on_no_command_crate() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let closure = normal_closure(&meta, &ws[COLLECTOR].id);
+    let banned: Vec<&String> = closure
+        .iter()
+        .filter(|n| {
+            matches!(
+                n.as_str(),
+                BASE | BIN
+                    | "kyubi-tui"
+                    | "clap"
+                    | "comfy-table"
+                    | "indicatif"
+                    | "termtree"
+                    | "crossterm"
+                    | "tracing-subscriber"
+            ) || n.starts_with("kyubi-role-")
+        })
+        .collect();
+    assert!(
+        banned.is_empty(),
+        "{COLLECTOR} reaches {banned:?}: the engine library holds no command and no terminal"
+    );
+}
+
+/// Where the engine library still prints by itself (`println!`, `eprintln!`, its own stdout or
+/// stderr) instead of reporting through `engine_ports::Report`. May only shrink.
+const PRINTS_IN_ENGINE: [(&str, usize); 5] = [
+    ("log_view", 2),
+    ("names", 2),
+    ("run", 1),
+    ("state", 2),
+    ("workspace", 1),
+];
+
+/// The engine library prints nothing beyond the shrinking list.
+#[test]
+fn the_engine_library_prints_only_what_is_listed() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let src = ws[COLLECTOR].manifest_path.parent().unwrap().join("src");
+    let mut found = BTreeMap::new();
+    for module in crate_modules(ws[COLLECTOR]) {
+        // `println!` also counts `eprintln!`, `print!(` also `eprint!(`.
+        let prints: usize = module_code(&src, &module)
+            .iter()
+            .map(|code| {
+                ["println!", "print!(", "io::stdout()", "io::stderr()"]
+                    .iter()
+                    .map(|p| code.matches(p).count())
+                    .sum::<usize>()
+            })
+            .sum();
+        if prints > 0 {
+            found.insert(module, prints);
+        }
+    }
+    let listed: BTreeMap<String, usize> = PRINTS_IN_ENGINE
+        .iter()
+        .map(|(m, n)| ((*m).to_owned(), *n))
+        .collect();
+    assert_eq!(
+        found, listed,
+        "prints in the engine library: report through engine_ports::Report instead; a module \
+         that prints less lowers PRINTS_IN_ENGINE in the same commit"
+    );
+}
+
+/// The engine core: the contract and the bus every engine plugs into.
+const ENGINE_CORE: &str = "kyubi-engine";
+
+/// An engine, marked in its own manifest (`[package.metadata.kyubi] engine = true`); no list.
+fn engine_package(package: &Package) -> bool {
+    package.metadata["kyubi"]["engine"].as_bool() == Some(true)
+}
+
+/// Engines talk only through the bus: an engine depends on the engine core and never on another
+/// engine (normal or test dependencies); the core knows no engine.
+#[test]
+fn engines_talk_only_through_the_bus() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let engines: BTreeSet<&str> = ws
+        .iter()
+        .filter(|(_, p)| engine_package(p))
+        .map(|(name, _)| name.as_str())
+        .collect();
+    for name in &engines {
+        let package = ws[*name];
+        let deps: BTreeSet<&str> = package
+            .dependencies
+            .iter()
+            .filter(|d| ws.contains_key(&d.name) && d.name != **name)
+            .map(|d| d.name.as_str())
+            .collect();
+        assert!(
+            deps.contains(ENGINE_CORE),
+            "engine {name} does not plug into {ENGINE_CORE}"
+        );
+        let others: Vec<_> = deps.intersection(&engines).collect();
+        assert!(
+            others.is_empty(),
+            "engine {name} depends on engines {others:?}; engines meet only through the bus"
+        );
+    }
+    let core_deps = raw_workspace_deps(ws[ENGINE_CORE], &ws);
+    let known: Vec<_> = core_deps
+        .iter()
+        .filter(|d| engines.contains(d.as_str()))
+        .collect();
+    assert!(known.is_empty(), "{ENGINE_CORE} names engines {known:?}");
+}
 // ---- Typed readings (tasks/lanes/clr-typed.md) ----
 
 /// Production source text of a crate: `src/` without test modules, test files or fixtures.

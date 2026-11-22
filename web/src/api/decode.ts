@@ -168,6 +168,7 @@ export const screenSettings = object<ScreenSettings>({
   refresh_ms: count,
   page_items: count,
   stale_after_ms: count,
+  change_wait_ms: count,
 });
 
 const sourceStates: readonly SourceState[] = ['up', 'stale', 'retrying', 'stopped', 'unknown'];

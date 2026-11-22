@@ -16,7 +16,7 @@ describe('2,000 unsure tags', () => {
     const { node, fake } = engineFor(
       { 'look:unsure': manyUnsure(TAGS), 'look:plant': ok(plant), 'look:unknown_words': ok({ items: [], next: null }) },
       <ModelScreen />,
-      { settings: { refresh_ms: 60_000, page_items: PAGE, stale_after_ms: 15_000 } },
+      { settings: { refresh_ms: 60_000, page_items: PAGE, stale_after_ms: 15_000, change_wait_ms: 600_000 } },
     );
     const first = performance.now();
     render(node);

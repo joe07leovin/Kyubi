@@ -5,10 +5,10 @@ use std::path::Path;
 
 pub(crate) fn command(config: &Path, args: &crate::cli::AdaptersCommand) -> Result<()> {
     // State's legacy fallback is for diagnostic readers, never package selection.
-    crate::channels::Channels::load(config)?;
-    let policy = crate::settings::effective(config)?;
+    kyubi_collector::channels::Channels::load(config)?;
+    let policy = kyubi_collector::settings::effective(config)?;
     let repository = kyubi_config::packages::DirectoryPackages::in_state(
-        &crate::state::dir(config),
+        &kyubi_collector::state::dir(config),
         policy.packages,
     )
     .map_err(anyhow::Error::msg)?;

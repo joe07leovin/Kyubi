@@ -29,7 +29,18 @@ try {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../docs/install.md') -Destination $package.FullName
     # Every data folder the program reads at run time, beside it (packaging/data-folders.toml):
     # deploy packs and starters, the schema packs and the rest of context/, the Ask provider files.
-    $python = if (Get-Command python3 -ErrorAction SilentlyContinue) { 'python3' } else { 'python' }
+    # The first Python that really runs: on Windows `python3` can be the Microsoft Store stub.
+    $python = $null
+    foreach ($candidate in @('python3', 'python', 'py')) {
+        if (Get-Command $candidate -ErrorAction SilentlyContinue) {
+            # A stub writes to stderr, which $ErrorActionPreference = 'Stop' turns into an error.
+            try {
+                & $candidate -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>$null
+                if ($LASTEXITCODE -eq 0) { $python = $candidate; break }
+            } catch { continue }
+        }
+    }
+    if (-not $python) { throw 'Python 3.11 or newer is needed to package the data folders' }
     & $python (Join-Path $PSScriptRoot 'data_folders.py') copy $package.FullName | Out-Null
     if ($LASTEXITCODE) { throw 'Could not copy the data folders beside the program' }
     if ($extension -eq 'zip') {

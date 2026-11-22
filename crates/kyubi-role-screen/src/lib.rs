@@ -75,8 +75,11 @@ struct Prepared {
 impl Start for Prepared {
     fn start(self: Box<Self>, stop: CancellationToken) -> BoxFuture<BoxFuture<()>> {
         Box::pin(async move {
-            let ports =
-                front_door::Ports::start(&self.config, kyubi_base::log_view::now, &self.owners)?;
+            let ports = front_door::Ports::start(
+                &self.config,
+                kyubi_collector::log_view::now,
+                &self.owners,
+            )?;
             // The first-run wizard and password sign-in, when the settings name an admin role.
             let wizard = self
                 .settings

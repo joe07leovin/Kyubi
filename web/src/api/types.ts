@@ -22,6 +22,8 @@ export interface ScreenSettings {
   readonly refresh_ms: number;
   readonly page_items: number;
   readonly stale_after_ms: number;
+  /** How long a page waits for one change's job before it says the change did not finish. */
+  readonly change_wait_ms: number;
 }
 
 export type SourceState = 'up' | 'stale' | 'retrying' | 'stopped' | 'unknown';
