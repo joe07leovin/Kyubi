@@ -73,4 +73,5 @@ protocol code of any package; R6 (commands).
 | words kept | this commit | the refusal of wrong manifest arguments keeps "Expected artifact, fingerprint and length" (shown by the packages that say their cause) |
 | 5 waits | not changed | kyubi-kafka (pause while its local queue is full) and kyubi-iec104 (fixed reconnect delay) are constant waits, not retry schedules; a `Backoff` with no growth and no jitter would change nothing |
 | left (6) | listed | kyubi-mqtt, native-mqtt-in, native-http-json, native-sql-in, template-business (tools with several modes, `--check`, `--simulate`, `--collect`, `record`, sharing one runtime synchronously), sealed-link (no async runtime). They need a modes hook in the runtime; owner to decide whether that is worth it |
-| tests | | moved packages 154 passed, 0 failed; kyubi-package 5; architecture 35; runtime_documents (runs `--package-manifest`) ok. Full affected run not yet |
+| tests | | moved packages 154 passed, 0 failed; kyubi-package 5; architecture 35; runtime_documents (runs `--package-manifest`) ok |
+| affected (base origin/main, 91 crates, head 4b189a2c) | | fmt, clippy, architecture ok; 2,587 passed, 1 failed: the storage refusal |
