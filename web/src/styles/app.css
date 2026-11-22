@@ -1017,7 +1017,7 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .documents-filing { display: block; font: var(--type-caption); color: var(--text-secondary); }
 
 /* Icons (components/Icon.tsx, Lucide): 16 or 20 px, the stroke stays 1.5 px at any size; adapter pictures in the same style. */
-.k-icon { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+.k-icon { width: var(--icon); height: var(--icon); flex: none; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
 .k-icon * { vector-effect: non-scaling-stroke; stroke-width: var(--icon-stroke); }
 .rail a .k-icon, .rail .rail-later .k-icon { width: var(--icon-rail); height: var(--icon-rail); }
 

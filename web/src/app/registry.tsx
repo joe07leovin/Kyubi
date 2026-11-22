@@ -53,5 +53,5 @@ export function screenFor(hash: string): ScreenEntry {
 const railIcons: Partial<Record<keyof Strings['nav'], IconName>> = { home: 'home', site: 'site', model: 'model', rules: 'rules', decisions: 'decisions', learning: 'learning', settings: 'settings' };
 export function icon(entry: ScreenEntry): ReactNode {
   const name = railIcons[entry.id];
-  return name === undefined ? null : <Icon name={name} size={20} />;
+  return name === undefined ? null : <Icon name={name} />;
 }
