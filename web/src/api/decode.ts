@@ -43,6 +43,8 @@ import type {
   DraftConnection,
   FieldKind,
   FoundPoint,
+  DraftTest,
+  SeenReading,
   SetupChoices,
   SetupDraftView,
   SetupField,
@@ -361,7 +363,7 @@ const fieldKind: Decoder<FieldKind> = (value, path) => {
   }
 };
 
-const setupField = object<SetupField>({ id: text, label: text, help: text, required: flag, max_bytes: count, kind: fieldKind, default: nullable(text) });
+const setupField = object<SetupField>({ id: text, label: text, help: text, required: flag, max_bytes: count, kind: fieldKind, default: nullable(text), draft: nullable(text) });
 
 export const flowsView = object<FlowsView>({
   at_ms: count,
@@ -418,8 +420,21 @@ const draftChange = object({ by: text, at_ms: count });
 const draftConnection = object<DraftConnection>({
   id: text, adapter: text, version: text,
   values: record(text), secrets: record(draftChange), points: list(text),
-  found: list(object<FoundPoint>({ channel: object({ address: text, encoding: text }), name: nullable(text), group: nullable(text) })),
-  test: nullable(object({ at_ms: count, ok: flag, cause: nullable(text) })),
+  found: list(object<FoundPoint>({
+    channel: object({ address: text, encoding: text }),
+    name: nullable(text),
+    group: nullable(text),
+    // Left out by the engine when empty.
+    path: (value, path) => (value === undefined ? [] : list(text)(value, path)),
+    details: (value, path) => (value === undefined ? {} : record(text)(value, path)),
+  })),
+  test: nullable(object<DraftTest>({
+    at_ms: count, ok: flag, cause: nullable(text),
+    // Left out by the engine when the test saw nothing.
+    preview: (value, path) => (value === undefined ? [] : list(object<SeenReading>({ address: text, value: text, at_ms: count }))(value, path)),
+  })),
+  // Left out by the engine for a new connection.
+  replaces: (value, path) => (value === undefined ? false : flag(value, path)),
 });
 
 export const setupDraftView = object<SetupDraftView>({

@@ -53,3 +53,10 @@ Tools tests; one Linux run here with debug binaries and `install_bundled` of the
 |---|---|
 | fmt, clippy, architecture | ok |
 | tests | only `collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked` (expected storage refusal); doc tests of 10 crates first failed with "cannot find crate" while another branch built in the same folder, then passed rerun alone |
+
+| Laptop fix (2026-11-21) | |
+|---|---|
+| symptom | Windows: "Installed 1 of the catalogue's 23 adapter packages" though `kyubi workspace use` installed them all |
+| cause | Windows PowerShell 5.1's `ConvertFrom-Json` returns a JSON array as one object, so `@(...).Count` is 1; PowerShell 7 (CI) enumerates it, so CI passed |
+| fix | the check enumerates the parsed array in both shells; release.yml also runs the check under Windows PowerShell 5.1 on the Windows runner |
+| not run here | no PowerShell in this container; the laptop and CI run it |

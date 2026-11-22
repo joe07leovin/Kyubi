@@ -1,0 +1,23 @@
+[[speaks]]
+label = "PostgreSQL server"
+minimum = "12"
+
+[[speaks]]
+label = "TimescaleDB extension"
+minimum = "2.0"
+
+[[speaks]]
+label = "MySQL server"
+minimum = "8.0"
+
+[[speaks]]
+label = "MariaDB server"
+minimum = "10.5"
+
+[[speaks]]
+label = "SQL Server"
+minimum = "13"
+
+[[speaks]]
+label = "source-position"
+accepted = ["1"]

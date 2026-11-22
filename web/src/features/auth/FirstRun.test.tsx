@@ -10,10 +10,10 @@ import { NOW, sources } from '../../test/samples';
 const t = en.firstRun;
 const KEY = 'K7QF-2M9X-VR4D-8HTL-PW3C';
 const TOKEN = 'session-token';
-const point = (address: string) => ({ channel: { address, encoding: 'u16' }, name: null, group: null });
+const point = (address: string) => ({ channel: { address, encoding: 'u16' }, name: null, group: null, path: [], details: {} });
 const draft = (sources: SetupDraftView['draft']['sources']): SetupDraftView => ({ view: 'draft-1', draft: { site_name: null, schema: null, template: null, stack: [], sources, outputs: [], parts: {}, signed: null, changed: null } });
 const nothing = draft([]);
-const press = draft([{ id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: [], found: [point('D:100'), point('D:101')], test: null }]);
+const press = draft([{ id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: [], found: [point('D:100'), point('D:101')], test: null, replaces: false }]);
 const ready = {
   '/v1/first-run': ok({ step: 'recovery', code_required: false }),
   '/v1/login': ok({ token: TOKEN, name: 'Anna' }),

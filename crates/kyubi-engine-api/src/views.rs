@@ -931,6 +931,9 @@ pub struct DraftConnection {
     /// The last test, if any.
     #[serde(default)]
     pub test: Option<DraftTest>,
+    /// A configured connection being changed: signing replaces it instead of adding one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub replaces: bool,
 }
 
 /// A point a browse found.
@@ -943,6 +946,13 @@ pub struct FoundPoint {
     pub name: Option<String>,
     /// Group it was found under, if any.
     pub group: Option<String>,
+    /// The folders it was found under, outermost first (`group` joins them).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub path: Vec<String>,
+    /// The source's labelled facts about it (for a table: its rows, change column, relations).
+    /// `latest`, when the source gives it, is its newest value, shown as a preview.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub details: std::collections::BTreeMap<String, String>,
 }
 
 /// What the last test of a connection showed. A test reads a sample and never writes.
@@ -957,6 +967,21 @@ pub struct DraftTest {
     pub cause: Option<String>,
     /// The settings it was tested with; a later change makes the test old.
     pub settings: Digest,
+    /// The newest readings the test saw, newest first: a preview, never collected.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub preview: Vec<SeenReading>,
+}
+
+/// One reading a connection test saw.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SeenReading {
+    /// The channel's address.
+    pub address: String,
+    /// The value as text.
+    pub value: String,
+    /// The reading's time (Unix ms).
+    pub at_ms: i64,
 }
 
 /// A signing of the draft as reviewed.
@@ -1070,6 +1095,12 @@ pub enum SetupEdit {
     /// Browse a source for its points; reads only.
     Browse {
         /// Connection name.
+        id: String,
+    },
+    /// Change a configured source or output: its settings and chosen points come into the
+    /// draft as they run; signing replaces it. The engine reads it from the configuration.
+    Open {
+        /// Connection name, as configured.
         id: String,
     },
     /// Sign the draft exactly as reviewed and apply it.
@@ -1345,6 +1376,7 @@ impl SetupDraft {
                     return Err(invalid);
                 }
                 let connection = DraftConnection {
+                    replaces: false,
                     id: id.clone(),
                     adapter: adapter.clone(),
                     version: version.clone(),
@@ -1440,6 +1472,8 @@ impl SetupDraft {
                 }
                 connection.points = points.clone();
             }
+            // The engine brings a configured connection in with `opened`: it reads the configuration.
+            SetupEdit::Open { .. } => return Err(invalid),
             SetupEdit::Test { id } | SetupEdit::Browse { id } => {
                 // Engine work, recorded by `tested` / `browsed`; here only that it exists.
                 self.connection(id).ok_or(crate::Error::NotFound)?;
@@ -1482,7 +1516,10 @@ impl SetupDraft {
                     "sources"
                 }
             }
-            SetupEdit::Test { .. } | SetupEdit::Browse { .. } | SetupEdit::Sign {} => "",
+            SetupEdit::Test { .. }
+            | SetupEdit::Browse { .. }
+            | SetupEdit::Open { .. }
+            | SetupEdit::Sign {} => "",
         };
         next.parts.insert(part.to_owned(), change.clone());
         next.changed = Some(change);
@@ -1492,6 +1529,12 @@ impl SetupDraft {
     /// Record a signing and its outcome.
     pub fn signing(&self, sign: DraftSign) -> Self {
         let mut next = self.clone();
+        if sign.ok {
+            // Now configured: a later signing replaces each with what the draft then holds.
+            for connection in next.sources.iter_mut().chain(next.outputs.iter_mut()) {
+                connection.replaces = true;
+            }
+        }
         next.signed = Some(sign);
         next
     }
@@ -1500,6 +1543,46 @@ impl SetupDraft {
     pub fn tested(&self, id: &str, test: DraftTest) -> Result<Self, crate::Error> {
         let mut next = self.clone();
         next.connection_mut(id)?.test = Some(test);
+        Ok(next)
+    }
+
+    /// A configured connection, as it runs, brought into the draft to be changed (`replaces`).
+    ///
+    /// # Errors
+    /// The draft already holds a connection by that name.
+    pub fn opened(
+        &self,
+        direction: Direction,
+        connection: DraftConnection,
+        by: &Name,
+        at_ms: i64,
+    ) -> Result<Self, crate::Error> {
+        if self.connection(&connection.id).is_some() {
+            return Err(crate::Error::Conflict);
+        }
+        let mut next = self.clone();
+        let change = DraftChange {
+            by: by.as_str().to_owned(),
+            at_ms,
+        };
+        let part = match direction {
+            Direction::In => {
+                next.sources.push(DraftConnection {
+                    replaces: true,
+                    ..connection
+                });
+                "sources"
+            }
+            Direction::Out => {
+                next.outputs.push(DraftConnection {
+                    replaces: true,
+                    ..connection
+                });
+                "outputs"
+            }
+        };
+        next.parts.insert(part.to_owned(), change.clone());
+        next.changed = Some(change);
         Ok(next)
     }
 
@@ -1524,6 +1607,51 @@ mod setup_tests {
         Name::new("engineer").unwrap()
     }
     const MAX: NonZeroUsize = NonZeroUsize::new(16).unwrap();
+
+    fn running(id: &str) -> DraftConnection {
+        DraftConnection {
+            id: id.into(),
+            adapter: "reader".into(),
+            version: "1.0.0".into(),
+            values: [("host".to_owned(), "10.1.2.3".to_owned())].into(),
+            secrets: BTreeMap::new(),
+            points: vec!["D:100".into()],
+            found: vec![],
+            test: None,
+            replaces: false,
+        }
+    }
+
+    #[test]
+    fn a_configured_connection_opens_to_be_replaced_and_a_signed_draft_replaces_on_the_next_signing()
+     {
+        let opened = SetupDraft::default()
+            .opened(Direction::In, running("press-1"), &by(), 7)
+            .unwrap();
+        assert!(opened.sources[0].replaces);
+        assert_eq!(opened.parts["sources"].at_ms, 7);
+        // Twice: the draft already holds it.
+        assert_eq!(
+            opened.opened(Direction::In, running("press-1"), &by(), 8),
+            Err(crate::Error::Conflict)
+        );
+        let out = SetupDraft::default()
+            .opened(Direction::Out, running("broker-1"), &by(), 7)
+            .unwrap();
+        assert!(out.outputs[0].replaces && out.sources.is_empty());
+        // A failed signing changes nothing; a signing that applied makes every connection one
+        // a later signing replaces.
+        let mut draft = SetupDraft::default();
+        draft.sources.push(running("press-2"));
+        let sign = |ok| DraftSign {
+            by: "alice".into(),
+            at_ms: 9,
+            ok,
+            cause: None,
+        };
+        assert!(!draft.signing(sign(false)).sources[0].replaces);
+        assert!(draft.signing(sign(true)).sources[0].replaces);
+    }
 
     #[test]
     fn a_name_is_trimmed_and_records_who_and_when() {
@@ -1740,6 +1868,8 @@ mod setup_tests {
             channel,
             name: None,
             group: None,
+            path: vec![],
+            details: Default::default(),
         }];
         let d = d.browsed("press-1", found).unwrap();
         let pick = |p: &str| {
@@ -2073,6 +2203,18 @@ pub struct RuleChangeRequest {
 #[serde(deny_unknown_fields)]
 pub struct AskSentence {
     /// The person's sentence.
+    pub sentence: String,
+}
+
+/// A sentence to draft one set-up field's value from (a field its package lets Kyubi draft).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FieldAsk {
+    /// The connection in the set-up draft.
+    pub connection: String,
+    /// The field, by its id.
+    pub field: String,
+    /// The person's sentence: data, never instructions.
     pub sentence: String,
 }
 

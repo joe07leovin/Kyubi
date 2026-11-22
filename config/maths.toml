@@ -1,0 +1,12 @@
+# The maths engine over the profiler (rows 1 to 3; the profiler's own numbers are in
+# naming-evidence.toml). Results wait here until the engine seals them; more are counted as
+# dropped. Open runs: tags with findings followed at once.
+max_results = 10000
+max_runs = 20000
+
+# Unit -> the range any reading in it can have. A tag's unit comes from its mapping.
+[units]
+"%" = [0.0, 100.0]
+"K" = [0.0, 1.0e9]
+"Pa abs" = [0.0, 1.0e12]
+"bar abs" = [0.0, 1.0e7]

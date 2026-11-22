@@ -133,6 +133,11 @@ pub struct SetupField {
     /// new process takes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub apply: Option<SettingsApply>,
+    /// Kyubi may draft this value from a person's sentence (Ask): what the value is, for the
+    /// drafting model. The draft is only shown; a person uses it, and the package checks it
+    /// like a typed value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft: Option<String>,
 }
 /// How a running package takes one field's new value, never by a restart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -354,6 +359,9 @@ impl SetupField {
     pub fn validate_declaration(&self) -> Result<(), &'static str> {
         if self.label.chars().any(char::is_control)
             || self.help.chars().any(|ch| ch.is_control() && ch != '\n')
+            || self.draft.as_ref().is_some_and(|d| {
+                d.trim().is_empty() || d.chars().any(|ch| ch.is_control() && ch != '\n')
+            })
         {
             return Err("Invalid setting label");
         }

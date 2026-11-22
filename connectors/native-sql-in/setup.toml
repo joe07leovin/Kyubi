@@ -1,0 +1,137 @@
+device_identity = [{ field = "host", kind = "network_host" }, { field = "database", kind = "text" }]
+id = "native-sql-in"
+label = "SQL database (read only)"
+description = "Reads tables or read-only queries from PostgreSQL, TimescaleDB, MySQL, MariaDB or SQL Server; never writes"
+actions = []
+
+[[fields]]
+id = "dialect"
+label = "Database"
+help = "The database product; each is a dialect file of this package"
+required = true
+max_bytes = 32
+default = "postgres"
+[fields.kind]
+type = "choice"
+options = [{value="postgres",label="PostgreSQL"},{value="timescale",label="TimescaleDB"},{value="mysql",label="MySQL"},{value="mariadb",label="MariaDB"},{value="sqlserver",label="SQL Server"}]
+
+[[fields]]
+id = "host"
+label = "Host"
+help = "Database server name or address"
+required = true
+max_bytes = 255
+default = "127.0.0.1"
+[fields.kind]
+type = "text"
+
+[[fields]]
+id = "port"
+label = "Port"
+help = "PostgreSQL 5432, MySQL and MariaDB 3306, SQL Server 1433"
+required = true
+max_bytes = 5
+default = "5432"
+[fields.kind]
+type = "unsigned"
+min = 1
+max = 65535
+unit = "port"
+
+[[fields]]
+id = "database"
+label = "Database name"
+help = "The database (catalog) to read"
+required = true
+max_bytes = 128
+[fields.kind]
+type = "text"
+
+[[fields]]
+id = "tls"
+label = "Connection security"
+help = "Require TLS on any network you do not fully control"
+required = true
+max_bytes = 16
+default = "required"
+[fields.kind]
+type = "choice"
+options = [{value="required",label="TLS required"},{value="disabled",label="No TLS (isolated network only)"}]
+
+[[fields]]
+id = "username"
+label = "User"
+help = "A login with read rights only; kept in the secret store"
+required = true
+max_bytes = 256
+[fields.kind]
+type = "reference"
+
+[[fields]]
+id = "password"
+label = "Password"
+help = "Kept in the secret store, never in the settings"
+required = true
+max_bytes = 1024
+[fields.kind]
+type = "reference"
+
+[[fields]]
+id = "profile"
+label = "What to read"
+help = "A shipped system profile, or this site's own profile file (profile.toml)"
+required = true
+max_bytes = 64
+default = "reads"
+[fields.kind]
+type = "choice"
+options = [{value="reads",label="The tables or query chosen here"},{value="site",label="This site's profile (profile.toml)"},{value="kepware-datalogger-narrow",label="Kepware DataLogger, narrow table"}]
+
+[[fields]]
+id = "reads"
+label = "Reads"
+help = "What to read, as profile text (the set-up screen writes it when you tick tables or check a SELECT)"
+required = false
+max_bytes = 65536
+[fields.kind]
+type = "text"
+
+[[fields]]
+id = "table"
+label = "Table"
+help = "For a system profile: the table it reads, when the system lets you name it"
+required = false
+max_bytes = 128
+[fields.kind]
+type = "text"
+
+[[fields]]
+id = "query"
+label = "Own SELECT (Advanced)"
+help = "One read-only SELECT instead of ticking tables: its first column names the thing, a time column is the reading's time and change column, every other column is a value; checked before it is kept"
+required = false
+max_bytes = 8192
+draft = "One read-only SELECT over the tables and columns listed in the context, nothing else: no second statement, no INSERT, UPDATE, DELETE, DDL, SELECT INTO, locks or functions that sleep or read files. Its first column names the thing each row is about (a machine name, preferably joined from the table that names it); a time column, when there is one, is the reading's time; every other column is a value. Write it on one line."
+[fields.kind]
+type = "text"
+
+[[fields]]
+id = "every_s"
+label = "Read every"
+help = "The database is read at most this often"
+required = false
+max_bytes = 5
+default = "1"
+[fields.kind]
+type = "unsigned"
+min = 0
+max = 86400
+unit = "s"
+
+[[fields]]
+id = "points"
+label = "Selected signals"
+help = "JSON array of addresses (read/key/column); Browse lists what the database holds"
+required = true
+max_bytes = 65536
+default = "[]"

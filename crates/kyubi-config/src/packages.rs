@@ -714,6 +714,7 @@ mod tests {
                 label: "Fixture".into(),
                 description: "Not an executable adapter".into(),
                 fields: vec![kyubi_adapter_contract::connection_setup::SetupField {
+                    draft: None,
                     id: "endpoint".into(),
                     label: "Endpoint".into(),
                     help: "Fixture only".into(),

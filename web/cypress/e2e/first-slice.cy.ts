@@ -13,7 +13,10 @@ function logIn(path = '/') {
   cy.get('nav[aria-label="Main"]').should('be.visible');
 }
 
-Cypress.Commands.add('findLabel', (text: string) => cy.contains('label', text).invoke('attr', 'for').then((id) => cy.get(`#${String(id)}`)));
+// An id may hold characters a CSS #id cannot (a tag address such as M:7): matched as an attribute.
+// The whole label, not a part of it: "Signal" is not "Signal sort".
+const whole = (text: string) => new RegExp(`^\\s*${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`);
+Cypress.Commands.add('findLabel', (text: string) => cy.contains('label', whole(text)).invoke('attr', 'for').then((id) => cy.get(`[id="${String(id)}"]`)));
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -26,8 +29,12 @@ declare global {
 
 describe('first slice on the Mitsubishi memory simulator', () => {
   it('refuses a wrong token and makes no request outside Kyubi', () => {
-    cy.intercept({ url: /^(?!http:\/\/127\.0\.0\.1)/ }, () => {
-      throw new Error('a request left Kyubi');
+    // Every request is looked at; only one to another origin than Kyubi's own fails the test.
+    const kyubi = new URL(String(Cypress.config('baseUrl'))).origin;
+    cy.intercept('**', (request) => {
+      if (new URL(request.url).origin !== kyubi) {
+        throw new Error(`a request left Kyubi: ${request.url}`);
+      }
     });
     cy.visit('/');
     cy.findLabel('Front door token').type('not-the-token');
@@ -52,9 +59,9 @@ describe('first slice on the Mitsubishi memory simulator', () => {
 
   it('3. shows the plant tree from the mapping, with what is not in it', () => {
     logIn('/#/model');
-    cy.contains('section', 'Plant').within(() => {
-      cy.contains('Not in the plant: 4 not sure, 0 answered No, 0 not in the mapping.');
-    });
+    // As the first-slice tutorial says: nothing mapped yet, so no machine in any place.
+    cy.contains('0 machines in 0 places');
+    cy.contains('Nothing is mapped yet. Confirm tags in the list and they appear here.');
   });
 
   it('4. shows the tags Kyubi is not sure of, each with its guess, confidence and reason', () => {
@@ -89,8 +96,10 @@ describe('first slice on the Mitsubishi memory simulator', () => {
     logIn('/#/site?tab=in&selected=source%3Apress-line');
     cy.contains('tr', 'press-line D:100').contains('demo-company/demo-site/press-hall/line-1/press-1/d-100');
     cy.contains('tr', 'press-line M:7').contains('door-closed');
+    // As the first-slice tutorial says: the plant now has its machine, in its place.
     cy.visit('/#/model');
-    cy.contains('demo-company');
+    cy.contains('1 machine in 1 place');
+    cy.contains('press-1');
   });
 
   it('says Kyubi is not answering when it is stopped, and shows no old value as live', () => {

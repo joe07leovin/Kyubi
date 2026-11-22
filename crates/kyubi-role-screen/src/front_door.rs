@@ -60,6 +60,8 @@ pub(crate) struct Screens {
     pub card_bytes: NonZeroUsize,
     /// Tags shown in a name group's preview.
     pub name_preview: usize,
+    /// Readings a connection test keeps for its preview (the newest).
+    pub preview_readings: usize,
     /// Most paths in one package icon.
     pub icon_paths: NonZeroUsize,
     /// Longest path data in one icon path.
@@ -854,6 +856,7 @@ impl Ports {
             move_data: None,
             schemas: Some(self.clone()),
             ask_schemas: None,
+            ask_field: None,
             rules: Some(self.clone()),
             ask: None,
             link: None,
