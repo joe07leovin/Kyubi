@@ -42,3 +42,10 @@ source_skew_ms = 300000
 
 # Results waiting to be sealed; beyond it a window stays pending and is retried.
 max_pending = 10000
+
+# Attributes of one instance (`work_centre = "line-1"`), and keys a group matches its members on.
+max_attributes = 16
+# Field filters on one business-record input (`/customer = "acme"`).
+max_filters = 8
+# Lines one explanation of a figure gives at most (its inputs and the formulas it reads).
+explain_items = 64

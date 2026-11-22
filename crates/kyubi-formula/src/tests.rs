@@ -66,6 +66,14 @@ impl Plant {
     }
 
     fn machine(&mut self, name: &str) {
+        self.machine_with(name, BTreeMap::new()).unwrap();
+    }
+
+    fn machine_with(
+        &mut self,
+        name: &str,
+        attributes: BTreeMap<String, String>,
+    ) -> Result<(), Unbound> {
         let inputs = [
             ("state", Source::Channel(channel(name, "state").id())),
             ("total", Source::Channel(channel(name, "total").id())),
@@ -73,13 +81,13 @@ impl Plant {
             ("energy", Source::Channel(channel(name, "energy").id())),
             ("ideal_cycle", Source::Fixed(20.0)),
         ];
-        self.engine
-            .bind(Instance {
-                name: name.into(),
-                inputs: inputs.into_iter().map(|(k, v)| (k.to_owned(), v)).collect(),
-                members: Vec::new(),
-            })
-            .unwrap();
+        self.engine.bind(Instance {
+            name: name.into(),
+            inputs: inputs.into_iter().map(|(k, v)| (k.to_owned(), v)).collect(),
+            members: Vec::new(),
+            attributes,
+            ..Default::default()
+        })
     }
 
     fn seal(&mut self, record: Record) -> u64 {
@@ -263,6 +271,7 @@ fn oee_per_machine_and_line_from_readings() {
             name: "line-1".into(),
             inputs: BTreeMap::new(),
             members: vec!["m1".into(), "m2".into()],
+            ..Default::default()
         })
         .unwrap();
     plant.shift("m1", 1000.0, 950.0, 250.0);
@@ -446,6 +455,7 @@ fn otif_from_business_records() {
         scope: Some("site-a".into()),
         entity_kind: "delivery".into(),
         field: f.into(),
+        filter: BTreeMap::new(),
     };
     plant
         .engine
@@ -459,6 +469,7 @@ fn otif_from_business_records() {
             .map(|(k, v)| (k.to_owned(), v))
             .collect(),
             members: Vec::new(),
+            ..Default::default()
         })
         .unwrap();
     for (i, (on_time, in_full)) in [(true, true), (true, false), (false, true), (true, true)]
@@ -539,6 +550,7 @@ fn bindings_are_checked() {
         name: "m".into(),
         inputs: inputs.into_iter().map(|(k, v)| (k.to_owned(), v)).collect(),
         members: members.into_iter().map(str::to_owned).collect(),
+        ..Default::default()
     };
     for (instance, why) in [
         (
@@ -561,6 +573,7 @@ fn bindings_are_checked() {
                         scope: None,
                         entity_kind: "d".into(),
                         field: "on_time".into(),
+                        filter: BTreeMap::new(),
                     },
                 )],
                 vec![],
@@ -655,4 +668,142 @@ fn results_are_sealed_and_read_back_as_a_named_kind() {
         last_seq: 0,
     });
     assert!(Record::of(&bad).is_err());
+}
+
+fn attrs(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+    pairs
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+        .collect()
+}
+
+#[test]
+fn a_group_takes_its_members_from_their_attributes_and_rolls_up_from_parts() {
+    let mut plant = Plant::new(settings());
+    // The group is bound before its machines: members are found again on every bind.
+    plant
+        .engine
+        .bind(Instance {
+            name: "centre-1".into(),
+            members_where: attrs(&[("work_centre", "line-1")]),
+            ..Default::default()
+        })
+        .unwrap();
+    for (m, centre) in [("m1", "line-1"), ("m2", "line-1"), ("m3", "line-2")] {
+        plant
+            .machine_with(m, attrs(&[("work_centre", centre)]))
+            .unwrap();
+    }
+    plant.shift("m1", 1000.0, 950.0, 250.0);
+    plant.shift("m2", 1000.0, 500.0, 250.0);
+    plant.shift("m3", 1000.0, 0.0, 250.0);
+    plant.next_shift("m1");
+    // m3 is in another work centre: the group is m1 and m2, from their parts.
+    close(
+        plant.value("line_oee", "centre-1"),
+        (20.0 * 950.0 + 20.0 * 500.0) / (2.0 * 7.0 * 3600.0) * 100.0,
+    );
+    // A group may not grow past max_members: the bind that would do it is refused, said why.
+    let mut small = settings();
+    small.max_members = 1;
+    let mut plant = Plant::new(small);
+    plant
+        .engine
+        .bind(Instance {
+            name: "centre-1".into(),
+            members_where: attrs(&[("work_centre", "line-1")]),
+            ..Default::default()
+        })
+        .unwrap();
+    plant
+        .machine_with("m1", attrs(&[("work_centre", "line-1")]))
+        .unwrap();
+    let refused = plant
+        .machine_with("m2", attrs(&[("work_centre", "line-1")]))
+        .unwrap_err();
+    assert!(
+        refused
+            .reason
+            .contains("centre-1 would have more than 1 members"),
+        "{refused}"
+    );
+    // Too many attributes, or an empty one: refused.
+    let many = (0..20).map(|i| (format!("k{i}"), "v".to_owned())).collect();
+    assert!(plant.machine_with("m9", many).is_err());
+    assert!(plant.machine_with("m9", attrs(&[("k", "")])).is_err());
+}
+
+#[test]
+fn otif_per_customer_from_filtered_records() {
+    let mut plant = Plant::new(settings());
+    let field = |f: &str, customer: Option<&str>| Source::Business {
+        scope: Some("site-a".into()),
+        entity_kind: "delivery".into(),
+        field: f.into(),
+        filter: customer
+            .map(|c| attrs(&[("/customer", c)]))
+            .unwrap_or_default(),
+    };
+    for (name, customer) in [("acme", Some("acme")), ("all", None)] {
+        plant
+            .engine
+            .bind(Instance {
+                name: name.into(),
+                inputs: [
+                    ("on_time", field("/on_time", customer)),
+                    ("in_full", field("/in_full", customer)),
+                ]
+                .into_iter()
+                .map(|(k, v)| (k.to_owned(), v))
+                .collect(),
+                ..Default::default()
+            })
+            .unwrap();
+    }
+    for (i, (customer, ok)) in [
+        ("acme", true),
+        ("acme", false),
+        ("other", true),
+        ("other", true),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        plant.seal(delivery(
+            &format!("d{i}"),
+            DAY + (8 + i as i64) * H,
+            &format!("{{\"customer\": \"{customer}\", \"on_time\": {ok}, \"in_full\": true}}"),
+        ));
+    }
+    plant.seal(delivery(
+        "next",
+        DAY + 26 * H,
+        "{\"customer\": \"acme\", \"on_time\": true, \"in_full\": true}",
+    ));
+    close(plant.value("otif", "acme"), 50.0);
+    close(plant.value("otif", "all"), 75.0);
+    // A filter that is not a JSON pointer, or too many filters: refused.
+    let bad = |filter: BTreeMap<String, String>| Instance {
+        name: "x".into(),
+        inputs: [(
+            "on_time".to_owned(),
+            Source::Business {
+                scope: None,
+                entity_kind: "delivery".into(),
+                field: "/on_time".into(),
+                filter,
+            },
+        )]
+        .into_iter()
+        .collect(),
+        ..Default::default()
+    };
+    assert!(
+        plant
+            .engine
+            .bind(bad(attrs(&[("customer", "acme")])))
+            .is_err()
+    );
+    let many = (0..9).map(|i| (format!("/k{i}"), "v".to_owned())).collect();
+    assert!(plant.engine.bind(bad(many)).is_err());
 }

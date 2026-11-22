@@ -46,6 +46,12 @@ pub struct Settings {
     pub source_skew_ms: i64,
     /// Results waiting to be sealed; beyond it a window stays pending and is retried.
     pub max_pending: usize,
+    /// Attributes of one instance, and keys a group matches its members on.
+    pub max_attributes: usize,
+    /// Field filters on one business-record input.
+    pub max_filters: usize,
+    /// Lines one explanation of a figure gives at most.
+    pub explain_items: usize,
 }
 
 impl Settings {
@@ -71,6 +77,9 @@ impl Settings {
             ("max_bindings", self.max_bindings),
             ("samples_per_input", self.samples_per_input),
             ("max_pending", self.max_pending),
+            ("max_attributes", self.max_attributes),
+            ("max_filters", self.max_filters),
+            ("explain_items", self.explain_items),
         ];
         if let Some((name, _)) = counts.iter().find(|(_, v)| *v == 0) {
             return Err(format!("{name} must be at least 1"));

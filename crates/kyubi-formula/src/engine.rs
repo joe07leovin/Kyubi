@@ -35,11 +35,14 @@ pub enum Source {
         entity_kind: String,
         /// JSON pointer to the field.
         field: String,
+        /// Only records whose fields (JSON pointer) hold these values (as text) feed it:
+        /// OTIF per customer is the same input filtered on `/customer`.
+        filter: BTreeMap<String, String>,
     },
 }
 
 /// A machine, a line, a site: a name, its inputs and its members. The engine knows no levels.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Instance {
     /// Its name in results.
     pub name: String,
@@ -47,6 +50,11 @@ pub struct Instance {
     pub inputs: BTreeMap<String, Source>,
     /// Instances an `over: things` aggregate reads.
     pub members: Vec<String>,
+    /// What the model says about it (`work_centre = "line-1"`); names and values are data.
+    pub attributes: BTreeMap<String, String>,
+    /// A group: every other bound instance whose attributes hold all of these is a member too,
+    /// found again whenever an instance is bound.
+    pub members_where: BTreeMap<String, String>,
 }
 
 /// A binding refused; nothing of it is used.
@@ -112,7 +120,11 @@ enum Bind {
 #[derive(Debug, Clone, Default)]
 struct Bound {
     inputs: BTreeMap<String, Bind>,
+    /// Listed members and, for a group, every instance its `members_where` matches.
     members: Vec<String>,
+    listed: Vec<String>,
+    attributes: BTreeMap<String, String>,
+    members_where: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone)]
@@ -120,6 +132,7 @@ struct BusinessListener {
     scope: Option<String>,
     entity_kind: String,
     field: String,
+    filter: BTreeMap<String, String>,
     key: String,
 }
 
@@ -230,6 +243,30 @@ impl Formulas {
         {
             return Err(fail("a member is another named instance".into()));
         }
+        if instance.attributes.len() > self.settings.max_attributes
+            || instance.members_where.len() > self.settings.max_attributes
+        {
+            return Err(fail(format!(
+                "more than {} attributes or group keys",
+                self.settings.max_attributes
+            )));
+        }
+        if instance
+            .attributes
+            .iter()
+            .chain(&instance.members_where)
+            .any(|(k, v)| {
+                k.is_empty()
+                    || v.is_empty()
+                    || k.chars().count() > self.settings.name_chars
+                    || v.chars().count() > self.settings.name_chars
+            })
+        {
+            return Err(fail(format!(
+                "an attribute is a name and a value of 1 to {} characters",
+                self.settings.name_chars
+            )));
+        }
         let others: usize = self
             .instances
             .iter()
@@ -245,6 +282,9 @@ impl Formulas {
         let mut bound = Bound {
             inputs: BTreeMap::new(),
             members: instance.members.clone(),
+            listed: instance.members.clone(),
+            attributes: instance.attributes.clone(),
+            members_where: instance.members_where.clone(),
         };
         for (name, source) in &instance.inputs {
             let Some(input) = self.catalogue.input(name) else {
@@ -264,22 +304,93 @@ impl Formulas {
                     scope,
                     entity_kind,
                     field,
+                    filter,
                 } => {
                     if !field.starts_with('/') || entity_kind.is_empty() {
                         return Err(fail(format!(
                             "{name}: a business field names an entity kind and a JSON pointer"
                         )));
                     }
-                    Bind::History(format!(
-                        "b\0{}\0{entity_kind}\0{field}\0{name}",
+                    if filter.len() > self.settings.max_filters
+                        || filter.iter().any(|(pointer, value)| {
+                            !pointer.starts_with('/')
+                                || value.is_empty()
+                                || value.chars().count() > self.settings.name_chars
+                        })
+                    {
+                        return Err(fail(format!(
+                            "{name}: at most {} filters, each a JSON pointer and a value of 1 to {} characters",
+                            self.settings.max_filters, self.settings.name_chars
+                        )));
+                    }
+                    let mut key = format!(
+                        "b\0{}\0{entity_kind}\0{field}",
                         scope.as_deref().unwrap_or("")
-                    ))
+                    );
+                    for (pointer, value) in filter {
+                        key.push('\u{1}');
+                        key.push_str(pointer);
+                        key.push('=');
+                        key.push_str(value);
+                    }
+                    key.push('\0');
+                    key.push_str(name);
+                    Bind::History(key)
                 }
             };
             bound.inputs.insert(name.clone(), bind);
         }
-        self.instances.insert(instance.name.clone(), bound);
+        let previous = self.instances.insert(instance.name.clone(), bound);
+        if let Err(reason) = self.regroup() {
+            match previous {
+                Some(before) => self.instances.insert(instance.name.clone(), before),
+                None => self.instances.remove(&instance.name),
+            };
+            self.regroup().ok();
+            return Err(fail(reason));
+        }
         self.reindex(&instance);
+        Ok(())
+    }
+
+    /// Find every group's members again: its listed members and every other instance whose
+    /// attributes hold all of its `members_where`.
+    ///
+    /// # Errors
+    /// A group would have more than `max_members` members; nothing is changed.
+    fn regroup(&mut self) -> Result<(), String> {
+        let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for (name, group) in &self.instances {
+            let mut members = group.listed.clone();
+            if !group.members_where.is_empty() {
+                members.extend(
+                    self.instances
+                        .iter()
+                        .filter(|(other, b)| {
+                            *other != name
+                                && group
+                                    .members_where
+                                    .iter()
+                                    .all(|(k, v)| b.attributes.get(k) == Some(v))
+                        })
+                        .map(|(other, _)| other.clone()),
+                );
+            }
+            members.sort();
+            members.dedup();
+            if members.len() > self.settings.max_members {
+                return Err(format!(
+                    "{name} would have more than {} members",
+                    self.settings.max_members
+                ));
+            }
+            found.insert(name.clone(), members);
+        }
+        for (name, members) in found {
+            if let Some(b) = self.instances.get_mut(&name) {
+                b.members = members;
+            }
+        }
         Ok(())
     }
 
@@ -311,12 +422,14 @@ impl Formulas {
                     scope,
                     entity_kind,
                     field,
+                    filter,
                 } => {
                     if !self.business.iter().any(|b| b.key == key) {
                         self.business.push(BusinessListener {
                             scope: scope.clone(),
                             entity_kind: entity_kind.clone(),
                             field: field.clone(),
+                            filter: filter.clone(),
                             key,
                         });
                     }
@@ -584,6 +697,13 @@ impl Formulas {
             _ => (wall, TimeSource::Wall),
         };
         for listener in listeners {
+            if !listener.filter.iter().all(|(pointer, value)| {
+                payload
+                    .pointer(pointer)
+                    .is_some_and(|v| as_text(v) == *value)
+            }) {
+                continue;
+            }
             let raw = match payload.pointer(&listener.field) {
                 Some(serde_json::Value::Bool(b)) => Value::Bool(*b),
                 Some(serde_json::Value::Number(n)) => n
@@ -977,6 +1097,14 @@ impl kyubi_profiler::read::Feed for Formulas {
             }
         }
         self.settle();
+    }
+}
+
+/// A record field as text for a filter: a string as it is, a number or a flag as written.
+fn as_text(value: &serde_json::Value) -> String {
+    match value {
+        serde_json::Value::String(s) => s.clone(),
+        other => other.to_string(),
     }
 }
 

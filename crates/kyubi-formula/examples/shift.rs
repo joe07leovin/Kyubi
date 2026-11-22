@@ -60,6 +60,7 @@ fn main() {
                 .map(|(k, v)| (k.to_owned(), v))
                 .collect(),
                 members: Vec::new(),
+                ..Default::default()
             })
             .unwrap();
     }
@@ -68,6 +69,7 @@ fn main() {
             name: "line-1".into(),
             inputs: Default::default(),
             members: vec!["press-1".into(), "press-2".into()],
+            ..Default::default()
         })
         .unwrap();
     let mut chain = Chain::new(log);
