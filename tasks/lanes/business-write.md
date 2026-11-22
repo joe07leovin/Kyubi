@@ -1,5 +1,5 @@
 # Business writes: an openMAINT work order through approval
-Status: IN PROGRESS (write path part (c), owner via the reviewer 2026-11-22)
+Status: BUILT 2026-11-22 (write path part (c), owner via the reviewer 2026-11-22)
 
 Branch: main-work/business-write, from main-work/write-path (it uses that lane's queue, inbox
 intake and Writes screen). Never push to main.
