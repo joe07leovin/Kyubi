@@ -473,10 +473,7 @@ pub fn open(
         url.push('/');
         url.push_str(segment);
     }
-    let digest: String = Sha256::digest(&bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
+    let digest = kyubi_fs::hex::encode(&Sha256::digest(&bytes));
     let mut canonical = draft.values.clone();
     canonical.insert("profile_sha256".into(), digest);
     let canonical = serde_json::to_string(&canonical).map_err(|e| e.to_string())?;
