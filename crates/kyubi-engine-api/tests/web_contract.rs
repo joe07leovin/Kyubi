@@ -341,6 +341,10 @@ fn samples() -> serde_json::Value {
             KeptView { records: 3, kinds: vec![], head: None, check: ChainCheck::Broken { at: 2, reason: "previous hash mismatch".into() } },
             KeptView { records: 0, kinds: vec![], head: None, check: ChainCheck::Empty },
         ],
+        "guard": [
+            GuardView { running: true, watches: vec![GuardWatch { watch: "memory".into(), said: "short".into(), measured: Some(Number(2_400_000_000.0)), at_ms: 1_800_000_000_000 }, GuardWatch { watch: "cpu".into(), said: "not measured: the first reading has no rate yet".into(), measured: None, at_ms: 1_800_000_000_000 }], actions: vec![GuardAction { said: "paused maths".into(), at_ms: 1_800_000_000_100 }], not_shown: 0 },
+            GuardView { running: false, watches: vec![], actions: vec![], not_shown: 0 },
+        ],
         "writes": WritesView { points: vec![WritablePoint { alias: "speed-sp".into(), source: "pump-1".into(), address: "pump-1/speed_sp".into(), minimum: Number(-100.0), maximum: Number(100.0), max_step: Number(10.0), ttl_ms: 30_000 }], approvers: 1, waiting: vec![WaitingWrite { id: "w-3".into(), source: "pump-1".into(), address: "pump-1/speed_sp".into(), value: Number(-5.5), by: "consumer-a".into(), at_ms: 1_800_000_000_000, expires_ms: 1_800_000_030_000, reason: "slow down".into() }], last: vec![LastWrite { id: "w-1".into(), source: None, address: None, value: None, outcome: WriteOutcome::ManualCheck, at_ms: 1_799_999_000_000 }, LastWrite { id: "w-2".into(), source: None, address: None, value: None, outcome: WriteOutcome::Cancelled, at_ms: 1_799_999_500_000 }], not_kept: 0, policy: Some("5eed000000000000000000000000000000000000000000000000000000000001".into()), you_request: true, you_approve: false },
         "write_changes": [
             WriteChangeRequest { resource: WriteResource::Write, candidate: Artifact { id: name("speed-sp"), digest: digest() }, change: WriteChange::Request { point: "speed-sp".into(), value: Number(-5.5), reason: "slow down".into(), replace: false } },

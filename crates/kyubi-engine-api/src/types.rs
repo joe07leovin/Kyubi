@@ -312,6 +312,8 @@ pub enum LookQuery {
     Flows {},
     /// The sealed log's own account: records by kind, the head, the chain check.
     Kept {},
+    /// The health guard: its watches' levels and what it shed.
+    Guard {},
     /// Writable points and their limits, requests waiting for approval, last writes.
     Writes {},
     /// Plant documents read into evidence, and passages found for a search.
@@ -359,6 +361,7 @@ impl LookQuery {
             Self::Trend { .. }
             | Self::Flows {}
             | Self::Kept {}
+            | Self::Guard {}
             | Self::Writes {}
             | Self::Status {}
             | Self::Health {}
@@ -489,6 +492,8 @@ pub enum LookReply {
     Flows(crate::views::FlowsView),
     /// The sealed log's account.
     Kept(crate::views::KeptView),
+    /// The health guard.
+    Guard(crate::views::GuardView),
     /// Writes.
     Writes(crate::views::WritesView),
     /// Documents.
@@ -527,6 +532,7 @@ impl LookReply {
                 | (LookQuery::Schema { .. }, Self::Schema(_))
                 | (LookQuery::SignalNames { .. }, Self::SignalNames(_))
                 | (LookQuery::Kept {}, Self::Kept(_))
+                | (LookQuery::Guard {}, Self::Guard(_))
                 | (LookQuery::Writes {}, Self::Writes(_))
                 | (LookQuery::Documents { .. }, Self::Documents(_))
         )
@@ -558,6 +564,7 @@ impl LookReply {
             Self::Schema(v) => v.page.items.len(),
             Self::SignalNames(v) => v.names.len(),
             Self::Kept(v) => v.kinds.len(),
+            Self::Guard(v) => v.watches.len().max(v.actions.len()),
             Self::Writes(v) => v.points.len().max(v.waiting.len()).max(v.last.len()),
             Self::AskSetup(v) => v.owner_steps.len().max(v.upload_types.len()),
             Self::Documents(v) => v.documents.len().max(v.passages.len()),

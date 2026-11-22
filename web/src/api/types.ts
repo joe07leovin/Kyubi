@@ -280,6 +280,7 @@ export type LookQuery =
   | { readonly operation: 'flows' }
   | { readonly operation: 'kept' }
   | { readonly operation: 'writes' }
+  | { readonly operation: 'guard' }
   | { readonly operation: 'documents'; readonly search: string | null; readonly limit: number }
   | ({ readonly operation: 'trend' } & TrendQuery)
   | { readonly operation: 'rules' }
@@ -657,3 +658,7 @@ export interface UploadView {
   readonly by: string;
   readonly at_ms: number;
 }
+/** The health guard on this box: each watch's latest level, and what it paused or slowed. */
+export interface GuardWatch { readonly watch: string; readonly said: string; readonly measured: number | null; readonly at_ms: number }
+export interface GuardAction { readonly said: string; readonly at_ms: number }
+export interface GuardView { readonly running: boolean; readonly watches: readonly GuardWatch[]; readonly actions: readonly GuardAction[]; readonly not_shown: number }

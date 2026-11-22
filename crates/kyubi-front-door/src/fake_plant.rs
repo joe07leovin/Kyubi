@@ -920,6 +920,21 @@ impl Plant {
                 search.as_deref(),
                 *limit,
             ))),
+            // The simulated plant's health guard (EXAMPLE): every watch fine, nothing shed.
+            LookQuery::Guard {} => Ok(LookReply::Guard(kyubi_engine_api::GuardView {
+                running: true,
+                watches: ["memory", "cpu", "disk"]
+                    .into_iter()
+                    .map(|watch| kyubi_engine_api::GuardWatch {
+                        watch: watch.into(),
+                        said: "ok".into(),
+                        measured: None,
+                        at_ms: self.settings.at_ms - 3_600_000,
+                    })
+                    .collect(),
+                actions: Vec::new(),
+                not_shown: 0,
+            })),
             LookQuery::Kept {} => Ok(LookReply::Kept(KeptView {
                 records: 48_213,
                 kinds: vec![

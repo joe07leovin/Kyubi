@@ -3333,6 +3333,7 @@ dependencies = [
  "kyubi-engine-api",
  "kyubi-front-door",
  "kyubi-fs",
+ "kyubi-health",
  "kyubi-learning",
  "kyubi-mapping-csv",
  "kyubi-profiler",

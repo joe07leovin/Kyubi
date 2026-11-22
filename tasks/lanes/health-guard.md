@@ -129,13 +129,13 @@ balancing load between sites (Nexo).
 | The guard on the bus (`HealthEngine`, a keep engine and the governor): measures memory, CPU and the log volume, moves the watches, sheds one engine per tick in the settings' order and restores in reverse, seals `HealthEvent` (what it saw and did); registered in the rules runtime with `health.toml` beside the configuration (else shipped); owners in the program | kyubi-health 13 ok (one shed per tick in order, keep never shed, undone in reverse after the hold, unmeasurable sheds nothing, an engine falling behind watched by its own lag, on a real bus: maths paused while memory is short, not stepped, resumed, and the events sealed); role-rules 38 ok (the guard on the runtime's bus, the soak still bounded); kyubi-bin, engine, rules-engine, architecture, clippy ok | steps 4, 5, 6 (on today's bus) |
 | Tutorial `045-health-guard.md` (what is watched, levels and holds, classes and shedding, the standby rule) | its three commands run here: health 13, engine 11, role-rules host tests ok | step 9 (part) |
 | Standby, step 1: the primary's guard seals `LeaseRenewed` (fence, holder) every `lease_ms`; a standby `Watcher` reads a copy of that log, ages leases by arrival here, and decides with the fencing rule (takeover only when fenced, else alarm) | kyubi-health 15 ok (a primary seals its lease on time; leases arriving keep the standby waiting, silence plus fencing takes over, unfenced alarms) | step 7 (part) |
+| Site › Health: each watch's latest level, what it measured and since when, what was paused or slowed (newest first, older counted); a watch not measured says so, never healthy; the standby region kept, marked not in this version. Engine API `guard` look (front door, fake, contract) read from the guard's sealed log | role-screen `the_view_shows_each_watchs_latest_level_and_the_newest_actions`; web 240 ok (Site health tab, guard not running, contract decode); front door 39, clippy ok. affected.py: all Rust ok but the two known collector failures and one update_cli "text file busy" (6 ok on rerun); design-system Cypress 25 ok, 6 time out in Learning, first-run and Ask shots (no Site page; noted, not touched here) | step 8 (part) |
 
 ## Not covered yet
 - The standby role still needs: the health log carried to the standby by the link, the fencing
   number in the source and write package contracts (old packages refuse a fenced takeover),
   `kyubi standby watch` / `take-over` / hand-back commands. Lease sealing, the watcher and the
   decision rule are built and tested.
-- The screen (Site › Health: each watch, what was shed and why, the standby's state) and the
-  one-banner rule for a short watch.
+- The standby's state on the screen, and the one-banner rule for a short watch.
 - Memory and CPU on Windows and macOS (said as not measured).
 - The collector's own lag (it is not on the bus yet).

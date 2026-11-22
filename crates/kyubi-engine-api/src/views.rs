@@ -353,6 +353,44 @@ pub struct LastWrite {
     pub at_ms: i64,
 }
 
+/// The health guard: each watch's latest level and what was shed, from its sealed events.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GuardView {
+    /// Whether the guard has sealed anything on this box (false: it has not run here yet).
+    pub running: bool,
+    /// Each watch's latest level, by watch name.
+    pub watches: Vec<GuardWatch>,
+    /// What it shed or gave back, newest first.
+    pub actions: Vec<GuardAction>,
+    /// Older actions not listed.
+    pub not_shown: u64,
+}
+
+/// One watch's latest level.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GuardWatch {
+    /// `memory`, `cpu`, `disk`, or `lag:<engine>`.
+    pub watch: String,
+    /// `ok`, `attention`, `short`, or `not measured: …`.
+    pub said: String,
+    /// What was measured, when it was.
+    pub measured: Option<Number>,
+    /// Since when, ms.
+    pub at_ms: i64,
+}
+
+/// One thing the guard did.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GuardAction {
+    /// `paused maths`, `slowed rules to one step in 4`, `resumed maths`.
+    pub said: String,
+    /// When, ms.
+    pub at_ms: i64,
+}
+
 /// The sealed log's own account, from the log account read side.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

@@ -165,6 +165,27 @@ describe('Site tabs', () => {
     expectAccessible(container);
   });
 
+  it('shows each watch with its level and since when, and what the guard paused, never a missing measure as healthy', async () => {
+    window.location.hash = '#/site?tab=health';
+    const guard = { running: true, watches: [{ watch: 'memory', said: 'short', measured: 3221225472, at_ms: AT }, { watch: 'cpu', said: 'not measured: the first reading has no rate yet', measured: null, at_ms: AT }], actions: [{ said: 'paused maths', at_ms: AT }], not_shown: 2 };
+    const { node } = engineFor({ 'look:sources': ok(site), 'look:guard': ok(guard) }, <SiteScreen />);
+    const { container } = render(node);
+    expect(await screen.findByText('paused maths')).toBeTruthy();
+    expect(screen.getByText('short')).toBeTruthy();
+    expect(screen.getByText('3 GB')).toBeTruthy();
+    expect(screen.getByText(/not measured/)).toBeTruthy();
+    expect(screen.queryByText('ok')).toBeNull();
+    expect(screen.getByText(en.health.older(2))).toBeTruthy();
+    expectAccessible(container);
+  });
+
+  it('says plainly when the guard has written nothing yet', async () => {
+    window.location.hash = '#/site?tab=health';
+    const { node } = engineFor({ 'look:sources': ok(site), 'look:guard': ok({ running: false, watches: [], actions: [], not_shown: 0 }) }, <SiteScreen />);
+    render(node);
+    expect(await screen.findByText(en.health.notRunning)).toBeTruthy();
+  });
+
   it('says plainly when no point may be written from this box', async () => {
     window.location.hash = '#/site?tab=writes';
     const { node } = engineFor({ 'look:sources': ok(site), 'look:writes': ok({ points: [], approvers: 0, waiting: [], last: [], not_kept: 0, policy: null, you_request: false, you_approve: false }) }, <SiteScreen />);

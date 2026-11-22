@@ -30,6 +30,7 @@ import type {
   FlowsView,
   KeptView,
   WritesView,
+  GuardView,
   DocumentsView,
   DocumentUpload,
   DocumentUploaded,
@@ -157,6 +158,10 @@ export class Client {
 
   writes(signal: AbortSignal | null = null): Promise<WritesView> {
     return this.look({ operation: 'writes' }, d.writesView, signal);
+  }
+
+  guard(signal: AbortSignal | null = null): Promise<GuardView> {
+    return this.look({ operation: 'guard' }, d.guardView, signal);
   }
 
   documents(search: string | null, limit: number, signal: AbortSignal | null = null): Promise<DocumentsView> {
