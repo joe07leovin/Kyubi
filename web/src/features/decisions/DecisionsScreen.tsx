@@ -22,6 +22,7 @@ import { Pager } from '../../components/Pager';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { ViewTabs, type Tab } from '../../components/ViewTabs';
 import { en } from '../../strings/en';
+import { queryKeys } from '../../api/queryKeys';
 
 const d = en.decisions;
 type Filter = 'all' | 'names' | 'rules' | 'ontology' | 'writes' | 'learning';
@@ -193,7 +194,7 @@ function useDecide(after: () => void) {
         return last;
       };
       void all().then(async (outcome) => {
-        await cache.invalidateQueries({ queryKey: ['engine'] });
+        await cache.invalidateQueries({ queryKey: queryKeys.engine });
         setBusy(false);
         setSaid(outcome);
         done();

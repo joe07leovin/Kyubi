@@ -7,6 +7,7 @@ import type { LearningChange, LearningPackView, LearningView, ModelVersionView }
 import { useEngineChange, type Outcome } from './change';
 import { useEngine, usePoll } from './engine';
 import { en } from '../strings/en';
+import { queryKeys } from '../api/queryKeys';
 
 export type PackState = 'use' | 'waiting' | 'learning';
 
@@ -60,7 +61,7 @@ export function useLearningChange(): LearningDecide {
       setBusy(true);
       setSaid(null);
       void engineChange(() => client.reviewLearning(view, resource, id, c).then((review) => client.applyLearning(review))).then(async (outcome) => {
-        await cache.invalidateQueries({ queryKey: ['engine'] });
+        await cache.invalidateQueries({ queryKey: queryKeys.engine });
         setBusy(false);
         setSaid(outcome);
       });

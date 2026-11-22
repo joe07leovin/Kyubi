@@ -14,6 +14,7 @@ import { StatusBadge, type Tone } from '../../components/StatusBadge';
 import { Table } from '../../components/Table';
 import { Upload } from '../../components/Upload';
 import { en } from '../../strings/en';
+import { queryKeys } from '../../api/queryKeys';
 
 const t = en.documents;
 const SURE: Readonly<Record<string, Tone>> = { high: 'ok', medium: 'warn', low: 'none' };
@@ -76,7 +77,7 @@ function Document({ document: d, reload }: { readonly document: DocumentView; re
   const decide = (confirmed: boolean) => {
     setBusy(true);
     void engineChange(() => client.reviewDocument(d.digest, d.version, confirmed).then((review) => client.apply(review))).then(async (result) => {
-      await cache.invalidateQueries({ queryKey: ['engine'] });
+      await cache.invalidateQueries({ queryKey: queryKeys.engine });
       setBusy(false);
       setOutcome(result);
       reload();

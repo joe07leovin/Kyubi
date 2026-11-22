@@ -16,6 +16,7 @@ import { Table } from '../../components/Table';
 import { InlineAsk } from '../../components/InlineAsk';
 import { useTextDraft } from '../../app/textDraft';
 import { en } from '../../strings/en';
+import { queryKeys } from '../../api/queryKeys';
 
 const t = en.schemas;
 
@@ -32,7 +33,7 @@ function useSchemaChange(): { readonly busy: boolean; readonly said: Outcome | n
       setBusy(true);
       setSaid(null);
       void engineChange(() => client.reviewSchema(view, id, c).then((review) => client.applySchema(review))).then(async (outcome) => {
-        await cache.invalidateQueries({ queryKey: ['engine'] });
+        await cache.invalidateQueries({ queryKey: queryKeys.engine });
         setBusy(false);
         setSaid(outcome);
       });

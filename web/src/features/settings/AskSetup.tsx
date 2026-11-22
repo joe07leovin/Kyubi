@@ -13,6 +13,7 @@ import { ChoiceCards } from '../../components/ChoiceCards';
 import { Panel } from '../../components/Panel';
 import { TextField } from '../../components/TextField';
 import { en } from '../../strings/en';
+import { queryKeys } from '../../api/queryKeys';
 
 const t = en.settings.ask;
 type Choosable = Exclude<AskProvider, 'other'>;
@@ -57,7 +58,7 @@ function AskSetupForm({ view }: { readonly view: AskSetupView }) {
       setKey('');
       setBusy(false);
       setSaid(outcome);
-      await cache.invalidateQueries({ queryKey: ['engine', 'ask-setup'] });
+      await cache.invalidateQueries({ queryKey: queryKeys.view('ask-setup') });
     });
   };
   const flag = (id: AskProvider) => (view.provider === id ? en.setup.inUse : null);

@@ -7,6 +7,7 @@ import type { NamingAsk } from '../components/NamingTable';
 import { en } from '../strings/en';
 import { useEngineChange, type Outcome } from './change';
 import { useEngine } from './engine';
+import { queryKeys } from '../api/queryKeys';
 
 const m = en.model;
 
@@ -37,7 +38,7 @@ export function useMappingChange(done: () => void): MappingChange {
     setBusy(true);
     const { view, ask } = pending;
     void engineChange(() => client.review(view, ask.edit).then((review) => client.apply(review))).then(async (result) => {
-      await cache.invalidateQueries({ queryKey: ['engine'] });
+      await cache.invalidateQueries({ queryKey: queryKeys.engine });
       setBusy(false);
       setPending(null);
       setOutcome(result);

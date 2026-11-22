@@ -14,6 +14,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { StatusBadge, type Tone } from '../../components/StatusBadge';
 import { TextField } from '../../components/TextField';
 import { en } from '../../strings/en';
+import { queryKeys } from '../../api/queryKeys';
 
 const w = en.writes;
 
@@ -44,7 +45,7 @@ function useWriteChange(): Decide {
       setBusy(true);
       setSaid(null);
       void engineChange(() => client.reviewWrite(policy, id, c).then((review) => client.applyWrite(review))).then(async (outcome) => {
-        await cache.invalidateQueries({ queryKey: ['engine'] });
+        await cache.invalidateQueries({ queryKey: queryKeys.engine });
         setBusy(false);
         setSaid(outcome);
       });

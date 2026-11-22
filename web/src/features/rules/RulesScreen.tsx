@@ -17,6 +17,7 @@ import { ScreenHeader } from '../../components/ScreenHeader';
 import { ViewTabs, type Tab } from '../../components/ViewTabs';
 import { en } from '../../strings/en';
 import { AskDraftReview, useAskDraft } from './AskRule';
+import { queryKeys } from '../../api/queryKeys';
 
 const t = en.rules;
 type Filter = 'all' | 'firing' | 'running' | 'paused' | 'cross';
@@ -141,7 +142,7 @@ function useRuleChange(): Decide {
       setBusy(true);
       setSaid(null);
       void engineChange(() => client.reviewRule(view.view, view.rule.id, c).then((review) => client.applyRule(review))).then(async (outcome) => {
-        await cache.invalidateQueries({ queryKey: ['engine'] });
+        await cache.invalidateQueries({ queryKey: queryKeys.engine });
         setBusy(false);
         setSaid(outcome);
       });
@@ -165,7 +166,7 @@ function RuleHead({ view, onAsk, decide }: { readonly view: RuleView; readonly o
           <button type="button" className="btn" data-primary disabled={decide.busy} onClick={() => { decide.run(view, { change: 'send', version: view.version }); }}>{t.send}</button>
         </> : <>
           <StateWord rule={rule} />
-          <button type="button" className="switch" role="switch" aria-checked={on} aria-label={on ? t.pause(rule.name) : t.resume(rule.name)} disabled={decide.busy} onClick={() => { decide.run(view, { change: on ? 'pause' : 'resume' }); }}><span /></button>
+          <button type="button" className="switch" role="switch" aria-checked={on} aria-label={t.runs(rule.name)} title={on ? t.pause(rule.name) : t.resume(rule.name)} disabled={decide.busy} onClick={() => { decide.run(view, { change: on ? 'pause' : 'resume' }); }}><span /></button>
           <button type="button" className="btn-2" onClick={onAsk}>{t.changeByAsking}</button>
         </>}
       </div>

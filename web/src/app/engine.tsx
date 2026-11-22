@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useUrlState } from './url';
 import { Refused, Unreachable, type Client } from '../api/client';
 import type { ErrorCode, ScreenSettings } from '../api/types';
+import { queryKeys } from '../api/queryKeys';
 
 export interface Engine {
   readonly client: Client;
@@ -37,7 +38,7 @@ export type Polled<T> =
 
 export type Load<T> = (client: Client, signal: AbortSignal) => Promise<T>;
 export interface Reachability { readonly offline: boolean; readonly generation: number; readonly lastAnswer: number | null }
-export const reachKey = ['reach'];
+export const reachKey = queryKeys.reach;
 const initialReach: Reachability = { offline: false, generation: 0, lastAnswer: null };
 export function useReachability(): Reachability {
   const query = useQuery({ queryKey: reachKey, queryFn: () => initialReach, enabled: false, initialData: initialReach });
@@ -52,7 +53,7 @@ export function usePoll<T>(load: Load<T>, key: string, enabled = true): readonly
   const loader = useRef(load);
   useEffect(() => { loader.current = load; });
   const query = useQuery({
-    queryKey: ['engine', key], enabled,
+    queryKey: queryKeys.view(key), enabled,
     retry: false, staleTime: engine.settings.refresh_ms, gcTime: engine.settings.stale_after_ms,
     refetchInterval: engine.settings.refresh_ms, refetchOnWindowFocus: false,
     queryFn: async ({ signal }) => {
@@ -72,7 +73,7 @@ export function usePoll<T>(load: Load<T>, key: string, enabled = true): readonly
         if (!signal.aborted && error instanceof Unreachable) {
           engine.lost();
           cache.setQueryData<Reachability>(reachKey, (previous) => ({ offline: true, generation: (previous?.generation ?? 0) + (previous?.offline === true ? 0 : 1), lastAnswer: previous?.lastAnswer ?? null }));
-          cache.removeQueries({ queryKey: ['engine'], type: 'inactive' });
+          cache.removeQueries({ queryKey: queryKeys.engine, type: 'inactive' });
         }
         throw error;
       } finally {
@@ -81,7 +82,7 @@ export function usePoll<T>(load: Load<T>, key: string, enabled = true): readonly
       }
     },
   });
-  const reload = useCallback(() => { void cache.invalidateQueries({ queryKey: ['engine', key] }); }, [cache, key]);
+  const reload = useCallback(() => { void cache.invalidateQueries({ queryKey: queryKeys.view(key) }); }, [cache, key]);
   if (reach.offline || query.error instanceof Unreachable) { return [{ kind: 'unreachable' }, reload]; }
   if (query.error !== null) { return [{ kind: 'refused', code: query.error instanceof Refused ? query.error.code : 'unavailable' }, reload]; }
   if (query.data !== undefined && query.data.generation !== reach.generation) { return [{ kind: 'unreachable' }, reload]; }

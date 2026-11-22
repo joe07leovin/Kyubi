@@ -9,6 +9,7 @@ import { useAttention } from '../../app/Faults';
 import { useEngine, usePoll } from '../../app/engine';
 import { useUrlState } from '../../app/url';
 import { en } from '../../strings/en';
+import { queryKeys } from '../../api/queryKeys';
 
 const t = en.rules;
 /** How often a draft being written is asked for again. */
@@ -22,7 +23,7 @@ export function useAskDraft(): { readonly job: string; readonly draft: AskDraftV
   const { client } = useEngine();
   const [job, setJob] = useUrlState('ask');
   const query = useQuery({
-    queryKey: ['engine', 'ask', job],
+    queryKey: queryKeys.askJob(job),
     enabled: job !== '',
     retry: false,
     refetchOnWindowFocus: false,
@@ -161,7 +162,7 @@ export function AskDraftReview({ cards: Cards }: { readonly cards: (props: { rea
     setSending(true);
     void client.askKeep(job).finally(() => {
       setSending(false);
-      void cache.invalidateQueries({ queryKey: ['engine', 'ask', job] });
+      void cache.invalidateQueries({ queryKey: queryKeys.askJob(job) });
     });
   };
   const sections: [string, string | null][] = [[t.forEach, draft.for_each], [t.when, draft.when], [t.onlyIf, draft.only_if], [t.then, draft.then]];

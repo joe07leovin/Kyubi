@@ -6,6 +6,7 @@ import type { SetupDraftView, SetupEdit } from '../../api/types';
 import { useEngineChange } from '../../app/change';
 import { useEngine } from '../../app/engine';
 import { en } from '../../strings/en';
+import { queryKeys } from '../../api/queryKeys';
 
 const t = en.setup;
 
@@ -63,7 +64,7 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
       if (outcome.kind === 'done') {
         waiting.current = { from: view.view, done };
       }
-      await cache.invalidateQueries({ queryKey: ['engine', 'setup_draft'] });
+      await cache.invalidateQueries({ queryKey: queryKeys.view('setup_draft') });
       setRunning(null);
       if (outcome.kind === 'done') {
         return;
