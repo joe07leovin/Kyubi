@@ -5,7 +5,6 @@
 //! Message-ID and the webhook's Idempotency-Key so a receiver can drop the one possible
 //! duplicate (a crash between sending and recording). Every other record is confirmed
 //! without sending. Providers are data (providers.toml).
-pub mod ledger;
 pub mod provider;
 pub mod smtp;
 
@@ -111,7 +110,7 @@ enum Route {
 pub struct Native {
     route: Option<Route>,
     targets: HashSet<String>,
-    ledger: Option<ledger::Ledger>,
+    ledger: Option<kyubi_sink_process::ledger::Ledger>,
     retracted: VecDeque<String>,
     policy: Option<Policy>,
     /// The ledger's folder; tests set it, a running package takes the host's data folder.
@@ -339,7 +338,7 @@ impl Backend for Native {
             kyubi_fs::hex::encode(log.genesis().as_bytes())
         ));
         self.ledger = Some(
-            ledger::Ledger::open(&path, policy.ledger_entries)
+            kyubi_sink_process::ledger::Ledger::open(&path, policy.ledger_entries)
                 .map_err(|e| detail(format!("the sent-ledger cannot be read: {e}")))?,
         );
         self.policy = Some(policy);

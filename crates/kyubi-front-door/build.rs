@@ -47,6 +47,12 @@ fn main() -> std::io::Result<()> {
         for (_, path) in &files {
             println!("cargo:rerun-if-changed={path}");
         }
+        // A web/dist built before the fonts were bundled still serves, in a system face: say so.
+        if !files.iter().any(|(web, _)| web.ends_with(".ttf")) {
+            println!(
+                "cargo:warning=web/dist has no font files; rebuild it with `npm --prefix web ci && npm --prefix web run build`"
+            );
+        }
     }
     let mut code = String::from("pub(crate) static FILES: &[(&str, &str, &[u8])] = &[\n");
     for (web, path) in &files {

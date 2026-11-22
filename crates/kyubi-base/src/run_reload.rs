@@ -325,6 +325,9 @@ pub(crate) fn readiness_cause(error: &anyhow::Error) -> &'static str {
 }
 struct Candidate {
     context: Option<kyubi_context_contract::context_rows::Snapshot>,
+    /// When the context corrects the past (a group confirmation asked to fix it from an earlier
+    /// time), the change's own time to fall back to if the correction cannot be applied.
+    plain_at: Option<i64>,
     channels: crate::channels::Channels,
     definitions: Vec<kyubi_adapter_contract::adapter_capabilities::SourceDefinition>,
     publication: Option<crate::run_kokonoe::Pinned>,
@@ -535,9 +538,10 @@ impl Watch {
             Snapshot::capture(&self.config, &self.store, &self.owners)? == *candidate,
             "candidate changed during validation"
         );
-        let context = capture_context(self, candidate, &channels)?;
+        let (context, plain_at) = capture_context_with(self, candidate, &channels)?;
         Ok(Candidate {
             context,
+            plain_at,
             channels,
             definitions,
             publication,
@@ -577,13 +581,96 @@ impl Watch {
     }
 }
 // Capture the exact immutable approval bundle, not whichever pointer is current later.
+#[cfg(test)]
 fn capture_context(
     watch: &Watch,
     snapshot: &Snapshot,
     channels: &crate::channels::Channels,
 ) -> Result<Option<kyubi_context_contract::context_rows::Snapshot>> {
-    let Some(reference) = &snapshot.imported else {
+    Ok(capture_context_with(watch, snapshot, channels)?.0)
+}
+
+/// The time a group confirmation sealed just before the mapping change at `seq` asked to fix
+/// the past from, if it did: its `NamesConfirmed` parts are the records right before the change.
+fn corrected_from(reader: &WalReader, seq: SeqId) -> Result<Option<i64>> {
+    // The record right before the change says how many parts to look back over.
+    let before = |n: u64| -> Result<Option<SeqId>> {
+        n.checked_sub(1)
+            .filter(|n| *n > 0)
+            .map(SeqId::new)
+            .transpose()
+            .map_err(Into::into)
+    };
+    let Some(last) = seq.get().checked_sub(1).filter(|n| *n > 0) else {
         return Ok(None);
+    };
+    let back = match reader
+        .rows_since_blocking(before(last)?, Limit::new(1)?)?
+        .first()
+        .and_then(|row| {
+            row.record()
+                .open::<kyubi_context::names_confirmed::NamesConfirmed>()
+        }) {
+        Some(Ok(part)) => u64::from(part.parts),
+        _ => return Ok(None),
+    };
+    let first = seq.get().saturating_sub(back).max(1);
+    let since = first
+        .checked_sub(1)
+        .filter(|n| *n > 0)
+        .map(SeqId::new)
+        .transpose()?;
+    let wanted = u32::try_from(seq.get() - first).unwrap_or(0);
+    if wanted == 0 {
+        return Ok(None);
+    }
+    let rows = reader.rows_since_blocking(since, Limit::new(wanted)?)?;
+    let mut from = None;
+    for row in rows.iter().rev().filter(|r| r.id().get() < seq.get()) {
+        match row
+            .record()
+            .open::<kyubi_context::names_confirmed::NamesConfirmed>()
+        {
+            Some(Ok(part)) => from = from.or(part.fix_past_from),
+            _ => break,
+        }
+    }
+    Ok(from)
+}
+
+/// Transition `context` from `previous`; a correction that cannot be applied in order (a
+/// meaning began after its time) falls back to the change's own time, said in the log.
+fn transition_corrected(
+    context: &mut kyubi_context_contract::context_rows::Snapshot,
+    previous: Option<&kyubi_context_contract::context_rows::Snapshot>,
+    plain_at: Option<i64>,
+) -> std::result::Result<(), kyubi_context_contract::context_rows::ContextRowsError> {
+    let untouched = context.clone();
+    match (context.transition(previous), plain_at) {
+        (Ok(()), _) => Ok(()),
+        (Err(error), Some(at)) => {
+            tracing::warn!(
+                "the correction from {} cannot be applied ({error}); the names take effect from {at}",
+                untouched.valid_from
+            );
+            *context = untouched;
+            context.valid_from = at;
+            context.transition(previous)
+        }
+        (Err(error), None) => Err(error),
+    }
+}
+
+fn capture_context_with(
+    watch: &Watch,
+    snapshot: &Snapshot,
+    channels: &crate::channels::Channels,
+) -> Result<(
+    Option<kyubi_context_contract::context_rows::Snapshot>,
+    Option<i64>,
+)> {
+    let Some(reference) = &snapshot.imported else {
+        return Ok((None, None));
     };
     let reader = crate::log_view::open(
         &crate::mapping_history::dir_beside(&watch.store),
@@ -629,15 +716,17 @@ fn capture_context(
         .mapping_catalog
         .clone()
         .unwrap_or_else(|| crate::workspace::sources(channels));
-    kyubi_context::context_mapping::snapshot(
+    // Fix the past too: the names this change confirmed take effect from the time asked.
+    let corrected = corrected_from(&reader, reference.seq)?.filter(|from| *from < change.at.get());
+    let context = kyubi_context::context_mapping::snapshot(
         &channels.context,
         &configured,
         &rows,
         provenance.digest.to_string(),
-        change.at.get(),
+        corrected.unwrap_or(change.at.get()),
     )
-    .map(Some)
-    .map_err(anyhow::Error::msg)
+    .map_err(anyhow::Error::msg)?;
+    Ok((Some(context), corrected.map(|_| change.at.get())))
 }
 /// Where the last context record was sealed: a hint in the state folder, so a start reads that
 /// one record instead of searching back through the log for it. The log stays the truth: the
@@ -777,9 +866,9 @@ pub(crate) async fn serve(
     let mut previous_probe = None;
     let mut names_error = None;
     let result:Result<()>=async {
-        let mut active_context=capture_context(&watch,&watch.snapshot,&watch.active)?;
+        let (mut active_context,plain_at)=capture_context_with(&watch,&watch.snapshot,&watch.active)?;
         let previous=previous_context(&watch,&reader,active_context.as_ref()).await?;
-        if let Some(context)=&mut active_context {context.transition(previous.as_ref()).map_err(anyhow::Error::msg)?;}
+        if let Some(context)=&mut active_context {transition_corrected(context,previous.as_ref(),plain_at).map_err(anyhow::Error::msg)?;}
         watch.audit(&watch.snapshot,ActivationOutcome::Started,"startup snapshot selected",None,&sender,&stop).await?;
         seal_context(&active_context,&previous,&sender,&stop,&context_hint(&watch.config)).await?;
         let policy=crate::settings::existing(&watch.config)?.map_or_else(||crate::settings::bootstrap().runtime,|s|s.policy.runtime);
@@ -808,7 +897,8 @@ pub(crate) async fn serve(
                 Ok(candidate)=>candidate,
                 Err(error)=>{watch.audit(&snapshot,ActivationOutcome::Rejected,rejection_reason(&error),Some(watch.snapshot.digest),&sender,&stop).await?;continue;}
             };
-            if let Some(context)=&mut candidate.context && context.transition(active_context.as_ref()).is_err() {
+            let plain_at=candidate.plain_at;
+            if let Some(context)=&mut candidate.context && transition_corrected(context,active_context.as_ref(),plain_at).is_err() {
                 watch.audit(&snapshot,ActivationOutcome::Rejected,"context revision cannot replace the active meaning; active snapshot kept",Some(watch.snapshot.digest),&sender,&stop).await?;continue;
             }
             // Construct/check transports before disturbing an active face. Position files are
@@ -1522,6 +1612,81 @@ log_dir={:?}
             "A newer current pointer cannot change an already approved context set"
         );
     }
+    #[test]
+    fn a_group_confirmation_that_fixes_the_past_dates_its_meanings_from_then() {
+        let (_dir, watch) = fixture();
+        mapping(&watch, "level");
+        let bundle = crate::mapping_bundle::current_name(&watch.store)
+            .unwrap()
+            .unwrap();
+        let file = crate::mapping_bundle::mapping_path(&watch.store, &bundle);
+        let digest = crate::mapping_commit::digest_of(&std::fs::read(&file).unwrap());
+        let history = crate::mapping_history::dir_beside(&watch.store);
+        // The confirmation's parts, then its change: fixed from 400, confirmed at 1000.
+        let parts = kyubi_context::names_confirmed::NamesConfirmed::parts(
+            "engineer",
+            1000,
+            "Sure",
+            &"ab".repeat(32),
+            &[("plc-1".to_owned(), "D:100".to_owned())],
+            Some(400),
+            kyubi_context::names_confirmed::PartLimits {
+                tags_per_part: 2048,
+                max_parts: 64,
+                text_bytes: 1024,
+            },
+        );
+        crate::mapping_history::append_records(
+            &history,
+            &watch.edge,
+            parts.iter().map(|p| Record::of(p).unwrap()).collect(),
+        )
+        .unwrap();
+        crate::mapping_history::append(
+            &history,
+            &watch.edge,
+            kyubi_context_contract::context_audit::MappingChange {
+                by: ActorId::new("engineer").unwrap(),
+                at: kyubi_core::TimestampMs::new(1000),
+                file: "kyubi-web.csv".into(),
+                added: 1,
+                changed: 0,
+                removed: 0,
+                approved: Default::default(),
+                provenance: Some(kyubi_context_contract::context_audit::Provenance {
+                    transaction: "context".into(),
+                    bundle,
+                    digest,
+                }),
+            },
+        )
+        .unwrap();
+        let owners: kyubi_core::KindOwners = Arc::new(kyubi_context::owners());
+        let snapshot = Snapshot::capture(&watch.config, &watch.store, &owners).unwrap();
+        let candidate = watch.prepare(&snapshot).unwrap();
+        assert_eq!(
+            candidate.context.unwrap().valid_from,
+            400,
+            "from the time asked"
+        );
+        assert_eq!(candidate.plain_at, Some(1000));
+    }
+
+    #[test]
+    fn a_correction_that_would_reorder_a_meaning_takes_effect_from_the_change_instead() {
+        let mut before = kyubi_context_contract::testing::snapshot("approved", 600, "temperature");
+        before.transition(None).unwrap();
+        // Corrected from 400, but the meaning it replaces began at 600: not applied in order.
+        let mut corrected = kyubi_context_contract::testing::snapshot("next", 400, "pressure");
+        assert!(corrected.clone().transition(Some(&before)).is_err());
+        transition_corrected(&mut corrected, Some(&before), Some(1000)).unwrap();
+        assert_eq!(corrected.valid_from, 1000);
+        assert!(corrected.closed.iter().all(|r| r.valid_to == Some(1000)));
+        // No fallback without a correction: refused as before.
+        let mut plain = kyubi_context_contract::testing::snapshot("next", 400, "pressure");
+        assert!(transition_corrected(&mut plain, Some(&before), None).is_err());
+    }
+
     #[tokio::test]
     async fn context_uses_the_same_durable_receipt_and_replay_does_not_seal_a_second_transition() {
         let (dir, watch) = fixture();

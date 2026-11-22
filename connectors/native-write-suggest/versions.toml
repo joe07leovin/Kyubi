@@ -1,0 +1,7 @@
+# The write gateway receives one request per suggest_write action; the action id is its id.
+[[speaks]]
+label = "Write gateway inbox"
+accepted = ["inbox-v1"]
+[[serves]]
+level = "inbox-v1"
+shape = "inbox-command-v1"

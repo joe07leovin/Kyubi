@@ -189,12 +189,16 @@ impl OpcUaWriteDriver {
             Ok(n) => n,
             Err(_) => return WriteOutcome::NotSent(NotSentReason::UnsupportedTarget),
         };
+        // The command's typed value, in the OPC UA type its encoding names.
+        let Some(variant) = variant(command.target().encoding, command.scalar()) else {
+            return WriteOutcome::NotSent(NotSentReason::InvalidValue);
+        };
         let value = WriteValue {
             node_id: node,
             attribute_id: AttributeId::Value as u32,
             index_range: NumericRange::None,
             value: DataValue {
-                value: Some(Variant::Int16(command.value())),
+                value: Some(variant),
                 ..Default::default()
             },
         };
@@ -217,6 +221,28 @@ impl OpcUaWriteDriver {
         finish_disconnect(self.settings, guard.session.disconnect()).await;
         outcome
     }
+}
+/// The OPC UA value for a command's typed value in its target's encoding; `None` when the
+/// encoding has no OPC UA scalar (text, JSON, bytes) or the value does not fit it.
+fn variant(
+    encoding: kyubi_core::PayloadEncoding,
+    value: Option<kyubi_core::ScalarValue>,
+) -> Option<Variant> {
+    use kyubi_core::{PayloadEncoding as E, ScalarValue as S};
+    Some(match (encoding, value?) {
+        (E::Bool, S::Boolean(v)) => Variant::Boolean(v),
+        (E::I8, S::Signed(v)) => Variant::SByte(i8::try_from(v).ok()?),
+        (E::I16Be, S::Signed(v)) => Variant::Int16(i16::try_from(v).ok()?),
+        (E::I32Be, S::Signed(v)) => Variant::Int32(i32::try_from(v).ok()?),
+        (E::I64Be, S::Signed(v)) => Variant::Int64(v),
+        (E::U8, S::Unsigned(v)) => Variant::Byte(u8::try_from(v).ok()?),
+        (E::U16Be, S::Unsigned(v)) => Variant::UInt16(u16::try_from(v).ok()?),
+        (E::U32Be, S::Unsigned(v)) => Variant::UInt32(u32::try_from(v).ok()?),
+        (E::U64Be, S::Unsigned(v)) => Variant::UInt64(v),
+        (E::F32Be, S::Float32(v)) => Variant::Float(v),
+        (E::F64Be, S::Float64(v)) => Variant::Double(v),
+        _ => return None,
+    })
 }
 async fn finish_disconnect(settings: WriteSettings, disconnect: impl std::future::Future) {
     let _ = tokio::time::timeout(
@@ -414,5 +440,38 @@ mod tests {
         assert_eq!(driver.write(&operation).await, WriteOutcome::Uncertain);
         assert!(started.elapsed() < Duration::from_secs(1));
         peer.abort();
+    }
+}
+
+#[cfg(test)]
+mod value_tests {
+    use super::*;
+    use kyubi_core::{PayloadEncoding as E, ScalarValue as S};
+
+    #[test]
+    fn each_typed_value_goes_out_as_the_opc_ua_type_its_encoding_names() {
+        assert_eq!(
+            variant(E::F32Be, Some(S::Float32(21.5))),
+            Some(Variant::Float(21.5))
+        );
+        assert_eq!(
+            variant(E::F64Be, Some(S::Float64(-0.1))),
+            Some(Variant::Double(-0.1))
+        );
+        assert_eq!(
+            variant(E::U32Be, Some(S::Unsigned(7))),
+            Some(Variant::UInt32(7))
+        );
+        assert_eq!(
+            variant(E::Bool, Some(S::Boolean(true))),
+            Some(Variant::Boolean(true))
+        );
+        assert_eq!(
+            variant(E::I16Be, Some(S::Signed(-5))),
+            Some(Variant::Int16(-5))
+        );
+        assert_eq!(variant(E::I16Be, Some(S::Signed(40_000))), None);
+        assert_eq!(variant(E::Utf8, Some(S::Signed(1))), None);
+        assert_eq!(variant(E::F32Be, None), None);
     }
 }

@@ -379,13 +379,13 @@ async fn other_records_are_confirmed_without_sending() {
 fn the_ledger_keeps_its_cap_survives_a_reopen_and_drops_the_oldest() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("out.ledger");
-    let mut ledger = native_notify::ledger::Ledger::open(&path, 3).unwrap();
+    let mut ledger = kyubi_sink_process::ledger::Ledger::open(&path, 3).unwrap();
     for id in ["a", "b", "c", "d", "e", "f", "g"] {
         ledger.record(id, "sent").unwrap();
     }
     assert_eq!(ledger.len(), 3);
     assert!(!ledger.has("a") && ledger.has("g"));
-    let reopened = native_notify::ledger::Ledger::open(&path, 3).unwrap();
+    let reopened = kyubi_sink_process::ledger::Ledger::open(&path, 3).unwrap();
     assert!(reopened.has("e") && reopened.has("f") && reopened.has("g") && !reopened.has("d"));
     assert!(std::fs::read_to_string(&path).unwrap().lines().count() <= 6);
 }

@@ -22,7 +22,13 @@ fn user_request(id: &str, user: &str, value: i16) -> CommandRequest {
         by: ActorId::new(user).unwrap(),
         ..f::request(id).context().clone()
     };
-    CommandRequest::new(CommandId::new(id).unwrap(), f::target(), value, context).unwrap()
+    CommandRequest::new(
+        CommandId::new(id).unwrap(),
+        f::target(),
+        i64::from(value),
+        context,
+    )
+    .unwrap()
 }
 async fn coordinator(path: &std::path::Path) -> (Shared, kyubi_wal::WalReader) {
     let storage = FaultyStorage::new();
@@ -178,9 +184,9 @@ async fn two_approvers_do_not_overwrite_or_duplicate_the_first_sealed_review() {
         CommandPolicy::new(
             f::target(),
             CommandLimits {
-                minimum: -32_768,
-                maximum: 32_767,
-                max_step: 100,
+                minimum: -32_768.0,
+                maximum: 32_767.0,
+                max_step: 100.0,
                 max_ttl_ms: 30_000,
                 max_observation_age_ms: 5_000,
             },

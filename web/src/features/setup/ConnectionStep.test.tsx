@@ -205,7 +205,7 @@ describe('the tag names and sign steps', () => {
   const out: DraftConnection = { ...ready, id: 'corporate-uns', adapter: 'sender', version: '2.0.0', points: [], found: [] };
   const unsure = unsureView([tag('TT100_PV')]);
 
-  it('shows the same Needs naming parts as Model on the tag names step', async () => {
+  it('shows the same Names parts as Model on the tag names step', async () => {
     window.location.hash = '#/setup?step=tags';
     render(engineFor({ ...stateful({ ...base, sources: [ready] }), 'look:unsure': ok(unsure), 'look:unknown_words': ok({ items: [], next: null }) }, <SetupScreen />).node);
     expect(await screen.findByText('TT100_PV')).toBeTruthy();
