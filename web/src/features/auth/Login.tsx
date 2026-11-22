@@ -4,8 +4,12 @@ import type { ScreenSettings } from '../../api/types';
 import { Banner } from '../../components/Banner';
 import { Brand } from '../../components/Brand';
 import { TextField } from '../../components/TextField';
+import { formText, useFilled, type Submitted } from '../../components/useFilled';
 import { en } from '../../strings/en';
 import { PasswordForm } from './FirstRun';
+
+/** The token form's one field, by name. */
+const TOKEN_FIELDS = ['token'] as const;
 
 export interface Session {
   readonly client: Client;
@@ -18,10 +22,12 @@ export interface Session {
  */
 export function Login({ onLogin, fetcher, passwords = false }: { readonly onLogin: (session: Session, token: string) => void; readonly fetcher?: Fetch | undefined; readonly passwords?: boolean | undefined }) {
   const [withPassword, setWithPassword] = useState(passwords);
-  const [token, setToken] = useState('');
+  // Filled as the page shows it, autofill included: never from React state alone.
+  const { ref: tokenForm, filled } = useFilled(TOKEN_FIELDS);
   const [state, setState] = useState<'idle' | 'checking' | 'refused' | 'unreachable'>('idle');
-  const submit = (event: { preventDefault: () => void }) => {
+  const submit = (event: Submitted) => {
     event.preventDefault();
+    const token = formText(event.currentTarget, 'token');
     setState('checking');
     const client = new Client(token.trim(), fetcher);
     client
@@ -63,7 +69,7 @@ export function Login({ onLogin, fetcher, passwords = false }: { readonly onLogi
           <p>{en.unreachable.body}</p>
         </Banner>
       ) : null}
-      <form className="panel" onSubmit={submit} aria-labelledby="login-title">
+      <form ref={tokenForm} className="panel" onSubmit={submit} aria-labelledby="login-title">
         <div className="panel-head">
           <h1 id="login-title" className="h3">
             {en.login.title}
@@ -71,10 +77,10 @@ export function Login({ onLogin, fetcher, passwords = false }: { readonly onLogi
         </div>
         <div className="panel-body">
           <p className="help">{en.login.explain}</p>
-          <TextField id="token" label={en.login.token} type="password" autoComplete="current-password" value={token} onChange={setToken} required />
+          <TextField id="token" name="token" label={en.login.token} type="password" autoComplete="current-password" required />
           {state === 'refused' ? <p role="alert">{en.login.refused}</p> : null}
           <div className="acts">
-            <button type="submit" className="btn" disabled={state === 'checking' || token.trim() === ''}>
+            <button type="submit" className="btn" disabled={state === 'checking' || !filled.has('token')}>
               {state === 'checking' ? en.login.checking : en.login.submit}
             </button>
           </div>

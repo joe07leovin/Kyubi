@@ -33,4 +33,20 @@ describe('log in', () => {
     cy.contains('button', 'Log out').click();
     cy.contains('h1', 'Log in to Kyubi').should('be.visible');
   });
+  it('logs in with a token the browser filled in (no typing, no input event)', () => {
+    cy.visit('/#/');
+    token().then((value) => {
+      cy.contains('label', 'Front door token').invoke('attr', 'for').then((id) => {
+        cy.get(`[id="${String(id)}"]`).then(($field) => {
+          const field = $field.get(0);
+          if (!(field instanceof HTMLInputElement)) { throw new Error('the token is not a field'); }
+          // As autofill: the value set by the browser, then its autofill animation starts.
+          field.value = value;
+          field.dispatchEvent(new Event('animationstart', { bubbles: true }));
+        });
+      });
+    });
+    cy.contains('button', 'Log in').should('not.be.disabled').click();
+    cy.get('nav[aria-label="Main"]').should('be.visible');
+  });
 });
