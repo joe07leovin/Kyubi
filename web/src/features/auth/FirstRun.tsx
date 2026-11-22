@@ -44,8 +44,7 @@ export function FirstRun({ start, fetcher, onDone }: {
   readonly onDone: (signed: Signed, start: Start) => void;
 }) {
   const [stage, setStage] = useState<Stage>(start === 'admin' ? { kind: 'admin' } : { kind: 'sign-in' });
-  // The recovery key shown, held by the first run itself: a remount of its step keeps it, and no
-  // key is ever issued without a person's click (a second key would make the shown one useless).
+  // The recovery key shown, held by the first run itself: a remount of its step keeps it.
   const [recovery, setRecovery] = useState<string | null>(null);
   switch (stage.kind) {
     case 'admin':
@@ -164,7 +163,8 @@ function RecoveryStep({ signed, recoveryKey: key, onKey, fetcher, onStored }: {
   const [stored, setStored] = useState(false);
   const [making, setMaking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  // Issued only on a click, never on mount: a mount issuing a key would make a shown one useless.
+  // Asked for on a click (no change is sent from an effect); the engine hands out the same key
+  // until set-up ends, so a reloaded page shows the key already given.
   const make = () => {
     setMaking(true);
     setProblem(null);

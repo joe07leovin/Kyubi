@@ -22,7 +22,7 @@ describe('first run', () => {
     cy.contains('h1', 'Save your recovery key').should('be.visible');
     // Nothing is issued until the person asks.
     cy.wrap(null).then(() => { expect(issued).to.eq(0); });
-    cy.contains('button', 'Make the recovery key').click();
+    cy.contains('button', 'Show the recovery key').click();
     cy.contains(KEY).should('be.visible');
     cy.wrap(null).then(() => { expect(issued).to.eq(1); });
     cy.contains('button', 'Next').should('be.disabled');
