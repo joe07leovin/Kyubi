@@ -51,6 +51,13 @@ fn an_exported_workbook_is_imported_and_a_hostile_one_is_refused() {
         String::from_utf8_lossy(&out.stderr)
     );
     assert!(said.contains("Nothing was stored"), "{said}");
+    // No scanner on this site: the import goes ahead and says so.
+    assert!(
+        String::from_utf8_lossy(&out.stderr)
+            .contains("draft.xlsx: not scanned: this site has no scanner (scan.toml)"),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     // Damaged workbooks: refused with the reader's own reason, nothing stored.
     let good = std::fs::read(root.join("draft.xlsx")).unwrap();
     for (name, bytes) in [
@@ -71,4 +78,17 @@ fn an_exported_workbook_is_imported_and_a_hostile_one_is_refused() {
             "{said}"
         );
     }
+    // A scanner named but not installed: nothing is read; the file is not imported.
+    std::fs::write(
+        root.join("scan.toml"),
+        "package = 'native-clamav-scan'\nversion = '0.1.0'\ndigest = 'none'\n",
+    )
+    .unwrap();
+    let out = kyubi(root, &["mapping", "import", "draft.xlsx", "--by", "ann"]);
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success());
+    assert!(
+        said.contains("the scanner native-clamav-scan cannot be started"),
+        "{said}"
+    );
 }

@@ -73,13 +73,35 @@ pub enum Error {
 /// # Errors
 /// See [`Error`]: the child is stopped and nothing it held is kept.
 pub fn run(program: &Path, task: &str, input: &[u8], limits: Limits) -> Result<Vec<u8>, Error> {
+    run_with(
+        program,
+        &[CHILD_ARGUMENT.into(), task.into()],
+        &[],
+        input,
+        limits,
+    )
+}
+
+/// Run `program` with exactly `args` and `env` (nothing inherited), `input` on its standard
+/// input; returns what it wrote, within the same bounds as [`run`]. For a package started for
+/// one file (a scanner); it confines itself or not, as its contract says.
+///
+/// # Errors
+/// As [`run`].
+pub fn run_with(
+    program: &Path,
+    args: &[std::ffi::OsString],
+    env: &[(std::ffi::OsString, std::ffi::OsString)],
+    input: &[u8],
+    limits: Limits,
+) -> Result<Vec<u8>, Error> {
     if input.len() > limits.input_bytes {
         return Err(Error::TooLarge(limits.input_bytes));
     }
     let mut child = Command::new(program)
-        .arg(CHILD_ARGUMENT)
-        .arg(task)
+        .args(args)
         .env_clear()
+        .envs(env.iter().map(|(k, v)| (k, v)))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

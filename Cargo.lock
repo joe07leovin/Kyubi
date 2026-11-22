@@ -2257,6 +2257,7 @@ dependencies = [
  "kyubi-process",
  "kyubi-profiler",
  "kyubi-rules-contract",
+ "kyubi-sandbox",
  "kyubi-security",
  "kyubi-sink-process",
  "kyubi-source-process",
@@ -3806,6 +3807,16 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-util",
+ "toml",
+]
+
+[[package]]
+name = "native-clamav-scan"
+version = "0.1.0"
+dependencies = [
+ "kyubi-adapter-contract",
+ "serde",
+ "serde_json",
  "toml",
 ]
 

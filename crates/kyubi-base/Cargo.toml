@@ -25,6 +25,7 @@ kyubi-context.workspace = true
 kyubi-profiler.workspace = true
 kyubi-engine-api.workspace = true
 kyubi-fs.workspace = true
+kyubi-sandbox.workspace = true
 kyubi-security.workspace = true
 anyhow.workspace = true
 clap = { workspace = true, features = ["string"] }
