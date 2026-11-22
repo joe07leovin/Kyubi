@@ -1,12 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { Client, type Fetch } from '../api/client';
 import { base64 } from '../api/upload';
 import { en } from '../strings/en';
 import { expectAccessible } from '../test/a11y';
-import { Upload } from './Upload';
+import { DropAnywhere, Upload } from './Upload';
 
 const t = en.documents;
 const OK = 200;
@@ -26,7 +26,27 @@ function shown(c: Client, from: string | null) {
   return render(<QueryClientProvider client={new QueryClient()}><Upload client={c} from={from} /></QueryClientProvider>);
 }
 
+/** A drag of files: what a browser sends as the pointer crosses an element. */
+function drag(type: 'dragenter' | 'dragleave', target: Element) {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'dataTransfer', { value: { types: ['Files'], files: [] } });
+  act(() => { target.dispatchEvent(event); });
+}
+
 describe('the one upload flow', () => {
+  it('keeps the drop hint while a drag crosses from one part of the area to another', () => {
+    const view = render(<QueryClientProvider client={new QueryClient()}><DropAnywhere client={client(OK, [])}><p>{'inner'}</p></DropAnywhere></QueryClientProvider>);
+    const area = view.container.querySelector('.drop-anywhere');
+    const inner = screen.getByText('inner');
+    if (area === null) { throw new Error('no drop area'); }
+    drag('dragenter', area);
+    drag('dragenter', inner);
+    drag('dragleave', area);
+    expect(area.getAttribute('data-over')).toBe('true');
+    drag('dragleave', inner);
+    expect(area.getAttribute('data-over')).toBe('false');
+  });
+
   it('encodes bytes the way the engine decodes them', async () => {
     expect(await base64(new Blob(['P&ID']))).toBe(btoa('P&ID'));
   });

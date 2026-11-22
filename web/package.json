@@ -11,7 +11,7 @@
   "scripts": {
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint --max-warnings 0 . && stylelint \"src/styles/**/*.css\"",
+    "lint": "eslint --max-warnings 0 . && stylelint \"src/styles/**/*.css\" \"visualisers/**/*.css\"",
     "test": "vitest run",
     "e2e": "cypress run"
   },

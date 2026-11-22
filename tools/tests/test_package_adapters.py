@@ -1,4 +1,8 @@
 """The release packager: every connector card lands in the planned catalogue, from data only."""
+import os
+import shutil
+import subprocess
+import tempfile
 import tomllib
 import unittest
 from pathlib import Path
@@ -30,6 +34,38 @@ class PackageAdapters(unittest.TestCase):
             if (crate / "src/main.rs").is_file():
                 binaries.add(manifest["package"]["name"])
             self.assertIn(entry["binary"], binaries, entry["name"])
+
+
+    def test_every_packaged_manifest_is_accepted_by_install_bundled(self):
+        """The release check's own path: every carded package built, packaged by this tool, and
+        installed from the catalogue beside the program by `kyubi workspace use`."""
+        target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
+        crates = sorted({p["crate"] for p in package_adapters.plan()})
+        command = ["cargo", "build", "--locked", "-p", "kyubi-bin"]
+        for crate in crates:
+            command += ["-p", crate]
+        subprocess.run(command, cwd=ROOT, check=True)
+        suffix = ".exe" if os.name == "nt" else ""
+        with tempfile.TemporaryDirectory(prefix="kyubi-bundled-") as work:
+            work = Path(work)
+            dist = work / "dist"
+            dist.mkdir()
+            shutil.copy2(target / "debug" / ("kyubi" + suffix), dist / ("kyubi" + suffix))
+            subprocess.run(["python3" if os.name != "nt" else "python", str(ROOT / "tools/package_adapters.py"),
+                            "--out", str(dist / "adapters"), "--built", str(target / "debug")],
+                           cwd=ROOT, check=True, capture_output=True)
+            workspace = work / "ws"
+            (workspace / "raw").mkdir(parents=True)
+            (workspace / "channels.toml").write_text(
+                "[edge]\nid = 'bundled'\n"
+                f"state_dir = {str(workspace / 'state')!r}\nlog_dir = {str(workspace / 'raw')!r}\n".replace("\\", "/"),
+                encoding="utf-8")
+            environment = dict(os.environ, XDG_CONFIG_HOME=str(work / "home"), APPDATA=str(work / "home"))
+            done = subprocess.run([str(dist / ("kyubi" + suffix)), "workspace", "use", str(workspace)],
+                                  capture_output=True, text=True, env=environment)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            installed = list((workspace / "state").rglob("adapter.toml"))
+            self.assertGreaterEqual(len(installed), len(package_adapters.plan()), done.stdout)
 
 
 if __name__ == "__main__":

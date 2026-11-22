@@ -151,27 +151,39 @@ function Levels({ levels, onChange }: { readonly levels: readonly Level[]; reado
 /** Machine types and what each measures: one row each, changed in place, one more at the foot. */
 function Types({ types, onChange }: { readonly types: readonly MachineTypeDraft[]; readonly onChange: (next: MachineTypeDraft[]) => void }) {
   const [editing, setEditing] = useState<number | null>(null);
+  // What the person types in the measures field, kept as typed (commas, spaces) and split on Done.
+  const [measures, setMeasures] = useState('');
+  // A stable id per row: a removed row never hands its id (and its field state) to the next one.
+  const [ids, setIds] = useState<readonly number[]>(() => types.map((_, at) => at));
+  // Rows the draft gained elsewhere get ids no kept row holds (below zero).
+  const rowIds = types.map((_, at) => ids[at] ?? -1 - at);
+  const fresh = () => Math.max(0, ...rowIds) + 1;
   const put = (at: number, next: MachineTypeDraft) => { onChange(types.map((m, i) => (i === at ? next : m))); };
-  const rows = types.map((type, at) => ({ type, at }));
+  const split = (text: string) => text.split(',').map((x) => x.trim()).filter((x) => x !== '');
+  const edit = (at: number) => { setMeasures((types[at]?.measures ?? []).join(', ')); setEditing(at); };
+  const done = (at: number, type: MachineTypeDraft) => { put(at, { ...type, measures: split(measures) }); setEditing(null); };
+  const remove = (at: number) => { setEditing(null); setIds(rowIds.filter((_, i) => i !== at)); onChange(types.filter((_, i) => i !== at)); };
+  const add = () => { setIds([...rowIds, fresh()]); onChange([...types, { name: '', measures: [] }]); setMeasures(''); setEditing(types.length); };
+  const rows = types.map((type, at) => ({ type, at, id: rowIds[at] ?? at }));
   return (
     <table className="types"><caption className="sr-only">{t.machineTypes}</caption>
       <thead><tr><th>{t.typeColumns.type}</th><th>{t.typeColumns.measures}</th><th className="end"><span className="sr-only">{t.typeColumns.change}</span></th></tr></thead>
       <tbody>
         {rows.length === 0 ? <tr><td colSpan={3} className="help">{t.noTypes}</td></tr> : null}
-        {rows.map(({ type, at }) => editing === at ? (
-          <tr key={`type-${String(at)}`} className="types-edit">
-            <td><label className="sr-only" htmlFor={`type-name-${String(at)}`}>{t.typeName}</label><input id={`type-name-${String(at)}`} className="input" value={type.name} onChange={(e) => { put(at, { ...type, name: e.target.value }); }} /></td>
-            <td><label className="sr-only" htmlFor={`type-measures-${String(at)}`}>{t.typeMeasures}</label><input id={`type-measures-${String(at)}`} className="input" value={type.measures.join(', ')} onChange={(e) => { put(at, { ...type, measures: e.target.value.split(',').map((x) => x.trim()).filter((x) => x !== '') }); }} /></td>
-            <td className="end"><span className="acts"><button type="button" className="linkish" onClick={() => { setEditing(null); }}>{t.typeDone}</button><button type="button" className="linkish" aria-label={t.removeType(type.name)} onClick={() => { setEditing(null); onChange(types.filter((_, i) => i !== at)); }}>{t.removeLabel}</button></span></td>
+        {rows.map(({ type, at, id }) => editing === at ? (
+          <tr key={`type-${String(id)}`} className="types-edit">
+            <td><label className="sr-only" htmlFor={`type-name-${String(id)}`}>{t.typeName}</label><input id={`type-name-${String(id)}`} className="input" value={type.name} onChange={(e) => { put(at, { ...type, name: e.target.value }); }} /></td>
+            <td><label className="sr-only" htmlFor={`type-measures-${String(id)}`}>{t.typeMeasures}</label><input id={`type-measures-${String(id)}`} className="input" value={measures} onChange={(e) => { setMeasures(e.target.value); }} /></td>
+            <td className="end"><span className="acts"><button type="button" className="linkish" onClick={() => { done(at, type); }}>{t.typeDone}</button><button type="button" className="linkish" aria-label={t.removeType(type.name)} onClick={() => { remove(at); }}>{t.removeLabel}</button></span></td>
           </tr>
         ) : (
-          <tr key={`type-${String(at)}`}>
+          <tr key={`type-${String(id)}`}>
             <td>{type.name}</td>
             <td className="help">{type.measures.join(' · ')}</td>
-            <td className="end"><button type="button" className="linkish" aria-label={t.editType(type.name)} onClick={() => { setEditing(at); }}>{t.edit}</button></td>
+            <td className="end"><button type="button" className="linkish" aria-label={t.editType(type.name)} onClick={() => { edit(at); }}>{t.edit}</button></td>
           </tr>
         ))}
-        <tr className="types-add"><td colSpan={3}><button type="button" className="linkish" onClick={() => { onChange([...types, { name: '', measures: [] }]); setEditing(types.length); }}>{t.addType}</button></td></tr>
+        <tr className="types-add"><td colSpan={3}><button type="button" className="linkish" onClick={add}>{t.addType}</button></td></tr>
       </tbody>
     </table>
   );
