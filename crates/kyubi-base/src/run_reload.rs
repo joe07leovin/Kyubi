@@ -194,7 +194,7 @@ impl Snapshot {
         config: &Path,
         store: &Path,
         owners: &kyubi_core::KindOwners,
-        storage: &crate::engine_ports::LogStorage,
+        logs: &crate::engine_ports::Logs,
     ) -> Result<Self> {
         ensure!(
             crate::mapping_bundle::read_marker(store)?.is_none(),
@@ -243,7 +243,7 @@ impl Snapshot {
             mapping.as_deref(),
             runtime.import_history_scan.get(),
             owners,
-            storage,
+            logs,
         )?;
         Ok(Self {
             digest,
@@ -261,7 +261,7 @@ fn import_ref(
     mapping: Option<&[u8]>,
     scan: u32,
     owners: &kyubi_core::KindOwners,
-    storage: &crate::engine_ports::LogStorage,
+    logs: &crate::engine_ports::Logs,
 ) -> Result<Option<RecordRef>> {
     let Some(bundle) = bundle else {
         return Ok(None);
@@ -270,7 +270,7 @@ fn import_ref(
     if !directory.exists() {
         return Ok(None);
     }
-    let reader = crate::log_view::open_on(&directory, Default::default(), owners, storage)?;
+    let reader = crate::log_view::open_on(&directory, Default::default(), owners, logs)?;
     let Some(head) = reader.durable_head()? else {
         return Ok(None);
     };
@@ -390,7 +390,7 @@ pub(crate) struct Watch {
     /// The engine's wall clock, from the program.
     clock: crate::engine_ports::Clock,
     /// Where the engine's logs are stored, from the program.
-    pub storage: crate::engine_ports::LogStorage,
+    pub logs: crate::engine_ports::Logs,
 }
 impl Watch {
     pub fn observe_publication(&mut self) {
@@ -406,7 +406,7 @@ impl Watch {
         credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
         owners: kyubi_core::KindOwners,
         clock: crate::engine_ports::Clock,
-        storage: crate::engine_ports::LogStorage,
+        logs: crate::engine_ports::Logs,
     ) -> Result<Self> {
         let store = crate::state::store(config);
         let active = crate::workspace::load(config)?;
@@ -424,8 +424,8 @@ impl Watch {
             metrics: Arc::new(crate::ops_metrics::Metrics::new(clock.clone())),
             clock,
             state: crate::state::dir(config),
-            snapshot: Snapshot::capture(config, &store, &owners, &storage)?,
-            storage,
+            snapshot: Snapshot::capture(config, &store, &owners, &logs)?,
+            logs,
             store,
             edge: edge.clone(),
             configured,
@@ -543,8 +543,7 @@ impl Watch {
             })
             .transpose()?;
         ensure!(
-            Snapshot::capture(&self.config, &self.store, &self.owners, &self.storage)?
-                == *candidate,
+            Snapshot::capture(&self.config, &self.store, &self.owners, &self.logs)? == *candidate,
             "candidate changed during validation"
         );
         let context = capture_context(self, candidate, &channels)?;
@@ -601,7 +600,7 @@ fn capture_context(
         &crate::mapping_history::dir_beside(&watch.store),
         Default::default(),
         &watch.owners,
-        &watch.storage,
+        &watch.logs,
     )?;
     ensure!(
         reader.log() == &reference.log,
@@ -809,7 +808,7 @@ pub(crate) async fn serve(
             let probe=Probe::capture(&watch.config,&watch.store).ok();
             if probe.as_ref().is_some_and(|probe|previous_probe.as_ref()==Some(probe)) {continue;}
             previous_probe=probe;
-            let snapshot=match Snapshot::capture(&watch.config,&watch.store,&watch.owners,&watch.storage) {
+            let snapshot=match Snapshot::capture(&watch.config,&watch.store,&watch.owners,&watch.logs) {
                 Ok(candidate)=>{unreadable=false;candidate},
                 Err(_)=>{previous_probe=None;drop(lock);
                     if !unreadable {let mut unknown=watch.snapshot.clone();unknown.digest=Hash32::from_bytes([0;32]);unknown.imported=None;
@@ -858,7 +857,7 @@ pub(crate) async fn serve(
             // lock before selecting this candidate; obsolete revisions roll back.
             let selection_lock=if ready.is_ok() {
                 match crate::files::lock_destination(&watch.store) {
-                    Ok(lock) if Snapshot::capture(&watch.config,&watch.store,&watch.owners,&watch.storage).is_ok_and(|now|now==snapshot)=>Some(lock),
+                    Ok(lock) if Snapshot::capture(&watch.config,&watch.store,&watch.owners,&watch.logs).is_ok_and(|now|now==snapshot)=>Some(lock),
                     _=>{ready=Err(anyhow!("candidate superseded during handover"));None}
                 }
             } else {None};
@@ -1029,7 +1028,7 @@ mod tests {
         )
         .unwrap();
         let candidate =
-            Snapshot::capture(&watch.config, &watch.store, &watch.owners, &watch.storage).unwrap();
+            Snapshot::capture(&watch.config, &watch.store, &watch.owners, &watch.logs).unwrap();
         let failure = watch.prepare(&candidate).err().unwrap();
         assert!(!failure.is::<StartupComponentPolicyChanged>());
         assert_eq!(watch.snapshot, previous);
@@ -1047,7 +1046,7 @@ mod tests {
         draft.values.insert("header_max_bytes".into(), "256".into());
         std::fs::write(&watch.config, owner.overlay(&original, &draft).unwrap()).unwrap();
         let candidate =
-            Snapshot::capture(&watch.config, &watch.store, &watch.owners, &watch.storage).unwrap();
+            Snapshot::capture(&watch.config, &watch.store, &watch.owners, &watch.logs).unwrap();
         assert!(
             watch
                 .prepare(&candidate)
@@ -1108,8 +1107,7 @@ mod tests {
                 )
                 .unwrap();
             assert_eq!(
-                Snapshot::capture(&watch.config, &watch.store, &watch.owners, &watch.storage)
-                    .unwrap(),
+                Snapshot::capture(&watch.config, &watch.store, &watch.owners, &watch.logs).unwrap(),
                 before
             );
             if supervision {
@@ -1125,8 +1123,7 @@ mod tests {
             )
             .unwrap();
             let candidate =
-                Snapshot::capture(&watch.config, &watch.store, &watch.owners, &watch.storage)
-                    .unwrap();
+                Snapshot::capture(&watch.config, &watch.store, &watch.owners, &watch.logs).unwrap();
             assert_ne!(candidate.digest, before.digest);
             assert!(
                 watch
@@ -1280,7 +1277,7 @@ log_dir={:?}
         let (_dir, watch) = fixture();
         mapping(&watch, "level");
         let candidate =
-            Snapshot::capture(&watch.config, &watch.store, &watch.owners, &watch.storage).unwrap();
+            Snapshot::capture(&watch.config, &watch.store, &watch.owners, &watch.logs).unwrap();
         assert_ne!(candidate.digest, watch.snapshot.digest);
         assert!(watch.prepare(&candidate).is_ok());
         let before = watch.snapshot.clone();
@@ -1289,7 +1286,7 @@ log_dir={:?}
             .replace("site = \"pbg\"", "site = \"other\"");
         std::fs::write(&watch.config, text).unwrap();
         let candidate =
-            Snapshot::capture(&watch.config, &watch.store, &watch.owners, &watch.storage).unwrap();
+            Snapshot::capture(&watch.config, &watch.store, &watch.owners, &watch.logs).unwrap();
         assert!(watch.prepare(&candidate).is_err());
         assert_eq!(watch.snapshot, before);
     }
@@ -1300,11 +1297,11 @@ log_dir={:?}
         let held = crate::mapping_bundle::current(&watch.store).unwrap();
         std::fs::write(held.mapping, b"not,a,mapping\n").unwrap();
         let candidate =
-            Snapshot::capture(&watch.config, &watch.store, &watch.owners, &watch.storage).unwrap();
+            Snapshot::capture(&watch.config, &watch.store, &watch.owners, &watch.logs).unwrap();
         assert!(watch.prepare(&candidate).is_err());
         crate::mapping_bundle::write_marker(&watch.store, b"pending").unwrap();
         assert!(
-            Snapshot::capture(&watch.config, &watch.store, &watch.owners, &watch.storage).is_err()
+            Snapshot::capture(&watch.config, &watch.store, &watch.owners, &watch.logs).is_err()
         );
     }
     #[test]
@@ -1334,7 +1331,7 @@ log_dir={:?}
         )
         .unwrap();
         assert!(
-            Snapshot::capture(&watch.config, &watch.store, &watch.owners, &watch.storage)
+            Snapshot::capture(&watch.config, &watch.store, &watch.owners, &watch.logs)
                 .unwrap()
                 .imported
                 .is_some()
@@ -1344,7 +1341,7 @@ log_dir={:?}
             .replace("level", "other-level");
         std::fs::write(held.mapping, changed).unwrap();
         assert!(
-            Snapshot::capture(&watch.config, &watch.store, &watch.owners, &watch.storage).is_err()
+            Snapshot::capture(&watch.config, &watch.store, &watch.owners, &watch.logs).is_err()
         );
     }
     #[test]
@@ -1386,7 +1383,7 @@ log_dir={:?}
         )
         .unwrap();
         let candidate =
-            Snapshot::capture(&watch.config, &watch.store, &watch.owners, &watch.storage).unwrap();
+            Snapshot::capture(&watch.config, &watch.store, &watch.owners, &watch.logs).unwrap();
         assert_ne!(watch.snapshot.digest, candidate.digest);
         assert!(watch.prepare(&candidate).is_ok());
     }
@@ -1540,7 +1537,7 @@ log_dir={:?}
         )
         .unwrap();
         let snapshot =
-            Snapshot::capture(&watch.config, &watch.store, &watch.owners, &watch.storage).unwrap();
+            Snapshot::capture(&watch.config, &watch.store, &watch.owners, &watch.logs).unwrap();
         let candidate = watch.prepare(&snapshot).unwrap();
         let context = candidate.context.unwrap();
         assert_eq!(context.version, digest);

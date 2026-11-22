@@ -209,21 +209,21 @@ pub fn open_with_policy(
 ) -> anyhow::Result<WalReader> {
     open_on(dir, policy, owners, &crate::engine_ports::disk())
 }
-/// A reader over the given storage: the engine opens its logs on the storage the program
-/// passes in.
+/// A reader opened through the given log opener: the engine opens its logs through the
+/// opener the program passes in.
 pub fn open_on(
     dir: &Path,
     policy: kyubi_adapter_contract::configuration::StoragePolicy,
     owners: &kyubi_core::KindOwners,
-    storage: &crate::engine_ports::LogStorage,
+    logs: &crate::engine_ports::Logs,
 ) -> anyhow::Result<WalReader> {
     let manifest = manifest_of(dir)?;
     let config = WalConfig::builder(dir, manifest.log, manifest.mode, Arc::new(NoAlarms))
         .policy(policy)
         .owners(owners.clone())
-        .storage(storage.clone())
+        .storage(logs.storage())
         .build()?;
-    WalReader::open_detached(config).map_err(|e| damaged(dir, &e))
+    logs.reader(config).map_err(|e| damaged(dir, &e))
 }
 
 /// The wall clock, in milliseconds since 1970.
@@ -1439,6 +1439,62 @@ mod tests {
         )
         .unwrap();
         String::from_utf8(out).unwrap()
+    }
+
+    /// A log opener that counts the readers it opens and can refuse them.
+    struct Opener {
+        refuse: bool,
+        opened: std::sync::atomic::AtomicUsize,
+    }
+    impl crate::engine_ports::LogOpener for Opener {
+        fn storage(&self) -> Arc<dyn kyubi_wal::Storage> {
+            Arc::new(kyubi_wal::OsStorage)
+        }
+        fn writer(
+            &self,
+            config: WalConfig,
+        ) -> std::pin::Pin<
+            Box<
+                dyn std::future::Future<Output = Result<WalWriter<Sealing>, kyubi_wal::WalError>>
+                    + Send,
+            >,
+        > {
+            Box::pin(WalWriter::<Sealing>::open(config))
+        }
+        fn reader(&self, config: WalConfig) -> Result<WalReader, kyubi_wal::OpenError> {
+            self.opened
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if self.refuse {
+                return Err(kyubi_wal::OpenError::IncompleteReplica {
+                    dir: std::path::PathBuf::from("refused"),
+                    reason: "the opener refuses",
+                });
+            }
+            WalReader::open_detached(config)
+        }
+    }
+
+    #[test]
+    fn the_engine_reads_its_logs_through_the_opener_it_is_given_and_stops_on_its_refusal() {
+        let directory = tempfile::tempdir().unwrap();
+        drop(log(directory.path()));
+        let counting: Arc<Opener> = Arc::new(Opener {
+            refuse: false,
+            opened: Default::default(),
+        });
+        let logs: crate::engine_ports::Logs = counting.clone();
+        let owners = kyubi_core::KindOwners::default();
+        assert!(open_on(directory.path(), Default::default(), &owners, &logs).is_ok());
+        assert_eq!(counting.opened.load(std::sync::atomic::Ordering::SeqCst), 1);
+        let logs: crate::engine_ports::Logs = Arc::new(Opener {
+            refuse: true,
+            opened: Default::default(),
+        });
+        let refused = open_on(directory.path(), Default::default(), &owners, &logs).unwrap_err();
+        assert!(
+            format!("{refused:#}").contains("the opener refuses"),
+            "{refused:#}"
+        );
     }
 
     #[test]

@@ -219,7 +219,7 @@ fn plain_error(error: &anyhow::Error) -> String {
 fn run(program: role::Program) -> anyhow::Result<()> {
     let owners = program.owners.clone();
     let clock = program.clock.clone();
-    let storage = program.storage.clone();
+    let logs = program.logs.clone();
     let registry = role::Registry::new(program)?;
     let matches = registry.command(Cli::command()).get_matches();
     let target = registry.target(&matches);
@@ -400,7 +400,7 @@ fn run(program: role::Program) -> anyhow::Result<()> {
                 credentials: credentials.clone(),
                 owners: owners.clone(),
                 clock: clock.clone(),
-                storage: storage.clone(),
+                logs: logs.clone(),
             },
             &registry,
             |config, edge, policy| {

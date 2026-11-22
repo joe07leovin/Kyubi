@@ -35,7 +35,7 @@ pub(crate) fn run(
         credentials,
         owners,
         clock,
-        storage,
+        logs,
     } = ports;
     let credentials = credentials.clone();
     let options = RunOptions::from(args);
@@ -68,14 +68,7 @@ pub(crate) fn run(
         });
     };
     let mut waiting = Some(services);
-    let setup = match prepare_setup(
-        config,
-        &options,
-        credentials.clone(),
-        owners,
-        clock,
-        storage,
-    ) {
+    let setup = match prepare_setup(config, &options, credentials.clone(), owners, clock, logs) {
         Ok(setup) => setup,
         // Nothing to read yet, but a role serves (the web front door, for the first run and the
         // set-up form): serve it, and when the set-up gains a source go on into the full run in
@@ -85,11 +78,9 @@ pub(crate) fn run(
             start_services(waiting.take().unwrap_or_default());
             let every = Duration::from_millis(reload_interval(config).get());
             let store = crate::state::store(config);
-            let mut last =
-                crate::run_reload::Snapshot::capture(config, &store, owners, storage).ok();
+            let mut last = crate::run_reload::Snapshot::capture(config, &store, owners, logs).ok();
             let changed = || {
-                let now =
-                    crate::run_reload::Snapshot::capture(config, &store, owners, storage).ok();
+                let now = crate::run_reload::Snapshot::capture(config, &store, owners, logs).ok();
                 let moved = now.is_some() && now != last;
                 if moved {
                     last = now;
@@ -97,14 +88,7 @@ pub(crate) fn run(
                 moved
             };
             match until_sources(&stop, every, changed, || {
-                prepare_setup(
-                    config,
-                    &options,
-                    credentials.clone(),
-                    owners,
-                    clock,
-                    storage,
-                )
+                prepare_setup(config, &options, credentials.clone(), owners, clock, logs)
             }) {
                 Some(setup) => {
                     println!("A source is set up: starting collection.");

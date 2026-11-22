@@ -345,7 +345,7 @@ pub struct Program {
     /// The wall clock the engine stamps with (refactor R1: passed in, never read in place).
     pub clock: crate::engine_ports::Clock,
     /// Where the engine's logs are stored (refactor R1: passed in).
-    pub storage: crate::engine_ports::LogStorage,
+    pub logs: crate::engine_ports::Logs,
     /// The profile chosen when this box was installed (a key of the profiles file): only its
     /// roles register, so a box runs as its role even when the program carries more.
     pub installed: Option<String>,
@@ -905,7 +905,7 @@ order = ["top", "hello"]
         Registry::new(Program {
             owners: Default::default(),
             clock: crate::engine_ports::system_clock(),
-            storage: crate::engine_ports::disk(),
+            logs: crate::engine_ports::disk(),
             roles,
             profiles: PROFILES,
             profile,
@@ -921,7 +921,7 @@ order = ["top", "hello"]
             roles: vec![Box::new(Extra)],
             profiles: PROFILES,
             clock: crate::engine_ports::system_clock(),
-            storage: crate::engine_ports::disk(),
+            logs: crate::engine_ports::disk(),
             profile: "big",
             installed: Some("small".into()),
             owners: Default::default(),
@@ -935,7 +935,7 @@ order = ["top", "hello"]
             roles: vec![Box::new(Extra)],
             profiles: PROFILES,
             clock: crate::engine_ports::system_clock(),
-            storage: crate::engine_ports::disk(),
+            logs: crate::engine_ports::disk(),
             profile: "big",
             installed: Some("big".into()),
             owners: Default::default(),
@@ -950,7 +950,7 @@ order = ["top", "hello"]
                 roles: Vec::new(),
                 profiles: PROFILES,
                 clock: crate::engine_ports::system_clock(),
-                storage: crate::engine_ports::disk(),
+                logs: crate::engine_ports::disk(),
                 profile: "big",
                 installed: Some(bad.into()),
                 owners: Default::default(),
@@ -1030,7 +1030,7 @@ order = ["top", "hello"]
         let registry = Registry::new(Program {
             owners: Default::default(),
             clock: crate::engine_ports::system_clock(),
-            storage: crate::engine_ports::disk(),
+            logs: crate::engine_ports::disk(),
             roles: Vec::new(),
             profiles: "",
             profile: "custom",
@@ -1052,7 +1052,7 @@ order = ["top", "hello"]
                 Registry::new(Program {
                     owners: Default::default(),
                     clock: crate::engine_ports::system_clock(),
-                    storage: crate::engine_ports::disk(),
+                    logs: crate::engine_ports::disk(),
                     roles: Vec::new(),
                     profiles: text,
                     profile: "x",

@@ -65,7 +65,7 @@ pub(crate) fn prepare_setup(
     credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
     owners: &kyubi_core::KindOwners,
     clock: &crate::engine_ports::Clock,
-    storage: &crate::engine_ports::LogStorage,
+    logs: &crate::engine_ports::Logs,
 ) -> anyhow::Result<Setup> {
     let store = crate::state::store(config);
     if let Some(parent) = store.parent() {
@@ -113,7 +113,7 @@ pub(crate) fn prepare_setup(
         credentials.clone(),
         owners.clone(),
         clock.clone(),
-        storage.clone(),
+        logs.clone(),
     )?;
     reload.readiness_timeout = Duration::from_millis(
         args.handover_timeout_ms
@@ -179,7 +179,7 @@ pub(crate) fn prepare_setup(
     let setup = Setup {
         owners: owners.clone(),
         clock: clock.clone(),
-        storage: storage.clone(),
+        logs: logs.clone(),
         settings,
         business,
         state_dir: crate::state::dir(config),
@@ -224,7 +224,7 @@ pub(crate) struct Setup {
     /// The wall clock, from the program.
     clock: crate::engine_ports::Clock,
     /// Where the logs are stored, from the program.
-    storage: crate::engine_ports::LogStorage,
+    logs: crate::engine_ports::Logs,
 }
 impl Setup {
     /// The edge this run seals as.
@@ -327,7 +327,7 @@ pub(crate) async fn pipeline(
     .site(setup.site.clone())
     .policy(setup.settings.storage)
     .owners(setup.owners.clone())
-    .storage(setup.storage.clone())
+    .storage(setup.logs.storage())
     .clock(crate::engine_ports::log_clock(&setup.clock))
     .max_batch_bytes(if setup.business.is_some() {
         runtime_policy.business_batch_bytes.get()
@@ -337,7 +337,9 @@ pub(crate) async fn pipeline(
     .build()
     .map_err(|e| anyhow!("{e}"))?;
     let policy = BatchPolicy::from(&config);
-    let wal = WalWriter::<Sealing>::open(config)
+    let wal = setup
+        .logs
+        .writer(config)
         .await
         .with_context(|| format!("cannot open the log at {}", setup.log_dir.display()))?;
 

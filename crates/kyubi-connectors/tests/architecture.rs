@@ -1802,7 +1802,15 @@ fn the_engine_opens_its_logs_on_the_storage_it_is_given() {
             }
             let text = std::fs::read_to_string(&file).unwrap();
             let code = without_test_module(&text);
-            for opener in ["log_view::open(", "log_view::open_with_policy("] {
+            for opener in [
+                "log_view::open(",
+                "log_view::open_with_policy(",
+                // The writer and readers open through the log opener the program passes in.
+                ">::open(",
+                ">::open_blocking(",
+                "WalWriter::open(",
+                "WalReader::open_detached(",
+            ] {
                 if code.contains(opener) {
                     faults.push(format!("{module}: {opener}"));
                 }
@@ -1820,7 +1828,7 @@ fn the_engine_opens_its_logs_on_the_storage_it_is_given() {
     }
     assert!(
         faults.is_empty(),
-        "the engine opens logs on its own (use engine_ports::LogStorage): {faults:?}"
+        "the engine opens logs on its own (use the log opener, engine_ports::Logs): {faults:?}"
     );
 }
 
