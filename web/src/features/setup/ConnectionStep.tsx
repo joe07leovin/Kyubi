@@ -5,7 +5,7 @@
 // Every change is one edit of the engine-held draft; a secret goes straight to the engine's
 // secret store and is never shown again.
 import { useEffect, useState } from 'react';
-import type { AdapterChoice, Direction, DraftConnection, FoundPoint, SetupDraftView, SetupField } from '../../api/types';
+import type { AdapterChoice, Direction, DraftConnection, FlowsView, FoundPoint, SetupDraftView, SetupField } from '../../api/types';
 import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { Catalogue } from '../../components/Catalogue';
@@ -54,6 +54,9 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
   }, [change, connections, edit, setChange]);
   const [adding, setAdding] = useState<string | null>(null);
   const { settings } = useEngine();
+  // What each running connection is doing now (the flows read side): connected, its rate.
+  const [flowsState] = usePoll((client, signal) => client.flows(signal), 'flows');
+  const flows = flowsState.kind === 'ready' ? flowsState.data : null;
   return (
     <Show state={choices}>
       {(offer) => {
@@ -65,6 +68,15 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
         const newPack = packages.find((p) => p.id === adding) ?? null;
         return (
           <div className="step-form">
+            {direction === 'in' ? (
+              // Sources found on the plant network come first, each with Add (v27). This box finds
+              // none by itself yet: the network finding is not part of this build, so the section
+              // says so plainly and offers nothing it cannot do.
+              <section className="found-net" aria-labelledby="found-net">
+                <h3 id="found-net" className="caption">{t.network.title}</h3>
+                <p className="help">{t.network.none}</p>
+              </section>
+            ) : null}
             <section className="added" aria-labelledby={`site-${direction}`}>
               <h3 id={`site-${direction}`} className="caption">{t.thisSite(connections.length)}</h3>
               {connections.length === 0 && newPack === null ? <p className="help">{direction === 'in' ? t.noneYet('in') : t.nothingLeaves}</p> : null}
@@ -77,7 +89,7 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
                       <div className="added-row" data-open={isOpen}>
                         <AdapterIcon paths={pack?.presentation?.icon} />
                         <span className="added-name"><strong>{c.id}</strong><small>{pack?.setup.label ?? c.adapter}</small></span>
-                        <TestState connection={c} direction={direction} />
+                        <LiveState connection={c} direction={direction} flows={flows} />
                         {isOpen
                           ? <button type="button" className="linkish" aria-label={t.remove(c.id)} onClick={() => { edit.submit({ edit: 'remove', id: c.id }, () => { setOpen(null); }); }}>{t.removeLabel}</button>
                           : <button type="button" className="linkish" aria-label={t.editOf(c.id)} onClick={() => { setAdding(null); setOpen(c.id); }}>{t.edit}</button>}
@@ -114,8 +126,10 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
                   id={`adapters-${direction}`}
                   label={t.adapters(direction, packages.length)}
                   size={settings.page_items}
-                  selected={adding}
-                  onPick={(id) => { edit.clear(); setOpen(null); setAdding(id); }}
+                  selected={null}
+                  onPick={() => undefined}
+                  // Each row adds one of this package; nothing is ticked here.
+                  action={{ label: () => en.catalogue.add, run: (id) => { edit.clear(); setOpen(null); setAdding(id); }, busy: edit.busy }}
                   items={packages.map((p) => ({
                     id: p.id, title: p.setup.label, line: p.setup.description, icon: p.presentation?.icon,
                     // The package's own first tag is its category (card data).
@@ -125,14 +139,6 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
                     suggested: typical.has(p.id) ? 0 : null,
                     words: p.presentation?.tags,
                   }))}
-                  detail={(item) => (
-                    <div className="catalogue-card">
-                      <h3 className="h3">{item.title}</h3>
-                      <p className="caption">{item.badge}</p>
-                      <p>{item.line}</p>
-                      {item.words === undefined || item.words.length === 0 ? null : <p className="pkg-tags">{item.words.map((tag) => <span key={tag}>{tag}</span>)}</p>}
-                    </div>
-                  )}
                 />
               )}
               {packages.length === 0 ? null : (
@@ -148,6 +154,28 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
       }}
     </Show>
   );
+}
+
+/** A connection of this site as it is now: running ones say connected or not, their rate and
+ * their tags (the flows read side); one not running yet says how its test went. */
+function LiveState({ connection, direction, flows }: { readonly connection: DraftConnection; readonly direction: Direction; readonly flows: FlowsView | null }) {
+  const source = direction === 'in' ? flows?.sources.find((f) => f.source === connection.id) ?? null : null;
+  const output = direction === 'out' ? flows?.outputs.find((f) => f.output === connection.id) ?? null : null;
+  if (source === null && output === null) {
+    return <TestState connection={connection} direction={direction} />;
+  }
+  const tags = connection.points.length;
+  if (source !== null) {
+    const rate = source.window_s > 0 ? source.window_readings / source.window_s : null;
+    return <span className="live-state">
+      <StatusBadge tone={source.connected_since_ms === null ? 'fault' : 'ok'} label={source.connected_since_ms === null ? t.live.down : t.live.connected} />
+      <span className="help">{t.live.line(rate, tags)}</span>
+    </span>;
+  }
+  return <span className="live-state">
+    <StatusBadge tone="ok" label={t.live.sending} />
+    <span className="help">{t.live.line(output?.records_per_second ?? null, tags)}</span>
+  </span>;
 }
 
 function TestState({ connection, direction }: { readonly connection: DraftConnection; readonly direction: Direction }) {

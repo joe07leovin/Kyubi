@@ -1,4 +1,5 @@
 import { AdapterIcon } from './AdapterIcon';
+import { Icon } from './Icon';
 
 export interface AdapterCard {
   readonly id: string;
@@ -29,6 +30,7 @@ export function AdapterCards({ label, cards, selected, chosen, onPick }: {
       {cards.map((card) => (
         <li key={card.id}>
           <button type="button" className="pkg" aria-pressed={chosen === undefined ? selected === card.id : chosen.has(card.id)} onClick={() => { onPick(card.id); }}>
+            {chosen === undefined ? null : <span className="tick" data-on={chosen.has(card.id)} aria-hidden="true">{chosen.has(card.id) ? <Icon name="check" /> : null}</span>}
             <span className="pkg-icon"><AdapterIcon paths={card.icon} /></span>
             <span className="pkg-top"><span className="pkg-title">{card.title}</span><small>{card.version}</small></span>
             <span className="pkg-text">{card.description}</span>

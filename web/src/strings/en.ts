@@ -12,6 +12,8 @@ const HOUR_S = 3600;
 const DAY_S = 86_400;
 
 const count = (n: number) => counted.format(n);
+/** A rate: at most one decimal. */
+const tenths = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 // Learned figures (means, spreads, fits) to four significant digits.
 const learned = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 4 });
 // Below this a learned figure is rounding noise and is written as 0.
@@ -97,6 +99,11 @@ export const en = {
     ticked: 'Ticked to install',
     untick: 'Untick',
     tags: 'Tags',
+    add: 'Add',
+    installing: 'Installing…',
+    tickedMark: 'Ticked',
+    earlier: 'Earlier',
+    later: 'Later',
     window: (from: number, to: number, of: number) => `${String(from)}–${String(to)} of ${String(of)} · ↑↓ to move`,
   },
   plugins: {
@@ -532,13 +539,18 @@ export const en = {
     stackTitle: 'Also set up for this new site · optional',
     starters: STARTERS,
     fromTemplate: (label: string) => `From the template ${label}`, typical: 'typical',
-    starterRules: 'Starter rules · off until switched on in Rules', ruleOff: 'off until switched on in Rules', samplesTitle: 'Names look like · EXAMPLE',
-    schemaTiles: 'Schemas', levelsInOrder: 'Levels, in order', valueNamed: 'A value is named', publishedAs: 'Published as · EXAMPLE', topic: 'Topic', payload: 'Message', recommended: 'Recommended', structure: 'Structure', customise: 'Customise', flat: 'One flat list of tags, named as the drawings name them.', typesUnder: (types: readonly string[]) => `(${types.join(', ')})`,
+    starterRules: 'Starter rules · off until switched on in Rules', ruleOff: 'off until switched on in Rules', samplesTitle: 'Names look like',
+    schemaTiles: 'Schemas', levelsInOrder: 'Levels, in order', valueNamed: 'A value is named', publishedAs: 'Output sample', treeJoin: '└ ', topic: 'Topic', payload: 'Message', recommended: 'Recommended', structure: 'Structure', customise: 'Customise', flat: 'One flat list of tags, named as the drawings name them.', typesUnder: (types: readonly string[]) => `(${types.join(', ')})`,
     reset: 'Reset', renameLevel: (level: string) => `Rename ${level}`, removeLevel: (level: string) => `Remove ${level}`, addLevel: '+ Add a level', newLevel: 'New level', was: (old: string) => `was ${old}`, levelName: 'Level name', removeMark: '\u00d7',
     typeColumns: { type: 'Machine type', measures: 'Measures', change: 'Change' }, addType: '+ Add a machine type', typeName: 'Machine type', typeMeasures: 'Measures, comma between', typeDone: 'Done', editType: (name: string) => `Change ${name}`, removeType: (name: string) => `Remove ${name}`, noTypes: 'No machine types yet.',
     shapeRefused: 'This Kyubi cannot keep changed levels or machine types yet. Reset them to go on with the pack as it is.',
     machineTypes: 'Machine types and their measures', uploadTile: 'Upload a schema',
     thisSite: (n: number) => `This site · ${count(n)}`,
+    live: {
+      connected: 'connected', down: 'not connected', sending: 'sending',
+      line: (rate: number | null, tags: number) => [rate === null ? null : `${tenths.format(rate)}/s`, plural(tags, 'tag', 'tags')].filter((x) => x !== null).join(' · '),
+    },
+    network: { title: 'On your network', none: 'Nothing found on the network yet.' },
     addSide: (direction: 'in' | 'out') => (direction === 'in' ? 'Add a source' : 'Add an output'),
     search: (n: number) => `Search ${count(n)}`, searchLabel: (direction: 'in' | 'out') => (direction === 'in' ? 'Search the adapters that read' : 'Search the adapters that send'),
     adapters: (direction: 'in' | 'out', n: number) => `${direction === 'in' ? 'Adapters' : 'Output adapters'} · ${count(n)}`,

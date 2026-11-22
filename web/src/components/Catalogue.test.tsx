@@ -61,9 +61,23 @@ describe('Catalogue', () => {
     expect(within(list).getAllByRole('option')).toHaveLength(10);
   });
 
+  it('shows a suggestion once (above, not again in the list) until a search asks for all', async () => {
+    show(packs(30));
+    const list = screen.getByRole('listbox', { name: 'Packs' });
+    expect(within(list).queryByRole('option', { name: /Pack 0 /u })).toBeNull();
+    await userEvent.setup().type(screen.getByRole('searchbox', { name: t.search }), 'pack 0');
+    expect(within(screen.getByRole('listbox', { name: 'Packs' })).getByRole('option', { name: /Pack 0 /u })).toBeTruthy();
+  });
+
+  it('has no details panel until one is picked: the list takes the full width', () => {
+    show(packs(30));
+    expect(screen.queryByRole('complementary', { name: t.details })).toBeNull();
+  });
+
   it('walks with the arrow keys, moves its window, and picks with Enter; the pick shows on the right', () => {
     const picked: string[] = [];
-    const { rerender } = show(packs(MANY), (id) => { picked.push(id); });
+    // None suggested: every pack is in the list.
+    const { rerender } = show(packs(MANY).map((p) => ({ ...p, suggested: null })), (id) => { picked.push(id); });
     const list = screen.getByRole('listbox', { name: 'Packs' });
     expect(list.getAttribute('aria-activedescendant')).toBe('t-row-pack-0');
     for (let step = 0; step < SIZE + 2; step += 1) { fireEvent.keyDown(list, { key: 'ArrowDown' }); }

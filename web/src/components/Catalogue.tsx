@@ -31,7 +31,16 @@ export interface CatalogueItem {
   readonly words?: readonly string[] | undefined;
 }
 
-export function Catalogue({ id, label, items, size, selected, chosen, onPick, detail }: {
+/** A row's own action (Sources: Add; installing: Install): rows then carry it and nothing is
+ * ticked or picked. */
+export interface CatalogueAction {
+  readonly label: (item: CatalogueItem) => string;
+  readonly run: (id: string) => void;
+  /** No action while one runs. */
+  readonly busy?: boolean | undefined;
+}
+
+export function Catalogue({ id, label, items, size, selected, chosen, onPick, detail, action, below }: {
   /** Unique per screen: names the search field and the list. */
   readonly id: string;
   readonly label: string;
@@ -43,8 +52,12 @@ export function Catalogue({ id, label, items, size, selected, chosen, onPick, de
   /** When given, each item is ticked on or off (any number); else one is picked. */
   readonly chosen?: ReadonlySet<string> | undefined;
   readonly onPick: (id: string) => void;
-  /** The picked item's details, shown on the right. */
-  readonly detail: (item: CatalogueItem) => ReactNode;
+  /** The picked item's details, shown on the right only once one is picked. */
+  readonly detail?: ((item: CatalogueItem) => ReactNode) | undefined;
+  /** Each row's own action instead of picking or ticking. */
+  readonly action?: CatalogueAction | undefined;
+  /** What the screen shows under the list, in the same column (the schema's levels and types). */
+  readonly below?: ReactNode;
 }) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string | null>(null);
@@ -55,22 +68,38 @@ export function Catalogue({ id, label, items, size, selected, chosen, onPick, de
     return [...out.entries()].toSorted((a, b) => a[0].localeCompare(b[0]));
   }, [items]);
   const words = query.trim().toLowerCase();
+  // A suggestion is shown once: above, not again in the list, until a search or a chip asks for all.
+  const above = useMemo(() => new Set(suggested.map((i) => i.id)), [suggested]);
   const shown = useMemo(() => items.filter((i) => (category === null || i.category === category)
-    && (words === '' || [i.id, i.title, i.line, ...(i.words ?? [])].some((w) => w.toLowerCase().includes(words)))), [items, category, words]);
-  const picked = items.find((i) => i.id === selected) ?? null;
+    && (words === '' || [i.id, i.title, i.line, ...(i.words ?? [])].some((w) => w.toLowerCase().includes(words)))
+    && (words !== '' || category !== null || !above.has(i.id))), [items, category, words, above]);
+  const picked = detail === undefined ? null : items.find((i) => i.id === selected) ?? null;
   return (
-    <div className="catalogue">
+    <div className="catalogue" data-detail={picked !== null}>
       <div className="catalogue-main">
         {suggested.length === 0 ? null : (
           <section aria-label={t.suggested}>
             <h3 className="caption">{t.suggested}</h3>
-            <AdapterCards
-              label={t.suggested}
-              cards={suggested.map((i) => ({ id: i.id, title: i.title, version: '', description: i.line, icon: i.icon }))}
-              selected={selected}
-              chosen={chosen}
-              onPick={onPick}
-            />
+            {action === undefined ? (
+              <AdapterCards
+                label={t.suggested}
+                cards={suggested.map((i) => ({ id: i.id, title: i.title, version: i.badge ?? '', description: i.line, icon: i.icon }))}
+                selected={selected}
+                chosen={chosen}
+                onPick={onPick}
+              />
+            ) : (
+              <ul className="pkgs" aria-label={t.suggested}>
+                {suggested.map((i) => (
+                  <li key={i.id} className="pkg pkg-act">
+                    <span className="pkg-icon"><AdapterIcon paths={i.icon} /></span>
+                    <span className="pkg-top"><span className="pkg-title">{i.title}</span><small>{i.badge}</small></span>
+                    <span className="pkg-text">{i.line}</span>
+                    <button type="button" className="btn-2" disabled={action.busy === true} onClick={() => { action.run(i.id); }}>{action.label(i)}</button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
         )}
         <div className="catalogue-find">
@@ -81,11 +110,16 @@ export function Catalogue({ id, label, items, size, selected, chosen, onPick, de
             {counts.map(([name, count]) => <button key={name} type="button" className="chip" aria-pressed={category === name} onClick={() => { setCategory(name); }}>{t.count(name, count)}</button>)}
           </div>
         </div>
-        {shown.length === 0 ? <p className="help">{t.none}</p> : <Rows id={id} label={label} items={shown} size={size} selected={selected} chosen={chosen} onPick={onPick} />}
+        {shown.length === 0 ? (above.size === 0 || words !== '' || category !== null ? <p className="help">{t.none}</p> : null)
+          : action === undefined
+            ? <Rows id={id} label={label} items={shown} size={size} selected={selected} chosen={chosen} onPick={onPick} />
+            : <ActionRows label={label} items={shown} size={size} action={action} />}
+        {below}
       </div>
-      <aside className="catalogue-detail" aria-label={t.details}>
-        {picked === null ? <p className="help">{t.pick}</p> : detail(picked)}
-      </aside>
+      {/* The details appear once one is picked; until then the list has the full width. */}
+      {picked === null || detail === undefined ? null : (
+        <aside className="catalogue-detail" aria-label={t.details}>{detail(picked)}</aside>
+      )}
     </div>
   );
 }
@@ -151,6 +185,7 @@ function Rows({ id, label, items, size, selected, chosen, onPick }: {
             data-active={start + offset === at}
             onClick={() => { setActive(start + offset); onPick(item.id); }}
           >
+            {chosen === undefined ? null : <span className="tick" data-on={on(item)} aria-hidden="true">{on(item) ? <Icon name="check" /> : null}</span>}
             <span className="pkg-icon"><AdapterIcon paths={item.icon} /></span>
             <span className="catalogue-text"><strong>{item.title}</strong> <span className="help">{item.line}</span></span>
             {item.badge === undefined || item.badge === '' ? null : <small className="caption">{item.badge}</small>}
@@ -159,6 +194,45 @@ function Rows({ id, label, items, size, selected, chosen, onPick }: {
         ))}
       </div>
       {items.length > rows ? <p className="caption" role="status">{t.window(start + 1, end, items.length)}</p> : null}
+    </div>
+  );
+}
+
+/** Rows with their own action (Add, Install): one window of `size` rows at a time; each row's
+ * button is reached with Tab, the window moves with the wheel or the arrows below. */
+function ActionRows({ label, items, size, action }: {
+  readonly label: string;
+  readonly items: readonly CatalogueItem[];
+  readonly size: number;
+  readonly action: CatalogueAction;
+}) {
+  const rows = Math.max(1, size);
+  const [first, setFirst] = useState(0);
+  const start = Math.max(0, Math.min(first, items.length - rows));
+  const end = Math.min(items.length, start + rows);
+  const wheel = (event: WheelEvent<HTMLUListElement>) => {
+    const by = Math.sign(event.deltaY);
+    if (by !== 0) { setFirst(Math.max(0, Math.min(items.length - rows, start + by))); }
+  };
+  return (
+    <div className="catalogue-rows">
+      <ul className="plain catalogue-list" aria-label={label} onWheel={wheel}>
+        {items.slice(start, end).map((item) => (
+          <li key={item.id} className="catalogue-row">
+            <span className="pkg-icon"><AdapterIcon paths={item.icon} /></span>
+            <span className="catalogue-text"><strong>{item.title}</strong> <span className="help">{item.line}</span></span>
+            {item.badge === undefined || item.badge === '' ? <span /> : <small className="caption">{item.badge}</small>}
+            <button type="button" className="btn-2" disabled={action.busy === true} aria-label={`${action.label(item)} ${item.title}`} onClick={() => { action.run(item.id); }}>{action.label(item)}</button>
+          </li>
+        ))}
+      </ul>
+      {items.length > rows ? (
+        <p className="caption catalogue-window" role="status">
+          <button type="button" className="linkish" disabled={start === 0} onClick={() => { setFirst(Math.max(0, start - rows)); }}>{t.earlier}</button>
+          {' '}{t.window(start + 1, end, items.length)}{' '}
+          <button type="button" className="linkish" disabled={end >= items.length} onClick={() => { setFirst(start + rows); }}>{t.later}</button>
+        </p>
+      ) : null}
     </div>
   );
 }

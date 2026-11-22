@@ -91,7 +91,8 @@ function stateful(start: SetupDraft) {
 const go = () => screen.getByRole('button', { name: new RegExp(`^${t.nextTo('')}|^${t.sign}$`) });
 /** Pick a package card, name the new connection and add it; its settings open in place. */
 const addConnection = async (card: RegExp, direction: 'in' | 'out', name: string) => {
-  fireEvent.click(await screen.findByRole('option', { name: card }));
+  // Each row has its own Add; nothing is ticked here.
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${en.catalogue.add} ${card.source}`, 'u') }));
   fireEvent.change(screen.getByLabelText(t.connectionName(direction)), { target: { value: name } });
   fireEvent.click(screen.getByRole('button', { name: t.addToSite }));
   return screen.findByRole('region', { name: t.settingsOf(name) });
@@ -110,15 +111,20 @@ describe('the sources step', () => {
     // Nothing that is not in this version is mentioned.
     expect(document.body.textContent).not.toMatch(/not available|in this version/iu);
     // Only packages that read a source are offered here, in the one catalogue, each with its version.
-    const list = screen.getByRole('listbox', { name: t.adapters('in', 1) });
+    const list = screen.getByRole('list', { name: t.adapters('in', 1) });
     expect(within(list).getByText(t.pkgVersion('1.0.0'))).toBeTruthy();
-    expect(screen.queryByRole('option', { name: /Broker sender/ })).toBeNull();
-    // The package's own picture is on its row; its tags find it and its details show them.
-    const reader = within(list).getByRole('option', { name: /Press reader/ });
-    expect(reader.querySelector('.adapter-icon path')?.getAttribute('d')).toBe('M3 3.5h10v9H3z');
+    expect(screen.queryByRole('button', { name: /Broker sender/ })).toBeNull();
+    // No checkbox in a Sources row: each has its own Add.
+    expect(within(list).queryByRole('checkbox')).toBeNull();
+    expect(list.querySelector('.tick')).toBeNull();
+    // Sources found on the network come first; this build finds none by itself and says so.
+    expect(screen.getByText(t.network.none)).toBeTruthy();
+    // The package's own picture is on its row; its tags find it.
+    const reader = within(list).getByRole('button', { name: /Press reader/ }).closest('li');
+    expect(reader?.querySelector('.adapter-icon path')?.getAttribute('d')).toBe('M3 3.5h10v9H3z');
     const search = screen.getByRole('searchbox', { name: en.catalogue.search });
     fireEvent.change(search, { target: { value: 'poll' } });
-    expect(within(screen.getByRole('listbox', { name: t.adapters('in', 1) })).getByRole('option', { name: /Press reader/ })).toBeTruthy();
+    expect(within(screen.getByRole('list', { name: t.adapters('in', 1) })).getByRole('button', { name: /Press reader/ })).toBeTruthy();
     // Search narrows the list; nothing found says so.
     fireEvent.change(search, { target: { value: 'kafka' } });
     expect(screen.getByText(en.catalogue.none)).toBeTruthy();
@@ -131,6 +137,14 @@ describe('the sources step', () => {
     expect(screen.getByText(t.notTested)).toBeTruthy();
     expect(go().hasAttribute('disabled')).toBe(true);
     expectAccessible(container);
+  });
+
+  it('shows this site\'s running sources with their live state: connected, rate and tags', async () => {
+    const running: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100', 'D:101', 'D:102', 'D:103', 'D:104', 'D:105', 'D:106'], found: [], test: null, replaces: false };
+    const flows = { at_ms: AT, sources: [{ source: 'press-1', window_readings: 780, window_s: 60, reconnects_24h: 0, gaps_24h: 0, missing_ms_24h: 0, connected_since_ms: AT - 1000, last_reading_ms: AT }], outputs: [], not_tracked: 0 };
+    render(engineFor({ ...stateful({ ...base, sources: [running] }), 'look:flows': ok(flows) }, <SetupScreen />).node);
+    expect(await screen.findByText(t.live.connected)).toBeTruthy();
+    expect(screen.getByText(t.live.line(13, 7))).toBeTruthy();
   });
 
   it('sends a typed secret once, to the store, and afterwards shows only who stored it and when', async () => {
@@ -191,7 +205,7 @@ describe('the outputs step', () => {
     const tested: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, preview: [] }, replaces: false };
     const { container, } = render(engineFor(stateful({ ...base, sources: [tested] }), <SetupScreen />).node);
     expect(await screen.findByText(t.nothingLeaves)).toBeTruthy();
-    expect(screen.queryByRole('option', { name: /Press reader/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Press reader/ })).toBeNull();
     const form = await addConnection(/Broker sender/, 'out', 'corporate-uns');
     expectAccessible(container);
     expect(within(form).queryByRole('button', { name: t.browse })).toBeNull();

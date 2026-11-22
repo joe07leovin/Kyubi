@@ -8,7 +8,8 @@ import type { PackagesView } from '../api/types';
 import { useEngineChange, type Outcome } from './change';
 import { useEngine, usePoll } from './engine';
 import { Show } from './Polled';
-import { PluginCards, PluginResults, type PluginGroup } from '../components/PluginCards';
+import { Catalogue } from '../components/Catalogue';
+import { PluginResults, type PluginGroup } from '../components/PluginCards';
 import { en } from '../strings/en';
 
 const t = en.plugins;
@@ -35,28 +36,16 @@ function Install({ id, view, groups, onInstalled }: {
   const engineChange = useEngineChange();
   const cache = useQueryClient();
   const available = view.bundled.filter((b) => !b.installed && groups.includes(b.group));
-  // Until a person ticks or unticks, the ones suggested for this box are ticked.
-  const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
-  const ticked = picked ?? new Set(available.filter((b) => b.suggested).map((b) => b.id));
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<Outcome | null>(null);
-  const install = available.filter((b) => ticked.has(b.id)).map((b) => b.id);
-  const flip = (picked: string) => {
-    const next = new Set(ticked);
-    if (next.has(picked)) {
-      next.delete(picked);
-    } else {
-      next.add(picked);
-    }
-    setPicked(next);
-  };
-  const go = () => {
+  // One connector per Install: each row has its own button, nothing is ticked here (ticking is
+  // the first run's choose step only).
+  const go = (picked: string) => {
     setBusy(true);
     setSaid(null);
-    void engineChange(() => client.reviewPackages(view.view, install).then((review) => client.applyPackages(review))).then(async (outcome) => {
+    void engineChange(() => client.reviewPackages(view.view, [picked]).then((review) => client.applyPackages(review))).then(async (outcome) => {
       setBusy(false);
       setSaid(outcome);
-      setPicked(null);
       await cache.invalidateQueries({ queryKey: queryKeys.engine });
       if (outcome.kind === 'done') {
         onInstalled?.();
@@ -72,16 +61,29 @@ function Install({ id, view, groups, onInstalled }: {
     <div className="install-packages">
       {available.length === 0
         ? <p className="help">{t.allInstalled}</p>
-        : <PluginCards id={id} cards={available} groups={groups} ticked={ticked} onFlip={flip} size={settings.page_items} />}
+        : (
+          <Catalogue
+            id={id}
+            label={t.list}
+            size={settings.page_items}
+            selected={null}
+            onPick={() => undefined}
+            action={{ label: () => (busy || view.installing ? en.catalogue.installing : en.catalogue.install), run: go, busy: busy || view.installing }}
+            items={available.map((b) => ({
+              id: b.id, title: b.id, line: b.description, icon: b.icon,
+              // The package's own first tag is its category (card data); its group when it has none.
+              category: b.tags[0] ?? t.groups[b.group],
+              badge: b.version,
+              // Suggested for this box by the package's own data (its suggested_for roles).
+              suggested: b.suggested ? 0 : null,
+              words: b.tags,
+            }))}
+          />
+        )}
       {results === null ? null : <PluginResults results={results} />}
       {failed && !busy ? <p className="field-problem" role="alert">{t.notAll}</p> : null}
       {said === null || said.kind === 'done' ? null
         : <p className="field-problem" role="alert">{said.kind === 'unreachable' ? en.unreachable.title : t.refused(said.code)}</p>}
-      {available.length === 0 ? null : (
-        <div className="acts">
-          <button type="button" className="btn" disabled={busy || view.installing || install.length === 0} onClick={go}>{busy || view.installing ? t.installing : t.install}</button>
-        </div>
-      )}
     </div>
   );
 }

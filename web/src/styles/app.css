@@ -1110,19 +1110,25 @@ h3.caption, .flow-heading, .flow-heading:last-child, .field-label, th, dt, .fact
 
 /* Set-up, Schema (owner 2026-11-22): the chosen schema's structure and how a name reads, side by
    side; editing waits under Customise. */
-.schema-preview { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
-/* The schema tree drawn with connector lines (├─ └─), in the edge tone. */
-.schema-tree, .schema-tree ul { list-style: none; margin: 0; padding: 0; }
-.schema-tree ul { margin-left: var(--space-2); }
-.schema-tree ul > li { position: relative; padding: var(--space-1) 0 0 var(--space-4); }
-.schema-tree ul > li::before { content: ''; position: absolute; left: 0; top: 0; width: var(--space-3); height: calc(var(--space-1) + var(--space-3) / 2 + var(--space-1)); border-left: var(--rule) solid var(--edge-3); border-bottom: var(--rule) solid var(--edge-3); }
-.schema-tree ul > li:not(:last-child)::after { content: ''; position: absolute; left: 0; top: 0; bottom: 0; border-left: var(--rule) solid var(--edge-3); }
+.schema-preview { display: flex; flex-direction: column; gap: var(--space-2); }
+/* The schema tree: one column, a small step in per level with a connector (tokens), never a
+   deep indent. */
+.schema-tree { list-style: none; margin: 0; padding: 0; font: var(--type-body-sm); }
+.schema-tree li { padding: 0 0 0 calc(var(--space-2) * var(--tree-depth, 0)); }
+.schema-tree li[data-depth='1'] { --tree-depth: 1; }
+.schema-tree li[data-depth='2'] { --tree-depth: 2; }
+.schema-tree li[data-depth='3'] { --tree-depth: 3; }
+.schema-tree li[data-depth='4'] { --tree-depth: 4; }
+.schema-tree li[data-depth='5'] { --tree-depth: 5; }
+.schema-tree li[data-depth='6'] { --tree-depth: 6; }
+.schema-tree li[data-depth='7'] { --tree-depth: 7; }
+.schema-tree li[data-depth='8'] { --tree-depth: 8; }
+.schema-tree .tree-line { color: var(--edge-3); }
 .schema-tree .schema-type { color: var(--text-secondary); }
-.published { margin: 0; display: grid; gap: var(--space-1); }
-.published dd { margin: 0; }
-.published .payload { margin: 0; padding: var(--space-2); background: var(--layer-inset); white-space: pre-wrap; overflow-wrap: anywhere; }
-.customise > summary { cursor: pointer; color: var(--accent-primary); font: var(--type-label); }
-.customise[open] > summary { margin-bottom: var(--space-3); }
+.published { display: flex; flex-direction: column; gap: var(--space-1); }
+.published .topic { margin: 0; }
+.published .payload { margin: 0; padding: var(--space-2); background: var(--layer-inset); white-space: pre-wrap; overflow-wrap: anywhere; font: var(--type-caption); }
+/* The schema tree drawn with connector lines (├─ └─), in the edge tone. */
 
 /* Autofill: a field the browser fills starts this animation, so the page reads the form again
    (components/useFilled.ts); autofill sends no input event of its own. */
@@ -1146,3 +1152,19 @@ h3.caption, .flow-heading, .flow-heading:last-child, .field-label, th, dt, .fact
 .catalogue-detail { padding: var(--space-3); background: var(--layer-panel); border: var(--rule) solid var(--edge-panel); border-radius: var(--radius-sm); min-width: 0; }
 .catalogue-detail .schema-preview { grid-template-columns: minmax(0, 1fr); }
 .catalogue-card { display: flex; flex-direction: column; gap: var(--space-2); align-items: start; }
+
+/* A catalogue without a picked item: the list has the full width (no empty details panel). */
+.catalogue[data-detail='false'] { grid-template-columns: minmax(0, 1fr); }
+/* Ticked to install (the first run's choose step only): a square that holds a tick when on. */
+.tick { display: inline-flex; align-items: center; justify-content: center; width: var(--icon); height: var(--icon); border: var(--rule) solid var(--edge-3); border-radius: var(--radius-sm); background: var(--layer-page); color: var(--sel-fg); }
+.tick[data-on='true'] { background: var(--accent-primary); border-color: var(--accent-primary); color: var(--on-accent); }
+.pkg .tick { position: absolute; top: var(--space-2); right: var(--space-2); }
+.pkg { position: relative; }
+.catalogue-row .tick { justify-self: start; }
+.catalogue-row:has(.tick) { grid-template-columns: var(--icon) var(--adapter-icon) minmax(0, 1fr) auto var(--icon); }
+/* Rows with their own action (Add, Install): no picking, the button is the action. */
+.catalogue-list { display: flex; flex-direction: column; background: var(--layer-panel); border: var(--rule) solid var(--edge-panel); border-radius: var(--radius-sm); }
+.catalogue-list .catalogue-row { grid-template-columns: var(--adapter-icon) minmax(0, 1fr) auto auto; cursor: default; }
+.catalogue-list .catalogue-row:hover { background: transparent; }
+.pkg-act { display: grid; grid-template-columns: var(--adapter-icon) minmax(0, 1fr); gap: var(--space-1) var(--space-3); padding: var(--space-3); background: var(--layer-panel); border: var(--rule) solid var(--edge-panel); border-radius: var(--radius-sm); }
+.pkg-act > button { grid-column: 2; justify-self: start; }
