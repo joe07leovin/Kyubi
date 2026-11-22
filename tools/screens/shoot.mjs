@@ -107,7 +107,14 @@ const shots = {
   'setup-2-edit.built': async (p) => { await open(p, '#/setup?step=schema'); await clickFirst(p, /Change|Edit|Rename/u); },
   'setup-1.built': (p) => open(p, '#/setup?step=name'),
   'setup-1-templates.built': (p) => open(p, '#/setup?step=name'),
-  'setup-2.built': (p) => open(p, '#/setup?step=schema'),
+  'setup-2.built': async (p) => {
+    // The Schema step opens once the site has a name: the EXAMPLE name is typed and kept first.
+    await open(p, '#/setup?step=name');
+    const name = p.getByLabel('Site name');
+    if (await name.count() > 0 && (await name.inputValue()) === '') { await name.fill('Site A'); }
+    await p.getByRole('button', { name: /Next: Schema/u }).click().catch(() => {});
+    await p.waitForTimeout(1500);
+  },
   'setup-3.built': (p) => open(p, '#/setup?step=sources'),
   'setup-4.built': (p) => open(p, '#/setup?step=tags'),
   'setup-5.built': (p) => open(p, '#/setup?step=outputs'),
