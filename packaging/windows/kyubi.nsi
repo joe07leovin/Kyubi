@@ -21,6 +21,8 @@ Unicode true
 !include "nsDialogs.nsh"
 !include "FileFunc.nsh"
 !include "TextFunc.nsh"
+!include "WordFunc.nsh"
+!include "StrFunc.nsh"
 
 Name "Kyubi (${PROFILE_TITLE})"
 OutFile "${OUTFILE}"
@@ -46,6 +48,9 @@ Var Answer
 Var Code
 Var CodeLabel
 Var CopyButton
+Var Adapters
+Var AdapterCards
+Var AdaptersFixed
 !include "${ROLES}"
 
 ; Kyubi's mark, made from the logo at build time (tools/brand_images.py; package_install.py
@@ -62,6 +67,14 @@ Var CopyButton
 !define MUI_WELCOMEPAGE_TEXT "Kyubi runs as a Windows service and starts with this PC.$\r$\n$\r$\nProgram goes to ${PROGRAM}.$\r$\nYour data goes to ${DATA} and is kept when Kyubi is removed."
 !insertmacro MUI_PAGE_WELCOME
 Page custom RolePage RolePageLeave
+; The adapters (connectors) this box gets: ticked by role, changed later with Modify. The slot
+; for the installation key page comes here in a later release (all adapters are free in 0.3).
+!define MUI_PAGE_HEADER_TEXT "Adapters"
+!define MUI_PAGE_HEADER_SUBTEXT "What this box connects with"
+!define MUI_COMPONENTSPAGE_TEXT_TOP "Tick the adapters this box needs. Run this installer again and pick Modify to add or remove adapters later."
+!define MUI_COMPONENTSPAGE_TEXT_COMPLIST "Adapters:"
+!define MUI_PAGE_CUSTOMFUNCTION_PRE AdaptersPre
+!insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_TITLE "Kyubi is running"
 !define MUI_FINISHPAGE_TEXT "Open Kyubi to set your password, save your recovery key and set up your first site.$\r$\n$\r$\n${FIRST_RUN}"
@@ -159,6 +172,41 @@ Function .onInit
     SetErrorLevel 3
     Quit
   ${EndIf}
+  ; The adapters: /ADAPTERS=a,b (card keys or package ids), else those of an earlier install
+  ; (Modify), else the role's (set when the role is chosen). An unknown name stops here.
+  StrCpy $AdaptersFixed 0
+  ClearErrors
+  ${GetOptions} $R0 "/ADAPTERS=" $0
+  ${IfNot} ${Errors}
+    StrCpy $AdaptersFixed 1
+  ${Else}
+    ReadRegStr $0 HKLM "${UNINSTALL_KEY}" "KyubiAdapters"
+    ${If} ${Errors}
+    ${OrIf} $0 == ""
+      ; An install from before 0.3 kept no list: the role's adapters, as a new install.
+      StrCpy $0 ""
+    ${Else}
+      StrCpy $AdaptersFixed 1
+    ${EndIf}
+  ${EndIf}
+  ${If} $AdaptersFixed == 1
+    StrCpy $0 ",$0,"
+    Call AdapterPick
+    ${If} $1 != 0
+      MessageBox MB_ICONSTOP "/ADAPTERS names $1 adapter(s) this installer does not carry." /SD IDOK
+      SetErrorLevel 3
+      Quit
+    ${EndIf}
+  ${Else}
+    Call AdapterDefaults
+  ${EndIf}
+FunctionEnd
+
+; Before the Adapters page: the role's adapters unless the list was given or kept.
+Function AdaptersPre
+  ${If} $AdaptersFixed != 1
+    Call AdapterDefaults
+  ${EndIf}
 FunctionEnd
 
 Function un.onInit
@@ -166,7 +214,7 @@ Function un.onInit
   SetShellVarContext all
 FunctionEnd
 
-Section "Kyubi"
+Section "-Kyubi"
   SetOutPath "$INSTDIR"
   ; An upgrade: stop and unregister the old service first; its data is not touched.
   ${If} ${FileExists} "$INSTDIR\kyubi.exe"
@@ -248,16 +296,37 @@ Section "Kyubi"
     ${EndIf}
   ${EndIf}
 
+  ; The adapters ticked (or /ADAPTERS, or kept by Modify): installed into the data folder, the
+  ; other adapters that came with Kyubi unregistered unless a connection uses them. Each one's
+  ; result goes to the install log; the folder then takes the data folder's permissions, so the
+  ; service's own account reads it.
+  Call AdapterList
+  nsExec::ExecToStack '"$INSTDIR\kyubi.exe" --config "${SETTINGS}\kyubi.toml" adapters bundled --set "$Adapters"'
+  Pop $0
+  Pop $1
+  Push "Adapters (exit $0): $1"
+  Call InstallLog
+  ${If} ${FileExists} "${DATA}\adapter-packages\*.*"
+    nsExec::ExecToLog 'icacls "${DATA}\adapter-packages" /reset /T /C /Q'
+    Pop $0
+  ${EndIf}
+  ; Kept beside the program so Apps & features › Modify runs it again.
+  ${If} "$EXEPATH" != "$INSTDIR\Kyubi-Setup.exe"
+    CopyFiles /SILENT "$EXEPATH" "$INSTDIR\Kyubi-Setup.exe"
+  ${EndIf}
+
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayName" "Kyubi (${PROFILE_TITLE})"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "KyubiRole" "$Role"
+  WriteRegStr HKLM "${UNINSTALL_KEY}" "KyubiAdapters" "$AdapterCards"
+  WriteRegStr HKLM "${UNINSTALL_KEY}" "ModifyPath" '"$INSTDIR\Kyubi-Setup.exe"'
   WriteRegStr HKLM "${UNINSTALL_KEY}" "Publisher" "Kyubi"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\kyubi.ico"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegStr HKLM "${UNINSTALL_KEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
-  WriteRegDWORD HKLM "${UNINSTALL_KEY}" "NoModify" 1
+  WriteRegDWORD HKLM "${UNINSTALL_KEY}" "NoModify" 0
   WriteRegDWORD HKLM "${UNINSTALL_KEY}" "NoRepair" 1
 
   DetailPrint "Kyubi installed. Settings: ${SETTINGS}\kyubi.toml, data: ${DATA}."
@@ -348,6 +417,9 @@ Section "Kyubi"
     DetailPrint "Set up a source, then start the service: sc start ${NAME}"
   ${EndIf}
 SectionEnd
+
+; The Adapters page's sections and helpers (AdapterDefaults, AdapterPick, AdapterList).
+!include "${ADAPTERS}"
 
 ; One folder deleted whole, secrets included: the service's account holds parts of it alone
 ; (data\secrets), so the administrators take it over first, by their well-known SID (never a

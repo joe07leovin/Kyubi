@@ -233,3 +233,95 @@ class Mac(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Adapters(unittest.TestCase):
+    """The adapters a box is installed with (release 0.3: chosen in the installer)."""
+
+    keys = [c["key"] for c in package_install.role_choices("everything")]
+
+    def choices(self, shipped=None):
+        if shipped is None:
+            return package_install.adapter_choices(None, self.keys)
+        folder = Path(tempfile.mkdtemp())
+        catalogue = folder / "catalog.toml"
+        catalogue.write_text("version = 1\n" + "".join(
+            f'\n[[packages]]\ndirectory = "{p}"\ndigest = "x"\n' for p in shipped))
+        return package_install.adapter_choices(catalogue, self.keys)
+
+    def test_everything_ticks_every_adapter_and_other_roles_their_cards(self):
+        choices = self.choices()
+        self.assertTrue(all("everything" in c["roles"] for c in choices))
+        ticked = {c["key"] for c in choices if "edge-screen" in c["roles"]}
+        self.assertEqual(ticked, {"native-mqtt", "native-opcua"})
+        self.assertFalse([c for c in choices if "edge" in c["roles"]])
+        groups = {c["key"]: c["group"] for c in choices}
+        self.assertEqual(groups["native-opcua"], "in")
+        self.assertEqual(groups["native-postgres"], "out")
+        self.assertEqual(groups["native-openmaint"], "in")
+
+    def test_only_what_the_build_ships_is_offered(self):
+        choices = self.choices(["native-opcua", "native-mqtt-json"])
+        self.assertEqual([(c["key"], c["packages"]) for c in choices],
+                         [("native-mqtt", ["native-mqtt-json"]), ("native-opcua", ["native-opcua"])])
+
+    def test_the_adapters_page_has_one_section_per_adapter_with_its_title_and_line(self):
+        choices = self.choices()
+        text = package_install.nsis_adapters(choices, self.keys)
+        for c in choices:
+            self.assertIn(f'"{c["title"]}"', text)
+            self.assertIn(c["about"], text)
+            for p in c["packages"]:
+                self.assertIn(f'StrCpy $Adapters "$Adapters{p},"', text)
+        defaults = text.split("Function AdapterDefaults")[1].split("FunctionEnd")[0]
+        self.assertEqual(defaults.count('$Role == "everything"'), len(choices))
+        self.assertIn('SectionGroup /e "Sends to other systems"', text)
+
+    @unittest.skipUnless(shutil.which("makensis"), "makensis is not installed here")
+    def test_the_installer_with_adapters_compiles_with_warnings_as_errors(self):
+        folder = Path(tempfile.mkdtemp())
+        (folder / "kyubi.exe").write_text("stub")
+        (folder / "adapters").mkdir()
+        (folder / "adapters/catalog.toml").write_text(
+            'version = 1\n\n[[packages]]\ndirectory = "native-opcua"\ndigest = "x"\n'
+            '\n[[packages]]\ndirectory = "native-postgres"\ndigest = "y"\n')
+        done = subprocess.run([sys.executable, str(ROOT / "tools/package_install.py"), "windows",
+                               "--folder", str(folder), "--profile", "everything", "--version", "0.9.0",
+                               "--out", str(folder / "out")], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def shell(self, env: dict, kept: str | None = None):
+        values = package_install.values_for("linux", "everything")
+        folder = Path(tempfile.mkdtemp())
+        kept_file = folder / "adapters.list"
+        if kept is not None:
+            kept_file.write_text(kept)
+        body = (f'kyubi_choose_adapters "${{ROLE}}" "{kept_file}"\n'
+                'echo "chosen=$KYUBI_ADAPTERS_CHOSEN"\n')
+        path = folder / "choose.sh"
+        path.write_text(script(body, values))
+        done = subprocess.run(["sh", str(path)], env={"PATH": os.environ["PATH"], "KYUBI_NO_TTY": "1", **env},
+                              capture_output=True, text=True, stdin=subprocess.DEVNULL, start_new_session=True)
+        return done.returncode, done.stdout + done.stderr
+
+    def test_linux_and_macos_take_the_role_s_adapters_kyubi_adapters_or_the_kept_list(self):
+        code, out = self.shell({"ROLE": "edge-screen"})
+        self.assertEqual(code, 0, out)
+        self.assertIn("native-mqtt-json", out)
+        self.assertIn("native-opcua", out)
+        code, out = self.shell({"ROLE": "everything"})
+        self.assertIn("native-http-json", out)
+        self.assertIn("native-timescaledb", out)
+        # openMAINT is a profile of the HTTP JSON package: ticking it installs that package.
+        code, out = self.shell({"ROLE": "edge", "KYUBI_ADAPTERS": "native-openmaint"})
+        self.assertEqual(out.strip().split("chosen=")[1].split(), ["native-http-json"])
+        code, out = self.shell({"ROLE": "everything", "KYUBI_ADAPTERS": "native-postgres,native-bacnet"})
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out.strip().split("chosen=")[1].split(), ["native-postgres", "native-bacnet"])
+        code, out = self.shell({"ROLE": "everything"}, kept="native-kafka\n")
+        self.assertEqual(out.strip().split("chosen=")[1].split(), ["native-kafka"])
+
+    def test_an_unknown_or_hostile_adapter_is_refused_before_anything_changes(self):
+        for name in ("nope", "a;rm", "../x"):
+            code, out = self.shell({"ROLE": "everything", "KYUBI_ADAPTERS": name})
+            self.assertEqual(code, 3, out)
