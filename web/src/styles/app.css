@@ -995,3 +995,11 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .documents-one { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4) 0; border-top: var(--rule) solid var(--border-subtle); }
 .documents-head { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); align-items: baseline; }
 .documents-actions { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: center; justify-content: flex-end; }
+/* The one upload flow: a button with its line; a drop anywhere shows one hint and one status. */
+.upload { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
+.drop-anywhere { position: relative; min-height: 100%; }
+.drop-anywhere[data-over='true'] { outline: var(--rule) dashed var(--accent-primary); outline-offset: calc(-1 * var(--space-2)); }
+.drop-hint { position: sticky; top: 0; margin: 0; padding: var(--space-2) var(--space-3); background: var(--bg-surface); border-bottom: var(--rule) solid var(--border-subtle); }
+.drop-status { margin: var(--space-3) 0 0; }
+.documents-filing { display: block; font: var(--type-caption); color: var(--text-secondary); }
+

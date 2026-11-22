@@ -32,11 +32,37 @@ worded differently when the words share stems or spelling (pressures and pressur
 alarm), not one that shares no words. A learned local model is a pack for later, behind the same
 interface (`embedding` in `config/documents.toml`).
 
+## Add a document (one upload flow)
+
+Every place a document can be added uses the same button and the same endpoint,
+`POST /v1/documents/upload` (`{ name, kind?, from?, content: base64 }`):
+
+- Model › From drawings: **Add a document**.
+- A machine's page (Model › Plant, pick a machine): the upload there remembers the machine.
+- The Ask panel: **Add a document** under the question.
+- Drop files anywhere on a screen; a status line links to From drawings.
+
+Kyubi writes the file into the documents folder under its kind (`dexpi/`, `datasheets/`,
+`logbooks/`, `pids/`), guessing the kind from the content and name (XML is DEXPI, a PDF whose
+name says P&ID is a drawing, other PDFs are datasheets, text files are logbooks). The same bytes
+are kept once: uploading them again says "already kept". It then proposes where the document
+belongs: its kind, the machine or area it was added from, and any machine, area or site whose
+name appears in the document's findings or file name. From drawings shows "Files to: …";
+**Confirm** seals the decision and one link per proposed place (the folders are views over those
+links); **Decline** files nothing.
+
+Files the Ask panel attached before this store existed (`<state>/uploads/<sha256>` with names in
+`<state>/uploads/index.jsonl`) are taken over on the next scan: a file is adopted only if its
+SHA-256 matches its name, so the same digest addresses it in the store.
+
+Largest upload: `limits.upload_bytes` in the front door settings (8 MiB by default).
+
 ## Try it
 
 ```sh
 cargo test -p kyubi-documents
 cargo test -p kyubi-role-screen documents_in_the_folder
+cargo test -p kyubi-role-screen one_upload_flow
 ```
 
 The fixtures are in `testdata/documents` (all EXAMPLE): a DEXPI file of a small pumping area, a

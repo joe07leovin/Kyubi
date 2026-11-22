@@ -2196,6 +2196,38 @@ pub struct DocumentDecisionView {
     pub at_ms: i64,
 }
 
+/// One uploaded file (`/v1/documents/upload`): the one upload flow every screen uses.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DocumentUpload {
+    /// The file's own name, without a folder.
+    pub name: String,
+    /// What kind it is, when the person says (`dexpi`, `datasheet`, `logbook`, `pid`); else
+    /// the engine decides from its name and content.
+    #[serde(default)]
+    pub kind: Option<String>,
+    /// Where it was uploaded from (`machine:P-101` on a machine's page), a hint for filing.
+    #[serde(default)]
+    pub from: Option<String>,
+    /// The bytes, base64.
+    pub content: String,
+}
+
+/// An upload taken: its version (the SHA-256 of its bytes) and kind; filing follows as a
+/// proposal on the document.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DocumentUploaded {
+    /// The document version.
+    pub version: String,
+    /// Its name.
+    pub name: String,
+    /// Its kind.
+    pub kind: String,
+    /// The same bytes were already kept: nothing new stored.
+    pub known: bool,
+}
+
 /// One kept document version.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -2216,6 +2248,10 @@ pub struct DocumentView {
     pub at_ms: i64,
     /// Machines and sites it is linked to.
     pub links: Vec<String>,
+    /// Where the engine proposes to file it (`machine:P-101`, `area:Pumping`, `kind:datasheet`),
+    /// from its content, name and tags; confirming the document files it there.
+    #[serde(default)]
+    pub proposed: Vec<String>,
     /// Findings, bounded by the page budget.
     pub findings: Vec<DocumentFindingView>,
     /// Findings not listed because of the page budget.

@@ -137,6 +137,8 @@ describe('design-system gate', () => {
         cy.get('html').should('have.attr', 'data-theme', theme);
         cy.get('section[aria-label="pumping-a1.dexpi.xml"]').should('be.visible');
         cy.contains(en.documents.unchanged).should('be.visible');
+        cy.contains('button', en.documents.upload).should('be.visible');
+        cy.contains(en.documents.filesTo(['kind:dexpi', 'area:Pumping station'])).should('exist');
         cy.get('#documents-find').type('high temperature alarm{enter}');
         cy.contains(en.documents.passage('p101-datasheet.pdf', 2)).should('be.visible');
         cy.wait(500);

@@ -84,6 +84,10 @@ changes.
 | Own documents log (`state/documents-log`, made only when the first document is kept) and own record kinds; no kyubi-core or contract change | Engine-bus shape without touching shared contracts |
 | Steps 1-4 in one commit | The four readers share one entry point (`read`) and one record kind |
 | Tutorial 040, not 039 | 039 is used by the learning branch; avoids a clash on merge |
+| Upload kind guessed only from content and name (XML, PDF + P&ID in name, UTF-8 text); unknown kinds (images, Office files) refused | Nothing kept that no reader can read; no new parser dependency |
+| The place an upload came from (`from`) kept in memory only, as a hint; proposals also come from findings and the name | No new sealed kind; a restart loses only the hint, never the filing |
+| Proposed links sealed only on a person's confirm (DocumentLinked `to` widened to `<level or kind>:<label>`, bounded) | No silent filing; links still validated |
+| ask-setup attachments adopted only when SHA-256 equals the file name | A damaged or renamed file is refused, not filed |
 | Pictures made with Playwright against the same fake engine; Cypress gate step added | download.cypress.io is blocked here (proxy 403); the gate step runs on the laptop |
 
 ## Result
@@ -92,7 +96,7 @@ changes.
 | Brief | 8fb63f03 | — |
 | 1-4 readers | 1fb0ff2a | DEXPI → machines/instruments/connections (high); datasheet rules → type/ranges/units/alarms with page and line; Ask keeps only on-page findings (recorded answers, no key); logbook events; P&ID labels with position; hostile XML/PDF (bomb, pages, size) refused; same bytes = one version |
 | 0 foundation | 69da08fe | store: same bytes stored once, encrypted, a changed or moved file does not open; history of a name in order; folders as views over sealed links; rebuild from store = incremental; search finds a differently worded passage and names page 2; Ask answer quotes the page, a made-up quote refused |
-| 5 engine + screen | (this commit) | folder → kept encrypted → Look `documents` → search names the page → confirm via Context review/apply sealed → stale view refused → restart rebuilds read side and index from log and store; no data keys → refused with reason; Vitest (3) + contract; pictures 1280x720 / 1366x768 light and dark |
+| 5 engine + screen | see branch log | folder → kept encrypted → Look `documents` → search names the page → confirm via Context review/apply sealed → stale view refused → restart rebuilds read side and index from log and store; no data keys → refused with reason; Vitest (3) + contract; pictures 1280x720 / 1366x768 light and dark |
 
 | Measured | Value |
 |---|---|
@@ -100,3 +104,13 @@ changes.
 | kyubi-documents tests | 14 pass, clippy -D warnings clean |
 | kyubi-role-screen tests | 49 pass |
 | web: tsc, eslint, stylelint, Vitest (model + api) | pass (40) |
+
+### 0b one upload flow
+| Part | What | Proof |
+|---|---|---|
+| Endpoint | `POST /v1/documents/upload` (Context apply group), body limit `limits.upload_bytes` (8 MiB) | front-door builds; contract samples `document_upload`/`document_uploaded` |
+| Filing | writes into `documents/<kind>/<name>` (temp, fsync, rename), same bytes = `known`; proposes `kind:`, `from`, and machine/area/site names found in findings or name | `one_upload_flow_files_a_document_where_it_belongs_and_takes_over_ask_attachments`; filing unit tests (2) |
+| Confirm | Context review/apply `documents.confirm.<version>` seals DocumentDecision + one DocumentLinked per proposed place | same test: link sealed after confirm |
+| ask-setup takeover | scan adopts `<state>/uploads/<64-hex>` when SHA-256 = name, names from `index.jsonl`; same digest = same store version; damaged digest refused | same test |
+| Web | one `Upload` part (From drawings, machine page, Ask panel) + `DropAnywhere` around every screen; "Files to: …" on From drawings | Vitest Upload (3) + all (189) pass; tsc, eslint clean |
+

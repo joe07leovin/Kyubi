@@ -10,6 +10,7 @@
 pub mod answer;
 pub mod datasheet;
 pub mod dexpi;
+pub mod filing;
 pub mod index;
 pub mod logbook;
 pub mod pdf;
@@ -176,8 +177,8 @@ pub enum DocumentRecord {
         /// How many findings the decision covers.
         findings: u32,
     },
-    /// A document version linked to a machine or site of the model (`machine:P-101`,
-    /// `site:A1`); folders are views over these links.
+    /// A document version linked to a place of the model or a kind (`machine:P-101`,
+    /// `area:Pumping`, `site:A1`, `kind:datasheet`); folders are views over these links.
     DocumentLinked {
         /// The document version.
         version: String,
@@ -322,11 +323,22 @@ impl kyubi_core::RecordKind for DocumentRecord {
             Self::DocumentLinked {
                 version, to, by, ..
             } => {
-                let well_formed = to
-                    .split_once(':')
-                    .is_some_and(|(k, n)| ["machine", "site"].contains(&k) && !n.is_empty());
+                // A folder: a model level (`site`, `area`, `machine`, the schema's own) or a
+                // document `kind`, then what it names.
+                let well_formed = to.len() <= 256
+                    && !to.chars().any(char::is_control)
+                    && to.split_once(':').is_some_and(|(k, n)| {
+                        !k.is_empty()
+                            && k.bytes().all(|b| {
+                                b.is_ascii_lowercase()
+                                    || b.is_ascii_digit()
+                                    || b == b'-'
+                                    || b == b'_'
+                            })
+                            && !n.trim().is_empty()
+                    });
                 if by.is_empty() || !well_formed {
-                    return Err("a link names who made it and a machine:… or site:…".into());
+                    return Err("a link names who made it and a level:… or kind:… folder".into());
                 }
                 version
             }

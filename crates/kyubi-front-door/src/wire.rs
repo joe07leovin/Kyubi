@@ -18,6 +18,7 @@ pub(crate) enum Reply {
     Resources(Page<Artifact>),
     Draft(Box<kyubi_engine_api::AskDraftView>),
     SchemaDraft(Box<kyubi_engine_api::SchemaDraftView>),
+    Uploaded(kyubi_engine_api::DocumentUploaded),
 }
 impl Serialize for Reply {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
@@ -30,6 +31,7 @@ impl Serialize for Reply {
             Self::Resources(value) => value.serialize(s),
             Self::Draft(value) => value.serialize(s),
             Self::SchemaDraft(value) => value.serialize(s),
+            Self::Uploaded(value) => value.serialize(s),
         }
     }
 }

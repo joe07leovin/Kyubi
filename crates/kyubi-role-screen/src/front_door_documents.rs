@@ -35,6 +35,37 @@ struct Shared {
     index: Index,
     /// Files not kept, with why.
     refused: Vec<(String, String)>,
+    /// Where each name was uploaded from (`machine:P-101` on a machine's page), a filing hint
+    /// for this run of the engine; filing from the content holds without it.
+    hints: std::collections::BTreeMap<String, String>,
+}
+
+/// Links proposed for one document at most.
+const PROPOSED: usize = 32;
+
+/// The folder a person's uploads of `kind` go to, beside the configuration.
+fn folder_of(kind: Kind) -> &'static str {
+    FOLDERS
+        .iter()
+        .find(|(_, k)| *k == kind)
+        .map_or("datasheets", |(sub, _)| sub)
+}
+
+/// A file's own name: no folder, no control character, not empty, bounded.
+fn plain_name(name: &str) -> bool {
+    !name.trim().is_empty()
+        && name.len() <= 255
+        && !name.starts_with('.')
+        && !name.contains(['/', '\\', ':'])
+        && !name.chars().any(char::is_control)
+}
+
+/// The ask-setup lane's attachments: content-addressed files `<state>/uploads/<sha256>`, and
+/// an index of entries (`index.jsonl`: one JSON object per line with `digest`, `name`).
+#[derive(serde::Deserialize)]
+struct Attached {
+    digest: String,
+    name: String,
 }
 
 /// A new document version: its records to seal and its passages.
@@ -47,6 +78,10 @@ type Seal = (DocumentRecord, mpsc::SyncSender<bool>);
 pub(crate) struct DocumentSide {
     shared: RwLock<Shared>,
     seal: mpsc::SyncSender<Seal>,
+    /// The folder uploads are put in (scanned like every document folder).
+    folder: PathBuf,
+    /// Largest document kept.
+    document_bytes: usize,
 }
 
 /// The site's data keys, when it has them: documents are kept only encrypted.
@@ -78,6 +113,7 @@ impl DocumentSide {
         let log_dir = state.join("documents-log");
         let store = Store::open(&state.join("documents")).map_err(|e| anyhow!("{e}"))?;
         let folder = config.parent().unwrap_or(Path::new(".")).join("documents");
+        let state_dir = state.clone();
         let owners: kyubi_core::KindOwners = Arc::new(kyubi_documents::owners());
         let policy = kyubi_base::settings::effective(config)?;
         let runtime = tokio::runtime::Builder::new_current_thread()
@@ -107,8 +143,11 @@ impl DocumentSide {
                 documents: Documents::new(&settings),
                 index: Index::new(&settings).map_err(|e| anyhow!("{e}"))?,
                 refused: vec![],
+                hints: std::collections::BTreeMap::new(),
             }),
             seal,
+            folder: folder.clone(),
+            document_bytes: settings.document_bytes,
         });
         let worker = Arc::downgrade(&side);
         let config = config.to_owned();
@@ -117,6 +156,7 @@ impl DocumentSide {
             .name("kyubi-documents".into())
             .spawn(move || {
                 runtime.block_on(async move {
+                    let state = state_dir;
                     let mut wal = match rebuild.run(&config, &settings, &store).await {
                         Ok((wal, documents, index)) => {
                             if let Some(side) = worker.upgrade()
@@ -134,7 +174,8 @@ impl DocumentSide {
                     };
                     loop {
                         let Some(side) = worker.upgrade() else { break };
-                        let records = side.scan(&config, &folder, &settings, &store, now().get());
+                        let records =
+                            side.scan(&config, &folder, &state, &settings, &store, now().get());
                         for (records, version_passages) in records {
                             let sealed = match rebuild.writer(&mut wal).await {
                                 Some(writer) => seal_all(writer, &records).await,
@@ -183,12 +224,13 @@ impl DocumentSide {
         Ok(side)
     }
 
-    /// New document versions in the folder: their records to seal and their passages. Files
-    /// that cannot be kept are noted with why.
+    /// New document versions in the folder, and the ask-setup lane's attachments: their
+    /// records to seal and their passages. Files that cannot be kept are noted with why.
     fn scan(
         &self,
         config: &Path,
         folder: &Path,
+        state: &Path,
         settings: &Settings,
         store: &Store,
         at_ms: i64,
@@ -196,6 +238,46 @@ impl DocumentSide {
         let mut found = Vec::new();
         let mut refused = Vec::new();
         let ring = ring(config);
+        // What `take` could not keep; merged with the folder's refusals below.
+        let mut rejected: Vec<(String, String)> = Vec::new();
+        let mut take = |name: String, kind: Kind, bytes: Vec<u8>| {
+            let version = kyubi_documents::version(&bytes);
+            if self.shared.read().is_ok_and(|s| s.documents.has(&version)) {
+                return;
+            }
+            let Some(ring) = ring.as_ref() else {
+                rejected.push((
+                    name,
+                    "this site has no data keys yet; documents are kept only encrypted".to_owned(),
+                ));
+                return;
+            };
+            let read = self.shared.read().map(|s| {
+                s.documents
+                    .keep(&name, kind, &bytes, settings, at_ms)
+                    .and_then(|records| passages(kind, &bytes, settings).map(|p| (records, p)))
+            });
+            match read {
+                Ok(Ok((records, version_passages))) if !records.is_empty() => {
+                    if let Err(e) = store.put(ring, &bytes) {
+                        rejected.push((name, e.to_string()));
+                        return;
+                    }
+                    found.push((records, version_passages));
+                }
+                Ok(Err(why)) => rejected.push((name, why.0)),
+                _ => {}
+            }
+        };
+        let read = |path: &Path| -> Result<Vec<u8>, &'static str> {
+            let too_big = std::fs::metadata(path)
+                .map(|m| m.len() > settings.document_bytes as u64)
+                .unwrap_or(true);
+            if too_big {
+                return Err("larger than document_bytes");
+            }
+            std::fs::read(path).map_err(|_| "cannot be read")
+        };
         for (sub, kind) in FOLDERS {
             let Ok(entries) = std::fs::read_dir(folder.join(sub)) else {
                 continue;
@@ -211,69 +293,149 @@ impl DocumentSide {
                     .file_name()
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_default();
-                let too_big = std::fs::metadata(&path)
-                    .map(|m| m.len() > settings.document_bytes as u64)
-                    .unwrap_or(true);
-                if too_big {
-                    refused.push((name, "larger than document_bytes".to_owned()));
+                if name.starts_with('.') {
                     continue;
                 }
-                let Ok(bytes) = std::fs::read(&path) else {
-                    refused.push((name, "cannot be read".to_owned()));
-                    continue;
-                };
-                let version = kyubi_documents::version(&bytes);
-                let kept = self.shared.read().is_ok_and(|s| s.documents.has(&version));
-                if kept {
-                    continue;
-                }
-                let Some(ring) = ring.as_ref() else {
-                    refused.push((
-                        name,
-                        "this site has no data keys yet; documents are kept only encrypted"
-                            .to_owned(),
-                    ));
-                    continue;
-                };
-                let read = self.shared.read().map(|s| {
-                    s.documents
-                        .keep(&name, kind, &bytes, settings, at_ms)
-                        .and_then(|records| passages(kind, &bytes, settings).map(|p| (records, p)))
-                });
-                match read {
-                    Ok(Ok((records, version_passages))) if !records.is_empty() => {
-                        if let Err(e) = store.put(ring, &bytes) {
-                            refused.push((name, e.to_string()));
-                            continue;
-                        }
-                        found.push((records, version_passages));
-                    }
-                    Ok(Err(why)) => refused.push((name, why.0)),
-                    _ => {}
+                match read(&path) {
+                    Ok(bytes) => take(name, kind, bytes),
+                    Err(why) => refused.push((name, why.to_owned())),
                 }
             }
         }
+        // The ask-setup lane's attachments, taken over by the same digest: a file is adopted
+        // only when its bytes hash to its name, under the name its index gives.
+        let uploads = state.join("uploads");
+        if let Ok(entries) = std::fs::read_dir(&uploads) {
+            let names: std::collections::BTreeMap<String, String> =
+                std::fs::read_to_string(uploads.join("index.jsonl"))
+                    .unwrap_or_default()
+                    .lines()
+                    .filter_map(|line| serde_json::from_str::<Attached>(line).ok())
+                    .filter(|a| plain_name(&a.name))
+                    .map(|a| (a.digest.to_ascii_lowercase(), a.name))
+                    .collect();
+            let mut files: Vec<PathBuf> = entries
+                .filter_map(Result::ok)
+                .map(|e| e.path())
+                .filter(|p| {
+                    p.is_file()
+                        && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
+                            n.len() == 64 && n.bytes().all(|b| b.is_ascii_hexdigit())
+                        })
+                })
+                .collect();
+            files.sort();
+            for path in files {
+                let digest = path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_ascii_lowercase())
+                    .unwrap_or_default();
+                let name = names
+                    .get(&digest)
+                    .cloned()
+                    .unwrap_or_else(|| digest.clone());
+                match read(&path) {
+                    Ok(bytes) if kyubi_documents::version(&bytes) != digest => {
+                        refused.push((name, "its bytes do not match its digest".to_owned()));
+                    }
+                    Ok(bytes) => match kyubi_documents::filing::guess_kind(&name, &bytes) {
+                        Some(kind) => take(name, kind, bytes),
+                        None => refused.push((name, "no reader for this kind of file".to_owned())),
+                    },
+                    Err(why) => refused.push((name, why.to_owned())),
+                }
+            }
+        }
+        drop(take);
+        refused.extend(rejected);
         if let Ok(mut shared) = self.shared.write() {
             shared.refused = refused;
         }
         found
     }
 
+    /// Take one uploaded file: it goes into the documents folder of its kind (said, or guessed
+    /// from its name and first bytes), where the engine keeps it, reads it and proposes where
+    /// it belongs. The same bytes again are known, not stored twice.
+    pub(crate) fn upload(
+        &self,
+        file: &api::DocumentUpload,
+        content: &[u8],
+    ) -> Result<api::DocumentUploaded, api::Error> {
+        if !plain_name(&file.name) || content.is_empty() || content.len() > self.document_bytes {
+            return Err(api::Error::InvalidRequest);
+        }
+        let kind = match file.kind.as_deref() {
+            Some(word) => Kind::parse(word).ok_or(api::Error::InvalidRequest)?,
+            None => kyubi_documents::filing::guess_kind(&file.name, content)
+                .ok_or(api::Error::InvalidRequest)?,
+        };
+        let version = kyubi_documents::version(content);
+        let known = self
+            .shared
+            .read()
+            .map_err(|_| api::Error::Unavailable)?
+            .documents
+            .has(&version);
+        if !known {
+            let dir = self.folder.join(folder_of(kind));
+            std::fs::create_dir_all(&dir).map_err(|_| api::Error::Unavailable)?;
+            let path = dir.join(&file.name);
+            let temporary = dir.join(format!(".{}.upload", version));
+            let written = std::fs::File::create(&temporary).and_then(|mut f| {
+                std::io::Write::write_all(&mut f, content)?;
+                f.sync_all()
+            });
+            if written
+                .and_then(|()| std::fs::rename(&temporary, &path))
+                .is_err()
+            {
+                let _ = std::fs::remove_file(&temporary);
+                return Err(api::Error::Unavailable);
+            }
+        }
+        if let Some(from) = &file.from
+            && let Ok(mut shared) = self.shared.write()
+        {
+            shared.hints.insert(file.name.clone(), from.clone());
+        }
+        Ok(api::DocumentUploaded {
+            version,
+            name: file.name.clone(),
+            kind: kind.as_str().to_owned(),
+            known,
+        })
+    }
+
+    /// Where a kept version is proposed to be filed, among the model's `targets`.
+    fn proposal(shared: &Shared, version: &str, targets: &[(String, String)]) -> Vec<String> {
+        shared.documents.get(version).map_or_else(Vec::new, |kept| {
+            let from = shared.hints.get(&kept.name).map(String::as_str);
+            kyubi_documents::filing::proposed(kept, targets, from, PROPOSED)
+        })
+    }
+
     /// The view digest a decision on `version` is reviewed on: its version and decision.
-    fn digest(documents: &Documents, version: &str) -> Option<api::Digest> {
+    fn digest(documents: &Documents, version: &str, proposed: &[String]) -> Option<api::Digest> {
         let kept = documents.get(version)?;
         let mut hasher = Sha256::new();
         hasher.update(version.as_bytes());
         hasher.update(format!("{:?}", kept.decision).as_bytes());
+        hasher.update(proposed.join("\n").as_bytes());
         Some(api::Digest(kyubi_core::Hash32::from_bytes(
             hasher.finalize().into(),
         )))
     }
 
     /// The current view digest of a kept version; none when it is not kept.
-    pub(crate) fn view(&self, version: &str) -> Result<Option<api::Digest>, api::Error> {
+    pub(crate) fn view(
+        &self,
+        version: &str,
+        targets: &[(String, String)],
+    ) -> Result<Option<api::Digest>, api::Error> {
         let shared = self.shared.read().map_err(|_| api::Error::Unavailable)?;
-        Ok(Self::digest(&shared.documents, version))
+        let proposed = Self::proposal(&shared, version, targets);
+        Ok(Self::digest(&shared.documents, version, &proposed))
     }
 
     /// Seal a person's decision on a version, made on the view `view`.
@@ -284,16 +446,19 @@ impl DocumentSide {
         by: &str,
         view: api::Digest,
         at_ms: i64,
+        targets: &[(String, String)],
     ) -> Result<(), api::Error> {
-        let findings = {
+        let (findings, proposed) = {
             let shared = self.shared.read().map_err(|_| api::Error::Unavailable)?;
-            if Self::digest(&shared.documents, version) != Some(view) {
+            let proposed = Self::proposal(&shared, version, targets);
+            if Self::digest(&shared.documents, version, &proposed) != Some(view) {
                 return Err(api::Error::Conflict);
             }
-            shared
+            let findings = shared
                 .documents
                 .get(version)
-                .map_or(0, |k| u32::try_from(k.findings.len()).unwrap_or(u32::MAX))
+                .map_or(0, |k| u32::try_from(k.findings.len()).unwrap_or(u32::MAX));
+            (findings, proposed)
         };
         let record = DocumentRecord::DocumentDecision {
             version: version.to_owned(),
@@ -302,15 +467,27 @@ impl DocumentSide {
             at_ms,
             findings,
         };
-        let (done, sealed) = mpsc::sync_channel(1);
-        self.seal
-            .try_send((record, done))
-            .map_err(|_| api::Error::TryLater)?;
-        if sealed.recv().unwrap_or(false) {
-            Ok(())
-        } else {
-            Err(api::Error::AuditUnavailable)
+        // Confirming files it where it was proposed: one sealed link each, after the decision.
+        let links =
+            proposed
+                .into_iter()
+                .filter(|_| confirmed)
+                .map(|to| DocumentRecord::DocumentLinked {
+                    version: version.to_owned(),
+                    to,
+                    by: by.to_owned(),
+                    at_ms,
+                });
+        for record in std::iter::once(record).chain(links) {
+            let (done, sealed) = mpsc::sync_channel(1);
+            self.seal
+                .try_send((record, done))
+                .map_err(|_| api::Error::TryLater)?;
+            if !sealed.recv().unwrap_or(false) {
+                return Err(api::Error::AuditUnavailable);
+            }
         }
+        Ok(())
     }
 
     /// The Look: the newest version of each name, newest first, and passages for a search.
@@ -318,6 +495,7 @@ impl DocumentSide {
         &self,
         search: Option<&str>,
         limit: usize,
+        targets: &[(String, String)],
     ) -> Result<api::DocumentsView, api::Error> {
         let shared = self.shared.read().map_err(|_| api::Error::Unavailable)?;
         let look = shared.documents.look();
@@ -340,6 +518,7 @@ impl DocumentSide {
                 bytes: k.bytes,
                 at_ms: k.at_ms,
                 links: k.links.clone(),
+                proposed: Self::proposal(&shared, &k.version, targets),
                 findings: k
                     .findings
                     .iter()
@@ -362,8 +541,12 @@ impl DocumentSide {
                         at_ms: *at_ms,
                     }
                 }),
-                digest: Self::digest(&shared.documents, &k.version)
-                    .unwrap_or(api::Digest(kyubi_core::Hash32::from_bytes([0; 32]))),
+                digest: Self::digest(
+                    &shared.documents,
+                    &k.version,
+                    &Self::proposal(&shared, &k.version, targets),
+                )
+                .unwrap_or(api::Digest(kyubi_core::Hash32::from_bytes([0; 32]))),
             })
             .collect();
         let passages = search

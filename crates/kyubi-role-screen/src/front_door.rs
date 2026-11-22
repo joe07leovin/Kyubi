@@ -831,11 +831,33 @@ impl Ports {
             schemas: Some(self.clone()),
             ask_schemas: None,
             ask_field: None,
+            uploads: Some(self.clone()),
             rules: Some(self.clone()),
             ask: None,
             link: None,
             link_admin: None,
         }
+    }
+
+    /// The model's places and machines a document can be filed to (`<level>:<label>`, and its
+    /// label); none until the model is prepared.
+    fn filing_targets(&self) -> Vec<(String, String)> {
+        self.prepared()
+            .map(|p| {
+                let mut targets: Vec<_> = p
+                    .nodes
+                    .values()
+                    .filter_map(|(node, _)| {
+                        node.level
+                            .as_ref()
+                            .map(|level| (format!("{level}:{}", node.label), node.label.clone()))
+                    })
+                    .collect();
+                targets.sort();
+                targets.dedup();
+                targets
+            })
+            .unwrap_or_default()
     }
 
     fn prepared(&self) -> Result<Arc<Prepared>, api::Error> {
@@ -1403,7 +1425,7 @@ impl Ports {
             Q::Writes {} => Ok(R::Writes(self.writes())),
             Q::Documents { search, limit } => self
                 .documents
-                .look(search.as_deref(), limit.get())
+                .look(search.as_deref(), limit.get(), &self.filing_targets())
                 .map(R::Documents),
             Q::Kept {} => self
                 .reads
@@ -1719,7 +1741,10 @@ impl Ports {
             if change.edit.is_some() {
                 return Err(api::Error::InvalidRequest);
             }
-            let view = self.documents.view(&version)?.ok_or(api::Error::NotFound)?;
+            let view = self
+                .documents
+                .view(&version, &self.filing_targets())?
+                .ok_or(api::Error::NotFound)?;
             if change.candidate.digest != view {
                 return Err(api::Error::Conflict);
             }
@@ -1955,6 +1980,21 @@ impl api::AuditSink for Ports {
 }
 
 #[async_trait]
+impl api::Uploads for Ports {
+    async fn upload(
+        &self,
+        _caller: &api::Caller,
+        file: api::DocumentUpload,
+    ) -> Result<api::DocumentUploaded, api::Error> {
+        use base64::Engine as _;
+        let content = base64::engine::general_purpose::STANDARD
+            .decode(file.content.as_bytes())
+            .map_err(|_| api::Error::InvalidRequest)?;
+        self.documents.upload(&file, &content)
+    }
+}
+
+#[async_trait]
 impl api::Look for Ports {
     async fn look(
         &self,
@@ -2013,8 +2053,14 @@ impl api::Context for Ports {
                 .to_owned();
             return self
                 .submit(caller, api::Group::Context, move |me| {
-                    me.documents
-                        .decide(&version, confirmed, &by, view, (me.now)().get())
+                    me.documents.decide(
+                        &version,
+                        confirmed,
+                        &by,
+                        view,
+                        (me.now)().get(),
+                        &me.filing_targets(),
+                    )
                 })
                 .await;
         }

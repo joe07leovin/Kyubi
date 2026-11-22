@@ -28,6 +28,8 @@ import type {
   KeptView,
   WritesView,
   DocumentsView,
+  DocumentUpload,
+  DocumentUploaded,
   SetupDraftView,
   SetupEdit,
   SourcesView,
@@ -150,6 +152,11 @@ export class Client {
   }
 
   /** Confirm or decline a document version's findings, on the view they were shown on. */
+  /** The one upload flow: the file goes into the document store; filing is proposed on it. */
+  uploadDocument(upload: DocumentUpload): Promise<DocumentUploaded> {
+    return this.call('/v1/documents/upload', upload, (v) => d.decode(d.documentUploaded, v));
+  }
+
   reviewDocument(view: string, version: string, confirmed: boolean): Promise<Review> {
     return this.call(
       '/v1/context/review',

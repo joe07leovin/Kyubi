@@ -2163,3 +2163,115 @@ fn documents_in_the_folder_are_kept_encrypted_searched_and_confirmed_through_the
     );
     assert_eq!(view.passages[0].page, 2);
 }
+
+#[test]
+fn one_upload_flow_files_a_document_where_it_belongs_and_takes_over_ask_attachments() {
+    use api::Uploads as _;
+    use base64::Engine as _;
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    let keys = kyubi_base::at_rest::keys(&config);
+    kyubi_security::keys::KeyProvider::issue_recovery(&keys).unwrap();
+    kyubi_security::keyring::KeyRing::open_or_create(
+        &kyubi_base::at_rest::ring_file(&config),
+        &keys,
+        NonZeroUsize::new(1 << 20).unwrap(),
+        AT,
+    )
+    .unwrap();
+    // The ask-setup lane's attachments: content-addressed by SHA-256 with an index of names;
+    // one is damaged (its bytes do not hash to its name).
+    let uploads = dir.path().join("state/uploads");
+    std::fs::create_dir_all(&uploads).unwrap();
+    let log = b"2026-11-21 06:10 P-101 tripped on high temperature\n".to_vec();
+    let digest = kyubi_documents::version(&log);
+    std::fs::write(uploads.join(&digest), &log).unwrap();
+    std::fs::write(uploads.join("ab".repeat(32)), b"not what its name says").unwrap();
+    std::fs::write(
+        uploads.join("index.jsonl"),
+        format!("{{\"digest\":\"{digest}\",\"name\":\"night shift.txt\",\"size\":51}}\n"),
+    )
+    .unwrap();
+    let ports = ports(&config);
+    let sheet = std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/documents/p101-datasheet.pdf"),
+    )
+    .unwrap();
+    let upload = |name: &str, bytes: &[u8]| api::DocumentUpload {
+        name: name.into(),
+        kind: None,
+        from: None,
+        content: base64::engine::general_purpose::STANDARD.encode(bytes),
+    };
+    let who = person("engineer");
+    let taken = run(async {
+        // A name with a folder, or a file no reader takes, is refused; nothing is kept.
+        assert_eq!(
+            ports.upload(&who, upload("../escape.pdf", &sheet)).await,
+            Err(api::Error::InvalidRequest)
+        );
+        assert_eq!(
+            ports
+                .upload(&who, upload("photo.jpg", b"\xff\xd8\xff"))
+                .await,
+            Err(api::Error::InvalidRequest)
+        );
+        ports
+            .upload(&who, upload("pump p101.pdf", &sheet))
+            .await
+            .unwrap()
+    });
+    assert_eq!((taken.kind.as_str(), taken.known), ("datasheet", false));
+    let view = documents_kept(&ports, 2);
+    // The attachment is adopted by its digest under its indexed name; the damaged one is not.
+    let adopted = view.documents.iter().find(|d| d.version == digest).unwrap();
+    assert_eq!(
+        (adopted.name.as_str(), adopted.kind.as_str()),
+        ("night shift.txt", "logbook")
+    );
+    assert!(
+        view.refused
+            .iter()
+            .any(|r| r.reason.contains("do not match"))
+    );
+    // The same bytes again are known, not stored twice.
+    let again = run(async {
+        ports
+            .upload(&who, upload("again.pdf", &sheet))
+            .await
+            .unwrap()
+    });
+    assert!(again.known);
+    // Filing is proposed, and sealed only when a person confirms.
+    let document = view
+        .documents
+        .iter()
+        .find(|d| d.version == taken.version)
+        .unwrap();
+    assert!(document.proposed.contains(&"kind:datasheet".to_owned()));
+    assert!(document.links.is_empty());
+    let change = api::ContextChange {
+        resource: api::ContextResource::Model,
+        candidate: api::Artifact {
+            id: api::Name::new(format!("documents.confirm.{}", taken.version)).unwrap(),
+            digest: document.digest,
+        },
+        edit: None,
+    };
+    run(async {
+        let reviewed = review(&ports, &who, change).await.unwrap();
+        let applied = apply(&ports, &who, reviewed).await;
+        assert!(
+            matches!(applied, Ok(api::Progress::Complete { .. })),
+            "{applied:?}"
+        );
+    });
+    let filed = documents(&ports, None);
+    let document = filed
+        .documents
+        .iter()
+        .find(|d| d.version == taken.version)
+        .unwrap();
+    assert!(document.links.contains(&"kind:datasheet".to_owned()));
+    assert!(document.proposed.is_empty());
+}

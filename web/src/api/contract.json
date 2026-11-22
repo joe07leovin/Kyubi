@@ -70,6 +70,18 @@
     },
     "resource": "model"
   },
+  "document_upload": {
+    "content": "JVBERi0xLjc=",
+    "from": "machine:P-101",
+    "kind": null,
+    "name": "P-101 datasheet.pdf"
+  },
+  "document_uploaded": {
+    "kind": "datasheet",
+    "known": false,
+    "name": "P-101 datasheet.pdf",
+    "version": "abababababababababababababababababababababababababababababababab"
+  },
   "documents": {
     "documents": [
       {
@@ -99,6 +111,10 @@
         "name": "p101-datasheet.pdf",
         "not_shown": 0,
         "pages": 2,
+        "proposed": [
+          "kind:datasheet",
+          "area:Pumping station"
+        ],
         "version": "abababababababababababababababababababababababababababababababab",
         "versions": 2
       }

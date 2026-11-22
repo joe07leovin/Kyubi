@@ -877,6 +877,7 @@ impl Plant {
                     bytes: 2_048,
                     at_ms: at - 3_600_000 * i64::try_from(i + 1).unwrap_or(1),
                     links: vec!["machine:P-101".into(), "site:A1".into()],
+                    proposed: vec![format!("kind:{kind}"), "area:Pumping station".into()],
                     not_shown: 0,
                     findings,
                     decision: state.documents.get(*version).map(|(confirmed, by)| {

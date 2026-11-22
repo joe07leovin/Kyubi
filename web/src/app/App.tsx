@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Client, type Fetch } from '../api/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AskPanel } from '../components/AskPanel';
+import { DropAnywhere, Upload } from '../components/Upload';
+import { useEngine } from './engine';
 import { AskRule } from '../features/rules/AskRule';
 import { TopBar, type Crumb } from '../components/TopBar';
 import { Faults } from './Faults';
@@ -141,6 +143,7 @@ export function App({ fetcher, now = systemClock }: AppProps) {
 function Workspace() {
   const preferences = usePreferences();
   const { askOpen, setAskOpen } = preferences;
+  const { client } = useEngine();
   const hash = useLocationHash();
   const [site] = useSite();
   const entry = screenFor(hash);
@@ -162,6 +165,7 @@ function Workspace() {
         end={screens.filter((s) => s.placement === 'end').map(item)}
       />
       <main id="view">
+        <DropAnywhere client={client}>
         <Faults />
         {Screen === null ? (
           <>
@@ -173,8 +177,9 @@ function Workspace() {
         ) : (
           <Screen key={entry.route} />
         )}
+        </DropAnywhere>
       </main>
-      {!askOpen ? null : <AskPanel screen={en.nav[entry.id]} onClose={() => { setAskOpen(false); }}>{entry.id === 'rules' ? <AskRule /> : undefined}</AskPanel>}
+      {!askOpen ? null : <AskPanel screen={en.nav[entry.id]} onClose={() => { setAskOpen(false); }} upload={<Upload client={client} />}>{entry.id === 'rules' ? <AskRule /> : undefined}</AskPanel>}
     </div>
   );
 }

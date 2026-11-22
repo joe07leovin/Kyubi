@@ -227,6 +227,13 @@ export const en = {
     refused: 'Not read',
     index: (model: string, passages: number, size: number) => `Search index: ${model}, ${plural(passages, 'passage', 'passages')}, ${bytes(size)} in memory`,
     notShown: (n: number) => `${plural(n, 'document', 'documents')} more not shown`,
+    filesTo: (links: readonly string[]) => `Files to ${links.join(' · ')}`,
+    upload: 'Add a document', uploadHelp: 'Or drop files anywhere. Kyubi reads each one, keeps it encrypted and proposes where it belongs.',
+    uploading: (name: string) => `Adding ${name}…`,
+    uploaded: (name: string, known: boolean) => (known ? `${name} is already kept.` : `${name} added. Kyubi proposes where it belongs in Model › From drawings.`),
+    uploadRefused: (name: string) => `${name} was not added: not a file Kyubi reads, too large, or not allowed here.`,
+    dropHere: 'Drop to add to the documents',
+    seeFiling: 'See the filing',
   },
   writes: {
     policy: (points: number) => `${plural(points, 'point', 'points')} may be written`,

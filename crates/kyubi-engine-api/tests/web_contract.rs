@@ -331,6 +331,8 @@ fn samples() -> serde_json::Value {
             KeptView { records: 0, kinds: vec![], head: None, check: ChainCheck::Empty },
         ],
         "writes": WritesView { points: vec![WritablePoint { alias: "speed-sp".into(), source: "pump-1".into(), address: "pump-1/speed_sp".into(), minimum: -100, maximum: 100, max_step: 10, ttl_ms: 30_000 }], approvers: 1, waiting: vec![WaitingWrite { id: "w-3".into(), source: "pump-1".into(), address: "pump-1/speed_sp".into(), value: -5, by: "consumer-a".into(), at_ms: 1_800_000_000_000, expires_ms: 1_800_000_030_000, reason: "slow down".into() }], last: vec![LastWrite { id: "w-1".into(), source: None, address: None, value: None, outcome: WriteOutcome::ManualCheck, at_ms: 1_799_999_000_000 }], not_kept: 0 },
+        "document_upload": DocumentUpload { name: "P-101 datasheet.pdf".into(), kind: None, from: Some("machine:P-101".into()), content: "JVBERi0xLjc=".into() },
+        "document_uploaded": DocumentUploaded { version: "ab".repeat(32), name: "P-101 datasheet.pdf".into(), kind: "datasheet".into(), known: false },
         "documents": DocumentsView {
             documents: vec![DocumentView {
                 name: "p101-datasheet.pdf".into(),
@@ -341,6 +343,7 @@ fn samples() -> serde_json::Value {
                 bytes: 2048,
                 at_ms: 1_800_000_000_000,
                 links: vec!["machine:P-101".into()],
+                proposed: vec!["kind:datasheet".into(), "area:Pumping station".into()],
                 findings: vec![DocumentFindingView { kind: "alarm".into(), subject: "P-101".into(), value: "high temperature 80 °C".into(), page: 2, place: "line 5".into(), sure: "medium".into(), how: "rules".into() }],
                 not_shown: 0,
                 decision: Some(DocumentDecisionView { confirmed: true, by: "engineer".into(), at_ms: 1_800_000_001_000 }),

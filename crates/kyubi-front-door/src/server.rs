@@ -56,6 +56,8 @@ pub struct Engine {
     pub rules: Option<Arc<dyn kyubi_engine_api::Rules>>,
     /// Drafting rules from a sentence (Ask); a draft never runs.
     pub ask: Option<Arc<dyn AskRules>>,
+    /// The one document upload flow (`/v1/documents/upload`), under the context group's rights.
+    pub uploads: Option<Arc<dyn kyubi_engine_api::Uploads>>,
 }
 pub(crate) struct Shared {
     pub(crate) settings: Settings,
@@ -369,6 +371,15 @@ where
         );
     }
 }
+/// The one document upload route; its bodies may be up to `upload_bytes`.
+const UPLOAD: &str = "/v1/documents/upload";
+fn body_limit(settings: &Settings, path: &str) -> usize {
+    if path == UPLOAD {
+        settings.limits.upload_bytes.get()
+    } else {
+        settings.limits.body_bytes.get()
+    }
+}
 fn route(path: &str, method: &Method) -> Result<(Group, Phase), Error> {
     if path.contains('%') || path.contains('\\') || path.split('/').any(|s| matches!(s, "." | ".."))
     {
@@ -391,6 +402,7 @@ fn route(path: &str, method: &Method) -> Result<(Group, Phase), Error> {
             return Ok((Group::Context, Phase::Review));
         }
         ("/v1/ask/keep", &Method::POST) => return Ok((Group::Context, Phase::Apply)),
+        (UPLOAD, &Method::POST) => return Ok((Group::Context, Phase::Apply)),
         ("/v1/schemas/ask/start" | "/v1/schemas/ask/draft", &Method::POST) => {
             return Ok((Group::Context, Phase::Review));
         }
@@ -488,7 +500,7 @@ async fn handle(State(shared): State<Arc<Shared>>, request: Request) -> Response
                 v.to_str()
                     .ok()
                     .and_then(|v| v.parse::<usize>().ok())
-                    .is_none_or(|n| n > shared.settings.limits.body_bytes.get())
+                    .is_none_or(|n| n > body_limit(&shared.settings, request.uri().path()))
             })
         {
             return Err(Error::Budget);
@@ -627,13 +639,23 @@ async fn dispatch(
 ) -> Result<Reply, Error> {
     let path = request.uri().path().to_owned();
     let method = request.method().clone();
-    let bytes = to_bytes(request.into_body(), shared.settings.limits.body_bytes.get())
+    let bytes = to_bytes(request.into_body(), body_limit(&shared.settings, &path))
         .await
         .map_err(|_| Error::Budget)?;
     let budget = ReadBudget {
         items: shared.settings.limits.page_items,
         bytes: shared.settings.limits.reply_bytes,
     };
+    if path == UPLOAD {
+        return shared
+            .engine
+            .uploads
+            .as_ref()
+            .ok_or(Error::Unsupported)?
+            .upload(caller, decode(&bytes)?)
+            .await
+            .map(Reply::Uploaded);
+    }
     if path == "/v1/link/admin" {
         return shared
             .engine

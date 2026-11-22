@@ -10,7 +10,7 @@ const t = en.documents;
 const VERSION = 'ab'.repeat(32);
 const view: DocumentsView = {
   documents: [{
-    name: 'p101-datasheet.pdf', kind: 'datasheet', version: VERSION, versions: 2, pages: 2, bytes: 2048, at_ms: 1, links: ['machine:P-101'],
+    name: 'p101-datasheet.pdf', kind: 'datasheet', version: VERSION, versions: 2, pages: 2, bytes: 2048, at_ms: 1, links: ['machine:P-101'], proposed: ['kind:datasheet', 'area:Pumping station'],
     findings: [
       { kind: 'alarm', subject: 'P-101', value: 'high temperature 80 °C', page: 2, place: 'line 5', sure: 'medium', how: 'rules' },
       { kind: 'type', subject: 'P-101', value: 'Centrifugal pump', page: 1, place: 'line 3', sure: 'medium', how: 'rules' },

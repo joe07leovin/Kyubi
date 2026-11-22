@@ -32,7 +32,7 @@ import type {
   ScreenSettings,
   AdapterChoice,
   TemplateChoice,
-  FlowsView, DocumentsView, DocumentView, DocumentFindingView, DocumentDecisionView, DocumentPassageView, RefusedDocument, WritesView, WritablePoint, WaitingWrite, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
+  FlowsView, DocumentsView, DocumentUploaded, DocumentView, DocumentFindingView, DocumentDecisionView, DocumentPassageView, RefusedDocument, WritesView, WritablePoint, WaitingWrite, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
   Presentation,
   Direction,
   DraftConnection,
@@ -363,9 +363,11 @@ const chainCheck: Decoder<ChainCheck> = (value, path) => {
   }
 };
 
+export const documentUploaded = object<DocumentUploaded>({ version: text, name: text, kind: text, known: flag });
+
 export const documentsView = object<DocumentsView>({
   documents: list(object<DocumentView>({
-    name: text, kind: text, version: text, versions: count, pages: count, bytes: count, at_ms: count, links: list(text),
+    name: text, kind: text, version: text, versions: count, pages: count, bytes: count, at_ms: count, links: list(text), proposed: list(text),
     findings: list(object<DocumentFindingView>({ kind: text, subject: text, value: text, page: count, place: text, sure: text, how: text })),
     not_shown: count,
     decision: nullable(object<DocumentDecisionView>({ confirmed: flag, by: text, at_ms: count })),

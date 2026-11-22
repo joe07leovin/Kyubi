@@ -12,18 +12,20 @@ import { EmptyState } from '../../components/EmptyState';
 import { Panel } from '../../components/Panel';
 import { StatusBadge, type Tone } from '../../components/StatusBadge';
 import { Table } from '../../components/Table';
+import { Upload } from '../../components/Upload';
 import { en } from '../../strings/en';
 
 const t = en.documents;
 const SURE: Readonly<Record<string, Tone>> = { high: 'ok', medium: 'warn', low: 'none' };
 
 export function Drawings() {
-  const { settings } = useEngine();
+  const { client, settings } = useEngine();
   const [words, setWords] = useState('');
   const [search, setSearch] = useState<string | null>(null);
   const [state, reload] = usePoll((client, signal) => client.documents(search, settings.page_items, signal), `documents:${search ?? ''}`);
   return (
     <Panel title={en.model.tabs.drawings}>
+      <Upload client={client} />
       <form className="documents-search" role="search" onSubmit={(e) => { e.preventDefault(); setSearch(words.trim() === '' ? null : words.trim()); }}>
         <label htmlFor="documents-find" className="caption">{t.search}</label>
         <input id="documents-find" type="search" value={words} onChange={(e) => { setWords(e.target.value); }} />
@@ -86,6 +88,7 @@ function Document({ document: d, reload }: { readonly document: DocumentView; re
       <header className="documents-head">
         <h3 className="h3">{title}</h3>
         <span className="help">{t.about(t.meta(d.pages, d.bytes, d.versions), t.linked(d.links))}</span>
+        {d.proposed.length === 0 || d.decision !== null ? null : <span className="documents-filing">{t.filesTo(d.proposed)}</span>}
       </header>
       <Table<DocumentFindingView>
         density="compact"

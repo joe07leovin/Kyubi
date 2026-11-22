@@ -207,6 +207,7 @@ impl FakeEngine {
             schemas: None,
             ask_schemas: None,
             ask_field: None,
+            uploads: None,
             rules: None,
             ask: None,
         }
