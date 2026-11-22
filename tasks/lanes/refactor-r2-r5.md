@@ -106,3 +106,9 @@ Follow-ups for the owner: the MQTT package's own bookmark file (republish on dam
 | tests | only `run_kokonoe::tests::collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked` (expected storage refusal) |
 | web | Cypress binary not downloadable here |
 | note | the kyubi-mqtt installed tests need this container's broker; they fail the same way on main |
+
+| After merging main (5fbbd215 + fix) | Result |
+|---|---|
+| conflicts | kyubi-clr seal.rs and the architecture test: kept the shared helpers and the scan; main's new keyring line uses kyubi_fs::hex |
+| the scan found 3 new copies from main | native-notify: ledger compaction → kyubi_fs::save, a hex helper → kyubi_fs::hex, the mail date → kyubi_fs::calendar |
+| checks | fmt, clippy ok; architecture 35 passed; native-notify tests pass; affected run's other failure only the expected storage refusal |
