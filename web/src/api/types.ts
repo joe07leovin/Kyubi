@@ -281,6 +281,8 @@ export interface SetupField {
   readonly max_bytes: number;
   readonly kind: FieldKind;
   readonly default: string | null;
+  /** Kyubi may draft this value from a sentence: what the value is. */
+  readonly draft: string | null;
 }
 
 /** A package's own picture (path data on a 16 grid, checked by the engine) and its tags. */
@@ -320,13 +322,21 @@ export interface FoundPoint {
   readonly channel: { readonly address: string; readonly encoding: string };
   readonly name: string | null;
   readonly group: string | null;
+  /** The folders it was found under, outermost first. */
+  readonly path: readonly string[];
+  /** The source's labelled facts about it; `latest` is its newest value. */
+  readonly details: Readonly<Record<string, string>>;
 }
 
 export interface DraftTest {
   readonly at_ms: number;
   readonly ok: boolean;
   readonly cause: string | null;
+  /** The newest readings the test saw, newest first; never collected. */
+  readonly preview: readonly SeenReading[];
 }
+
+export interface SeenReading { readonly address: string; readonly value: string; readonly at_ms: number }
 
 export interface DraftConnection {
   readonly id: string;
@@ -337,6 +347,8 @@ export interface DraftConnection {
   readonly points: readonly string[];
   readonly found: readonly FoundPoint[];
   readonly test: DraftTest | null;
+  /** A configured connection being changed: signing replaces it. */
+  readonly replaces: boolean;
 }
 
 /** Who is asking, as the door identified them, and every role it knows. */
@@ -390,6 +402,8 @@ export type SetupEdit =
   | { readonly edit: 'points'; readonly id: string; readonly points: readonly string[] }
   | { readonly edit: 'test'; readonly id: string }
   | { readonly edit: 'browse'; readonly id: string }
+  /** Bring a configured connection into the draft, as it runs, to change it. */
+  | { readonly edit: 'open'; readonly id: string }
   | { readonly edit: 'sign' };
 
 /** The existing front-door status view, only the fields used by these screens. */

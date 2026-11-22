@@ -196,6 +196,15 @@ export class Client {
     return this.look({ operation: 'signal_names', signal: ref }, d.signalNamesView, signal);
   }
 
+  /** Draft one set-up field's value from a sentence (a field its package lets Kyubi draft). */
+  askFieldStart(connection: string, field: string, sentence: string): Promise<JobHandle> {
+    return this.call('/v1/set-up/ask/start', { connection, field, sentence }, (v) => d.decode(d.jobHandle, v));
+  }
+
+  askFieldDraft(job: string, signal: AbortSignal | null = null): Promise<SchemaDraftView> {
+    return this.call('/v1/set-up/ask/draft', { id: job }, (v) => d.decode(d.schemaDraftView, v), signal);
+  }
+
   /** Draft a schema from a sentence; the draft is kept only when a person saves it. */
   askSchemaStart(sentence: string): Promise<JobHandle> {
     return this.call('/v1/schemas/ask/start', { sentence }, (v) => d.decode(d.jobHandle, v));

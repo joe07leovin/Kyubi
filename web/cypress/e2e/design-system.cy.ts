@@ -19,6 +19,8 @@ function contrast() {
   }));
   cy.window().then(async (win) => {
     if (win.axe === undefined) { throw new Error('axe was not loaded in the application window'); }
+    // Measure the screen as it settles: a control fading from disabled to ready is not its colour.
+    await Promise.all(win.document.getAnimations().map((animation) => animation.finished.catch(() => undefined)));
     const result = await win.axe.run(win.document, { runOnly: { type: 'rule', values: ['color-contrast'] } });
     const incomplete = result.incomplete.flatMap((item) => item.nodes.map((node) => ({ target: node.target, summary: node.failureSummary })));
     expect(JSON.stringify(incomplete), 'contrast must be measured, not skipped').to.equal('[]');

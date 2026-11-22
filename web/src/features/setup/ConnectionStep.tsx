@@ -4,8 +4,8 @@
 // sources browse for points.
 // Every change is one edit of the engine-held draft; a secret goes straight to the engine's
 // secret store and is never shown again.
-import { useState } from 'react';
-import type { AdapterChoice, Direction, DraftConnection, SetupDraftView, SetupField } from '../../api/types';
+import { useEffect, useState } from 'react';
+import type { AdapterChoice, Direction, DraftConnection, FoundPoint, SetupDraftView, SetupField } from '../../api/types';
 import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { AdapterCards } from '../../components/AdapterCards';
@@ -14,7 +14,10 @@ import { EmptyState } from '../../components/EmptyState';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Table } from '../../components/Table';
 import { TextField } from '../../components/TextField';
+import { InlineAsk } from '../../components/InlineAsk';
+import { useTextDraft } from '../../app/textDraft';
 import { en } from '../../strings/en';
+import { useUrlState } from '../../app/url';
 import { StepFoot } from './StepPage';
 import { useDraftEdit, type DraftEdit } from './useDraftEdit';
 
@@ -33,7 +36,19 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
   const [choices] = usePoll((client, signal) => client.setupChoices(signal), 'setup_choices');
   const edit = useDraftEdit(view, reload);
   const connections = direction === 'in' ? view.draft.sources : view.draft.outputs;
-  const [open, setOpen] = useState<string | null>(null);
+  // Site › In sends a configured source here to change it: its settings open, and the engine
+  // brings it into the draft once (the address then forgets it).
+  const [change, setChange] = useUrlState('change');
+  const [open, setOpen] = useState<string | null>(change === '' ? null : change);
+  useEffect(() => {
+    if (change === '' || edit.busy) {
+      return;
+    }
+    if (!connections.some((c) => c.id === change)) {
+      edit.submit({ edit: 'open', id: change }, () => undefined);
+    }
+    setChange('', true);
+  }, [change, connections, edit, setChange]);
   const [adding, setAdding] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   return (
@@ -171,14 +186,14 @@ function Connection({ connection, direction, pack, edit }: {
     <section className="cfgbox" aria-label={t.settingsOf(connection.id)}>
       {pack === null ? <p className="help">{t.noPackages(direction)}</p> : null}
       <div className="field-grid">
-        {asked.map((f) => <Field key={f.id} id={`${connection.id}-${f.id}`} field={f} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />)}
+        {asked.map((f) => <Field key={f.id} id={`${connection.id}-${f.id}`} field={f} connection={connection.id} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />)}
         {secret.map((f) => <Secret key={f.id} connection={connection} field={f} edit={edit} />)}
       </div>
       {more.length === 0 ? null : (
         <details className="more-settings">
           <summary>{t.moreSettings(more.length)}</summary>
           <div className="field-grid">
-            {more.map((f) => <Field key={f.id} id={`${connection.id}-${f.id}`} field={f} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />)}
+            {more.map((f) => <Field key={f.id} id={`${connection.id}-${f.id}`} field={f} connection={connection.id} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />)}
           </div>
         </details>
       )}
@@ -193,13 +208,26 @@ function Connection({ connection, direction, pack, edit }: {
         </span>
         <button type="button" className="btn-2 btn-blued" disabled={!dirty || edit.busy} onClick={save}>{t.save}</button>
       </div>
+      {test === null || test.preview.length === 0 ? null : (
+        <Table
+          density="compact"
+          caption={t.previewCaption(connection.id, test.preview.length)}
+          rows={test.preview}
+          rowKey={(r) => `${r.address}@${String(r.at_ms)}`}
+          columns={[
+            { key: 'address', header: t.previewColumns.address, cell: (r) => <span className="mono">{r.address}</span> },
+            { key: 'value', header: t.previewColumns.value, align: 'end', cell: (r) => <span className="mono">{r.value}</span> },
+            { key: 'at', header: t.previewColumns.at, cell: (r) => <span className="mono">{en.at24(r.at_ms, now())}</span> },
+          ]}
+        />
+      )}
       {direction === 'in' ? <Points connection={connection} edit={edit} onBrowse={() => { run('browse'); }} /> : null}
     </section>
   );
 }
 
 /** One package-declared setting, drawn by its kind; nothing here knows a vendor or a field name. */
-function Field({ id, field, value, onChange }: { readonly id: string; readonly field: SetupField; readonly value: string; readonly onChange: (v: string) => void }) {
+function Field({ id, field, value, onChange, connection }: { readonly id: string; readonly field: SetupField; readonly value: string; readonly onChange: (v: string) => void; readonly connection?: string }) {
   const kind = field.kind;
   const help = kind.type === 'unsigned' || kind.type === 'decimal' ? [field.help, t.unit(kind.unit, kind.min, kind.max)].filter((s) => s !== '').join(' ') : field.help;
   if (kind.type === 'boolean' || kind.type === 'choice') {
@@ -219,8 +247,15 @@ function Field({ id, field, value, onChange }: { readonly id: string; readonly f
     <div className="field-with-help">
       <TextField id={id} label={field.label} value={value} onChange={onChange} required={field.required} />
       {help === '' ? null : <p className="help">{help}</p>}
+      {field.draft === null || connection === undefined ? null : <FieldAsk id={id} connection={connection} field={field} onDraft={onChange} />}
     </div>
   );
+}
+
+/** Ask for this field's value: the engine drafts it from what the source showed; it fills the field. */
+function FieldAsk({ id, connection, field, onDraft }: { readonly id: string; readonly connection: string; readonly field: SetupField; readonly onDraft: (v: string) => void }) {
+  const ask = useTextDraft({ start: (c, sentence) => c.askFieldStart(connection, field.id, sentence), draft: (c, job) => c.askFieldDraft(job) }, onDraft, { drafting: t.askFieldDrafting, drafted: t.askFieldDrafted });
+  return <InlineAsk id={`${id}-ask`} label={t.askField(field.label)} placeholder={t.askFieldHelp} button={t.askFieldButton} ask={ask} />;
 }
 
 /** A secret field: typed once, kept by the engine's store, shown only as "stored, changed when by whom". */
@@ -253,6 +288,18 @@ function Secret({ connection, field, edit }: { readonly connection: DraftConnect
   );
 }
 
+/** A group's name and the facts every point in it shares (a table's rows, its change column). */
+function GroupTitle({ name, rows }: { readonly name: string; readonly rows: readonly FoundPoint[] }) {
+  const first = rows[0]?.details ?? {};
+  const shared = Object.entries(first).filter(([label, value]) => label !== 'latest' && rows.every((p) => p.details[label] === value));
+  return (
+    <span className="group-title">
+      <strong>{name}</strong>
+      {shared.length === 0 ? null : <span className="help">{shared.map(([label, value]) => `${label}: ${value}`).join(' · ')}</span>}
+    </span>
+  );
+}
+
 /** What a browse found, grouped as the source groups it; the chosen ones are read. */
 function Points({ connection, edit, onBrowse }: { readonly connection: DraftConnection; readonly edit: DraftEdit; readonly onBrowse: () => void }) {
   const [chosen, setChosen] = useState<readonly string[]>(connection.points);
@@ -271,11 +318,27 @@ function Points({ connection, edit, onBrowse }: { readonly connection: DraftConn
             caption={t.pointsCaption(connection.id, connection.found.length, chosen.length)}
             rows={connection.found}
             rowKey={(p) => p.channel.address}
+            group={{
+              // The outermost folder (a database's table, a controller's area) groups the points;
+              // what every point of it shares is said once, in its heading.
+              of: (p) => p.path[0] ?? p.group ?? '',
+              title: (key, rows) => <GroupTitle name={key} rows={rows} />,
+              actions: (key, rows) => {
+                const addresses = rows.map((p) => p.channel.address);
+                return (
+                  <span className="acts">
+                    <button type="button" className="btn-3" aria-label={t.chooseAll(key)} onClick={() => { setChosen([...new Set([...chosen, ...addresses])]); }}>{t.allLabel}</button>
+                    <button type="button" className="btn-3" aria-label={t.chooseNone(key)} onClick={() => { setChosen(chosen.filter((a) => !addresses.includes(a))); }}>{t.noneLabel}</button>
+                  </span>
+                );
+              },
+            }}
             columns={[
               { key: 'use', header: t.pointColumns.use, cell: (p) => <input type="checkbox" aria-label={t.choosePoint(p.channel.address)} checked={chosen.includes(p.channel.address)} onChange={() => { toggle(p.channel.address); }} /> },
-              { key: 'address', header: t.pointColumns.address, cell: (p) => <span className="mono">{p.channel.address}</span> },
               { key: 'name', header: t.pointColumns.name, cell: (p) => p.name ?? '' },
-              { key: 'group', header: t.pointColumns.group, cell: (p) => p.group ?? '' },
+              { key: 'place', header: t.pointColumns.place, cell: (p) => p.path.slice(1).join(' / ') },
+              { key: 'latest', header: t.pointColumns.latest, align: 'end', cell: (p) => <span className="mono">{p.details.latest ?? ''}</span> },
+              { key: 'address', header: t.pointColumns.address, cell: (p) => <span className="mono">{p.channel.address}</span> },
               { key: 'encoding', header: t.pointColumns.encoding, cell: (p) => <span className="mono">{p.channel.encoding}</span> },
             ]}
           />

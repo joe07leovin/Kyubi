@@ -77,7 +77,13 @@ jobs:
           python tools/package_adapters.py --out ./target/release/packages --built "./$env:BUILT"
           if ($LASTEXITCODE) { throw 'Could not package the shipped adapters' }
       - name: Package and test the extracted executable
-        run: ./tools/package-release.ps1 -Executable "./$env:BUILT/$env:EXECUTABLE" -Packages ./target/release/packages -Platform $env:PLATFORM -Profile $env:PROFILE -Output ./dist
+        # On Windows under Windows PowerShell 5.1 as well, the shell most machines run it with.
+        run: |
+          ./tools/package-release.ps1 -Executable "./$env:BUILT/$env:EXECUTABLE" -Packages ./target/release/packages -Platform $env:PLATFORM -Profile $env:PROFILE -Output ./dist
+          if ($IsWindows) {
+            powershell -NoProfile -ExecutionPolicy Bypass -File ./tools/package-release.ps1 -Executable "./$env:BUILT/$env:EXECUTABLE" -Packages ./target/release/packages -Platform $env:PLATFORM -Profile $env:PROFILE -Output ./dist-ps51
+            if ($LASTEXITCODE) { throw 'The release check failed under Windows PowerShell 5.1' }
+          }
       - name: Software bill of materials
         run: |
           cargo install --locked cargo-cyclonedx --version 0.5.10
