@@ -47,3 +47,4 @@ proof) is in [holes-detail.md](holes-detail.md); this page stays short. Updated 
 | 23 | More write adapters (Modbus, openMAINT work orders) | ⏳ with item 5 |
 | 24 | Real-system tests: Ignition (Mac mini), Tulip (needs account), MySQL/SQL Server | ⏳ |
 | 25 | Kyubi OS desktop shell; LoRA for the small Ask model | 🅿 after the pilot |
+| 26 | Licensing: signed offline licence file (per site/box; tiers; tag and adapter limits; premium adapters and packs as entitlements; yearly expiry, grace, never stops reading); Nexo/marketplace billing | ⏳ after the pilot |
