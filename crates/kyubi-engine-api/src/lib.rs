@@ -10,6 +10,8 @@ mod ask_setup;
 pub use ask_setup::*;
 mod ports;
 pub use ports::*;
+mod data;
+pub use data::*;
 /// Reusable, transport-independent contract checks for controlled engine fixtures.
 pub mod conformance;
 

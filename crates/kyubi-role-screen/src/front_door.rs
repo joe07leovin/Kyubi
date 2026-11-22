@@ -926,6 +926,8 @@ impl Ports {
             ask_uploads: Some(self.clone()),
             ask_schemas: None,
             ask_field: None,
+            data: None,
+            ask_data: None,
             uploads: Some(self.clone()),
             rules: Some(self.clone()),
             learning: Some(self.clone()),
@@ -2346,6 +2348,40 @@ impl Ports {
             return Err(api::Error::UnknownReview);
         }
         Ok(pending)
+    }
+
+    /// Seal a read's own access record (who, the look group, `outcome`) and wait until it is
+    /// sealed: a read that must be on record (a query over the data) runs only after it.
+    pub(crate) async fn seal_read(
+        &self,
+        caller: &api::Caller,
+        outcome: &str,
+    ) -> Result<(), api::Error> {
+        let (done, sealed) = tokio::sync::oneshot::channel();
+        let mut entry = AccessLog::entry(
+            (self.now)(),
+            &api::Audit {
+                caller: caller.clone(),
+                group: Some(api::Group::Look),
+                phase: api::Phase::Read,
+                decision: api::AuditDecision::ChangeRequested,
+            },
+        );
+        outcome.clone_into(&mut entry.outcome);
+        self.access
+            .queue
+            .try_send((entry, Some(done)))
+            .map_err(|_| api::Error::AuditUnavailable)?;
+        if sealed.await.unwrap_or(false) {
+            Ok(())
+        } else {
+            Err(api::Error::AuditUnavailable)
+        }
+    }
+
+    /// The front door's config file this engine reads.
+    pub(crate) fn config(&self) -> &Path {
+        &self.config
     }
 
     /// Seal a change's own access record (who, which group, when) and wait until it is sealed.

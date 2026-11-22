@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::plan::{Plan, is_identifier};
-use crate::render::Template;
+use kyubi_templates::{Bounds, Template};
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -278,8 +278,13 @@ pub fn render_files(
             )
             .with_context(|| format!("cannot read {}", template_path.display()))?,
         )?;
-        let template = Template::parse(&spec.template, &text)?;
-        let out = Template::parse(&format!("{} (out)", spec.template), &spec.out)?;
+        let limits = crate::limits::get();
+        let bounds = Bounds {
+            depth: limits.template_depth,
+            name_chars: limits.name_chars,
+        };
+        let template = Template::parse(&spec.template, &text, bounds)?;
+        let out = Template::parse(&format!("{} (out)", spec.template), &spec.out, bounds)?;
         let mut items = vec![None];
         if let Some(each) = &spec.each {
             let words: Vec<&str> = each.split_whitespace().collect();

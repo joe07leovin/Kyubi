@@ -175,7 +175,12 @@ const GENERIC: [&str; 19] = [
 ];
 /// What the protocol layer and the codec crates may build on.
 const INFRASTRUCTURE: [&str; 4] = [CORE, FS, SECURITY, PROCESS];
-const NEW: [&str; 17] = [
+const NEW: [&str; 22] = [
+    "kyubi-formula",
+    "kyubi-expr",
+    "kyubi-data-sql",
+    "kyubi-templates",
+    "kyubi-generator",
     "kyubi-health",
     "kyubi-profiler",
     "kyubi-trend",
@@ -968,6 +973,11 @@ fn new_adapters_are_separate_and_address_types_are_a_leaf() {
     assert_eq!(
         normal_workspace_deps(ws["kyubi-command-mqtt"], &ws),
         BTreeSet::from([CORE.into(), WRITE_PROCESS.into()])
+    );
+    // The template language stands alone: no Kyubi crate, no file or network access.
+    assert_eq!(
+        normal_workspace_deps(ws["kyubi-templates"], &ws),
+        BTreeSet::new()
     );
     // The sandbox is infrastructure: it parses nothing itself and knows no document format.
     assert_eq!(
@@ -2053,6 +2063,34 @@ fn engines_talk_only_through_the_bus() {
         .collect();
     assert!(known.is_empty(), "{ENGINE_CORE} names engines {known:?}");
 }
+/// Any engine crate, on the bus or not yet (`engine = "library"`, a library the composition
+/// drives): marked in its own manifest.
+fn engine_crate(package: &Package) -> bool {
+    engine_package(package) || package.metadata["kyubi"]["engine"].as_str() == Some("library")
+}
+
+/// No engine crate depends on another engine crate, on the bus or not (normal, dev or build
+/// dependencies): what two engines share lives in a library both depend on (kyubi-expr).
+#[test]
+fn no_engine_crate_depends_on_another() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let engines: BTreeSet<&str> = ws
+        .iter()
+        .filter(|(_, p)| engine_crate(p))
+        .map(|(name, _)| name.as_str())
+        .collect();
+    assert!(engines.contains("kyubi-formula") && engines.contains("kyubi-rules-engine"));
+    let mut found = Vec::new();
+    for name in &engines {
+        for dep in &ws[*name].dependencies {
+            if dep.name != **name && engines.contains(dep.name.as_str()) {
+                found.push(format!("{name} -> {}", dep.name));
+            }
+        }
+    }
+    assert!(found.is_empty(), "engines depend on engines: {found:?}");
+}
 // ---- Typed readings (tasks/lanes/clr-typed.md) ----
 
 /// Production source text of a crate: `src/` without test modules, test files or fixtures.
@@ -2402,4 +2440,47 @@ fn every_crate_has_lints() {
     }
     missing.sort();
     assert!(missing.is_empty(), "crates without lints: {missing:?}");
+}
+
+// ---- Formula engine (tasks/lanes/formula-engine.md) ----
+
+/// Every KPI is a formula in a pack: no crate's production code names one of the shipped
+/// formulas (as an identifier or a word, in any case), so a new KPI never needs code.
+#[test]
+fn no_kpi_is_named_in_code() {
+    let meta = metadata();
+    let folder = meta.workspace_root.join("config/formulas");
+    let mut ids = BTreeSet::new();
+    for entry in std::fs::read_dir(&folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|e| e != "toml") {
+            continue;
+        }
+        let pack: toml::Table = toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        for formula in pack
+            .get("formula")
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            ids.insert(formula["id"].as_str().unwrap().to_ascii_lowercase());
+        }
+    }
+    assert!(ids.len() >= 4, "the shipped packs hold the example KPIs");
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut found = BTreeSet::new();
+    for (name, package) in workspace_packages(&meta) {
+        for text in production_text(package) {
+            let lower = text.to_ascii_lowercase();
+            for token in lower.split(|c: char| !word(c)) {
+                if ids.contains(token) {
+                    found.insert(format!("{name}: {token}"));
+                }
+            }
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "KPIs named in code (put them in a formula pack): {found:?}"
+    );
 }

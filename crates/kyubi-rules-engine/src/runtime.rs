@@ -4,12 +4,12 @@ pub mod checkpoint;
 pub(crate) mod recovery;
 mod slots;
 use crate::{
-    evaluate::{self, Evaluated, View},
     model::Model,
     plan::{self, Plan, Policy, Trigger},
     world::{InstanceView, World, expand},
 };
 use kyubi_core::{Envelope, Hash32, LogId, LogKind, Record, RecordRef, SeqId};
+use kyubi_expr::evaluate::{self, Evaluated, View};
 use kyubi_rules_contract::rules::{
     ActionRequest, ActionRetraction, BindingId, Bytes, Decision, Episode, HealthState,
     IncidentEvent, IncidentKind, InstanceKey, Position, Quality, ResultTruth, RuleHealth,
@@ -33,7 +33,7 @@ pub enum Error {
     Unit(#[from] kyubi_rules_lang::pack::Error),
     /// History cannot retain all still-needed evidence.
     #[error(transparent)]
-    History(#[from] crate::history::Error),
+    History(#[from] kyubi_expr::history::Error),
     /// Frozen encoding/identifier failure.
     #[error(transparent)]
     Value(#[from] kyubi_core::ValueError),
@@ -2276,7 +2276,7 @@ impl Engine {
             for (name, unit) in attributes {
                 names
                     .entry(format!("this.{name}"))
-                    .or_insert_with(|| crate::evaluate::Type::Number(unit.clone()));
+                    .or_insert_with(|| kyubi_expr::evaluate::Type::Number(unit.clone()));
             }
         }
         for (name, kind) in plan::thing_names() {

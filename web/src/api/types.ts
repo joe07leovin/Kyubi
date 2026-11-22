@@ -633,6 +633,26 @@ export interface SignalNamesView { readonly signal: SignalRef; readonly names: r
 export type SchemaChange = { readonly change: 'put'; readonly text: string } | { readonly change: 'remove' };
 export interface SchemaDraftView { readonly sentence: string; readonly state: AskState; readonly text: string | null; readonly provider: string | null; readonly elapsed_ms: number; readonly problem: string | null }
 
+/** Ask the data: a value of an answer (a number, text or nothing). */
+export type DataValue = number | string | null;
+export interface DataColumnView { readonly name: string; readonly type: string; readonly description: string }
+export interface DataTableView { readonly name: string; readonly description: string; readonly columns: readonly DataColumnView[] }
+/** The views a query may read and how far one may go. */
+export interface DataViewsView { readonly views: readonly DataTableView[]; readonly answer_rows: number; readonly answer_bytes: number; readonly time_ms: number; readonly view_rows: number }
+export type DataQueryState = 'running' | 'ready' | 'refused';
+export interface DataFilledView { readonly view: string; readonly rows: number; readonly complete: boolean }
+/** A query and its answer as it stands. */
+export interface DataAnswerView {
+  readonly sql: string;
+  readonly digest: string;
+  readonly state: DataQueryState;
+  readonly refused: string | null;
+  readonly columns: readonly string[];
+  readonly rows: readonly (readonly DataValue[])[];
+  readonly truncated: string | null;
+  readonly views: readonly DataFilledView[];
+  readonly elapsed_ms: number;
+}
 /** The provider Ask uses; `other` was set up by hand in site.toml and is shown, not changed here. */
 export type AskProvider = 'off' | 'claude' | 'local' | 'other';
 /** Ask's setup: the provider, whether Ask can be asked and why not, and the upload bounds. */

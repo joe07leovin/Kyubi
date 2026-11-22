@@ -65,6 +65,11 @@ pub struct Engine {
     pub writes: Option<Arc<dyn kyubi_engine_api::Writes>>,
     /// Drafting rules from a sentence (Ask); a draft never runs.
     pub ask: Option<Arc<dyn AskRules>>,
+    /// Questions over the read sides as one read-only query (`/v1/data/*`), under the look
+    /// group's read rights.
+    pub data: Option<Arc<dyn kyubi_engine_api::DataQuery>>,
+    /// Drafting such a query from a sentence (`/v1/data/ask/*`); a draft is only shown.
+    pub ask_data: Option<Arc<dyn kyubi_engine_api::AskData>>,
     /// The one document upload flow (`/v1/documents/upload`), under the context group's rights.
     pub uploads: Option<Arc<dyn kyubi_engine_api::Uploads>>,
 }
@@ -432,6 +437,12 @@ fn route(path: &str, method: &Method) -> Result<(Group, Phase), Error> {
         ("/v1/set-up/ask/start" | "/v1/set-up/ask/draft", &Method::POST) => {
             return Ok((Group::SetUp, Phase::Review));
         }
+        // Asking the data reads the read sides with the caller's own rights; nothing changes.
+        (
+            "/v1/data/views" | "/v1/data/run" | "/v1/data/answer" | "/v1/data/ask/start"
+            | "/v1/data/ask/draft",
+            &Method::POST,
+        ) => return Ok((Group::Look, Phase::Read)),
         _ => {}
     }
     let parts: Vec<_> = path.split('/').collect();
@@ -689,6 +700,35 @@ async fn dispatch(
             .administer(caller, decode(&bytes)?)
             .await
             .map(Reply::LinkAdmin);
+    }
+    if let Some(step) = path.strip_prefix("/v1/data/ask/") {
+        let ask = shared.engine.ask_data.as_ref().ok_or(Error::Unsupported)?;
+        return match step {
+            "start" => ask.start(caller, decode(&bytes)?).await.map(Reply::Job),
+            "draft" => ask
+                .draft(caller, &decode(&bytes)?)
+                .await
+                .map(|d| Reply::SchemaDraft(Box::new(d))),
+            _ => Err(Error::NotFound),
+        };
+    }
+    if let Some(step) = path.strip_prefix("/v1/data/") {
+        let data = shared.engine.data.as_ref().ok_or(Error::Unsupported)?;
+        return match step {
+            "views" => data
+                .views(caller)
+                .await
+                .map(|v| Reply::DataViews(Box::new(v))),
+            "run" => data
+                .run(caller, decode(&bytes)?, budget)
+                .await
+                .map(Reply::Job),
+            "answer" => data
+                .answer(caller, &decode(&bytes)?)
+                .await
+                .map(|a| Reply::DataAnswer(Box::new(a))),
+            _ => Err(Error::NotFound),
+        };
     }
     if let Some(step) = path.strip_prefix("/v1/set-up/ask/") {
         let ask = shared.engine.ask_field.as_ref().ok_or(Error::Unsupported)?;

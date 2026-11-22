@@ -1,0 +1,9 @@
+# Example KPI pack: mean time between failures per machine, per week.
+edition = "mtbf-example-1"
+
+[[formula]]
+id = "mtbf"
+title = "Mean time between failures: running time per fault"
+unit = "h"
+window = "7d"
+expression = "time_in(state, 'running', window) / count_of(state, 'fault', window)"

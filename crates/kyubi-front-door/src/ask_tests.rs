@@ -57,7 +57,7 @@ impl AskRules for Canned {
     }
 }
 
-fn app(ask: bool) -> Application {
+pub(crate) fn app(ask: bool) -> Application {
     let mut settings = settings::Settings::bundled().unwrap();
     settings.bind = "127.0.0.1:0".parse().unwrap();
     settings.identities = vec![
@@ -80,7 +80,7 @@ fn app(ask: bool) -> Application {
     Application::new(settings, ports, &Tokens).unwrap()
 }
 
-async fn call(
+pub(crate) async fn call(
     app: &Application,
     method: &str,
     path: &str,

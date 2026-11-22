@@ -6,6 +6,7 @@
 //! Prints feed time, readings a second, bucket memory, peak process memory (Linux) and query
 //! times; the lane's Result quotes them.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
+use kyubi_fs::calendar::MINUTE_MS;
 use kyubi_trend::{Query, Settings, Signal, Trends};
 use std::time::Instant;
 
@@ -26,7 +27,6 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let signals: usize = args.next().and_then(|a| a.parse().ok()).unwrap_or(10_000);
     let days: i64 = args.next().and_then(|a| a.parse().ok()).unwrap_or(30);
-    const MIN: i64 = 60_000;
     let end = 1_800_000_000_000_i64;
     let start = end - days * 86_400_000;
     let names: Vec<String> = (0..signals).map(|s| format!("tag-{s:05}")).collect();
@@ -40,11 +40,11 @@ fn main() {
                 "line-1",
                 name,
                 at,
-                ((at / MIN) as f64 * 0.01 + s as f64).sin(),
+                ((at / MINUTE_MS) as f64 * 0.01 + s as f64).sin(),
             );
             readings += 1;
         }
-        at += MIN;
+        at += MINUTE_MS;
     }
     let feed = fed.elapsed();
     println!("signals {signals}, days {days}, readings {readings}");

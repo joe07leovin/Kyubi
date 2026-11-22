@@ -673,8 +673,9 @@ fn late_inside_revises_and_after_close_is_named_in_expected_log() {
 #[test]
 fn settings_effective_yesterday_apply_at_merge_and_each_sample_time() {
     use kyubi_core::Hash32;
+    use kyubi_expr::evaluate::Type;
     use kyubi_rules_contract::rules::{Setting, SettingsRevision, SiteId, Value};
-    use kyubi_rules_engine::{evaluate::Type, plan::Plan, runtime::Engine};
+    use kyubi_rules_engine::{plan::Plan, runtime::Engine};
     let text = support::rule().replace(
         "condition: 'x > 10', value: 'last(x)'",
         "condition: 'true', value: 'sum(x * settings.scale, window.sample)'",
@@ -1541,10 +1542,8 @@ fn unavailable_input_reports_health_even_when_no_trigger_fires() {
 
 #[test]
 fn expanded_let_chain_cannot_bypass_the_expression_depth_limit() {
-    use kyubi_rules_engine::{
-        evaluate,
-        plan::{Error, Plan},
-    };
+    use kyubi_expr::evaluate;
+    use kyubi_rules_engine::plan::{Error, Plan};
     let policy = support::policy();
     let pack = support::pack();
     let mut definitions = "let:\n  n0: 'x'\n".to_owned();

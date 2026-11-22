@@ -1,0 +1,13 @@
+name = "site-handbook"
+version = "1.0.0"
+licence = "Apache-2.0"
+description = "The site handbook in Markdown: each machine with its signals, units and ranges, as confirmed in Kyubi."
+
+[views]
+site = 1
+machines = 1
+signals = 1
+
+[[file]]
+template = "handbook.md"
+out = "site-handbook.md"

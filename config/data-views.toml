@@ -1,0 +1,467 @@
+# Ask the data: the read sides a question may use, each as a table.
+#
+# Each view is filled from a read the screens already make (`look`: its operation and fields),
+# taking the rows at `rows` (a JSON pointer into that read's answer) and, for a read that comes
+# in pages, the next page's position at `next`. Columns say where their value is in a row
+# (`path`), what it holds (text, integer or real) and what it is, for a person and for the
+# model that drafts a query (the model sees these words, never a row). The sealed log itself
+# is never a view.
+
+[[view]]
+name = "sources"
+description = "Each source (a connection Kyubi reads from) and whether it is reading now."
+look = { operation = "sources" }
+rows = "/sources"
+[[view.column]]
+name = "source"
+path = "/source"
+type = "text"
+description = "The source's name."
+[[view.column]]
+name = "state"
+path = "/state"
+type = "text"
+description = "up, retrying, stopped and the like."
+[[view.column]]
+name = "cause"
+path = "/cause"
+type = "text"
+description = "Why it is not up, in plain words; empty when it is."
+[[view.column]]
+name = "down_since_ms"
+path = "/down_since_ms"
+type = "integer"
+description = "Since when it has not been up (Unix ms)."
+[[view.column]]
+name = "last_received_ms"
+path = "/last_received_ms"
+type = "integer"
+description = "When it last gave a reading (Unix ms)."
+[[view.column]]
+name = "next_try_ms"
+path = "/next_try_ms"
+type = "integer"
+description = "When it will next try to connect (Unix ms)."
+[[view.column]]
+name = "received"
+path = "/received"
+type = "integer"
+description = "Readings received since Kyubi started."
+[[view.column]]
+name = "adapter"
+path = "/profile/adapter"
+type = "text"
+description = "The package that reads it."
+[[view.column]]
+name = "protocol"
+path = "/profile/protocol"
+type = "text"
+description = "The protocol it speaks."
+[[view.column]]
+name = "address"
+path = "/profile/address"
+type = "text"
+description = "Where it is (host or address)."
+[[view.column]]
+name = "tags"
+path = "/profile/tags"
+type = "integer"
+description = "How many tags it reads."
+[[view.column]]
+name = "enabled"
+path = "/profile/enabled"
+type = "integer"
+description = "1 when it is switched on, 0 when not."
+
+[[view]]
+name = "readings"
+description = "The latest reading of each point (a tag of a source), or its gap."
+look = { operation = "readings", limit = 100 }
+rows = "/page/items"
+next = "/page/next"
+[[view.column]]
+name = "point"
+path = "/point"
+type = "text"
+description = "The point: source and address."
+[[view.column]]
+name = "source"
+path = "/source"
+type = "text"
+description = "The source it comes from."
+[[view.column]]
+name = "address"
+path = "/address"
+type = "text"
+description = "Its address in the source."
+[[view.column]]
+name = "meaning"
+path = "/meaning"
+type = "text"
+description = "What it is, when it is named."
+[[view.column]]
+name = "value"
+path = "/value"
+type = "text"
+description = "The latest value as read."
+[[view.column]]
+name = "number"
+path = "/value"
+type = "real"
+description = "The latest value as a number; empty when it is not one."
+[[view.column]]
+name = "unit"
+path = "/unit"
+type = "text"
+description = "Its unit, when known."
+[[view.column]]
+name = "quality"
+path = "/quality"
+type = "text"
+description = "good, uncertain or bad."
+[[view.column]]
+name = "at_ms"
+path = "/at_ms"
+type = "integer"
+description = "When it was read (Unix ms)."
+[[view.column]]
+name = "gap"
+path = "/gap"
+type = "text"
+description = "Why there is no value, when there is a gap."
+[[view.column]]
+name = "unconfirmed"
+path = "/unconfirmed"
+type = "integer"
+description = "1 when its name is not confirmed yet."
+
+[[view]]
+name = "machines"
+description = "Each machine the plant model knows, with where it is."
+look = { operation = "machines", limit = 100 }
+rows = "/page/items"
+next = "/page/next"
+[[view.column]]
+name = "id"
+path = "/node/id"
+type = "text"
+description = "The machine's id in the plant model."
+[[view.column]]
+name = "label"
+path = "/node/label"
+type = "text"
+description = "Its name."
+[[view.column]]
+name = "class"
+path = "/node/class"
+type = "text"
+description = "What kind of machine it is."
+[[view.column]]
+name = "level"
+path = "/node/level"
+type = "text"
+description = "Its level in the plant (line, unit and the like)."
+[[view.column]]
+name = "measures"
+path = "/node/measures"
+type = "integer"
+description = "How many signals it has."
+[[view.column]]
+name = "place"
+path = "/place"
+type = "text"
+description = "Where it is: the path above it."
+[[view.column]]
+name = "schema"
+path = "/schema"
+type = "text"
+description = "The schema that names it."
+[[view.column]]
+name = "kind"
+path = "/kind"
+type = "text"
+description = "Its kind in the ontology."
+[[view.column]]
+name = "last_value"
+path = "/last/value"
+type = "text"
+description = "Its newest reading's value."
+[[view.column]]
+name = "last_at_ms"
+path = "/last/at_ms"
+type = "integer"
+description = "When that was read (Unix ms)."
+
+[[view]]
+name = "source_flows"
+description = "How each source has flowed: readings in the last window, reconnects and gaps over 24 hours."
+look = { operation = "flows" }
+rows = "/sources"
+[[view.column]]
+name = "source"
+path = "/source"
+type = "text"
+description = "The source's name."
+[[view.column]]
+name = "window_readings"
+path = "/window_readings"
+type = "integer"
+description = "Readings in the last window."
+[[view.column]]
+name = "window_s"
+path = "/window_s"
+type = "integer"
+description = "How long that window is, in seconds."
+[[view.column]]
+name = "reconnects_24h"
+path = "/reconnects_24h"
+type = "integer"
+description = "Reconnects over the last 24 hours."
+[[view.column]]
+name = "gaps_24h"
+path = "/gaps_24h"
+type = "integer"
+description = "Gaps over the last 24 hours."
+[[view.column]]
+name = "missing_ms_24h"
+path = "/missing_ms_24h"
+type = "integer"
+description = "Time missing over the last 24 hours (ms)."
+[[view.column]]
+name = "connected_since_ms"
+path = "/connected_since_ms"
+type = "integer"
+description = "Connected since (Unix ms)."
+[[view.column]]
+name = "last_reading_ms"
+path = "/last_reading_ms"
+type = "integer"
+description = "Last reading (Unix ms)."
+
+[[view]]
+name = "output_flows"
+description = "How each output (where Kyubi sends) is flowing."
+look = { operation = "flows" }
+rows = "/outputs"
+[[view.column]]
+name = "output"
+path = "/output"
+type = "text"
+description = "The output's name."
+[[view.column]]
+name = "records_per_second"
+path = "/records_per_second"
+type = "real"
+description = "Records sent per second, lately."
+[[view.column]]
+name = "acknowledged"
+path = "/acknowledged"
+type = "integer"
+description = "The last record the far side confirmed."
+
+[[view]]
+name = "log_kinds"
+description = "What the sealed log holds, by kind of record (counts only, never the records)."
+look = { operation = "kept" }
+rows = "/kinds"
+[[view.column]]
+name = "kind"
+path = "/kind"
+type = "text"
+description = "The kind of record."
+[[view.column]]
+name = "records"
+path = "/records"
+type = "integer"
+description = "How many."
+
+[[view]]
+name = "alarms"
+description = "Kyubi's own alarms."
+look = { operation = "alarms", limit = 100 }
+rows = "/items"
+next = "/next"
+[[view.column]]
+name = "at_ms"
+path = "/at_ms"
+type = "integer"
+description = "When (Unix ms)."
+[[view.column]]
+name = "severity"
+path = "/severity"
+type = "text"
+description = "How bad."
+[[view.column]]
+name = "kind"
+path = "/kind"
+type = "text"
+description = "What happened."
+[[view.column]]
+name = "location"
+path = "/location"
+type = "text"
+description = "Where."
+
+[[view]]
+name = "writable_points"
+description = "Points that may be written from this box, and their limits."
+look = { operation = "writes" }
+rows = "/points"
+[[view.column]]
+name = "alias"
+path = "/alias"
+type = "text"
+description = "The point's write name."
+[[view.column]]
+name = "source"
+path = "/source"
+type = "text"
+description = "Its source."
+[[view.column]]
+name = "address"
+path = "/address"
+type = "text"
+description = "Its address."
+[[view.column]]
+name = "minimum"
+path = "/minimum"
+type = "real"
+description = "Lowest value allowed."
+[[view.column]]
+name = "maximum"
+path = "/maximum"
+type = "real"
+description = "Highest value allowed."
+[[view.column]]
+name = "max_step"
+path = "/max_step"
+type = "real"
+description = "Largest change in one write."
+[[view.column]]
+name = "ttl_ms"
+path = "/ttl_ms"
+type = "integer"
+description = "How long a request waits for approval (ms)."
+
+[[view]]
+name = "writes_waiting"
+description = "Write requests waiting for approval."
+look = { operation = "writes" }
+rows = "/waiting"
+[[view.column]]
+name = "id"
+path = "/id"
+type = "text"
+description = "The request."
+[[view.column]]
+name = "source"
+path = "/source"
+type = "text"
+description = "Its source."
+[[view.column]]
+name = "address"
+path = "/address"
+type = "text"
+description = "Its address."
+[[view.column]]
+name = "value"
+path = "/value"
+type = "real"
+description = "The value asked for."
+[[view.column]]
+name = "by"
+path = "/by"
+type = "text"
+description = "Who asked."
+[[view.column]]
+name = "at_ms"
+path = "/at_ms"
+type = "integer"
+description = "When (Unix ms)."
+[[view.column]]
+name = "expires_ms"
+path = "/expires_ms"
+type = "integer"
+description = "When it expires (Unix ms)."
+[[view.column]]
+name = "reason"
+path = "/reason"
+type = "text"
+description = "Why, in their words."
+
+[[view]]
+name = "writes_done"
+description = "The last writes and how each ended."
+look = { operation = "writes" }
+rows = "/last"
+[[view.column]]
+name = "id"
+path = "/id"
+type = "text"
+description = "The request."
+[[view.column]]
+name = "source"
+path = "/source"
+type = "text"
+description = "Its source."
+[[view.column]]
+name = "address"
+path = "/address"
+type = "text"
+description = "Its address."
+[[view.column]]
+name = "value"
+path = "/value"
+type = "real"
+description = "The value written or refused."
+[[view.column]]
+name = "outcome"
+path = "/outcome"
+type = "text"
+description = "confirmed, rejected, expired and the like."
+[[view.column]]
+name = "at_ms"
+path = "/at_ms"
+type = "integer"
+description = "When (Unix ms)."
+
+[[view]]
+name = "rules"
+description = "The site's rules and their state."
+look = { operation = "rules" }
+rows = "/items"
+[[view.column]]
+name = "id"
+path = "/id"
+type = "text"
+description = "The rule."
+[[view.column]]
+name = "name"
+path = "/name"
+type = "text"
+description = "Its name."
+[[view.column]]
+name = "state"
+path = "/state"
+type = "text"
+description = "Running, paused, waiting for approval and the like."
+[[view.column]]
+name = "since_ms"
+path = "/since_ms"
+type = "integer"
+description = "In that state since (Unix ms)."
+[[view.column]]
+name = "summary"
+path = "/summary"
+type = "text"
+description = "What it does, in plain words."
+[[view.column]]
+name = "cross_site"
+path = "/cross_site"
+type = "integer"
+description = "1 when it reads more than one site."
+[[view.column]]
+name = "waiting"
+path = "/waiting"
+type = "integer"
+description = "1 when a version waits for approval."

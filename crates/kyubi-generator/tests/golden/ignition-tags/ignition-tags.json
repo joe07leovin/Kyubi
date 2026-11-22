@@ -1,0 +1,51 @@
+{
+  "name": "press-shop",
+  "tagType": "Folder",
+  "tags": [
+    {
+      "name": "press-shop_line-1_oven-1",
+      "tagType": "Folder",
+      "tags": [
+        {
+          "name": "temperature",
+          "tagType": "AtomicTag",
+          "valueSource": "opc",
+          "opcServer": "Ignition OPC UA Server",
+          "opcItemPath": "ns=2;s=Oven1.Temp",
+          "dataType": "Int2",
+          "engUnit": "°C",
+          "engLow": 0.0,
+          "engHigh": 300.0,
+          "documentation": "press-shop/line-1/oven-1/temperature"
+        }
+      ]
+    },
+    {
+      "name": "press-shop_line-1_press-3",
+      "tagType": "Folder",
+      "tags": [
+        {
+          "name": "running",
+          "tagType": "AtomicTag",
+          "valueSource": "opc",
+          "opcServer": "Ignition OPC UA Server",
+          "opcItemPath": "ns=2;s=Press3.Run",
+          "dataType": "Boolean",
+          "documentation": "press-shop/line-1/press-3/running"
+        },
+        {
+          "name": "speed",
+          "tagType": "AtomicTag",
+          "valueSource": "opc",
+          "opcServer": "Ignition OPC UA Server",
+          "opcItemPath": "ns=2;s=Press3.Speed",
+          "dataType": "Float4",
+          "engUnit": "rpm",
+          "engLow": 0.0,
+          "engHigh": 120.0,
+          "documentation": "press-shop/line-1/press-3/speed"
+        }
+      ]
+    }
+  ]
+}

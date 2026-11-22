@@ -327,6 +327,8 @@ impl Installed {
                     ask_setup: None,
                     ask_uploads: None,
                     ask_field: None,
+                    data: None,
+                    ask_data: None,
                     uploads: None,
                     rules: None,
                     learning: None,

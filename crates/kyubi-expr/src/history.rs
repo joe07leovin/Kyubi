@@ -38,6 +38,26 @@ pub struct Gap {
     /// Gap's clock bounds used only for backfill timestamp admission.
     pub clock_bounds: (i64, i64),
 }
+/// A raw reading's value as the evaluator sees it: integers exact, floats finite, flags as
+/// flags, no unit (the caller's binding gives it one); anything else is unknown.
+pub fn project(raw: &kyubi_core::RawReading) -> Value {
+    use kyubi_core::ScalarValue;
+    use kyubi_rules_contract::rules::Finite;
+    match raw.channel.encoding.decode_scalar(raw.payload.as_bytes()) {
+        Some(ScalarValue::Signed(v)) => Value::Integer(v, String::new()),
+        Some(ScalarValue::Unsigned(v)) => i64::try_from(v)
+            .map(|v| Value::Integer(v, String::new()))
+            .unwrap_or(Value::Unknown),
+        Some(ScalarValue::Float32(v)) => Finite::new(f64::from(v))
+            .map(|v| Value::Quantity(v, String::new()))
+            .unwrap_or(Value::Unknown),
+        Some(ScalarValue::Float64(v)) => Finite::new(v)
+            .map(|v| Value::Quantity(v, String::new()))
+            .unwrap_or(Value::Unknown),
+        Some(ScalarValue::Boolean(v)) => Value::Bool(v),
+        None => Value::Unknown,
+    }
+}
 /// One channel's history. Retention and capacity come from admission policy.
 #[derive(Debug, Clone, Default)]
 pub struct History {
@@ -141,20 +161,7 @@ impl History {
                         Quality::Good
                     },
                 };
-                if !backfill {
-                    for (index, gap) in self.gaps.iter_mut().enumerate() {
-                        if gap.end.is_none() {
-                            gap.end = Some(at);
-                            if let Some(journal) = &mut self.journal {
-                                journal.push(Change::Closed(index));
-                            }
-                        }
-                    }
-                }
-                if let Some(journal) = &mut self.journal {
-                    journal.push(Change::Reading);
-                }
-                self.readings.push(Reading {
+                self.admit(Reading {
                     reference,
                     hash: *envelope.hash(),
                     at,
@@ -187,6 +194,24 @@ impl History {
             _ => return Err(Error::Kind),
         }
         Ok(())
+    }
+    /// Admit a reading projected from any sealed record (a business record's field as well as a
+    /// raw reading); an ordinary reading ends the open gaps. Capacity is the caller's check.
+    pub fn admit(&mut self, reading: Reading) {
+        if !reading.backfill {
+            for (index, gap) in self.gaps.iter_mut().enumerate() {
+                if gap.end.is_none() {
+                    gap.end = Some(reading.at);
+                    if let Some(journal) = &mut self.journal {
+                        journal.push(Change::Closed(index));
+                    }
+                }
+            }
+        }
+        if let Some(journal) = &mut self.journal {
+            journal.push(Change::Reading);
+        }
+        self.readings.push(reading);
     }
     /// Last reading by event time, with ties resolved by merged order. Holds never cross gaps.
     pub fn value(&self, at: i64, hold: i64, uncertain: bool) -> Evaluated {
@@ -437,7 +462,7 @@ impl Histories {
         }
     }
     /// Start keeping what a tick changes (no history is copied).
-    pub(crate) fn begin(&mut self) {
+    pub fn begin(&mut self) {
         self.journal = Some(Journal {
             ids: self.ids.clone(),
             length: self.list.len(),
@@ -445,7 +470,7 @@ impl Histories {
         });
     }
     /// The tick is sealed: forget how to undo it.
-    pub(crate) fn commit(&mut self) {
+    pub fn commit(&mut self) {
         if let Some(journal) = self.journal.take() {
             for id in journal.touched {
                 if let Some(Some(history)) = self.list.get_mut(id as usize) {
@@ -455,7 +480,7 @@ impl Histories {
         }
     }
     /// Undo what the tick changed: every touched history, then the list as it was.
-    pub(crate) fn rollback(&mut self) {
+    pub fn rollback(&mut self) {
         let Some(journal) = self.journal.take() else {
             return;
         };

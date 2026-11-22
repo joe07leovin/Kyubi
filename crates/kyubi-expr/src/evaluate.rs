@@ -1253,7 +1253,8 @@ fn call(
     })
 }
 
-fn references<'a>(expression: &'a Expression, names: &mut Vec<&'a str>) {
+/// Every atom an expression names (literals included), in reading order.
+pub fn references<'a>(expression: &'a Expression, names: &mut Vec<&'a str>) {
     match expression {
         Expression::Atom(n) => names.push(n),
         Expression::Unary(_, e) => references(e, names),

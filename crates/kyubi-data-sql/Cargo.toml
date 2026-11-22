@@ -1,0 +1,24 @@
+[package]
+name = "kyubi-data-sql"
+description = "Ask the data: named read-side views as data, one checked read-only SELECT over them and a bounded runner. Built on SQLite through rusqlite (its own parser and authorizer decide what a query may do); no other query engine."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The authorizer and progress handler need `hooks`; `limits` sets SQLite's own limits.
+rusqlite = { workspace = true, features = ["hooks"] }
+kyubi-core.workspace = true
+kyubi-engine-api.workspace = true
+serde.workspace = true
+sha2.workspace = true
+tokio = { workspace = true, features = ["rt"] }
+serde_json.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "macros"] }
+
+[lints]
+workspace = true
