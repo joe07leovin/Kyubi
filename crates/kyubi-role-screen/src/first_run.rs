@@ -35,6 +35,28 @@ pub(crate) fn first_run(config: &Path) -> FirstRun {
     // encrypted when it finishes (the keys are the same store `kyubi keys` uses).
     FirstRun::new(&state, Arc::new(StoreKeys::new(state.join("secrets"))))
         .with_at_rest(Arc::new(kyubi_base::at_rest::Wizard::new(config)))
+        .with_policy(policy(config))
+}
+
+/// The site's first-run policy (`first-run.toml` beside the configuration); the shipped
+/// defaults when there is none. A file that cannot be read is said and the defaults hold:
+/// they are the safe values.
+fn policy(config: &Path) -> kyubi_security::first_run::Policy {
+    let path = config
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."))
+        .join("first-run.toml");
+    match std::fs::read_to_string(&path) {
+        Ok(text) => toml::from_str(&text).unwrap_or_else(|e| {
+            tracing::warn!(
+                "{} is not valid, the shipped first-run policy holds: {e}",
+                path.display()
+            );
+            kyubi_security::first_run::Policy::default()
+        }),
+        Err(_) => kyubi_security::first_run::Policy::default(),
+    }
 }
 
 fn door_file(config: &Path) -> PathBuf {

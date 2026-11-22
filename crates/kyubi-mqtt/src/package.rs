@@ -13,7 +13,7 @@ use kyubi_credentials::CredentialValues;
 use kyubi_sink_process::{Error, server::Backend};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    io::{Read, Write},
+    io::Read,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -710,16 +710,7 @@ impl<T: KokonoeTransport> Backend for Package<T> {
     }
 }
 fn atomic(path: &Path, bytes: &[u8]) -> Result<(), Error> {
-    let temporary = path.with_extension("next");
-    let mut file =
-        std::fs::File::create(&temporary).map_err(|error| Error::io(&temporary, error))?;
-    file.write_all(bytes)
-        .map_err(|error| Error::io(&temporary, error))?;
-    file.sync_all()
-        .map_err(|error| Error::io(&temporary, error))?;
-    kyubi_fs::rename(&temporary, path).map_err(|error| Error::io(path, error))?;
-    kyubi_fs::sync_dir(path.parent().ok_or(Error::Protocol)?)
-        .map_err(|error| Error::io(path, error))
+    kyubi_fs::save(path, bytes).map_err(|error| Error::io(path, error))
 }
 
 #[derive(serde::Deserialize)]

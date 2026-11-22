@@ -11,11 +11,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-/// The longest sentence, in bytes.
-const SENTENCE_BYTES: usize = 1024;
-/// The most drafts kept at once; the oldest finished one goes first.
-const DRAFTS: usize = 16;
-
 struct Entry {
     owner: api::Caller,
     view: api::AskDraftView,
@@ -95,8 +90,13 @@ impl api::AskRules for AskJobs {
         caller: &api::Caller,
         sentence: api::AskSentence,
     ) -> Result<api::JobHandle, api::Error> {
+        let screens =
+            crate::front_door::Screens::load(&self.config).map_err(|_| api::Error::Unavailable)?;
         let text = sentence.sentence.trim().to_owned();
-        if text.is_empty() || text.len() > SENTENCE_BYTES || text.chars().any(char::is_control) {
+        if text.is_empty()
+            || text.len() > screens.sentence_bytes
+            || text.chars().any(char::is_control)
+        {
             return Err(api::Error::InvalidRequest);
         }
         let asking = match &self.port {
@@ -106,7 +106,7 @@ impl api::AskRules for AskJobs {
         let id = format!("ask-{}", self.next.fetch_add(1, Ordering::Relaxed));
         {
             let mut drafts = self.drafts.lock().map_err(|_| api::Error::Unavailable)?;
-            if drafts.len() >= DRAFTS {
+            if drafts.len() >= screens.drafts {
                 let finished = drafts
                     .iter()
                     .filter(|(_, e)| e.view.state != api::AskState::Drafting)
@@ -499,7 +499,7 @@ mod tests {
             }),
         );
         let anna = caller("anna");
-        for bad in ["", "   ", "tab\there", &"x".repeat(SENTENCE_BYTES + 1)] {
+        for bad in ["", "   ", "tab\there", &"x".repeat(1024 + 1)] {
             assert_eq!(
                 jobs.start(&anna, sentence(bad)).await.unwrap_err(),
                 api::Error::InvalidRequest,

@@ -405,9 +405,10 @@ impl EvidenceWeights {
         measures: &BTreeSet<String>,
         parts: &BTreeSet<String>,
     ) -> ClassCandidate {
-        const ALPHA_MISSING: f64 = 0.6;
-        const BETA_UNEXPECTED: f64 = 0.4;
-        const EXPECTED: f64 = 0.5;
+        // Shipped values from config/evidence-policy.toml (build time).
+        const ALPHA_MISSING: f64 = MISSING_WEIGHT;
+        const BETA_UNEXPECTED: f64 = UNEXPECTED_WEIGHT;
+        const EXPECTED: f64 = EXPECTED_SHARE;
         let listed_parts: BTreeSet<String> = ontology
             .effective_rules(class)
             .parts
@@ -453,7 +454,7 @@ impl EvidenceWeights {
 
     /// Inverse-class-frequency specificity of `measure` across ontology classes.
     pub fn measure_specificity(&self, measure: &str) -> f64 {
-        const COMMON: f64 = 0.3;
+        const COMMON: f64 = COMMON_SHARE;
         let mut classes = BTreeSet::new();
         let mut having = 0_usize;
         let mut strongest: f64 = 0.0;

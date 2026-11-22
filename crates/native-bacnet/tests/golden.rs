@@ -57,7 +57,7 @@ async fn simulator_runs_seal_what_the_golden_recorded() {
 fn wires() -> Vec<kyubi_clr::profile::Wire> {
     let w = |path: &str, hex: &str| kyubi_clr::profile::Wire {
         path: path.into(),
-        bytes: kyubi_clr::sample::unhex(hex).unwrap(),
+        bytes: kyubi_fs::hex::decode_lower(hex).unwrap(),
     };
     vec![
         w("0:1:85", "3e443fc000003f4e8204004f"),
@@ -128,7 +128,7 @@ fn flag_quality_is_data_and_hostile_values_are_refused() {
         language
             .decode(&Wire {
                 path: "0:1:85".into(),
-                bytes: kyubi_clr::sample::unhex(hex).unwrap(),
+                bytes: kyubi_fs::hex::decode_lower(hex).unwrap(),
             })
             .map(|m| m.quality)
     };
@@ -149,7 +149,7 @@ fn flag_quality_is_data_and_hostile_values_are_refused() {
     ] {
         let wire = Wire {
             path: path.into(),
-            bytes: kyubi_clr::sample::unhex(hex).unwrap(),
+            bytes: kyubi_fs::hex::decode_lower(hex).unwrap(),
         };
         assert!(language.decode(&wire).is_err(), "{path} {hex}");
     }
