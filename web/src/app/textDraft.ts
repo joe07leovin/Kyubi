@@ -1,0 +1,51 @@
+// Start a draft (an Ask), wait for it, then fill the caller's editor with its text. The engine
+// drafts and checks; nothing is kept until a person saves.
+import { useState } from 'react';
+import type { Client } from '../api/client';
+import type { JobHandle, SchemaDraftView } from '../api/types';
+import type { TextDraft } from '../components/InlineAsk';
+import { en } from '../strings/en';
+import { useEngine } from './engine';
+
+export interface DraftCalls {
+  readonly start: (client: Client, sentence: string) => Promise<JobHandle>;
+  readonly draft: (client: Client, job: string) => Promise<SchemaDraftView>;
+}
+
+/** Start a draft, wait for it, then `fill` the text; says what happened in the words given. */
+export function useTextDraft(calls: DraftCalls, fill: (text: string) => void, words: { readonly drafting: string; readonly drafted: (provider: string) => string }): TextDraft {
+  const { client, settings } = useEngine();
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+  return {
+    busy,
+    said,
+    run: (sentence) => {
+      setBusy(true);
+      setSaid(words.drafting);
+      const wait = () => new Promise<void>((resolve) => { window.setTimeout(resolve, settings.refresh_ms); });
+      void (async () => {
+        try {
+          const job = await calls.start(client, sentence);
+          for (;;) {
+            const draft = await calls.draft(client, job.id);
+            if (draft.state === 'ready' && draft.text !== null) {
+              fill(draft.text);
+              setSaid(words.drafted(draft.provider ?? ''));
+              break;
+            }
+            if (draft.state === 'failed') {
+              setSaid(draft.problem ?? en.refused.unavailable);
+              break;
+            }
+            await wait();
+          }
+        } catch {
+          setSaid(en.refused.unavailable);
+        }
+        setBusy(false);
+      })();
+    },
+  };
+}
+

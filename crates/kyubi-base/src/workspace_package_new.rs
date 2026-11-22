@@ -58,6 +58,7 @@ fn form(config: &Path, package: &InstalledAdapter) -> anyhow::Result<SetupAdapte
     schema.fields.insert(
         0,
         SetupField {
+            draft: None,
             id: ID.into(),
             label: "Connection ID".into(),
             help: "Unique immutable source identity, separate from adapter settings".into(),
@@ -81,6 +82,7 @@ fn form(config: &Path, package: &InstalledAdapter) -> anyhow::Result<SetupAdapte
         schema.fields.insert(
             1,
             SetupField {
+                draft: None,
                 id: RUNTIME.into(),
                 label: "Reviewed runtime profile".into(),
                 help: "Pinned executable and invocation; test runs this local code".into(),

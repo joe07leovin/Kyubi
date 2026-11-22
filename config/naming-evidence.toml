@@ -11,6 +11,14 @@ absurd = 1e15
 step_share = 0.1
 reset_share = 0.5
 level_gain = 0.05
+# The fast checks every reading gets (maths matrix row 1): a spike is this many running
+# deviations from the running level (and one reading adds at most this much to the change
+# sums); off-rate is a gap this many times longer or shorter than the tag's pace; without
+# declared limits, out of range is beyond the learnt span by this share of it.
+[profiler.checks]
+spike_deviations = 6.0
+rate_factor = 4.0
+range_margin = 0.5
 
 # Weakest evidence kind accepted, from the pattern pack's list. Empty accepts any kind.
 [minimum_evidence]

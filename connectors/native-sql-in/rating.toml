@@ -1,0 +1,4 @@
+values_per_second = 500
+warmup_ms = 1000
+measurement_ms = 5000
+conditions = "Local PostgreSQL 16 fed about 1,000 rows/s for the selected tag (Kepware narrow table), 100 ms host poll, local block WAL; the load test in tutorial 037 measures more"
