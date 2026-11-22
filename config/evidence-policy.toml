@@ -2,3 +2,11 @@ site_cap = 50.0
 shrinkage_gamma = 0.5
 tversky_min_score = 0.65
 minimum_gamma = 0.05
+# Machine-type scoring weights (Tversky similarity over measures): weight of a missing expected
+# measure, weight of an unexpected one, the share above which a measure counts as expected for a
+# type, the share above which a measure counts as common to a type, and below which a pair is rare.
+missing_weight = 0.6
+unexpected_weight = 0.4
+expected_share = 0.5
+common_share = 0.3
+rare_share = 0.05
