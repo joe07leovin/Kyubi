@@ -138,6 +138,16 @@ def digest(path: Path) -> None:
     path.with_name(path.name + ".sha256").write_text(f"{sha}  {path.name}\n", encoding="ascii")
 
 
+def brand(into: Path) -> Path:
+    """Kyubi's mark, made from the logo now (tools/brand_images.py): icons and installer images."""
+    subprocess.run([sys.executable, str(ROOT / "tools/brand_images.py"), str(into)], check=True,
+                   stdout=subprocess.DEVNULL)
+    for name in ("kyubi.ico", "kyubi.icns", "side.bmp", "header.bmp", "hicolor/scalable/apps/kyubi.svg"):
+        if not (into / name).is_file():
+            raise SystemExit(f"package_install: the mark was not made: {into / name} is missing")
+    return into
+
+
 def stage_linux(archive: Path, root: Path, values: dict) -> None:
     """The installed file tree, as it will be on the machine."""
     program = root / values["program"].lstrip("/")
@@ -156,6 +166,18 @@ def stage_linux(archive: Path, root: Path, values: dict) -> None:
     docs.mkdir(parents=True, exist_ok=True)
     install = program / "install.md"
     shutil.copy2(install if install.exists() else ROOT / "docs/install.md", docs / "install.md")
+    # Kyubi's mark in the icon theme, and a menu entry that opens Kyubi's page in the browser.
+    marks = brand(Path(tempfile.mkdtemp(prefix="kyubi-brand-")))
+    try:
+        shutil.copytree(marks / "hicolor", root / "usr/share/icons/hicolor", dirs_exist_ok=True)
+    finally:
+        shutil.rmtree(marks)
+    entry = root / "usr/share/applications" / f"{values['name']}.desktop"
+    entry.parent.mkdir(parents=True, exist_ok=True)
+    entry.write_text(
+        "[Desktop Entry]\nType=Application\nName=Kyubi\n"
+        f"Comment={values['summary']}\nExec=xdg-open {values['sign_in']}\n"
+        "Icon=kyubi\nTerminal=false\nCategories=Utility;\n", encoding="utf-8")
 
 
 def scripts(values: dict) -> dict:
@@ -371,6 +393,7 @@ def windows(args) -> None:
     result = out / f"Kyubi-Setup-{args.profile}-{args.version}.exe"
     roles = Path(tempfile.mkdtemp(prefix="kyubi-nsis-")) / "roles.nsh"
     roles.write_text(nsis_roles(values), encoding="utf-8")
+    marks = brand(roles.parent / "brand")
     defines = {
         "SOURCE": folder, "OUTFILE": result, "VERSION": args.version, "PROFILE": args.profile,
         "PROFILE_TITLE": values["profile_title"], "NAME": values["name"],
@@ -380,6 +403,7 @@ def windows(args) -> None:
         "FIRST_RUN": values["first_run"],
         "LOGIN": values["sign_in"],
         "START_WAIT": values["start_wait_seconds"], "CODE_WAIT": values["code_wait_seconds"],
+        "BRAND": marks,
     }
     command = [args.makensis, "-V2", "-WX", "-INPUTCHARSET", "UTF8"]
     command += [f"-D{name}={value}" for name, value in defines.items()]
@@ -448,6 +472,9 @@ def macos(args) -> None:
     uninstall.write_text(render((PACKAGING / "macos/uninstall.sh").read_text(encoding="utf-8"), values),
                          encoding="utf-8")
     uninstall.chmod(0o755)
+    marks = brand(stage / "brand")
+    shutil.copy2(marks / "kyubi.icns", program / "kyubi.icns")
+    shutil.rmtree(marks)
     scripts_folder = stage / "scripts"
     scripts_folder.mkdir(parents=True)
     for name in ("preinstall", "postinstall"):

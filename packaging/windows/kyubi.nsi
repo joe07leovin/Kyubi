@@ -48,6 +48,16 @@ Var CodeLabel
 Var CopyButton
 !include "${ROLES}"
 
+; Kyubi's mark, made from the logo at build time (tools/brand_images.py; package_install.py
+; passes the folder): the icon, the welcome/finish side image and the page header.
+!define MUI_ICON "${BRAND}\kyubi.ico"
+!define MUI_UNICON "${BRAND}\kyubi.ico"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "${BRAND}\side.bmp"
+!define MUI_UNWELCOMEFINISHPAGE_BITMAP "${BRAND}\side.bmp"
+!define MUI_HEADERIMAGE
+!define MUI_HEADERIMAGE_RIGHT
+!define MUI_HEADERIMAGE_BITMAP "${BRAND}\header.bmp"
+!define MUI_HEADERIMAGE_UNBITMAP "${BRAND}\header.bmp"
 !define MUI_WELCOMEPAGE_TITLE "Install Kyubi"
 !define MUI_WELCOMEPAGE_TEXT "Kyubi runs as a Windows service and starts with this PC.$\r$\n$\r$\nProgram goes to ${PROGRAM}.$\r$\nYour data goes to ${DATA} and is kept when Kyubi is removed."
 !insertmacro MUI_PAGE_WELCOME
@@ -165,6 +175,9 @@ Section "Kyubi"
   ${EndIf}
   File /r "${SOURCE}\*.*"
   File "/oname=$INSTDIR\kyubi.toml.template" "${TEMPLATE}"
+  File "/oname=$INSTDIR\kyubi.ico" "${BRAND}\kyubi.ico"
+  ; The Start menu opens Kyubi's page in the browser, with Kyubi's mark.
+  CreateShortcut "$SMPROGRAMS\Kyubi.lnk" "$WINDIR\explorer.exe" '"${LOGIN}"' "$INSTDIR\kyubi.ico" 0
   ; The role this box runs as: only its roles register when kyubi starts.
   FileOpen $9 "$INSTDIR\install.toml" w
   FileWrite $9 "# The role this box was installed as; written by the installer.$\r$\n[install]$\r$\nprofile = $\"$Role$\"$\r$\n"
@@ -240,6 +253,7 @@ Section "Kyubi"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "KyubiRole" "$Role"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "Publisher" "Kyubi"
+  WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\kyubi.ico"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegStr HKLM "${UNINSTALL_KEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
@@ -368,6 +382,8 @@ Section "Uninstall"
     Pop $0
     Sleep 3000
   ${EndIf}
+  SetShellVarContext all
+  Delete "$SMPROGRAMS\Kyubi.lnk"
   RMDir /r "$INSTDIR"
   DeleteRegKey HKLM "${UNINSTALL_KEY}"
   ; The sealed log is kept unless the person says otherwise; a silent uninstall keeps it unless
