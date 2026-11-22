@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { App } from '../../app/App';
 import { en } from '../../strings/en';
@@ -27,6 +28,7 @@ async function toStepThree() {
   type(en.password.name, 'Anna');
   type(en.password.password, 'correct horse battery');
   fireEvent.click(screen.getByRole('button', { name: en.password.submit }));
+  fireEvent.click(await screen.findByRole('button', { name: t.recovery.make }));
   await screen.findByText(KEY);
   fireEvent.click(screen.getByLabelText(t.recovery.stored));
   fireEvent.click(screen.getByRole('button', { name: t.next }));
@@ -90,6 +92,7 @@ describe('First run', () => {
     type(t.admin.code, '4821-7736');
     fireEvent.click(next());
     expect(await screen.findByRole('heading', { name: t.recovery.title })).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: t.recovery.make }));
     expect(await screen.findByText(KEY)).toBeTruthy();
     expect(tries).toBe(2);
     expectAccessible(container);
@@ -125,14 +128,19 @@ describe('First run', () => {
     const offer = [card('native-opcua', 'plant', ['Plant', 'Poll', 'OPC UA'], true), card('native-sap', 'business', ['Business', 'SAP'], false), card('native-mqtt-json', 'out', ['Output', 'MQTT'], true, true)];
     const { fake, container } = box({
       ...ready,
-      '/v1/first-run/plugins': (body) => (Array.isArray(body.install) ? { status: 200, body: { installed: body.install } } : { status: 200, body: { plugins: offer } }),
+      '/v1/first-run/plugins': (body) => (Array.isArray(body.install)
+        ? { status: 202, body: { job: '1', done: false, results: body.install.map((id: unknown) => ({ id, result: 'waiting' })) } }
+        : { status: 200, body: { plugins: offer } }),
+      // Asked about until it is done (the install runs as a job).
+      '/v1/first-run/plugins/job': () => ({ status: 200, body: { job: '1', done: true, results: [{ id: 'native-sap', result: 'installed' }] } }),
       'look:setup_draft': ok(nothing),
     });
     await screen.findByRole('heading', { name: t.signIn.title });
     type(en.password.name, 'Anna');
     type(en.password.password, 'correct horse battery');
     fireEvent.click(screen.getByRole('button', { name: en.password.submit }));
-    await screen.findByText(KEY);
+    fireEvent.click(await screen.findByRole('button', { name: t.recovery.make }));
+  await screen.findByText(KEY);
     fireEvent.click(screen.getByLabelText(t.recovery.stored));
     fireEvent.click(screen.getByRole('button', { name: t.next }));
     expect(await screen.findByRole('heading', { name: t.connect.title })).toBeTruthy();
@@ -167,6 +175,35 @@ describe('First run', () => {
     // The first run ends after the install, not before.
     const order = fake.calls.map((c) => c.path).filter((p) => p === '/v1/first-run/finish' || p === '/v1/first-run/plugins');
     expect(order[order.length - 1]).toBe('/v1/first-run/finish');
+  });
+
+  it('a connector that is not installed stays on the page with its reason; Go on ends the first run', async () => {
+    const card = (id: string) => ({ id, version: '1.0.0', group: 'plant', description: `${id} line`, icon: ['M2 2h4'], tags: ['Plant'], ticked: true, installed: false });
+    const { fake } = box({
+      ...ready,
+      '/v1/first-run/plugins': (body) => (Array.isArray(body.install)
+        ? { status: 202, body: { job: '7', done: true, results: [{ id: 'native-opcua', result: 'installed' }, { id: 'native-postgres', result: 'failed', reason: 'the program file cannot be copied' }] } }
+        : { status: 200, body: { plugins: [card('native-opcua'), card('native-postgres')] } }),
+      'look:setup_draft': ok(nothing),
+    });
+    await screen.findByRole('heading', { name: t.signIn.title });
+    type(en.password.name, 'Anna');
+    type(en.password.password, 'correct horse battery');
+    fireEvent.click(screen.getByRole('button', { name: en.password.submit }));
+    fireEvent.click(await screen.findByRole('button', { name: t.recovery.make }));
+    await screen.findByText(KEY);
+    fireEvent.click(screen.getByLabelText(t.recovery.stored));
+    fireEvent.click(screen.getByRole('button', { name: t.next }));
+    await screen.findByRole('heading', { name: t.connect.title });
+    fireEvent.click(screen.getByRole('button', { name: t.connect.go }));
+    expect(await screen.findByText(t.connect.notAll)).toBeTruthy();
+    expect(screen.getByText(`${t.connect.outcome.failed}: the program file cannot be copied`)).toBeTruthy();
+    expect(screen.getByText(t.connect.outcome.installed)).toBeTruthy();
+    // Not ended while the person reads why.
+    expect(fake.calls.some((c) => c.path === '/v1/first-run/finish')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: t.connect.goAnyway }));
+    expect(await screen.findByRole('heading', { name: t.site.title })).toBeTruthy();
+    expect(fake.calls.some((c) => c.path === '/v1/first-run/finish')).toBe(true);
   });
 
   it('a box that offers no connectors ends the first run and goes on', async () => {
@@ -230,7 +267,32 @@ describe('First run', () => {
     type(en.password.name, 'Anna');
     type(en.password.password, 'correct horse battery');
     fireEvent.click(screen.getByRole('button', { name: en.password.submit }));
+    fireEvent.click(await screen.findByRole('button', { name: t.recovery.make }));
     expect(await screen.findByText(KEY)).toBeTruthy();
+  });
+
+  it('issues the recovery key only on a click, once, and a remount keeps the key shown', async () => {
+    let issued = 0;
+    const fake = fakeEngine({
+      'look:screens': ok(settings), 'look:sources': ok(sources),
+      '/v1/first-run': ok({ step: 'recovery', code_required: true }),
+      '/v1/login': ok({ token: TOKEN, name: 'Anna' }),
+      '/v1/first-run/recovery': () => { issued += 1; return { status: 200, body: { key: `${KEY}-${String(issued)}` } }; },
+    });
+    // StrictMode mounts, unmounts and mounts every component again: a remount.
+    render(<StrictMode><App fetcher={fake.fetcher} now={() => NOW} /></StrictMode>);
+    await screen.findByRole('heading', { name: t.signIn.title });
+    type(en.password.name, 'Anna');
+    type(en.password.password, 'correct horse battery');
+    fireEvent.click(screen.getByRole('button', { name: en.password.submit }));
+    const make = await screen.findByRole('button', { name: t.recovery.make });
+    expect(issued).toBe(0);
+    fireEvent.click(make);
+    expect(await screen.findByText(`${KEY}-1`)).toBeTruthy();
+    await new Promise((settle) => { setTimeout(settle, 50); });
+    expect(issued).toBe(1);
+    expect(screen.queryByRole('button', { name: t.recovery.make })).toBeNull();
+    expect(screen.getByText(`${KEY}-1`)).toBeTruthy();
   });
 
   it('a box set up in the browser signs in with name and password, a token still works', async () => {

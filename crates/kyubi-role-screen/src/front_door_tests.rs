@@ -257,6 +257,7 @@ fn the_shared_contract_suite_runs_unchanged_against_the_real_engine() {
                 refresh_ms: screens.refresh_ms,
                 page_items: screens.page_items,
                 stale_after_ms: screens.stale_after_ms,
+                change_wait_ms: screens.change_wait_ms,
             }),
         },
         api::conformance::LookCase {

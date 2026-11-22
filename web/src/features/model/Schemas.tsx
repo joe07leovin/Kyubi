@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { SchemaChange, SchemasView, SignalRef } from '../../api/types';
 import { Show } from '../../app/Polled';
-import { change, type Outcome } from '../../app/change';
+import { useEngineChange, type Outcome } from '../../app/change';
 import { useEngine, usePages, usePoll } from '../../app/engine';
 import { useUrlState } from '../../app/url';
 import { CursorControls } from '../../components/CursorControls';
@@ -16,11 +16,13 @@ import { Table } from '../../components/Table';
 import { InlineAsk } from '../../components/InlineAsk';
 import { useTextDraft } from '../../app/textDraft';
 import { en } from '../../strings/en';
+import { queryKeys } from '../../api/queryKeys';
 
 const t = en.schemas;
 
 function useSchemaChange(): { readonly busy: boolean; readonly said: Outcome | null; readonly run: (view: string, id: string, c: SchemaChange) => void } {
-  const { client, settings } = useEngine();
+  const { client } = useEngine();
+  const engineChange = useEngineChange();
   const cache = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<Outcome | null>(null);
@@ -30,9 +32,8 @@ function useSchemaChange(): { readonly busy: boolean; readonly said: Outcome | n
     run: (view, id, c) => {
       setBusy(true);
       setSaid(null);
-      const wait = () => new Promise<void>((resolve) => { window.setTimeout(resolve, settings.refresh_ms); });
-      void change(client, () => client.reviewSchema(view, id, c).then((review) => client.applySchema(review)), wait).then(async (outcome) => {
-        await cache.invalidateQueries({ queryKey: ['engine'] });
+      void engineChange(() => client.reviewSchema(view, id, c).then((review) => client.applySchema(review))).then(async (outcome) => {
+        await cache.invalidateQueries({ queryKey: queryKeys.engine });
         setBusy(false);
         setSaid(outcome);
       });

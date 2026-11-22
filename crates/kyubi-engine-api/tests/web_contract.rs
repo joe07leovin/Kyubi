@@ -238,6 +238,7 @@ fn samples() -> serde_json::Value {
             refresh_ms: std::num::NonZeroU64::new(2000).unwrap(),
             page_items: NonZeroUsize::new(100).unwrap(),
             stale_after_ms: std::num::NonZeroU64::new(15000).unwrap(),
+            change_wait_ms: std::num::NonZeroU64::new(600000).unwrap(),
         },
         "sources": SourcesView {
             overview,

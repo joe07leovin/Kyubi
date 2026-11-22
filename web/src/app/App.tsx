@@ -24,6 +24,7 @@ import { siteName, useSite } from './site';
 import { useDecisionCount } from './decisions';
 import { useLeaving } from './motion';
 import { icon, screenFor, screens } from './registry';
+import { after } from '../lib/timers';
 
 const TOKEN_KEY = 'kyubi.front-door';
 
@@ -68,7 +69,7 @@ export function App({ fetcher, now = systemClock }: AppProps) {
 
   useEffect(() => {
     let live = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cancel: () => void = () => undefined;
     // While the service starts (no answer, or "unavailable"), ask again: a box in first run never
     // falls back to the token login.
     const ask = () => {
@@ -76,12 +77,12 @@ export function App({ fetcher, now = systemClock }: AppProps) {
         .then((state) => {
           if (!live) { return; }
           setFirstRun(state);
-          if (state === 'starting') { timer = setTimeout(ask, STARTING_RETRY_MS); }
+          if (state === 'starting') { cancel = after(STARTING_RETRY_MS, ask); }
         })
-        .catch(() => { if (live) { setFirstRun('starting'); timer = setTimeout(ask, STARTING_RETRY_MS); } });
+        .catch(() => { if (live) { setFirstRun('starting'); cancel = after(STARTING_RETRY_MS, ask); } });
     };
     ask();
-    return () => { live = false; clearTimeout(timer); };
+    return () => { live = false; cancel(); };
   }, [fetcher]);
 
 

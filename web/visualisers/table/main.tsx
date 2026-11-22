@@ -31,7 +31,7 @@ export function sorted(rows: readonly ReadingView[], by: Column, down: boolean):
   return down ? out.reverse() : out;
 }
 
-function Table() {
+export function Table() {
   const [data, setData] = useState<Data | null>(null);
   const [by, setBy] = useState<Column>('signal');
   const [down, setDown] = useState(false);
@@ -46,6 +46,7 @@ function Table() {
   );
   return (
     <table>
+      <caption className="sr-only">{words.table}</caption>
       <thead><tr>{head('signal')}{head('value', true)}{head('age', true)}</tr></thead>
       <tbody>
         {rows.map((r) => (

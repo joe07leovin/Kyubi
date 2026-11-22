@@ -176,6 +176,9 @@ pub struct FirstRun {
     lock: Mutex<()>,
     at_rest: Option<Arc<dyn AtRest>>,
     policy: Policy,
+    /// The recovery key issued in this run of the program, handed out again until set-up
+    /// finishes. Only in memory (zeroized on drop): never written, gone at finish or restart.
+    pending: Mutex<Option<RecoveryKey>>,
 }
 
 /// Encryption at rest as the wizard turns it on: the program supplies where the site's key ring
@@ -261,6 +264,7 @@ impl FirstRun {
             lock: Mutex::new(()),
             at_rest: None,
             policy: Policy::default(),
+            pending: Mutex::new(None),
         }
     }
 
@@ -429,8 +433,9 @@ impl FirstRun {
         })
     }
 
-    /// A recovery key for the admin to store; may be asked again until set-up finishes, each
-    /// new key replacing the one before.
+    /// The recovery key for the admin to store: issued once, then the same key until set-up
+    /// finishes (another session of the admin, a reloaded page). Kept only in memory, so after a
+    /// restart a new key is issued and replaces the one before.
     ///
     /// # Errors
     /// No admin yet, set-up finished, or the key port refused.
@@ -441,6 +446,13 @@ impl FirstRun {
             }
             if state.admin.is_none() {
                 return Err(FirstRunError::NotYet);
+            }
+            let mut pending = self
+                .pending
+                .lock()
+                .map_err(|_| FirstRunError::Unavailable)?;
+            if let Some(key) = pending.as_ref() {
+                return Ok(key.again());
             }
             let key = self
                 .keys
@@ -454,6 +466,7 @@ impl FirstRun {
                     .map_err(|_| FirstRunError::Unavailable)?;
             }
             state.recovery_issued = true;
+            *pending = Some(key.again());
             Ok(key)
         })
     }
@@ -477,6 +490,10 @@ impl FirstRun {
                 at_rest.turn_on().map_err(|_| FirstRunError::Unavailable)?;
             }
             state.finished = true;
+            // The key is the person's now: none is kept to hand out again.
+            if let Ok(mut pending) = self.pending.lock() {
+                *pending = None;
+            }
             Ok(())
         })
     }

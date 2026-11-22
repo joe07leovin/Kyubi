@@ -133,3 +133,28 @@ fn settings_are_checked_before_anything_is_sent() {
     }
     native_clamav_scan::manifest("p".into(), "0".repeat(64), 1).unwrap();
 }
+
+#[test]
+fn the_package_installs_as_a_scanner_through_the_package_loader() {
+    let root = tempfile::tempdir().unwrap();
+    let installed = kyubi_config::packages::qualification::install_native(
+        root.path(),
+        std::path::Path::new(env!("CARGO_BIN_EXE_native-clamav-scan")),
+        native_clamav_scan::manifest,
+    )
+    .unwrap();
+    let manifest = &installed.package.manifest;
+    assert_eq!(
+        manifest.resources,
+        kyubi_adapter_contract::adapter::ResourceKind::Scan
+    );
+    assert!(manifest.capabilities.is_empty());
+    kyubi_config::installed_sources::resolve_native(
+        &installed.state,
+        &manifest.id,
+        &manifest.version,
+        &installed.package.digest,
+        kyubi_config::bootstrap_policy().unwrap().packages,
+    )
+    .unwrap();
+}

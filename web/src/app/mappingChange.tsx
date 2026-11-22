@@ -5,8 +5,9 @@ import { useEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import type { NamingAsk } from '../components/NamingTable';
 import { en } from '../strings/en';
-import { change, type Outcome } from './change';
+import { useEngineChange, type Outcome } from './change';
 import { useEngine } from './engine';
+import { queryKeys } from '../api/queryKeys';
 
 const m = en.model;
 
@@ -18,7 +19,8 @@ export interface MappingChange {
 }
 
 export function useMappingChange(done: () => void): MappingChange {
-  const { client, settings } = useEngine();
+  const { client } = useEngine();
+  const engineChange = useEngineChange();
   const cache = useQueryClient();
   const [pending, setPending] = useState<{ readonly ask: NamingAsk; readonly view: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -34,10 +36,9 @@ export function useMappingChange(done: () => void): MappingChange {
       return;
     }
     setBusy(true);
-    const wait = () => new Promise<void>((resolve) => { window.setTimeout(resolve, settings.refresh_ms); });
     const { view, ask } = pending;
-    void change(client, () => client.review(view, ask.edit).then((review) => client.apply(review)), wait).then(async (result) => {
-      await cache.invalidateQueries({ queryKey: ['engine'] });
+    void engineChange(() => client.review(view, ask.edit).then((review) => client.apply(review))).then(async (result) => {
+      await cache.invalidateQueries({ queryKey: queryKeys.engine });
       setBusy(false);
       setPending(null);
       setOutcome(result);

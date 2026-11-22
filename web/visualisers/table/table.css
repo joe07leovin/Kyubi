@@ -1,9 +1,9 @@
 table { width: 100%; border-collapse: collapse; }
-th, td { text-align: left; padding: 0 8px 0 0; height: 32px; border-bottom: 1px solid var(--edge-2); white-space: nowrap; }
-th { font-weight: 400; color: var(--fg-3); }
+th, td { text-align: left; padding: 0 var(--space-2) 0 0; height: var(--row); border-bottom: var(--rule) solid var(--edge-2); white-space: nowrap; }
+th { font-weight: var(--weight-regular); color: var(--fg-2); }
 th button { all: unset; cursor: pointer; }
-th button:focus-visible { outline: 2px solid var(--blued); }
+th button:focus-visible { outline: var(--focus) solid var(--blued); }
 .r { text-align: right; }
-small { color: var(--fg-3); }
+small { color: var(--fg-2); }
 .uncertain { color: var(--gilt); }
 .gap { color: var(--signal); }
