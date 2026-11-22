@@ -1529,11 +1529,10 @@ pub(crate) fn import_book(
 ) -> anyhow::Result<()> {
     let mut backend = Backend::new(config, args.by.clone())?;
     let channels = load_for_edit(config)?;
+    // A workbook from outside: held and scanned before it is parsed (scan.rs).
+    let bytes = crate::scan::outside_file(config, &args.file)?;
     let data = crate::role::format("xlsx")?
-        .read(
-            &channels.context.mapping_schema()?,
-            &std::fs::read(&args.file)?,
-        )
+        .read(&channels.context.mapping_schema()?, &bytes)
         .map_err(anyhow::Error::from_boxed)?;
     let context = data.workspace.ok_or_else(|| {
         anyhow!(

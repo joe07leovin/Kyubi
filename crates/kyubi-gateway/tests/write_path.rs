@@ -174,12 +174,14 @@ struct Device {
     received: Arc<Mutex<Vec<i64>>>,
     answers: Arc<std::sync::atomic::AtomicBool>,
     follows: Arc<std::sync::atomic::AtomicBool>,
+    temps: Arc<Mutex<Vec<f32>>>,
 }
 async fn device(
     port: u16,
     raw: Arc<Mutex<WalWriter<Sealing>>>,
     channel: SourceChannel,
     pv: SourceChannel,
+    temp: SourceChannel,
     run: RunId,
 ) -> Device {
     let mut options = MqttOptions::new("device-sim", "127.0.0.1", port);
@@ -193,6 +195,8 @@ async fn device(
     let answers = Arc::new(std::sync::atomic::AtomicBool::new(true));
     let (ready_tx, ready) = tokio::sync::oneshot::channel();
     let follows = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let temps = Arc::new(Mutex::new(Vec::new()));
+    let temps_seen = temps.clone();
     let (seen, answering, following) = (received.clone(), answers.clone(), follows.clone());
     tokio::spawn(async move {
         let _client = client;
@@ -207,6 +211,14 @@ async fn device(
                 }
                 Event::Incoming(Packet::Publish(p)) => {
                     let metric = &kyubi_sparkplug::proto::decode(&p.payload).unwrap().metrics[0];
+                    if let Some(kyubi_sparkplug::proto::metric::Value::FloatValue(v)) = metric.value
+                    {
+                        // The temperature set point: a float, read back as one.
+                        temps_seen.lock().await.push(v);
+                        mono += 1;
+                        reading(&raw, &temp, run, v, mono).await;
+                        continue;
+                    }
                     let value = match metric.value {
                         Some(kyubi_sparkplug::proto::metric::Value::IntValue(v)) => {
                             i64::from(v as i32)
@@ -233,20 +245,40 @@ async fn device(
         received,
         answers,
         follows,
+        temps,
+    }
+}
+/// A reading's value: the speed points hold Int16, the temperature point a float.
+enum Value16OrFloat {
+    I16(i16),
+    F32(f32),
+}
+impl From<i16> for Value16OrFloat {
+    fn from(v: i16) -> Self {
+        Self::I16(v)
+    }
+}
+impl From<f32> for Value16OrFloat {
+    fn from(v: f32) -> Self {
+        Self::F32(v)
     }
 }
 async fn reading(
     raw: &Mutex<WalWriter<Sealing>>,
     channel: &SourceChannel,
     run: RunId,
-    value: i16,
+    value: impl Into<Value16OrFloat>,
     mono: u64,
 ) {
+    let bytes = match value.into() {
+        Value16OrFloat::I16(v) => v.to_be_bytes().to_vec(),
+        Value16OrFloat::F32(v) => v.to_be_bytes().to_vec(),
+    };
     raw.lock()
         .await
         .append(vec![Record::RawPayload(RawReading {
             channel: channel.clone(),
-            payload: Payload::from(value.to_be_bytes().to_vec()),
+            payload: Payload::from(bytes),
             run,
             t_wall: TimestampMs::new(now()),
             t_mono: MonoNs::new(mono),
@@ -309,7 +341,9 @@ async fn the_write_path_end_to_end_with_each_hostile_case() {
         &document,
         "[sparkplug_write]\nclient_id = 'gateway-writer'\nreconnect_first_ms = 200\n\
          [sparkplug_write.metrics.\"pump-1/speed_sp\"]\ngroup = 'plant'\nnode = 'edge01'\n\
-         device = 'pump-1'\nmetric = 'Setpoints/speed'\ndatatype = 'Int16'\n",
+         device = 'pump-1'\nmetric = 'Setpoints/speed'\ndatatype = 'Int16'\n\
+         [sparkplug_write.metrics.\"pump-1/temp_sp\"]\ngroup = 'plant'\nnode = 'edge01'\n\
+         device = 'pump-1'\nmetric = 'Setpoints/temp'\ndatatype = 'Float'\n",
     )
     .unwrap();
     driver["settings"] = json!(document);
@@ -334,6 +368,11 @@ async fn the_write_path_end_to_end_with_each_hostile_case() {
                 "write_timeout_ms": 2_000, "confirmation_timeout_ms": 1_500,
                 "pv": "pump-1/speed_pv", "tolerance": 1, "settle_ms": 1_000,
                 "alarm_not_reached": true
+            }, {
+                "alias": "temp", "device": DEVICE, "endpoint": endpoint, "address": "pump-1/temp_sp",
+                "datatype": "f32be", "minimum": 0.0, "maximum": 90.0, "max_step": 5.0,
+                "ttl_ms": 30_000, "observation_age_ms": 60_000,
+                "write_timeout_ms": 2_000, "confirmation_timeout_ms": 1_500
             }]
         }))
         .unwrap(),
@@ -396,7 +435,13 @@ async fn the_write_path_end_to_end_with_each_hostile_case() {
         address: ChannelAddress::new("pump-1/speed_pv").unwrap(),
         ..channel.clone()
     };
-    let device = device(port, raw.clone(), channel.clone(), pv, run).await;
+    let temp = SourceChannel {
+        address: ChannelAddress::new("pump-1/temp_sp").unwrap(),
+        encoding: PayloadEncoding::F32Be,
+        ..channel.clone()
+    };
+    reading(&raw, &temp, run, 20.0_f32, 2).await;
+    let device = device(port, raw.clone(), channel.clone(), pv, temp, run).await;
     let people = People::connect(port).await;
     let mut gateway = Gateway::start(&config, root.join("gateway.log"));
     let request = |id: &str, target: &str, value: i64, life: i64, replace: bool| {
@@ -432,6 +477,21 @@ async fn the_write_path_end_to_end_with_each_hostile_case() {
         has(g, "w-1", "Reached")
     })
     .await;
+
+    // A float point, through the whole pipe: sent as a Sparkplug Float, read back exactly.
+    let mut float = request("t-1", "temp", 0, 30_000, false);
+    float["value"] = json!(21.5);
+    people.send("requester", "request", float).await;
+    until(&mut gateway, "t-1 not pending", |g| {
+        has(g, "t-1", "Pending")
+    })
+    .await;
+    people.send("approver", "approve", approval("t-1")).await;
+    until(&mut gateway, "t-1 not confirmed", |g| {
+        has(g, "t-1", "Confirmed")
+    })
+    .await;
+    assert_eq!(*device.temps.lock().await, [21.5]);
 
     // 2. Over the limit: outside the range, and a step larger than allowed.
     people
@@ -694,7 +754,7 @@ async fn the_write_path_end_to_end_with_each_hostile_case() {
             _ => None,
         })
         .collect();
-    assert_eq!(attempts, ["w-1", "n-1", "s-1"]);
+    assert_eq!(attempts, ["w-1", "t-1", "n-1", "s-1"]);
     assert!(
         events
             .iter()

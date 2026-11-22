@@ -1303,13 +1303,38 @@ expires = "2027-02-15"
 scope = "workspace-licensing"
 
 [suites.tools]
-python_modules = ["tools.smoke.test_run", "tools.smoke.test_cleanup", "tools.test_build_setup", "tools.test_repeat_load", "tools.tests.test_checks", "tools.tests.test_line_endings", "tools.tests.test_install_roles", "tools.tests.test_package_card", "tools.tests.test_package_adapters"]
+python_modules = ["tools.smoke.test_run", "tools.smoke.test_cleanup", "tools.test_build_setup", "tools.test_repeat_load", "tools.tests.test_checks", "tools.tests.test_line_endings", "tools.tests.test_install_roles", "tools.tests.test_package_card", "tools.tests.test_package_adapters", "tools.tests.test_sbom"]
 
 [suites.tools-local]
-python_modules = ["tools.smoke.test_run", "tools.smoke.test_cleanup", "tools.test_build_setup", "tools.test_repeat_load", "tools.tests.test_checks", "tools.tests.test_line_endings", "tools.tests.test_install_roles", "tools.tests.test_package_card", "tools.tests.test_package_adapters"]
+python_modules = ["tools.smoke.test_run", "tools.smoke.test_cleanup", "tools.test_build_setup", "tools.test_repeat_load", "tools.tests.test_checks", "tools.tests.test_line_endings", "tools.tests.test_install_roles", "tools.tests.test_package_card", "tools.tests.test_package_adapters", "tools.tests.test_sbom"]
 
 [suites.tools-windows]
 python_modules = ["tools.tests.test_checks", "tools.tests.test_line_endings"]
+
+[[expected_python]]
+name = "tools.tests.test_sbom.Sbom.test_it_lists_the_program_every_package_and_the_screens_npm_parts"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_sbom.Sbom.test_a_profile_without_the_screens_ships_no_npm_part"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_sbom.Sbom.test_a_missing_extra_or_altered_component_is_refused"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_sbom.Sbom.test_a_changed_sbom_or_its_checksum_is_refused"
+status = "ok"
+suites = ["tools", "tools-local"]
+
+[[expected_python]]
+name = "tools.tests.test_sbom.Sbom.test_the_same_shipped_set_gets_the_same_document"
+status = "ok"
+suites = ["tools", "tools-local"]
 
 [[expected_python]]
 name = "tools.tests.test_install_roles.Mac.test_one_ticked_role_is_the_role"

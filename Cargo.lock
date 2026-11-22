@@ -2257,6 +2257,7 @@ dependencies = [
  "kyubi-process",
  "kyubi-profiler",
  "kyubi-rules-contract",
+ "kyubi-sandbox",
  "kyubi-security",
  "kyubi-sink-process",
  "kyubi-source-process",
@@ -2841,11 +2842,13 @@ version = "0.1.0"
 dependencies = [
  "calamine",
  "kyubi-adapter-contract",
+ "kyubi-clr",
  "kyubi-connectors",
  "kyubi-context",
  "kyubi-context-contract",
  "kyubi-core",
  "rust_xlsxwriter",
+ "serde_json",
  "thiserror",
  "toml",
  "zip",
@@ -3238,9 +3241,11 @@ dependencies = [
 name = "kyubi-role-workbook"
 version = "0.1.0"
 dependencies = [
+ "kyubi-adapter-contract",
  "kyubi-base",
  "kyubi-context",
  "kyubi-mapping-xlsx",
+ "kyubi-sandbox",
 ]
 
 [[package]]
@@ -3276,6 +3281,7 @@ name = "kyubi-rules-lang"
 version = "0.1.0"
 dependencies = [
  "jsonschema",
+ "kyubi-clr",
  "kyubi-core",
  "kyubi-rules-contract",
  "serde",
@@ -3283,6 +3289,18 @@ dependencies = [
  "serde_json",
  "thiserror",
  "toml",
+]
+
+[[package]]
+name = "kyubi-sandbox"
+version = "0.1.0"
+dependencies = [
+ "kyubi-process",
+ "libc",
+ "rustix 1.1.6",
+ "seccompiler",
+ "serde",
+ "thiserror",
 ]
 
 [[package]]
@@ -3387,6 +3405,7 @@ dependencies = [
 name = "kyubi-sparkplug"
 version = "0.1.0"
 dependencies = [
+ "kyubi-clr",
  "kyubi-core",
  "prost",
  "thiserror",
@@ -3814,6 +3833,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "native-clamav-scan"
+version = "0.1.0"
+dependencies = [
+ "kyubi-adapter-contract",
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
 name = "native-dnp3"
 version = "0.1.0"
 dependencies = [
@@ -3923,6 +3952,21 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-util",
+ "toml",
+]
+
+[[package]]
+name = "native-modbus-write"
+version = "0.1.0"
+dependencies = [
+ "kyubi-adapter-contract",
+ "kyubi-command",
+ "kyubi-command-contract",
+ "kyubi-core",
+ "kyubi-write-process",
+ "serde",
+ "serde_json",
+ "tokio",
  "toml",
 ]
 
@@ -5458,6 +5502,15 @@ dependencies = [
  "tokio",
  "toml",
  "zeroize",
+]
+
+[[package]]
+name = "seccompiler"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a4ae55de56877481d112a559bbc12667635fdaf5e005712fd4e2b2fa50ffc884"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

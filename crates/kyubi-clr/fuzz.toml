@@ -1,0 +1,5 @@
+# Hostile-input rounds of the shared language proof (proof::hostile): mutations tried per
+# representative message in every build, and the most bytes one mutation adds. A longer run on
+# demand: KYUBI_FUZZ_ROUNDS=100000 cargo test -p <language crate>.
+rounds = 256
+max_added_bytes = 4096
