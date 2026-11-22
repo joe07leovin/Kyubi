@@ -55,7 +55,9 @@ fn group(resources: &ResourceKind) -> Option<&'static str> {
         ResourceKind::Signals => Some("plant"),
         ResourceKind::Business => Some("business"),
         ResourceKind::Sink => Some("out"),
-        ResourceKind::Names | ResourceKind::Write | ResourceKind::Intake => None,
+        ResourceKind::Names | ResourceKind::Write | ResourceKind::Intake | ResourceKind::Scan => {
+            None
+        }
     }
 }
 
