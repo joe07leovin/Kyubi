@@ -11,10 +11,7 @@ import { Faults, useAttention } from './Faults';
 import { PreferencesContext, usePreferences } from '../components/Preferences';
 import { useViewerPreferences } from './preferences';
 import { useLocationHash } from './url';
-import { EmptyState } from '../components/EmptyState';
 import { Nav, type NavItem } from '../components/Nav';
-import { Panel } from '../components/Panel';
-import { ScreenHeader } from '../components/ScreenHeader';
 import { Login, type Session } from '../features/auth/Login';
 import { FirstRun } from '../features/auth/FirstRun';
 import { firstRunState, type FirstRunState } from '../api/firstRun';
@@ -199,16 +196,7 @@ function Workspace() {
       <main id="view">
         <DropAnywhere client={client}>
         <Faults />
-        {Screen === null ? (
-          <>
-            <ScreenHeader key={entry.id} title={en.nav[entry.id]} />
-            <Panel title={en.notInVersion.title}>
-              <EmptyState text={en.notInVersion.body} />
-            </Panel>
-          </>
-        ) : (
-          <Screen key={entry.route} />
-        )}
+        {Screen === null ? null : <Screen key={entry.route} />}
         </DropAnywhere>
       </main>
       {!askOpen && !askLeaving ? null : <AskPanelOf leaving={askLeaving} upload={<Upload client={client} />} screen={en.nav[entry.id]} onClose={() => { setAskOpen(false); }}>{entry.id === 'rules' ? <AskRule /> : undefined}</AskPanelOf>}

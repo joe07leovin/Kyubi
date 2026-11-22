@@ -7,7 +7,6 @@ import { Show } from '../../app/Polled';
 import { AdapterCards } from '../../components/AdapterCards';
 import { EmptyState } from '../../components/EmptyState';
 import { ScreenHeader } from '../../components/ScreenHeader';
-import { Unavailable } from '../../components/Unavailable';
 import { en } from '../../strings/en';
 
 const t = en.teach;
@@ -16,14 +15,6 @@ export function TeachScreen() {
   const [state] = useLearning();
   return <>
     <ScreenHeader title={t.title} breadcrumb={<a className="more" href="#/learning">{en.learning.title}</a>} />
-    <section className="teach" aria-label={t.ask}>
-      <h2 className="caption">{t.ask}</h2>
-      <Unavailable />
-    </section>
-    <section className="teach" aria-label={t.templates}>
-      <h2 className="caption">{t.templates}</h2>
-      <Unavailable />
-    </section>
     <Show state={state}>
       {(view) => (
         <section className="teach" aria-label={t.packList}>
@@ -39,9 +30,5 @@ export function TeachScreen() {
         </section>
       )}
     </Show>
-    <section className="teach" aria-label={t.own}>
-      <h2 className="caption">{t.own}</h2>
-      <Unavailable />
-    </section>
   </>;
 }

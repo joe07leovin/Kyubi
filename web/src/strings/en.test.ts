@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { en } from './en';
 
 describe('operator numbers and words', () => {
@@ -6,7 +8,7 @@ describe('operator numbers and words', () => {
     expect(en.r2.storage(2 ** 20, 2 ** 30)).toBe('1 MB of 1 GB');
   });
   it('uses singular fault and warning counts without inventing signatures', () => {
-    expect(en.r2.siteSummary(1, 1, 0)).toBe('1 site. 1 fault, 0 warnings. Signatures waiting: not available in this version.');
+    expect(en.r2.siteSummary(1, 1, 0)).toBe('1 site. 1 fault, 0 warnings.');
     expect(en.r3.more(1, 1, 1)).toBe('Show 1 more: 1 fault, 1 warning');
   });
   it('uses singular machine, place and measure counts', () => {
@@ -18,5 +20,12 @@ describe('operator numbers and words', () => {
     expect(en.r2.summary(1, 1)).toBe('1 source, 1 stopped.');
     expect(en.r2.sourceSubtitle(1, 'Simulator')).toBe('1 tag, read with Simulator');
     expect(en.home.unsure(1)).toBe('1 tag Kyubi is not sure of');
+  });
+});
+
+describe('only what Kyubi has', () => {
+  it('no words say a feature is missing (owner 2026-11-22: hide what is not there)', () => {
+    const text = readFileSync(join(import.meta.dirname, 'en.ts'), 'utf8');
+    expect(text).not.toMatch(/not available|in this version/iu);
   });
 });

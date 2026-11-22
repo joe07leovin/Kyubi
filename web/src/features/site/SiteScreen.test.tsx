@@ -30,7 +30,7 @@ describe('Site', () => {
     expect(within(arrows).getByText(t.link(t.kyubi, 'plant-history', t.states.down))).toBeTruthy();
     // Kyubi holds the model and the sealed log; nothing not in this version is mentioned.
     expect(screen.getByText(t.uncertain(1))).toBeTruthy();
-    expect(screen.queryByText(t.notInVersion)).toBeNull();
+    expect(document.body.textContent).not.toMatch(/not available|in this version/iu);
     // Machines below.
     expect(await screen.findByText('Press 1')).toBeTruthy();
     // Adding a source is a plain link under the In boxes.

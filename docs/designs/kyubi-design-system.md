@@ -57,6 +57,17 @@ CTA conversion, SEO, bento grids) apply only to a future marketing site, never t
 - Every clickable element defines default, hover, focus-visible, active and disabled.
 - Forms: labels above inputs, never floating labels; errors under the field.
 - Header (top bar) one row, under 80px. Text never wraps inside a button.
+- Only what Kyubi has (owner 2026-11-22: "no 'Not available in this version': hide what isn't
+  there"): a region, tab, column, sentence or control for a feature Kyubi does not have is not
+  drawn. This replaces keeping such regions with a "not available" state.
+- The fault banner shows on Home and Site only; elsewhere a small red dot on the Site rail item
+  (owner 2026-11-22). Kyubi not answering, or every value old, still bands every screen.
+- No number in the rail; how many decisions wait is said to screen readers and shown on Decisions.
+- Icons (owner 2026-11-22, "the icons still look the same"): Lucide (lucide-react 1.70.0, ISC,
+  bundled), every one through components/Icon.tsx at 16 px (--icon) or 20 px in the rail
+  (--icon-rail) with a 1.5 px stroke (--icon-stroke) at any size; no hand-drawn icon
+  (tools/icons.test.ts). Adapter pictures stay package data (card.toml), drawn by AdapterIcon in
+  the same stroke, caps and sizes.
 - Colour only where it adds meaning. No gradients, no decorative shadows, no em dashes in text
   (commas, colons, parentheses or hyphens instead).
 

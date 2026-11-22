@@ -108,7 +108,7 @@ describe('the sources step', () => {
     const { container } = render(node);
     expect(await screen.findByText(t.thisSite(0))).toBeTruthy();
     // Nothing that is not in this version is mentioned.
-    expect(screen.queryByText(t.suggestionsLater('in'))).toBeNull();
+    expect(document.body.textContent).not.toMatch(/not available|in this version/iu);
     // Only packages that read a source are offered here, each with its version and state.
     const cards = screen.getByRole('list', { name: t.adapters('in', 1) });
     expect(within(cards).getByText(t.pkgVersion('1.0.0'))).toBeTruthy();

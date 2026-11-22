@@ -222,8 +222,7 @@ describe('SetupScreen', () => {
     render(node);
     await screen.findByLabelText(t.siteName);
     expect(await screen.findByText('edge-a')).toBeTruthy();
-    expect(screen.queryByText(t.notInVersion)).toBeNull();
-    expect(screen.queryByText(t.templatesLater)).toBeNull();
+    expect(document.body.textContent).not.toMatch(/not available|in this version/iu);
     expect(screen.getAllByRole('textbox')).toHaveLength(1);
   });
 

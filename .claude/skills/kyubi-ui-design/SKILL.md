@@ -19,9 +19,10 @@ Silently copying a weak idea is as wrong as silently ignoring a good one.
 
 Build each screen in v27's layout (docs/designs/v27; open it in a browser with
 #home, #sources, #model, #rules, #approvals, #outputs, #settings). Put real data where Kyubi
-has it. Where a region needs a feature Kyubi does not have yet, keep the region in its place
-with a plain "not available in this version" state. Never rearrange a screen around the
-features that happen to exist: later features fill regions, they never force a redesign.
+has it. Where a region needs a feature Kyubi does not have yet, do not draw it (owner
+2026-11-22: "no 'Not available in this version': hide what isn't there"; this replaces the
+older rule that kept such regions with a "not available" state). The layout's order stays v27's:
+later features take their place in it, they never force a redesign.
 Questioning v26 (above) is about content and wording inside this layout; a layout change is
 proposed in the Result for the owner, not built.
 
@@ -34,14 +35,23 @@ URL, one small context for the rest; no other global store.
 
 ## Banners (owner, 2026-11-18)
 
-At most one banner, the most severe. Only for a fault (a source stopped, an output failing,
-data at risk: what, since when, what it reaches, one action) or the whole view not being live
-(Kyubi not answering, every value stale). No banner when nothing is wrong. A single old value
-shows its age in its own row, never a banner.
+At most one banner, the most severe. A fault banner (a source stopped, an output failing, data
+at risk: what, since when, what it reaches, one action) shows on Home and Site only; on every
+other screen a small red dot on the Site rail item says a fault is open (owner 2026-11-22). The
+whole view not being live (Kyubi not answering, every value stale) still bands every screen. No
+banner when nothing is wrong. A single old value shows its age in its own row, never a banner.
 
-"Not available in this version" is only for a feature Kyubi does not have. If Kyubi holds the
-data but the front door does not return it, add the field to the engine API; showing "not
-available" for data Kyubi has is a fail.
+No words say a feature is missing ("not available in this version" and the like): a missing
+feature is not drawn. If Kyubi holds the data but the front door does not return it, add the
+field to the engine API.
+
+## State, depth and icons (owner, 2026-11-22)
+
+A state is a tinted ground, never a border ("errors don't need borders, rather background
+changes"): error, warning, ok and selected tints, set only through components/State.tsx. Three
+grounds used the same way everywhere: page, panels, insets and selected. Icons are Lucide through
+components/Icon.tsx only; adapter pictures stay package data in the same style. The design
+system (docs/designs/kyubi-design-system.md) holds the values and the checks.
 
 ## Design system (owner, 2026-11-18)
 
