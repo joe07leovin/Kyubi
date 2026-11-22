@@ -2304,6 +2304,7 @@ dependencies = [
  "kyubi-role-central",
  "kyubi-role-deploy",
  "kyubi-role-exports",
+ "kyubi-role-generate",
  "kyubi-role-rules",
  "kyubi-role-screen",
  "kyubi-role-terminal",
@@ -2784,6 +2785,23 @@ dependencies = [
  "sha2 0.11.0",
  "tempfile",
  "tokio",
+ "toml",
+]
+
+[[package]]
+name = "kyubi-generator"
+version = "0.1.0"
+dependencies = [
+ "kyubi-clr",
+ "kyubi-core",
+ "kyubi-documents",
+ "kyubi-fs",
+ "kyubi-templates",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "thiserror",
  "toml",
 ]
 
@@ -3283,6 +3301,7 @@ dependencies = [
  "kyubi-collector",
  "kyubi-core",
  "kyubi-fs",
+ "kyubi-templates",
  "serde",
  "serde_json",
  "tempfile",
@@ -3304,6 +3323,21 @@ dependencies = [
  "kyubi-parquet",
  "tokio",
  "toml",
+]
+
+[[package]]
+name = "kyubi-role-generate"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "kyubi-base",
+ "kyubi-collector",
+ "kyubi-core",
+ "kyubi-fs",
+ "kyubi-generator",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -3615,6 +3649,15 @@ dependencies = [
  "thiserror",
  "tokio",
  "toml",
+]
+
+[[package]]
+name = "kyubi-templates"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror",
 ]
 
 [[package]]

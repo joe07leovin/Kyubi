@@ -1,0 +1,24 @@
+{
+  "name": {{ site.id }},
+  "tagType": "Folder",
+  "tags": [{{#each machines as m}}
+    {
+      "name": {{ m.flat }},
+      "tagType": "Folder",
+      "tags": [{{#each m.signals as s}}
+        {
+          "name": {{ s.leaf }},
+          "tagType": "AtomicTag",
+          "valueSource": "opc",
+          "opcServer": {{ values.opc_server }},
+          "opcItemPath": {{ s.address }},
+          "dataType": {{ s.ignition_type }},{{#if s.unit}}
+          "engUnit": {{ s.unit }},{{/if}}{{#if s.range}}
+          "engLow": {{ num s.low }},
+          "engHigh": {{ num s.high }},{{/if}}
+          "documentation": {{ s.name }}
+        }{{#if s_more}},{{/if}}{{/each}}
+      ]
+    }{{#if m_more}},{{/if}}{{/each}}
+  ]
+}

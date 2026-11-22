@@ -1,0 +1,23 @@
+name = "plant-graph"
+version = "1.0.0"
+licence = "Apache-2.0"
+description = "The plant as a graph: the site's levels and machines left to right, relations between machines as curves; as SVG to look at, and as Graphviz text for people who lay out their own."
+
+[views]
+site = 1
+diagram = 1
+
+[grid]
+column = 220
+row = 44
+node_width = 180
+node_height = 30
+margin = 16
+
+[[file]]
+template = "graph.svg"
+out = "plant-graph.svg"
+
+[[file]]
+template = "graph.dot"
+out = "plant-graph.dot"

@@ -1,0 +1,12 @@
+name = "tag-list"
+version = "1.0.0"
+licence = "Apache-2.0"
+description = "Every signal of the site in one CSV file: name, machine, source, address, type, unit, range, measure."
+
+[views]
+site = 1
+signals = 1
+
+[[file]]
+template = "tags.csv"
+out = "tag-list.csv"

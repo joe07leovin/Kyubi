@@ -1,0 +1,15 @@
+[package]
+name = "kyubi-templates"
+description = "The one template language of Kyubi's packs (deploy bundles, generated documents, diagrams and SCADA files): quoted values, checked identifiers, numbers, lists and conditions; no code, no files, no network."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,600 @@
+//! The shipped packs on a demo site: golden output, the same set for the same model, hostile
+//! model values kept inert in every format, the sealed set's round trip, and every refusal.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+use kyubi_generator::views::{Field, Schema, Signal, Site, Views};
+use kyubi_generator::{GeneratedSet, Limits, Pack};
+use std::path::{Path, PathBuf};
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+fn limits() -> Limits {
+    Limits::parse(&std::fs::read_to_string(root().join("generate/limits.toml")).unwrap()).unwrap()
+}
+fn pack(name: &str) -> Pack {
+    Pack::load(&root().join("generate/packs").join(name), limits()).unwrap()
+}
+
+fn signal(
+    machine: &str,
+    leaf: &str,
+    address: &str,
+    encoding: &str,
+    unit: &str,
+    range: Option<(f64, f64)>,
+) -> Signal {
+    Signal {
+        name: if machine.is_empty() {
+            address.into()
+        } else {
+            format!("{machine}/{leaf}")
+        },
+        machine: machine.into(),
+        leaf: leaf.into(),
+        device: "opc-plc".into(),
+        address: address.into(),
+        encoding: (!encoding.is_empty()).then(|| encoding.into()),
+        unit: (!unit.is_empty()).then(|| unit.into()),
+        ucum: None,
+        low: range.map(|r| r.0),
+        high: range.map(|r| r.1),
+        measure: None,
+        range: false,
+        xid: String::new(),
+        key: String::new(),
+    }
+}
+
+/// The demo site: two machines on one line, one unnamed channel, two schema types.
+fn demo() -> Views {
+    let mut speed = signal(
+        "press-shop/line-1/press-3",
+        "speed",
+        "ns=2;s=Press3.Speed",
+        "f32be",
+        "rpm",
+        Some((0.0, 120.0)),
+    );
+    speed.ucum = Some("/min".into());
+    speed.measure = Some("rotational speed".into());
+    Views::new(
+        Site {
+            id: "press-shop".into(),
+            name: "Press shop".into(),
+        },
+        vec![
+            speed,
+            signal(
+                "press-shop/line-1/press-3",
+                "running",
+                "ns=2;s=Press3.Run",
+                "bool",
+                "",
+                None,
+            ),
+            signal(
+                "press-shop/line-1/oven-1",
+                "temperature",
+                "ns=2;s=Oven1.Temp",
+                "i16be",
+                "°C",
+                Some((0.0, 300.0)),
+            ),
+            signal("", "", "ns=2;s=Spare.7", "u32be", "", None),
+        ],
+        vec![
+            Schema {
+                name: "machine".into(),
+                fields: vec![
+                    Field {
+                        name: "line".into(),
+                        kind: "line".into(),
+                        reference: true,
+                    },
+                    Field {
+                        name: "serial".into(),
+                        kind: "text".into(),
+                        reference: false,
+                    },
+                ],
+            },
+            Schema {
+                name: "line".into(),
+                fields: vec![Field {
+                    name: "name".into(),
+                    kind: "text".into(),
+                    reference: false,
+                }],
+            },
+        ],
+    )
+    .with_kinds(
+        &[
+            ("press-shop/line-1/oven-1".to_owned(), "vessel".to_owned()),
+            ("press-shop/line-1/press-3".to_owned(), "press".to_owned()),
+        ]
+        .into(),
+    )
+    .with_relations(vec![
+        (
+            "press-shop/line-1/oven-1".into(),
+            "press-shop/line-1/press-3".into(),
+            "feeds".into(),
+        ),
+        // A relation to something that is not a machine is not drawn.
+        (
+            "press-shop/line-1/oven-1".into(),
+            "elsewhere".into(),
+            "feeds".into(),
+        ),
+    ])
+}
+
+const PACKS: [&str; 7] = [
+    "tag-list",
+    "site-handbook",
+    "data-dictionary",
+    "ignition-tags",
+    "plant-graph",
+    "dexpi-model",
+    "fuxa-devices",
+];
+
+#[test]
+fn each_shipped_pack_renders_its_golden_files_and_the_same_set_twice() {
+    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden");
+    for name in PACKS {
+        let pack = pack(name);
+        let (set, files) = pack.generate(&demo(), 42, limits()).unwrap();
+        let (again, _) = pack.generate(&demo(), 42, limits()).unwrap();
+        assert!(set.same_files(&again), "{name}");
+        assert_eq!(
+            (set.pack.as_str(), set.position, set.site.as_str()),
+            (name, 42, "press-shop")
+        );
+        for (path, bytes) in files {
+            let expected = golden.join(name).join(&path);
+            if std::env::var_os("KYUBI_WRITE_GOLDEN").is_some() {
+                std::fs::create_dir_all(expected.parent().unwrap()).unwrap();
+                std::fs::write(&expected, &bytes).unwrap();
+            }
+            assert_eq!(
+                String::from_utf8(bytes).unwrap(),
+                std::fs::read_to_string(&expected).unwrap_or_default(),
+                "{name}/{path} changed; review it and rewrite with KYUBI_WRITE_GOLDEN=1"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_ignition_export_is_one_folder_per_machine_with_typed_opc_tags() {
+    let (_, files) = pack("ignition-tags")
+        .generate(&demo(), 1, limits())
+        .unwrap();
+    let export: serde_json::Value = serde_json::from_slice(&files[0].1).unwrap();
+    assert_eq!(export["tagType"], "Folder");
+    let machines = export["tags"].as_array().unwrap();
+    assert_eq!(machines.len(), 2);
+    let press = machines
+        .iter()
+        .find(|m| m["name"] == "press-shop_line-1_press-3")
+        .unwrap();
+    let speed = press["tags"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["name"] == "speed")
+        .unwrap();
+    assert_eq!(speed["valueSource"], "opc");
+    assert_eq!(speed["opcItemPath"], "ns=2;s=Press3.Speed");
+    assert_eq!(speed["dataType"], "Float4");
+    assert_eq!(
+        (speed["engLow"].as_f64(), speed["engHigh"].as_f64()),
+        (Some(0.0), Some(120.0))
+    );
+    let running = press["tags"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["name"] == "running")
+        .unwrap();
+    assert_eq!(running["dataType"], "Boolean");
+    assert!(running.get("engLow").is_none() && running.get("engUnit").is_none());
+    // The unnamed channel belongs to no machine: it is not exported as a tag.
+    assert!(!String::from_utf8_lossy(&files[0].1).contains("Spare.7"));
+}
+
+#[test]
+fn the_fuxa_import_is_one_device_per_source_with_typed_tags_keyed_by_id() {
+    let (_, files) = pack("fuxa-devices").generate(&demo(), 1, limits()).unwrap();
+    // FUXA's importDevices takes a JSON array of devices, each with an id and a name, and its
+    // tags as an object keyed by tag id.
+    let devices: serde_json::Value = serde_json::from_slice(&files[0].1).unwrap();
+    let devices = devices.as_array().unwrap();
+    assert_eq!(devices.len(), 1);
+    let plc = &devices[0];
+    assert_eq!(
+        (plc["id"].as_str(), plc["name"].as_str()),
+        (Some("d_press-shop_d1"), Some("opc-plc"))
+    );
+    assert_eq!(
+        (
+            plc["type"].as_str(),
+            plc["enabled"].as_bool(),
+            plc["polling"].as_u64()
+        ),
+        (Some("OPCUA"), Some(true), Some(1000))
+    );
+    let tags = plc["tags"].as_object().unwrap();
+    for (key, tag) in tags {
+        assert_eq!(tag["id"].as_str(), Some(key.as_str()));
+        assert!(key.starts_with("t_press-shop_s"), "{key}");
+    }
+    let speed = tags
+        .values()
+        .find(|t| t["name"] == "press-shop/line-1/press-3/speed")
+        .unwrap();
+    assert_eq!(
+        (speed["label"].as_str(), speed["type"].as_str()),
+        (Some("speed"), Some("Float"))
+    );
+    assert_eq!(speed["address"], "ns=2;s=Press3.Speed");
+    assert_eq!(speed["description"], "rpm");
+    let running = tags.values().find(|t| t["label"] == "running").unwrap();
+    assert_eq!(running["type"], "Boolean");
+    // A channel not named yet is still on its device, under its address.
+    assert!(
+        tags.values()
+            .any(|t| t["name"].as_str().is_some_and(|n| n.contains("Spare.7")))
+    );
+}
+
+#[test]
+fn hostile_model_values_stay_inert_in_every_format() {
+    let hostile = "x\",\"evil\":1}\n=cmd|' /C calc'!A0 {{ site.id }} </t><x> | # *";
+    let views = Views::new(
+        Site {
+            id: "site".into(),
+            name: hostile.into(),
+        },
+        vec![signal(
+            &format!("m/{}", hostile.replace('/', "_")),
+            hostile,
+            hostile,
+            "f32be",
+            hostile,
+            None,
+        )],
+        vec![Schema {
+            name: hostile.into(),
+            fields: vec![Field {
+                name: hostile.into(),
+                kind: "text".into(),
+                reference: false,
+            }],
+        }],
+    );
+    // A value a spreadsheet would run as a formula.
+    let mut views = views;
+    views.signals[0].unit = Some("=HYPERLINK(\"http://x\")".into());
+    for name in PACKS {
+        let (_, files) = pack(name).generate(&views, 1, limits()).unwrap();
+        let text = String::from_utf8(files[0].1.clone()).unwrap();
+        // The template's own placeholder in a value is never expanded.
+        assert!(
+            text.contains("{{ site.id }}") || name == "tag-list",
+            "{name}"
+        );
+        match name {
+            "ignition-tags" | "fuxa-devices" => {
+                let parsed: serde_json::Value = serde_json::from_str(&text).unwrap();
+                assert!(parsed.get("evil").is_none());
+            }
+            "plant-graph" | "dexpi-model" => {
+                // XML stays well-formed: the value is text, never markup.
+                assert!(!text.contains("</t><x>"), "{name}");
+            }
+            "tag-list" => {
+                // The value's newline and commas stay inside its quoted field, and a formula at
+                // the start of a field is made inert.
+                assert!(text.contains("\"'=HYPERLINK("), "{text}");
+                assert!(!text.contains(",=HYPERLINK") && !text.contains("\"=HYPERLINK"));
+            }
+            _ => {
+                // Markdown: no raw table bar or heading from a value.
+                for line in text.lines().filter(|l| l.starts_with('|')) {
+                    assert!(!line.contains(" | # "), "{line}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_sealed_set_reads_back_and_a_new_set_is_only_made_by_a_change() {
+    let (set, _) = pack("tag-list").generate(&demo(), 7, limits()).unwrap();
+    let record = kyubi_core::Record::of(&set).unwrap();
+    let back = record.open::<GeneratedSet>().unwrap().unwrap();
+    assert_eq!(back, set);
+    let mut renamed = demo();
+    renamed.signals[0].leaf = "spindle".into();
+    let (changed, _) = pack("tag-list")
+        .generate(
+            &Views::new(renamed.site, renamed.signals, renamed.schemas),
+            8,
+            limits(),
+        )
+        .unwrap();
+    assert!(!changed.same_files(&set));
+    let (same, _) = pack("tag-list").generate(&demo(), 9, limits()).unwrap();
+    assert!(same.same_files(&set));
+}
+
+fn write_pack(dir: &Path, pack_toml: &str, files: &[(&str, &str)]) -> PathBuf {
+    let folder = dir.join("p");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("pack.toml"), pack_toml).unwrap();
+    for (name, text) in files {
+        std::fs::write(folder.join(name), text).unwrap();
+    }
+    folder
+}
+
+#[test]
+fn packs_that_could_not_be_rendered_whole_or_would_leave_their_set_are_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = "name = \"p\"\nversion = \"1\"\nlicence = \"MIT\"\ndescription = \"d\"\n";
+    let refused = |extra: &str, files: &[(&str, &str)]| {
+        let folder = write_pack(dir.path(), &format!("{base}{extra}"), files);
+        let said = Pack::load(&folder, limits())
+            .map(|_| ())
+            .unwrap_err()
+            .to_string();
+        std::fs::remove_dir_all(&folder).unwrap();
+        said
+    };
+    let t = [("t.txt", "x")];
+    assert!(
+        refused(
+            "[views]\nsignals = 2\n[[file]]\ntemplate = \"t.txt\"\nout = \"a.txt\"\n",
+            &t
+        )
+        .contains("v1")
+    );
+    assert!(
+        refused(
+            "[views]\nplanets = 1\n[[file]]\ntemplate = \"t.txt\"\nout = \"a.txt\"\n",
+            &t
+        )
+        .contains("does not have")
+    );
+    for out in [
+        "../a.txt",
+        "/etc/a",
+        "a/../../b",
+        ".hidden",
+        "a\\\\b",
+        "C:/x",
+    ] {
+        let said = refused(
+            &format!("[views]\nsite = 1\n[[file]]\ntemplate = \"t.txt\"\nout = \"{out}\"\n"),
+            &t,
+        );
+        assert!(said.contains("inside"), "{out}: {said}");
+    }
+    assert!(
+        refused(
+            "[views]\nsite = 1\n[[file]]\ntemplate = \"../t.txt\"\nout = \"a\"\n",
+            &t
+        )
+        .contains("inside")
+    );
+    assert!(refused("[views]\nsite = 1\n[[file]]\ntemplate = \"t.txt\"\nout = \"a\"\n[[file]]\ntemplate = \"t.txt\"\nout = \"a\"\n", &t).contains("twice"));
+    assert!(
+        refused(
+            "[views]\nsite = 1\n[[file]]\ntemplate = \"t.txt\"\nout = \"a\"\n",
+            &[("t.txt", "{{#each x as y}}")]
+        )
+        .contains("not closed")
+    );
+    assert!(refused("[views]\nsite = 1\n[[map]]\nname = \"k\"\nview = \"signals\"\nfrom = \"x\"\ntable = {}\n[[file]]\ntemplate = \"t.txt\"\nout = \"a\"\n", &t).contains("does not read"));
+    // A map with no word for a value, and no default: the set is not made.
+    let folder = write_pack(
+        dir.path(),
+        &format!(
+            "{base}[views]\nsignals = 1\n[[map]]\nname = \"k\"\nview = \"signals\"\nfrom = \"encoding\"\ntable = {{ f32be = \"F\" }}\n[[file]]\ntemplate = \"t.txt\"\nout = \"a\"\n"
+        ),
+        &[("t.txt", "{{#each signals as s}}{{ s.k }}{{/each}}")],
+    );
+    let said = Pack::load(&folder, limits())
+        .unwrap()
+        .generate(&demo(), 1, limits())
+        .unwrap_err()
+        .to_string();
+    assert!(said.contains("no word"), "{said}");
+    std::fs::remove_dir_all(&folder).unwrap();
+    // Over the set's limit: nothing is made.
+    let small = Limits {
+        set_bytes: 10,
+        ..limits()
+    };
+    assert!(
+        pack("tag-list")
+            .generate(&demo(), 1, small)
+            .unwrap_err()
+            .to_string()
+            .contains("more than")
+    );
+    // More signals than the limit allows.
+    let few = Limits {
+        items: 2,
+        ..limits()
+    };
+    assert!(pack("tag-list").generate(&demo(), 1, few).is_err());
+}
+
+#[test]
+fn the_dexpi_export_reads_back_through_the_document_engine_as_the_same_plant() {
+    let (_, files) = pack("dexpi-model").generate(&demo(), 1, limits()).unwrap();
+    let settings = kyubi_documents::Settings::shipped().unwrap();
+    let findings = kyubi_documents::dexpi::read(&files[0].1, &settings).unwrap();
+    let of = |kind: &str| -> Vec<(String, String)> {
+        let mut v: Vec<_> = findings
+            .iter()
+            .filter(|f| f.kind == kind)
+            .map(|f| (f.subject.clone(), f.value.clone()))
+            .collect();
+        v.sort();
+        v
+    };
+    assert_eq!(
+        of("machine")
+            .into_iter()
+            .filter(|(_, class)| class != "ProcessInstrumentationFunction")
+            .collect::<Vec<_>>(),
+        vec![
+            ("oven-1".to_owned(), "Vessel".to_owned()),
+            ("press-3".to_owned(), "Equipment".to_owned())
+        ]
+    );
+    assert_eq!(
+        of("on"),
+        vec![
+            ("running".to_owned(), "press-3".to_owned()),
+            ("speed".to_owned(), "press-3".to_owned()),
+            ("temperature".to_owned(), "oven-1".to_owned())
+        ]
+    );
+    assert_eq!(
+        of("connection"),
+        vec![("oven-1".to_owned(), "press-3".to_owned())]
+    );
+}
+
+#[test]
+fn the_plant_graph_is_laid_out_the_same_every_time_with_each_machine_once() {
+    let views = demo();
+    let grid = kyubi_generator::diagram::Grid {
+        column: 220,
+        row: 44,
+        node_width: 180,
+        node_height: 30,
+        margin: 16,
+    };
+    let one = kyubi_generator::diagram::layout(&views, grid);
+    assert_eq!(one, kyubi_generator::diagram::layout(&demo(), grid));
+    // Site, press-shop, line-1, two machines.
+    assert_eq!(one.nodes.len(), 5);
+    assert_eq!(one.nodes.iter().filter(|n| n.machine).count(), 2);
+    // Four tree lines and the one relation.
+    assert_eq!(one.edges.iter().filter(|e| !e.relation).count(), 4);
+    assert_eq!(one.edges.iter().filter(|e| e.relation).count(), 1);
+    // Nothing outside the picture.
+    assert!(
+        one.nodes
+            .iter()
+            .all(|n| n.x + n.w <= one.width && n.y + n.h <= one.height)
+    );
+    // A parent sits level with the middle of its children.
+    let line = one
+        .nodes
+        .iter()
+        .find(|n| n.path == "press-shop/line-1")
+        .unwrap();
+    let kids: Vec<_> = one
+        .nodes
+        .iter()
+        .filter(|n| n.depth == line.depth + 1)
+        .collect();
+    assert_eq!(line.y, (kids[0].y + kids[1].y) / 2);
+    let (_, files) = pack("plant-graph").generate(&views, 1, limits()).unwrap();
+    let svg = String::from_utf8(files[0].1.clone()).unwrap();
+    assert!(svg.starts_with("<svg ") && svg.trim_end().ends_with("</svg>"));
+    assert_eq!(svg.matches("<rect ").count(), 5);
+}
+
+#[test]
+fn an_ignition_export_reads_back_as_evidence_and_never_as_a_guess() {
+    let ignition = pack("ignition-tags");
+    let (_, files) = ignition.generate(&demo(), 1, limits()).unwrap();
+    let evidence = ignition.import(&files[0].1, limits()).unwrap();
+    let about = |subject: &str| -> Vec<(String, String)> {
+        evidence
+            .iter()
+            .filter(|e| e.subject == subject)
+            .map(|e| (e.kind.clone(), e.value.clone()))
+            .collect()
+    };
+    let speed = about("press-shop_line-1_press-3/speed");
+    for expected in [
+        ("tag", "speed"),
+        ("address", "ns=2;s=Press3.Speed"),
+        ("unit", "rpm"),
+        ("low", "0.0"),
+        ("high", "120.0"),
+        ("encoding", "f32be"),
+    ] {
+        assert!(
+            speed.contains(&(expected.0.to_owned(), expected.1.to_owned())),
+            "{expected:?} in {speed:?}"
+        );
+    }
+    // Int2 stands for both i16be and u8: no encoding evidence rather than a guess.
+    let temperature = about("press-shop_line-1_oven-1/temperature");
+    assert!(
+        temperature.iter().all(|(kind, _)| kind != "encoding"),
+        "{temperature:?}"
+    );
+    assert!(evidence.iter().all(|e| e.place.starts_with("/tags/")));
+    // Hostile or broken exports are refused, never half read.
+    for bad in [
+        &b"not json"[..],
+        br#"{"name":"s","tagType":"Folder","tags":[{"tagType":"AtomicTag"}]}"#,
+        br#"{"name":"s","tagType":"Folder","tags":[{"name":"a/b","tagType":"AtomicTag"}]}"#,
+        br#"{"name":"s","tagType":"Folder","tags":"x"}"#,
+        br#"{"name":"s","tagType":"Folder","tags":[7]}"#,
+    ] {
+        assert!(
+            ignition.import(bad, limits()).is_err(),
+            "{}",
+            String::from_utf8_lossy(bad)
+        );
+    }
+    let deep = (0..40).fold(
+        r#"{"name":"t","tagType":"AtomicTag"}"#.to_owned(),
+        |inner, i| format!(r#"{{"name":"f{i}","tagType":"Folder","tags":[{inner}]}}"#),
+    );
+    assert!(
+        ignition
+            .import(deep.as_bytes(), limits())
+            .unwrap_err()
+            .to_string()
+            .contains("deeper")
+    );
+    let many = Limits {
+        import_items: 3,
+        ..limits()
+    };
+    assert!(
+        ignition
+            .import(&files[0].1, many)
+            .unwrap_err()
+            .to_string()
+            .contains("more than")
+    );
+    // A pack that reads nothing back says so.
+    assert!(pack("tag-list").import(b"{}", limits()).is_err());
+}
+
+#[test]
+fn hostile_bytes_never_crash_the_import_reader() {
+    let ignition = pack("ignition-tags");
+    let (_, files) = ignition.generate(&demo(), 1, limits()).unwrap();
+    kyubi_clr::proof::hostile_bytes(&[files[0].1.clone()], |bytes| {
+        // Read whole or refused with a reason: both are answers; only a panic is not.
+        let _ = ignition.import(bytes, limits());
+        true
+    })
+    .unwrap();
+}

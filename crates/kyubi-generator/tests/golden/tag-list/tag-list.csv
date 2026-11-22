@@ -1,0 +1,6 @@
+name,machine,signal,device,address,encoding,unit,ucum,low,high,measure
+"ns=2;s=Spare.7","","","opc-plc","ns=2;s=Spare.7","u32be","","","","",""
+"press-shop/line-1/oven-1/temperature","press-shop/line-1/oven-1","temperature","opc-plc","ns=2;s=Oven1.Temp","i16be","°C","","0.0","300.0",""
+"press-shop/line-1/press-3/running","press-shop/line-1/press-3","running","opc-plc","ns=2;s=Press3.Run","bool","","","","",""
+"press-shop/line-1/press-3/speed","press-shop/line-1/press-3","speed","opc-plc","ns=2;s=Press3.Speed","f32be","rpm","/min","0.0","120.0","rotational speed"
+

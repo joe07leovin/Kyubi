@@ -1,0 +1,6 @@
+digraph plant {
+  graph [rankdir=LR, label={{ site.name }}];
+  node [shape=box];
+{{#each diagram.nodes as n}}  {{ n.xid }} [label={{ n.label }}{{#if n.machine}}, style=bold{{/if}}];
+{{/each}}{{#each diagram.edges as e}}  {{ e.from }} -> {{ e.to }}{{#if e.relation}} [style=dashed, label={{ e.kind }}]{{/if}};
+{{/each}}}

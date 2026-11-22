@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="{{ num diagram.width }}" height="{{ num diagram.height }}" viewBox="0 0 {{ num diagram.width }} {{ num diagram.height }}" font-family="sans-serif" font-size="12">
+<title>{{ xml site.name }}</title>
+{{#each diagram.edges as e}}<path d="M{{ num e.x1 }},{{ num e.y1 }} C{{ num e.cx1 }},{{ num e.cy1 }} {{ num e.cx2 }},{{ num e.cy2 }} {{ num e.x2 }},{{ num e.y2 }}" fill="none" stroke="#6b7280" stroke-width="1"{{#if e.relation}} stroke-dasharray="4 3"{{/if}}><title>{{ xml e.kind }}</title></path>
+{{/each}}{{#each diagram.nodes as n}}<g><rect x="{{ num n.x }}" y="{{ num n.y }}" width="{{ num n.w }}" height="{{ num n.h }}" rx="3" fill="#ffffff" stroke="#374151" stroke-width="1"/><text x="{{ num n.x }}" y="{{ num n.y }}" dx="8" dy="19"{{#if n.machine}} font-weight="600"{{/if}}>{{ xml n.label }}</text></g>
+{{/each}}</svg>
