@@ -1,5 +1,5 @@
-// Settings: who is viewing, the theme and Log out, moved here from the top bar (v27). The rest
-// of the settings arrive with their own screens.
+// Settings: who is viewing, the theme and Log out, moved here from the top bar (v27), and Ask:
+// who answers it. The rest of the settings arrive with their own screens.
 import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { DetailList } from '../../components/DetailList';
@@ -7,6 +7,7 @@ import { Panel } from '../../components/Panel';
 import { usePreferences } from '../../components/Preferences';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { en } from '../../strings/en';
+import { AskSetupSection } from './AskSetup';
 
 const t = en.settings;
 
@@ -14,6 +15,7 @@ export function SettingsScreen() {
   const { logout } = useEngine();
   const { theme, setTheme } = usePreferences();
   const [viewer] = usePoll((client, signal) => client.viewer(signal), 'viewer');
+  const [choices] = usePoll((client, signal) => client.setupChoices(signal), 'setup_choices');
   return <>
     <ScreenHeader title={t.title} />
     <div className="settings">
@@ -31,6 +33,16 @@ export function SettingsScreen() {
           )}
         </Show>
       </Panel>
+      <Panel title={t.packages}>
+        <div className="panel-body">
+          <Show state={choices}>
+            {(c) => c.adapters.length === 0 ? <p className="help">{t.noInstalled}</p> : (
+              <DetailList rows={c.adapters.map((a) => ({ label: a.id, value: t.packageLine(a.version, a.direction) }))} />
+            )}
+          </Show>
+          <p className="help">{t.installRemove}</p>
+        </div>
+      </Panel>
       <Panel title={t.theme}>
         <div className="panel-body">
           <div className="seg" role="group" aria-label={t.theme}>
@@ -39,6 +51,7 @@ export function SettingsScreen() {
           </div>
         </div>
       </Panel>
+      <AskSetupSection />
       <Panel title={t.session}>
         <div className="panel-body">
           <div className="acts"><button type="button" className="btn-2" disabled={logout === undefined} onClick={logout}>{t.logout}</button></div>

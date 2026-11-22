@@ -307,6 +307,29 @@ fn the_shipped_and_own_templates_are_offered_and_a_template_sets_the_schema_and_
 }
 
 #[test]
+fn a_new_box_with_no_schema_folder_is_offered_the_shipped_packs() {
+    // A first run's settings, as the installers write them: no [context] at all.
+    let dir = TempDir::new().unwrap();
+    let config = dir.path().join("channels.toml");
+    std::fs::write(
+        &config,
+        format!(
+            "[edge]\nid='edge-new'\nstate_dir={:?}\nlog_dir={:?}\n",
+            dir.path().join("state").display().to_string(),
+            dir.path().join("log").display().to_string()
+        ),
+    )
+    .unwrap();
+    let ports = ports(&config);
+    let offered = choices(&ports);
+    let ids: Vec<_> = offered.schemas.iter().map(|s| s.id.as_str()).collect();
+    assert_eq!(ids, ["isa51", "isa88", "isa95", "isa95-isa88"]);
+    assert!(offered.schemas.iter().all(|s| !s.in_use));
+    // The site templates beside the shipped schema folder come with them.
+    assert!(!offered.templates.is_empty());
+}
+
+#[test]
 fn the_schema_step_offers_the_configured_packs_with_their_levels_and_keeps_the_choice() {
     let dir = TempDir::new().unwrap();
     let config = config_in(dir.path());

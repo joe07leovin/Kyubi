@@ -285,6 +285,8 @@ pub enum LookQuery {
     Viewer {},
     /// What the set-up form can offer: schema packs (and later packages).
     SetupChoices {},
+    /// Which provider Ask uses and why it cannot answer.
+    AskSetup {},
     /// The site's rules, bounded by the page budget.
     Rules {},
     /// What the learning engine learned: each pack's ranges, curve, versions and decisions.
@@ -366,6 +368,7 @@ impl LookQuery {
             | Self::SetupDraft {}
             | Self::Viewer {}
             | Self::SetupChoices {}
+            | Self::AskSetup {}
             | Self::Schemas {}
             | Self::SignalNames { .. }
             | Self::Rules {}
@@ -466,6 +469,8 @@ pub enum LookReply {
     Viewer(ViewerView),
     /// What the set-up form can offer.
     SetupChoices(SetupChoices),
+    /// Ask's setup.
+    AskSetup(crate::AskSetupView),
     /// The site's rules.
     Rules(RulesView),
     /// What the learning engine learned.
@@ -512,6 +517,7 @@ impl LookReply {
                 | (LookQuery::SetupDraft {}, Self::SetupDraft(_))
                 | (LookQuery::Viewer {}, Self::Viewer(_))
                 | (LookQuery::SetupChoices {}, Self::SetupChoices(_))
+                | (LookQuery::AskSetup {}, Self::AskSetup(_))
                 | (LookQuery::Rules {}, Self::Rules(_))
                 | (LookQuery::Learning {}, Self::Learning(_))
                 | (LookQuery::Rule { .. }, Self::Rule(_))
@@ -553,6 +559,7 @@ impl LookReply {
             Self::SignalNames(v) => v.names.len(),
             Self::Kept(v) => v.kinds.len(),
             Self::Writes(v) => v.points.len().max(v.waiting.len()).max(v.last.len()),
+            Self::AskSetup(v) => v.owner_steps.len().max(v.upload_types.len()),
             Self::Documents(v) => v.documents.len().max(v.passages.len()),
             Self::Health(_) | Self::Screens(_) | Self::SetupDraft(_) => 0,
         }

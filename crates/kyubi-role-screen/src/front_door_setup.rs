@@ -160,7 +160,7 @@ impl Ports {
                 })
                 .collect()
         };
-        let starters = kyubi_base::deploy_folder::packs_folder(None)
+        let starters = kyubi_collector::deploy_folder::packs_folder(None)
             .ok()
             .and_then(|root| std::fs::read_dir(root.join("starters")).ok())
             .map(|entries| {

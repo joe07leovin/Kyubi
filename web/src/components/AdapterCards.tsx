@@ -14,19 +14,21 @@ export interface AdapterCard {
 /**
  * Adapters listed like packages in a package manager: the package's own icon, name, version and
  * installed state on one line, what it does, its tags; all from the package manifest. Picking
- * one marks it; there is one marked at most.
+ * one marks it; there is one marked at most, unless `chosen` is given (then each one picked is
+ * ticked on or off, any number).
  */
-export function AdapterCards({ label, cards, selected, onPick }: {
+export function AdapterCards({ label, cards, selected, chosen, onPick }: {
   readonly label: string;
   readonly cards: readonly AdapterCard[];
   readonly selected: string | null;
+  readonly chosen?: ReadonlySet<string> | undefined;
   readonly onPick: (id: string) => void;
 }) {
   return (
     <ul className="pkgs" aria-label={label}>
       {cards.map((card) => (
         <li key={card.id}>
-          <button type="button" className="pkg" aria-pressed={selected === card.id} onClick={() => { onPick(card.id); }}>
+          <button type="button" className="pkg" aria-pressed={chosen === undefined ? selected === card.id : chosen.has(card.id)} onClick={() => { onPick(card.id); }}>
             <span className="pkg-icon"><AdapterIcon paths={card.icon} /></span>
             <span className="pkg-top"><span className="pkg-title">{card.title}</span><small>{card.version}</small></span>
             <span className="pkg-text">{card.description}</span>

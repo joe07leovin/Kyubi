@@ -14,6 +14,8 @@ pub mod behaviour;
 pub mod channels;
 /// The definitions log: the rules' and outputs' definitions, sealed beside the state.
 pub mod definitions_log;
+/// The folders a deployed program finds its shipped packs in.
+pub mod deploy_folder;
 /// One bounded browse of a source (the names reader and the mapping export).
 pub mod discovery;
 /// What the engine takes from outside (refactor R1).

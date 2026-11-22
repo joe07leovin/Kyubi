@@ -5,7 +5,7 @@ import { en } from '../../strings/en';
 import { expectAccessible } from '../../test/a11y';
 import type { SetupDraftView } from '../../api/types';
 import { fakeEngine, ok, refuse, settings, type Handler } from '../../test/fakeEngine';
-import { NOW, sources } from '../../test/samples';
+import { askOff, NOW, sources } from '../../test/samples';
 
 const t = en.firstRun;
 const KEY = 'K7QF-2M9X-VR4D-8HTL-PW3C';
@@ -120,6 +120,62 @@ describe('First run', () => {
     await waitFor(() => { expect(fake.calls.some((c) => c.path === '/v1/look' && c.token === `Bearer ${TOKEN}`)).toBe(true); });
   });
 
+  it('choose what to connect: the cards that came with Kyubi, searchable and by kind; only the ticked ones are installed', async () => {
+    const card = (id: string, group: string, tags: string[], ticked: boolean, installed = false) => ({ id, version: '1.0.0', group, description: `${id} line`, icon: ['M2 2h4'], tags, ticked, installed });
+    const offer = [card('native-opcua', 'plant', ['Plant', 'Poll', 'OPC UA'], true), card('native-sap', 'business', ['Business', 'SAP'], false), card('native-mqtt-json', 'out', ['Output', 'MQTT'], true, true)];
+    const { fake, container } = box({
+      ...ready,
+      '/v1/first-run/plugins': (body) => (Array.isArray(body.install) ? { status: 200, body: { installed: body.install } } : { status: 200, body: { plugins: offer } }),
+      'look:setup_draft': ok(nothing),
+    });
+    await screen.findByRole('heading', { name: t.signIn.title });
+    type(en.password.name, 'Anna');
+    type(en.password.password, 'correct horse battery');
+    fireEvent.click(screen.getByRole('button', { name: en.password.submit }));
+    await screen.findByText(KEY);
+    fireEvent.click(screen.getByLabelText(t.recovery.stored));
+    fireEvent.click(screen.getByRole('button', { name: t.next }));
+    expect(await screen.findByRole('heading', { name: t.connect.title })).toBeTruthy();
+    expect(screen.getByText(t.of(3))).toBeTruthy();
+    // Not finished yet: a package can still be installed.
+    expect(fake.calls.some((c) => c.path === '/v1/first-run/finish')).toBe(false);
+    const list = () => screen.getByRole('list', { name: t.connect.list });
+    const pressed = (name: string) => screen.getByRole('button', { name: new RegExp(name) }).getAttribute('aria-pressed');
+    expect(list().querySelectorAll('li')).toHaveLength(3);
+    // Ticked for this box's role (and the one already installed).
+    expect(pressed('native-opcua')).toBe('true');
+    expect(pressed('native-sap')).toBe('false');
+    expect(screen.getByText(t.connect.ticked(2))).toBeTruthy();
+    expectAccessible(container);
+    // By kind, and by a word of its card.
+    fireEvent.click(screen.getByRole('radio', { name: t.connect.groups.business }));
+    expect(list().querySelectorAll('li')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('radio', { name: t.connect.groups.all }));
+    type(t.connect.search, 'mqtt');
+    expect(list().querySelectorAll('li')).toHaveLength(1);
+    type(t.connect.search, 'nothing like it');
+    expect(screen.getByText(t.connect.none)).toBeTruthy();
+    type(t.connect.search, '');
+    // Untick OPC UA, tick SAP: only SAP is installed (MQTT already is).
+    fireEvent.click(screen.getByRole('button', { name: new RegExp('native-opcua') }));
+    fireEvent.click(screen.getByRole('button', { name: new RegExp('native-sap') }));
+    fireEvent.click(screen.getByRole('button', { name: t.connect.go }));
+    expect(await screen.findByRole('heading', { name: t.site.title })).toBeTruthy();
+    const installs = fake.calls.filter((c) => c.path === '/v1/first-run/plugins' && Array.isArray(c.body.install));
+    expect(installs.map((c) => c.body.install)).toEqual([['native-sap']]);
+    expect(installs[0]?.token).toBe(`Bearer ${TOKEN}`);
+    // The first run ends after the install, not before.
+    const order = fake.calls.map((c) => c.path).filter((p) => p === '/v1/first-run/finish' || p === '/v1/first-run/plugins');
+    expect(order[order.length - 1]).toBe('/v1/first-run/finish');
+  });
+
+  it('a box that offers no connectors ends the first run and goes on', async () => {
+    const { fake } = box({ ...ready, 'look:setup_draft': ok(nothing) });
+    await toStepThree();
+    expect(fake.calls.some((c) => c.path === '/v1/first-run/finish')).toBe(true);
+    expect(screen.queryByRole('heading', { name: t.connect.title })).toBeNull();
+  });
+
   it('step 3 shows what the set-up form found, and the Ask start opens the Ask panel on the form', async () => {
     box({ ...ready, 'look:setup_draft': ok(press) });
     await toStepThree();
@@ -138,6 +194,16 @@ describe('First run', () => {
     fireEvent.click(screen.getByRole('button', { name: t.site.later }));
     await screen.findByRole('navigation', { name: en.nav.label });
     expect(window.location.hash).toBe('#/');
+  });
+
+  it('step 3 links to Settings › Ask to choose who answers Ask', async () => {
+    box({ ...ready, 'look:setup_draft': ok(nothing), 'look:ask_setup': ok(askOff), 'look:viewer': ok({ person: 'Anna', role: 'admin', roles: ['admin'] }) });
+    await toStepThree();
+    expect(screen.getByText(t.site.askProvider, { exact: false })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: t.site.askChoose }));
+    await screen.findByRole('navigation', { name: en.nav.label });
+    expect(window.location.hash).toBe('#/settings?section=ask');
+    expect(await screen.findByText('No Ask provider is set up')).toBeTruthy();
   });
 
   it('says why a step was refused, in plant words', async () => {
@@ -181,6 +247,34 @@ describe('First run', () => {
     fireEvent.click(screen.getByRole('button', { name: en.password.submit }));
     await screen.findByRole('navigation', { name: en.nav.label });
     expect(fake.calls.at(-1)?.token).toBe(`Bearer ${TOKEN}`);
+  });
+
+  it('takes the one-time code in a plain visible field, with its printed format', async () => {
+    box({ '/v1/first-run': ok({ step: 'admin', code_required: true }) });
+    const field = await screen.findByLabelText(t.admin.code);
+    expect(field.getAttribute('type')).toBe('text');
+    expect(field.getAttribute('autocomplete')).toBe('one-time-code');
+    expect(field.getAttribute('placeholder')).toBe(t.admin.codeFormat);
+  });
+
+  it('while the service starts it says so and asks again, never offering the token login', async () => {
+    let answers = 0;
+    box({
+      '/v1/first-run': () => {
+        answers += 1;
+        return answers < 2 ? { status: 503, body: { error: 'unavailable', message: '' } } : { status: 200, body: { step: 'admin', code_required: true } };
+      },
+    });
+    expect(await screen.findByRole('heading', { name: t.starting })).toBeTruthy();
+    expect(screen.queryByLabelText(en.login.token)).toBeNull();
+    expect(await screen.findByRole('heading', { name: t.admin.title }, { timeout: 5000 })).toBeTruthy();
+    expect(screen.queryByLabelText(en.login.token)).toBeNull();
+  });
+
+  it('no answer at all is a starting box too, not the token login', async () => {
+    box({ '/v1/first-run': () => 'unreachable' });
+    expect(await screen.findByRole('heading', { name: t.starting })).toBeTruthy();
+    expect(screen.queryByLabelText(en.login.token)).toBeNull();
   });
 
   it('offers the token login when the box was not set up in the browser', async () => {

@@ -119,6 +119,10 @@ describe('SetupScreen, the schema step', () => {
     const { node } = engineFor({ ...draftEngine(named), 'look:setup_choices': ok({ schemas: [], adapters: [], collector: null, templates: [] }) }, <SetupScreen />);
     render(node);
     expect(await screen.findByText(t.noSchemas)).toBeTruthy();
+    // The step cannot be passed, and says why.
+    expect(screen.getByText(t.noSchemasBlocked)).toBeTruthy();
+    expect(go().hasAttribute('disabled')).toBe(true);
+    expect(item(t.step.sources).getAttribute('aria-current')).toBeNull();
   });
 });
 

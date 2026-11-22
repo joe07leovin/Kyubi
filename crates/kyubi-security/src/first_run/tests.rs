@@ -239,3 +239,66 @@ fn a_damaged_state_file_is_refused_not_read_as_new() {
     assert_eq!(run.step().unwrap_err(), FirstRunError::Unavailable);
     assert_eq!(run.new_code(NOW).unwrap_err(), FirstRunError::Unavailable);
 }
+
+#[test]
+fn the_code_is_taken_with_or_without_its_dash_and_spaces() {
+    for typed in [
+        |c: &str| c.to_owned(),
+        |c: &str| c.replace('-', ""),
+        |c: &str| format!("  {} ", c.replace('-', " - ")),
+        |c: &str| c.replace('-', " "),
+    ] {
+        let (_dir, run) = first_run();
+        let code = run.new_code(NOW).unwrap();
+        run.create_admin(&typed(&code), "Anna", PASSWORD, NOW)
+            .unwrap();
+    }
+}
+
+#[test]
+fn a_wrongly_typed_code_counts_as_a_try_and_the_lock_is_unchanged() {
+    let (_dir, run) = first_run();
+    let code = run.new_code(NOW).unwrap();
+    let digits = code.replace('-', "");
+    let mut letters = digits.clone();
+    letters.replace_range(0..1, "a");
+    let wrong = [
+        format!("{digits}1"),
+        letters,
+        format!("{digits}.").replace('.', "/"),
+        "x".repeat(Policy::default().code_typed_bytes + 1),
+        if digits == "00000000" {
+            "11111111".into()
+        } else {
+            "00000000".into()
+        },
+    ];
+    for typed in &wrong {
+        assert_eq!(
+            run.create_admin(typed, "Anna", PASSWORD, NOW).unwrap_err(),
+            FirstRunError::WrongCode,
+            "{typed}"
+        );
+    }
+    // Five wrong tries: locked, as before.
+    assert_eq!(wrong.len() as u32, Policy::default().tries);
+    assert_eq!(
+        run.create_admin(&code, "Anna", PASSWORD, NOW + 1)
+            .unwrap_err(),
+        FirstRunError::Locked
+    );
+}
+
+#[test]
+fn a_code_waits_until_it_expires_or_the_admin_is_made() {
+    let (_dir, run) = first_run();
+    assert!(!run.code_waiting(NOW).unwrap());
+    let code = run.new_code(NOW).unwrap();
+    assert!(run.code_waiting(NOW).unwrap());
+    assert!(
+        !run.code_waiting(NOW + Policy::default().code_life_ms)
+            .unwrap()
+    );
+    run.create_admin(&code, "Anna", PASSWORD, NOW).unwrap();
+    assert!(!run.code_waiting(NOW).unwrap());
+}

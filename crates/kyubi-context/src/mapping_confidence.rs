@@ -66,9 +66,6 @@ pub fn assess(
     }
 }
 
-/// Shipped value from config/evidence-policy.toml (build time).
-const RARE: f64 = crate::mapping_evidence::RARE_SHARE;
-
 /// Evaluates row confidence with ontology evidence weights: downgrades prohibited or rare
 /// `(class, measure)` pairs (`theta < 0.05`) to `Low`, and caps sensor-inferred equipment classes
 /// at `Medium` until confirmed.
@@ -86,7 +83,10 @@ pub fn assess_with_evidence(
     }
     let class = row.equipment_class.trim().to_lowercase();
     let measure = row.signal_property.trim().to_lowercase();
-    if !class.is_empty() && !measure.is_empty() && weights.theta(&class, &measure) < RARE {
+    if !class.is_empty()
+        && !measure.is_empty()
+        && weights.theta(&class, &measure) < crate::mapping_evidence::RARE_SHARE
+    {
         return (
             Confidence::Low,
             format!(

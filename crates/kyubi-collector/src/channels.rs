@@ -118,15 +118,15 @@ impl Channels {
     }
 
     /// The configured schema selection with its folder resolved against the configuration.
+    /// With no folder configured, the schema packs shipped beside the program (a new box, the
+    /// first run's Form).
     pub fn context_choice(&self, config: &Path) -> Selection {
         let mut selection = self.context_selection.clone();
-        selection.directory = selection.directory.map(|d| {
-            if d.is_absolute() {
-                d
-            } else {
-                config.parent().unwrap_or(Path::new(".")).join(d)
-            }
-        });
+        selection.directory = match selection.directory {
+            Some(d) if d.is_absolute() => Some(d),
+            Some(d) => Some(config.parent().unwrap_or(Path::new(".")).join(d)),
+            None => crate::deploy_folder::schema_folder(),
+        };
         selection
     }
 
@@ -136,14 +136,12 @@ impl Channels {
         self.context = if self.context_selection.packs.is_empty() {
             Engine::empty(limit)
         } else {
-            let directory = self.context_selection.directory.as_ref().ok_or_else(|| {
-                anyhow!("[context] directory is required when packs are selected")
+            // No folder named: the schema packs shipped beside the program.
+            let directory = self.context_choice(config).directory.ok_or_else(|| {
+                anyhow!(
+                    "[context] directory is required when packs are selected: no schema packs are shipped beside the program"
+                )
             })?;
-            let directory = if directory.is_absolute() {
-                directory.clone()
-            } else {
-                config.parent().unwrap_or(Path::new(".")).join(directory)
-            };
             Catalog::load(&directory, limit)?.select(&self.context_selection)?
         };
         let naming = if self.naming_selection.packs.is_empty() {
@@ -427,11 +425,14 @@ mod tests {
 mod context_tests {
     use super::*;
     #[test]
-    fn selecting_a_schema_requires_its_catalog_and_unknown_names_fail() {
+    fn a_selected_schema_comes_from_its_folder_or_the_shipped_one_and_unknown_names_fail() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("channels.toml");
         std::fs::write(&path, "[edge]\nid='e'\n[context]\npacks=['unknown']\n").unwrap();
-        assert!(format!("{:#}", Channels::load(&path).unwrap_err()).contains("directory"));
+        // No folder named: the shipped schema packs, which do not hold it.
+        assert!(
+            format!("{:#}", Channels::load(&path).unwrap_err()).contains("unknown schema pack")
+        );
         let packs = dir.path().join("packs");
         std::fs::create_dir(&packs).unwrap();
         std::fs::write(

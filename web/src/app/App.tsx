@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Brand } from '../components/Brand';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Client, type Fetch } from '../api/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { AskPanel } from '../components/AskPanel';
+import { AskPanel, ASK_SETUP_HREF } from '../components/AskPanel';
 import { DropAnywhere, Upload } from '../components/Upload';
 import { useEngine } from './engine';
 import { AskRule } from '../features/rules/AskRule';
@@ -18,7 +19,7 @@ import { Login, type Session } from '../features/auth/Login';
 import { FirstRun } from '../features/auth/FirstRun';
 import { firstRunState, type FirstRunState } from '../api/firstRun';
 import { en } from '../strings/en';
-import { EngineContext, type Engine } from './engine';
+import { EngineContext, usePoll, type Engine } from './engine';
 import { siteName, useSite } from './site';
 import { useDecisionCount } from './decisions';
 import { useLeaving } from './motion';
@@ -46,6 +47,9 @@ function remember(token: string | null) {
   }
 }
 
+/** How often a starting box is asked again whether it answers (milliseconds). */
+const STARTING_RETRY_MS = 2000;
+
 const systemClock = () => Date.now();
 
 
@@ -64,10 +68,20 @@ export function App({ fetcher, now = systemClock }: AppProps) {
 
   useEffect(() => {
     let live = true;
-    firstRunState(fetcher)
-      .then((state) => { if (live) { setFirstRun(state); } })
-      .catch(() => { if (live) { setFirstRun('none'); } });
-    return () => { live = false; };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // While the service starts (no answer, or "unavailable"), ask again: a box in first run never
+    // falls back to the token login.
+    const ask = () => {
+      firstRunState(fetcher)
+        .then((state) => {
+          if (!live) { return; }
+          setFirstRun(state);
+          if (state === 'starting') { timer = setTimeout(ask, STARTING_RETRY_MS); }
+        })
+        .catch(() => { if (live) { setFirstRun('starting'); timer = setTimeout(ask, STARTING_RETRY_MS); } });
+    };
+    ask();
+    return () => { live = false; clearTimeout(timer); };
   }, [fetcher]);
 
 
@@ -105,6 +119,17 @@ export function App({ fetcher, now = systemClock }: AppProps) {
   if (engine === null && firstRun === 'checking') {
     return null;
   }
+  if (engine === null && firstRun === 'starting') {
+    return (
+      <main className="login first-run">
+        <p className="brand-head"><Brand named /></p>
+        <section className="panel" aria-labelledby="starting-title">
+          <div className="panel-head"><h1 id="starting-title" className="h3">{en.firstRun.starting}</h1></div>
+          <div className="panel-body"><p className="help" role="status">{en.firstRun.startingExplain}</p></div>
+        </section>
+      </main>
+    );
+  }
   if (engine === null && (firstRun === 'admin' || firstRun === 'recovery')) {
     return (
       <FirstRun
@@ -115,7 +140,9 @@ export function App({ fetcher, now = systemClock }: AppProps) {
           void client.screens().then((settings) => {
             remember(signed.token);
             setFirstRun('finished');
-            if (start !== 'later') {
+            if (start === 'ask-setup') {
+              window.location.hash = ASK_SETUP_HREF;
+            } else if (start !== 'later') {
               window.location.hash = '#/setup';
             }
             if (start === 'ask') {
@@ -181,7 +208,13 @@ function Workspace() {
         )}
         </DropAnywhere>
       </main>
-      {!askOpen && !askLeaving ? null : <AskPanel leaving={askLeaving} upload={<Upload client={client} />} screen={en.nav[entry.id]} onClose={() => { setAskOpen(false); }}>{entry.id === 'rules' ? <AskRule /> : undefined}</AskPanel>}
+      {!askOpen && !askLeaving ? null : <AskPanelOf leaving={askLeaving} upload={<Upload client={client} />} screen={en.nav[entry.id]} onClose={() => { setAskOpen(false); }}>{entry.id === 'rules' ? <AskRule /> : undefined}</AskPanelOf>}
     </div>
   );
+}
+
+/** The Ask panel with Ask's setup read through the one engine cache. */
+function AskPanelOf({ screen, onClose, children, upload, leaving = false }: { readonly screen: string; readonly onClose: () => void; readonly children?: ReactNode; readonly upload?: ReactNode; readonly leaving?: boolean }) {
+  const [setup] = usePoll((client, signal) => client.askSetup(signal), 'ask-setup');
+  return <AskPanel leaving={leaving} upload={upload} screen={screen} onClose={onClose} setup={setup.kind === 'ready' ? setup.data : null}>{children}</AskPanel>;
 }

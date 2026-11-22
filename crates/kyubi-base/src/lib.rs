@@ -8,7 +8,6 @@ mod business_preview;
 mod cert;
 /// Command handlers apart from the engine library (refactor R1).
 pub mod commands;
-pub mod deploy_folder;
 /// `kyubi run`: the roles' services composed around the engine.
 pub mod launch;
 pub mod scan;
