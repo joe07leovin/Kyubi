@@ -170,7 +170,7 @@ pub fn write_set(config: &Path, folder: &Path, pack: &str, out: &Path) -> anyhow
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        kyubi_fs::write_atomically(&target, bytes)
+        kyubi_fs::save(&target, bytes)
             .with_context(|| format!("cannot write {}", target.display()))?;
     }
     let manifest = serde_json::json!({
@@ -179,7 +179,7 @@ pub fn write_set(config: &Path, folder: &Path, pack: &str, out: &Path) -> anyhow
             "path": f.path, "sha256": f.sha256.to_string(), "bytes": f.bytes,
         })).collect::<Vec<_>>(),
     });
-    kyubi_fs::write_atomically(
+    kyubi_fs::save(
         &out.join("generated-set.json"),
         serde_json::to_string_pretty(&manifest)?.as_bytes(),
     )?;

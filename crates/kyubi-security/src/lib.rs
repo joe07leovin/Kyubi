@@ -67,10 +67,7 @@ impl Error {
 }
 /// SHA-256 of exact bytes, independent of any protocol's display fingerprint.
 pub fn fingerprint(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    kyubi_fs::hex::encode(&Sha256::digest(bytes))
 }
 /// Bounded public certificate bytes; do not use this type for private keys.
 #[derive(Clone)]

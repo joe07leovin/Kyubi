@@ -142,7 +142,7 @@ fn write(path: &Path, file: &File) -> Result<(), KeyError> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|_| KeyError::Unavailable)?;
     }
-    kyubi_fs::write_atomically(path, &bytes).map_err(|_| KeyError::Unavailable)
+    kyubi_fs::save(path, &bytes).map_err(|_| KeyError::Unavailable)
 }
 
 fn new_key(keys: &dyn KeyProvider, id: u32, now_ms: i64) -> Result<Stored, KeyError> {

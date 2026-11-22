@@ -816,7 +816,8 @@ fn record_stopped(state: &Path, service: &str, reason: &str) {
     let mut health = read_health(state);
     health.stopped.insert(service.to_owned(), reason.to_owned());
     if let Ok(text) = serde_json::to_vec(&health) {
-        let _ = std::fs::write(state.join(HEALTH), text);
+        // A status snapshot, rebuilt by the run when lost: replaced whole, never half written.
+        let _ = kyubi_fs::replace(&state.join(HEALTH), &text);
     }
 }
 

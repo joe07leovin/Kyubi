@@ -243,7 +243,7 @@ impl Native {
         };
         let bytes = serde_json::to_vec(&command).map_err(|_| Error::Protocol)?;
         let at = u64::try_from(now).unwrap_or(0);
-        kyubi_fs::write_atomically(&inbox.join(InboxCommand::file_name(at, &id)), &bytes)
+        kyubi_fs::save(&inbox.join(InboxCommand::file_name(at, &id)), &bytes)
             .map_err(|_| detail("the gateway's inbox folder cannot be written"))?;
         Ok(true)
     }

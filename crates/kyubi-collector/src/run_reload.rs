@@ -585,7 +585,7 @@ impl Watch {
         event.validate()?;
         let reference = seal_record(sender, Record::of(&event)?, Some(stop)).await?;
         let state = serde_json::json!({"version":1,"at":event.at.get(),"activeDigest": if matches!(outcome,ActivationOutcome::Started|ActivationOutcome::Activated) {Some(candidate.digest.to_string())} else {from.map(|h|h.to_string())},"candidateDigest":candidate.digest.to_string(),"candidateBundle":candidate.bundle,"importRef":candidate.imported.as_ref().map(ToString::to_string),"outcome":format!("{outcome:?}"),"rawRecord":reference.to_string(),"reason":reason});
-        if let Err(e) = crate::files::write_atomically(
+        if let Err(e) = crate::files::save(
             &self.state.join("runtime-status.json"),
             &(state.to_string() + "\n").into_bytes(),
         ) {

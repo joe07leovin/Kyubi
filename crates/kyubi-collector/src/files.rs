@@ -39,7 +39,6 @@ pub fn create_temporary(path: &Path) -> std::io::Result<(PathBuf, std::fs::File)
 
 /// Writes `bytes` to `path` through a temporary file of its own in the same folder, so a failure
 /// leaves the old file as it was.
-pub fn write_atomically(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
-    kyubi_fs::write_atomically(path, bytes)
-        .with_context(|| format!("cannot write {}", path.display()))
+pub fn save(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
+    kyubi_fs::save(path, bytes).with_context(|| format!("cannot write {}", path.display()))
 }

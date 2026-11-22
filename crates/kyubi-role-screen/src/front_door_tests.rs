@@ -1110,7 +1110,12 @@ fn twenty_thousand_points_and_two_thousand_unsure_tags_stay_bounded_and_fast() {
         seal(&config, (0..20_000).map(|i| reading(i, 1, None)).collect()).await;
         let ports = ports(&config);
         caught_up(&ports, 20_000).await;
-        let overview_at = std::time::Instant::now();
+        // Work is counted in items visited (points, mapping rows), so the bound is the site's
+        // size, never this machine's speed: each look visits each point and row a fixed
+        // number of times, and no look re-reads the log.
+        const POINTS: u64 = 20_000;
+        const ROWS: u64 = 2_000;
+        let before = ports.visited();
         let api::LookReply::Sources(overview) = ports
             .look_now(api::LookQuery::Sources {}, budget())
             .unwrap()
@@ -1118,35 +1123,44 @@ fn twenty_thousand_points_and_two_thousand_unsure_tags_stay_bounded_and_fast() {
             panic!("source overview expected")
         };
         assert!(overview.overview.missing >= 20_000);
+        let spent = ports.visited() - before;
+        // The mapping prepared once (ROWS), then each row and each point twice.
         assert!(
-            overview_at.elapsed() < Duration::from_secs(1),
-            "overview took {:?}",
-            overview_at.elapsed()
+            spent <= 3 * ROWS + 2 * POINTS + ROWS,
+            "overview visited {spent}"
         );
-        eprintln!("20,000-point source overview: {:?}", overview_at.elapsed());
         let limit = Screens::load(&config).unwrap().page_items.get();
-        let started = std::time::Instant::now();
         let mut after = None;
         let mut seen = 0;
+        let mut pages = 0_u64;
+        let before = ports.visited();
         loop {
-            let one = std::time::Instant::now();
+            let one = ports.visited();
             let page = readings(&ports, after, limit);
-            assert!(one.elapsed() < Duration::from_secs(1));
+            // One pass over the points per page, no more.
+            assert!(
+                ports.visited() - one <= POINTS,
+                "a page visited {}",
+                ports.visited() - one
+            );
             assert!(page.page.items.len() <= limit);
             seen += page.page.items.len();
+            pages += 1;
             after = page.page.next;
             if after.is_none() {
                 break;
             }
         }
         assert_eq!(seen, 20_000);
-        eprintln!(
-            "20,000 readings in pages of {limit}: {:?}",
-            started.elapsed()
-        );
-        let one = std::time::Instant::now();
+        assert!(ports.visited() - before <= pages * POINTS);
+        let one = ports.visited();
         let view = unsure(&ports);
-        assert!(one.elapsed() < Duration::from_secs(1));
+        // The unsure list and the page: never the points.
+        assert!(
+            ports.visited() - one <= 2 * ROWS + 100,
+            "unsure visited {}",
+            ports.visited() - one
+        );
         assert_eq!(view.total, 2000);
         assert_eq!(view.page.items.len(), 100);
         // TT0_PV .. TT1999_PV share one shape: one click confirms them all.

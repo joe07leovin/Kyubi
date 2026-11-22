@@ -96,7 +96,7 @@ pub(crate) fn load(config: &Path) -> Result<Option<(Views, Limits)>, String> {
 /// Keep a query's text under its digest; past `kept`, the oldest texts go first.
 fn keep(dir: &Path, digest: &str, sql: &str, kept: usize) -> std::io::Result<()> {
     kyubi_fs::create_dir_durable(dir)?;
-    kyubi_fs::write_atomically(&dir.join(format!("{digest}.sql")), sql.as_bytes())?;
+    kyubi_fs::save(&dir.join(format!("{digest}.sql")), sql.as_bytes())?;
     let mut texts: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(dir)?
         .filter_map(Result::ok)
         .filter(|e| e.path().extension().is_some_and(|x| x == "sql"))

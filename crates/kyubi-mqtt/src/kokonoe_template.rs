@@ -477,10 +477,5 @@ fn version(members: &BTreeMap<String, MemberDef>) -> String {
         digest.update(name.as_bytes());
         digest.update(m.datatype.code().to_le_bytes());
     }
-    digest
-        .finalize()
-        .iter()
-        .take(8)
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    kyubi_fs::hex::encode(&digest.finalize()[..8])
 }

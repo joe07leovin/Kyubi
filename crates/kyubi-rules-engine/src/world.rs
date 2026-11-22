@@ -101,6 +101,59 @@ pub(crate) struct World {
     pub shared_points: std::sync::Arc<SharedPoints>,
     pub members: std::sync::Arc<Members>,
     pub subscriptions: std::sync::Arc<Subscriptions>,
+    /// While a tick is open: what it changed in `reading_times`, to undo it without a copy.
+    pub(crate) times_journal: Option<Vec<TimesChange>>,
+}
+/// One change of `reading_times` in an open tick.
+#[derive(Debug, Clone)]
+pub(crate) enum TimesChange {
+    /// Set; with what it held before.
+    Set(LogId, u64, Option<(i64, u64, i64)>),
+    /// Pruned, with what it held.
+    Pruned(LogId, u64, (i64, u64, i64)),
+}
+impl World {
+    /// Start keeping what a tick changes in the reading times.
+    pub(crate) fn begin_times(&mut self) {
+        self.times_journal = Some(Vec::new());
+    }
+    /// The tick is sealed.
+    pub(crate) fn commit_times(&mut self) {
+        self.times_journal = None;
+    }
+    /// Undo what the tick changed in the reading times, newest first.
+    pub(crate) fn rollback_times(&mut self) {
+        for change in self
+            .times_journal
+            .take()
+            .unwrap_or_default()
+            .into_iter()
+            .rev()
+        {
+            match change {
+                TimesChange::Set(log, seq, before) => {
+                    let times = self.reading_times.entry(log.clone()).or_default();
+                    match before {
+                        Some(value) => {
+                            times.insert(seq, value);
+                        }
+                        None => {
+                            times.remove(&seq);
+                            if times.is_empty() {
+                                self.reading_times.remove(&log);
+                            }
+                        }
+                    }
+                }
+                TimesChange::Pruned(log, seq, value) => {
+                    self.reading_times
+                        .entry(log)
+                        .or_default()
+                        .insert(seq, value);
+                }
+            }
+        }
+    }
 }
 fn current<T>(rows: &[Dated<T>], at: i64) -> Option<&Dated<T>> {
     rows.iter().filter(|r| r.at <= at).max_by_key(|r| r.at)
@@ -151,10 +204,13 @@ impl World {
                     .get(&channel)
                     .and_then(|h| h.readings().last())
                 {
-                    self.reading_times.entry(log.clone()).or_default().insert(
+                    let before = self.reading_times.entry(log.clone()).or_default().insert(
                         envelope.id().get(),
                         (reading.at, reading.order, reading.wall),
                     );
+                    if let Some(journal) = &mut self.times_journal {
+                        journal.push(TimesChange::Set(log.clone(), envelope.id().get(), before));
+                    }
                 }
             }
             Record::DataGap(g) => self.histories.entry(&g.channel.to_string()).push(
@@ -270,9 +326,16 @@ impl World {
                 .or_default()
                 .insert(r.reference.seq.get());
         }
+        let journal = &mut self.times_journal;
         self.reading_times.retain(|log, times| {
             let kept = references.get(log);
-            times.retain(|seq, _| kept.is_some_and(|k| k.contains(seq)));
+            times.retain(|seq, value| {
+                let keep = kept.is_some_and(|k| k.contains(seq));
+                if !keep && let Some(journal) = journal.as_mut() {
+                    journal.push(TimesChange::Pruned(log.clone(), *seq, *value));
+                }
+                keep
+            });
             !times.is_empty()
         });
         fn retain<T>(values: &mut Vec<Dated<T>>, cutoff: i64) {

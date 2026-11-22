@@ -89,13 +89,9 @@ pub fn admit(
     let Some(scanner) = scanner else {
         return Ok(Admitted::NotScanned);
     };
-    let digest: String = Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
+    let digest: String = kyubi_fs::hex::encode(&Sha256::digest(bytes));
     let held = place(quarantine, "held", &digest)?;
-    kyubi_fs::write_atomically(&held, bytes)
-        .with_context(|| format!("cannot hold {name} in quarantine"))?;
+    kyubi_fs::save(&held, bytes).with_context(|| format!("cannot hold {name} in quarantine"))?;
     match scanner.scan(bytes) {
         Verdict::Clean { by } => {
             let _ = std::fs::remove_file(&held);
@@ -106,7 +102,7 @@ pub fn admit(
             kyubi_fs::rename(&held, &flagged)
                 .with_context(|| format!("cannot set {name} aside"))?;
             let note = flagged.with_extension("txt");
-            let _ = std::fs::write(&note, format!("{name}\n{found}\n"));
+            let _ = kyubi_fs::save(&note, format!("{name}\n{found}\n").as_bytes());
             Err(anyhow!(
                 "{name} was not imported: the scanner found {found}; it is kept in {}",
                 flagged.display()
