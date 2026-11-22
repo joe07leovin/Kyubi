@@ -58,19 +58,21 @@ export function AskRule() {
         {draft === null ? null : <AskStatus draft={draft} />}
         {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}
       </div>
-      {files.length === 0 ? null : (
-        <ul className="ask-files" aria-label={t.ask.attached}>
-          {files.map((f) => (
-            <li key={f.digest} className="chip">
-              {f.name}
-              <button type="button" className="chip-x" aria-label={t.ask.remove(f.name)} onClick={() => { setFiles(files.filter((x) => x.digest !== f.digest)); }}>{en.setup.removeMark}</button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <div className="ask-files">
+        {files.length === 0 ? null : (
+          <ul aria-label={t.ask.attached}>
+            {files.map((f) => (
+              <li key={f.digest} className="chip">
+                {f.name}
+                <button type="button" className="chip-x" aria-label={t.ask.remove(f.name)} onClick={() => { setFiles(files.filter((x) => x.digest !== f.digest)); }}>{en.setup.removeMark}</button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {setup.kind === 'ready' ? <Attach limits={setup.data} files={files} onAttached={setFiles} onProblem={setProblem} /> : null}
+      </div>
       <form className="ask-input" onSubmit={start}>
         <label htmlFor="ask-text" className="sr-only">{t.ask.label}</label>
-        {setup.kind === 'ready' ? <Attach limits={setup.data} files={files} onAttached={setFiles} onProblem={setProblem} /> : null}
         <input className="input" id="ask-text" value={sentence} placeholder={t.ask.placeholder} onChange={(e) => { setSentence(e.target.value); }} />
         <button type="submit" className="btn-2" disabled={busy || sentence.trim() === ''}>{t.ask.start}</button>
       </form>
@@ -117,7 +119,7 @@ function Attach({ limits, files, onAttached, onProblem }: {
   };
   // The file input is the control (keyboard and screen readers reach it); its label is drawn as a button.
   return (
-    <label className="btn-2 ask-attach" data-disabled={busy || undefined}>
+    <label className="linkish ask-attach" data-disabled={busy || undefined}>
       {t.ask.attach}
       <input type="file" className="sr-only" disabled={busy} multiple accept={limits.upload_types.join(',')} onChange={(e) => { const picked = Array.from(e.target.files ?? []); e.target.value = ''; void chosen(picked); }} />
     </label>
