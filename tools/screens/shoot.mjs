@@ -44,7 +44,6 @@ const catalogue = readdirSync(join(ROOT, 'connectors'))
   .sort()
   .map(card)
   .filter((c) => c !== null);
-const plugins = catalogue.map(({ suggested: _s, ...c }) => c);
 const packages = { ...contract.packages, installing: false, last: [], bundled: catalogue.map(({ ticked: _t, ...c }) => c) };
 /** Set while a Sources or Outputs shot is taken: the box's installed adapters are the real bundled
  * cards (In for Sources, Out for Outputs), each with the simulator's own set-up form shape. */
@@ -121,8 +120,8 @@ async function setupAt(page, target) {
     if (await next.isDisabled()) {
       if (await button(/^Edit$/u).count() > 0) {
         await button(/^Edit$/u).click();
-      } else if (await button(/^Simulated (reader|sender)/u).count() > 0) {
-        await button(/^Simulated (reader|sender)/u).click();
+      } else if (await button(/^Add Simulated (reader|sender)/u).count() > 0) {
+        await button(/^Add Simulated (reader|sender)/u).click();
         await page.waitForTimeout(600);
         const fresh = main.locator('#new-in, #new-out').first();
         await fresh.fill(at === 'Sources' ? 'press-1' : 'broker-1');
@@ -137,6 +136,15 @@ async function setupAt(page, target) {
     await page.waitForTimeout(2000);
   }
   await page.waitForTimeout(800);
+}
+
+/** At Sources or Outputs: the box's installed adapters become the real bundled cards, asked
+ * again in place (the step stays where the walk left it), then the flag is put back. */
+async function realCards(page) {
+  realCatalogue = true;
+  await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('focus')); });
+  await page.waitForTimeout(2500);
+  realCatalogue = false;
 }
 
 async function clickFirst(page, name) {
@@ -171,16 +179,17 @@ const shots = {
   'setup-1.built': (p) => setupAt(p, 'Name'),
   'setup-1-templates.built': (p) => open(p, '#/setup?step=name'),
   'setup-2.built': (p) => setupAt(p, 'Schema'),
-  'setup-3.built': async (p) => { await setupAt(p, 'Sources'); realCatalogue = true; await p.reload(); await p.waitForTimeout(1500); realCatalogue = false; },
+  'setup-2-preview.built': async (p) => { await setupAt(p, 'Schema'); await clickFirst(p, /^Preview$/u); await p.waitForTimeout(800); },
+  'setup-3.built': async (p) => { await setupAt(p, 'Sources'); await realCards(p); },
   'setup-4.built': (p) => setupAt(p, 'Tag names'),
-  'setup-5.built': async (p) => { await setupAt(p, 'Outputs'); realCatalogue = true; await p.reload(); await p.waitForTimeout(1500); realCatalogue = false; },
+  'setup-5.built': async (p) => { await setupAt(p, 'Outputs'); await realCards(p); },
   'setup-6.built': (p) => setupAt(p, 'Check and sign'),
 };
 async function wizard(page, theme, w, h, only) {
   await page.route('**/v1/first-run', (r) => r.fulfill({ json: { step: 'admin', code_required: true } }));
   await page.route('**/v1/first-run/admin', (r) => r.fulfill({ json: { token: 'disposable-session', name: 'Anna' } }));
   await page.route('**/v1/first-run/recovery', (r) => r.fulfill({ json: { key: 'K7QF-2M9X-VR4D-8HTL-PW3C' } }));
-  await page.route('**/v1/first-run/plugins', (r) => r.fulfill({ json: { plugins } }));
+  await page.route('**/v1/first-run/finish', (r) => r.fulfill({ json: { step: 'done' } }));
   await page.goto(`${BASE}/#/`);
   await page.evaluate((t) => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme: t, askOpen: false, dismissedFault: null })); }, theme);
   await page.reload();

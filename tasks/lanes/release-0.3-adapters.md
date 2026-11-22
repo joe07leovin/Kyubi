@@ -1,0 +1,47 @@
+# Release 0.3: adapters chosen in the installer; set-up screens to the frozen spec
+Status: BUILT (owner-approved frozen spec, 2026-11-22)
+
+Branch: main-work/release-0.3. Never push to main.
+
+## Why
+Owner decision for 0.3: adapters are chosen in the INSTALLER, not the web. The web first run is
+Code › Admin › Recovery key › Done; Sources and Outputs show what is installed as a grid of cards
+(v27); the Schema step is two tabs (Set up, Preview).
+
+## Build
+1. `kyubi adapters bundled [--set a,b] [--json]`: lists the shipped packages or makes the
+   installed ones exactly a set (installs the missing ones through the same pinned install;
+   unregisters the other bundled ones unless a connection or the settings name them). Entitlement
+   seam: `kyubi_config::packages::Entitlement` with `AllFree` (0.3; the key comes later).
+2. Windows: an Adapters page after Role (components page, grouped In / Out / Other, one line each,
+   generated from connectors/*/card.toml and the build's catalogue; never hand-listed). Everything
+   ticks all; other roles tick their cards' `suggested_for`. `/ADAPTERS=a,b` (card keys or package
+   ids; unknown → exit 3 before any change). Modify: the installer is kept beside the program and
+   Apps & features › Change runs it; the kept list preselects. Installed with `adapters bundled
+   --set`, then the folder takes the data folder's permissions (the service account reads it).
+   Key page: a slot (comment) only.
+3. Linux and macOS: `KYUBI_ADAPTERS` (or the kept list, or the role's), refused before changes.
+4. Web: no adapter step, no web install (first-run plugin routes, job, `/v1/packages/*` change
+   port removed); Settings › Packages lists; empty Sources/Outputs say "Run the Kyubi installer
+   again and pick Modify to add adapters"; no `kyubi …` command hint in any screen string (test).
+5. Sources/Outputs: grid of cards (icon, title, one line, tags, Add), search and chips, up to three
+   suggestions from data (template, then each card's `suggested_for`). Schema: Set up | Preview.
+   One icon per protocol family in the cards.
+
+## Decisions taken as the safer option
+- Unticking an adapter in Modify only unregisters it (its stored object stays) and never one a
+  connection or the settings name; the installer logs each line.
+- Scan: no network scan exists without kyubi-core changes; no Scan button (never a dead one).
+- Installer pages cannot be screenshotted here (no Windows, no wine): the laptop takes them.
+- MQTT in carries Sparkplug B: suggested_for added to its card (data), so a plant box suggests
+  OPC UA and MQTT in (two cards; no separate Sparkplug-in package exists).
+
+## Result
+| Step | Check |
+|---|---|
+| 1 | kyubi-config unregister/entitlement test; workspace clippy clean; architecture 43 |
+| 2–3 | tools/tests/test_install_roles.py 23 passed (adapters page, defaults, /ADAPTERS, shell choice, hostile names); NSIS compiles -WX with and without adapters |
+| 4 | front-door, engine-api, role-screen tests pass; web contract regenerated; FirstRun tests 18 |
+| 5 | web tsc, lint, build, vitest pass; screenshots against the real bundled cards, light and dark, 1280x720 and 1366x768 |
+| Windows | windows_check.py: /ROLE=everything lists every shipped adapter; /ADAPTERS, Modify, unknown refused (laptop) |
+| Not here | Scan (BLOCKED, core); installer page screenshots (laptop) |
