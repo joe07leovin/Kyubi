@@ -30,7 +30,7 @@ proof) is in [holes-detail.md](holes-detail.md); this page stays short. Updated 
 | 14 | Learning engine (normal range, curves, weights and biases) + Learning/Teach tabs | 🔄 merge pending |
 | 15 | Formula engine: any KPI as a data formula (OEE, OTIF… as packs) | ⏳ |
 | 16 | Corrections reaching outputs; group confirm | ✅ |
-| 17 | Ask the data in plain words (SQL over read sides) | ⏳ |
+| 17 | Ask the data in plain words (SQL over read sides) | 🔄 built (main-work/ask-the-data), review pending |
 
 ## 4. Run safely and comply
 | # | Item | Status |

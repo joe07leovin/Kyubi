@@ -1,5 +1,5 @@
 # Ask the data: a question in plain words, answered by one read-only query over the read sides
-Status: BRIEF
+Status: BUILT
 
 Branch: main-work/ask-the-data, from main. Never push to main.
 Windows, Linux and macOS equally.
@@ -68,3 +68,21 @@ second parser.
   value size limit, the page cache and the time limit.
 
 ## Result
+
+| Step | Commit | What |
+|---|---|---|
+| brief | 97da61c2 | lane brief |
+| 1 | 5cb55fea | kyubi-data-sql: views and limits as data (`config/data-views.toml`, 11 views; `config/data-query.toml`); SQLite's parser and authorizer allow one SELECT over the views and listed functions; runner with time, rows, bytes, view_rows |
+| 2 | 7f6d3b0b | engine API `DataQuery` / `AskData`; `/v1/data/{views,run,answer,ask/*}` under the look group's read rights; the simulator answers through the same checker |
+| 3 | 25adb2af | this engine: `data_query.<sha256>` sealed in the access log before a query runs, text kept in `data-queries/` (bounded); views read with the caller's rights; Ask drafts with the checker as Ask's checker |
+| 4-5 | 2a1c9f70, 8ca6f7b8, 74f27680 | Ask panel on every screen but Rules: question, query shown, Run, table; tutorial 045 (followed here, every step as stated) |
+
+| Check | Result |
+|---|---|
+| Hostile SQL (kyubi-data-sql, front door, role screen) | DDL, DML, PRAGMA, pragma_* tables, ATTACH, VACUUM, BEGIN, load_extension, readfile, randomblob, sqlite_master/schema, two statements, recursive CTE, parameters, EXPLAIN, empty, over-long: refused with the reason, never run |
+| Limits | 12-way cross join stopped at time_ms; answer rows/bytes truncated and said; view_rows cut and said; a value over answer_bytes refused |
+| On record | role-screen test: access record `data_query.<sha256>` with who asked (also for a refused query), text kept under the digest, oldest dropped past kept_queries; another caller's answer not found |
+| Model | sees view names, columns, types and words, never a row or where rows come from (test); a non-SELECT answer is corrected, then refused |
+| Web | Vitest 206 passed, 4 skipped; tsc, eslint, stylelint ok; seen working at 1280x720 on the simulator |
+| affected.py (head 74f27680, 96 crates, 1414 s) | fmt, clippy, architecture ok; tests: only `run_kokonoe::tests::collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked` (expected storage refusal); web: only Cypress (binary cannot be downloaded here) |
+| Not covered | GraphQL; joins across sites; charts of an answer; saving a query; per-query memory cap (SQLite has none per connection: bounded by view_rows, value_bytes, cache_kib and time_ms); a `data/` folder name is git-ignored, so the screen part is in `web/src/features/ask-data/` |
