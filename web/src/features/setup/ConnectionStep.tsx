@@ -20,8 +20,12 @@ import { en } from '../../strings/en';
 import { useUrlState } from '../../app/url';
 import { StepFoot } from './StepPage';
 import { useDraftEdit, type DraftEdit } from './useDraftEdit';
+import { InstallPackages } from '../../app/InstallPackages';
 
 const t = en.setup;
+/** What each side may install: a source reads the plant or a business system; an output sends. */
+const INSTALL_IN = ['plant', 'business'] as const;
+const INSTALL_OUT = ['out'] as const;
 
 export function ConnectionStep({ direction, view, reload, back, onDone, label, ready }: {
   readonly direction: Direction;
@@ -103,13 +107,24 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
                 <input className="input" type="search" aria-label={t.searchLabel(direction)} placeholder={t.search(packages.length)} value={search} onChange={(e) => { setSearch(e.target.value); }} />
               </div>
               <h3 className="caption">{t.adapters(direction, packages.length)}</h3>
-              {packages.length === 0 ? <EmptyState text={t.noPackages(direction)} /> : found.length === 0 ? <EmptyState text={t.noMatch} /> : (
+              {packages.length === 0 ? (
+                <>
+                  <p className="help">{t.noPackages(direction)}</p>
+                  <InstallPackages id={`install-${direction}`} groups={direction === 'in' ? INSTALL_IN : INSTALL_OUT} />
+                </>
+              ) : found.length === 0 ? <EmptyState text={t.noMatch} /> : (
                 <AdapterCards
                   label={t.adapters(direction, packages.length)}
                   selected={adding}
                   onPick={(id) => { edit.clear(); setOpen(null); setAdding(id); }}
                   cards={found.map((p) => ({ id: p.id, title: p.setup.label, version: t.pkgVersion(p.version), description: p.setup.description, icon: p.presentation?.icon, tags: typical.has(p.id) ? [t.typical, ...(p.presentation?.tags ?? [])] : p.presentation?.tags }))}
                 />
+              )}
+              {packages.length === 0 ? null : (
+                <details className="install-another">
+                  <summary>{t.installAnother}</summary>
+                  <InstallPackages id={`install-${direction}`} groups={direction === 'in' ? INSTALL_IN : INSTALL_OUT} />
+                </details>
               )}
             </section>
             <StepFoot back={back} label={label} disabled={!ready || edit.busy} problem={edit.problem} onGo={onDone} />

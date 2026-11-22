@@ -120,8 +120,9 @@ impl Start for Prepared {
             )
             .await
             .map_err(|e| anyhow!("cannot start: {e}"))?;
-            // The first run's "Choose what to connect": the packages beside the program.
-            if first_run_open {
+            // The packages beside the program: offered in the first run's "Choose what to
+            // connect" and, after it, through the reviewed packages change; one install at a time.
+            {
                 let screens = front_door::Screens::load(&self.config)?;
                 if let Some(bundled) = plugins::Bundled::beside_program(
                     &self.config,
@@ -134,7 +135,16 @@ impl Start for Prepared {
                     },
                     screens.description_chars,
                 ) {
-                    server.offer_plugins(Arc::new(bundled));
+                    let bundled: Arc<dyn kyubi_front_door::Plugins> = Arc::new(bundled);
+                    ports.offer_packages(bundled.clone());
+                    if first_run_open {
+                        server.offer_plugins(bundled);
+                    }
+                } else {
+                    tracing::warn!(
+                        "no packages are offered to install: no {} beside the program",
+                        kyubi_config::packages::DISTRIBUTION_CATALOG
+                    );
                 }
             }
             let address = server

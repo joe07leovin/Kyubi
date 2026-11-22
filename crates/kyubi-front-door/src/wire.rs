@@ -64,6 +64,7 @@ impl Serialize for Look<'_> {
             LookReply::Trend(value) => value.serialize(s),
             LookReply::Schemas(value) => value.serialize(s),
             LookReply::AskSetup(value) => value.serialize(s),
+            LookReply::Packages(value) => value.serialize(s),
             LookReply::Schema(value) => value.serialize(s),
             LookReply::SignalNames(value) => value.serialize(s),
             LookReply::Flows(value) => value.serialize(s),

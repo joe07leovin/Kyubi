@@ -1,9 +1,12 @@
 /** One labelled text input: the label above, an error under it, never a floating label. */
-export function TextField({ id, label, value, onChange, type = 'text', autoComplete = 'off', placeholder, error, required }: {
+export function TextField({ id, label, value, onChange, name, type = 'text', autoComplete = 'off', placeholder, error, required }: {
   readonly id: string;
   readonly label: string;
-  readonly value: string;
-  readonly onChange: (value: string) => void;
+  /** Without a value the field is the page's own (read through its form, as autofill sets it). */
+  readonly value?: string | undefined;
+  readonly onChange?: ((value: string) => void) | undefined;
+  /** The field's name in its form (FormData). */
+  readonly name?: string | undefined;
   readonly type?: 'text' | 'password' | undefined;
   readonly autoComplete?: string | undefined;
   readonly placeholder?: string | undefined;
@@ -21,12 +24,13 @@ export function TextField({ id, label, value, onChange, type = 'text', autoCompl
         type={type}
         autoComplete={autoComplete}
         placeholder={placeholder}
+        name={name}
         value={value}
         required={required}
         aria-invalid={problem === null ? undefined : true}
         aria-describedby={problem === null ? undefined : `${id}-problem`}
         onChange={(e) => {
-          onChange(e.target.value);
+          onChange?.(e.target.value);
         }}
       />
       {problem === null ? null : <p id={`${id}-problem`} className="field-problem" role="alert">{problem}</p>}

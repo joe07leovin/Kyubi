@@ -1114,3 +1114,8 @@ h3.caption, .flow-heading, .flow-heading:last-child, .field-label, th, dt, .fact
 .schema-tree li { padding: var(--space-1) 0 0; }
 .customise > summary { cursor: pointer; color: var(--accent-primary); font: var(--type-label); }
 .customise[open] > summary { margin-bottom: var(--space-3); }
+
+/* Autofill: a field the browser fills starts this animation, so the page reads the form again
+   (components/useFilled.ts); autofill sends no input event of its own. */
+@keyframes k-autofill { from { opacity: 1; } to { opacity: 1; } }
+.input:-webkit-autofill, .input:autofill { animation: k-autofill var(--dur-base); }

@@ -571,6 +571,40 @@
     "unknown_total": 1,
     "view": "abababababababababababababababababababababababababababababababab"
   },
+  "packages": {
+    "bundled": [
+      {
+        "description": "Reads JSON readings from an MQTT broker.",
+        "group": "plant",
+        "icon": [
+          "M2 2h4"
+        ],
+        "id": "native-mqtt-in",
+        "installed": false,
+        "suggested": true,
+        "tags": [
+          "Plant",
+          "MQTT"
+        ],
+        "version": "1.0.0"
+      }
+    ],
+    "installing": false,
+    "last": [
+      {
+        "id": "native-opcua-in",
+        "reason": "does not match its pin",
+        "result": "failed"
+      }
+    ],
+    "view": "abababababababababababababababababababababababababababababababab"
+  },
+  "packages_change": {
+    "install": [
+      "native-mqtt-in"
+    ],
+    "view": "abababababababababababababababababababababababababababababababab"
+  },
   "plant": {
     "page": {
       "items": [

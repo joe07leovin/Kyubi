@@ -95,6 +95,11 @@ change_port!(
     AskSetupChange,
     "Choosing Ask's provider, on the setup view it was made on; a key goes to the secret store only."
 );
+change_port!(
+    Packages,
+    PackagesChange,
+    "Installing packages that came with the program, on the packages view they were chosen on; each through the same pinned, reviewed install as every package, as a job with one result per package."
+);
 /// Bounded text uploads, kept by their SHA-256 in one engine-owned folder with an entry each
 /// (who, when, name, digest, size, type) for the document store to take over.
 #[async_trait]

@@ -83,6 +83,25 @@ const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
 
 export const en = {
+  /** The packages that came with Kyubi as cards: the first run, Settings and set-up share them. */
+  plugins: {
+    search: 'Search connectors',
+    groups: { all: 'All', plant: 'Plant', business: 'Business', out: 'Out' },
+    filter: 'Show',
+    list: 'Connectors',
+    installed: 'installed',
+    ticked: (n: number) => n === 1 ? '1 ticked' : `${String(n)} ticked`,
+    none: 'No connector matches.',
+    results: 'What was installed',
+    outcome: { waiting: 'waiting', installed: 'installed', already_installed: 'already installed', refused: 'refused', failed: 'failed' },
+    loading: 'Reading the connectors…',
+    noneBundled: 'No connectors came with this copy of Kyubi.',
+    allInstalled: 'Every connector that came with Kyubi is installed.',
+    install: 'Install the ticked ones',
+    installing: 'Installing…',
+    notAll: 'Not every connector was installed. Each one says why.',
+    refused: (word: string) => (word === 'conflict' ? 'The connectors changed since this page read them. Nothing was installed; tick them again.' : word === 'try_later' ? 'Another install is running. Try again when it ends.' : `Not installed (${word}). Nothing was changed.`),
+  },
   shortWhen: (at: number) => shortClock.format(at),
   /** A time in a sentence: the clock alone today, with the day otherwise; 24-hour, no seconds. */
   at24: (at: number, now: number) => (new Date(at).toDateString() === new Date(now).toDateString() ? shortClock : shortDay).format(at),
@@ -162,6 +181,7 @@ export const en = {
     theme: 'Theme', light: 'Light', dark: 'Dark', session: 'This browser', logout: 'Log out', rest: 'Everything else',
     packages: 'Packages', installed: 'Installed', noInstalled: 'No package is installed yet.',
     packageLine: (version: string, side: 'in' | 'out') => `${version} · ${side === 'in' ? 'reads' : 'sends'}`,
+    available: 'Came with Kyubi',
     ask: {
       title: 'Ask',
       provider: 'Who answers',
@@ -404,7 +424,8 @@ export const en = {
     connectionExample: (direction: 'in' | 'out') => (direction === 'in' ? 'e.g. press-1' : 'e.g. corporate-uns'),
     nameRule: 'Lower-case letters, digits and hyphens; this is how it is named in the log.',
     readWith: 'Read with', sendWith: 'Send with',
-    noPackages: (direction: 'in' | 'out') => (direction === 'in' ? 'No installed package can read a source. Install one with kyubi adapters install, then come back.' : 'No installed package can send to an output. Install one with kyubi adapters install, then come back.'),
+    installAnother: 'Install another connector',
+    noPackages: (direction: 'in' | 'out') => (direction === 'in' ? 'No installed connector can read a source yet. Install one of those that came with Kyubi:' : 'No installed connector can send to an output yet. Install one of those that came with Kyubi:'),
     add: 'Add', adding: 'Adding…',
     version: (v: string) => `Version ${v}`,
     installed: 'Installed',
@@ -557,19 +578,10 @@ export const en = {
     connect: {
       title: 'Choose what to connect',
       explain: 'The connectors that came with Kyubi. Only the ticked ones are installed; add others later in Settings.',
-      search: 'Search connectors',
-      groups: { all: 'All', plant: 'Plant', business: 'Business', out: 'Out' },
-      filter: 'Show',
-      list: 'Connectors',
-      installed: 'installed',
-      ticked: (n: number) => n === 1 ? '1 ticked' : `${String(n)} ticked`,
-      none: 'No connector matches.',
       loading: 'Reading the connectors…',
       go: 'Install and go on',
       goNone: 'Go on without installing',
       notAll: 'Not every connector was installed. Each one says why below; add it later in Settings.',
-      results: 'What was installed',
-      outcome: { waiting: 'waiting', installed: 'installed', already_installed: 'already installed', refused: 'refused', failed: 'failed' },
       goAnyway: 'Go on',
     },
     site: {

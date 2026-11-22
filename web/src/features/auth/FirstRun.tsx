@@ -2,10 +2,11 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Client, Unreachable, type Fetch } from '../../api/client';
 import { createAdmin, finishFirstRun, FirstRunRefused, installPlugins, plugins, recoveryKey, signIn, type PluginCard, type PluginResult, type Signed } from '../../api/firstRun';
 import type { DraftConnection } from '../../api/types';
-import { AdapterCards } from '../../components/AdapterCards';
 import { Brand } from '../../components/Brand';
 import { ChoiceCards } from '../../components/ChoiceCards';
+import { PluginCards, PluginResults } from '../../components/PluginCards';
 import { TextField } from '../../components/TextField';
+import { formText, useFilled, type Submitted } from '../../components/useFilled';
 import { en } from '../../strings/en';
 
 const t = en.firstRun;
@@ -124,25 +125,30 @@ function SignInStep({ fetcher, onSigned }: { readonly fetcher?: Fetch | undefine
   );
 }
 
+/** The sign-in form's fields, by name. */
+const SIGN_IN_FIELDS = ['name', 'password'] as const;
+
 /** Name and password, the admin's sign-in; also the sign-in page once set-up is over. */
 export function PasswordForm({ fetcher, onSigned }: { readonly fetcher?: Fetch | undefined; readonly onSigned: (signed: Signed) => void }) {
-  const [name, setName] = useState('');
-  const [password, setPassword] = useState('');
+  // Filled as the page shows it, autofill included: never from React state alone.
+  const { ref: form, filled } = useFilled(SIGN_IN_FIELDS);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const missing = [...(name.trim() === '' ? [t.why.name] : []), ...(password === '' ? [t.why.yourPassword] : [])];
-  const submit = (event: { preventDefault: () => void }) => {
+  const missing = [...(filled.has('name') ? [] : [t.why.name]), ...(filled.has('password') ? [] : [t.why.yourPassword])];
+  const submit = (event: Submitted) => {
     event.preventDefault();
+    const name = formText(event.currentTarget, 'name').trim();
+    const password = formText(event.currentTarget, 'password');
     setBusy(true);
     setProblem(null);
-    signIn(name.trim(), password, fetcher)
+    signIn(name, password, fetcher)
       .then(onSigned)
       .catch((error: unknown) => { setProblem(said(error)); setBusy(false); });
   };
   return (
-    <form onSubmit={submit}>
-      <TextField id="sign-in-name" label={en.password.name} value={name} onChange={setName} autoComplete="username" required />
-      <TextField id="sign-in-password" label={en.password.password} type="password" value={password} onChange={setPassword} autoComplete="current-password" required />
+    <form ref={form} onSubmit={submit}>
+      <TextField id="sign-in-name" name="name" label={en.password.name} autoComplete="username" required />
+      <TextField id="sign-in-password" name="password" label={en.password.password} type="password" autoComplete="current-password" required />
       {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}
       <div className="step-foot">
         <Why id="sign-in-why" missing={missing} />
@@ -212,9 +218,6 @@ function RecoveryStep({ signed, recoveryKey: key, onKey, fetcher, onStored }: {
   );
 }
 
-type Group = 'all' | PluginCard['group'];
-const GROUPS: readonly Group[] = ['all', 'plant', 'business', 'out'];
-
 /**
  * Step 3: what to connect. The packages that came with Kyubi as cards (picture, tags, one line,
  * all from each package's card file); searchable, shown by what they connect; some ticked for
@@ -224,8 +227,6 @@ const GROUPS: readonly Group[] = ['all', 'plant', 'business', 'out'];
 function ConnectStep({ signed, fetcher, onDone }: { readonly signed: Signed; readonly fetcher?: Fetch | undefined; readonly onDone: () => void }) {
   const [offered, setOffered] = useState<readonly PluginCard[] | null>(null);
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
-  const [query, setQuery] = useState('');
-  const [group, setGroup] = useState<Group>('all');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [results, setResults] = useState<readonly PluginResult[] | null>(null);
@@ -238,7 +239,11 @@ function ConnectStep({ signed, fetcher, onDone }: { readonly signed: Signed; rea
   };
   const end = (install: readonly string[]) => {
     if (install.length === 0) {
-      finish();
+      // "None" is recorded by the engine too, never a silent skip; a box that offers none
+      // already said so when it was asked.
+      setBusy(true);
+      setProblem(null);
+      installPlugins(signed.token, [], fetcher).then(finish, finish);
       return;
     }
     setBusy(true);
@@ -262,21 +267,14 @@ function ConnectStep({ signed, fetcher, onDone }: { readonly signed: Signed; rea
         if (!live) {
           return;
         }
-        if (cards === null || cards.length === 0) {
-          end([]);
-          return;
-        }
-        setOffered(cards);
-        setTicked(new Set(cards.filter((c) => c.ticked).map((c) => c.id)));
+        // The step always shows: with none beside the program it says so, and going on records
+        // that none was chosen.
+        setOffered(cards ?? []);
+        setTicked(new Set((cards ?? []).filter((c) => c.ticked).map((c) => c.id)));
       })
       .catch((error: unknown) => { if (live) { setProblem(said(error)); } });
     return () => { live = false; };
-    // Once per session: `end` is the same work each time.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signed.token, fetcher]);
-  const words = query.trim().toLowerCase();
-  const shown = (offered ?? []).filter((c) => (group === 'all' || c.group === group)
-    && (words === '' || [c.id, c.description, ...c.tags].some((w) => w.toLowerCase().includes(words))));
   const install = (offered ?? []).filter((c) => ticked.has(c.id) && !c.installed).map((c) => c.id);
   const flip = (id: string) => {
     const next = new Set(ticked);
@@ -289,34 +287,11 @@ function ConnectStep({ signed, fetcher, onDone }: { readonly signed: Signed; rea
   };
   return (
     <Page step={3} title={t.connect.title} explain={t.connect.explain} wide>
-      {offered === null ? <p className="help">{problem === null ? t.connect.loading : null}</p> : <>
-        <TextField id="connect-search" label={t.connect.search} value={query} onChange={setQuery} />
-        <ChoiceCards
-          label={t.connect.filter}
-          name="connect-group"
-          selected={group}
-          onSelect={(id) => { setGroup(GROUPS.find((g) => g === id) ?? 'all'); }}
-          choices={GROUPS.map((g) => ({ id: g, title: t.connect.groups[g], detail: null }))}
-        />
-        <p className="caption" role="status">{t.connect.ticked(ticked.size)}</p>
-        {shown.length === 0 ? <p className="help">{t.connect.none}</p> : (
-          <AdapterCards
-            label={t.connect.list}
-            cards={shown.map((c) => ({ id: c.id, title: c.id, version: c.installed ? `${c.version} · ${t.connect.installed}` : c.version, description: c.description, icon: c.icon, tags: c.tags }))}
-            selected={null}
-            chosen={ticked}
-            onPick={flip}
-          />
-        )}
-      </>}
-      {results === null ? null : (
-        <section aria-label={t.connect.results}>
-          <h3 className="h3">{t.connect.results}</h3>
-          <ul className="install-results" aria-live="polite">
-            {results.map((r) => <li key={r.id}><span>{r.id}</span> <span className="caption">{t.connect.outcome[r.result]}{r.reason === null ? '' : `: ${r.reason}`}</span></li>)}
-          </ul>
-        </section>
+      {offered === null ? <p className="help">{problem === null ? t.connect.loading : null}</p> : (
+        offered.length === 0 ? <p className="help">{en.plugins.noneBundled}</p>
+          : <PluginCards id="connect" cards={offered} groups={['plant', 'business', 'out']} ticked={ticked} onFlip={flip} />
       )}
+      {results === null ? null : <PluginResults results={results} />}
       {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}
       <div className="step-foot">
         <span />

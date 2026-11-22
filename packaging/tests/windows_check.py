@@ -159,9 +159,12 @@ def first_run_get(door):
         return e.code, json.loads(e.read() or b"{}")
 
 
-def first_run_post(door, path, body):
+def first_run_post(door, path, body, token=None):
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
     request = urllib.request.Request(f"http://{door}{path}", data=json.dumps(body).encode(),
-                                     headers={"Content-Type": "application/json"}, method="POST")
+                                     headers=headers, method="POST")
     try:
         with urllib.request.urlopen(request, timeout=10) as answer:
             return answer.status, answer.read()
@@ -169,8 +172,47 @@ def first_run_post(door, path, body):
         return e.code, e.read()
 
 
+def door_call(door, method, path, body=None, token=None):
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    data = None if body is None else json.dumps(body).encode()
+    request = urllib.request.Request(f"http://{door}{path}", data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(request, timeout=30) as answer:
+            return answer.status, json.loads(answer.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"{}")
+
+
+def wizard(door, code):
+    """The first run as a person walks it: the admin, then two connectors ticked and installed as
+    a job, then the set-up's own list of installed packages holds exactly what was ticked."""
+    status, body = door_call(door, "POST", "/v1/first-run/admin",
+                             {"code": code, "name": "check", "password": "check-" + "x" * 16})
+    assert status == 200, (status, body)
+    token = body["token"]
+    status, body = door_call(door, "GET", "/v1/first-run/plugins", token=token)
+    assert status == 200 and body["plugins"], (status, body)
+    ticked = [p["id"] for p in body["plugins"] if not p["installed"]][:2]
+    status, job = door_call(door, "POST", "/v1/first-run/plugins", {"install": ticked}, token)
+    assert status == 202, (status, job)
+    until(lambda: door_call(door, "GET", "/v1/first-run/plugins/job", token=token)[1].get("done"),
+          "the plugin install job", 300)
+    _, job = door_call(door, "GET", "/v1/first-run/plugins/job", token=token)
+    assert all(r["result"] == "installed" for r in job["results"]), job
+    status, choices = door_call(door, "POST", "/v1/look", {"operation": "setup_choices"}, token)
+    assert status == 200, (status, choices)
+    installed = sorted({a["id"] for a in choices["adapters"]})
+    assert installed == sorted(ticked), f"set-up lists {installed}, the first run ticked {ticked}"
+    # The packages are in the data folder, never elsewhere.
+    assert (DATA / "adapter-packages").is_dir(), "no adapter-packages in the data folder"
+    print(f"    first run installed {ticked}; the set-up lists the same")
+    return token
+
+
 @step("role (/S /ROLE=<role>) after uninstall keeps the data")
-def role(machine, installer, chosen):
+def role(machine, installer, chosen, walk=False):
     run([installer, "/S", f"/ROLE={chosen}"], timeout=600)
     until(lambda: KYUBI.is_file(), "the program", 60)
     assert installed_role() == chosen, installed_role()
@@ -179,11 +221,18 @@ def role(machine, installer, chosen):
     profiles = tomllib.loads((ROOT / "crates/kyubi-bin/profiles.toml").read_text())["profiles"]
     if PACKAGE["first_run_role"] in profiles[chosen]["roles"]:
         assert (SETTINGS / "front-door.toml").is_file(), "the front door was not set up"
-        until(lambda: machine.state() == "RUNNING", "the service to run for the set-up", 60)
+        # The installer started the service and waited for it: running when it returns.
+        assert machine.state() == "RUNNING", f"the installer left the service {machine.state()}"
+        waited = machine.kyubi("first-run", "wait", "--seconds", "30").stdout.strip()
+        assert waited == "open", waited
         # The installer waited for the service's code and put it on its last page.
         text = (DATA / "first-run-code.txt").read_text(encoding="utf-8")
         code = re.search(r"^One-time code: (\d{4}-\d{4})\s*$", text, re.M)
         assert code and "/#/first-run" in text, f"no one-time code for the last page: {text!r}"
+        # A silent install writes the code it read to its install log: the file's code, exactly.
+        logged = (LOGS / "install.log").read_text(encoding="utf-8", errors="replace")
+        last = re.findall(r"with the one-time code (\S+)", logged)
+        assert last and last[-1] == code.group(1), f"install log {last[-1:]} != file {code.group(1)}"
         assert (DATA / "first-run.json").is_file(), "the service made no first-run state"
         # The service reads its own state: the wizard, never "the set-up state is not available".
         door = tomllib.loads((SETTINGS / "front-door.toml").read_text())["bind"]
@@ -197,8 +246,43 @@ def role(machine, installer, chosen):
         status, _ = first_run_post(door, "/v1/first-run/admin", {"code": "0000-0000", "name": "check", "password": "x" * 16})
         assert status == 401, status
         print(f"    /v1/first-run 200 step admin; code {code.group(1)[:2]}..-.... on the last page")
+        # Set up, then installed again over the kept data: running, and "already set up".
+        if walk:
+            token = wizard(door, code.group(1))
+        else:
+            status, body = first_run_post(door, "/v1/first-run/admin", {"code": code.group(1), "name": "check", "password": "check-password-" + "x" * 8})
+            assert status == 200, (status, body)
+            token = json.loads(body)["token"]
+        status, _ = first_run_post(door, "/v1/first-run/recovery", {}, token)
+        assert status == 200, status
+        status, _ = first_run_post(door, "/v1/first-run/finish", {"stored": True}, token)
+        assert status == 200, status
+        run([installer, "/S", f"/ROLE={chosen}"], timeout=600)
+        assert machine.state() == "RUNNING", f"the reinstall left the service {machine.state()}"
+        waited = machine.kyubi("first-run", "wait", "--seconds", "30").stdout.strip()
+        assert waited == "finished", waited
+        assert first_run_get(door)[0] == 410
+        assert not (DATA / "first-run-code.txt").exists(), "a code was shown for a box set up already"
+        assert (LOGS / "install.log").read_text(encoding="utf-8", errors="replace").rstrip().endswith(
+            "Already set up: sign in with your name and password."), "the reinstall did not say it was set up"
+        print("    reinstall over a finished set-up: running, /v1/first-run 410, no code")
     run([str(PROGRAM / "Uninstall.exe"), "/S"], timeout=600)
     until(lambda: machine.state() == "MISSING" and not KYUBI.exists(), "the service and program to go", 120)
+
+
+@step("reset a test box (uninstall /S /DELETEDATA deletes everything, secrets included)")
+def reset(machine, installer, chosen):
+    run([installer, "/S", f"/ROLE={chosen}"], timeout=600)
+    until(lambda: KYUBI.is_file(), "the program", 60)
+    # The secrets folder the service's account alone holds (made by the first run above).
+    secrets = DATA / "secrets"
+    profiles = tomllib.loads((ROOT / "crates/kyubi-bin/profiles.toml").read_text())["profiles"]
+    if PACKAGE["first_run_role"] in profiles[chosen]["roles"]:
+        assert secrets.is_dir(), "the first run left no secrets to delete"
+    run([str(PROGRAM / "Uninstall.exe"), "/S", "/DELETEDATA"], timeout=600)
+    until(lambda: machine.state() == "MISSING" and not KYUBI.exists(), "the service and program to go", 120)
+    until(lambda: not DATA.exists() and not SETTINGS.exists() and not LOGS.exists(),
+          "the data, settings and logs to be deleted", 120)
 
 
 def main():
@@ -206,6 +290,9 @@ def main():
     parser.add_argument("--installer", required=True)
     parser.add_argument("--role", default=PACKAGE["role_default"],
                         help="a role this installer offers, for the last step")
+    parser.add_argument("--wizard", action="store_true",
+                        help="walk the first run (uses the code): admin, two connectors installed, "
+                             "the set-up lists the same")
     args = parser.parse_args()
     if os.name != "nt":
         raise SystemExit("windows_check.py installs a Windows service; run it on Windows")
@@ -220,7 +307,8 @@ def main():
         stop(machine)
         kill(machine)
         uninstall(machine)
-        role(machine, str(Path(args.installer).resolve()), args.role)
+        role(machine, str(Path(args.installer).resolve()), args.role, args.wizard)
+        reset(machine, str(Path(args.installer).resolve()), args.role)
     finally:
         if producer:
             producer.kill()
