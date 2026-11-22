@@ -2,6 +2,8 @@
 # shipped values; the program uses them when the file is absent.
 # Digits of the one-time code, and how long it is valid (milliseconds: 24 h).
 code_digits = 8
+# Longest typed code taken, in bytes (the printed code with a dash and spaces fits).
+code_typed_bytes = 32
 code_life_ms = 86400000
 # Wrong tries before a lock-out, and how long the lock-out lasts after the last one (10 min).
 tries = 5

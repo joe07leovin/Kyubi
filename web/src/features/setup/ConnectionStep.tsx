@@ -111,6 +111,7 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
                   cards={found.map((p) => ({ id: p.id, title: p.setup.label, version: t.pkgVersion(p.version), description: p.setup.description, icon: p.presentation?.icon, tags: typical.has(p.id) ? [t.typical, ...(p.presentation?.tags ?? [])] : p.presentation?.tags }))}
                 />
               )}
+              <p className="help">{t.installAnother}</p>
             </section>
             <StepFoot back={back} label={label} disabled={!ready || edit.busy} problem={edit.problem} onGo={onDone} />
           </div>

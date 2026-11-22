@@ -68,7 +68,7 @@ fn the_first_run_from_the_installer_s_code_to_gone() {
         .find_map(|l| l.strip_prefix("One-time code: "))
         .unwrap()
         .to_owned();
-    assert!(out.contains("http://127.0.0.1:9470/first-run"), "{out}");
+    assert!(out.contains("http://127.0.0.1:9470/#/first-run"), "{out}");
     // A test port of its own instead of 9470.
     let door = dir.path().join("front-door.toml");
     let text = std::fs::read_to_string(&door)
@@ -133,4 +133,91 @@ fn the_first_run_from_the_installer_s_code_to_gone() {
         .unwrap();
     assert!(!again.status.success());
     assert!(String::from_utf8_lossy(&again.stderr).contains("set-up is finished"));
+}
+
+#[test]
+fn the_service_makes_the_code_itself_and_leaves_it_for_the_installer() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("kyubi.toml");
+    std::fs::write(
+        &config,
+        format!(
+            "[edge]\nid = \"box-b\"\nstate_dir = {:?}\n",
+            dir.path().join("state")
+        ),
+    )
+    .unwrap();
+    // What the installers run: the front door settings only, no state and no code.
+    let prepare = kyubi()
+        .args(["--config"])
+        .arg(&config)
+        .args(["first-run", "prepare"])
+        .output()
+        .unwrap();
+    assert!(prepare.status.success(), "{prepare:?}");
+    assert!(!dir.path().join("state/first-run.json").exists());
+    let door = dir.path().join("front-door.toml");
+    let text = std::fs::read_to_string(&door)
+        .unwrap()
+        .replace("127.0.0.1:9470", "127.0.0.1:0");
+    std::fs::write(&door, text).unwrap();
+
+    let mut run = kyubi()
+        .args(["--config"])
+        .arg(&config)
+        .arg("run")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(run.stdout.take().unwrap()).lines();
+    let address = lines
+        .by_ref()
+        .take(10)
+        .find_map(|l| {
+            l.unwrap()
+                .strip_prefix("Web front door: http://")
+                .map(|r| r.trim_end_matches('/').to_owned())
+        })
+        .expect("the run did not open the front door");
+    let result = std::panic::catch_unwind(|| {
+        // The service made the state and the code under its own account.
+        let file = std::fs::read_to_string(dir.path().join("state/first-run-code.txt")).unwrap();
+        assert!(file.contains("/#/first-run"), "{file}");
+        let code = file
+            .lines()
+            .find_map(|l| l.strip_prefix("One-time code: "))
+            .unwrap()
+            .to_owned();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = std::fs::metadata(dir.path().join("state/first-run-code.txt"))
+                .unwrap()
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o077, 0, "the code file is the owner's only");
+        }
+        let (status, body) = http(&address, "GET", "/v1/first-run", None, "");
+        assert_eq!(status, 200, "{body}");
+        assert!(body.contains(r#""step":"admin""#), "{body}");
+        // `first-run start` prints the service's code; it makes no new one.
+        let start = kyubi()
+            .args(["--config"])
+            .arg(&config)
+            .args(["first-run", "start"])
+            .output()
+            .unwrap();
+        assert!(String::from_utf8_lossy(&start.stdout).contains(&code));
+        // Typed without its dash.
+        let body = format!(
+            r#"{{"code":"{}","name":"Anna","password":"correct horse battery"}}"#,
+            code.replace('-', "")
+        );
+        let (status, answer) = http(&address, "POST", "/v1/first-run/admin", None, &body);
+        assert_eq!(status, 200, "{answer}");
+    });
+    run.kill().unwrap();
+    run.wait().unwrap();
+    result.unwrap();
 }

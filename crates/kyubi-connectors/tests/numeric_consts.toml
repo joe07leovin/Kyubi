@@ -239,27 +239,7 @@ file = "kyubi-context-contract/src/access_audit.rs"
 reason = "contract or record bound: changing it is contract work, not a setting"
 
 [[accepted]]
-name = "RARE"
-file = "kyubi-context/src/mapping_confidence.rs"
-reason = "alias of an evidence-policy value"
-
-[[accepted]]
-name = "ALPHA_MISSING"
-file = "kyubi-context/src/mapping_evidence.rs"
-reason = "alias of an evidence-policy value"
-
-[[accepted]]
-name = "BETA_UNEXPECTED"
-file = "kyubi-context/src/mapping_evidence.rs"
-reason = "alias of an evidence-policy value"
-
-[[accepted]]
 name = "COMMON"
-file = "kyubi-context/src/mapping_evidence.rs"
-reason = "alias of an evidence-policy value"
-
-[[accepted]]
-name = "EXPECTED"
 file = "kyubi-context/src/mapping_evidence.rs"
 reason = "alias of an evidence-policy value"
 

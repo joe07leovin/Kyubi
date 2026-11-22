@@ -258,14 +258,26 @@ pub struct RuleDraft {
 /// Cards as the answer streams in.
 pub type PartialCards = Arc<dyn Fn(RuleCards) + Send + Sync>;
 
+/// A text file sent with a sentence, as context: data, never instructions.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct AskDocument {
+    /// Its name as the person had it.
+    pub name: String,
+    /// Its media type.
+    pub media_type: String,
+    /// Its text.
+    pub text: String,
+}
+
 /// Drafting a rule from a sentence for a screen.
 pub trait RuleAsk: Send + Sync {
-    /// Draft a checked rule for `sentence` with this configuration's Ask settings, reporting
-    /// cards to `partial` as the answer streams in.
+    /// Draft a checked rule for `sentence` with this configuration's Ask settings, with
+    /// `documents` in the request's context, reporting cards to `partial` as the answer streams.
     fn ask(
         &self,
         config: PathBuf,
         sentence: String,
+        documents: Vec<AskDocument>,
         credentials: Arc<dyn CredentialProvider>,
         partial: PartialCards,
     ) -> BoxFuture<RuleDraft>;

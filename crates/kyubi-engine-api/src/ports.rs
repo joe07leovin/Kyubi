@@ -90,6 +90,18 @@ change_port!(
     LearningChangeRequest,
     "Learning changes (train a pack, approve or refuse a model version), each on the learning view it was made on; a model is used by rules only once approved."
 );
+change_port!(
+    AskSetup,
+    AskSetupChange,
+    "Choosing Ask's provider, on the setup view it was made on; a key goes to the secret store only."
+);
+/// Bounded text uploads, kept by their SHA-256 in one engine-owned folder with an entry each
+/// (who, when, name, digest, size, type) for the document store to take over.
+#[async_trait]
+pub trait AskUploads: Send + Sync {
+    /// Keep one upload after its access record is sealed.
+    async fn upload(&self, caller: &Caller, upload: Upload) -> Result<UploadView, Error>;
+}
 /// Drafting a schema from a sentence; the draft is checked against the model but kept only
 /// when a person saves it through the schema change.
 #[async_trait]

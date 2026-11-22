@@ -3,6 +3,7 @@
 //! door and engine API libraries, and the base's own views of the log, mapping and model.
 
 mod ask_drafts;
+mod ask_setup;
 mod first_run;
 mod front_door;
 mod front_door_ask;
@@ -12,6 +13,7 @@ mod front_door_learning;
 mod front_door_reads;
 mod front_door_schema_ask;
 mod front_door_trend;
+mod plugins;
 mod presentation;
 
 use std::path::PathBuf;
@@ -80,6 +82,13 @@ impl Start for Prepared {
                 .admin_role
                 .is_some()
                 .then(|| Arc::new(first_run::first_run(&self.config)));
+            // The service makes the one-time code itself, under its own account, so the state
+            // it serves is always its own; the installers read it from the code file.
+            if let Some(wizard) = &wizard
+                && let Err(e) = first_run::offer_code(&self.config, wizard, self.settings.bind)
+            {
+                tracing::error!("the browser set-up has no one-time code: {e:#}");
+            }
             // Ask: rule drafts through the rules role's port, when this build carries it.
             let mut engine = ports.engine();
             engine.ask = Some(Arc::new(front_door_ask::AskJobs::new(
@@ -99,6 +108,7 @@ impl Start for Prepared {
                 ports.clone(),
                 front_door::Screens::load(&self.config)?.jobs.get(),
             )));
+            let first_run_open = wizard.is_some();
             let server = kyubi_front_door::Server::bind_with(
                 self.settings,
                 engine,
@@ -107,6 +117,23 @@ impl Start for Prepared {
             )
             .await
             .map_err(|e| anyhow!("cannot start: {e}"))?;
+            // The first run's "Choose what to connect": the packages beside the program.
+            if first_run_open {
+                let screens = front_door::Screens::load(&self.config)?;
+                if let Some(bundled) = plugins::Bundled::beside_program(
+                    &self.config,
+                    presentation::Limits {
+                        bytes: screens.card_bytes,
+                        paths: screens.icon_paths,
+                        path_bytes: screens.icon_path_bytes,
+                        tags: screens.tags,
+                        tag_chars: screens.tag_chars,
+                    },
+                    screens.description_chars,
+                ) {
+                    server.offer_plugins(Arc::new(bundled));
+                }
+            }
             let address = server
                 .local_addr()
                 .map_err(|e| anyhow!("cannot start: {e}"))?;

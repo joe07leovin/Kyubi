@@ -14,16 +14,22 @@ uninstalls a real service. Steps, each timed, as linux_check.py does for the .de
   stop         `sc stop` while readings arrive: the log verifies, nothing confirmed missing
   kill         the run ended hard (taskkill /F): the service manager starts it again
   uninstall    silent uninstall: service and program gone, data, settings and logs kept
-  role         reinstall with /S /ROLE=<role>: install.toml names it; the data is the same
+  role         reinstall with /S /ROLE=<role>: install.toml names it; the data is the same;
+               a role with screens: the service made the first-run state under its own account,
+               GET /v1/first-run answers 200 at step admin, and the code the installer shows on
+               its last page (first-run-code.txt) is the one the service takes
 """
 
 import argparse
+import json
 import os
 import re
 import subprocess
 import sys
 import tempfile
 import tomllib
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -145,6 +151,24 @@ def uninstall(machine):
     assert CONFIG.is_file() and any(DATA.iterdir()), "data or settings were removed"
 
 
+def first_run_get(door):
+    try:
+        with urllib.request.urlopen(f"http://{door}/v1/first-run", timeout=10) as answer:
+            return answer.status, json.loads(answer.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"{}")
+
+
+def first_run_post(door, path, body):
+    request = urllib.request.Request(f"http://{door}{path}", data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=10) as answer:
+            return answer.status, answer.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+
+
 @step("role (/S /ROLE=<role>) after uninstall keeps the data")
 def role(machine, installer, chosen):
     run([installer, "/S", f"/ROLE={chosen}"], timeout=600)
@@ -154,9 +178,25 @@ def role(machine, installer, chosen):
     # A role with screens: the browser set-up is prepared and the service is started for it.
     profiles = tomllib.loads((ROOT / "crates/kyubi-bin/profiles.toml").read_text())["profiles"]
     if PACKAGE["first_run_role"] in profiles[chosen]["roles"]:
-        assert (DATA / "first-run.json").is_file(), "no one-time code was made"
         assert (SETTINGS / "front-door.toml").is_file(), "the front door was not set up"
         until(lambda: machine.state() == "RUNNING", "the service to run for the set-up", 60)
+        # The installer waited for the service's code and put it on its last page.
+        text = (DATA / "first-run-code.txt").read_text(encoding="utf-8")
+        code = re.search(r"^One-time code: (\d{4}-\d{4})\s*$", text, re.M)
+        assert code and "/#/first-run" in text, f"no one-time code for the last page: {text!r}"
+        assert (DATA / "first-run.json").is_file(), "the service made no first-run state"
+        # The service reads its own state: the wizard, never "the set-up state is not available".
+        door = tomllib.loads((SETTINGS / "front-door.toml").read_text())["bind"]
+        status, body = first_run_get(door)
+        assert status == 200 and body.get("step") == "admin", (status, body)
+        # Administrators, the system and the service's account only.
+        acl = run(["icacls", str(DATA / "first-run-code.txt")]).stdout
+        assert "Everyone" not in acl and "BUILTIN\\Users" not in acl, acl
+        # The code is taken with or without its dash: a wrong one counts, the right one is
+        # not used up here (the check leaves the box at its first run).
+        status, _ = first_run_post(door, "/v1/first-run/admin", {"code": "0000-0000", "name": "check", "password": "x" * 16})
+        assert status == 401, status
+        print(f"    /v1/first-run 200 step admin; code {code.group(1)[:2]}..-.... on the last page")
     run([str(PROGRAM / "Uninstall.exe"), "/S"], timeout=600)
     until(lambda: machine.state() == "MISSING" and not KYUBI.exists(), "the service and program to go", 120)
 
