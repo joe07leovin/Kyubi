@@ -269,6 +269,9 @@ export const en = {
     limits: (min: number, max: number, step: number) => `${count(min)} to ${count(max)} · steps of at most ${count(step)}`,
     asked: (by: string, at: string, expires: string) => `Asked by ${by} · ${at} · expires ${expires}`,
     set: (address: string, value: number) => `Set ${address} to ${count(value)}`,
+    create: (system: string, action: string) => `Create in ${system}: ${action}`,
+    fields: (fields: readonly { readonly name: string; readonly value: string }[]) => fields.map((f) => `${f.name} ${f.value}`).join(' · '),
+    business: 'creates a record from the fields asked; its id is read back',
     because: (reason: string) => `Why: ${reason}`,
     approveWhere: 'An approver approves or refuses each request here; nobody approves their own.',
     approveMeans: 'Approving hands the write to the write gateway: it checks the limits again with a fresh reading, writes once, reads back and seals the result. Not sent before it expires, it is cancelled.',
@@ -285,7 +288,7 @@ export const en = {
     notKept: (n: number) => `${plural(n, 'more request', 'more requests')} waiting, not listed`,
     none: 'No point may be written from this box. A write gateway on this box declares the points it may write.',
     write: (source: string | null, address: string | null, value: number | null) => (source === null ? 'A write' : `${source} ${address ?? ''}${value === null ? '' : ` to ${count(value)}`}`),
-    outcomes: { rejected: 'refused at review', sent: 'sent', refused: 'refused by the device', not_sent: 'not sent', uncertain: 'sent, result unknown', confirmed: 'read back and confirmed', manual_check: 'a person must check the device', approved: 'approved, waits to be sent', cancelled: 'not sent: expired, replaced or stopped', reached: 'read back, and the process followed', not_reached: 'read back, but the process did not follow in time' },
+    outcomes: { rejected: 'refused at review', sent: 'sent', refused: 'refused by the device', not_sent: 'not sent', uncertain: 'sent, result unknown', confirmed: 'read back and confirmed', manual_check: 'a person must check the device', approved: 'approved, waits to be sent', cancelled: 'not sent: expired, replaced or stopped', reached: 'read back, and the process followed', not_reached: 'read back, but the process did not follow in time', created: 'created in the business system' },
   },
   rules: {
     title: 'Rules', newByAsking: 'New rule by asking', changeByAsking: 'Change by asking',

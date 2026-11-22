@@ -55,9 +55,23 @@ pub struct Pool {
     pub max: NonZeroU32,
 }
 
+/// What may be done to an engine when the box is short (the health guard sheds load by class).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Class {
+    /// Never paused or slowed (the collector and the log).
+    Keep,
+    /// Slowed, never paused (rules, writes).
+    Essential,
+    /// Paused, and catches up from the log when resumed (maths, learning, documents,
+    /// generator, exports).
+    Deferrable,
+}
+
 /// The budget an engine declares, visible to a health guard.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Limits {
+    /// What may be done to it when the box is short.
+    pub class: Class,
     /// Resident memory it may hold, in bytes.
     pub memory_bytes: NonZeroU64,
     /// CPU it may use, in milliseconds per second of wall time.
@@ -128,6 +142,17 @@ pub trait Engine: Send {
     fn health(&self) -> Health;
     /// The bytes of state it holds now (what may grow), compared with its declared budget.
     fn held_bytes(&self) -> u64;
+    /// How many records it is behind the logs it reads, when it knows (the health guard's
+    /// lag watch); `None` when it cannot say.
+    fn behind(&self) -> Option<u64> {
+        None
+    }
+    /// The governor only (the health guard, named by [`Bus::govern`]): what the bus should do
+    /// to the engines now, from their state. Any other engine's directives are never asked.
+    fn directives(&mut self, engines: &[EngineState]) -> Vec<Directive> {
+        let _ = engines;
+        Vec::new()
+    }
     /// Its last work before the bus stops it: seal what it still owes. The bus calls it once,
     /// after its last step and before its log closes.
     fn finish<'a>(&'a mut self, out: &'a mut dyn LogStore) -> EngineFuture<'a, Result<(), String>> {
@@ -186,6 +211,42 @@ struct Registered {
     engine: Box<dyn Engine>,
     out: Box<dyn EngineLog>,
     started: bool,
+    /// Paused by the governor: not stepped until resumed (its position stays; it catches up).
+    paused: bool,
+    /// Stepped once every this many steps (1: every step).
+    slow: u32,
+    /// Steps since it was last stepped while slowed.
+    skipped: u32,
+}
+
+/// An engine as the governor sees it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EngineState {
+    /// Its name.
+    pub name: String,
+    /// Its class.
+    pub class: Class,
+    /// The bytes it holds, and its declared budget.
+    pub held: u64,
+    /// Its declared memory budget.
+    pub budget: u64,
+    /// Records behind its logs, when it knows.
+    pub behind: Option<u64>,
+    /// Whether it is paused.
+    pub paused: bool,
+    /// Stepped once every this many steps.
+    pub slow: u32,
+}
+
+/// What the governor asks of the bus.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Directive {
+    /// Stop stepping a deferrable engine until resumed.
+    Pause(String),
+    /// Step it again (it catches up from the log).
+    Resume(String),
+    /// Step an essential or deferrable engine once every this many steps (1: every step).
+    Slow(String, u32),
 }
 
 /// What one step did: each engine's name and the records it sealed.
@@ -195,6 +256,8 @@ pub type Step = Vec<(String, usize)>;
 #[derive(Default)]
 pub struct Bus {
     engines: Vec<Registered>,
+    /// The engine whose directives the bus applies (the health guard), when there is one.
+    governor: Option<String>,
 }
 
 impl std::fmt::Debug for Bus {
@@ -236,7 +299,91 @@ impl Bus {
             engine,
             out,
             started: false,
+            paused: false,
+            slow: 1,
+            skipped: 0,
         });
+        Ok(())
+    }
+
+    /// Names the governor (the health guard): after each step, the bus asks it for directives
+    /// and applies them. Only one; it must be registered and of class `Keep` (it is never shed).
+    ///
+    /// # Errors
+    /// No such engine, or it is not of class `Keep`.
+    pub fn govern(&mut self, name: &str) -> Result<(), EngineError> {
+        let registered = self
+            .engines
+            .iter()
+            .find(|r| r.engine.name() == name)
+            .ok_or_else(|| EngineError::Unknown(name.to_owned()))?;
+        if registered.engine.limits().class != Class::Keep {
+            return Err(EngineError::Engine {
+                engine: name.to_owned(),
+                reason: "a governor is never shed: its class is keep".into(),
+            });
+        }
+        self.governor = Some(name.to_owned());
+        Ok(())
+    }
+
+    /// Every engine's state, as the governor sees it.
+    pub fn states(&self) -> Vec<EngineState> {
+        self.engines
+            .iter()
+            .map(|r| {
+                let limits = r.engine.limits();
+                EngineState {
+                    name: r.engine.name().to_owned(),
+                    class: limits.class,
+                    held: r.engine.held_bytes(),
+                    budget: limits.memory_bytes.get(),
+                    behind: r.engine.behind(),
+                    paused: r.paused,
+                    slow: r.slow,
+                }
+            })
+            .collect()
+    }
+
+    /// Applies one directive. A keep engine is never paused or slowed; an essential one is
+    /// slowed, never paused.
+    ///
+    /// # Errors
+    /// No such engine, or the directive is not allowed for its class.
+    pub fn apply(&mut self, directive: &Directive) -> Result<(), EngineError> {
+        let name = match directive {
+            Directive::Pause(n) | Directive::Resume(n) | Directive::Slow(n, _) => n,
+        };
+        let registered = self
+            .engines
+            .iter_mut()
+            .find(|r| r.engine.name() == name)
+            .ok_or_else(|| EngineError::Unknown(name.clone()))?;
+        let class = registered.engine.limits().class;
+        let refused = |reason: &str| EngineError::Engine {
+            engine: name.clone(),
+            reason: reason.into(),
+        };
+        match directive {
+            Directive::Pause(_) if class != Class::Deferrable => {
+                return Err(refused("only a deferrable engine is paused"));
+            }
+            Directive::Slow(_, factor) if class == Class::Keep || *factor == 0 => {
+                return Err(refused(
+                    "a keep engine is never slowed, and a factor is at least 1",
+                ));
+            }
+            Directive::Pause(_) => registered.paused = true,
+            Directive::Resume(_) => {
+                registered.paused = false;
+                registered.slow = 1;
+            }
+            Directive::Slow(_, factor) => {
+                registered.slow = *factor;
+                registered.skipped = 0;
+            }
+        }
         Ok(())
     }
 
@@ -307,12 +454,39 @@ impl Bus {
                     .map_err(refused)?;
                 registered.started = true;
             }
+            // Paused, or slowed and not its turn: not stepped (its position stays).
+            if registered.paused {
+                step.push((name, 0));
+                continue;
+            }
+            if registered.slow > 1 {
+                registered.skipped += 1;
+                if registered.skipped < registered.slow {
+                    step.push((name, 0));
+                    continue;
+                }
+                registered.skipped = 0;
+            }
             let sealed = registered
                 .engine
                 .step(now, &logs, &mut out)
                 .await
                 .map_err(refused)?;
             step.push((name, sealed));
+        }
+        if let Some(governor) = self.governor.clone() {
+            let states = self.states();
+            let directives = self
+                .engines
+                .iter_mut()
+                .find(|r| r.engine.name() == governor)
+                .map(|r| r.engine.directives(&states))
+                .unwrap_or_default();
+            for directive in directives {
+                // A directive the bus refuses changes nothing; the governor sees the states
+                // again on the next step.
+                let _ = self.apply(&directive);
+            }
         }
         Ok(step)
     }

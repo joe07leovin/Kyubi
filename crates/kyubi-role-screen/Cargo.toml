@@ -16,6 +16,7 @@ kyubi-front-door.workspace = true
 # The first run: its state, the one-time code and the key port.
 kyubi-security.workspace = true
 kyubi-engine-api.workspace = true
+kyubi-health.workspace = true
 kyubi-context.workspace = true
 kyubi-ask = { path = "../kyubi-ask" }
 kyubi-core.workspace = true

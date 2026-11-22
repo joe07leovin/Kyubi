@@ -41,6 +41,25 @@ pub struct Waiting {
     pub expires_ms: i64,
     /// Why, in the asker's words.
     pub reason: String,
+    /// A business request's fields, name and value as text; empty for a device write.
+    pub fields: Vec<(String, String)>,
+}
+
+/// A business request's fields as name and text, in the order sealed.
+fn fields(parameters: &[u8]) -> Vec<(String, String)> {
+    match serde_json::from_slice::<serde_json::Value>(parameters) {
+        Ok(serde_json::Value::Object(map)) => map
+            .into_iter()
+            .map(|(name, value)| {
+                let text = match value {
+                    serde_json::Value::String(s) => s,
+                    other => other.to_string(),
+                };
+                (name, text)
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// How a write ended.
@@ -64,7 +83,9 @@ pub enum Outcome {
     Approved,
     /// Never sent, and never will be.
     Cancelled,
-    /// Written, and the process value followed.
+    /// A business system created the record (its id still to be read back).
+    Created,
+    /// Written, and the process value followed (or, for a business record, its id was read back).
     Reached,
     /// Written, but the process value did not follow in time.
     NotReached,
@@ -178,6 +199,7 @@ impl Feed for Writes {
                             at_ms: context.received_at.get(),
                             expires_ms: context.expires_at.get(),
                             reason: context.reason.clone(),
+                            fields: fields(request.parameters()),
                         },
                     );
                 } else if audit.is_approved() {
@@ -196,6 +218,7 @@ impl Feed for Writes {
                             ExecutionResult::Rejected(_) => Outcome::Refused,
                             ExecutionResult::NotSent => Outcome::NotSent,
                             ExecutionResult::Uncertain => Outcome::Uncertain,
+                            ExecutionResult::Created(_) => Outcome::Created,
                         };
                         self.ended(id.as_str(), outcome, at);
                     }
@@ -208,13 +231,15 @@ impl Feed for Writes {
                     ExecutionEvent::Cancelled { id, .. } => {
                         self.ended(id.as_str(), Outcome::Cancelled, at);
                     }
-                    ExecutionEvent::Reached { id, .. } => {
+                    ExecutionEvent::Found { id, .. } | ExecutionEvent::Reached { id, .. } => {
                         self.ended(id.as_str(), Outcome::Reached, at);
                     }
                     ExecutionEvent::NotReached { id, .. } => {
                         self.ended(id.as_str(), Outcome::NotReached, at);
                     }
-                    ExecutionEvent::Attempt { .. } | ExecutionEvent::IngressRefused { .. } => {}
+                    ExecutionEvent::Attempt { .. }
+                    | ExecutionEvent::Sending { .. }
+                    | ExecutionEvent::IngressRefused { .. } => {}
                 }
             }
         }

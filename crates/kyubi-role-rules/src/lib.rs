@@ -39,6 +39,33 @@ enum Command {
     /// Draft and check a rule proposal.
     #[command(subcommand)]
     Rules(RulesCommand),
+    /// The warm standby: which box holds the site, and the hand-over.
+    #[command(subcommand)]
+    Standby(StandbyCommand),
+}
+
+/// The warm standby's commands (the copy is kept by `kyubi replica import`).
+#[derive(Debug, clap::Subcommand)]
+enum StandbyCommand {
+    /// Which fencing number holds the site, from the copy of the primary's health log.
+    Status {
+        /// The copy of the primary's health log.
+        #[arg(long)]
+        copy: std::path::PathBuf,
+        /// This box's fence file (the write gateway's `fence_file`).
+        #[arg(long)]
+        fence_file: std::path::PathBuf,
+    },
+    /// Hand the site to this box: one fencing number above any seen, sealed, then in force.
+    TakeOver {
+        #[arg(long)]
+        copy: std::path::PathBuf,
+        #[arg(long)]
+        fence_file: std::path::PathBuf,
+        /// The person handing over.
+        #[arg(long)]
+        by: String,
+    },
 }
 
 /// Read-only rule authoring commands.
@@ -53,6 +80,20 @@ fn run(context: &Context, command: Command) -> anyhow::Result<()> {
         Command::Rules(RulesCommand::Draft { sentence }) => {
             rules_ask::run(&context.config, &sentence, context.credentials.as_ref())
         }
+        Command::Standby(StandbyCommand::Status { copy, fence_file }) => {
+            runtime::standby::status(&context.config, &copy, &fence_file, &context.owners)
+        }
+        Command::Standby(StandbyCommand::TakeOver {
+            copy,
+            fence_file,
+            by,
+        }) => runtime::standby::take_over_command(
+            &context.config,
+            &copy,
+            &fence_file,
+            &by,
+            &context.owners,
+        ),
     }
 }
 

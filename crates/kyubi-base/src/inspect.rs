@@ -711,6 +711,19 @@ fn preview_with_policy(
                         e.command = Some(id.as_str().into());
                         e.links.push(previous.clone());
                     }
+                    ExecutionEvent::Sending { id, approval } => {
+                        e.command = Some(id.as_str().to_owned());
+                        e.links.push(approval.clone());
+                    }
+                    ExecutionEvent::Found {
+                        id,
+                        previous,
+                        record,
+                        ..
+                    } => {
+                        e.command = Some(id.as_str().to_owned());
+                        e.links.extend([previous.clone(), record.clone()]);
+                    }
                     ExecutionEvent::Attempt {
                         id,
                         approval,

@@ -1,0 +1,42 @@
+# Conservation balances the maths engine checks (row 5). None is shipped: a balance states how
+# this plant's flows add up, and only the plant's engineers can say that. Per window of
+# `window_ms` (by reading time): what flows in (the mean of each `in` term times its `scale`)
+# equals what flows out (the same for `out` terms) plus what is stored (the change of each
+# `store` term per second over the window, times its `scale`), within the larger of `tolerance`
+# (in the balance's unit) and `relative` (a share of what flows in). A window that is off, or
+# that misses a term (a gap, with its reason), is a sealed BalanceVerdict naming the balance,
+# its tags and the window; so is the first window that holds again.
+#
+# Each term names its tag and the tag's unit as it is mapped: a tag mapped in another unit
+# makes the window a gap (never converted here). `scale` takes the tag's unit to the balance's
+# (for a store: the tag's unit per second to the balance's).
+#
+# Example: a tank with one inflow and one outflow in m3/h and a level in m (area 12.5 m2).
+#
+# [[balance]]
+# name = "tank 1 water"
+# unit = "m3/s"
+# window_ms = 60000
+# tolerance = 0.0005
+# relative = 0.02
+#
+# [[balance.term]]
+# role = "in"
+# device = "plc-1"
+# address = "FT-101"
+# unit = "m3/h"
+# scale = 0.000277777778
+#
+# [[balance.term]]
+# role = "out"
+# device = "plc-1"
+# address = "FT-102"
+# unit = "m3/h"
+# scale = 0.000277777778
+#
+# [[balance.term]]
+# role = "store"
+# device = "plc-1"
+# address = "LT-100"
+# unit = "m"
+# scale = 12.5
