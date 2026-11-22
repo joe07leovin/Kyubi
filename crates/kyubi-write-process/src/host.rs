@@ -161,6 +161,8 @@ impl PackageDriver {
         if target.adapter != self.adapter
             || target.device.as_str() != self.open.device
             || target.address.as_str() != self.open.address
+            || Some(target.encoding.name())
+                != Some(self.open.encoding.as_deref().unwrap_or("i16be"))
         {
             return WriteOutcome::NotSent(NotSentReason::UnsupportedTarget);
         }

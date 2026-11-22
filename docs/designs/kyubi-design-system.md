@@ -13,15 +13,15 @@ CTA conversion, SEO, bento grids) apply only to a future marketing site, never t
     --bg-3 inset (selected, focus) #dfe1e2. Cool silver-white, never warm cream.
   - Inks, strong to quiet: --fg-1 hands (titles, values) #111213, --fg-2 indexes (labels, body)
     #46494c, --fg-3 minute track (units, raw tags, captions) #8a8e92.
-  - Box borders are a darker tone of the box's own ground (--edge-2 #d5d7d7 on bg-2, --edge-3
-    #c4c8cb on bg-3), never black or a solid colour. Selected items are one step darker than the box,
+  - Box borders are a darker tone of the box's own ground (--edge-1 #e4e6e5 rules on the bg-1
+    page, --edge-2 #d5d7d7 on bg-2, --edge-3 #c4c8cb on bg-3), never black or a solid colour. Selected items are one step darker than the box,
     galvanised blue-grey --sel-bg #d3d9df with ink --sel-fg #14243d (dark: #24395a / #eef2f8); no
     inner line. An alarm shows as a --signal border on that box only.
   - Markers, meaning only: --blued #1f3c88 (links, selection, the one primary action), --signal
     #d0342c (alarm, loss, down; never decoration), --gilt #a8700f (stale, uncertain), --sage
     #2f6a55 (confirmed, verified).
   - Dark is a midnight dial: bg #0e1a2b / #142338 / #1c2f4a, fg #eeeae0 / #b9bcc2 / #7d8796,
-    edges #22344f / #2c4466, markers #a9bff0 / #ff8a70 / #e2bf68 / #86c7b0.
+    edges #1a2a40 / #22344f / #2c4466, markers #a9bff0 / #ff8a70 / #e2bf68 / #86c7b0.
   Categorical --cat-1..7 stay for charts only. No raw colour in a component.
 - Type, two families: Jost for headings, Atkinson Hyperlegible Next for body and UI, with its mono
   sibling for tags, addresses, codes and figures. Shipped as local files (OFL), never fetched.
@@ -35,9 +35,16 @@ CTA conversion, SEO, bento grids) apply only to a future marketing site, never t
   panels), pill (status chips).
 
 ## Layout and components
-- Fewer cards: a border groups content only when it is interactive, compared side by side, or
-  separate from the page flow. Headings, summaries, lists and tables sit on the canvas, grouped by
-  spacing, rules and type.
+- Depth in three layers (owner 2026-11-22, supersedes "fewer cards"): the page on bg-1
+  (--layer-page), panels and cards on bg-2 (--layer-panel) with an edge-2 border, insets and the
+  selected thing on bg-3 / --sel-bg (--layer-inset) with edge-3; rules on the page in edge-1.
+  Every titled panel is a plate on the page, so regions read as layers without shadows.
+- Actions in three roles: primary filled blued (--action-primary, one per screen), secondary an
+  fg-2 outline with fg-1 text (.btn-2), tertiary a quiet blued text link (links, .linkish).
+  --signal, --gilt and --sage mark state only, never an action.
+- Type in five steps by size and weight, not colour alone: page title 24 regular Jost
+  (--type-title), section 16 medium Jost (--type-section), label 12 medium (--type-label, fg-2),
+  body 14 regular (--type-body), caption 12 regular (--type-caption, fg-2).
 - One primary action per screen in --accent-primary; every other action is a ghost or outline
   button. No two buttons with the same intent on one screen.
 - Every clickable element defines default, hover, focus-visible, active and disabled.

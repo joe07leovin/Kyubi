@@ -1,0 +1,10 @@
+# Package-owned bounds of the folder command intake (requests, approvals and refusals in).
+runtime_threads = 1
+# Largest frame on the gateway pipe, newline included.
+frame_bytes = 65536
+# Longest wait for the folder to be checked at open.
+open_ms = 10000
+# How often the folder is looked at when it was empty, ms (when the settings do not say).
+poll_ms = 200
+# Largest command file read; a larger one is set aside, never read.
+file_bytes = 4096
