@@ -1170,3 +1170,4 @@ h3.caption, .flow-heading, .flow-heading:last-child, .field-label, th, dt, .fact
 .catalogue-list .catalogue-row:hover { background: transparent; }
 .pkg-act { display: grid; grid-template-columns: var(--adapter-icon) minmax(0, 1fr); gap: var(--space-1) var(--space-3); padding: var(--space-3); background: var(--layer-panel); border: var(--rule) solid var(--edge-panel); border-radius: var(--radius-sm); }
 .pkg-act > button { grid-column: 2; justify-self: start; }
+.pkg:has(.tick) .pkg-top { padding-right: calc(var(--icon) + var(--space-2)); }
