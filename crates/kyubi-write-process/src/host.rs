@@ -100,6 +100,7 @@ pub struct PackageDriver {
     adapter: String,
     pipe: Option<Pipe>,
     in_flight: bool,
+    fence: u64,
 }
 impl std::fmt::Debug for PackageDriver {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -132,9 +133,16 @@ impl PackageDriver {
             adapter,
             pipe: None,
             in_flight: false,
+            fence: 0,
         };
         let settings = driver.start().await?;
         Ok((driver, settings))
+    }
+
+    /// This box's fencing number (0 until a takeover numbered it), sent with every write. A
+    /// package that does not keep the fencing rule is sent nothing once the number is set.
+    pub fn set_fence(&mut self, fence: u64) {
+        self.fence = fence;
     }
 
     /// The adapter id of the channels this driver owns.
@@ -166,6 +174,10 @@ impl PackageDriver {
         {
             return WriteOutcome::NotSent(NotSentReason::UnsupportedTarget);
         }
+        if self.fence > 0 && !self.declaration.fencing {
+            // Safer refused than written by two boxes: this package cannot tell them apart.
+            return WriteOutcome::NotSent(NotSentReason::Fenced);
+        }
         if std::mem::take(&mut self.in_flight) {
             // The gateway abandoned the previous attempt mid-way.
             self.pipe = None;
@@ -194,6 +206,7 @@ impl PackageDriver {
             id: command.id().as_str().to_owned(),
             value: command.value(),
             timeout_ms: u32::try_from(command.timeout().duration().as_millis()).unwrap_or(u32::MAX),
+            fence: self.fence,
             parameters,
         });
         self.in_flight = true;

@@ -1,0 +1,46 @@
+# The health guard's settings (shipped values; a site changes them beside its configuration).
+# Each watch has two levels: `attention` (said on the screen) and `short` (the guard sheds load),
+# and how long a level must hold before it counts, so one spike does nothing.
+
+# Resident memory of the program, bytes (higher is worse).
+[watch.memory]
+attention = 1073741824
+short = 2147483648
+hold_ms = 30000
+
+# CPU, percent of one core over the last window (higher is worse).
+[watch.cpu]
+attention = 80
+short = 95
+hold_ms = 60000
+window_ms = 10000
+
+# Free bytes on the log's volume (lower is worse).
+[watch.disk]
+attention = 5368709120
+short = 1073741824
+hold_ms = 10000
+
+# Records an engine is behind the log head (higher is worse).
+[watch.lag]
+attention = 10000
+short = 100000
+hold_ms = 30000
+
+# What is shed, in order, when a watch is short: engines of these classes (an engine declares
+# its class). `keep` (the collector and the log) is never shed and cannot be listed.
+[shed]
+order = ["deferrable", "essential"]
+# An essential engine is slowed, never paused: its step interval times this.
+slow_factor = 4
+
+# The guard's own budget on the engine bus.
+[engine]
+memory_bytes = 16777216
+cpu_ms_per_s = 20
+
+# The warm standby: how often the primary renews its lease, and how old a lease must be before
+# the standby may take over (only when it can fence the primary).
+[standby]
+lease_ms = 2000
+takeover_ms = 10000

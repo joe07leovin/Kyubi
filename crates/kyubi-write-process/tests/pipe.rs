@@ -156,6 +156,7 @@ fn declaration(adapter: Option<&str>) -> Declaration {
         adapter: adapter.map(str::to_owned),
         frame_bytes: NonZeroUsize::new(FRAMES).unwrap(),
         open_ms: NonZeroU64::new(5_000).unwrap(),
+        fencing: true,
     }
 }
 
@@ -283,6 +284,63 @@ async fn driver_cases() {
     ));
 }
 
+/// Warm standby: a package takes writes only from the highest fencing number it has seen, kept
+/// across restarts; a package without the rule is sent nothing once the box is numbered.
+async fn fencing_cases() {
+    let state = std::env::temp_dir().join(format!("kyubi-fence-{}", std::process::id()));
+    std::fs::create_dir_all(&state).unwrap();
+    let mut kept = open("sim");
+    kept.state = state.display().to_string();
+    let (mut new_primary, _) =
+        PackageDriver::open(spec("driver"), declaration(Some(ADAPTER)), kept.clone())
+            .await
+            .unwrap();
+    new_primary.set_fence(2);
+    assert_eq!(
+        new_primary.write(&command("f1", 5, ADAPTER)).await,
+        WriteOutcome::Accepted(NativeStatus::new(5))
+    );
+    // The old primary, still alive, with its lower number: refused, also after a restart.
+    for _ in 0..2 {
+        let (mut old_primary, _) =
+            PackageDriver::open(spec("driver"), declaration(Some(ADAPTER)), kept.clone())
+                .await
+                .unwrap();
+        old_primary.set_fence(1);
+        assert_eq!(
+            old_primary.write(&command("f2", 5, ADAPTER)).await,
+            WriteOutcome::NotSent(NotSentReason::Fenced)
+        );
+    }
+    assert_eq!(std::fs::read_to_string(state.join("fence")).unwrap(), "2");
+    // A package that does not keep the rule: nothing is sent once the box holds a number.
+    let mut old_package = declaration(Some(ADAPTER));
+    old_package.fencing = false;
+    let (mut unfenced, _) = PackageDriver::open(spec("driver"), old_package, open("sim"))
+        .await
+        .unwrap();
+    assert_eq!(
+        unfenced.write(&command("f3", 5, ADAPTER)).await,
+        WriteOutcome::Accepted(NativeStatus::new(5))
+    );
+    unfenced.set_fence(3);
+    assert_eq!(
+        unfenced.write(&command("f4", 5, ADAPTER)).await,
+        WriteOutcome::NotSent(NotSentReason::Fenced)
+    );
+    // A number the package cannot keep (no state folder) refuses rather than writes.
+    let (mut homeless, _) =
+        PackageDriver::open(spec("driver"), declaration(Some(ADAPTER)), open("sim"))
+            .await
+            .unwrap();
+    homeless.set_fence(4);
+    assert_eq!(
+        homeless.write(&command("f5", 5, ADAPTER)).await,
+        WriteOutcome::NotSent(NotSentReason::Fenced)
+    );
+    std::fs::remove_dir_all(&state).unwrap();
+}
+
 fn intake_open(settings: &str) -> IntakeOpen {
     IntakeOpen {
         edge: "edge".into(),
@@ -380,9 +438,10 @@ fn main() {
         .unwrap();
     runtime.block_on(async {
         driver_cases().await;
+        fencing_cases().await;
         intake_cases().await;
     });
-    println!("write-v1 and intake-v1 pipes: all cases pass");
+    println!("write-v1 and intake-v1 pipes (and fencing): all cases pass");
 }
 
 #[test]

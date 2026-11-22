@@ -1782,6 +1782,13 @@ impl Ports {
             return Err(api::Error::Budget);
         }
         match query {
+            Q::Guard {} => crate::front_door_guard::view(
+                &self.config,
+                &self.owners,
+                self.screens.scan_records.get(),
+                self.screens.page_items.get(),
+            )
+            .map(R::Guard),
             Q::Trend {
                 signals,
                 from_ms,

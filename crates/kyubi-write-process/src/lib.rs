@@ -27,6 +27,7 @@ pub fn to_wire(outcome: WriteOutcome) -> WireOutcome {
             NotSentReason::UnsupportedTarget => WireNotSent::UnsupportedTarget,
             NotSentReason::InvalidValue => WireNotSent::InvalidValue,
             NotSentReason::DeadlineExpired => WireNotSent::DeadlineExpired,
+            NotSentReason::Fenced => WireNotSent::Fenced,
         }),
     }
 }
@@ -43,6 +44,7 @@ pub fn from_wire(outcome: WireOutcome) -> WriteOutcome {
             WireNotSent::UnsupportedTarget => NotSentReason::UnsupportedTarget,
             WireNotSent::InvalidValue => NotSentReason::InvalidValue,
             WireNotSent::DeadlineExpired => NotSentReason::DeadlineExpired,
+            WireNotSent::Fenced => NotSentReason::Fenced,
         }),
     }
 }

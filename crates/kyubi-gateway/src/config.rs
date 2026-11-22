@@ -41,6 +41,11 @@ pub(crate) struct Config {
     /// The installed command-intake package requests and results travel through.
     pub intake: IntakePin,
     pub points: Vec<Point>,
+    /// Warm standby: the file holding this box's fencing number (written by
+    /// `kyubi standby take-over`), sent with every write; absent or missing file: 0, no takeover
+    /// yet. A file that cannot be read stops the gateway: never a guess at the number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fence_file: Option<PathBuf>,
     #[serde(skip)]
     pub resolved_operating: Option<ResolvedOperating>,
     #[serde(skip)]
@@ -523,6 +528,7 @@ impl Config {
                 .insert(reference.clone(), value.expose().to_owned());
         }
         let launch = self.launches()?.driver.clone();
+        let fence = self.fence()?;
         let business = self.launches()?.business.clone();
         // A business point's settings are the business package's own document.
         let business_document = match self
@@ -562,6 +568,8 @@ impl Config {
             )
             .await
             .map_err(|error| anyhow!("target {}: {error}", point.alias))?;
+            let mut driver = driver;
+            driver.set_fence(fence);
             let value: serde_json::Value = serde_json::from_str(&canonical)
                 .map_err(|_| anyhow!("target {}: driver settings are not JSON", point.alias))?;
             settings.insert(point.alias.clone(), value);
@@ -574,6 +582,20 @@ impl Config {
                 revision: document.revision.clone(),
             });
         Ok(drivers)
+    }
+    /// This box's fencing number: 0 without a fence file or before a takeover wrote it.
+    pub fn fence(&self) -> Result<u64> {
+        let Some(file) = &self.fence_file else {
+            return Ok(0);
+        };
+        match std::fs::read_to_string(file) {
+            Ok(text) => text
+                .trim()
+                .parse()
+                .map_err(|_| anyhow!("fence file {} does not hold a number", file.display())),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(0),
+            Err(error) => Err(anyhow!("fence file {}: {error}", file.display())),
+        }
     }
     fn policy_bytes(&self) -> Result<Vec<u8>> {
         #[derive(Serialize)]
@@ -673,9 +695,18 @@ mod tests {
                 settings: toml::Table::new(),
             },
             points: vec![],
+            fence_file: None,
             resolved_operating: None,
             launches: None,
         };
+        assert_eq!(config.fence().unwrap(), 0);
+        let mut fenced = config.clone();
+        fenced.fence_file = Some(root.path().join("fence"));
+        assert_eq!(fenced.fence().unwrap(), 0, "no takeover yet");
+        std::fs::write(root.path().join("fence"), "7\n").unwrap();
+        assert_eq!(fenced.fence().unwrap(), 7);
+        std::fs::write(root.path().join("fence"), "seven").unwrap();
+        assert!(fenced.fence().is_err(), "never a guess at the number");
         let mut fixture = config.clone();
         fixture.username = "test:username".into();
         fixture.password = "test:password".into();

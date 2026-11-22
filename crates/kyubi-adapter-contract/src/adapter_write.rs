@@ -27,6 +27,11 @@ pub struct Declaration {
     pub frame_bytes: NonZeroUsize,
     /// Longest wait for the package's answer to `open`.
     pub open_ms: NonZeroU64,
+    /// The driver keeps the fencing rule ([`WriteFrame::fence`]): it takes writes only from the
+    /// highest number it has seen, kept across restarts. A driver without it is sent nothing
+    /// once this box holds a fencing number (after a takeover).
+    #[serde(default, skip_serializing_if = "fenced::is_off")]
+    pub fencing: bool,
 }
 impl Declaration {
     /// Refuse an empty or control-character adapter id.
@@ -116,9 +121,30 @@ pub struct WriteFrame {
     pub value: i64,
     /// The attempt's budget, ms.
     pub timeout_ms: u32,
+    /// The sending box's fencing number (warm standby, [`fenced`]): a package takes writes only
+    /// from the highest number it has seen. Absent (0) before any takeover, so packages from
+    /// before fencing keep working; after a takeover the field is present and such a package
+    /// refuses the frame (unknown field) rather than take writes from two boxes.
+    #[serde(default, skip_serializing_if = "fenced::is_unset")]
+    pub fence: u64,
     /// A business write's sealed parameters (a JSON object as text); absent for a device write.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parameters: Option<String>,
+}
+
+/// Fencing numbers on the write pipe.
+pub mod fenced {
+    /// Whether no takeover has numbered this box yet.
+    #[allow(clippy::trivially_copy_pass_by_ref)] // serde's skip_serializing_if passes a reference
+    pub fn is_unset(fence: &u64) -> bool {
+        *fence == 0
+    }
+
+    /// Whether a declaration leaves fencing out.
+    #[allow(clippy::trivially_copy_pass_by_ref)] // serde's skip_serializing_if passes a reference
+    pub fn is_off(fencing: &bool) -> bool {
+        !*fencing
+    }
 }
 
 /// Write-driver package to host.
@@ -168,6 +194,8 @@ pub enum WireNotSent {
     InvalidValue,
     /// The deadline passed before sending.
     DeadlineExpired,
+    /// The frame's fencing number is lower than one the package has seen: another box took over.
+    Fenced,
 }
 
 /// Host to intake package.
@@ -297,7 +325,25 @@ mod tests {
             adapter: Some(String::new()),
             frame_bytes: NonZeroUsize::MIN,
             open_ms: NonZeroU64::MIN,
+            fencing: false,
         };
         assert!(declaration.validate().is_err());
+        // Before any takeover a frame has no fence, so packages from before fencing read it;
+        // a numbered frame carries it, and such a package refuses it (unknown field).
+        let plain = WriteFrame {
+            id: "a".into(),
+            value: 1,
+            timeout_ms: 1,
+            fence: 0,
+            parameters: None,
+        };
+        assert_eq!(
+            serde_json::to_string(&plain).unwrap(),
+            r#"{"id":"a","value":1,"timeout_ms":1}"#
+        );
+        let numbered = WriteFrame { fence: 2, ..plain };
+        let text = serde_json::to_string(&numbered).unwrap();
+        assert_eq!(text, r#"{"id":"a","value":1,"timeout_ms":1,"fence":2}"#);
+        assert_eq!(serde_json::from_str::<WriteFrame>(&text).unwrap(), numbered);
     }
 }

@@ -227,6 +227,7 @@ mod tests {
             adapter: Some("opcua".into()),
             frame_bytes: std::num::NonZeroUsize::MIN,
             open_ms: std::num::NonZeroU64::MIN,
+            fencing: false,
         };
         let launch = crate::config::Launch {
             owner: "driver".into(),
@@ -238,6 +239,7 @@ mod tests {
             declaration,
         };
         let config = Config {
+            fence_file: None,
             resolved_operating: None,
             launches: Some(crate::config::Launches {
                 driver: launch.clone(),
