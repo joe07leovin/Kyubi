@@ -1678,7 +1678,13 @@ fn a_name_sent_back_for_a_new_look_keeps_sealing_its_readings_flagged_and_none_i
             .collect();
         assert_eq!(sealed, (0..300).map(at).collect::<Vec<_>>());
         let mut verified = Vec::new();
-        kyubi_base::log_view::verify_to(&log, &mut verified, &Default::default()).unwrap();
+        kyubi_base::log_view::verify_to(
+            &log,
+            &mut verified,
+            &kyubi_base::engine_ports::Quiet,
+            &Default::default(),
+        )
+        .unwrap();
         // And the value profiler read all of them too.
         let mut out = Vec::new();
         kyubi_base::behaviour::report(&config, None, &mut out, &Default::default()).unwrap();
