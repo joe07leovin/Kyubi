@@ -6,6 +6,7 @@ import { AdapterCards } from '../../components/AdapterCards';
 import { Brand } from '../../components/Brand';
 import { ChoiceCards } from '../../components/ChoiceCards';
 import { TextField } from '../../components/TextField';
+import { formText, useFilled, type Submitted } from '../../components/useFilled';
 import { en } from '../../strings/en';
 
 const t = en.firstRun;
@@ -124,25 +125,30 @@ function SignInStep({ fetcher, onSigned }: { readonly fetcher?: Fetch | undefine
   );
 }
 
+/** The sign-in form's fields, by name. */
+const SIGN_IN_FIELDS = ['name', 'password'] as const;
+
 /** Name and password, the admin's sign-in; also the sign-in page once set-up is over. */
 export function PasswordForm({ fetcher, onSigned }: { readonly fetcher?: Fetch | undefined; readonly onSigned: (signed: Signed) => void }) {
-  const [name, setName] = useState('');
-  const [password, setPassword] = useState('');
+  // Filled as the page shows it, autofill included: never from React state alone.
+  const { ref: form, filled } = useFilled(SIGN_IN_FIELDS);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const missing = [...(name.trim() === '' ? [t.why.name] : []), ...(password === '' ? [t.why.yourPassword] : [])];
-  const submit = (event: { preventDefault: () => void }) => {
+  const missing = [...(filled.has('name') ? [] : [t.why.name]), ...(filled.has('password') ? [] : [t.why.yourPassword])];
+  const submit = (event: Submitted) => {
     event.preventDefault();
+    const name = formText(event.currentTarget, 'name').trim();
+    const password = formText(event.currentTarget, 'password');
     setBusy(true);
     setProblem(null);
-    signIn(name.trim(), password, fetcher)
+    signIn(name, password, fetcher)
       .then(onSigned)
       .catch((error: unknown) => { setProblem(said(error)); setBusy(false); });
   };
   return (
-    <form onSubmit={submit}>
-      <TextField id="sign-in-name" label={en.password.name} value={name} onChange={setName} autoComplete="username" required />
-      <TextField id="sign-in-password" label={en.password.password} type="password" value={password} onChange={setPassword} autoComplete="current-password" required />
+    <form ref={form} onSubmit={submit}>
+      <TextField id="sign-in-name" name="name" label={en.password.name} autoComplete="username" required />
+      <TextField id="sign-in-password" name="password" label={en.password.password} type="password" autoComplete="current-password" required />
       {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}
       <div className="step-foot">
         <Why id="sign-in-why" missing={missing} />
