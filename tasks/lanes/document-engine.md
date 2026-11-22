@@ -102,6 +102,7 @@ changes.
 | 1-4 DEXPI, manuals/datasheets, notes/logbooks, P&IDs | 1fb0ff2a | machines/instruments/connections; type/ranges/alarms with page+line; Ask kept only on-page; dated events; tag labels with position; hostile XML/PDF refused |
 | 5 engine + screen | 479be958 | Look `documents` + search; confirm/decline via Context review/apply sealed; stale refused; restart rebuilds; no keys → refused with reason |
 | 0b one upload flow | a403c989 | one endpoint (8 MiB `upload_bytes`) from From drawings, machine page, Ask, drop anywhere; filed by kind; proposes kind/place/named machines; confirm seals links; ask-setup `<state>/uploads/<sha256>` adopted when digest = name |
-| 6 annotations | (this commit) | Text/FreeText/markup notes (Latin-1 and UTF-16) → findings with page, position, tag; links/pop-ups/widgets ignored; page budget bounds them; searchable |
-| Tests | — | kyubi-documents 17, kyubi-role-screen 50, Vitest 189, clippy -D warnings clean |
+| 6 annotations | 94ee720c | Text/FreeText/markup notes (Latin-1 and UTF-16) → findings with page, position, tag; links/pop-ups/widgets ignored; page budget bounds them; searchable |
+| Tests | — | kyubi-documents 17, kyubi-role-screen 50, Vitest 194, clippy -D warnings clean |
 | affected.py | 9a350a72 | fmt/clippy/architecture ok; only expected `run_kokonoe` refusal (+ disk-full failures, pass on rerun); Cypress gate runs on the laptop |
+| affected.py | 94ee720c | 91 crates: fmt, clippy, architecture ok; tests: only the expected `run_kokonoe` refusal (`UnsafeStorage`, "ntfs" on Linux); web: typecheck, lint, build, Vitest 194 ok; Cypress binary download refused here (proxy 403), gate runs on the laptop |
