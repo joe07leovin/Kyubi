@@ -124,10 +124,6 @@ fn detail(text: impl Into<String>) -> Error {
     Error::Detail(text.into())
 }
 
-fn hex(hash: &kyubi_core::Hash32) -> String {
-    hash.as_bytes().iter().map(|b| format!("{b:02x}")).collect()
-}
-
 /// `rule hot-tank v3` asks as `rule-hot-tank`: the name the gateway's requesters list holds.
 fn asker(principal: &str) -> Option<String> {
     let id = principal.strip_prefix("rule ")?.split(' ').next()?;
@@ -229,7 +225,10 @@ impl Native {
             .filter(|c| !c.is_control())
             .take(policy.reason_chars)
             .collect();
-        let id = format!("r{}", &hex(&request.action_id)[..40]);
+        let id = format!(
+            "r{}",
+            &kyubi_fs::hex::encode(request.action_id.as_bytes())[..40]
+        );
         let mut body = serde_json::json!({
             "id": id, "target": point,
             "issued_at_ms": now,
@@ -291,7 +290,10 @@ impl Backend for Native {
             .chars()
             .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
             .collect();
-        let path = folder.join(format!("{name}-{}.ledger", hex(&log.genesis())));
+        let path = folder.join(format!(
+            "{name}-{}.ledger",
+            kyubi_fs::hex::encode(log.genesis().as_bytes())
+        ));
         self.ledger = Some(
             Ledger::open(&path, policy.ledger_entries)
                 .map_err(|e| detail(format!("the ledger cannot be read: {e}")))?,
@@ -311,7 +313,8 @@ impl Backend for Native {
             };
             match record {
                 RulesRecord::ActionRetraction(retraction) => {
-                    self.retracted.push_back(hex(&retraction.action_id));
+                    self.retracted
+                        .push_back(kyubi_fs::hex::encode(retraction.action_id.as_bytes()));
                     while self.retracted.len() > cap {
                         self.retracted.pop_front();
                     }
@@ -319,7 +322,7 @@ impl Backend for Native {
                 RulesRecord::ActionRequest(request)
                     if request.operation == OPERATION || request.operation == WORK_ORDER =>
                 {
-                    let id = hex(&request.action_id);
+                    let id = kyubi_fs::hex::encode(request.action_id.as_bytes());
                     if self.ledger.as_ref().ok_or(Error::Protocol)?.has(&id) {
                         continue;
                     }

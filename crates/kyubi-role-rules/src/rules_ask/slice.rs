@@ -46,6 +46,12 @@ pub struct Limits {
     pub document_depth: usize,
     pub timeout_seconds: u64,
     pub retries: u16,
+    /// Longest reason Kyubi's check gives back for a refused draft, in characters.
+    #[serde(default = "reason_chars")]
+    pub reason_chars: usize,
+    /// Longest refusal reason kept from a provider, in characters.
+    #[serde(default = "cannot_chars")]
+    pub cannot_chars: usize,
     /// The most approved rules of the site sent as examples with a sentence.
     #[serde(default = "three")]
     pub examples: usize,
@@ -200,4 +206,14 @@ fn check_items(slice: &Slice, limits: &Limits) -> Result<()> {
         bail!("The matching site context exceeds its configured item limit");
     }
     Ok(())
+}
+
+/// Today's default: a refused draft's reason, in characters.
+fn reason_chars() -> usize {
+    300
+}
+
+/// Today's default: a provider's refusal reason, in characters.
+fn cannot_chars() -> usize {
+    240
 }

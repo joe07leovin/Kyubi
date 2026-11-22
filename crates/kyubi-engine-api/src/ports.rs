@@ -85,6 +85,11 @@ change_port!(
     RuleChangeRequest,
     "Rule changes (pause, resume, send, discard, restore, offer), each on the view it was made on; the person who asked for a version cannot approve it alone."
 );
+change_port!(
+    Learning,
+    LearningChangeRequest,
+    "Learning changes (train a pack, approve or refuse a model version), each on the learning view it was made on; a model is used by rules only once approved."
+);
 /// Drafting a schema from a sentence; the draft is checked against the model but kept only
 /// when a person saves it through the schema change.
 #[async_trait]
@@ -102,6 +107,18 @@ pub trait AskField: Send + Sync {
     async fn start(&self, caller: &Caller, ask: FieldAsk) -> Result<JobHandle, Error>;
     /// The draft as it stands (its text is the drafted value).
     async fn draft(&self, caller: &Caller, job: &JobHandle) -> Result<SchemaDraftView, Error>;
+}
+/// The one upload flow for documents (Ask, Model › From drawings, a machine's page,
+/// drag-and-drop): the bytes go into the document store; filing is proposed on the document
+/// and confirmed through the context review and apply.
+#[async_trait]
+pub trait Uploads: Send + Sync {
+    /// Take one file.
+    async fn upload(
+        &self,
+        caller: &Caller,
+        file: DocumentUpload,
+    ) -> Result<DocumentUploaded, Error>;
 }
 /// Shared progress belongs to the engine, not an HTTP connection/session.
 #[async_trait]

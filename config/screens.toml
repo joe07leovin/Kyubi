@@ -37,6 +37,11 @@ templates = 200
 template_items = 32
 template_chars = 240
 
+# Ask: longest sentence (bytes), rule drafts kept at once, browse points sent with a field.
+sentence_bytes = 1024
+drafts = 16
+found = 200
+
 # The write gateway's settings file on this box, beside this configuration or absolute; empty
 # when this box has no write gateway. Its points and its sealed write log are shown.
 gateway = ""
@@ -46,6 +51,9 @@ write_inbox = ""
 
 # The flows read side: seconds a readings-per-second figure covers, sources kept, channels whose
 # source is remembered (a gap names a channel). Beyond them records are counted, not kept.
+# Model versions the learning engine keeps per pack; older ones stay sealed in the learning log.
+learning_versions = 5
+
 [flows]
 rate_window_s = 60
 max_sources = 1000

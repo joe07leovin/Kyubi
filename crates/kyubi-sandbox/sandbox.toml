@@ -1,0 +1,12 @@
+# Bounds of a confined parse (kyubi-sandbox). A document larger, slower or hungrier than these
+# is refused; nothing it holds reaches the engine.
+# Most bytes handed to the child (the document).
+input_bytes = 67108864
+# Most bytes the child may answer (the parsed result).
+output_bytes = 134217728
+# Address space the child may use (Linux), bytes.
+memory_bytes = 2147483648
+# CPU seconds the child may use (Linux).
+cpu_seconds = 60
+# Wall-clock time before the child is stopped, ms.
+timeout_ms = 120000

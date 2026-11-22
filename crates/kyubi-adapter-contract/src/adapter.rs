@@ -163,6 +163,9 @@ pub enum ResourceKind {
     Write,
     /// A gateway command intake: requests in, results out, no policy or audit.
     Intake,
+    /// A file scanner run before Kyubi parses a file from outside (scan-v1): one verdict per
+    /// file, no source, delivery or command authority.
+    Scan,
 }
 
 /// Installed code entry point. No shell expansion or post-install script exists.
@@ -504,7 +507,8 @@ impl AdapterManifest {
                 ResourceKind::Business
                 | ResourceKind::Names
                 | ResourceKind::Write
-                | ResourceKind::Intake,
+                | ResourceKind::Intake
+                | ResourceKind::Scan,
                 None,
             ) => {}
             (ResourceKind::Sink, Some(rating)) => rating.validate()?,
@@ -522,6 +526,7 @@ impl AdapterManifest {
             ResourceKind::Names => "source-v3",
             ResourceKind::Write => crate::adapter_write::WRITE_CONTRACT,
             ResourceKind::Intake => crate::adapter_write::INTAKE_CONTRACT,
+            ResourceKind::Scan => crate::adapter_scan::SCAN_CONTRACT,
         };
         if self.contract != expected_contract
             || (self.resources == ResourceKind::Signals
@@ -530,6 +535,8 @@ impl AdapterManifest {
                 && !self.capabilities.contains(&ReadCapability::BusinessPages))
             || (self.resources == ResourceKind::Names
                 && (self.capabilities != [ReadCapability::Browse] || self.channel_setup.is_some()))
+            || (self.resources == ResourceKind::Scan
+                && (!self.capabilities.is_empty() || self.channel_setup.is_some()))
         {
             return Err(ManifestError::ResourceContract);
         }

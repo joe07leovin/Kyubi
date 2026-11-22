@@ -64,6 +64,7 @@ pub fn check(
         fidelity: language.fidelity(),
     };
     eprintln!("translation proof: {measured:?}");
+    hostile(language, samples)?;
     // Relative cost means something only in an optimised build; a debug build measures and
     // prints, and the nightly release run of the proof kit enforces it.
     if !cfg!(debug_assertions) && translation > adapter {
@@ -318,4 +319,170 @@ pub fn golden(path: &std::path::Path, actual: &str) -> Result<(), Error> {
         }
         Err(error) => Err(Error::Pin(error)),
     }
+}
+
+/// Hostile-input settings (fuzz.toml), overridable for a long run by `KYUBI_FUZZ_ROUNDS`.
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Fuzz {
+    /// Mutations tried per representative message.
+    pub rounds: usize,
+    /// The most bytes one mutation adds.
+    pub max_added_bytes: usize,
+}
+
+impl Fuzz {
+    /// The shipped settings, with `KYUBI_FUZZ_ROUNDS` when set.
+    ///
+    /// # Errors
+    /// The shipped file is not valid.
+    pub fn load() -> Result<Self, Error> {
+        let mut fuzz: Self = kyubi_process::data::toml("fuzz.toml", include_str!("../fuzz.toml"))
+            .map_err(|_| Error::Document("fuzz.toml is not valid"))?;
+        if let Some(rounds) = std::env::var("KYUBI_FUZZ_ROUNDS")
+            .ok()
+            .and_then(|r| r.parse().ok())
+        {
+            fuzz.rounds = rounds;
+        }
+        Ok(fuzz)
+    }
+}
+
+/// A small deterministic generator: the same seeds always try the same mutations, so a
+/// finding is reproduced by running the test again.
+struct Mix(u64);
+impl Mix {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+    fn below(&mut self, n: usize) -> usize {
+        if n == 0 {
+            0
+        } else {
+            usize::try_from(self.next() % (n as u64)).unwrap_or(0)
+        }
+    }
+}
+
+/// One hostile variant of a representative message: cut short, bits flipped, bytes inserted,
+/// boundary values written over it, repeated, emptied, or its path changed.
+fn mutate(sample: &Wire, mix: &mut Mix, max_added: usize) -> Wire {
+    let mut bytes = sample.bytes.clone();
+    let mut path = sample.path.clone();
+    match mix.below(7) {
+        0 => bytes.truncate(mix.below(bytes.len() + 1)),
+        1 => {
+            for _ in 0..=mix.below(8) {
+                if !bytes.is_empty() {
+                    let at = mix.below(bytes.len());
+                    bytes[at] ^= 1 << mix.below(8);
+                }
+            }
+        }
+        2 => {
+            let at = mix.below(bytes.len() + 1);
+            let added: Vec<u8> = (0..mix.below(max_added + 1))
+                .map(|_| (mix.next() & 0xFF) as u8)
+                .collect();
+            bytes.splice(at..at, added);
+        }
+        3 => {
+            for _ in 0..=mix.below(4) {
+                if !bytes.is_empty() {
+                    let at = mix.below(bytes.len());
+                    bytes[at] = [0x00, 0xFF, 0x7F, 0x80][mix.below(4)];
+                }
+            }
+        }
+        4 => {
+            let copy = bytes.clone();
+            for _ in 0..=mix.below(4) {
+                if bytes.len() + copy.len() > sample.bytes.len() + max_added {
+                    break;
+                }
+                bytes.extend_from_slice(&copy);
+            }
+        }
+        5 => bytes.clear(),
+        _ => {
+            let at = mix.below(path.len() + 1);
+            if path.is_char_boundary(at) {
+                path.insert(at, ['/', '{', '\u{0}', '%', '\u{202e}'][mix.below(5)]);
+            }
+        }
+    }
+    Wire { path, bytes }
+}
+
+/// Hostile inputs against a language: every mutation of every sample is decoded (and, when it
+/// decodes, encoded again); a panic, or more records than bytes, fails the proof and prints the
+/// input that did it.
+///
+/// # Errors
+/// A mutation made the language panic or answer without bound.
+pub fn hostile(language: &dyn Language, samples: &[Wire]) -> Result<(), Error> {
+    let fuzz = Fuzz::load()?;
+    for (i, sample) in samples.iter().enumerate() {
+        let mut mix = Mix(i as u64);
+        for _ in 0..fuzz.rounds {
+            let wire = mutate(sample, &mut mix, fuzz.max_added_bytes);
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match language
+                .decode_all(&wire)
+            {
+                Ok(models) => {
+                    let _ = language.encode_all(&models);
+                    models.len() <= wire.bytes.len() + 1
+                }
+                Err(_) => true,
+            }));
+            if !matches!(outcome, Ok(true)) {
+                eprintln!(
+                    "hostile input path {:?} bytes {:02x?}",
+                    wire.path, wire.bytes
+                );
+                return Err(Error::Wire(if outcome.is_err() {
+                    "a hostile input made the language panic"
+                } else {
+                    "a hostile input decoded into more records than bytes"
+                }));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Hostile bytes against any parser outside the language port (a protocol frame codec, a
+/// document translator): every mutation of every seed is handed to `parse`, which must not
+/// panic and must answer `true` (its result within the bound it promises).
+///
+/// # Errors
+/// A mutation made the parser panic or break its bound; the input is printed.
+pub fn hostile_bytes(seeds: &[Vec<u8>], mut parse: impl FnMut(&[u8]) -> bool) -> Result<(), Error> {
+    let fuzz = Fuzz::load()?;
+    for (i, seed) in seeds.iter().enumerate() {
+        let sample = Wire {
+            path: String::new(),
+            bytes: seed.clone(),
+        };
+        let mut mix = Mix(i as u64);
+        for _ in 0..fuzz.rounds {
+            let wire = mutate(&sample, &mut mix, fuzz.max_added_bytes);
+            let outcome =
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| parse(&wire.bytes)));
+            if !matches!(outcome, Ok(true)) {
+                eprintln!("hostile input bytes {:02x?}", wire.bytes);
+                return Err(Error::Wire(if outcome.is_err() {
+                    "a hostile input made the parser panic"
+                } else {
+                    "a hostile input broke the parser's bound"
+                }));
+            }
+        }
+    }
+    Ok(())
 }

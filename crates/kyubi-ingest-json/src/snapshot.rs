@@ -118,7 +118,7 @@ impl JsonSnapshot {
                 payload,
             )
             .map_err(|_| SnapshotError::Budget)?;
-            submissions.push(serde_json::json!({"version":1,"scope":self.binding.scope.as_str(),"instance":self.binding.instance.as_str(),"entity_kind":self.binding.entity_kind.as_str(),"external_id":id,"revision":{"strategy":"content_sha256","value":revision.to_string()},"config_digest":self.binding.config_digest.to_string(),"source_updated_at_ms":null,"operation":"upsert","payload_kind":"json","payload_hex":hex(payload),"content_digest":content.to_string()}));
+            submissions.push(serde_json::json!({"version":1,"scope":self.binding.scope.as_str(),"instance":self.binding.instance.as_str(),"entity_kind":self.binding.entity_kind.as_str(),"external_id":id,"revision":{"strategy":"content_sha256","value":revision.to_string()},"config_digest":self.binding.config_digest.to_string(),"source_updated_at_ms":null,"operation":"upsert","payload_kind":"json","payload_hex":kyubi_fs::hex::encode(payload),"content_digest":content.to_string()}));
         }
         DecodedPage::decode(
             serde_json::json!({"submissions":submissions,"next_token":null}),
@@ -130,7 +130,4 @@ impl JsonSnapshot {
 }
 fn select<'a>(value: &'a RawValue, path: &[String]) -> Result<&'a RawValue, SnapshotError> {
     kyubi_process::json::select(value, path).ok_or(SnapshotError::Invalid)
-}
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }

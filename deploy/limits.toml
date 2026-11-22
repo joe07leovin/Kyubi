@@ -1,0 +1,10 @@
+# The deploy role's limits (kyubi deploy plan / bundle). These are the shipped values; the
+# program uses them when the file is absent.
+# Deepest nesting of template blocks.
+template_depth = 16
+# Largest file a pack or starter reads or renders (4 MiB), and most files one of them renders.
+file_bytes = 4194304
+files = 256
+# Longest name in a plan, in characters, and most sources, outputs and machine kinds in one.
+name_chars = 63
+items = 10000

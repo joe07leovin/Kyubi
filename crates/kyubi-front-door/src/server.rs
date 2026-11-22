@@ -54,10 +54,14 @@ pub struct Engine {
     pub ask_field: Option<Arc<dyn kyubi_engine_api::AskField>>,
     /// Reviewed rule changes (`/v1/rules/*`), under the context group's rights.
     pub rules: Option<Arc<dyn kyubi_engine_api::Rules>>,
+    /// Reviewed learning changes (`/v1/learning/*`): train, approve, refuse.
+    pub learning: Option<Arc<dyn kyubi_engine_api::Learning>>,
     /// Writes asked for, approved or refused (`/v1/writes/*`), under the act group's rights.
     pub writes: Option<Arc<dyn kyubi_engine_api::Writes>>,
     /// Drafting rules from a sentence (Ask); a draft never runs.
     pub ask: Option<Arc<dyn AskRules>>,
+    /// The one document upload flow (`/v1/documents/upload`), under the context group's rights.
+    pub uploads: Option<Arc<dyn kyubi_engine_api::Uploads>>,
 }
 pub(crate) struct Shared {
     pub(crate) settings: Settings,
@@ -371,6 +375,15 @@ where
         );
     }
 }
+/// The one document upload route; its bodies may be up to `upload_bytes`.
+const UPLOAD: &str = "/v1/documents/upload";
+fn body_limit(settings: &Settings, path: &str) -> usize {
+    if path == UPLOAD {
+        settings.limits.upload_bytes.get()
+    } else {
+        settings.limits.body_bytes.get()
+    }
+}
 fn route(path: &str, method: &Method) -> Result<(Group, Phase), Error> {
     if path.contains('%') || path.contains('\\') || path.split('/').any(|s| matches!(s, "." | ".."))
     {
@@ -393,6 +406,7 @@ fn route(path: &str, method: &Method) -> Result<(Group, Phase), Error> {
             return Ok((Group::Context, Phase::Review));
         }
         ("/v1/ask/keep", &Method::POST) => return Ok((Group::Context, Phase::Apply)),
+        (UPLOAD, &Method::POST) => return Ok((Group::Context, Phase::Apply)),
         ("/v1/schemas/ask/start" | "/v1/schemas/ask/draft", &Method::POST) => {
             return Ok((Group::Context, Phase::Review));
         }
@@ -408,8 +422,8 @@ fn route(path: &str, method: &Method) -> Result<(Group, Phase), Error> {
     let group = match parts[2] {
         "run" => Group::Run,
         "set-up" => Group::SetUp,
-        // Rules and schemas are part of the site's model: the context group's rights.
-        "context" | "rules" | "schemas" => Group::Context,
+        // Rules, schemas and learning are part of the site's model: the context group's rights.
+        "context" | "rules" | "schemas" | "learning" => Group::Context,
         // Asking for and approving writes is acting on the plant: the act group's rights.
         "act" | "writes" => Group::Act,
         "move-data" => Group::MoveData,
@@ -420,7 +434,7 @@ fn route(path: &str, method: &Method) -> Result<(Group, Phase), Error> {
         "apply" => Phase::Apply,
         "inspect"
             if matches!(group, Group::SetUp | Group::Context)
-                && !matches!(parts[2], "rules" | "schemas") =>
+                && !matches!(parts[2], "rules" | "schemas" | "learning") =>
         {
             Phase::Read
         }
@@ -491,7 +505,7 @@ async fn handle(State(shared): State<Arc<Shared>>, request: Request) -> Response
                 v.to_str()
                     .ok()
                     .and_then(|v| v.parse::<usize>().ok())
-                    .is_none_or(|n| n > shared.settings.limits.body_bytes.get())
+                    .is_none_or(|n| n > body_limit(&shared.settings, request.uri().path()))
             })
         {
             return Err(Error::Budget);
@@ -630,13 +644,23 @@ async fn dispatch(
 ) -> Result<Reply, Error> {
     let path = request.uri().path().to_owned();
     let method = request.method().clone();
-    let bytes = to_bytes(request.into_body(), shared.settings.limits.body_bytes.get())
+    let bytes = to_bytes(request.into_body(), body_limit(&shared.settings, &path))
         .await
         .map_err(|_| Error::Budget)?;
     let budget = ReadBudget {
         items: shared.settings.limits.page_items,
         bytes: shared.settings.limits.reply_bytes,
     };
+    if path == UPLOAD {
+        return shared
+            .engine
+            .uploads
+            .as_ref()
+            .ok_or(Error::Unsupported)?
+            .upload(caller, decode(&bytes)?)
+            .await
+            .map(Reply::Uploaded);
+    }
     if path == "/v1/link/admin" {
         return shared
             .engine
@@ -791,6 +815,12 @@ async fn dispatch(
         return change!(
             shared.engine.schemas,
             decode::<kyubi_engine_api::SchemaChangeRequest>(&bytes)?
+        );
+    }
+    if path.starts_with("/v1/learning/") {
+        return change!(
+            shared.engine.learning,
+            decode::<kyubi_engine_api::LearningChangeRequest>(&bytes)?
         );
     }
     if path.starts_with("/v1/writes/") {

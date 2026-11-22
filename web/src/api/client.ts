@@ -27,6 +27,11 @@ import type {
   FlowsView,
   KeptView,
   WritesView,
+  DocumentsView,
+  DocumentUpload,
+  DocumentUploaded,
+  LearningView,
+  LearningChange,
   WriteChange,
   SetupDraftView,
   SetupEdit,
@@ -151,6 +156,24 @@ export class Client {
     return this.look({ operation: 'writes' }, d.writesView, signal);
   }
 
+  documents(search: string | null, limit: number, signal: AbortSignal | null = null): Promise<DocumentsView> {
+    return this.look({ operation: 'documents', search, limit }, d.documentsView, signal);
+  }
+
+  /** Confirm or decline a document version's findings, on the view they were shown on. */
+  /** The one upload flow: the file goes into the document store; filing is proposed on it. */
+  uploadDocument(upload: DocumentUpload): Promise<DocumentUploaded> {
+    return this.call('/v1/documents/upload', upload, (v) => d.decode(d.documentUploaded, v));
+  }
+
+  reviewDocument(view: string, version: string, confirmed: boolean): Promise<Review> {
+    return this.call(
+      '/v1/context/review',
+      { resource: 'model', candidate: { id: `documents.${confirmed ? 'confirm' : 'decline'}.${version}`, digest: view } },
+      (v) => d.decode(d.reviewResult, v),
+    );
+  }
+
   kept(signal: AbortSignal | null = null): Promise<KeptView> {
     return this.look({ operation: 'kept' }, d.keptView, signal);
   }
@@ -228,6 +251,19 @@ export class Client {
 
   applySchema(review: Review): Promise<JobHandle> {
     return this.call('/v1/schemas/apply', { digest: review.digest, approvals: [] }, (v) => d.decode(d.jobHandle, v));
+  }
+
+  learning(signal: AbortSignal | null = null): Promise<LearningView> {
+    return this.look({ operation: 'learning' }, d.learningView, signal);
+  }
+
+  /** Review training a pack's next version, or approving or refusing a version, on the view it was made on. */
+  reviewLearning(view: string, resource: 'pack' | 'model', id: string, change: LearningChange): Promise<Review> {
+    return this.call('/v1/learning/review', { resource, candidate: { id, digest: view }, change }, (v) => d.decode(d.reviewResult, v));
+  }
+
+  applyLearning(review: Review): Promise<JobHandle> {
+    return this.call('/v1/learning/apply', { digest: review.digest, approvals: [] }, (v) => d.decode(d.jobHandle, v));
   }
 
   /** Review a change to one rule on the view it was made on; applied like every other change. */

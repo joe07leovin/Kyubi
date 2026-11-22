@@ -36,7 +36,7 @@ use std::collections::HashSet;
 use std::fmt;
 use std::io::Cursor;
 
-use calamine::{Data, Range, Reader as _, Xlsx, open_workbook_from_rs};
+use calamine::{Data, Range, Xlsx, open_workbook_from_rs};
 use kyubi_context::mapping_asset::normalise_part;
 use kyubi_context::mapping_equipment::disagreeing_columns;
 use kyubi_context::mapping_ontology::{Unit, unit_code, unit_display};
@@ -1793,7 +1793,26 @@ pub fn read_workbook(
 ) -> Result<WorkbookData, MappingXlsxError> {
     let mut book: Xlsx<_> = open_workbook_from_rs(Cursor::new(bytes))
         .map_err(|e: calamine::XlsxError| MappingXlsxError::NotWorkbook(e.to_string()))?;
-    let names = book.sheet_names();
+    read_sheets(schema, &mut book)
+}
+
+/// Reads a workbook's sheets already opened (see [`sheets::Sheets`]): the step that applies the
+/// schema, apart from the untrusted file.
+///
+/// # Errors
+/// As [`read_workbook`], except that the file is already open.
+pub fn read_workbook_sheets(
+    schema: &MappingSchema,
+    mut sheets: sheets::Sheets,
+) -> Result<WorkbookData, MappingXlsxError> {
+    read_sheets(schema, &mut sheets)
+}
+
+fn read_sheets(
+    schema: &MappingSchema,
+    book: &mut impl sheets::SheetSource,
+) -> Result<WorkbookData, MappingXlsxError> {
+    let names = book.names();
     let find = |wanted: &str| {
         names
             .iter()
@@ -1804,37 +1823,32 @@ pub fn read_workbook(
         return Err(MappingXlsxError::Obsolete);
     }
     if let Some(name) = find(HOW_TO)
-        && let Some(version) = schema_version_in(&book.worksheet_range(&name)?)?
+        && let Some(version) = schema_version_in(&book.range(&name)?)?
     {
         version.check()?;
     }
     let tags = find(TAGS).ok_or(MappingXlsxError::MissingSheet(TAGS))?;
     let technical = find(TECHNICAL).ok_or(MappingXlsxError::MissingSheet(TECHNICAL))?;
-    let technical_rows = read_technical(schema, &book.worksheet_range(&technical)?)?;
+    let technical_rows = read_technical(schema, &book.range(&technical)?)?;
     let units = match find(ALLOWED) {
-        Some(name) => read_units(&book.worksheet_range(&name)?),
+        Some(name) => read_units(&book.range(&name)?),
         None => Vec::new(),
     };
-    let mut rows = read_tags(
-        schema,
-        &book.worksheet_range(&tags)?,
-        &technical_rows,
-        &units,
-    )?;
+    let mut rows = read_tags(schema, &book.range(&tags)?, &technical_rows, &units)?;
     let bulk = match find(EQUIPMENT_SUMMARY) {
         Some(name) => {
-            let answers = read_equipment_summary(&book.worksheet_range(&name)?, schema)?;
+            let answers = read_equipment_summary(&book.range(&name)?, schema)?;
             apply_equipment_answers(&mut rows, &answers, schema)
         }
         None => EquipmentAnswers::default(),
     };
     let rules = match find(schema.text("rules_sheet")) {
-        Some(name) => read_site_rules(&book.worksheet_range(&name)?, schema)?,
+        Some(name) => read_site_rules(&book.range(&name)?, schema)?,
         None => Vec::new(),
     };
     let export = match find("Export context") {
         Some(name) => {
-            let range = book.worksheet_range(&name)?;
+            let range = book.range(&name)?;
             let cells: Vec<_> = range.rows().collect();
             if cells.len() != 2
                 || cells[0].first().map(cell_text).as_deref() != Some("base_digest")
@@ -1851,7 +1865,7 @@ pub fn read_workbook(
         }
         None => None,
     };
-    let workspace = workspace::read(&mut book, &rows)?;
+    let workspace = workspace::read(book, &rows)?;
     Ok(WorkbookData {
         workspace,
         export,
@@ -2128,6 +2142,7 @@ fn cell_text(cell: &Data) -> String {
 }
 
 /// Optional workspace collection interchange.
+pub mod sheets;
 pub mod workspace;
 
 /// The Excel workbook as a mapping file format, for the base's format port.

@@ -1039,7 +1039,7 @@ placeholder="$"
         use sha2::{Digest, Sha256};
         assert_eq!(
             file.sha256,
-            super::super::hex(&Sha256::digest(text.as_bytes()))
+            kyubi_fs::hex::encode(&Sha256::digest(text.as_bytes()))
         );
         std::fs::write(&path, "tampered").unwrap();
         assert_eq!(profile.bytes(), text.as_bytes());

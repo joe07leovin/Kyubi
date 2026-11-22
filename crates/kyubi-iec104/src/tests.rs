@@ -745,3 +745,31 @@ fn types_and_flags_are_data_and_hostile_tables_are_refused() {
         );
     }
 }
+
+#[test]
+fn hostile_frames_are_refused_never_a_panic() {
+    let seeds: Vec<Vec<u8>> = [1u8, 13, 30, 36]
+        .iter()
+        .map(|&id| {
+            let (width, timed, _) = codec::layout(id).unwrap();
+            let mut raw = vec![0; width];
+            if timed {
+                raw.extend([0, 0, 0, 0, 1, 1, 26]);
+            }
+            simulator::value(id, 3, 7, &raw)
+        })
+        .collect();
+    kyubi_clr::proof::hostile_bytes(&seeds, |bytes| {
+        // Each value object takes bytes of the frame: never more objects than bytes.
+        match codec::asdu(bytes, 0) {
+            Ok(codec::Asdu::Values { objects, .. }) => objects.len() <= bytes.len(),
+            _ => true,
+        }
+    })
+    .unwrap();
+    kyubi_clr::proof::hostile_bytes(&[vec![0x68, 4, 0x43, 0, 0, 0]], |bytes| {
+        let _ = codec::Frame::decode(bytes);
+        true
+    })
+    .unwrap();
+}

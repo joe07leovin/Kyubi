@@ -1,0 +1,80 @@
+// The one upload flow (owner 2026-11-22): every place a document can be added — Model › From
+// drawings, a machine's page, the Ask panel, a drop anywhere — uses this part and the one
+// endpoint. Kyubi keeps the file, reads it and proposes where it belongs; a person confirms
+// the filing with its findings in Model › From drawings.
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { Client } from '../api/client';
+import { uploadFiles, type Uploaded } from '../api/upload';
+import { en } from '../strings/en';
+
+const t = en.documents;
+
+/** The status line for one file's step. */
+function said(name: string, outcome: Uploaded | null): string {
+  if (outcome === null) {
+    return t.uploading(name);
+  }
+  return outcome.done === null ? t.uploadRefused(name) : t.uploaded(outcome.done.name, outcome.done.known);
+}
+
+/** The upload button with its status line; `from` names the place it is on. */
+export function Upload({ client, from = null, label = t.upload }: { readonly client: Client; readonly from?: string | null; readonly label?: string }) {
+  const cache = useQueryClient();
+  const input = useRef<HTMLInputElement>(null);
+  const [line, setLine] = useState<string | null>(null);
+  const take = (files: FileList | null) => {
+    if (files === null || files.length === 0) {
+      return;
+    }
+    void uploadFiles(client, Array.from(files), from, (name, outcome) => { setLine(said(name, outcome)); }).then(() => cache.invalidateQueries({ queryKey: ['engine'] }));
+  };
+  return (
+    <div className="upload">
+      <button type="button" className="btn-2" onClick={() => { input.current?.click(); }}>{label}</button>
+      <input ref={input} type="file" multiple className="sr-only" aria-label={label} onChange={(e) => { take(e.target.files); e.target.value = ''; }} />
+      {line === null ? <span className="help">{t.uploadHelp}</span> : <span className="help" role="status">{line}</span>}
+    </div>
+  );
+}
+
+/** Drop files anywhere on what it wraps: they go through the same upload. */
+export function DropAnywhere({ client, children }: { readonly client: Client; readonly children: ReactNode }) {
+  const cache = useQueryClient();
+  const [over, setOver] = useState(false);
+  const [line, setLine] = useState<string | null>(null);
+  const area = useRef<HTMLDivElement>(null);
+  // Listened to natively: a drop target, not a control (the button is the keyboard way).
+  useEffect(() => {
+    const element = area.current;
+    if (element === null) {
+      return undefined;
+    }
+    const carries = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
+    const enter = (e: DragEvent) => { if (carries(e)) { e.preventDefault(); setOver(true); } };
+    const leave = (e: DragEvent) => { if (e.target === element) { setOver(false); } };
+    const drop = (e: DragEvent) => {
+      if (!carries(e)) {
+        return;
+      }
+      e.preventDefault();
+      setOver(false);
+      void uploadFiles(client, Array.from(e.dataTransfer?.files ?? []), null, (name, outcome) => { setLine(said(name, outcome)); }).then(() => cache.invalidateQueries({ queryKey: ['engine'] }));
+    };
+    element.addEventListener('dragover', enter);
+    element.addEventListener('dragleave', leave);
+    element.addEventListener('drop', drop);
+    return () => {
+      element.removeEventListener('dragover', enter);
+      element.removeEventListener('dragleave', leave);
+      element.removeEventListener('drop', drop);
+    };
+  }, [client, cache]);
+  return (
+    <div ref={area} className="drop-anywhere" data-over={over}>
+      {children}
+      {over ? <p className="drop-hint" aria-hidden="true">{t.dropHere}</p> : null}
+      {line === null ? null : <p className="drop-status" role="status">{line} <a href="#/model?tab=drawings">{t.seeFiling}</a></p>}
+    </div>
+  );
+}

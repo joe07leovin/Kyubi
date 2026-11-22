@@ -37,7 +37,8 @@ import type {
   ScreenSettings,
   AdapterChoice,
   TemplateChoice,
-  FlowsView, WritesView, WritablePoint, WaitingWrite, WriteField, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
+  LearningView, LearningPackView, LearningKind, LearnedRange, LearnedCurve, CurveBin, ModelVersionView, ModelDecisionView, TrainingRunView,
+  FlowsView, DocumentsView, DocumentUploaded, DocumentView, DocumentFindingView, DocumentDecisionView, DocumentPassageView, RefusedDocument, WritesView, WritablePoint, WaitingWrite, WriteField, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
   Presentation,
   Direction,
   DraftConnection,
@@ -388,6 +389,24 @@ const chainCheck: Decoder<ChainCheck> = (value, path) => {
   }
 };
 
+export const documentUploaded = object<DocumentUploaded>({ version: text, name: text, kind: text, known: flag });
+
+export const documentsView = object<DocumentsView>({
+  documents: list(object<DocumentView>({
+    name: text, kind: text, version: text, versions: count, pages: count, bytes: count, at_ms: count, links: list(text), proposed: list(text),
+    findings: list(object<DocumentFindingView>({ kind: text, subject: text, value: text, page: count, place: text, sure: text, how: text })),
+    not_shown: count,
+    decision: nullable(object<DocumentDecisionView>({ confirmed: flag, by: text, at_ms: count })),
+    digest: text,
+  })),
+  not_shown: count,
+  passages: list(object<DocumentPassageView>({ name: text, version: text, page: count, text, score: count })),
+  refused: list(object<RefusedDocument>({ name: text, reason: text })),
+  model: text,
+  indexed: count,
+  index_bytes: count,
+});
+
 export const writesView = object<WritesView>({
   points: list(object<WritablePoint>({ alias: text, source: text, address: text, minimum: count, maximum: count, max_step: count, ttl_ms: count, business: flag })),
   approvers: count,
@@ -397,6 +416,31 @@ export const writesView = object<WritesView>({
   policy: nullable(text),
   you_request: flag,
   you_approve: flag,
+});
+
+/** x, mean y, readings */
+const CURVE_BIN_FIELDS = 3;
+const curveBin: Decoder<CurveBin> = (value, path) => {
+  if (!Array.isArray(value) || value.length !== CURVE_BIN_FIELDS) {
+    throw new ShapeError(path);
+  }
+  const [x, y, n] = (value as unknown[]).map((item, index) => count(item, `${path}[${String(index)}]`));
+  return [x ?? 0, y ?? 0, n ?? 0];
+};
+
+const learningKinds: readonly LearningKind[] = ['normal-range', 'relation-curve', 'linear', 'logistic', 'tiny-net'];
+
+export const learningView = object<LearningView>({
+  view: text,
+  packs: list(object<LearningPackView>({
+    id: text, label: text, description: text, kind: oneOf(learningKinds), inputs: list(text), state: nullable(text), target: nullable(text),
+    ranges: list(object<LearnedRange>({ input: text, state: count, count, mean: count, spread: count, low: count, high: count })),
+    outside: count,
+    curve: nullable(object<LearnedCurve>({ a: count, b: count, c: count, r2: count, samples: count, bins: list(curveBin) })),
+    samples: count,
+    versions: list(object<ModelVersionView>({ id: text, version: count, parameters: count, held_out_fit: count, held_out_loss: count, held_out: count, from_ms: count, to_ms: count, decision: nullable(object<ModelDecisionView>({ approved: flag, by: text, at_ms: count })) })),
+    last_run: nullable(object<TrainingRunView>({ started_ms: count, finished_ms: count, samples: count, epochs: count, first_loss: count, last_loss: count })),
+  })),
 });
 
 export const keptView = object<KeptView>({

@@ -7,11 +7,6 @@ use std::collections::BTreeSet;
 use anyhow::{Context as _, bail, ensure};
 use serde::{Deserialize, Serialize};
 
-/// The longest name the plan accepts.
-const NAME_CHARS: usize = 63;
-/// The most sources, outputs or machine kinds a plan holds.
-pub const MAX_ITEMS: usize = 10_000;
-
 /// What a deploy bundle is rendered from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -64,7 +59,7 @@ pub struct MachineKind {
 /// starting with a letter or digit.
 pub fn is_identifier(text: &str) -> bool {
     !text.is_empty()
-        && text.len() <= NAME_CHARS
+        && text.len() <= crate::limits::get().name_chars
         && text
             .bytes()
             .next()
@@ -106,13 +101,16 @@ impl Plan {
         ] {
             ensure!(
                 is_identifier(value),
-                "{what} {value:?} must be lower-case letters, digits, - or _ (at most {NAME_CHARS})"
+                "{what} {value:?} must be lower-case letters, digits, - or _ (at most {})",
+                crate::limits::get().name_chars
             );
         }
         ensure!(self.retention_days > 0, "retention_days must be at least 1");
         ensure!(
-            self.sources.len() + self.outputs.len() + self.machine_kinds.len() <= MAX_ITEMS,
-            "the plan holds more than {MAX_ITEMS} items"
+            self.sources.len() + self.outputs.len() + self.machine_kinds.len()
+                <= crate::limits::get().items,
+            "the plan holds more than {} items",
+            crate::limits::get().items
         );
         for (side, list) in [("source", &mut self.sources), ("output", &mut self.outputs)] {
             let mut seen = BTreeSet::new();

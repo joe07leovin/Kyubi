@@ -20,7 +20,9 @@ kyubi-ask = { path = "../kyubi-ask" }
 kyubi-core.workspace = true
 kyubi-profiler.workspace = true
 kyubi-trend.workspace = true
+kyubi-documents.workspace = true
 kyubi-screen-reads.workspace = true
+kyubi-learning.workspace = true
 kyubi-wal.workspace = true
 # Pinned reads of package documents (a package's card file).
 kyubi-fs.workspace = true
@@ -33,6 +35,7 @@ async-trait.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+base64 = "0.22"
 toml.workspace = true
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "sync", "time"] }
 tokio-util.workspace = true

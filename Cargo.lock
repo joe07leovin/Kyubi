@@ -2257,6 +2257,7 @@ dependencies = [
  "kyubi-process",
  "kyubi-profiler",
  "kyubi-rules-contract",
+ "kyubi-sandbox",
  "kyubi-security",
  "kyubi-sink-process",
  "kyubi-source-process",
@@ -2556,6 +2557,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-documents"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "flate2",
+ "kyubi-ask",
+ "kyubi-core",
+ "kyubi-fs",
+ "kyubi-names",
+ "kyubi-profiler",
+ "kyubi-security",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "tokio",
+ "toml",
+ "zeroize",
+]
+
+[[package]]
 name = "kyubi-engine-api"
 version = "0.1.0"
 dependencies = [
@@ -2825,6 +2848,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-learning"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "kyubi-profiler",
+ "serde",
+ "sha2 0.11.0",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-mapping-csv"
 version = "0.1.0"
 dependencies = [
@@ -2843,11 +2877,13 @@ version = "0.1.0"
 dependencies = [
  "calamine",
  "kyubi-adapter-contract",
+ "kyubi-clr",
  "kyubi-connectors",
  "kyubi-context",
  "kyubi-context-contract",
  "kyubi-core",
  "rust_xlsxwriter",
+ "serde_json",
  "thiserror",
  "toml",
  "zip",
@@ -3140,6 +3176,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "toml",
+ "tracing",
 ]
 
 [[package]]
@@ -3197,6 +3234,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "base64 0.22.1",
  "clap",
  "kyubi-adapter-contract",
  "kyubi-ask",
@@ -3207,9 +3245,11 @@ dependencies = [
  "kyubi-context-contract",
  "kyubi-core",
  "kyubi-credentials",
+ "kyubi-documents",
  "kyubi-engine-api",
  "kyubi-front-door",
  "kyubi-fs",
+ "kyubi-learning",
  "kyubi-mapping-csv",
  "kyubi-profiler",
  "kyubi-screen-reads",
@@ -3239,9 +3279,11 @@ dependencies = [
 name = "kyubi-role-workbook"
 version = "0.1.0"
 dependencies = [
+ "kyubi-adapter-contract",
  "kyubi-base",
  "kyubi-context",
  "kyubi-mapping-xlsx",
+ "kyubi-sandbox",
 ]
 
 [[package]]
@@ -3277,6 +3319,7 @@ name = "kyubi-rules-lang"
 version = "0.1.0"
 dependencies = [
  "jsonschema",
+ "kyubi-clr",
  "kyubi-core",
  "kyubi-rules-contract",
  "serde",
@@ -3284,6 +3327,18 @@ dependencies = [
  "serde_json",
  "thiserror",
  "toml",
+]
+
+[[package]]
+name = "kyubi-sandbox"
+version = "0.1.0"
+dependencies = [
+ "kyubi-process",
+ "libc",
+ "rustix 1.1.6",
+ "seccompiler",
+ "serde",
+ "thiserror",
 ]
 
 [[package]]
@@ -3315,6 +3370,7 @@ dependencies = [
  "subtle",
  "tempfile",
  "thiserror",
+ "toml",
  "x509-cert 0.3.0",
  "zeroize",
 ]
@@ -3388,6 +3444,7 @@ dependencies = [
 name = "kyubi-sparkplug"
 version = "0.1.0"
 dependencies = [
+ "kyubi-clr",
  "kyubi-core",
  "prost",
  "thiserror",
@@ -3461,6 +3518,7 @@ dependencies = [
  "kyubi-context",
  "kyubi-context-contract",
  "kyubi-core",
+ "kyubi-fs",
  "kyubi-presentation",
  "ratatui",
  "serde",
@@ -3801,6 +3859,7 @@ dependencies = [
  "kyubi-config",
  "kyubi-core",
  "kyubi-credentials",
+ "kyubi-fs",
  "kyubi-plant-source",
  "kyubi-process",
  "kyubi-source-process",
@@ -3809,6 +3868,16 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-util",
+ "toml",
+]
+
+[[package]]
+name = "native-clamav-scan"
+version = "0.1.0"
+dependencies = [
+ "kyubi-adapter-contract",
+ "serde",
+ "serde_json",
  "toml",
 ]
 
@@ -3823,6 +3892,7 @@ dependencies = [
  "kyubi-config",
  "kyubi-core",
  "kyubi-credentials",
+ "kyubi-fs",
  "kyubi-plant-source",
  "kyubi-process",
  "kyubi-source-process",
@@ -3931,6 +4001,7 @@ dependencies = [
  "kyubi-config",
  "kyubi-core",
  "kyubi-credentials",
+ "kyubi-fs",
  "kyubi-plant-source",
  "kyubi-process",
  "kyubi-source-process",
@@ -4046,6 +4117,7 @@ dependencies = [
  "kyubi-adapter-contract",
  "kyubi-core",
  "kyubi-credentials",
+ "kyubi-fs",
  "kyubi-http-sink",
  "kyubi-process",
  "kyubi-protocol",
@@ -5488,6 +5560,15 @@ dependencies = [
  "tokio",
  "toml",
  "zeroize",
+]
+
+[[package]]
+name = "seccompiler"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a4ae55de56877481d112a559bbc12667635fdaf5e005712fd4e2b2fa50ffc884"
+dependencies = [
+ "libc",
 ]
 
 [[package]]
