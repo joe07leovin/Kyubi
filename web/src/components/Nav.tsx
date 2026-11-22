@@ -6,6 +6,8 @@ export interface NavItem {
   readonly href: string;
   readonly icon: ReactNode;
   readonly countDescription?: string | undefined;
+  /** A fault open behind this screen: a small red dot on the item, the sentence for screen readers. */
+  readonly fault?: string | undefined;
   /** `later`: shown so the place is known, marked with `soon`; the screen is not in this version. */
   readonly state: 'ready' | 'later';
   readonly soon?: string | undefined;
@@ -32,6 +34,7 @@ export function Nav({ label, items, current, end }: NavProps) {
       {/* No number in the rail (owner 2026-11-22): how many wait is said to screen readers here
           and shown on the screen itself, never on or beside the icon. */}
       <span className="rail-label">{item.label}</span>
+      {item.fault === undefined ? null : <><span className="rail-dot" aria-hidden="true" /><span className="sr-only">{item.fault}</span></>}
       {item.countDescription === undefined ? null : <span id={`count-${item.id}`} className="sr-only">{item.countDescription}</span>}
     </a>
   );

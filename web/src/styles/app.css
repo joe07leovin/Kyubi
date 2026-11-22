@@ -1093,3 +1093,6 @@ h3.caption, .flow-heading, .flow-heading:last-child, .field-label, th, dt, .fact
 [data-tone='warn'] { background: var(--tint-warning); }
 [data-tone='ok'] { background: var(--tint-ok); }
 [data-tone='selected'] { background: var(--tint-selected); color: var(--sel-fg); }
+
+/* A fault open behind the Site (owner 2026-11-22): a small red dot on its rail item, off Home and Site. */
+.rail-dot { position: absolute; top: var(--space-2); right: var(--space-3); width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: var(--signal); }

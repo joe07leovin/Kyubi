@@ -117,6 +117,16 @@ describe('Nav', () => {
     for (const label of container.querySelectorAll('.rail-label')) expect(label.textContent).not.toMatch(/\d/u);
     expect(container.querySelector('#count-decisions')?.textContent).toBe('12 waiting');
   });
+
+  it('marks a fault behind a screen with a red dot and says it to screen readers', () => {
+    const icon = null;
+    const { container } = render(<Nav label="Main" current="rules" end={[]} items={[
+      { id: 'site', label: 'Site', href: '#/site', icon, state: 'ready', fault: 'A connection needs attention' },
+      { id: 'rules', label: 'Rules', href: '#/rules', icon, state: 'ready' },
+    ]} />);
+    expect(container.querySelectorAll('.rail-dot')).toHaveLength(1);
+    expect(container.querySelector('a[href="#/site"]')?.textContent).toContain('A connection needs attention');
+  });
 });
 
 describe('Pager', () => {

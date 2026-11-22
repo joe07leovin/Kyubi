@@ -43,9 +43,15 @@ export function useAttention() {
   const visible = state.kind !== 'clear' && preferences.dismissedFault !== signature;
   return { state, now, visible, ready: site.kind === 'ready', dismiss: () => { preferences.dismissFault(signature); } };
 }
+/** Screens that show a fault as a banner (owner 2026-11-22): Home and Site; elsewhere the Site
+ * rail item carries a red dot. Kyubi not answering, or every value old, still shows on every screen. */
+const BANNER_SCREENS = new Set(['#/', '#/site']);
+
 export function Faults() {
   const attention = useAttention();
+  const route = useLocationHash().split('?')[0] ?? '';
   const { dismissedFault, dismissFault } = usePreferences();
   useEffect(() => { if (attention.ready && attention.state.kind === 'clear' && dismissedFault !== null) { dismissFault(null); } }, [attention.ready, attention.state.kind, dismissedFault, dismissFault]);
-  return attention.visible ? <FaultBanner state={attention.state} now={attention.now} onDismiss={attention.dismiss} /> : null;
+  const here = BANNER_SCREENS.has(route) || attention.state.kind !== 'faults';
+  return attention.visible && here ? <FaultBanner state={attention.state} now={attention.now} onDismiss={attention.dismiss} /> : null;
 }
