@@ -2897,3 +2897,144 @@ fn every_production_log_names_its_at_rest_choice() {
         "log configurations with no at-rest choice: {missing:?}"
     );
 }
+
+// ---- R6: one command tree (tasks/lanes/refactor-r6.md) ----
+
+/// The base's top-level commands (variants of `cli::Command`). May only shrink, to the six
+/// groups of the front door (look, run, setup, context, act, data).
+const TOP_LEVEL_COMMANDS: [&str; 23] = [
+    "Names",
+    "Kokonoe",
+    "Connections",
+    "Adapters",
+    "Settings",
+    "AdapterSettings",
+    "Status",
+    "Open",
+    "Export",
+    "Import",
+    "Check",
+    "Workspace",
+    "Browse",
+    "Cert",
+    "Run",
+    "Read",
+    "Verify",
+    "Mapping",
+    "Ontology",
+    "State",
+    "Keys",
+    "Demo",
+    "Model",
+];
+
+/// Command modules that reach the engine library directly (`kyubi_collector::` paths in
+/// production code), with how often. May only shrink: a command moves onto the engine API.
+/// `launch.rs` composes the engine for `kyubi run` and is not counted.
+const COMMANDS_REACHING_THE_ENGINE: [(&str, usize); 38] = [
+    ("adapters.rs", 3),
+    ("browse.rs", 2),
+    ("business_preview.rs", 8),
+    ("cert.rs", 12),
+    ("cli.rs", 1),
+    ("commands/adapter_settings.rs", 2),
+    ("commands/keys.rs", 3),
+    ("commands/kokonoe.rs", 8),
+    ("commands/log_view.rs", 5),
+    ("commands/mapping_export.rs", 19),
+    ("commands/mapping_import.rs", 21),
+    ("commands/mapping_review.rs", 5),
+    ("commands/names.rs", 9),
+    ("commands/ontology_proposals.rs", 3),
+    ("commands/settings.rs", 1),
+    ("commands/workspace.rs", 25),
+    ("commands/workspace_discovery.rs", 6),
+    ("commands/workspace_package_new.rs", 9),
+    ("commands/workspace_package_setup.rs", 10),
+    ("commands/workspace_ui.rs", 43),
+    ("connections.rs", 40),
+    ("demo_reset.rs", 2),
+    ("equipment_templates.rs", 2),
+    ("inspect.rs", 12),
+    ("lib.rs", 12),
+    ("mapping_export.rs", 3),
+    ("mapping_import.rs", 2),
+    ("mapping_review.rs", 3),
+    ("mapping_view.rs", 3),
+    ("model_show.rs", 3),
+    ("ontology_proposals.rs", 1),
+    ("ontology_show.rs", 6),
+    ("role.rs", 6),
+    ("scan.rs", 5),
+    ("secrets.rs", 4),
+    ("status.rs", 9),
+    ("style.rs", 3),
+    ("workspace_context.rs", 10),
+];
+
+/// The command tree only shrinks to its six groups.
+#[test]
+fn the_command_tree_only_shrinks() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let cli = ws[BASE].manifest_path.parent().unwrap().join("src/cli.rs");
+    let text = std::fs::read_to_string(cli).unwrap();
+    let start = text.find("pub enum Command {").unwrap();
+    let body = &text[start..start + text[start..].find("\n}").unwrap()];
+    let found: BTreeSet<String> = body
+        .lines()
+        .filter(|l| l.starts_with("    ") && !l.starts_with("     "))
+        .filter_map(|l| {
+            let name: String = l
+                .trim_start()
+                .chars()
+                .take_while(char::is_ascii_alphanumeric)
+                .collect();
+            name.starts_with(|c: char| c.is_ascii_uppercase())
+                .then_some(name)
+        })
+        .collect();
+    let listed = BTreeSet::from(TOP_LEVEL_COMMANDS.map(str::to_owned));
+    assert_eq!(
+        found, listed,
+        "top-level commands: a new one goes inside one of the six groups; one that leaves \
+         leaves TOP_LEVEL_COMMANDS in the same commit"
+    );
+}
+
+/// Commands reach the engine through the engine API; direct reach only shrinks.
+#[test]
+fn commands_reach_the_engine_only_as_listed() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let src = ws[BASE].manifest_path.parent().unwrap().join("src");
+    let mut files = Vec::new();
+    rust_files(src.as_std_path(), &mut files);
+    let mut found = BTreeMap::new();
+    for file in files {
+        let name = file
+            .strip_prefix(src.as_std_path())
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
+        if name.contains("test") || name == "launch.rs" {
+            continue;
+        }
+        let text = std::fs::read_to_string(&file).unwrap();
+        let count = without_test_module(&text)
+            .matches("kyubi_collector::")
+            .count();
+        if count > 0 {
+            found.insert(name, count);
+        }
+    }
+    let listed: BTreeMap<String, usize> = COMMANDS_REACHING_THE_ENGINE
+        .iter()
+        .map(|(m, n)| ((*m).to_owned(), *n))
+        .collect();
+    assert_eq!(
+        found, listed,
+        "commands reaching the engine library directly: go through the engine API; a module \
+         that reaches less lowers COMMANDS_REACHING_THE_ENGINE in the same commit"
+    );
+}
