@@ -217,7 +217,7 @@ fn sign_in_counts_wrong_tries_and_locks() {
 }
 
 #[test]
-fn a_recovery_key_asked_again_replaces_the_first() {
+fn a_recovery_key_asked_again_is_the_same_until_finish_and_a_restart_replaces_it() {
     let dir = tempfile::tempdir().unwrap();
     let keys = Arc::new(StoreKeys::with_rounds(
         dir.path().join("store"),
@@ -227,9 +227,51 @@ fn a_recovery_key_asked_again_replaces_the_first() {
     let code = run.new_code(NOW).unwrap();
     run.create_admin(&code, "Anna", PASSWORD, NOW).unwrap();
     let first = run.issue_recovery().unwrap();
-    let second = run.issue_recovery().unwrap();
+    // Asked again (another session, a reloaded page): the same key, still the one that opens.
+    let again = run.issue_recovery().unwrap();
+    assert_eq!(first.grouped(), again.grouped());
+    assert!(keys.check_recovery(&first.grouped()).unwrap());
+    // The key is only in memory: no file under the box's folder holds it.
+    for path in walk(dir.path()) {
+        let bytes = std::fs::read(&path).unwrap();
+        for form in [first.grouped(), first.grouped().replace('-', "")] {
+            assert!(
+                !bytes.windows(form.len()).any(|w| w == form.as_bytes()),
+                "{} holds the recovery key",
+                path.display()
+            );
+        }
+    }
+    // A restart forgets it: a new key is issued and the earlier one opens nothing.
+    drop(run);
+    let restarted = FirstRun::with_rounds(dir.path(), keys.clone(), NonZeroU32::MIN);
+    let second = restarted.issue_recovery().unwrap();
+    assert_ne!(first.grouped(), second.grouped());
     assert!(!keys.check_recovery(&first.grouped()).unwrap());
     assert!(keys.check_recovery(&second.grouped()).unwrap());
+    // Finished: none is handed out again.
+    restarted.finish(true).unwrap();
+    assert_eq!(
+        restarted.issue_recovery().unwrap_err(),
+        FirstRunError::Finished
+    );
+}
+
+/// Every file under `dir`.
+fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut found = Vec::new();
+    let mut pending = vec![dir.to_owned()];
+    while let Some(next) = pending.pop() {
+        for entry in std::fs::read_dir(&next).unwrap().map(Result::unwrap) {
+            let path = entry.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else {
+                found.push(path);
+            }
+        }
+    }
+    found
 }
 
 #[test]

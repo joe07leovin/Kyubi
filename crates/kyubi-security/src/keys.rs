@@ -51,6 +51,11 @@ pub enum KeyError {
 pub struct RecoveryKey(Zeroizing<String>);
 
 impl RecoveryKey {
+    /// The same key again, for the first run to hand out until it finishes (zeroized on drop).
+    pub(crate) fn again(&self) -> Self {
+        Self(Zeroizing::new(self.0.as_str().to_owned()))
+    }
+
     /// As printed: `K7QF-2M9X-VR4D-8HTL-PW3C`.
     pub fn grouped(&self) -> String {
         self.0

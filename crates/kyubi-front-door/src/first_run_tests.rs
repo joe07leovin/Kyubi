@@ -98,6 +98,23 @@ async fn call(
     )
 }
 
+/// Every file under `dir`.
+fn files(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut found = Vec::new();
+    let mut pending = vec![dir.to_owned()];
+    while let Some(next) = pending.pop() {
+        for entry in std::fs::read_dir(&next).unwrap().map(Result::unwrap) {
+            let path = entry.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else {
+                found.push(path);
+            }
+        }
+    }
+    found
+}
+
 fn admin_body(code: &str, name: &str, password: &str) -> String {
     serde_json::json!({"code": code, "name": name, "password": password}).to_string()
 }
@@ -166,7 +183,35 @@ async fn the_wizard_runs_once_and_then_answers_gone() {
     assert_eq!(status, 401);
     let (status, body) = call(&b.app, "POST", "/v1/first-run/recovery", Some(&token), "").await;
     assert_eq!(status, 200);
-    assert_eq!(body["key"].as_str().unwrap().len(), 24);
+    let key = body["key"].as_str().unwrap().to_owned();
+    assert_eq!(key.len(), 24);
+    // Asked again, from this session or another of the same admin (a reloaded page signs in
+    // again): the same key until set-up finishes.
+    let (status, body) = call(&b.app, "POST", "/v1/first-run/recovery", Some(&token), "").await;
+    assert_eq!((status, body["key"].as_str()), (200, Some(key.as_str())));
+    let (status, body) = call(
+        &b.app,
+        "POST",
+        "/v1/login",
+        None,
+        r#"{"name":"Anna","password":"correct horse battery"}"#,
+    )
+    .await;
+    assert_eq!(status, 200);
+    let other = body["token"].as_str().unwrap().to_owned();
+    let (status, body) = call(&b.app, "POST", "/v1/first-run/recovery", Some(&other), "").await;
+    assert_eq!((status, body["key"].as_str()), (200, Some(key.as_str())));
+    // Only in memory: no file of the box (state, secrets, logs) holds it, with or without dashes.
+    for path in files(b._dir.path()) {
+        let bytes = std::fs::read(&path).unwrap();
+        for form in [key.clone(), key.replace('-', "")] {
+            assert!(
+                !bytes.windows(form.len()).any(|w| w == form.as_bytes()),
+                "{} holds the recovery key",
+                path.display()
+            );
+        }
+    }
     let (status, body) = call(
         &b.app,
         "POST",
