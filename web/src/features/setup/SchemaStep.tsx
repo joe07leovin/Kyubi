@@ -61,7 +61,9 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
     }
   };
   // The engine takes no level or type changes yet: its refusal is said as such, not as a bad value.
-  const problem = shaped && edit.problem === t.badValue ? t.shapeRefused : edit.problem;
+  // No pack at all: the step cannot be passed, and says why (a site needs a schema).
+  const noPack = offer !== null && offer.schemas.length === 0;
+  const problem = noPack ? t.noSchemasBlocked : shaped && edit.problem === t.badValue ? t.shapeRefused : edit.problem;
   const blank = shown.some((l) => l.name.trim() === '') || types.some((m) => m.name.trim() === '');
   return (
     <form className="step-form" onSubmit={save} aria-label={t.step.schema}>
@@ -100,7 +102,7 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
           </>}
         </>}
       </Show>
-      <StepFoot back={back} label={edit.busy ? t.saving : label} disabled={selected === null || blank || edit.busy} problem={problem} />
+      <StepFoot back={back} label={edit.busy ? t.saving : label} disabled={noPack || selected === null || blank || edit.busy} problem={problem} />
     </form>
   );
 }

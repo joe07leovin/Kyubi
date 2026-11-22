@@ -41,6 +41,9 @@ pub(crate) enum FirstRunCommand {
     /// Prepare, then print the one-time code the service left; with none waiting, make a new
     /// one (an earlier code stops working).
     Start,
+    /// The schema packs the set-up Form offers (the configured folder, else the ones shipped
+    /// beside the program); fails when there is none, as the Form cannot go on without one.
+    Schemas,
 }
 
 /// The first run of the box this configuration belongs to.
@@ -203,6 +206,32 @@ pub(crate) fn offer_code(config: &Path, run: &FirstRun, bind: SocketAddr) -> any
     }
 }
 
+/// Print the schema packs the Form offers, one per line; none is an error that says where.
+fn schemas(config: &Path) -> anyhow::Result<()> {
+    let channels = kyubi_base::workspace::load(config)?;
+    let Some(directory) = channels.context_choice(config).directory else {
+        anyhow::bail!(
+            "no schema folder: none is configured ([context] directory) and no context/schema is shipped beside the program"
+        );
+    };
+    let limit = kyubi_base::settings::bootstrap()
+        .runtime
+        .runtime_input_max_bytes;
+    let catalog = kyubi_context::schema_pack::Catalog::load(&directory, limit)
+        .with_context(|| format!("cannot read the schema packs in {}", directory.display()))?;
+    let ids = catalog.selectable();
+    anyhow::ensure!(
+        !ids.is_empty(),
+        "no schema pack in {}: the set-up Form cannot go on without one",
+        directory.display()
+    );
+    println!("Schema packs in {}:", directory.display());
+    for id in ids {
+        println!("  {id}");
+    }
+    Ok(())
+}
+
 /// Write the front door settings for the wizard when there are none; its address.
 fn prepare(config: &Path) -> anyhow::Result<SocketAddr> {
     let door = door_file(config);
@@ -223,6 +252,9 @@ fn prepare(config: &Path) -> anyhow::Result<SocketAddr> {
 pub(crate) fn run(context: &kyubi_base::role::Context, command: Command) -> anyhow::Result<()> {
     let Command::FirstRun(command) = command;
     let config = &context.config;
+    if matches!(command, FirstRunCommand::Schemas) {
+        return schemas(config);
+    }
     let bind = prepare(config)?;
     if matches!(command, FirstRunCommand::Prepare) {
         return Ok(());
