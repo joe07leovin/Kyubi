@@ -15,6 +15,10 @@ cell_bytes = 256
 change_file = "kyubi-web.csv"
 # Access records waiting to be sealed; a full queue refuses the call.
 audit_queue = 1024
+# Tags shown in a name group's preview on the Tag names screen.
+name_preview = 5
+# Readings a connection test keeps for the set-up screen's preview, the newest.
+preview_readings = 5
 # A package's picture and tags (its card file, card.toml): the file's size, the icon's paths and
 # their length, and the tags' number and length. Anything beyond is dropped, never shown.
 card_bytes = 4096

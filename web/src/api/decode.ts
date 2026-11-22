@@ -1,6 +1,17 @@
 // The one checked boundary: every byte from the engine is parsed here into the types in
 // types.ts or refused. Type assertions are allowed in this file only, and only after a check.
 import type {
+  GroupBy,
+  NameGroup,
+  NameGroupsView,
+  NamePreview,
+  UnknownName,
+  SchemaDraftView,
+  SchemaName,
+  SchemaNamesView,
+  SchemaSummary,
+  SchemasView,
+  SignalNamesView,
   OutputView,
   RuntimeView,
   MachineView, MachinesView, SiteView, ConnectionView, DestinationView, SiteOverview, MeasureView, MeasuresView,
@@ -32,6 +43,8 @@ import type {
   DraftConnection,
   FieldKind,
   FoundPoint,
+  DraftTest,
+  SeenReading,
   SetupChoices,
   SetupDraftView,
   SetupField,
@@ -268,6 +281,26 @@ export const unsureView = object<UnsureView>({
   page: page(unsureTag),
 });
 
+const nameGroup = object<NameGroup>({
+  key: text,
+  by: oneOf<GroupBy>(['sure', 'pattern', 'machine']),
+  label: text,
+  proposed: text,
+  count: count,
+  preview: list(object<NamePreview>({ tag: tagRef, name: text, proposed: text })),
+  digest: text,
+});
+
+export const nameGroupsView = object<NameGroupsView>({
+  view: text,
+  sure_at_percent: count,
+  sure: nameGroup,
+  likely: list(nameGroup),
+  likely_not_shown: count,
+  unknown: list(object<UnknownName>({ tag: tagRef, name: text, machine: text, machine_tags: count, reason: text })),
+  unknown_total: count,
+});
+
 export const unknownWords = page(object<UnknownWord>({ column: text, word: text }));
 
 const review = object<Review>({ digest: text, expires_at_ms: count, approval_required: flag });
@@ -330,7 +363,7 @@ const fieldKind: Decoder<FieldKind> = (value, path) => {
   }
 };
 
-const setupField = object<SetupField>({ id: text, label: text, help: text, required: flag, max_bytes: count, kind: fieldKind, default: nullable(text) });
+const setupField = object<SetupField>({ id: text, label: text, help: text, required: flag, max_bytes: count, kind: fieldKind, default: nullable(text), draft: nullable(text) });
 
 export const flowsView = object<FlowsView>({
   at_ms: count,
@@ -387,8 +420,21 @@ const draftChange = object({ by: text, at_ms: count });
 const draftConnection = object<DraftConnection>({
   id: text, adapter: text, version: text,
   values: record(text), secrets: record(draftChange), points: list(text),
-  found: list(object<FoundPoint>({ channel: object({ address: text, encoding: text }), name: nullable(text), group: nullable(text) })),
-  test: nullable(object({ at_ms: count, ok: flag, cause: nullable(text) })),
+  found: list(object<FoundPoint>({
+    channel: object({ address: text, encoding: text }),
+    name: nullable(text),
+    group: nullable(text),
+    // Left out by the engine when empty.
+    path: (value, path) => (value === undefined ? [] : list(text)(value, path)),
+    details: (value, path) => (value === undefined ? {} : record(text)(value, path)),
+  })),
+  test: nullable(object<DraftTest>({
+    at_ms: count, ok: flag, cause: nullable(text),
+    // Left out by the engine when the test saw nothing.
+    preview: (value, path) => (value === undefined ? [] : list(object<SeenReading>({ address: text, value: text, at_ms: count }))(value, path)),
+  })),
+  // Left out by the engine for a new connection.
+  replaces: (value, path) => (value === undefined ? false : flag(value, path)),
 });
 
 export const setupDraftView = object<SetupDraftView>({
@@ -461,3 +507,10 @@ export const ruleView = object<RuleView>({
   file: nullable(object({ path: text, text })),
   sites: list(siteFit),
 });
+
+// ---- Custom schemas.
+const schemaSummary = object<SchemaSummary>({ id: text, title: text, template: text, signals: nullable(count), outputs: list(text), problem: nullable(text) });
+export const schemasView = object<SchemasView>({ view: text, items: list(schemaSummary) });
+export const schemaNamesView = object<SchemaNamesView>({ schema: schemaSummary, text, page: page(object<SchemaName>({ name: text, signal: signalRef })) });
+export const signalNamesView = object<SignalNamesView>({ signal: signalRef, names: list(object({ schema: text, name: nullable(text) })) });
+export const schemaDraftView = object<SchemaDraftView>({ sentence: text, state: oneOf(askStates), text: nullable(text), provider: nullable(text), elapsed_ms: count, problem: nullable(text) });

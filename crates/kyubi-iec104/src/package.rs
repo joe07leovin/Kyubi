@@ -234,17 +234,17 @@ impl Active {
 
                         self.pending.push_back(WireEvent::Reading {
                             selected: channel.clone(),
-                            sample: WireSample {
+                            sample: kyubi_clr::seal::wire_sample(
                                 channel,
-                                payload: object.payload,
-                                source_time_ms: object.time,
-                                quality: Some(if cot & codec::COT_TEST_FLAG != 0 {
+                                object.payload,
+                                object.time,
+                                Some(if cot & codec::COT_TEST_FLAG != 0 {
                                     kyubi_core::QualityClass::Uncertain.code()
                                 } else {
                                     object.quality.code()
                                 }),
-                                status: Some(u32::from(object.status)),
-                            },
+                                Some(u32::from(object.status)),
+                            ),
                         });
                     }
                 }

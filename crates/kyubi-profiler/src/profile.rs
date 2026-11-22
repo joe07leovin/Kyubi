@@ -16,6 +16,8 @@ const ONE_WAY_CHANGES: u64 = 8;
 const PACE_LEARN: u32 = 8;
 /// Bytes a map entry costs beside its key and value; an estimate, on the high side.
 const ENTRY_BYTES: usize = 64;
+/// Bytes one swept sample costs: its value, record and time.
+const SWEEP_SAMPLE_BYTES: usize = size_of::<f32>() + size_of::<u64>() + size_of::<i64>();
 
 /// The profiler's budget and mechanism numbers; a settings file, never code.
 #[derive(Debug, Clone, PartialEq, serde::Deserialize)]
@@ -37,6 +39,91 @@ pub struct Settings {
     pub reset_share: f64,
     /// How fast the running level follows the readings, 0 to 1.
     pub level_gain: f64,
+    /// The fast checks every reading gets; today's defaults when the file names none.
+    #[serde(default)]
+    pub checks: Checks,
+}
+
+/// The fast checks on every reading (maths matrix row 1): numbers, never code.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Checks {
+    /// A reading this many running deviations from the running level is a spike.
+    pub spike_deviations: f64,
+    /// A gap this many times longer (or shorter) than the tag's own pace is off-rate.
+    pub rate_factor: f64,
+    /// Without declared limits, a reading beyond the learnt span by this share of it is out
+    /// of range.
+    pub range_margin: f64,
+}
+
+impl Default for Checks {
+    fn default() -> Self {
+        Self {
+            spike_deviations: 6.0,
+            rate_factor: 4.0,
+            range_margin: 0.5,
+        }
+    }
+}
+
+/// What the fast checks found in one reading; a set of flags.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct Findings(pub u8);
+
+impl Findings {
+    /// The source marked the reading bad.
+    pub const BAD_QUALITY: u8 = 1;
+    /// The gap before it is far from the tag's own pace.
+    pub const OFF_RATE: u8 = 2;
+    /// Outside the declared limits, or far outside the learnt span.
+    pub const OUT_OF_RANGE: u8 = 4;
+    /// Outside what its unit allows (a share above 100 %, an absolute temperature below 0).
+    pub const OUT_OF_UNIT: u8 = 8;
+    /// A single reading far from the running level.
+    pub const SPIKE: u8 = 16;
+    /// Not a number, infinite or absurd: refused, not profiled.
+    pub const REFUSED: u8 = 32;
+    /// Whether nothing was found.
+    pub fn clean(self) -> bool {
+        self.0 == 0
+    }
+    /// Whether `flag` is set.
+    pub fn has(self, flag: u8) -> bool {
+        self.0 & flag != 0
+    }
+}
+
+/// A sweep that just ran: the window it covered and what it found.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Swept {
+    /// First and last record of the window.
+    pub from_seq: u64,
+    /// Last record of the window.
+    pub to_seq: u64,
+    /// Time of the first and last reading of the window.
+    pub from_ms: i64,
+    /// Time of the last reading.
+    pub to_ms: i64,
+    /// Readings in the window.
+    pub readings: u32,
+    /// Strongest frequency, hertz.
+    pub hz: f64,
+    /// Its share of the window's power, 0 to 1.
+    pub share: f64,
+    /// The sweep ran because a shift began, not on schedule.
+    pub on_change: bool,
+}
+
+/// What one reading produced: the fast checks' findings, a shift onset (up or down), a sweep.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Outcome {
+    /// Row 1.
+    pub findings: Findings,
+    /// Row 2: a shift began with this reading; `true` up.
+    pub onset: Option<bool>,
+    /// Row 3.
+    pub swept: Option<Swept>,
 }
 
 impl Settings {
@@ -53,6 +140,9 @@ impl Settings {
             || !share(self.step_share)
             || !share(self.reset_share)
             || !share(self.level_gain)
+            || !(self.checks.spike_deviations.is_finite() && self.checks.spike_deviations > 0.0)
+            || !(self.checks.rate_factor.is_finite() && self.checks.rate_factor > 1.0)
+            || !(self.checks.range_margin.is_finite() && self.checks.range_margin >= 0.0)
         {
             return Err("profiler settings need power-of-two windows and shares in (0, 1]".into());
         }
@@ -78,6 +168,9 @@ pub struct Health {
 
 struct Sweep {
     ring: Box<[f32]>,
+    /// Each sample's record and time, so a verdict names the sealed window it swept.
+    seqs: Box<[u64]>,
+    times: Box<[i64]>,
     at: usize,
     filled: usize,
     since: usize,
@@ -190,10 +283,15 @@ impl Profiler {
                 freed += size_of::<[Follow; FOLLOWED]>();
             }
             if let Some(sweep) = tag.sweep.take() {
-                freed += size_of::<Sweep>() + sweep.ring.len() * size_of::<f32>();
+                freed += size_of::<Sweep>() + sweep.ring.len() * SWEEP_SAMPLE_BYTES;
             }
         }
         self.health.bytes -= freed;
+    }
+
+    /// The settings it runs with.
+    pub fn settings(&self) -> &Settings {
+        &self.settings
     }
 
     /// What is held and what was turned away.
@@ -204,12 +302,28 @@ impl Profiler {
     /// One reading of one tag. A value that is not a finite, sane number is refused and
     /// counted; a tag the budget has no room for is counted and not profiled.
     pub fn observe(&mut self, device: &str, address: &str, at_ms: i64, value: f64) {
+        self.observe_at(device, address, 0, at_ms, value, None);
+    }
+
+    /// The same, for the sealed record `seq`, with the tag's declared limits if any; returns
+    /// what the reading produced (rows 1 to 3 of the maths matrix). Constant work per reading
+    /// except a due sweep, which costs one transform of the window.
+    pub fn observe_at(
+        &mut self,
+        device: &str,
+        address: &str,
+        seq: u64,
+        at_ms: i64,
+        value: f64,
+        limits: Option<(f64, f64)>,
+    ) -> Outcome {
+        let mut outcome = Outcome::default();
         key_into(&mut self.key, device, address);
         if !self.tags.contains_key(self.key.as_str()) {
             let cost = size_of::<Tag>() + self.key.len() + ENTRY_BYTES;
             if self.health.bytes.saturating_add(cost) > self.settings.memory_bytes.get() {
                 self.health.not_profiled += 1;
-                return;
+                return outcome;
             }
             self.health.bytes += cost;
             self.health.tags += 1;
@@ -222,16 +336,18 @@ impl Profiler {
             );
         }
         let Some(tag) = self.tags.get_mut(self.key.as_str()) else {
-            return;
+            return outcome;
         };
         if !value.is_finite() || value.abs() > self.settings.absurd {
             tag.refused += 1;
             self.health.refused += 1;
-            return;
+            outcome.findings = Findings(Findings::REFUSED);
+            return outcome;
         }
         let thresholds = &self.patterns.data().thresholds;
         let warm = tag.count >= thresholds.warmup_samples;
         let before = tag.level;
+        outcome.findings = checked(tag, &self.settings.checks, warm, at_ms, value, limits);
         if tag.count == 0 {
             (tag.min, tag.max, tag.mean, tag.level, tag.last) = (value, value, value, value, value);
             (tag.first_ms, tag.last_ms, tag.last_change_ms) = (at_ms, at_ms, at_ms);
@@ -321,7 +437,10 @@ impl Profiler {
                 tag.under_way = 0;
                 // Two-sided cumulative sum against the running level, in standard deviations.
                 let deviation = tag.spread.sqrt().max(span * 1e-3).max(f64::MIN_POSITIVE);
-                let z = ((value - tag.level) / deviation).clamp(-1e6, 1e6);
+                // One reading adds at most a spike's worth: a lone spike is a spike (row 1),
+                // a level that stays away is a change (row 2), seen from its second reading.
+                let most = self.settings.checks.spike_deviations;
+                let z = ((value - tag.level) / deviation).clamp(-most, most);
                 tag.up = (tag.up + z - thresholds.shift_slack).max(0.0);
                 tag.down = (tag.down - z - thresholds.shift_slack).max(0.0);
                 let rise = tag.up > thresholds.shift_limit;
@@ -331,6 +450,7 @@ impl Profiler {
                     (tag.up, tag.down, tag.level) = (0.0, 0.0, value);
                 }
             }
+            outcome.onset = shifted;
             if let Some(rise) = shifted {
                 tag.onsets[usize::from(tag.onset_at) % ONSETS] = Onset0 {
                     at_ms,
@@ -376,7 +496,7 @@ impl Profiler {
                 };
                 let window = self.settings.sweep_samples.get();
                 let sweep = if rung.sweep {
-                    size_of::<Sweep>() + window * size_of::<f32>()
+                    size_of::<Sweep>() + window * SWEEP_SAMPLE_BYTES
                 } else {
                     0
                 };
@@ -396,6 +516,8 @@ impl Profiler {
                     if sweep > 0 {
                         tag.sweep = Some(Box::new(Sweep {
                             ring: vec![0.0; window].into_boxed_slice(),
+                            seqs: vec![0; window].into_boxed_slice(),
+                            times: vec![0; window].into_boxed_slice(),
                             at: 0,
                             filled: 0,
                             // The first full window is swept at once, later ones on schedule.
@@ -409,7 +531,7 @@ impl Profiler {
             }
         }
         if tag.follows.is_none() && tag.sweep.is_none() {
-            return;
+            return outcome;
         }
         let rate = rate(tag);
         let sample = value - before;
@@ -422,9 +544,12 @@ impl Profiler {
         if let Some(sweep) = &mut tag.sweep {
             let window = sweep.ring.len();
             sweep.ring[sweep.at] = value as f32;
+            sweep.seqs[sweep.at] = seq;
+            sweep.times[sweep.at] = at_ms;
             sweep.at = (sweep.at + 1) % window;
             sweep.filled = (sweep.filled + 1).min(window);
             sweep.since += 1;
+            let on_change = sweep.shifted && sweep.since < self.settings.sweep_every.get();
             let due = sweep.since >= self.settings.sweep_every.get() || sweep.shifted;
             if sweep.filled == window && due {
                 let (re, im) = (&mut self.scratch.0, &mut self.scratch.1);
@@ -434,8 +559,22 @@ impl Profiler {
                 (sweep.tone_hz, sweep.tone_share) =
                     strongest(re, im, rate).unwrap_or((f64::NAN, f64::NAN));
                 (sweep.since, sweep.shifted) = (0, false);
+                if sweep.tone_hz.is_finite() {
+                    let last = (sweep.at + window - 1) % window;
+                    outcome.swept = Some(Swept {
+                        from_seq: sweep.seqs[sweep.at],
+                        to_seq: sweep.seqs[last],
+                        from_ms: sweep.times[sweep.at],
+                        to_ms: sweep.times[last],
+                        readings: u32::try_from(window).unwrap_or(u32::MAX),
+                        hz: sweep.tone_hz,
+                        share: sweep.tone_share,
+                        on_change,
+                    });
+                }
             }
         }
+        outcome
     }
 
     /// The numbers and recent shifts of one tag as of `now_ms`; `None` when it is not profiled.
@@ -453,6 +592,49 @@ impl Profiler {
             .rev()
             .find(|o| o.at_ms >= since_ms)
     }
+}
+
+/// Row 1: the fast checks of one reading against the tag's state before it is taken in.
+fn checked(
+    tag: &Tag,
+    checks: &Checks,
+    warm: bool,
+    at_ms: i64,
+    value: f64,
+    limits: Option<(f64, f64)>,
+) -> Findings {
+    let mut found = 0;
+    if let Some((low, high)) = limits
+        && (value < low || value > high)
+    {
+        found |= Findings::OUT_OF_RANGE;
+    }
+    if tag.count == 0 || !warm {
+        return Findings(found);
+    }
+    let span = tag.max - tag.min;
+    if limits.is_none() && span > 0.0 {
+        let margin = checks.range_margin * span;
+        if value < tag.min - margin || value > tag.max + margin {
+            found |= Findings::OUT_OF_RANGE;
+        }
+    }
+    let deviation = tag.spread.max(0.0).sqrt();
+    if !tag.by_pace
+        && deviation > 0.0
+        && (value - tag.level).abs() > checks.spike_deviations * deviation
+    {
+        found |= Findings::SPIKE;
+    }
+    let elapsed = at_ms.saturating_sub(tag.last_ms) as f64;
+    let typical = tag.last_ms.saturating_sub(tag.first_ms) as f64 / (tag.count - 1).max(1) as f64;
+    if tag.count >= 2
+        && typical > 0.0
+        && (elapsed > checks.rate_factor * typical || elapsed * checks.rate_factor < typical)
+    {
+        found |= Findings::OFF_RATE;
+    }
+    Findings(found)
 }
 
 /// Readings per second, from the mean time between readings.

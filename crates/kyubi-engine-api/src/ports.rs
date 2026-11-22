@@ -71,10 +71,33 @@ change_port!(
     "Reviewed export/import/verify jobs; existing logs stay engine-owned."
 );
 change_port!(
+    Schemas,
+    SchemaChangeRequest,
+    "Schema changes (add, edit, upload, remove), each on the schemas view it was made on."
+);
+change_port!(
     Rules,
     RuleChangeRequest,
     "Rule changes (pause, resume, send, discard, restore, offer), each on the view it was made on; the person who asked for a version cannot approve it alone."
 );
+/// Drafting a schema from a sentence; the draft is checked against the model but kept only
+/// when a person saves it through the schema change.
+#[async_trait]
+pub trait AskSchemas: Send + Sync {
+    /// Start drafting; the handle is the caller's alone.
+    async fn start(&self, caller: &Caller, sentence: AskSentence) -> Result<JobHandle, Error>;
+    /// The draft as it stands.
+    async fn draft(&self, caller: &Caller, job: &JobHandle) -> Result<SchemaDraftView, Error>;
+}
+/// Drafting one set-up field's value from a sentence (a field its package declares draftable).
+/// The draft is only shown: a person uses it, and the package checks it like a typed value.
+#[async_trait]
+pub trait AskField: Send + Sync {
+    /// Start drafting; the handle is the caller's alone.
+    async fn start(&self, caller: &Caller, ask: FieldAsk) -> Result<JobHandle, Error>;
+    /// The draft as it stands (its text is the drafted value).
+    async fn draft(&self, caller: &Caller, job: &JobHandle) -> Result<SchemaDraftView, Error>;
+}
 /// Shared progress belongs to the engine, not an HTTP connection/session.
 #[async_trait]
 pub trait Jobs: Send + Sync {

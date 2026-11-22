@@ -12,6 +12,7 @@ const fields = [
   { id: 'host', label: 'Address', help: 'On the plant network.', required: true, max_bytes: 64, kind: { type: 'text' }, default: '127.0.0.1' },
   { id: 'port', label: 'Port', help: '', required: true, max_bytes: 5, kind: { type: 'unsigned', min: 1, max: 65535, unit: '' }, default: '5020' },
   { id: 'password', label: 'Password', help: '', required: false, max_bytes: 64, kind: { type: 'reference' } },
+  { id: 'query', label: 'Own SELECT', help: '', required: false, max_bytes: 256, kind: { type: 'text' }, draft: 'One read-only SELECT' },
 ];
 const choices = {
   schemas: [],
@@ -22,7 +23,7 @@ const choices = {
   ],
 };
 const base: SetupDraft = { site_name: 'Cork packaging', schema: 'isa95', template: null, stack: [], sources: [], outputs: [], parts: {}, signed: null, changed: { by: 'engineer', at_ms: AT } };
-const point = (address: string) => ({ channel: { address, encoding: 'u16be' }, name: `${address} name`, group: 'Words' });
+const point = (address: string) => ({ channel: { address, encoding: 'u16be' }, name: `${address} name`, group: 'Words', path: ['Words'], details: { latest: '1250' } });
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
 const pairs = (v: unknown): Record<string, string> => (typeof v === 'object' && v !== null ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, String(x)])) : {});
@@ -41,7 +42,7 @@ function stateful(start: SetupDraft) {
     const id = String(e.id);
     switch (e.edit) {
       case 'add': {
-        const c: DraftConnection = { id, adapter: String(e.adapter), version: String(e.version), values: { host: '127.0.0.1', port: '5020' }, secrets: {}, points: [], found: [], test: null };
+        const c: DraftConnection = { id, adapter: String(e.adapter), version: String(e.version), values: { host: '127.0.0.1', port: '5020' }, secrets: {}, points: [], found: [], test: null, replaces: false };
         draft = e.direction === 'in' ? { ...draft, sources: [...draft.sources, c] } : { ...draft, outputs: [...draft.outputs, c] };
         break;
       }
@@ -58,8 +59,13 @@ function stateful(start: SetupDraft) {
         draft = one(id, (c) => ({ ...c, points: strings(e.points) }));
         break;
       case 'test':
-        draft = one(id, (c) => ({ ...c, test: c.values.host === '127.0.0.1' ? { at_ms: AT, ok: true, cause: null } : { at_ms: AT, ok: false, cause: 'connect failed: connection refused' } }));
+        draft = one(id, (c) => ({ ...c, test: c.values.host === '127.0.0.1' ? { at_ms: AT, ok: true, cause: null, preview: [{ address: 'D:100', value: '1250', at_ms: AT }] } : { at_ms: AT, ok: false, cause: 'connect failed: connection refused', preview: [] } }));
         break;
+      case 'open': {
+        const c: DraftConnection = { id, adapter: 'reader', version: '1.0.0', values: { host: '10.1.2.3', port: '5020' }, secrets: {}, points: ['D:100'], found: [point('D:100')], test: null, replaces: true };
+        draft = { ...draft, sources: [...draft.sources, c] };
+        break;
+      }
       case 'remove':
         draft = { ...draft, sources: draft.sources.filter((c) => c.id !== id), outputs: draft.outputs.filter((c) => c.id !== id) };
         break;
@@ -166,6 +172,9 @@ describe('the sources step', () => {
     fireEvent.change(screen.getByLabelText('Address'), { target: { value: '127.0.0.1' } });
     fireEvent.click(screen.getByRole('button', { name: t.test }));
     expect(await screen.findByText(t.testOk(en.at24(AT, AT + 4_000)))).toBeTruthy();
+    // What the test read is shown, and only after a test that read something.
+    const preview = screen.getByRole('table', { name: t.previewCaption('press-1', 1) });
+    expect(within(preview).getByText('1250')).toBeTruthy();
     await waitFor(() => {
       expect(go().hasAttribute('disabled')).toBe(false);
     });
@@ -179,7 +188,7 @@ describe('the sources step', () => {
 describe('the outputs step', () => {
   it('adds an output with a sending package, checks its settings, and says it sends once signed', async () => {
     window.location.hash = '#/setup?step=outputs';
-    const tested: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null } };
+    const tested: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, preview: [] }, replaces: false };
     const { container, } = render(engineFor(stateful({ ...base, sources: [tested] }), <SetupScreen />).node);
     expect(await screen.findByText(t.nothingLeaves)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Press reader/ })).toBeNull();
@@ -192,11 +201,11 @@ describe('the outputs step', () => {
 });
 
 describe('the tag names and sign steps', () => {
-  const ready: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null } };
+  const ready: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, preview: [] }, replaces: false };
   const out: DraftConnection = { ...ready, id: 'corporate-uns', adapter: 'sender', version: '2.0.0', points: [], found: [] };
   const unsure = unsureView([tag('TT100_PV')]);
 
-  it('shows the same Needs naming parts as Model on the tag names step', async () => {
+  it('shows the same Names parts as Model on the tag names step', async () => {
     window.location.hash = '#/setup?step=tags';
     render(engineFor({ ...stateful({ ...base, sources: [ready] }), 'look:unsure': ok(unsure), 'look:unknown_words': ok({ items: [], next: null }) }, <SetupScreen />).node);
     expect(await screen.findByText('TT100_PV')).toBeTruthy();
@@ -238,5 +247,44 @@ describe('the tag names and sign steps', () => {
     render(engineFor(stateful({ ...base, sources: [ready], outputs: [], signed: { by: 'engineer', at_ms: AT, ok: false, cause: 'Workspace changed during testing; review again' } }), <SetupScreen />).node);
     // Outputs are missing, so the furthest step is Outputs: Sign is not reachable yet.
     expect(await screen.findByText(t.nothingLeaves)).toBeTruthy();
+  });
+});
+
+describe('asking for a field', () => {
+  it('drafts a value its package lets Kyubi draft, into the field, and keeps nothing by itself', async () => {
+    const asked: Record<string, unknown>[] = [];
+    const engine = {
+      ...stateful(base),
+      '/v1/set-up/ask/start': (body: Record<string, unknown>) => { asked.push(body); return { status: 200, body: { id: 'field-draft-1' } }; },
+      '/v1/set-up/ask/draft': ok({ sentence: 'temperatures by machine', state: 'ready', text: 'SELECT name, temperature FROM machines', provider: 'local', elapsed_ms: 5, problem: null }),
+    };
+    const { node } = engineFor(engine, <SetupScreen />);
+    render(node);
+    const region = await addSource('press-1');
+    // Only the draftable field has an Ask line.
+    const ask = within(region).getByLabelText(t.askField('Own SELECT'));
+    expect(within(region).queryByLabelText(t.askField('Address'))).toBeNull();
+    fireEvent.change(ask, { target: { value: 'temperatures by machine' } });
+    fireEvent.click(within(region).getByRole('button', { name: t.askFieldButton }));
+    expect(await within(region).findByText(t.askFieldDrafted('local'))).toBeTruthy();
+    expect(asked).toEqual([{ connection: 'press-1', field: 'query', sentence: 'temperatures by machine' }]);
+    const field = within(region).getByLabelText<HTMLInputElement>('Own SELECT');
+    expect(field.value).toBe('SELECT name, temperature FROM machines');
+  });
+});
+
+describe('changing a configured source', () => {
+  it('opens it from Site › In into the draft once, as it runs, to change, test and sign', async () => {
+    const opened: Record<string, unknown>[] = [];
+    const engine = stateful(base);
+    const review = engine['/v1/set-up/review'];
+    window.location.hash = '#/setup?step=sources&change=press-7';
+    const { node } = engineFor({ ...engine, '/v1/set-up/review': (body: Record<string, unknown>) => { opened.push(body); return review(body); } }, <SetupScreen />);
+    render(node);
+    const region = await screen.findByRole('region', { name: t.settingsOf('press-7') });
+    expect(within(region).getByLabelText<HTMLInputElement>('Address').value).toBe('10.1.2.3');
+    // Asked once; the address no longer asks for it.
+    expect(opened.filter((b) => JSON.stringify(b).includes('"open"'))).toHaveLength(1);
+    expect(window.location.hash).not.toContain('change=');
   });
 });

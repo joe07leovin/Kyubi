@@ -378,6 +378,7 @@ pub fn apply_candidate(
             ProbeContext {
                 credentials,
                 owners,
+                preview: None,
             },
             None,
             on_found,
@@ -465,6 +466,63 @@ pub struct ProbeContext<'a> {
     pub credentials: &'a dyn kyubi_credentials::CredentialProvider,
     /// The owners of record kinds the core does not open.
     pub owners: &'a kyubi_core::KindOwners,
+    /// Where a test keeps the newest readings it saw, for a preview; none keeps nothing.
+    pub preview: Option<&'a Preview>,
+}
+
+/// One reading a connection test saw, as text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Seen {
+    /// The channel's address.
+    pub address: String,
+    /// The value as text (a number, a flag, text, or a short hex).
+    pub value: String,
+    /// The reading's own time, else when it arrived (Unix ms).
+    pub at_ms: i64,
+}
+
+/// The newest readings a test saw, at most `keep`.
+#[derive(Debug)]
+pub struct Preview {
+    keep: usize,
+    seen: std::sync::Mutex<std::collections::VecDeque<Seen>>,
+}
+
+impl Preview {
+    /// Keep at most `keep` readings, the newest.
+    pub fn new(keep: usize) -> Self {
+        Self {
+            keep,
+            seen: std::sync::Mutex::new(std::collections::VecDeque::with_capacity(keep)),
+        }
+    }
+    fn see(&self, reading: &kyubi_core::RawReading) {
+        let Ok(mut seen) = self.seen.lock() else {
+            return;
+        };
+        if self.keep == 0 {
+            return;
+        }
+        if seen.len() == self.keep {
+            seen.pop_front();
+        }
+        seen.push_back(Seen {
+            address: reading.channel.address.to_string(),
+            value: kyubi_collector::log_view::payload_preview_with_policy(
+                reading.channel.encoding,
+                reading.payload.as_bytes(),
+                kyubi_adapter_contract::configuration::InspectionPolicy::default(),
+            ),
+            at_ms: reading.t_origin.unwrap_or(reading.t_wall).get(),
+        });
+    }
+    /// The readings kept, newest first.
+    pub fn newest(&self) -> Vec<Seen> {
+        self.seen
+            .lock()
+            .map(|s| s.iter().rev().cloned().collect())
+            .unwrap_or_default()
+    }
 }
 
 impl std::fmt::Debug for ProbeContext<'_> {
@@ -493,6 +551,7 @@ pub async fn probe(
     let ProbeContext {
         credentials,
         owners,
+        preview,
     } = context;
     use kyubi_adapter_contract::{
         adapter_capabilities::{SourceContext, SourceDefinition},
@@ -579,10 +638,14 @@ pub async fn probe(
                         let item = std::future::poll_fn(|cx| events.as_mut().poll_next(cx)).await.context("Source ended before all selected channels were read")?;
                         match item {
                             Ok(SourceEvent::Reading(reading)) => {
+                                if let Some(p) = preview { p.see(&reading); }
                                 unseen.remove(&reading.channel.id());
                             },
                             Ok(SourceEvent::Batch {events,..}) => {
-                                for event in events {if let SourceEvent::Reading(reading)=event {unseen.remove(&reading.channel.id());}}
+                                for event in events {if let SourceEvent::Reading(reading)=event {
+                                    if let Some(p) = preview { p.see(&reading); }
+                                    unseen.remove(&reading.channel.id());
+                                }}
                                 replayable=true;
                                 break;
                             },
@@ -608,7 +671,10 @@ pub async fn probe(
                     let _ = stop.send(());
                     tokio::time::timeout(Duration::from_millis(policy.runtime.handover_timeout_ms.get()), async {
                         while let Some(item) = std::future::poll_fn(|cx| events.as_mut().poll_next(cx)).await {
-                            if let SourceEvent::Reading(reading)=item? {unseen.remove(&reading.channel.id());}
+                            if let SourceEvent::Reading(reading)=item? {
+                                if let Some(p) = preview { p.see(&reading); }
+                                unseen.remove(&reading.channel.id());
+                            }
                         }
                         Ok::<_, anyhow::Error>(())
                     }).await.context("Source test drain/close deadline exceeded; previous revision retained")??;
@@ -711,6 +777,7 @@ pub(crate) fn command(
                     ProbeContext {
                         credentials,
                         owners,
+                        preview: None,
                     },
                     None,
                     &mut print_found,
@@ -734,6 +801,7 @@ pub(crate) fn command(
                     ProbeContext {
                         credentials,
                         owners,
+                        preview: None,
                     },
                     Some((id, cursor.clone())),
                     &mut print_found,

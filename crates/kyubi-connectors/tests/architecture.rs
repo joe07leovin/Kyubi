@@ -1577,6 +1577,8 @@ const SPOKEN_CONTRACTS: &[(&str, &str)] = &[
     ("kyubi-opcua-write", "kyubi-command-contract"),
     // The mapping screens show resolved context.
     ("kyubi-tui", "kyubi-context-contract"),
+    // The notify output sends a rule's sealed action requests: the rules records are its input.
+    ("native-notify", "kyubi-rules-contract"),
     // Business packages: the submission wire builds the business observation record through the
     // business ingest port, and the business template declares its business presentation
     // section. kyubi-business holds only business types and record kinds (its runtime is in
@@ -2030,4 +2032,68 @@ fn engines_talk_only_through_the_bus() {
         .filter(|d| engines.contains(d.as_str()))
         .collect();
     assert!(known.is_empty(), "{ENGINE_CORE} names engines {known:?}");
+}
+// ---- Typed readings (tasks/lanes/clr-typed.md) ----
+
+/// Production source text of a crate: `src/` without test modules, test files or fixtures.
+fn production_text(package: &Package) -> Vec<String> {
+    let mut files = Vec::new();
+    let src = package.manifest_path.parent().unwrap().join("src");
+    if src.exists() {
+        rust_files(src.as_std_path(), &mut files);
+    }
+    files
+        .into_iter()
+        .filter(|f| {
+            let name = f.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+            !f.components().any(|c| c.as_os_str() == "tests")
+                && !matches!(name, "tests.rs" | "testing.rs")
+                && !name.ends_with("_tests.rs")
+        })
+        .map(|f| {
+            let text = std::fs::read_to_string(&f).unwrap();
+            // A trailing `#[cfg(test)]` module is test code.
+            match text.find("#[cfg(test)]") {
+                Some(at) => text[..at].to_owned(),
+                None => text,
+            }
+        })
+        .collect()
+}
+
+/// A source adapter hands bytes and a language name to the CLR; only the CLR forms the sealed
+/// reading. Crates on the source side (sources, source families, native readers, installed
+/// packages) are scanned for the two ways a reading is formed.
+#[test]
+fn only_the_clr_forms_the_sealed_reading() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    // rustfmt spells both forms this way.
+    let wire = |text: &str| text.matches("WireSample {").count();
+    let payload = |text: &str| text.matches("Payload::from(").count();
+    let exempt = [CORE, "kyubi-clr", "kyubi-adapter-contract"];
+    let mut found = BTreeMap::new();
+    for (name, package) in &ws {
+        if exempt.contains(&name.as_str()) {
+            continue;
+        }
+        let source_side = name.starts_with("native-")
+            || installed_package(package)
+            || matches!(
+                name.as_str(),
+                "kyubi-connectors" | "kyubi-fins" | "kyubi-iec104" | PLANT_SOURCE | PUSH_SOURCE
+            );
+        let count: usize = production_text(package)
+            .iter()
+            .map(|text| wire(text) + if source_side { payload(text) } else { 0 })
+            .sum();
+        if count > 0 {
+            found.insert(name.clone(), count);
+        }
+    }
+    // Locked: only kyubi-clr forms a sealed reading (`kyubi_clr::seal`).
+    assert!(
+        found.is_empty(),
+        "crates forming the sealed reading themselves (use kyubi_clr::seal): {found:?}"
+    );
 }

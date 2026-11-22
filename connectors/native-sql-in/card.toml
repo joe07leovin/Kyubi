@@ -1,0 +1,8 @@
+# What this package's card shows in the screens (its picture and tags); packed with the
+# package by tools/package_card.py and checked by the screens before they show it.
+icon = ["M3 4.5c0-1 2.2-1.5 5-1.5s5 .5 5 1.5v7c0 1-2.2 1.5-5 1.5s-5-.5-5-1.5z", "M3 4.5c0 1 2.2 1.5 5 1.5s5-.5 5-1.5", "M3 8c0 1 2.2 1.5 5 1.5s5-.5 5-1.5"]
+tags = ["Plant", "Poll", "SQL", "Database", "PostgreSQL", "SQL Server"]
+[[packages]]
+name = "native-sql-in"
+crate = "native-sql-in"
+binary = "native-sql-in"

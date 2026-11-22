@@ -39,6 +39,7 @@ impl Service for Host {
             config: context.config.clone(),
             owners: context.owners.clone(),
             settings,
+            credentials: context.credentials.clone(),
         })))
     }
 }
@@ -47,6 +48,7 @@ struct Prepared {
     config: PathBuf,
     owners: kyubi_core::KindOwners,
     settings: Settings,
+    credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
 }
 
 impl Start for Prepared {
@@ -71,7 +73,14 @@ impl Start for Prepared {
                 runtime.block_on(async move {
                     let mut running =
                         match Running::open(&self.config, &self.owners, self.settings).await {
-                            Ok(running) => {
+                            Ok(mut running) => {
+                                // The rules log's outputs (rule actions): started once the log
+                                // is open; a destination that cannot start stops `run` with
+                                // its reason, as the raw log's outputs do.
+                                if let Err(error) = running.deliver(self.credentials.clone()) {
+                                    let _ = opened.send(Err(error));
+                                    return;
+                                }
                                 let _ = opened.send(Ok(()));
                                 running
                             }
@@ -119,6 +128,10 @@ pub(crate) struct Running {
     definitions: LogId,
     readers: host::Readers,
     interval: Duration,
+    /// The outputs reading the rules log (packages declaring the rules capability).
+    outputs: Option<kyubi_collector::run_kokonoe::KokonoeTasks>,
+    /// A live reader of the rules log (its writer is the bus's), for the outputs.
+    rules: kyubi_wal::WalReader,
 }
 
 /// The rules log as the bus holds it: the engine's own log, closed on stop.
@@ -213,6 +226,7 @@ impl Running {
             super::EngineLimits::load(config)?,
         );
         let mut bus = kyubi_engine::Bus::new();
+        let rules_reader = writer.reader();
         bus.register(Box::new(rules), Box::new(RulesLog(writer)))
             .map_err(|e| anyhow::anyhow!("{e}"))?;
         let mut running = Self {
@@ -223,6 +237,8 @@ impl Running {
             definitions: log(LogKind::Definitions),
             readers: host::Readers::new(),
             interval,
+            outputs: None,
+            rules: rules_reader,
         };
         running.refresh_readers();
         running
@@ -286,7 +302,45 @@ impl Running {
         Ok(step.iter().map(|(_, sealed)| sealed).sum())
     }
 
+    /// Start the configured outputs whose package declares the rules capability on the rules
+    /// log, through the same delivery host as the raw log's outputs (positions per output and
+    /// log, retries, set-aside). None configured: nothing starts.
+    pub(crate) fn deliver(
+        &mut self,
+        credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
+    ) -> anyhow::Result<()> {
+        let channels = kyubi_collector::workspace::load(&self.config)?;
+        let Some(kokonoe) = &channels.kokonoe else {
+            return Ok(());
+        };
+        let edge = channels.edge_id(None)?;
+        let configured = kyubi_collector::workspace::sources(&channels);
+        let prepared = kyubi_collector::run_kokonoe::Pinned::capture(
+            kokonoe,
+            &channels,
+            &configured,
+            &edge,
+            &self.config,
+            &self.owners,
+        )?
+        .rules_only()
+        .with_credentials(credentials)?
+        .build()?;
+        self.outputs = Some(kyubi_collector::run_kokonoe::KokonoeTasks::spawn(
+            prepared,
+            &self.rules,
+        ));
+        Ok(())
+    }
+
     async fn close(self) -> anyhow::Result<()> {
+        if let Some(outputs) = self.outputs {
+            for (output, report) in outputs.finish().await {
+                if report.is_none() {
+                    tracing::warn!(output = %output, "the rules log's output did not stop cleanly");
+                }
+            }
+        }
         self.bus.stop().await.map_err(|e| anyhow::anyhow!("{e}"))
     }
 }

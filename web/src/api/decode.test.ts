@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { fakeEngine, ok } from '../test/fakeEngine';
 import { Client } from './client';
-import type { MappingEdit, RuleChange } from './types';
+import type { MappingEdit, RuleChange, SchemaChange } from './types';
 import contract from './contract.json';
 import * as d from './decode';
 
@@ -21,6 +21,9 @@ describe('the engine contract', () => {
     expect(d.decode(d.machinesView, contract.machines).page.items[0]?.place).toBe('Packaging');
     expect(d.decode(d.measuresView, contract.measures).page.items[0]?.reading?.value).toBe('41');
     expect(d.decode(d.unsureView, contract.unsure).page.items[0]?.problems).toEqual(contract.unsure.page.items[0]?.problems);
+    const groups = d.decode(d.nameGroupsView, contract.name_groups);
+    expect(groups.likely[0]?.by).toBe('pattern');
+    expect(groups.unknown[0]?.machine_tags).toBe(4);
     const named = d.decode(d.unsureView, contract.unsure);
     expect(named.evidence).toEqual(contract.unsure.evidence);
     expect(named.page.items[0]).toEqual(contract.unsure.page.items[0]);
@@ -142,4 +145,31 @@ describe('the engine contract', () => {
     expect(() => d.decode(d.runtimeView, { ...status, faces: [{ name: 1 }] })).toThrow(d.ShapeError);
   });
 
+});
+
+describe('custom schemas in the engine contract', () => {
+  it('decodes every schema shape and sends the engine own requests', async () => {
+    expect(d.decode(d.schemasView, contract.schemas).items.map((s) => s.signals)).toEqual([41, null]);
+    expect(d.decode(d.schemaNamesView, contract.schema).page.items[0]?.signal.address).toBe('D:100');
+    expect(d.decode(d.signalNamesView, contract.signal_names).names[1]?.name).toBeNull();
+    const fake = fakeEngine({
+      'look:schemas': ok(contract.schemas),
+      'look:schema': ok(contract.schema),
+      'look:signal_names': ok(contract.signal_names),
+      '/v1/schemas/review': ok(contract.review),
+      '/v1/schemas/apply': ok(contract.job),
+    });
+    const client = new Client('t', fake.fetcher);
+    await client.schemas();
+    await client.schema('data-lake', { after: null, limit: 1 });
+    await client.signalNames({ source: 'plc-1', address: 'D:100' });
+    expect(fake.calls.map((c) => c.body)).toEqual(contract.schema_queries);
+    const changes: SchemaChange[] = [{ change: 'put', text: 'id = "data-lake"\n' }, { change: 'remove' }];
+    for (const [i, change] of changes.entries()) {
+      const request = contract.schema_changes[i];
+      const review = await client.reviewSchema(request?.candidate.digest ?? '', request?.candidate.id ?? '', change);
+      await client.applySchema(review);
+    }
+    expect(fake.calls.slice(3).filter((c) => c.path === '/v1/schemas/review').map((c) => c.body)).toEqual(contract.schema_changes);
+  });
 });

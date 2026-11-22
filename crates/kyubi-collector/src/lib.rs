@@ -12,6 +12,8 @@ pub mod at_rest;
 pub mod behaviour;
 /// The configured sources and their channels.
 pub mod channels;
+/// The definitions log: the rules' and outputs' definitions, sealed beside the state.
+pub mod definitions_log;
 /// One bounded browse of a source (the names reader and the mapping export).
 pub mod discovery;
 /// What the engine takes from outside (refactor R1).
@@ -36,6 +38,8 @@ pub mod ontology;
 pub mod operations;
 /// Run metrics.
 pub mod ops_metrics;
+/// The output schemas a site's packages are given, from the confirmed mapping.
+pub mod output_schemas;
 /// The run loop: opens the log, starts the sources and seals until stopped.
 pub mod run;
 /// Alarms raised during a run.

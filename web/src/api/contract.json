@@ -281,6 +281,53 @@
     "total": 1,
     "view": "abababababababababababababababababababababababababababababababab"
   },
+  "name_groups": {
+    "likely": [
+      {
+        "by": "pattern",
+        "count": 3,
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "key": "p:VSD*_SPEED→drive speed",
+        "label": "VSD*_SPEED",
+        "preview": [],
+        "proposed": "drive speed"
+      }
+    ],
+    "likely_not_shown": 0,
+    "sure": {
+      "by": "sure",
+      "count": 2,
+      "digest": "abababababababababababababababababababababababababababababababab",
+      "key": "sure",
+      "label": "",
+      "preview": [
+        {
+          "name": "TT101_PV",
+          "proposed": "Press 1 / temperature",
+          "tag": {
+            "address": "D:100",
+            "device": "press-1"
+          }
+        }
+      ],
+      "proposed": ""
+    },
+    "sure_at_percent": 80,
+    "unknown": [
+      {
+        "machine": "P-205",
+        "machine_tags": 4,
+        "name": "Z9",
+        "reason": "No known pattern matched.",
+        "tag": {
+          "address": "D:100",
+          "device": "press-1"
+        }
+      }
+    ],
+    "unknown_total": 1,
+    "view": "abababababababababababababababababababababababababababababababab"
+  },
   "plant": {
     "page": {
       "items": [
@@ -583,6 +630,119 @@
     ],
     "view": "abababababababababababababababababababababababababababababababab"
   },
+  "schema": {
+    "page": {
+      "items": [
+        {
+          "name": "plants.site_a.vsd_1.output_frequency",
+          "signal": {
+            "address": "D:100",
+            "source": "plc-1"
+          }
+        }
+      ],
+      "next": "plants.site_a.vsd_1.output_frequency"
+    },
+    "schema": {
+      "id": "data-lake",
+      "outputs": [
+        "uns"
+      ],
+      "problem": null,
+      "signals": 41,
+      "template": "plants.{site}.{equipment}.{signal}",
+      "title": "Data lake"
+    },
+    "text": "id = \"data-lake\"\n"
+  },
+  "schema_changes": [
+    {
+      "candidate": {
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "id": "data-lake"
+      },
+      "change": {
+        "change": "put",
+        "text": "id = \"data-lake\"\n"
+      }
+    },
+    {
+      "candidate": {
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "id": "oee"
+      },
+      "change": {
+        "change": "remove"
+      }
+    }
+  ],
+  "schema_drafts": [
+    {
+      "elapsed_ms": 400,
+      "problem": null,
+      "provider": null,
+      "sentence": "Name signals for the data lake, dots, snake case",
+      "state": "drafting",
+      "text": null
+    },
+    {
+      "elapsed_ms": 3100,
+      "problem": null,
+      "provider": "claude-sonnet",
+      "sentence": "Name signals for the data lake, dots, snake case",
+      "state": "ready",
+      "text": "id = \"data-lake\"\n"
+    },
+    {
+      "elapsed_ms": 10,
+      "problem": "Not drafted",
+      "provider": null,
+      "sentence": "Open valve V-9",
+      "state": "failed",
+      "text": null
+    }
+  ],
+  "schema_queries": [
+    {
+      "operation": "schemas"
+    },
+    {
+      "after": null,
+      "id": "data-lake",
+      "limit": 1,
+      "operation": "schema"
+    },
+    {
+      "operation": "signal_names",
+      "signal": {
+        "address": "D:100",
+        "source": "plc-1"
+      }
+    }
+  ],
+  "schemas": {
+    "items": [
+      {
+        "id": "data-lake",
+        "outputs": [
+          "uns"
+        ],
+        "problem": null,
+        "signals": 41,
+        "template": "plants.{site}.{equipment}.{signal}",
+        "title": "Data lake"
+      },
+      {
+        "id": "oee",
+        "outputs": [],
+        "problem": "plc-1/D:7 cannot be named: the model has no measure for it",
+        "signals": null,
+        "template": "{equipment}/{measure}",
+        "title": "OEE"
+      }
+    ],
+    "view": "abababababababababababababababababababababababababababababababab"
+  },
   "screens": {
     "page_items": 100,
     "refresh_ms": 2000,
@@ -821,8 +981,15 @@
                     "namespace": "fixture"
                   }
                 },
+                "details": {
+                  "latest": "1250",
+                  "table rows": "about 30"
+                },
                 "group": "Words",
-                "name": "TT100"
+                "name": "TT100",
+                "path": [
+                  "Words"
+                ]
               }
             ],
             "id": "press-1",
@@ -839,6 +1006,13 @@
               "at_ms": 3,
               "cause": "connect failed",
               "ok": false,
+              "preview": [
+                {
+                  "address": "readings/1/temperature",
+                  "at_ms": 3,
+                  "value": "21.5"
+                }
+              ],
               "settings": "abababababababababababababababababababababababababababababababab"
             },
             "values": {
@@ -913,6 +1087,22 @@
       "edit": "sign"
     }
   ],
+  "signal_names": {
+    "names": [
+      {
+        "name": "plants.site_a.vsd_1.output_frequency",
+        "schema": "data-lake"
+      },
+      {
+        "name": null,
+        "schema": "oee"
+      }
+    ],
+    "signal": {
+      "address": "D:100",
+      "source": "plc-1"
+    }
+  },
   "sources": {
     "at_ms": 1,
     "not_shown": 0,

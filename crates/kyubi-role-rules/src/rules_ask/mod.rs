@@ -12,7 +12,6 @@ use kyubi_context_contract::context_rows::Snapshot;
 use kyubi_credentials::CredentialProvider;
 use kyubi_rules_lang::pack::Pack;
 use serde::Deserialize;
-use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     num::NonZeroUsize,
@@ -40,7 +39,7 @@ struct Ask {
     settings_file: Option<PathBuf>,
     #[serde(default)]
     actions: BTreeSet<slice::Action>,
-    providers: BTreeMap<String, Reviewed>,
+    providers: BTreeMap<String, kyubi_ask::providers::Reviewed>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -48,39 +47,6 @@ struct ContextScope {
     field: String,
     value: String,
 }
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Reviewed {
-    file: PathBuf,
-    sha256: String,
-    network: Network,
-}
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum Profile {
-    Http(kyubi_ask::http::Profile),
-    Process(Process),
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Process {
-    /// Which slice the program gets.
-    #[serde(default)]
-    slice: kyubi_ask::http::SliceScope,
-    executable: PathBuf,
-    executable_sha256: String,
-    executable_bytes: NonZeroUsize,
-    capacity: NonZeroUsize,
-    network: Network,
-}
-#[derive(Deserialize, PartialEq)]
-#[serde(rename_all = "snake_case")]
-enum Network {
-    None,
-    Loopback,
-    ExternalHttps,
-}
-
 /// Everything a draft needs, read from the site's Ask settings and the site's model.
 pub(crate) struct Prepared {
     providers: Vec<(Box<dyn kyubi_ask::Drafter>, kyubi_ask::http::SliceScope)>,
@@ -218,22 +184,24 @@ pub(crate) fn prepare(
     }
     let pack = load_pack(base, &ask.rules_pack, limit)?;
     let settings = setting_names(base, ask.settings_file.as_deref(), limit, &limits, &pack)?;
-    let mut providers = vec![drafter(
+    let mut providers = vec![kyubi_ask::providers::drafter(
         &ask.providers,
         &ask.provider,
         base,
         limit,
         credentials,
-        &limits,
+        limits.request_bytes,
+        limits.response_bytes,
     )?];
     if let Some(fallback) = ask.fallback.as_deref().filter(|name| *name != ask.provider) {
-        providers.push(drafter(
+        providers.push(kyubi_ask::providers::drafter(
             &ask.providers,
             fallback,
             base,
             limit,
             credentials,
-            &limits,
+            limits.request_bytes,
+            limits.response_bytes,
         )?);
     }
     // The first provider's file says which slice it gets: the whole site (cached per site) or
@@ -266,75 +234,6 @@ pub(crate) fn prepare(
         limits,
         pack,
         examples,
-    })
-}
-
-/// The provider `name` of the site's Ask settings: its reviewed file, checked against its
-/// digest and network declaration, as a drafter, with the slice scope its file asks for.
-fn drafter(
-    reviewed: &BTreeMap<String, Reviewed>,
-    name: &str,
-    base: &Path,
-    limit: NonZeroUsize,
-    credentials: &dyn CredentialProvider,
-    limits: &slice::Limits,
-) -> Result<(Box<dyn kyubi_ask::Drafter>, kyubi_ask::http::SliceScope)> {
-    let reviewed = reviewed
-        .get(name)
-        .context("The selected Ask provider has no reviewed package")?;
-    let bytes = kyubi_fs::read_bounded(&base.join(&reviewed.file), limit)?;
-    let actual = kyubi_core::Hash32::from_bytes(Sha256::digest(&bytes).into()).to_string();
-    ensure!(
-        actual == reviewed.sha256,
-        "The Ask provider package differs from its reviewed digest"
-    );
-    let profile: Profile = toml::from_str(std::str::from_utf8(&bytes)?)
-        .map_err(|_| anyhow!("Invalid Ask provider package"))?;
-    Ok(match profile {
-        Profile::Http(profile) => {
-            let expected = match profile {
-                kyubi_ask::http::Profile::Messages { .. } => Network::ExternalHttps,
-                kyubi_ask::http::Profile::Chat { .. } => Network::Loopback,
-            };
-            ensure!(
-                expected == reviewed.network,
-                "The Ask provider network declaration does not match its package"
-            );
-            let scope = profile.slice();
-            let drafter = kyubi_ask::http::HttpDrafter::new(
-                name,
-                profile,
-                credentials,
-                limits.request_bytes,
-                limits.response_bytes,
-            )?;
-            (Box::new(drafter), scope)
-        }
-        Profile::Process(package) => {
-            ensure!(
-                package.network == reviewed.network,
-                "The Ask provider network declaration does not match its package"
-            );
-            let executable = std::path::absolute(base.join(package.executable))?;
-            let bytes = kyubi_fs::read_bounded(&executable, package.executable_bytes)?;
-            ensure!(
-                kyubi_core::Hash32::from_bytes(Sha256::digest(&bytes).into()).to_string()
-                    == package.executable_sha256,
-                "The Ask provider executable differs from its reviewed digest"
-            );
-            let drafter = kyubi_ask::package::PackageDrafter {
-                name: name.to_owned(),
-                spec: kyubi_process::ProcessSpec {
-                    executable,
-                    arguments: Vec::new(),
-                    environment: BTreeMap::new(),
-                },
-                admission: kyubi_process::Admission::new(package.capacity)?,
-                request_bytes: limits.request_bytes,
-                response_bytes: limits.response_bytes,
-            };
-            (Box::new(drafter), package.slice)
-        }
     })
 }
 

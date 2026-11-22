@@ -2,3 +2,10 @@
 # package by tools/package_card.py and checked by the screens before they show it.
 icon = ["M3 4.5c0-1.1 2.2-2 5-2s5 .9 5 2v7c0 1.1-2.2 2-5 2s-5-.9-5-2z", "M3 4.5c0 1.1 2.2 2 5 2s5-.9 5-2", "M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"]
 tags = ["Output", "SQL", "MySQL"]
+
+# How the release packages it (tools/package_adapters.py): one package per entry.
+
+[[packages]]
+name = "native-mysql"
+crate = "native-mysql"
+binary = "native-mysql"

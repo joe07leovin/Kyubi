@@ -310,6 +310,7 @@ impl Compatibility {
                 continue;
             };
             setup.fields.push(SetupField {
+                draft: None,
                 id: id.into(),
                 label: label.into(),
                 help: "Choose a representation declared by this installed package".into(),

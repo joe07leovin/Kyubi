@@ -2,10 +2,13 @@
 //! collection when the settings ask for one. Built on the base's role port, the shared front
 //! door and engine API libraries, and the base's own views of the log, mapping and model.
 
+mod ask_drafts;
 mod first_run;
 mod front_door;
 mod front_door_ask;
+mod front_door_field_ask;
 mod front_door_reads;
+mod front_door_schema_ask;
 mod front_door_trend;
 mod presentation;
 
@@ -83,6 +86,19 @@ impl Start for Prepared {
             engine.ask = Some(Arc::new(front_door_ask::AskJobs::new(
                 self.config.clone(),
                 self.credentials.clone(),
+            )));
+            // Ask for a schema: a draft, checked against the model, saved only by a person.
+            engine.ask_schemas = Some(Arc::new(front_door_schema_ask::SchemaAskJobs::new(
+                self.config.clone(),
+                self.credentials.clone(),
+                front_door::Screens::load(&self.config)?.jobs.get(),
+            )));
+            // Ask for a set-up value (a field its package declares draftable): only shown.
+            engine.ask_field = Some(Arc::new(front_door_field_ask::FieldAskJobs::new(
+                self.config.clone(),
+                self.credentials.clone(),
+                ports.clone(),
+                front_door::Screens::load(&self.config)?.jobs.get(),
             )));
             let server = kyubi_front_door::Server::bind_with(
                 self.settings,

@@ -8,8 +8,22 @@ at rest they are private too:
 
 ## Turn it on
 
-The first-run wizard makes the site's master key and gives you the recovery key once. Keep the
-recovery key with the set-up sheet. Then put `encryption.toml` beside the configuration:
+On a new box the first-run wizard turns it on for you:
+
+1. **2 of 3 · Save your recovery key.** Showing the key makes the site's master key and its key
+   ring (`keyring.json` in the state folder). Asking again (a reload, a second browser) gives a
+   new key and the ring keeps only the newest one's copy: the key on your sheet is the one that
+   restores the data, the earlier one opens nothing.
+2. Tick **I have stored it** and **Next**: Kyubi writes `encryption.toml` (`encrypt = true`,
+   `rotate_days = 90`) and encrypts new records from that moment, without a restart. A site that
+   already has its own `encryption.toml` keeps it as it is.
+
+Logs written before stay plaintext and read as before (`kyubi keys encrypt-copy` makes an
+encrypted copy of one). If the key ring cannot be made, the recovery step says the set-up state
+is not available and shows no key; ask again once the state folder can be written.
+
+On a box set up without the wizard, keep the recovery key with the set-up sheet and put
+`encryption.toml` beside the configuration:
 
 ```toml
 encrypt = true      # encrypt new records

@@ -1,0 +1,340 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+use super::*;
+use crate::profile::Settings;
+use kyubi_context::{behaviour::pattern_pack::Patterns, naming_pack::Selection};
+use kyubi_core::{
+    Chain, ChannelAddress, DeviceId, EdgeId, LogId, MonoNs, PayloadEncoding, RawReading, RunId,
+    SourceChannel, SourceQuality, TimestampMs,
+};
+use std::{num::NonZeroUsize, path::PathBuf, sync::Arc};
+
+fn repo(path: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(path)
+}
+
+/// The shipped profiler settings and pattern pack, so the tests prove what a site starts with.
+pub(super) fn maths() -> Maths {
+    #[derive(serde::Deserialize)]
+    struct File {
+        profiler: Settings,
+    }
+    let text = std::fs::read_to_string(repo("config/naming-evidence.toml")).unwrap();
+    let text = text.split("[minimum_evidence]").next().unwrap();
+    let file: File = toml::from_str(text).unwrap();
+    let maths: MathsSettings =
+        toml::from_str(&std::fs::read_to_string(repo("config/maths.toml")).unwrap()).unwrap();
+    let budget = NonZeroUsize::new(1 << 20).unwrap();
+    let patterns = Patterns::load(
+        &Selection {
+            directory: Some(repo("context/patterns")),
+            packs: vec!["process".into()],
+        },
+        budget,
+    )
+    .unwrap();
+    Maths::new(
+        Profiler::new(file.profiler, Arc::new(patterns)).unwrap(),
+        maths,
+    )
+}
+
+/// Deterministic white noise: normal, from a fixed seed (Box-Muller over a 64-bit LCG).
+pub(super) struct Noise(u64);
+impl Noise {
+    pub(super) fn new() -> Self {
+        Self(0x9e37_79b9_7f4a_7c15)
+    }
+    fn uniform(&mut self) -> f64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        ((self.0 >> 11) as f64 + 0.5) / (1u64 << 53) as f64
+    }
+    pub(super) fn next(&mut self) -> f64 {
+        let (a, b) = (self.uniform(), self.uniform());
+        (-2.0 * a.ln()).sqrt() * (std::f64::consts::TAU * b).cos()
+    }
+}
+
+pub(super) struct Line {
+    chain: Chain,
+    pub(super) results: Vec<MathsRecord>,
+}
+
+impl Line {
+    pub(super) fn new() -> Self {
+        Self {
+            chain: Chain::new(LogId::raw(EdgeId::new("edge-a").unwrap())),
+            results: Vec::new(),
+        }
+    }
+    /// Seal one reading and feed it; returns its record id.
+    pub(super) fn read(
+        &mut self,
+        maths: &mut Maths,
+        tag: &str,
+        at_ms: i64,
+        value: f64,
+        bad: bool,
+    ) -> u64 {
+        let envelope = self
+            .chain
+            .append(Record::RawPayload(RawReading {
+                channel: SourceChannel {
+                    device: DeviceId::new("line-1").unwrap(),
+                    adapter: "simulator".into(),
+                    address: ChannelAddress::new(tag).unwrap(),
+                    encoding: PayloadEncoding::F64Be,
+                },
+                payload: value.to_be_bytes().to_vec().into(),
+                run: RunId::new(1),
+                t_wall: TimestampMs::new(at_ms),
+                t_origin: Some(TimestampMs::new(at_ms)),
+                t_mono: MonoNs::new(0),
+                source_id: None,
+                source_quality: bad.then_some(SourceQuality {
+                    class: QualityClass::Bad,
+                    native: None,
+                }),
+                late: None,
+            }))
+            .unwrap();
+        maths.feed(&envelope);
+        self.results.extend(maths.take());
+        envelope.id().get()
+    }
+}
+
+fn verdicts(results: &[MathsRecord]) -> Vec<&ReadingVerdict> {
+    results
+        .iter()
+        .filter_map(|r| match r {
+            MathsRecord::ReadingVerdict(v) => Some(v),
+            _ => None,
+        })
+        .collect()
+}
+fn onsets(results: &[MathsRecord]) -> Vec<&ChangeOnset> {
+    results
+        .iter()
+        .filter_map(|r| match r {
+            MathsRecord::ChangeOnset(v) => Some(v),
+            _ => None,
+        })
+        .collect()
+}
+fn sweeps(results: &[MathsRecord]) -> Vec<&SpectrumVerdict> {
+    results
+        .iter()
+        .filter_map(|r| match r {
+            MathsRecord::SpectrumVerdict(v) => Some(v),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn white_noise_raises_nothing() {
+    let (mut maths, mut line, mut noise) = (maths(), Line::new(), Noise::new());
+    for i in 0..20_000 {
+        line.read(
+            &mut maths,
+            "FT-7",
+            i * 1000,
+            20.0 + 0.1 * noise.next(),
+            false,
+        );
+    }
+    assert_eq!(line.results, vec![], "noise alone must not alarm");
+}
+
+#[test]
+fn a_spike_is_one_provisional_verdict_naming_its_record_and_no_change() {
+    let (mut maths, mut line, mut noise) = (maths(), Line::new(), Noise::new());
+    let mut spike = 0;
+    for i in 0..4_000 {
+        let value = if i == 2_000 {
+            25.0
+        } else {
+            20.0 + 0.1 * noise.next()
+        };
+        let seq = line.read(&mut maths, "FT-7", i * 1000, value, false);
+        if i == 2_000 {
+            spike = seq;
+        }
+    }
+    let found = verdicts(&line.results);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(Findings(found[0].findings).has(Findings::SPIKE));
+    assert_eq!(
+        (found[0].from_seq, found[0].to_seq, found[0].readings),
+        (spike, spike, 1)
+    );
+    assert_eq!(
+        onsets(&line.results),
+        Vec::<&ChangeOnset>::new(),
+        "a lone spike is not a change"
+    );
+}
+
+#[test]
+fn a_step_is_one_change_onset_up_at_the_step() {
+    let (mut maths, mut line, mut noise) = (maths(), Line::new(), Noise::new());
+    let mut step = 0;
+    for i in 0..6_000 {
+        let value = if i < 3_000 { 20.0 } else { 25.0 } + 0.1 * noise.next();
+        let seq = line.read(&mut maths, "PT-101", i * 1000, value, false);
+        if i == 3_000 {
+            step = seq;
+        }
+    }
+    let found = onsets(&line.results);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].rise);
+    assert!(
+        (step..=step + 2).contains(&found[0].seq),
+        "onset {} for a step at {step}",
+        found[0].seq
+    );
+    // The step's first readings look like spikes until the change is seen: provisional.
+    assert!(
+        verdicts(&line.results)
+            .iter()
+            .all(|v| v.readings <= 2 && v.from_seq >= step)
+    );
+}
+
+#[test]
+fn a_50_hz_tone_sampled_at_1_khz_is_found_in_a_sealed_window() {
+    let (mut maths, mut line, mut noise) = (maths(), Line::new(), Noise::new());
+    let window = maths.budget().sweep_samples as u64;
+    let mut seqs = Vec::new();
+    for i in 0..5_000_i64 {
+        let t = i as f64 / 1000.0;
+        let value = (std::f64::consts::TAU * 50.0 * t).sin() + 0.05 * noise.next();
+        seqs.push(line.read(&mut maths, "VIB-3", i, value, false));
+    }
+    let found = sweeps(&line.results);
+    assert!(!found.is_empty());
+    for sweep in &found {
+        let resolution = 1000.0 / window as f64;
+        assert!((sweep.hz - 50.0).abs() <= resolution, "{}", sweep.hz);
+        assert!(sweep.share > 0.8, "{}", sweep.share);
+        assert_eq!(sweep.to_seq - sweep.from_seq + 1, window);
+        assert_eq!(u64::from(sweep.readings), window);
+        assert!(seqs.contains(&sweep.from_seq) && seqs.contains(&sweep.to_seq));
+        assert_eq!(sweep.to_ms - sweep.from_ms, window as i64 - 1);
+    }
+}
+
+#[test]
+fn quality_units_rate_and_declared_range_are_each_said_once_per_run() {
+    let (mut maths, mut line) = (maths(), Line::new());
+    maths.declare_unit("line-1", "LIC-1", "%");
+    maths.declare_limits("line-1", "TT-4", 0.0, 80.0);
+    for i in 0..100 {
+        line.read(&mut maths, "LIC-1", i * 1000, 50.0 + (i % 3) as f64, false);
+        line.read(&mut maths, "TT-4", i * 1000, 60.0 + (i % 3) as f64, false);
+    }
+    // Bad quality: three readings, one verdict.
+    for i in 100..103 {
+        line.read(&mut maths, "LIC-1", i * 1000, 50.0, true);
+    }
+    line.read(&mut maths, "LIC-1", 103_000, 50.0, false);
+    // A level over 100 % is outside what its unit allows.
+    line.read(&mut maths, "LIC-1", 104_000, 120.0, false);
+    line.read(&mut maths, "LIC-1", 105_000, 50.0, false);
+    // Over the declared limit.
+    line.read(&mut maths, "TT-4", 100_000, 95.0, false);
+    line.read(&mut maths, "TT-4", 101_000, 61.0, false);
+    // A ten-second gap in a one-second tag.
+    line.read(&mut maths, "TT-4", 111_000, 61.0, false);
+    line.read(&mut maths, "TT-4", 112_000, 61.0, false);
+    let found = verdicts(&line.results);
+    let has = |tag: &str, flag: u8| {
+        found
+            .iter()
+            .any(|v| v.address == tag && Findings(v.findings).has(flag))
+    };
+    assert!(has("LIC-1", Findings::BAD_QUALITY));
+    assert_eq!(
+        found
+            .iter()
+            .find(|v| Findings(v.findings).has(Findings::BAD_QUALITY))
+            .unwrap()
+            .readings,
+        3
+    );
+    assert!(has("LIC-1", Findings::OUT_OF_UNIT));
+    assert!(has("TT-4", Findings::OUT_OF_RANGE));
+    assert!(has("TT-4", Findings::OFF_RATE));
+}
+
+#[test]
+fn results_are_sealed_and_read_back_as_named_kinds() {
+    let records = [
+        MathsRecord::ReadingVerdict(ReadingVerdict {
+            device: "d".into(),
+            address: "a".into(),
+            findings: Findings::SPIKE,
+            from_seq: 4,
+            to_seq: 4,
+            from_ms: 9,
+            to_ms: 9,
+            readings: 1,
+        }),
+        MathsRecord::ChangeOnset(ChangeOnset {
+            device: "d".into(),
+            address: "a".into(),
+            seq: 7,
+            at_ms: 10,
+            rise: true,
+        }),
+        MathsRecord::SpectrumVerdict(SpectrumVerdict {
+            device: "d".into(),
+            address: "a".into(),
+            from_seq: 1,
+            to_seq: 256,
+            from_ms: 0,
+            to_ms: 255,
+            readings: 256,
+            hz: 50.78125,
+            share: 0.97,
+            on_change: false,
+        }),
+    ];
+    let mut chain = Chain::new(LogId::raw(EdgeId::new("edge-a").unwrap()));
+    for record in records {
+        let sealed = chain.append(Record::of(&record).unwrap()).unwrap();
+        let bytes = sealed.to_bytes();
+        let back = kyubi_core::Envelope::decode(&bytes).unwrap();
+        assert!(owners()[0].owns(&back.record().kind()));
+        assert_eq!(back.open::<MathsRecord>().unwrap().unwrap(), record);
+    }
+    let bad = MathsRecord::ChangeOnset(ChangeOnset {
+        device: String::new(),
+        address: "a".into(),
+        seq: 1,
+        at_ms: 1,
+        rise: false,
+    });
+    assert!(Record::of(&bad).is_err());
+}
+
+#[test]
+fn the_look_budget_and_checkpoint_answer() {
+    let (mut maths, mut line) = (maths(), Line::new());
+    maths.declare_limits("line-1", "TT-4", 0.0, 80.0);
+    let seq = line.read(&mut maths, "TT-4", 0, 95.0, false);
+    assert_eq!(maths.checkpoint(), Some(seq));
+    let look = maths.look("line-1", "TT-4", 0).unwrap();
+    assert!(Findings(look.open.unwrap().findings).has(Findings::OUT_OF_RANGE));
+    let budget = maths.budget();
+    assert!(
+        budget.memory_bytes > 0 && budget.max_results > 0 && budget.sweep_samples.is_power_of_two()
+    );
+    assert!(maths.look("line-1", "unknown", 0).is_none());
+}

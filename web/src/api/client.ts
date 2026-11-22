@@ -2,6 +2,12 @@
 // is sent as a bearer header and never stored beyond this browser tab.
 import * as d from './decode';
 import type {
+  SchemaChange,
+  SchemaDraftView,
+  SchemaNamesView,
+  SchemasView,
+  SignalNamesView,
+  SignalRef,
   RuntimeView,
   MeasuresView, MachinesView,
   ErrorCode,
@@ -28,6 +34,7 @@ import type {
   UnknownWord,
   Page,
   UnsureView,
+  NameGroupsView,
   RuleChange,
   RulesView,
   RuleView,
@@ -122,6 +129,11 @@ export class Client {
     return this.look({ operation: 'measures', parent, ...page }, d.measuresView, signal);
   }
 
+  /** Every tag still to name, grouped: Sure, Likely groups, Unknown (biggest machine first). */
+  nameGroups(limit: number, signal: AbortSignal | null = null): Promise<NameGroupsView> {
+    return this.look({ operation: 'name_groups', limit }, d.nameGroupsView, signal);
+  }
+
   unsure(page: PageRequest, signal: AbortSignal | null = null): Promise<UnsureView> {
     return this.look({ operation: 'unsure', ...page }, d.unsureView, signal);
   }
@@ -175,6 +187,46 @@ export class Client {
 
   rule(id: string, signal: AbortSignal | null = null): Promise<RuleView> {
     return this.look({ operation: 'rule', id }, d.ruleView, signal);
+  }
+
+  schemas(signal: AbortSignal | null = null): Promise<SchemasView> {
+    return this.look({ operation: 'schemas' }, d.schemasView, signal);
+  }
+
+  schema(id: string, page: PageRequest, signal: AbortSignal | null = null): Promise<SchemaNamesView> {
+    return this.look({ operation: 'schema', id, ...page }, d.schemaNamesView, signal);
+  }
+
+  /** One signal's name in every schema. */
+  signalNames(ref: SignalRef, signal: AbortSignal | null = null): Promise<SignalNamesView> {
+    return this.look({ operation: 'signal_names', signal: ref }, d.signalNamesView, signal);
+  }
+
+  /** Draft one set-up field's value from a sentence (a field its package lets Kyubi draft). */
+  askFieldStart(connection: string, field: string, sentence: string): Promise<JobHandle> {
+    return this.call('/v1/set-up/ask/start', { connection, field, sentence }, (v) => d.decode(d.jobHandle, v));
+  }
+
+  askFieldDraft(job: string, signal: AbortSignal | null = null): Promise<SchemaDraftView> {
+    return this.call('/v1/set-up/ask/draft', { id: job }, (v) => d.decode(d.schemaDraftView, v), signal);
+  }
+
+  /** Draft a schema from a sentence; the draft is kept only when a person saves it. */
+  askSchemaStart(sentence: string): Promise<JobHandle> {
+    return this.call('/v1/schemas/ask/start', { sentence }, (v) => d.decode(d.jobHandle, v));
+  }
+
+  askSchemaDraft(job: string, signal: AbortSignal | null = null): Promise<SchemaDraftView> {
+    return this.call('/v1/schemas/ask/draft', { id: job }, (v) => d.decode(d.schemaDraftView, v), signal);
+  }
+
+  /** Review adding, editing or removing a schema on the schemas view it was made on. */
+  reviewSchema(view: string, id: string, change: SchemaChange): Promise<Review> {
+    return this.call('/v1/schemas/review', { candidate: { id, digest: view }, change }, (v) => d.decode(d.reviewResult, v));
+  }
+
+  applySchema(review: Review): Promise<JobHandle> {
+    return this.call('/v1/schemas/apply', { digest: review.digest, approvals: [] }, (v) => d.decode(d.jobHandle, v));
   }
 
   /** Review a change to one rule on the view it was made on; applied like every other change. */

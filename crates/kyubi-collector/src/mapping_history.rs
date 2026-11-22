@@ -99,6 +99,11 @@ pub fn change_of_at(
 /// Seals `change` in the `<edge>/mapping` log in `dir`, creating the log on the first import.
 /// Returns once the record is durable.
 pub fn append(dir: &Path, edge: &EdgeId, change: MappingChange) -> anyhow::Result<()> {
+    append_records(dir, edge, vec![Record::of(&change)?])
+}
+
+/// Seals `records` in the `<edge>/mapping` log in `dir`, in one batch; durable on return.
+pub fn append_records(dir: &Path, edge: &EdgeId, records: Vec<Record>) -> anyhow::Result<()> {
     std::fs::create_dir_all(dir)
         .with_context(|| format!("cannot create the mapping history folder {}", dir.display()))?;
     let config = WalConfig::builder(
@@ -116,7 +121,7 @@ pub fn append(dir: &Path, edge: &EdgeId, change: MappingChange) -> anyhow::Resul
         let mut wal = WalWriter::<Sealing>::open(config)
             .await
             .with_context(|| format!("cannot open the mapping history at {}", dir.display()))?;
-        let sealed = wal.append(vec![Record::of(&change)?]).await;
+        let sealed = wal.append(records).await;
         let closed = wal.close().await;
         sealed.map_err(|e| anyhow!("cannot record the import in the mapping history: {e}"))?;
         closed.map_err(|e| anyhow!("cannot finish the mapping history: {e}"))
@@ -128,13 +133,43 @@ pub fn append(dir: &Path, edge: &EdgeId, change: MappingChange) -> anyhow::Resul
 pub fn last(dir: &Path) -> anyhow::Result<Option<MappingChange>> {
     // Only the import's value is read here, never its site: the owners that place an old site
     // are not needed to open it, so none are passed.
-    Ok(kyubi_wal::tail::last_record::<MappingChange>(
-        dir,
-        kyubi_core::LogKind::Mapping,
-        Default::default(),
-        &kyubi_core::KindOwners::default(),
-    )?
-    .map(|(_, change)| change))
+    // A group confirmation's parts (`NamesConfirmed`) are sealed just before their change; a
+    // crash between leaves them last, so the last change is looked for past them.
+    // The last record says how far back to look: a part names how many parts it belongs to.
+    let within = |n: usize| {
+        kyubi_wal::tail::last_record_within::<MappingChange>(
+            dir,
+            kyubi_core::LogKind::Mapping,
+            Default::default(),
+            &kyubi_core::KindOwners::default(),
+            n,
+        )
+    };
+    match within(1) {
+        Ok(found) => Ok(found.map(|(_, change)| change)),
+        Err(refused) => {
+            let part = kyubi_wal::tail::last_record_within::<
+                kyubi_context::names_confirmed::NamesConfirmed,
+            >(
+                dir,
+                kyubi_core::LogKind::Mapping,
+                Default::default(),
+                &kyubi_core::KindOwners::default(),
+                1,
+            )
+            .map_err(|_| refused)?;
+            // A crash part-way and a retry can leave more parts than one confirmation has:
+            // the look-back widens over them until the change before them is found.
+            let mut n = part.map_or(1, |(_, p)| p.parts as usize).saturating_add(1);
+            loop {
+                match within(n) {
+                    Ok(found) => return Ok(found.map(|(_, change)| change)),
+                    Err(e) if n >= u32::MAX as usize / 2 => return Err(e.into()),
+                    Err(_) => n = n.saturating_mul(2),
+                }
+            }
+        }
+    }
 }
 
 /// One line of the history, for people.
@@ -194,4 +229,71 @@ pub fn serialize(
         changes: snapshot.changes,
         approved,
     })
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use kyubi_context::names_confirmed::{NamesConfirmed, PartLimits};
+
+    fn change(at: i64) -> MappingChange {
+        MappingChange {
+            by: ActorId::new("anna").unwrap(),
+            at: kyubi_core::TimestampMs::new(at),
+            file: "kyubi-web.csv".into(),
+            added: 0,
+            changed: 3,
+            removed: 0,
+            approved: ApprovedBy::default(),
+            provenance: None,
+        }
+    }
+
+    #[test]
+    fn a_confirmation_whose_change_never_followed_leaves_the_last_change_as_it_was() {
+        let dir = tempfile::tempdir().unwrap();
+        let edge = EdgeId::new("edge-1").unwrap();
+        append(dir.path(), &edge, change(5)).unwrap();
+        // A group of many tags sealed in parts, then the process stopped before its change.
+        let tags: Vec<_> = (0..5000)
+            .map(|i| ("plc-1".to_owned(), format!("VSD{i}_SPEED")))
+            .collect();
+        let limits = PartLimits {
+            tags_per_part: 2048,
+            max_parts: 64,
+            text_bytes: 1024,
+        };
+        let parts = NamesConfirmed::parts(
+            "anna",
+            9,
+            "VSD*_SPEED",
+            &"ab".repeat(32),
+            &tags,
+            None,
+            limits,
+        );
+        assert_eq!(parts.len(), 3);
+        // A crash after the second part: recovery still finds the change before them.
+        append_records(
+            dir.path(),
+            &edge,
+            vec![
+                Record::of(&parts[0]).unwrap(),
+                Record::of(&parts[1]).unwrap(),
+            ],
+        )
+        .unwrap();
+        assert_eq!(last(dir.path()).unwrap(), Some(change(5)));
+        append_records(
+            dir.path(),
+            &edge,
+            parts.iter().map(|p| Record::of(p).unwrap()).collect(),
+        )
+        .unwrap();
+        // Recovery still finds the last change, past the parts.
+        assert_eq!(last(dir.path()).unwrap(), Some(change(5)));
+        append(dir.path(), &edge, change(10)).unwrap();
+        assert_eq!(last(dir.path()).unwrap(), Some(change(10)));
+    }
 }

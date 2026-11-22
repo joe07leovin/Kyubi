@@ -117,6 +117,9 @@ pub(crate) fn run(
             context: None,
             act: None,
             move_data: None,
+            schemas: None,
+            ask_schemas: None,
+            ask_field: None,
             rules: None,
             ask: None,
         };

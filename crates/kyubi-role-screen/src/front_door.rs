@@ -58,6 +58,10 @@ pub(crate) struct Screens {
     pub change_file: String,
     /// Largest package card file read (its picture and tags).
     pub card_bytes: NonZeroUsize,
+    /// Tags shown in a name group's preview.
+    pub name_preview: usize,
+    /// Readings a connection test keeps for its preview (the newest).
+    pub preview_readings: usize,
     /// Most paths in one package icon.
     pub icon_paths: NonZeroUsize,
     /// Longest path data in one icon path.
@@ -230,6 +234,35 @@ fn shape(name: &str) -> String {
     out
 }
 
+/// A name as a pattern: every run of digits becomes `*`, so `VSD12_SPEED` reads `VSD*_SPEED`.
+fn pattern(name: &str) -> String {
+    shape(name).replace('#', "*")
+}
+
+/// Rows still to name, grouped to confirm many at once.
+struct Grouped {
+    /// Proposals at or above the Sure mark.
+    sure: Vec<usize>,
+    /// Likely groups: key, how, label, shared proposal, rows. Largest first.
+    likely: Vec<(String, api::GroupBy, String, String, Vec<usize>)>,
+    /// No proposal: rows with their machine's size, biggest machine first.
+    unknown: Vec<(usize, u64)>,
+    /// Each grouped row's proposal (the name it would get) and machine; unknown rows' reasons.
+    proposed: HashMap<usize, String>,
+    machine: HashMap<usize, String>,
+    reason: HashMap<usize, String>,
+}
+
+/// Digest of exactly the tags `rows` hold, in a stable order.
+fn tags_digest(p: &Prepared, rows: &[usize]) -> api::Digest {
+    let mut tags: Vec<String> = rows
+        .iter()
+        .map(|&i| format!("{}\t{}", p.rows[i].device, p.rows[i].address))
+        .collect();
+    tags.sort();
+    sha(tags.join("\n").as_bytes())
+}
+
 fn guessed_columns(row: &RawMappingRow) -> Vec<String> {
     row.guessed
         .split(';')
@@ -257,6 +290,9 @@ struct Prepared {
     weights: kyubi_context::mapping_evidence::EvidenceWeights,
     /// The schema's names for the cells behaviour speaks about.
     naming: kyubi_collector::behaviour::Columns,
+    /// The context engine and configured channels the import's check uses.
+    context: kyubi_context::schema_pack::Engine,
+    configured: Vec<kyubi_core::SourceChannel>,
 }
 
 /// A row a person still has to look at: not answered yet, or confirmed and waiting for a new
@@ -395,6 +431,8 @@ fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
         .collect();
     let (naming, weights) = kyubi_collector::behaviour::context(&channels, &schema, &rows);
     Ok(Prepared {
+        context: channels.context.clone(),
+        configured: configured.clone(),
         weights,
         naming,
         view: sha(&bytes),
@@ -632,12 +670,19 @@ struct Pending {
 
 /// What a review applies.
 enum Work {
-    /// A mapping draft file, stored by `mapping import`.
-    Mapping(PathBuf),
+    /// A mapping draft file, stored by `mapping import`; for a group confirmation, what to seal
+    /// before it.
+    Mapping(PathBuf, Option<Confirmed>),
     /// A set-up draft edit, made on the draft with this digest.
     Setup {
         base: api::Digest,
         edit: api::SetupEdit,
+    },
+    /// A schema change, checked on the schemas view with this digest.
+    Schema {
+        view: [u8; 32],
+        id: String,
+        put: Option<String>,
     },
     /// A rule change, checked on the view it names.
     Rule {
@@ -650,10 +695,17 @@ enum Work {
 impl Work {
     /// Remove what the review left on disk.
     fn discard(&self) {
-        if let Self::Mapping(draft) = self {
+        if let Self::Mapping(draft, _) = self {
             let _ = std::fs::remove_dir_all(draft.parent().unwrap_or(draft));
         }
     }
+}
+
+/// A group confirmation, sealed (`NamesConfirmed`) in the mapping log just before its change.
+struct Confirmed {
+    group: String,
+    tags: Vec<(String, String)>,
+    fix_past_from: Option<i64>,
 }
 
 /// Live doubts as last found: mapping view, pack generation, when, rows.
@@ -805,6 +857,9 @@ impl Ports {
             context: Some(self.clone()),
             act: None,
             move_data: None,
+            schemas: Some(self.clone()),
+            ask_schemas: None,
+            ask_field: None,
             rules: Some(self.clone()),
             ask: None,
             link: None,
@@ -1258,6 +1313,245 @@ impl Ports {
         all
     }
 
+    /// Every row still to name, sorted into Sure, Likely groups and Unknown.
+    fn grouped(&self, p: &Prepared) -> Grouped {
+        let listed = self.to_look_at(p);
+        let sure_at = self.behaviour.sure_at();
+        let conflict = self.behaviour.conflict_words();
+        let now = (self.now)().get();
+        let mut out = Grouped {
+            sure: vec![],
+            likely: vec![],
+            unknown: vec![],
+            proposed: HashMap::new(),
+            machine: HashMap::new(),
+            reason: HashMap::new(),
+        };
+        let mut likely = vec![];
+        for chunk in listed.chunks(self.screens.page_items.get()) {
+            let tagged = self
+                .behaviour
+                .tagged(&p.rows, chunk, &p.naming, &p.weights, now);
+            for (&i, answer) in chunk.iter().zip(&tagged) {
+                let row = &p.rows[i];
+                let machine = match row.cell(&p.naming.object) {
+                    "" => answer
+                        .cells
+                        .get(&p.naming.object)
+                        .cloned()
+                        .unwrap_or_default(),
+                    held => held.to_owned(),
+                };
+                out.machine.insert(i, machine);
+                let shown = kyubi_collector::behaviour::shown(row, answer, &conflict);
+                let high = kyubi_context::mapping_confidence::Confidence::High.as_str();
+                let medium = kyubi_context::mapping_confidence::Confidence::Medium.as_str();
+                // What the row would become, and whether that is Sure: behaviour's proposal by
+                // its share of the evidence against the site's mark; else the name's own guess
+                // (its cells as filled), Sure when rated High, Likely when Medium.
+                let proposal = match &answer.proposal.answer {
+                    kyubi_context::behaviour::weigh::Answer::Proposed { name, share, .. }
+                        if !answer.cells.is_empty() && answer.clash.is_none() =>
+                    {
+                        Some((name.clone(), *share >= sure_at, true))
+                    }
+                    _ if answer.clash.is_none()
+                        && (shown.confidence == high || shown.confidence == medium) =>
+                    {
+                        let guess: Vec<&str> = guessed_columns(row)
+                            .iter()
+                            .map(|c| row.cell(c))
+                            .filter(|v| !v.is_empty())
+                            .collect();
+                        (!guess.is_empty())
+                            .then(|| (guess.join(" / "), shown.confidence == high, false))
+                    }
+                    _ => None,
+                };
+                let open =
+                    answer.name.state == kyubi_context::behaviour::name_state::NameState::Proposed;
+                // A proposal that would still leave the row refused by the import's check (a cell
+                // it does not fill, such as the machine) needs a person: it waits with Unknown.
+                let accepted = |takes: bool| {
+                    let mut trial = row.clone();
+                    if takes {
+                        for (column, value) in &answer.cells {
+                            trial.set_cell(column, value.clone());
+                        }
+                    }
+                    trial.status = MappingStatus::Confirmed.as_str().to_owned();
+                    kyubi_context::context_mapping::check(&p.context, &p.configured, &[trial])
+                        .is_ok()
+                };
+                match proposal {
+                    Some((name, sure, takes)) if open && accepted(takes) => {
+                        out.proposed.insert(i, name);
+                        if sure {
+                            out.sure.push(i);
+                        } else {
+                            likely.push(i);
+                        }
+                    }
+                    _ => {
+                        let why = [shown.reason, shown.unknown]
+                            .into_iter()
+                            .find(|w| !w.is_empty())
+                            .unwrap_or_default();
+                        out.reason.insert(i, why);
+                        out.unknown.push((i, 0));
+                    }
+                }
+            }
+        }
+        // Likely: tags whose names share a pattern and whose proposals agree go together; one
+        // alone goes with its machine's other proposals.
+        let mut by_pattern: BTreeMap<(String, String), Vec<usize>> = BTreeMap::new();
+        for &i in &likely {
+            let name = pattern(p.rows[i].source_name());
+            let proposed = pattern(out.proposed.get(&i).map_or("", String::as_str));
+            by_pattern.entry((name, proposed)).or_default().push(i);
+        }
+        let mut by_machine: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+        for ((name, proposed), rows) in by_pattern {
+            if rows.len() > 1 {
+                out.likely.push((
+                    format!("p:{name}\u{2192}{proposed}"),
+                    api::GroupBy::Pattern,
+                    name,
+                    proposed,
+                    rows,
+                ));
+            } else {
+                for i in rows {
+                    let machine = out.machine.get(&i).cloned().unwrap_or_default();
+                    by_machine.entry(machine).or_default().push(i);
+                }
+            }
+        }
+        for (machine, rows) in by_machine {
+            let first = pattern(out.proposed.get(&rows[0]).map_or("", String::as_str));
+            let shared = rows
+                .iter()
+                .all(|i| pattern(out.proposed.get(i).map_or("", String::as_str)) == first);
+            out.likely.push((
+                format!("m:{machine}"),
+                api::GroupBy::Machine,
+                machine,
+                if shared { first } else { String::new() },
+                rows,
+            ));
+        }
+        out.likely
+            .sort_by(|a, b| b.4.len().cmp(&a.4.len()).then_with(|| a.0.cmp(&b.0)));
+        // Unknown: one at a time, the machine with most tags still to name first.
+        let mut size: HashMap<&str, u64> = HashMap::new();
+        for (i, _) in &out.unknown {
+            *size
+                .entry(out.machine.get(i).map_or("", String::as_str))
+                .or_default() += 1;
+        }
+        let sizes: HashMap<usize, u64> = out
+            .unknown
+            .iter()
+            .map(|(i, _)| (*i, size[out.machine.get(i).map_or("", String::as_str)]))
+            .collect();
+        for entry in &mut out.unknown {
+            entry.1 = sizes[&entry.0];
+        }
+        let machine_of = |i: &usize| out.machine.get(i).cloned().unwrap_or_default();
+        let mut unknown = std::mem::take(&mut out.unknown);
+        unknown.sort_by(|a, b| {
+            b.1.cmp(&a.1)
+                .then_with(|| machine_of(&a.0).cmp(&machine_of(&b.0)))
+                .then_with(|| p.rows[a.0].source_name().cmp(p.rows[b.0].source_name()))
+        });
+        out.unknown = unknown;
+        out
+    }
+
+    fn name_group(
+        &self,
+        p: &Prepared,
+        g: &Grouped,
+        (key, by, label, proposed): (String, api::GroupBy, String, String),
+        rows: &[usize],
+    ) -> api::NameGroup {
+        api::NameGroup {
+            key,
+            by,
+            label,
+            proposed,
+            count: rows.len() as u64,
+            preview: rows
+                .iter()
+                .take(self.screens.name_preview)
+                .map(|&i| api::NamePreview {
+                    tag: api::TagRef {
+                        device: p.rows[i].device.clone(),
+                        address: p.rows[i].address.clone(),
+                    },
+                    name: p.rows[i].source_name().to_owned(),
+                    proposed: g.proposed.get(&i).cloned().unwrap_or_default(),
+                })
+                .collect(),
+            digest: tags_digest(p, rows),
+        }
+    }
+
+    /// Every tag still to name, grouped: Sure, Likely groups (largest first), Unknown (biggest
+    /// machine first), each list at most `limit` long.
+    fn name_groups(&self, limit: NonZeroUsize) -> Result<api::NameGroupsView, api::Error> {
+        let p = self.prepared()?;
+        let g = self.grouped(&p);
+        let sure_at = self.behaviour.sure_at();
+        Ok(api::NameGroupsView {
+            view: p.view,
+            // The mark is a share of the evidence, 0 to 1, checked when the settings load.
+            sure_at_percent: (sure_at * 100.0).round().clamp(0.0, 100.0) as u8,
+            sure: self.name_group(
+                &p,
+                &g,
+                (
+                    "sure".into(),
+                    api::GroupBy::Sure,
+                    String::new(),
+                    String::new(),
+                ),
+                &g.sure,
+            ),
+            likely: g
+                .likely
+                .iter()
+                .take(limit.get())
+                .map(|(key, by, label, proposed, rows)| {
+                    self.name_group(
+                        &p,
+                        &g,
+                        (key.clone(), *by, label.clone(), proposed.clone()),
+                        rows,
+                    )
+                })
+                .collect(),
+            likely_not_shown: g.likely.len().saturating_sub(limit.get()) as u64,
+            unknown: g
+                .unknown
+                .iter()
+                .take(limit.get())
+                .map(|&(i, size)| api::UnknownName {
+                    tag: api::TagRef {
+                        device: p.rows[i].device.clone(),
+                        address: p.rows[i].address.clone(),
+                    },
+                    name: p.rows[i].source_name().to_owned(),
+                    machine: g.machine.get(&i).cloned().unwrap_or_default(),
+                    machine_tags: size,
+                    reason: g.reason.get(&i).cloned().unwrap_or_default(),
+                })
+                .collect(),
+            unknown_total: g.unknown.len() as u64,
+        })
+    }
+
     fn unsure(
         &self,
         after: Option<&api::Name>,
@@ -1473,6 +1767,7 @@ impl Ports {
                 }))
             }
             Q::Unsure { after, limit } => self.unsure(after.as_ref(), limit).map(R::Unsure),
+            Q::NameGroups { limit } => self.name_groups(limit).map(R::NameGroups),
             Q::UnknownWords { after, limit } => {
                 let p = self.prepared()?;
                 page(&p.words, after.as_ref(), limit).map(R::UnknownWords)
@@ -1481,6 +1776,11 @@ impl Ports {
                 .setup_draft()
                 .map(|(view, draft)| R::SetupDraft(api::SetupDraftView { view, draft })),
             Q::SetupChoices {} => self.setup_choices(budget).map(R::SetupChoices),
+            Q::Schemas {} => self.schemas_view().map(R::Schemas),
+            Q::Schema { id, after, limit } => self
+                .schema_names(id.as_str(), after.as_deref(), limit)
+                .map(|v| R::Schema(Box::new(v))),
+            Q::SignalNames { signal } => self.signal_names(&signal).map(R::SignalNames),
             Q::Rules {} => self
                 .book()?
                 .rules(&self.config, budget.items.get())
@@ -1618,6 +1918,48 @@ impl Ports {
                     return Err(api::Error::NotFound);
                 }
             }
+            api::MappingEdit::ConfirmGroup {
+                key,
+                count,
+                digest,
+                evidence,
+                fix_past_from,
+            } => {
+                if let Some(from) = fix_past_from
+                    && *from > now
+                {
+                    return Err(api::Error::InvalidRequest);
+                }
+                let g = self.grouped(p);
+                let members: &[usize] = if key == "sure" {
+                    &g.sure
+                } else {
+                    g.likely
+                        .iter()
+                        .find(|l| &l.0 == key)
+                        .map(|l| l.4.as_slice())
+                        .ok_or(api::Error::Conflict)?
+                };
+                // Exactly the tags shown, or nothing: a group that changed since is refused.
+                if members.is_empty()
+                    || members.len() as u64 != *count
+                    || &tags_digest(p, members) != digest
+                {
+                    return Err(api::Error::Conflict);
+                }
+                for chunk in members.chunks(self.screens.page_items.get()) {
+                    for (&i, answer) in chunk.iter().zip(&tagged(chunk)) {
+                        self.behaviour.confirm(
+                            &mut rows[i],
+                            answer,
+                            true,
+                            evidence,
+                            None,
+                            &p.naming,
+                        )?;
+                    }
+                }
+            }
             api::MappingEdit::Reject { tag, reason } => {
                 let at = find(tag)?;
                 if !plain(reason) {
@@ -1733,7 +2075,60 @@ impl Ports {
                 },
             );
         }
-        self.pend(key, caller, api::Group::Context, Work::Mapping(draft))
+        let confirmed = match edit {
+            api::MappingEdit::ConfirmGroup {
+                key: group,
+                fix_past_from,
+                ..
+            } => {
+                let g = self.grouped(&p);
+                let (label, members) = if group == "sure" {
+                    ("Sure".to_owned(), g.sure.clone())
+                } else {
+                    g.likely
+                        .iter()
+                        .find(|l| &l.0 == group)
+                        .map(|l| {
+                            let label = if l.3.is_empty() {
+                                l.2.clone()
+                            } else {
+                                format!("{} \u{2192} {}", l.2, l.3)
+                            };
+                            (label, l.4.clone())
+                        })
+                        .ok_or(api::Error::Conflict)?
+                };
+                let confirmed = Confirmed {
+                    group: if label.is_empty() {
+                        group.clone()
+                    } else {
+                        label
+                    },
+                    tags: members
+                        .iter()
+                        .map(|&i| (p.rows[i].device.clone(), p.rows[i].address.clone()))
+                        .collect(),
+                    fix_past_from: *fix_past_from,
+                };
+                // One confirmation seals at most the site's parts of the site's size, each
+                // text within the site's bound (naming-evidence.toml `[confirm]`).
+                if !self
+                    .behaviour
+                    .part_limits()
+                    .admits(&confirmed.tags, &confirmed.group)
+                {
+                    return Err(api::Error::InvalidRequest);
+                }
+                Some(confirmed)
+            }
+            _ => None,
+        };
+        self.pend(
+            key,
+            caller,
+            api::Group::Context,
+            Work::Mapping(draft, confirmed),
+        )
     }
 
     /// Hold a review until it is applied or expires; expired ones are dropped first.
@@ -1840,6 +2235,45 @@ impl Ports {
         Ok(handle)
     }
 
+    /// Seal which tags a group confirmation covers, before the mapping change that stores it:
+    /// both name the reviewed mapping (its digest here; the change, its bundle).
+    fn seal_confirmed(
+        &self,
+        caller: &api::Caller,
+        draft: &Path,
+        confirmed: &Confirmed,
+    ) -> Result<(), api::Error> {
+        let fail = |e: anyhow::Error| {
+            tracing::warn!("a group confirmation was not sealed: {e:#}");
+            api::Error::Unavailable
+        };
+        let by = caller.person.as_ref().ok_or(api::Error::Unauthorized)?;
+        let bytes = std::fs::read(draft).map_err(|e| fail(e.into()))?;
+        let mapping: String = Sha256::digest(&bytes)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        let records = kyubi_context::names_confirmed::NamesConfirmed::parts(
+            by.as_str(),
+            (self.now)().get(),
+            &confirmed.group,
+            &mapping,
+            &confirmed.tags,
+            confirmed.fix_past_from,
+            self.behaviour.part_limits(),
+        )
+        .iter()
+        .map(kyubi_core::Record::of)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| fail(anyhow!("{e}")))?;
+        let channels = kyubi_collector::workspace::load(&self.config).map_err(fail)?;
+        let edge = channels.edge_id(None).map_err(fail)?;
+        let dir = kyubi_collector::mapping_history::dir_beside(&kyubi_collector::state::store(
+            &self.config,
+        ));
+        kyubi_collector::mapping_history::append_records(&dir, &edge, records).map_err(fail)
+    }
+
     fn store(&self, caller: &api::Caller, draft: &Path) -> Result<(), api::Error> {
         let result = kyubi_base::commands::mapping_import::run_with_clock(
             &self.config,
@@ -1942,11 +2376,14 @@ impl api::Context for Ports {
         reviewed: api::Apply,
     ) -> Result<api::JobHandle, api::Error> {
         let pending = self.take(caller, &reviewed, api::Group::Context)?;
-        let Work::Mapping(draft) = pending.work else {
+        let Work::Mapping(draft, confirmed) = pending.work else {
             return Err(api::Error::UnknownReview);
         };
         let owner = caller.clone();
         self.submit(caller, api::Group::Context, move |me| {
+            if let Some(confirmed) = &confirmed {
+                me.seal_confirmed(&owner, &draft, confirmed)?;
+            }
             me.store(&owner, &draft)
         })
         .await
@@ -1980,3 +2417,5 @@ mod setup;
 
 #[path = "front_door_rules.rs"]
 mod rules;
+#[path = "front_door_schemas.rs"]
+mod schemas;

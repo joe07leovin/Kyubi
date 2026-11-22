@@ -215,6 +215,13 @@ code = 65
 name = "TranslationTableRevision"
 owner = "kyubi-core"
 
+# A version of a custom schema (its file's text), or its removal. The schema list and names are
+# a read side replayed from these records.
+[[kind]]
+code = 35
+name = "SchemaDefinition"
+owner = "kyubi-context"
+logs = ["definitions"]
 # A record encrypted at rest: its data key, algorithm, nonce and the ciphertext of the inner
 # record's canonical encoding. The envelope chains over the ciphertext, so the log verifies
 # without the key. It goes in every log; the inner record's own log rule is checked before it
@@ -224,3 +231,11 @@ code = 36
 name = "Encrypted"
 owner = "kyubi-security"
 logs = ["any"]
+
+# A group of tag names confirmed in one step: who, when, which group, exactly the tags it covered
+# and, when asked, the time from which outputs are corrected. Sealed in the mapping log before
+# the mapping change it belongs to (both name the same mapping digest); a large group in parts.
+[[kind]]
+code = 37
+name = "NamesConfirmed"
+owner = "kyubi-context"

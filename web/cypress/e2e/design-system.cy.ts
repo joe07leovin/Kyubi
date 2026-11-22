@@ -19,6 +19,8 @@ function contrast() {
   }));
   cy.window().then(async (win) => {
     if (win.axe === undefined) { throw new Error('axe was not loaded in the application window'); }
+    // Measure the screen as it settles: a control fading from disabled to ready is not its colour.
+    await Promise.all(win.document.getAnimations().map((animation) => animation.finished.catch(() => undefined)));
     const result = await win.axe.run(win.document, { runOnly: { type: 'rule', values: ['color-contrast'] } });
     const incomplete = result.incomplete.flatMap((item) => item.nodes.map((node) => ({ target: node.target, summary: node.failureSummary })));
     expect(JSON.stringify(incomplete), 'contrast must be measured, not skipped').to.equal('[]');
@@ -109,6 +111,8 @@ describe('design-system gate', () => {
         cy.viewport(width, height);
         login('/#/site');
         cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
+        // A visit that changes only the hash does not reload: read the preference again.
+        cy.reload();
         const f = en.source.facts;
         for (const [name, route, ready] of [
           ['site', '/#/site', '.flow-end'],
@@ -151,7 +155,7 @@ describe('design-system gate', () => {
       if (theme === 'dark') { cy.get('nav a[href="#/settings"]').click(); cy.contains('button', en.settings.dark).click(); }
       for (const route of ['#/', '#/site', '#/model', '#/model/naming']) {
         cy.get(`nav a[href="${route === '#/model/naming' ? '#/model' : route}"]`).click();
-        if (route === '#/model/naming') { cy.contains('button', /Needs naming/).click(); }
+        if (route === '#/model/naming') { cy.contains('button', /^Names/).click(); }
         cy.get('h1').should('be.visible');
         cy.get('main .btn').filter(':visible').should('have.length', 1);
         contrast();
@@ -191,7 +195,9 @@ describe('design-system gate', () => {
       };
       // An open way on is the full primary colour, once its fade from closed has run.
       const open = () => {
-        cy.contains('button', t.next).should('not.be.disabled').and('not.have.attr', 'aria-describedby').and(($button) => {
+        // `have.attr` hands on the attribute, not the button: the style is checked on its own.
+        cy.contains('button', t.next).should('not.be.disabled').and('not.have.attr', 'aria-describedby');
+        cy.contains('button', t.next).should(($button) => {
           const style = getComputedStyle($button[0]);
           expect(style.opacity, 'the open Next is not faded').to.equal('1');
           const doc = $button[0].ownerDocument;
@@ -209,13 +215,19 @@ describe('design-system gate', () => {
           win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null }));
         },
       });
-      cy.intercept('POST', '/v1/look', (request) => {
-        if (JSON.stringify(request.body).includes('"setup_draft"')) {
-          // EXAMPLE source the set-up form browsed: twelve points found.
-          const found = Array.from({ length: 12 }, (_, i) => ({ channel: { address: `D:${String(100 + i)}`, encoding: 'u16' }, name: null, group: null }));
-          const press = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: [], found, test: null };
-          request.reply({ statusCode: 200, body: { view: 'd', draft: { site_name: null, schema: null, sources: [press], outputs: [], parts: {}, signed: null, changed: null } } });
-        }
+      cy.task('token').then((token) => {
+        cy.intercept('POST', '/v1/look', (request) => {
+          if (JSON.stringify(request.body).includes('"setup_draft"')) {
+            // EXAMPLE source the set-up form browsed: twelve points found.
+            const found = Array.from({ length: 12 }, (_, i) => ({ channel: { address: `D:${String(100 + i)}`, encoding: 'u16' }, name: null, group: null }));
+            const press = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: [], found, test: null };
+            request.reply({ statusCode: 200, body: { view: 'd', draft: { site_name: null, schema: null, template: null, stack: [], sources: [press], outputs: [], parts: {}, signed: null, changed: null } } });
+            return;
+          }
+          // Everything else (the templates on offer) from the fake engine, with its own token: the
+          // wizard's session above is this test's, not one the fake engine issued.
+          request.headers.authorization = `Bearer ${String(token)}`;
+        });
       });
       cy.contains('h1', t.admin.title);
       // Closed: it says why beside the button, not only by fading.
@@ -239,10 +251,10 @@ describe('design-system gate', () => {
       step('step2');
       cy.contains('button', t.next).click();
       cy.contains('h1', t.site.title);
-      // The three starts: what the set-up form found, Ask, the template named as later; and Later.
+      // The three starts: what the set-up form found, Ask, a template; and Later.
       cy.contains('.choice-card', t.site.found).should('contain.text', t.site.foundSource('press-1', 12));
       cy.contains('.choice-card', t.site.ask);
-      cy.contains('.choice-later', t.site.template);
+      cy.contains('.choice-card', t.site.template);
       cy.contains('button', t.site.later);
       step('step3');
     });

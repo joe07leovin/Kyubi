@@ -220,16 +220,16 @@ impl PackageHistory {
                 }
                 let mut wire = query.channel.clone();
                 wire.encoding = reading.channel.encoding.name().into();
-                pending.buffered.push_back(WireSample {
-                    channel: wire,
-                    payload: reading.payload.into_vec(),
-                    source_time_ms: reading.t_origin.map(TimestampMs::get),
-                    quality: reading
+                pending.buffered.push_back(kyubi_clr::seal::wire_sample(
+                    wire,
+                    reading.payload.into_vec(),
+                    reading.t_origin.map(TimestampMs::get),
+                    reading
                         .source_quality
                         .as_ref()
                         .map(|quality| quality.class.code()),
-                    status: reading.source_quality.and_then(|quality| quality.native),
-                });
+                    reading.source_quality.and_then(|quality| quality.native),
+                ));
             }
         }
         let sequence = self.sequence.checked_add(1).ok_or_else(configuration)?;

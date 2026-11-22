@@ -23,17 +23,15 @@ use sha2::{Digest as _, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::Arc,
 };
 
 /// The rules pack shipped with Kyubi: how a rule version is read back for a person.
 const PACK: &[u8] = include_bytes!("../../../rules-packs/default/pack.json");
-/// One change is sealed at a time in this process, so a check and its record see the same book.
-static WRITING: Mutex<()> = Mutex::new(());
 
 /// The site's definitions log folder: beside the state store, as the mapping history is.
 pub(crate) fn dir(config: &Path) -> PathBuf {
-    kyubi_collector::state::store(config).with_file_name("definitions")
+    kyubi_collector::definitions_log::dir(config)
 }
 
 fn unavailable(error: impl std::fmt::Display) -> api::Error {
@@ -807,7 +805,9 @@ impl kyubi_base::role::RuleBook for Kept {
         change: &api::RuleChangeRequest,
         at_ms: i64,
     ) -> Result<(), api::Error> {
-        let _writing = WRITING.lock().map_err(|_| api::Error::Unavailable)?;
+        let _writing = kyubi_collector::definitions_log::WRITING
+            .lock()
+            .map_err(|_| api::Error::Unavailable)?;
         let book = Book::read(config)?;
         if book.check(person, change)? {
             return Err(api::Error::ApprovalRequired);
@@ -834,7 +834,9 @@ impl kyubi_base::role::RuleBook for Kept {
             .ok_or(api::Error::InvalidRequest)?
             .to_owned();
         let rule_id = RuleId::new(id.as_str()).map_err(|_| api::Error::InvalidRequest)?;
-        let _writing = WRITING.lock().map_err(|_| api::Error::Unavailable)?;
+        let _writing = kyubi_collector::definitions_log::WRITING
+            .lock()
+            .map_err(|_| api::Error::Unavailable)?;
         let book = Book::read(config)?;
         let version = book
             .rules

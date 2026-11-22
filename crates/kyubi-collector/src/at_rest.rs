@@ -131,17 +131,121 @@ pub fn site_cipher(config: &std::path::Path, now_ms: i64) -> anyhow::Result<Opti
     Ok(Some(SiteCipher { ring, encrypt }))
 }
 
+/// The process cipher: the site's cipher once there is one. Installed at start in every
+/// process, so a site the first-run wizard turns on encrypts new records without a restart.
+/// Until then records pass as they are, and an encrypted record is refused with what to do.
+#[derive(Debug, Default)]
+struct Live(std::sync::RwLock<Option<std::sync::Arc<SiteCipher>>>);
+
+impl RecordCipher for Live {
+    fn encrypt(&self, log: &LogId, record: &Record) -> Result<Record, String> {
+        match &*self
+            .0
+            .read()
+            .map_err(|_| "the site's cipher is not available".to_owned())?
+        {
+            Some(cipher) => cipher.encrypt(log, record),
+            None => Ok(record.clone()),
+        }
+    }
+
+    fn decrypt(&self, log: &LogId, record: &Record) -> Result<Record, String> {
+        match &*self.0.read().map_err(|_| "the site's cipher is not available".to_owned())? {
+            Some(cipher) => cipher.decrypt(log, record),
+            None if record
+                .open::<kyubi_security::keyring::Encrypted>()
+                .is_some() =>
+            {
+                Err("this log is encrypted and this computer has no key ring for it; restore the site's keys with `kyubi keys restore` and the recovery key".into())
+            }
+            None => Ok(record.clone()),
+        }
+    }
+}
+
+static LIVE: std::sync::OnceLock<std::sync::Arc<Live>> = std::sync::OnceLock::new();
+
 /// Install the site's cipher for this process, before any log is opened.
 ///
 /// # Errors
 /// As [`site_cipher`].
 pub fn install(config: &std::path::Path, now_ms: i64) -> anyhow::Result<()> {
-    if let Some(cipher) = site_cipher(config, now_ms)? {
-        let cipher = std::sync::Arc::new(cipher);
-        let _ = FILES.set(cipher.clone());
-        kyubi_wal::config::install_cipher(cipher);
+    let cipher = site_cipher(config, now_ms)?;
+    let live = LIVE.get_or_init(|| std::sync::Arc::new(Live::default()));
+    if let Ok(mut slot) = live.0.write() {
+        *slot = cipher.map(std::sync::Arc::new);
     }
+    kyubi_wal::config::install_cipher(live.clone());
     Ok(())
+}
+
+/// The rotation the wizard writes into a new site's settings, in days.
+pub const ROTATE_DAYS: u32 = 90;
+
+/// Encryption at rest as the first-run wizard turns it on for the site of `config`: the key
+/// ring beside the state store, `encryption.toml` beside the configuration.
+pub struct Wizard {
+    config: std::path::PathBuf,
+}
+
+impl Wizard {
+    /// For the site of `config`.
+    pub fn new(config: &std::path::Path) -> Self {
+        Self {
+            config: config.to_owned(),
+        }
+    }
+
+    fn limit() -> std::num::NonZeroUsize {
+        crate::settings::bootstrap().runtime.runtime_input_max_bytes
+    }
+}
+
+impl kyubi_security::first_run::AtRest for Wizard {
+    fn keys_issued(&self) -> Result<(), String> {
+        let (path, keys) = (ring_file(&self.config), keys(&self.config));
+        let made =
+            KeyRing::open_or_create(&path, &keys, Self::limit(), crate::log_view::now().get())
+                .and_then(|_| KeyRing::refresh_recovery(&path, &keys, Self::limit()));
+        made.map_err(|e| {
+            tracing::warn!("the site's key ring could not be made: {e}");
+            e.to_string()
+        })
+    }
+
+    fn turn_on(&self) -> Result<(), String> {
+        let settings = settings_file(&self.config);
+        let written = if settings.exists() {
+            // The site's own settings are kept as they are.
+            Ok(())
+        } else {
+            crate::files::write_atomically(
+                &settings,
+                format!(
+                    "# Encryption at rest, turned on by the first-run wizard (tutorial 036).\n\
+                     encrypt = true\n\
+                     rotate_days = {ROTATE_DAYS}    # a new data key every {ROTATE_DAYS} days (0: only by hand)\n"
+                )
+                .as_bytes(),
+            )
+            .map_err(|e| e.to_string())
+        };
+        written
+            .and_then(|()| {
+                site_cipher(&self.config, crate::log_view::now().get()).map_err(|e| e.to_string())
+            })
+            .map(|cipher| {
+                if let Some(live) = LIVE.get()
+                    && let Ok(mut slot) = live.0.write()
+                {
+                    *slot = cipher.map(std::sync::Arc::new);
+                }
+            })
+            .map_err(|e| {
+                tracing::warn!("encryption at rest could not be turned on: {e}");
+                e
+            })
+    }
 }
 
 /// Copy the log in `from` into the empty folder `to`: each record opened if it is encrypted,
@@ -211,9 +315,11 @@ pub fn encrypt_copy(
     Ok(copied)
 }
 
-/// The process's cipher for files at rest (read sides, drafts, exports), the same key ring as the
-/// logs; set by [`install`].
-static FILES: std::sync::OnceLock<std::sync::Arc<SiteCipher>> = std::sync::OnceLock::new();
+/// The process's cipher for files at rest (read sides, drafts, exports): the same live cipher as
+/// the logs, so a site the wizard turns on encrypts its files without a restart.
+fn files() -> Option<std::sync::Arc<SiteCipher>> {
+    LIVE.get()?.0.read().ok()?.clone()
+}
 
 /// What starts a file encrypted at rest; a file without it is read as it is.
 const FILE_MAGIC: &[u8] = b"KYUBI-AT-REST-1\n";
@@ -224,7 +330,7 @@ const FILE_MAGIC: &[u8] = b"KYUBI-AT-REST-1\n";
 /// # Errors
 /// The cipher fails (not expected).
 pub fn seal_file(purpose: &str, bytes: &[u8]) -> std::io::Result<Vec<u8>> {
-    match FILES.get().filter(|c| c.encrypt) {
+    match files().filter(|c| c.encrypt) {
         Some(cipher) => seal_with(&cipher.ring, purpose, bytes),
         None => Ok(bytes.to_vec()),
     }
@@ -238,7 +344,7 @@ pub fn open_file(purpose: &str, bytes: Vec<u8>) -> std::io::Result<Vec<u8>> {
     if !bytes.starts_with(FILE_MAGIC) {
         return Ok(bytes);
     }
-    let cipher = FILES.get().ok_or_else(|| {
+    let cipher = files().ok_or_else(|| {
         std::io::Error::new(
             std::io::ErrorKind::PermissionDenied,
             "this file is encrypted and this computer cannot open the site's keys; restore them with `kyubi keys restore` and the recovery key",
@@ -293,7 +399,7 @@ pub const CHUNK: usize = 1 << 20;
 
 /// Whether this process encrypts what it writes at rest.
 pub fn encrypts() -> bool {
-    FILES.get().is_some_and(|c| c.encrypt)
+    files().is_some_and(|c| c.encrypt)
 }
 
 fn chunk_aad(purpose: &str, index: u64, last: bool) -> Vec<u8> {
@@ -382,11 +488,10 @@ impl<W: std::io::Write> SealingWriter<W> {
     /// # Errors
     /// This site does not encrypt.
     pub fn new(purpose: &str, out: W) -> std::io::Result<Self> {
-        let cipher = FILES
-            .get()
+        let cipher = files()
             .filter(|c| c.encrypt)
             .ok_or_else(|| invalid("this site does not encrypt"))?;
-        Ok(Self::with(cipher.clone(), purpose, out))
+        Ok(Self::with(cipher, purpose, out))
     }
 
     /// The same with a given cipher.

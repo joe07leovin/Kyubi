@@ -370,6 +370,7 @@ fn install_reader_with(config: &Path, dir: &Path, presentation: Option<&str>) {
         &artifact,
         |path, sha256, bytes| {
             let field = |id: &str, kind: SetupValueKind, default: Option<&str>| SetupField {
+                draft: None,
                 id: id.into(),
                 label: id.into(),
                 help: String::new(),
@@ -780,6 +781,7 @@ fn signing_is_refused_until_every_part_is_there_and_a_failed_apply_is_kept_with_
         ok: true,
         cause: None,
         settings: api::Digest(kyubi_core::Hash32::from_bytes([0; 32])),
+        preview: vec![],
     });
     std::fs::write(
         kyubi_collector::state::dir(&config).join("setup-draft.json"),
@@ -797,4 +799,27 @@ fn signing_is_refused_until_every_part_is_there_and_a_failed_apply_is_kept_with_
     assert!(!signed.ok);
     assert!(signed.cause.is_some_and(|c| !c.is_empty()));
     assert_eq!(std::fs::read(&config).unwrap(), running);
+}
+
+#[test]
+fn opening_a_source_that_is_not_configured_is_refused_and_nothing_is_stored() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    install_reader(&config, dir.path());
+    let ports = ports(&config);
+    let before = draft(&ports);
+    run(async {
+        assert_eq!(
+            step(
+                &ports,
+                &person("alice"),
+                api::SetupEdit::Open {
+                    id: "press-9".into()
+                }
+            )
+            .await,
+            Err(api::Error::NotFound)
+        );
+    });
+    assert_eq!(draft(&ports).view, before.view);
 }

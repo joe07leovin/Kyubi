@@ -17,6 +17,7 @@ kyubi-front-door.workspace = true
 kyubi-security.workspace = true
 kyubi-engine-api.workspace = true
 kyubi-context.workspace = true
+kyubi-ask = { path = "../kyubi-ask" }
 kyubi-core.workspace = true
 kyubi-profiler.workspace = true
 kyubi-trend.workspace = true

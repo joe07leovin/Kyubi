@@ -17,6 +17,7 @@ pub(crate) enum Reply {
     Progress(Progress),
     Resources(Page<Artifact>),
     Draft(Box<kyubi_engine_api::AskDraftView>),
+    SchemaDraft(Box<kyubi_engine_api::SchemaDraftView>),
 }
 impl Serialize for Reply {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
@@ -28,6 +29,7 @@ impl Serialize for Reply {
             Self::Progress(value) => value.serialize(s),
             Self::Resources(value) => value.serialize(s),
             Self::Draft(value) => value.serialize(s),
+            Self::SchemaDraft(value) => value.serialize(s),
         }
     }
 }
@@ -47,6 +49,7 @@ impl Serialize for Look<'_> {
             LookReply::Machines(value) => value.serialize(s),
             LookReply::Measures(value) => value.serialize(s),
             LookReply::Unsure(value) => value.serialize(s),
+            LookReply::NameGroups(value) => value.serialize(s),
             LookReply::UnknownWords(value) => value.serialize(s),
             LookReply::SetupDraft(value) => value.serialize(s),
             LookReply::Viewer(value) => value.serialize(s),
@@ -54,6 +57,9 @@ impl Serialize for Look<'_> {
             LookReply::Rules(value) => value.serialize(s),
             LookReply::Rule(value) => value.serialize(s),
             LookReply::Trend(value) => value.serialize(s),
+            LookReply::Schemas(value) => value.serialize(s),
+            LookReply::Schema(value) => value.serialize(s),
+            LookReply::SignalNames(value) => value.serialize(s),
             LookReply::Flows(value) => value.serialize(s),
             LookReply::Kept(value) => value.serialize(s),
             LookReply::Writes(value) => value.serialize(s),

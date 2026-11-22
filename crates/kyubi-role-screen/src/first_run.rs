@@ -31,7 +31,10 @@ pub(crate) enum FirstRunCommand {
 /// The first run of the box this configuration belongs to.
 pub(crate) fn first_run(config: &Path) -> FirstRun {
     let state = kyubi_collector::state::dir(config);
+    // The wizard turns encryption at rest on: the key ring at the recovery step, new records
+    // encrypted when it finishes (the keys are the same store `kyubi keys` uses).
     FirstRun::new(&state, Arc::new(StoreKeys::new(state.join("secrets"))))
+        .with_at_rest(Arc::new(kyubi_collector::at_rest::Wizard::new(config)))
 }
 
 fn door_file(config: &Path) -> PathBuf {

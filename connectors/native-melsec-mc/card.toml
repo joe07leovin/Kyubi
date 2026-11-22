@@ -2,3 +2,10 @@
 # package by tools/package_card.py and checked by the screens before they show it.
 icon = ["M2.5 3.5h11v9h-11z", "M5 6.5h6", "M5 9.5h3"]
 tags = ["Plant", "Poll", "MELSEC"]
+
+# How the release packages it (tools/package_adapters.py): one package per entry.
+
+[[packages]]
+name = "native-melsec-mc"
+crate = "native-melsec-mc"
+binary = "native-melsec-mc"

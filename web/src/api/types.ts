@@ -224,7 +224,36 @@ export type MappingEdit =
   | { readonly edit: 'confirm_look_alikes'; readonly tag: TagRef; readonly evidence?: string }
   | { readonly edit: 'confirm_sure'; readonly machine: string; readonly evidence?: string }
   | { readonly edit: 'reject'; readonly tag: TagRef; readonly reason: string }
-  | { readonly edit: 'maintenance'; readonly machine: string };
+  | { readonly edit: 'maintenance'; readonly machine: string }
+  /** Every tag of one group exactly as the view showed it; with fix_past_from, outputs are corrected from then. */
+  | { readonly edit: 'confirm_group'; readonly key: string; readonly count: number; readonly digest: string; readonly evidence?: string; readonly fix_past_from?: number };
+
+export type GroupBy = 'sure' | 'pattern' | 'machine';
+
+export interface NamePreview { readonly tag: TagRef; readonly name: string; readonly proposed: string }
+
+/** Tags confirmed in one step; key, count and digest go back with the confirmation. */
+export interface NameGroup {
+  readonly key: string;
+  readonly by: GroupBy;
+  readonly label: string;
+  readonly proposed: string;
+  readonly count: number;
+  readonly preview: readonly NamePreview[];
+  readonly digest: string;
+}
+
+export interface UnknownName { readonly tag: TagRef; readonly name: string; readonly machine: string; readonly machine_tags: number; readonly reason: string }
+
+export interface NameGroupsView {
+  readonly view: string;
+  readonly sure_at_percent: number;
+  readonly sure: NameGroup;
+  readonly likely: readonly NameGroup[];
+  readonly likely_not_shown: number;
+  readonly unknown: readonly UnknownName[];
+  readonly unknown_total: number;
+}
 
 export interface PageRequest {
   readonly after: string | null;
@@ -240,6 +269,7 @@ export type LookQuery =
   | ({ readonly operation: 'readings'; readonly source: string | null } & PageRequest)
   | ({ readonly operation: 'plant'; readonly parent: string | null } & PageRequest)
   | ({ readonly operation: 'unsure' } & PageRequest)
+  | { readonly operation: 'name_groups'; readonly limit: number }
   | ({ readonly operation: 'unknown_words' } & PageRequest)
   | { readonly operation: 'setup_draft' }
   | { readonly operation: 'viewer' }
@@ -249,7 +279,10 @@ export type LookQuery =
   | { readonly operation: 'writes' }
   | ({ readonly operation: 'trend' } & TrendQuery)
   | { readonly operation: 'rules' }
-  | { readonly operation: 'rule'; readonly id: string };
+  | { readonly operation: 'rule'; readonly id: string }
+  | { readonly operation: 'schemas' }
+  | ({ readonly operation: 'schema'; readonly id: string } & PageRequest)
+  | { readonly operation: 'signal_names'; readonly signal: SignalRef };
 
 export interface SchemaChoice {
   readonly id: string;
@@ -278,6 +311,8 @@ export interface SetupField {
   readonly max_bytes: number;
   readonly kind: FieldKind;
   readonly default: string | null;
+  /** Kyubi may draft this value from a sentence: what the value is. */
+  readonly draft: string | null;
 }
 
 /** A package's own picture (path data on a 16 grid, checked by the engine) and its tags. */
@@ -317,13 +352,21 @@ export interface FoundPoint {
   readonly channel: { readonly address: string; readonly encoding: string };
   readonly name: string | null;
   readonly group: string | null;
+  /** The folders it was found under, outermost first. */
+  readonly path: readonly string[];
+  /** The source's labelled facts about it; `latest` is its newest value. */
+  readonly details: Readonly<Record<string, string>>;
 }
 
 export interface DraftTest {
   readonly at_ms: number;
   readonly ok: boolean;
   readonly cause: string | null;
+  /** The newest readings the test saw, newest first; never collected. */
+  readonly preview: readonly SeenReading[];
 }
+
+export interface SeenReading { readonly address: string; readonly value: string; readonly at_ms: number }
 
 export interface DraftConnection {
   readonly id: string;
@@ -334,6 +377,8 @@ export interface DraftConnection {
   readonly points: readonly string[];
   readonly found: readonly FoundPoint[];
   readonly test: DraftTest | null;
+  /** A configured connection being changed: signing replaces it. */
+  readonly replaces: boolean;
 }
 
 /** Who is asking, as the door identified them, and every role it knows. */
@@ -387,6 +432,8 @@ export type SetupEdit =
   | { readonly edit: 'points'; readonly id: string; readonly points: readonly string[] }
   | { readonly edit: 'test'; readonly id: string }
   | { readonly edit: 'browse'; readonly id: string }
+  /** Bring a configured connection into the draft, as it runs, to change it. */
+  | { readonly edit: 'open'; readonly id: string }
   | { readonly edit: 'sign' };
 
 /** The existing front-door status view, only the fields used by these screens. */
@@ -530,3 +577,23 @@ export type RuleChange =
   | { readonly change: 'discard'; readonly version: number }
   | { readonly change: 'restore'; readonly version: number }
   | { readonly change: 'offer'; readonly sites: readonly string[] };
+
+// ---- Custom schemas (v27 schemas.html): one model, many ways to name it.
+export interface SchemaSummary {
+  readonly id: string;
+  readonly title: string;
+  /** The name template, `{field}` slots over the model. */
+  readonly template: string;
+  /** Confirmed signals it names; null when it cannot name them all. */
+  readonly signals: number | null;
+  /** The outputs that send in it. */
+  readonly outputs: readonly string[];
+  /** Why it cannot name every signal. */
+  readonly problem: string | null;
+}
+export interface SchemasView { readonly view: string; readonly items: readonly SchemaSummary[] }
+export interface SchemaName { readonly name: string; readonly signal: SignalRef }
+export interface SchemaNamesView { readonly schema: SchemaSummary; readonly text: string; readonly page: Page<SchemaName> }
+export interface SignalNamesView { readonly signal: SignalRef; readonly names: readonly { readonly schema: string; readonly name: string | null }[] }
+export type SchemaChange = { readonly change: 'put'; readonly text: string } | { readonly change: 'remove' };
+export interface SchemaDraftView { readonly sentence: string; readonly state: AskState; readonly text: string | null; readonly provider: string | null; readonly elapsed_ms: number; readonly problem: string | null }
