@@ -184,10 +184,35 @@ pub(crate) fn would_have_fired(
         return answer.clone();
     }
     let answer = replay(config, &settings, &reader, raw, id, canonical);
+    let kept = settings
+        .reads
+        .replays_kept
+        .or(super::Settings::shipped().reads.replays_kept)
+        .map_or(0, std::num::NonZeroUsize::get);
     if let Ok(mut remembered) = REMEMBERED.lock() {
-        remembered.insert(id.to_owned(), Some((key, answer.clone())));
+        remember(&mut remembered, kept, id, Some((key, answer.clone())));
     }
     answer
+}
+
+/// Keep `answer` for `id`, at most `kept` drafts: one forgotten (the first by id) to make room.
+fn remember(
+    remembered: &mut BTreeMap<String, Remembered>,
+    kept: usize,
+    id: &str,
+    answer: Remembered,
+) {
+    if !remembered.contains_key(id) {
+        while remembered.len() >= kept {
+            let Some(first) = remembered.keys().next().cloned() else {
+                return;
+            };
+            remembered.remove(&first);
+        }
+    }
+    if kept > 0 {
+        remembered.insert(id.to_owned(), answer);
+    }
 }
 
 fn replay(
@@ -291,6 +316,24 @@ fn time(envelope: &Envelope) -> Option<i64> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn remembered_replays_stay_within_their_setting() {
+        let mut remembered = BTreeMap::new();
+        for n in 0..10 {
+            remember(&mut remembered, 3, &format!("rule-{n}"), None);
+            assert!(remembered.len() <= 3);
+        }
+        // The same draft again replaces its own entry, nothing else is forgotten.
+        let before: Vec<_> = remembered.keys().cloned().collect();
+        remember(&mut remembered, 3, &before[1], None);
+        assert_eq!(remembered.keys().cloned().collect::<Vec<_>>(), before);
+        // None kept: nothing is remembered.
+        let mut none = BTreeMap::new();
+        remember(&mut none, 0, "rule", None);
+        assert!(none.is_empty());
+    }
+
     use super::*;
     use kyubi_rules_contract::rules::{RuleHealth, RuleId, SiteId};
 

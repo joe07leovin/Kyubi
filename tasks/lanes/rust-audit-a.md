@@ -12,7 +12,7 @@ Branch: main-work/rust-audit-a, from origin/main. Never push to main.
 | 10 | plain fs::write in role.rs, scan.rs, sql-sink profile.rs, deploy bundle.rs → kyubi_fs::save; ontology_proposals.rs private append log | done |
 | 8 | native-mqtt-in had no [lints] | done |
 | 9 | inline :02x hex encoders → kyubi_fs::hex; the write_atomically alias dropped and callers renamed | done |
-| 12 | live.rs REMEMBERED grows forever; uploads/index.jsonl read unbounded | to do |
+| 12 | live.rs REMEMBERED grows forever; uploads/index.jsonl read unbounded | done: remembered replays bounded by `replays_kept` (rules-runtime.toml; optional, a site file from before takes the shipped value); the index read within `document_bytes`, a larger one not read |
 | arch | every crate has lints; hex text outside kyubi-fs; plain fs::write/File::create outside kyubi-fs and the WAL (a list that may only shrink) | done |
 
 ## Decisions (the safer option)
@@ -31,3 +31,4 @@ Branch: main-work/rust-audit-a, from origin/main. Never push to main.
 | --- | --- | --- |
 | Items 8, 9, 10 and the three architecture checks | architecture 37 ok (a stale PLAIN_WRITES entry is refused: seen); clippy workspace clean; base, role-screen, config, mqtt, sql-sink, deploy, clr, ingest-json, documents, security, learning, front-door, sink-process, fs, native-mqtt-in, gateway, host, write-suggest tests ok but the known run_kokonoe failure | part 1 |
 | Items 6 and 7 | role-screen `a_command_is_left_after_every_waiting_one_even_after_a_restart_or_a_clock_step`, role-rules `the_book_reads_rules_with_the_sites_own_expression_depth`; role-screen and role-rules tests, clippy ok | part 2 |
+| Item 12 | role-rules `remembered_replays_stay_within_their_setting`; role-rules and role-screen tests, clippy ok | part 3 |

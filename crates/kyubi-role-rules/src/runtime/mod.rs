@@ -36,6 +36,10 @@ pub(crate) struct Reads {
     pub(crate) live_tail_records: u64,
     /// The raw log's most recent records a draft is replayed over, at most.
     pub(crate) replay_records: u64,
+    /// Drafts whose replay is remembered, at most; a site file from before it takes the
+    /// shipped value.
+    #[serde(default)]
+    pub(crate) replays_kept: Option<std::num::NonZeroUsize>,
 }
 
 impl Reads {
