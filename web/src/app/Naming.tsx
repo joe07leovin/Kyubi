@@ -53,6 +53,9 @@ export function Naming({ state, reload, pages }: Unsure) {
   // Done or refused, the list is looked at again from its first page: a stale view is replaced
   // by the current one before the next confirm.
   const mapping = useMappingChange(() => { pages.first(); reload(); });
+  // One primary action per screen: while Sure names wait above, accepting them is it.
+  const [groups] = usePoll((client, signal) => client.nameGroups(settings.page_items, signal), 'name_groups');
+  const sureShown = groups.kind === 'ready' && groups.data.sure.count > 0;
   return (
     <Panel title={m.unsure}>
       {mapping.parts}
@@ -86,7 +89,7 @@ export function Naming({ state, reload, pages }: Unsure) {
                 onEvidence={setEvidence}
                 watching={watching}
                 onWatch={(machine, on) => { watch(machine, on ? now() : null); }}
-                primary={!attention.visible}
+                primary={!attention.visible && !sureShown}
                 onAsk={(ask) => { mapping.ask(ask, view.view); }}
               />
             </>

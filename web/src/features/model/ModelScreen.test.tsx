@@ -6,7 +6,6 @@ import { expectAccessible } from '../../test/a11y';
 import { engineFor, ok, settings, type Handler } from '../../test/fakeEngine';
 import { NOW, upSource, plant, tag, unsure, machineMeasures, machines, sources } from '../../test/samples';
 import { screenFor } from '../../app/registry';
-import { TagNames } from './TagNames';
 import { ModelScreen } from './ModelScreen';
 
 const m = en.model;
@@ -31,13 +30,13 @@ describe('ModelScreen', () => {
   it('shows each unsure tag with guess, confidence and reason, and the plant tree', async () => {
     const { node } = withEngine({ 'look:unsure': ok(unsure([tag('TT101_PV')])) }, <ModelScreen />);
     const { container } = render(node);
-    fireEvent.click(screen.getByRole('button', { name: /^Needs naming/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Names/ }));
     expect(await screen.findByText('TT101_PV')).toBeTruthy();
     expect(screen.getByText('Medium')).toBeTruthy();
     expect(screen.getByText('name contains a known machine word')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: m.tabs.plant }));
     expect(await screen.findByText(en.r3.machines(1, 1))).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /^Needs naming/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Names/ }));
     expect(await screen.findByText(m.wordsEmpty)).toBeTruthy();
     expectAccessible(container);
   });
@@ -53,7 +52,7 @@ describe('ModelScreen', () => {
   it('confirms a tag only after asking, through review and apply on the same view, then says so', async () => {
     const { fake, node } = withEngine({ 'look:unsure': ok(unsure([tag('TT101_PV')])), ...applied }, <ModelScreen />);
     render(node);
-    fireEvent.click(screen.getByRole('button', { name: /^Needs naming/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Names/ }));
     fireEvent.click(await screen.findByRole('button', { name: m.confirm }));
     expect(fake.calls.some((c) => c.path === '/v1/context/review')).toBe(false);
     expect(screen.getByRole('dialog', { name: m.sureTitle('TT101_PV') })).toBeTruthy();
@@ -79,7 +78,7 @@ describe('ModelScreen', () => {
       <ModelScreen />,
     );
     render(node);
-    fireEvent.click(screen.getByRole('button', { name: /^Needs naming/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Names/ }));
     fireEvent.click(await screen.findByRole('button', { name: m.confirm }));
     confirmInDialog();
     expect(await screen.findByRole('alert', { name: en.refused.conflict })).toBeTruthy();
@@ -97,7 +96,7 @@ describe('ModelScreen', () => {
   it('offers only Correct for a tag the check would refuse, and sends the correction', async () => {
     const { fake, node } = withEngine({ 'look:unsure': ok(unsure([tag('TT9', { problems: ['`area`: required value is empty'], look_alikes: 3 })])), ...applied }, <ModelScreen />);
     render(node);
-    fireEvent.click(screen.getByRole('button', { name: /^Needs naming/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Names/ }));
     const row = await screen.findByRole('row', { name: /TT9/ });
     expect(within(row).queryByRole('button', { name: m.confirm })).toBeNull();
     fireEvent.click(within(row).getByRole('button', { name: m.correct }));
@@ -118,7 +117,7 @@ describe('ModelScreen', () => {
   it('confirms look-alikes together in one change', async () => {
     const { fake, node } = withEngine({ 'look:unsure': ok(unsure([tag('TT101_PV', { look_alikes: 4 })])), ...applied }, <ModelScreen />);
     render(node);
-    fireEvent.click(screen.getByRole('button', { name: /^Needs naming/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Names/ }));
     fireEvent.click(await screen.findByRole('button', { name: m.correct }));
     fireEvent.click(screen.getByRole('button', { name: m.confirmAlike(4) }));
     expect(screen.getByRole('dialog', { name: m.sureAlike('TT101_PV', 4) })).toBeTruthy();
@@ -132,7 +131,7 @@ describe('ModelScreen', () => {
   it('says when every tag is sure', async () => {
     const { node } = withEngine({ 'look:unsure': ok(unsure([])) }, <ModelScreen />);
     render(node);
-    fireEvent.click(screen.getByRole('button', { name: /^Needs naming/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Names/ }));
     expect(await screen.findByText(m.unsureEmpty)).toBeTruthy();
   });
 
@@ -150,7 +149,7 @@ describe('ModelScreen', () => {
     const tags = [tag('TT1', { machine: 'press-1', proposed: 'Press 1 oil temperature', questions: ['Is this one in degF?'] }), tag('TT2', { machine: 'press-1', confidence: 'High' }), tag('FT9', { machine: '' })];
     const { node } = withEngine({ 'look:unsure': ok(unsure(tags)), ...calm }, <ModelScreen />);
     const { container } = render(node);
-    fireEvent.click(screen.getByRole('button', { name: /^Needs naming/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Names/ }));
     const row = await screen.findByRole('row', { name: /TT1/ });
     for (const text of ['TT1', 'Press 1 oil temperature', 'name contains a known machine word', 'Is this one in degF?', 'Medium']) { expect(within(row).getByText(text)).toBeTruthy(); }
     for (const name of [m.confirm, m.correct, m.reject]) { expect(within(row).getByRole('button', { name })).toBeTruthy(); }
@@ -170,7 +169,7 @@ describe('ModelScreen', () => {
     const unknown = tag('LIC100', { state: 'unknown', unknown: 'stopped', guess: [], confidence: 'Low', reason: 'it has not changed since reading began', ask: 'Start it and Kyubi will watch.' });
     const { node } = withEngine({ 'look:unsure': ok(unsure([unknown])) }, <ModelScreen />);
     render(node);
-    fireEvent.click(screen.getByRole('button', { name: /^Needs naming/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Names/ }));
     const row = await screen.findByRole('row', { name: /LIC100/ });
     for (const text of [m.noProposal, 'it has not changed since reading began', 'Start it and Kyubi will watch.', m.unknownWhy.stopped ?? '']) { expect(within(row).getByText(text)).toBeTruthy(); }
     expect(within(row).queryByRole('button', { name: m.confirm })).toBeNull();
@@ -181,7 +180,7 @@ describe('ModelScreen', () => {
   it('keeps Confirm off until a way of checking is chosen, then sends it', async () => {
     const { fake, node } = withEngine({ 'look:unsure': ok(unsure([tag('TT1')], { evidence: kinds })), ...applied }, <ModelScreen />);
     render(node);
-    fireEvent.click(screen.getByRole('button', { name: /^Needs naming/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Names/ }));
     const confirm = await screen.findByRole('button', { name: m.confirm });
     expect(confirm.hasAttribute('disabled')).toBe(true);
     expect(screen.getByText(m.evidenceNeeded).id).toBe(confirm.getAttribute('aria-describedby'));
@@ -196,7 +195,7 @@ describe('ModelScreen', () => {
   it('sends no evidence when the view lists none', async () => {
     const { fake, node } = withEngine({ 'look:unsure': ok(unsure([tag('TT1')])), ...applied }, <ModelScreen />);
     render(node);
-    fireEvent.click(screen.getByRole('button', { name: /^Needs naming/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Names/ }));
     expect(screen.queryByLabelText(m.evidence)).toBeNull();
     fireEvent.click(await screen.findByRole('button', { name: m.confirm }));
     confirmInDialog();
@@ -208,7 +207,7 @@ describe('ModelScreen', () => {
     window.location.hash = '#/model?evidence=drawing';
     const { fake, node } = withEngine({ 'look:unsure': ok(unsure(tags, { evidence: kinds })), ...applied, ...calm }, <ModelScreen />);
     const { container } = render(node);
-    fireEvent.click(screen.getByRole('button', { name: /^Needs naming/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Names/ }));
     const all = await screen.findByRole('button', { name: m.confirmSure('press-1') });
     expect(screen.queryByRole('button', { name: m.confirmSure('press-2') })).toBeNull();
     expect(all.className).toBe('btn');
@@ -224,7 +223,7 @@ describe('ModelScreen', () => {
   it('rejects a proposal only with a reason', async () => {
     const { fake, node } = withEngine({ 'look:unsure': ok(unsure([tag('TT1')])), ...applied }, <ModelScreen />);
     render(node);
-    fireEvent.click(screen.getByRole('button', { name: /^Needs naming/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Names/ }));
     fireEvent.click(await screen.findByRole('button', { name: m.reject }));
     const form = screen.getByRole('form', { name: m.rejecting('TT1') });
     const send = within(form).getByRole('button', { name: m.reject });
@@ -243,7 +242,7 @@ describe('ModelScreen', () => {
     const tags = [tag('TT1', { machine: 'press-1', shifted_at_ms: NOW + 1_000 }), tag('TT2', { machine: 'press-1', shifted_at_ms: NOW - 1_000 }), tag('LIC1', { machine: 'press-1', state: 'unknown', unknown: 'stopped', ask: 'Start it and Kyubi will watch.' })];
     const { fake, node } = withEngine({ 'look:unsure': ok(unsure(tags, { evidence: kinds })), ...applied }, <ModelScreen />);
     render(node);
-    fireEvent.click(screen.getByRole('button', { name: /^Needs naming/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Names/ }));
     fireEvent.change(await screen.findByLabelText(m.evidence), { target: { value: 'requested-start' } });
     const moved = () => within(screen.getByRole('row', { name: /TT1/ }));
     expect(moved().getByRole('button', { name: m.confirm }).hasAttribute('disabled')).toBe(true);
@@ -271,21 +270,21 @@ describe('ModelScreen', () => {
     const tags = [tag(script, { machine: script, proposed: sql, reason: script, ask: sql, questions: [script + sql], confidence: 'High' })];
     const { node } = withEngine({ 'look:unsure': ok(unsure(tags)) }, <ModelScreen />);
     const { container } = render(node);
-    fireEvent.click(screen.getByRole('button', { name: /^Needs naming/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Names/ }));
     expect((await screen.findAllByText(script)).length).toBeGreaterThan(1);
     expect(screen.getAllByText(sql).length).toBeGreaterThan(1);
     expect(screen.getByRole('button', { name: m.confirmSure(script) })).toBeTruthy();
     expect(container.querySelector('img')).toBeNull();
   });
 
-  it('opens the Tag names step as a page of its own with the same table and a Close', async () => {
-    const { node } = withEngine({ 'look:unsure': ok(unsure([tag('TT1')])), ...calm }, <TagNames />);
+  it('keeps tag names in a Model tab with the count to confirm: the groups first, then the table', async () => {
+    window.location.hash = '#/model?tab=naming';
+    const { node } = withEngine({ 'look:unsure': ok(unsure([tag('TT1')])), 'look:name_groups': ok({ view: 'view-1', sure_at_percent: 80, sure: { key: 'sure', by: 'sure', label: '', proposed: '', count: 0, preview: [], digest: 'd' }, likely: [], likely_not_shown: 0, unknown: [], unknown_total: 0 }), ...calm }, <ModelScreen />);
     const { container } = render(node);
-    expect(screen.getByRole('heading', { name: m.tagNames })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: m.namingTab(1) })).toBeTruthy();
+    expect(await screen.findByText(m.groups.none)).toBeTruthy();
     expect(await screen.findByRole('row', { name: /TT1/ })).toBeTruthy();
-    expect(screen.getByRole('link', { name: en.r2.close }).getAttribute('href')).toBe('#/');
-    expect(container.querySelectorAll('.btn')).toHaveLength(1);
-    expect(screenFor('#/setup/tag-names?evidence=drawing').Screen).toBe(TagNames);
+    expect(screenFor('#/setup/tag-names').Screen).not.toBe(screenFor('#/model').Screen);
     expectAccessible(container);
   });
 

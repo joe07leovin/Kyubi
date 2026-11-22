@@ -79,7 +79,7 @@ async function show(c: Case, handler: Handler) {
   // Flush the independent background views before checking the target panel.
   await act(async () => { await Promise.resolve(); });
   if (c.panel === en.model.unsure || c.panel === en.model.words) {
-    fireEvent.click(screen.getByRole('button', { name: /^Needs naming/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Names/ }));
   }
   return { ...view, panel: () => c.Screen === HomeScreen || c.panel === en.nav.site || c.panel === en.model.tree ? view.container : screen.queryAllByRole('region', { name: c.panel }).at(-1) ?? view.container };
 }

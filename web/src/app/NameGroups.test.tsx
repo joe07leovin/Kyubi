@@ -1,9 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import type { NameGroup, NameGroupsView } from '../../api/types';
-import { en } from '../../strings/en';
-import { expectAccessible } from '../../test/a11y';
-import { engineFor, ok, settings } from '../../test/fakeEngine';
+import type { NameGroup, NameGroupsView } from '../api/types';
+import { en } from '../strings/en';
+import { expectAccessible } from '../test/a11y';
+import { engineFor, ok, settings } from '../test/fakeEngine';
 import { NameGroups } from './NameGroups';
 
 const m = en.model;

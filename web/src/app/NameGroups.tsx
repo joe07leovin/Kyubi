@@ -3,14 +3,15 @@
 // first. Every acceptance is one sealed change that lists exactly the tags it covered; "fix the
 // past too" also corrects what outputs already received, from the time chosen.
 import { useState } from 'react';
-import type { NameGroup, NameGroupsView } from '../../api/types';
-import { useMappingChange } from '../../app/mappingChange';
-import { Show } from '../../app/Polled';
-import { useEngine, usePoll } from '../../app/engine';
-import { useUrlState } from '../../app/url';
-import { EmptyState } from '../../components/EmptyState';
-import { Panel } from '../../components/Panel';
-import { en } from '../../strings/en';
+import type { NameGroup, NameGroupsView } from '../api/types';
+import { useAttention } from './Faults';
+import { useMappingChange } from './mappingChange';
+import { Show } from './Polled';
+import { useEngine, usePoll } from './engine';
+import { useUrlState } from './url';
+import { EmptyState } from '../components/EmptyState';
+import { Panel } from '../components/Panel';
+import { en } from '../strings/en';
 
 const g = en.model.groups;
 
@@ -28,9 +29,8 @@ function Preview({ group }: { readonly group: NameGroup }) {
   return (
     <ul className="plain">
       {group.preview.map((t) => (
-        <li key={`${t.tag.device}\u0000${t.tag.address}`} className="line">
-          <span className="mono">{t.name}</span>
-          <span className="help">{g.becomes(t.proposed)}</span>
+        <li key={`${t.tag.device}\u0000${t.tag.address}`}>
+          <span className="line"><span className="mono">{t.name}</span><span className="help">{g.becomes(t.proposed)}</span></span>
         </li>
       ))}
       {more > 0 ? <li className="help">{g.andMore(more)}</li> : null}
@@ -45,6 +45,8 @@ export function NameGroups() {
   const [fixing, setFixing] = useState(false);
   const [from, setFrom] = useState('');
   const mapping = useMappingChange(reload);
+  // One primary action per screen: a fault's own action comes first while its banner shows.
+  const attention = useAttention();
   const past = fixing ? millis(from) : null;
   const future = past !== null && past > now();
   const accept = (view: NameGroupsView, group: NameGroup, label: string) => {
@@ -84,7 +86,7 @@ export function NameGroups() {
                   <h3 id="names-sure" className="caption">{g.sure(view.sure.count)}</h3>
                   <p className="help">{g.sureSub(view.sure_at_percent)}</p>
                   <Preview group={view.sure} />
-                  <button type="button" className="btn" data-primary disabled={blocked} onClick={() => { accept(view, view.sure, g.sureGroup); }}>{g.acceptAll(view.sure.count)}</button>
+                  <button type="button" className={attention.visible ? 'btn-2' : 'btn'} data-primary={attention.visible ? undefined : true} disabled={blocked} onClick={() => { accept(view, view.sure, g.sureGroup); }}>{g.acceptAll(view.sure.count)}</button>
                 </section>
               )}
               {view.likely.length === 0 ? null : (

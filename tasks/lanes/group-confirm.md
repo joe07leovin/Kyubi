@@ -1,5 +1,5 @@
 # Tag names: group confirm, corrections reaching outputs
-Status: BRIEF, building (owner-approved, via the reviewer, 2026-11-21)
+Status: BUILT, waiting for review (owner-approved, via the reviewer, 2026-11-21)
 
 Branch: main-work/group-confirm, from origin/main. Never push to main.
 
@@ -35,7 +35,54 @@ correction record (what changed, from when) in their stream.
 ## What breaks (rule 14)
 - A group that changed since it was shown (a tag moved, a proposal changed): refused, nothing kept.
 - A group naming a tag it does not hold, or a hostile label: refused.
-- T in the future, or before the tag was first seen: refused with the reason.
-- A crash between the two seals: `NamesConfirmed` is sealed first, naming the new mapping's
-  digest; without a following mapping change with that digest it reads as not applied.
+- T in the future: refused with the reason. T before a tag's current meaning began: the
+  names take effect from the acceptance instead, said in the log (decision 5).
+- A crash between the two seals: `NamesConfirmed` is sealed first, naming the reviewed draft's
+  digest; without the mapping change right after it, it reads as not applied, and recovery
+  finds the last change past it.
 - Thousands of tags: groups and previews are bounded; one acceptance seals once.
+
+## Result
+| Piece | Where | Commit |
+| --- | --- | --- |
+| `sure_at` per site; Look `name_groups` (Sure, Likely by pattern or machine, Unknown biggest machine first); `ConfirmGroup` bound to the group's tag digest | kyubi-base behaviour, engine-api, role-screen front_door, fake plant | 04a43a65 |
+| `NamesConfirmed` (kind 37) sealed before the change, in parts; recovery finds the last change past them | kyubi-context names_confirmed, kyubi-wal tail, mapping_history | 6bb89b4d |
+| Tag names screen: Name many at once, fix the past too; one review-confirm-apply hook | web features/model/NameGroups, app/mappingChange | 6a36f863 |
+| Fix the past: the context of such a change takes effect from T; a correction that would reorder a meaning falls back to the change's time | kyubi-base run_reload | 8ad09092 |
+| Tag names is the Model tab "Names (N to confirm)" (owner: everything about context under Model); the set-up step uses the same parts; the separate page is gone | web ModelScreen, TagsStep, app/NameGroups | this commit |
+| Tutorial 038, this file | docs/tutorials/038-name-many-tags.md | this commit |
+
+| What breaks | Test |
+| --- | --- |
+| A group that changed since shown (count, digest, key) | role-screen `sure_names_are_accepted…` (refused, history unchanged); web "says plainly when a group changed" |
+| T in the future | role-screen (refused at review); web (Accept disabled, said) |
+| A hostile or damaged `NamesConfirmed` (digest, part, empty tags, control text, T after confirmation) | context `a_damaged_or_hostile_confirmation_is_refused` |
+| A crash between the parts and the change | base `a_confirmation_whose_change_never_followed…` |
+| A correction that would reorder a meaning | base `a_correction_that_would_reorder…` |
+| Thousands of tags | parts of 2048, at most 64; the role refuses a larger group; groups and previews bounded by settings (`page_items`, `name_preview`) |
+
+| # | Decision (taken without asking; the safer option) |
+| --- | --- |
+| 1 | Sure is behaviour's share at or above `sure_at` or a name guess rated High; Likely is the rest with a proposal; a proposal the import's check would still refuse waits with Unknown (it needs a person). |
+| 2 | A group is bound by the digest of exactly its tags, not a tag list on the wire. |
+| 3 | The covered tags are a new record (kind 37) rather than a change to the mapping change's fixed layout; it is linked by order and by the reviewed draft's digest (the change names the framed bundle). |
+| 4 | Fix the past dates the whole snapshot of that change from T: the change holds only that group's names. |
+| 5 | A correction that cannot be applied in order falls back to the change's time instead of refusing the mapping (activation never stops on it). |
+
+Proof (rule 16): `python3 tools/affected.py --base origin/main` at 8ad09092: 404 `test result: ok`,
+the known kyubi-base Windows-only failure. The web gate then found the Names tab rename in two
+specs and two primary actions on the tab (fixed: the groups' Accept all yields to a fault
+banner's action, and the table's to Accept all); after that the design-system gate shows the
+same 4 failures as origin/main (17 passing), review-layout 15 passing. The first-slice spec fails
+here on origin/main too (0 of 8: "a request left Kyubi"), not this lane. origin/main's Cargo.lock
+is stale for `--locked` (the web check was run without it).
+
+## Not covered (open)
+- No end-to-end output test of a correction: outputs receive the snapshot as they do any
+  context change (SQL context tables kept by update rewrite from T; the others receive the
+  closed and current rows). A "correction" marker on the record for append-only outputs is a
+  follow-up.
+- Unknown tags are listed in the group screen and named in the existing table below it; there
+  is no new one-at-a-time form.
+- T is not checked at review against when each tag's current meaning began; such a correction
+  falls back at activation (decision 5).

@@ -9,7 +9,7 @@ describe('Review 3', () => {
   // First: the simulator's Sure names are still there (later tests confirm them).
   it('accepts the Sure names in one step, previewed, with the past fixed from a chosen time', () => {
     const g = en.model.groups;
-    login('/#/setup/tag-names');
+    login('/#/model?tab=naming');
     cy.get('main select').filter(':visible').last().select('drawing');
     cy.contains('h3', /^Sure · /);
     cy.get('section[aria-labelledby="names-sure"] li').should('have.length.at.least', 1);

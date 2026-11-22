@@ -59,7 +59,7 @@ describe('first slice on the Mitsubishi memory simulator', () => {
 
   it('4. shows the tags Kyubi is not sure of, each with its guess, confidence and reason', () => {
     logIn('/#/model');
-    cy.contains('button', 'Needs naming').click();
+    cy.contains('button', /^Names/).click();
     cy.contains('tr', 'D:100').within(() => {
       cy.contains('Signal: d-100');
       cy.contains('Low');
@@ -71,7 +71,7 @@ describe('first slice on the Mitsubishi memory simulator', () => {
 
   it('5. confirms look-alikes together and corrects one tag, recorded as an import is', () => {
     logIn('/#/model');
-    cy.contains('button', 'Needs naming').click();
+    cy.contains('button', /^Names/).click();
     cy.contains('tr', 'D:100').contains('button', 'Correct').click();
     cy.contains('button', 'Confirm this and 2 like it').click();
     cy.get('[role="dialog"]').contains('button', 'Confirm').click();
