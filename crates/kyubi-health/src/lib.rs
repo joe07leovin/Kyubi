@@ -7,9 +7,13 @@
 //! - [`fence`]: the warm standby's lease and fencing numbers, so a takeover never leaves two
 //!   writers.
 //!
-//! The guard engine itself (shedding through the bus, sealed `HealthEvent` records, the screen)
-//! comes when R1's bus lands.
+//! - [`guard`]: what the guard decides from the watches and the engines' states (one shed at a
+//!   time, in the settings' order; undone in reverse once every watch is back).
+//! - [`engine`]: the guard as an engine on the bus (its governor), sealing [`record::HealthEvent`].
+pub mod engine;
 pub mod fence;
+pub mod guard;
 pub mod probe;
+pub mod record;
 pub mod settings;
 pub mod watch;

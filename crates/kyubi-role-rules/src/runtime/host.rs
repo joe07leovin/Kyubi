@@ -229,6 +229,27 @@ impl Running {
         let rules_reader = writer.reader();
         bus.register(Box::new(rules), Box::new(RulesLog(writer)))
             .map_err(|e| anyhow::anyhow!("{e}"))?;
+        // The health guard: a keep engine, the bus's governor, sealing what it sees and does in
+        // its own log beside the rules log.
+        let health = kyubi_health::settings::Settings::for_config(config)?;
+        let budget = health.engine;
+        let health_dir = rules_dir.join("health");
+        std::fs::create_dir_all(&health_dir)?;
+        let health_log =
+            WalWriter::<Sealing>::open(wal(&health_dir, log(LogKind::Derived), owners)?).await?;
+        let started = std::time::Instant::now();
+        let guard = kyubi_health::engine::HealthEngine::new(
+            health,
+            Box::new(kyubi_health::probe::System),
+            kyubi_collector::log_view::log_dir(config, None),
+            Box::new(move || u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX)),
+            Box::new(|| kyubi_collector::log_view::now().get()),
+            budget.memory_bytes,
+            budget.cpu_ms_per_s,
+        );
+        bus.register(Box::new(guard), Box::new(RulesLog(health_log)))
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
+        bus.govern("health").map_err(|e| anyhow::anyhow!("{e}"))?;
         let mut running = Self {
             config: config.to_owned(),
             owners: owners.clone(),

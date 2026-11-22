@@ -51,6 +51,16 @@ pub enum Class {
     Deferrable,
 }
 
+impl From<Class> for kyubi_engine::Class {
+    fn from(class: Class) -> Self {
+        match class {
+            Class::Keep => Self::Keep,
+            Class::Essential => Self::Essential,
+            Class::Deferrable => Self::Deferrable,
+        }
+    }
+}
+
 /// What is shed, in order.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -59,6 +69,16 @@ pub struct Shed {
     pub order: Vec<Class>,
     /// An essential engine's step interval is multiplied by this when slowed.
     pub slow_factor: u32,
+}
+
+/// The guard's own budget on the bus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Budget {
+    /// Memory it may hold, bytes.
+    pub memory_bytes: std::num::NonZeroU64,
+    /// CPU it may use, ms per second.
+    pub cpu_ms_per_s: std::num::NonZeroU32,
 }
 
 /// The warm standby's times.
@@ -79,6 +99,8 @@ pub struct Settings {
     pub watch: Watches,
     /// The shedding order.
     pub shed: Shed,
+    /// The guard's own budget.
+    pub engine: Budget,
     /// The standby.
     pub standby: StandbyTimes,
 }
@@ -90,6 +112,21 @@ impl Settings {
     /// The shipped file is not valid (a build fault, checked by a test).
     pub fn shipped() -> Result<Self, Refused> {
         Self::parse(SHIPPED)
+    }
+
+    /// The site's settings: `health.toml` beside its configuration, else the shipped ones.
+    ///
+    /// # Errors
+    /// The site's file is present but cannot be read or is not valid.
+    pub fn for_config(config: &std::path::Path) -> Result<Self, Refused> {
+        let path = config.with_file_name("health.toml");
+        match std::fs::read_to_string(&path) {
+            Ok(text) => {
+                Self::parse(&text).map_err(|e| Refused(format!("{}: {}", path.display(), e.0)))
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self::shipped(),
+            Err(e) => Err(Refused(format!("{}: {e}", path.display()))),
+        }
     }
 
     /// Read and check a settings document.

@@ -34,6 +34,11 @@ order = ["deferrable", "essential"]
 # An essential engine is slowed, never paused: its step interval times this.
 slow_factor = 4
 
+# The guard's own budget on the engine bus.
+[engine]
+memory_bytes = 16777216
+cpu_ms_per_s = 20
+
 # The warm standby: how often the primary renews its lease, and how old a lease must be before
 # the standby may take over (only when it can fence the primary).
 [standby]

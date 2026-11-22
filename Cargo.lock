@@ -2296,6 +2296,7 @@ dependencies = [
  "kyubi-core",
  "kyubi-credentials",
  "kyubi-fs",
+ "kyubi-health",
  "kyubi-history-contract",
  "kyubi-host",
  "kyubi-mapping-csv",
@@ -2757,11 +2758,16 @@ dependencies = [
 name = "kyubi-health"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
+ "kyubi-core",
+ "kyubi-engine",
  "kyubi-fs",
  "rustix 1.1.6",
  "serde",
+ "serde_json",
  "tempfile",
  "thiserror",
+ "tokio",
  "toml",
 ]
 
@@ -3284,6 +3290,7 @@ dependencies = [
  "kyubi-engine",
  "kyubi-engine-api",
  "kyubi-fs",
+ "kyubi-health",
  "kyubi-process",
  "kyubi-rules-contract",
  "kyubi-rules-engine",
