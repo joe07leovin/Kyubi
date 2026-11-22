@@ -26,11 +26,13 @@ learned models and other systems — in whatever schema each of them speaks.
  Screens · Ask · REST/GraphQL/gRPC · outputs (SQL, MQTT, Kafka, webhook, alerts) · cloud (Nexo)
 ```
 
-- **One model, many schemas.** ISA-95, a data lake layout, OEE — each output picks one; rename a
+- **One model, many schemas.** ISA-95, a data lake layout, your own — each output picks one; rename a
   machine once and every schema follows.
 - **Context is evidence plus approval.** Tag behaviour (FFT, CUSUM, response), PLC programs,
   drawings and documents propose meaning; a person confirms (one click per group); every change is
   sealed with who and why.
+- **Any KPI is a formula, as data.** OEE, OTIF, energy per m³ or your own: defined in a pack or
+  asked for in plain words, computed per machine, line or site, usable in rules and charts.
 - **Writes are guarded.** Limits, a second person's approval, expiry, read-back, "written" vs
   "reached"; simulators only until a site decides otherwise.
 - **Everything is data.** Adapters, schemas, packs, templates and limits are replaceable without a

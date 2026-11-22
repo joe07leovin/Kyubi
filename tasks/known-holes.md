@@ -7,6 +7,11 @@ Nothing new is built until the top five are FIXED.
 ## Critical gaps (owner 2026-11-18: shown in every report, never hidden)
 
 Core product:
+- [ ] Formula engine (owner 2026-11-22: "not OEE-specific; any formula, OEE, OTIF, anything"): KPIs
+  are data formulas over measures, events and business records (KPI packs ship OEE, OTIF, MTBF,
+  energy per unit as examples; customers add their own, or by Ask with approval); computed per
+  machine, line or site and per window on the engine bus, only what changes, results sealed,
+  usable in rules, charts, schemas and cross-site rules. No KPI name in code (architecture test).
 - [ ] Security and compliance lane (owner 2026-11-21; design for it now, certify after the pilot):
   21 CFR Part 11 signature meaning plus validation documents; GDPR crypto-shredding (personal data
   under per-person keys, erase by deleting the key); ISO 27001 / IEC 62443 security case and
