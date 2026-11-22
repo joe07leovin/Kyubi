@@ -1,0 +1,13 @@
+# Package-owned bounds of the generic HTTP JSON business write.
+# The adapter id of the business points it writes.
+adapter = "http-json-write"
+protocols = ["http-json"]
+runtime_threads = 1
+# Largest frame on the gateway pipe, newline included (parameters travel in it).
+frame_bytes = 16384
+# Longest wait for the package to take its settings.
+open_ms = 10000
+# Largest write profile it reads.
+profile_bytes = 262144
+# Largest answer it reads from the business system.
+answer_bytes = 1048576

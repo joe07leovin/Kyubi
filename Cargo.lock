@@ -2422,6 +2422,7 @@ version = "0.1.0"
 dependencies = [
  "kyubi-command-contract",
  "kyubi-core",
+ "serde_json",
  "thiserror",
 ]
 
@@ -2761,6 +2762,7 @@ dependencies = [
  "kyubi-sparkplug-write",
  "kyubi-wal",
  "kyubi-write-process",
+ "native-http-json-write",
  "native-mqtt-in",
  "proptest",
  "rumqttc",
@@ -3433,6 +3435,7 @@ dependencies = [
  "kyubi-core",
  "kyubi-profiler",
  "serde",
+ "serde_json",
  "tokio",
 ]
 
@@ -4029,6 +4032,25 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-util",
+ "toml",
+]
+
+[[package]]
+name = "native-http-json-write"
+version = "0.1.0"
+dependencies = [
+ "kyubi-adapter-contract",
+ "kyubi-command",
+ "kyubi-command-contract",
+ "kyubi-core",
+ "kyubi-fs",
+ "kyubi-write-process",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "tokio",
  "toml",
 ]
 

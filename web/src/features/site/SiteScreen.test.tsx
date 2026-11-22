@@ -137,9 +137,9 @@ describe('Site tabs', () => {
     window.location.hash = '#/site?tab=out';
     const w = en.writes;
     const writes = {
-      points: [{ alias: 'speed-sp', source: 'pump-1', address: 'pump-1/speed_sp', minimum: -100, maximum: 100, max_step: 10, ttl_ms: 600_000 }],
+      points: [{ alias: 'speed-sp', source: 'pump-1', address: 'pump-1/speed_sp', minimum: -100, maximum: 100, max_step: 10, ttl_ms: 600_000, business: false }],
       approvers: 1,
-      waiting: [{ id: 'w-3', source: 'pump-1', address: 'pump-1/speed_sp', value: -5, by: 'consumer-a', at_ms: AT, expires_ms: AT + 600_000, reason: 'slow down' }],
+      waiting: [{ id: 'w-3', source: 'pump-1', address: 'pump-1/speed_sp', value: -5, by: 'consumer-a', at_ms: AT, expires_ms: AT + 600_000, reason: 'slow down', fields: [] }],
       last: [{ id: 'w-1', source: 'pump-1', address: 'pump-1/speed_sp', value: 40, outcome: 'confirmed', at_ms: AT - 60_000 }],
       not_kept: 0,
       policy: null,
@@ -175,8 +175,8 @@ describe('Site tabs', () => {
   describe('Writes actions', () => {
     const w = en.writes;
     const POLICY = '5e'.repeat(32);
-    const point = { alias: 'speed-sp', source: 'pump-1', address: 'pump-1/speed_sp', minimum: -100, maximum: 100, max_step: 10, ttl_ms: 600_000 };
-    const asked = { id: 'w-3', source: 'pump-1', address: 'pump-1/speed_sp', value: -5, by: 'consumer-a', at_ms: AT, expires_ms: AT + 600_000, reason: 'slow down' };
+    const point = { alias: 'speed-sp', source: 'pump-1', address: 'pump-1/speed_sp', minimum: -100, maximum: 100, max_step: 10, ttl_ms: 600_000, business: false };
+    const asked = { id: 'w-3', source: 'pump-1', address: 'pump-1/speed_sp', value: -5, by: 'consumer-a', at_ms: AT, expires_ms: AT + 600_000, reason: 'slow down', fields: [] };
     const view = (over = {}) => ({ points: [point], approvers: 1, waiting: [asked], last: [], not_kept: 0, policy: POLICY, you_request: false, you_approve: true, ...over });
     const engine = (over = {}, extra = {}) => ({
       'look:sources': ok(site),
@@ -203,6 +203,24 @@ describe('Site tabs', () => {
       });
       // Nobody asks for a write here unless they may.
       expect(screen.queryByRole('form', { name: w.ask })).toBeNull();
+      expectAccessible(container);
+    });
+
+    it('a work order waits with its fields and is decided like a write; nobody asks one here by value', async () => {
+      window.location.hash = '#/site?tab=writes';
+      const order = { alias: 'work-order', source: 'openmaint', address: 'open-work-order', minimum: 0, maximum: 0, max_step: 0, ttl_ms: 600_000, business: true };
+      const wo = { id: 'wo-1', source: 'openmaint', address: 'open-work-order', value: 0, by: 'rule-vibration', at_ms: AT, expires_ms: AT + 600_000, reason: 'vibration high', fields: [{ name: 'asset', value: '101' }, { name: 'description', value: 'inspect bearing' }] };
+      const { node, fake } = engineFor(engine({ points: [order], waiting: [wo], you_request: true }), <SiteScreen />);
+      const { container } = render(node);
+      expect(await screen.findByText(w.create('openmaint', 'open-work-order'))).toBeTruthy();
+      expect(screen.getByText('asset 101 · description inspect bearing')).toBeTruthy();
+      expect(screen.getByText(w.business)).toBeTruthy();
+      // Only device points take a value here.
+      expect(screen.queryByRole('form', { name: w.ask })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: w.approve }));
+      await waitFor(() => {
+        expect(fake.calls.find((c) => c.path === '/v1/writes/review')?.body.change).toEqual({ change: 'approve', id: 'wo-1' });
+      });
       expectAccessible(container);
     });
 

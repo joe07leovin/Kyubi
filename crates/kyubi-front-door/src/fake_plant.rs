@@ -1156,6 +1156,7 @@ impl Plant {
                 maximum: Number(100.0),
                 max_step: Number(10.0),
                 ttl_ms: 600_000,
+                business: false,
             }],
             approvers: 1,
             waiting: vec![WaitingWrite {
@@ -1167,6 +1168,7 @@ impl Plant {
                 at_ms: at - 120_000,
                 expires_ms: at + 480_000,
                 reason: "Next batch runs faster".into(),
+                fields: Vec::new(),
             }],
             last: vec![
                 LastWrite {
@@ -1446,6 +1448,7 @@ impl Plant {
                     at_ms: at,
                     expires_ms: at.saturating_add(i64::try_from(found.ttl_ms).unwrap_or(0)),
                     reason,
+                    fields: Vec::new(),
                 });
             }
             WriteChange::Approve { id } => {

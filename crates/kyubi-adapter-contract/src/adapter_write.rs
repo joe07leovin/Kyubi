@@ -80,6 +80,30 @@ pub struct DriverOpen {
     /// when absent (packages and hosts from before typed writes).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub encoding: Option<String>,
+    /// Credentials the host resolved for the references its pin names (a package runs with an
+    /// empty environment and resolves nothing itself); absent when none are named.
+    #[serde(default, skip_serializing_if = "HostSecrets::is_empty")]
+    pub secrets: HostSecrets,
+}
+
+/// Credential values by their reference (`env:NAME`); shown by reference only, never by value.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct HostSecrets(pub std::collections::BTreeMap<String, String>);
+impl HostSecrets {
+    /// Whether none are given.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+    /// The value for a reference.
+    pub fn get(&self, reference: &str) -> Option<&str> {
+        self.0.get(reference).map(String::as_str)
+    }
+}
+impl std::fmt::Debug for HostSecrets {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list().entries(self.0.keys()).finish()
+    }
 }
 
 /// One command attempt.
@@ -92,6 +116,9 @@ pub struct WriteFrame {
     pub value: i64,
     /// The attempt's budget, ms.
     pub timeout_ms: u32,
+    /// A business write's sealed parameters (a JSON object as text); absent for a device write.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parameters: Option<String>,
 }
 
 /// Write-driver package to host.
@@ -114,7 +141,7 @@ pub enum DriverReply {
 }
 
 /// One attempt's result, mirroring the gateway's write port.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum WireOutcome {
     /// The far side accepted; read-back still decides.
@@ -125,6 +152,8 @@ pub enum WireOutcome {
     Uncertain,
     /// Nothing was sent.
     NotSent(WireNotSent),
+    /// A business system created the record and named it (its id); read-back still decides.
+    Created(String),
 }
 
 /// Why nothing was sent.

@@ -71,7 +71,16 @@ async fn main() -> anyhow::Result<()> {
         _ => config.driver_document(&policy)?,
     };
     // Each target's driver package takes its settings now; a refusal stops here.
-    let drivers = config.open_drivers(&document).await?;
+    let drivers = config
+        .open_drivers(
+            &document,
+            &credentials,
+            policy
+                .runtime
+                .runtime_input_max_bytes
+                .min(std::num::NonZeroUsize::from(std::num::NonZeroU16::MAX)),
+        )
+        .await?;
     if args.describe {
         let mut description = serde_json::json!({"policyDigest": config.digest()?.to_string(),
             "targets": config.points.iter().map(|p| &p.alias).collect::<Vec<_>>()});
