@@ -137,6 +137,10 @@ impl api::AskSchemas for SchemaAskJobs {
         caller: &api::Caller,
         sentence: api::AskSentence,
     ) -> Result<api::JobHandle, api::Error> {
+        // Files go with a rule question only; a schema draft would not read them.
+        if !sentence.attachments.is_empty() {
+            return Err(api::Error::InvalidRequest);
+        }
         let text = crate::ask_drafts::Drafts::sentence(&sentence.sentence)?;
         let (config, credentials, asked) = (
             self.0.config.clone(),

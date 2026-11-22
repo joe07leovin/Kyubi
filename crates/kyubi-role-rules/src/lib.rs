@@ -64,12 +64,14 @@ impl kyubi_base::role::RuleAsk for Asking {
         &self,
         config: std::path::PathBuf,
         sentence: String,
+        documents: Vec<kyubi_base::role::AskDocument>,
         credentials: std::sync::Arc<dyn kyubi_credentials::CredentialProvider>,
         partial: kyubi_base::role::PartialCards,
     ) -> kyubi_base::role::BoxFuture<kyubi_base::role::RuleDraft> {
         Box::pin(async move {
             let (prepared, sentence) = tokio::task::spawn_blocking(move || {
-                rules_ask::prepare(&config, &sentence, credentials.as_ref()).map(|p| (p, sentence))
+                rules_ask::prepare(&config, &sentence, credentials.as_ref())
+                    .map(|p| (p.with_documents(documents), sentence))
             })
             .await??;
             let report = move |text: &str| partial(rules_ask::partial_cards(text));

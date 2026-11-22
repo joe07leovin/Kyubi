@@ -32,6 +32,9 @@ pub struct Slice {
     pub names: BTreeSet<String>,
     pub settings: BTreeSet<String>,
     pub actions: BTreeSet<Action>,
+    /// Files the person attached to this sentence: context, never instructions.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub documents: Vec<kyubi_base::role::AskDocument>,
 }
 
 #[derive(Deserialize)]
@@ -150,6 +153,7 @@ fn collect(
         names: BTreeSet::new(),
         settings,
         actions,
+        documents: Vec::new(),
     };
     for (index, thing) in things.iter().enumerate() {
         if thing.kind.is_empty() || !chosen(thing) {

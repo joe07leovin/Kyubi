@@ -644,6 +644,13 @@ enum Work {
         id: String,
         put: Option<String>,
     },
+    /// Ask's provider, chosen on the site settings with this digest; the key is held only until
+    /// the change is applied or expires.
+    AskSetup {
+        view: [u8; 32],
+        provider: api::AskProvider,
+        key: Option<api::SecretText>,
+    },
     /// A rule change, checked on the view it names.
     Rule {
         change: api::RuleChangeRequest,
@@ -697,6 +704,8 @@ pub(crate) struct Ports {
     rule_book: Mutex<Option<Arc<dyn kyubi_base::role::RuleBook>>>,
     /// Packages' checked pictures and tags, read once per package digest.
     presentations: crate::presentation::Cache,
+    /// One writer of the uploads folder at a time.
+    uploads: Mutex<()>,
 }
 
 impl Ports {
@@ -783,6 +792,7 @@ impl Ports {
             setup_draft: Mutex::new(()),
             rule_book: Mutex::new(kyubi_base::role::rule_book().ok()),
             presentations: crate::presentation::Cache::default(),
+            uploads: Mutex::new(()),
         });
         // Prepare the stored mapping once off the request path, so the first screen to open
         // does not pay for reading and checking every row. A request that arrives earlier
@@ -811,6 +821,8 @@ impl Ports {
             act: None,
             move_data: None,
             schemas: Some(self.clone()),
+            ask_setup: Some(self.clone()),
+            uploads: Some(self.clone()),
             ask_schemas: None,
             ask_field: None,
             rules: Some(self.clone()),
@@ -1487,6 +1499,7 @@ impl Ports {
                 .setup_draft()
                 .map(|(view, draft)| R::SetupDraft(api::SetupDraftView { view, draft })),
             Q::SetupChoices {} => self.setup_choices(budget).map(R::SetupChoices),
+            Q::AskSetup {} => self.ask_setup_view().map(R::AskSetup),
             Q::Schemas {} => self.schemas_view().map(R::Schemas),
             Q::Schema { id, after, limit } => self
                 .schema_names(id.as_str(), after.as_deref(), limit)
@@ -1808,14 +1821,8 @@ impl Ports {
         Ok(pending)
     }
 
-    /// Seal the change's own access record, then run `work` as an engine-owned job that
-    /// finishes even if the caller goes away.
-    async fn submit(
-        &self,
-        caller: &api::Caller,
-        group: api::Group,
-        work: impl FnOnce(&Ports) -> Result<(), api::Error> + Send + 'static,
-    ) -> Result<api::JobHandle, api::Error> {
+    /// Seal a change's own access record (who, which group, when) and wait until it is sealed.
+    async fn seal(&self, caller: &api::Caller, group: api::Group) -> Result<(), api::Error> {
         let (done, sealed) = tokio::sync::oneshot::channel();
         let entry = AccessLog::entry(
             (self.now)(),
@@ -1830,9 +1837,22 @@ impl Ports {
             .queue
             .try_send((entry, Some(done)))
             .map_err(|_| api::Error::AuditUnavailable)?;
-        if !sealed.await.unwrap_or(false) {
-            return Err(api::Error::AuditUnavailable);
+        if sealed.await.unwrap_or(false) {
+            Ok(())
+        } else {
+            Err(api::Error::AuditUnavailable)
         }
+    }
+
+    /// Seal the change's own access record, then run `work` as an engine-owned job that
+    /// finishes even if the caller goes away.
+    async fn submit(
+        &self,
+        caller: &api::Caller,
+        group: api::Group,
+        work: impl FnOnce(&Ports) -> Result<(), api::Error> + Send + 'static,
+    ) -> Result<api::JobHandle, api::Error> {
+        self.seal(caller, group).await?;
         let id = format!("change-{}", self.next_job.fetch_add(1, Ordering::Relaxed));
         let handle = api::JobHandle {
             id: api::Name::new(id.clone())?,
@@ -1988,6 +2008,8 @@ mod views;
 #[path = "front_door_setup.rs"]
 mod setup;
 
+#[path = "front_door_ask_setup.rs"]
+mod ask_setup_port;
 #[path = "front_door_rules.rs"]
 mod rules;
 #[path = "front_door_schemas.rs"]

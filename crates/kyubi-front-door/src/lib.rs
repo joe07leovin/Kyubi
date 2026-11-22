@@ -20,6 +20,8 @@ pub use server::{Application, Engine, Server, Usage};
 #[cfg(any(test, feature = "test-support"))]
 pub mod fake;
 #[cfg(any(test, feature = "test-support"))]
+mod fake_ask;
+#[cfg(any(test, feature = "test-support"))]
 mod fake_plant;
 
 #[cfg(test)]
