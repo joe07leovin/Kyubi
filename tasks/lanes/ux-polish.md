@@ -51,7 +51,7 @@ pictures light and dark at 1280x720 and 1366x768 compared with v27, `tools/affec
 | 2 | 0a2e8e38 | rail count is quiet text after the label; no badge on any icon |
 | 3 | 4c874c4f | Ask panel slides in and out, dialogs rise in, over --dur-base; reduced motion 0 |
 | 4 | 7d151113 | release builds web/dist before the program and checks it; dist font check; front-door build warns on a font-less dist |
-| 5 | (this commit) | depth: layers, action roles, type scale, token-only style check |
+| 5 | 72018408 | depth: layers, action roles, type scale, token-only style check |
 
 | Check | Result |
 |---|---|
@@ -59,6 +59,7 @@ pictures light and dark at 1280x720 and 1366x768 compared with v27, `tools/affec
 | Lint | eslint, stylelint (new kyubi/tokens-only, rem/pt refused), palette test: clean |
 | Design-system gate steps (Cypress binary cannot be fetched here; the same assertions run with Playwright against the fake front door) | rail: 0 badges, 0 numbers beside icons; page rgb(246,246,244) vs panel rgb(235,236,235); secondary outline rgb(70,73,76), not the primary rgb(31,60,136); h1 Jost 400 24px; body Atkinson Hyperlegible Next; Ask panel k-slide-in 0.18s |
 | Fonts loaded in the built app (document.fonts, every screen, both themes) | Jost, Atkinson Hyperlegible Next, Atkinson Hyperlegible Mono |
+| Affected run (head 72018408, 617 s; 5 crates) | fmt, clippy, architecture ok; every unit and integration test passed; the four doctest steps failed with `can't find crate` (the shared build folder lost its libraries mid-run) and pass when rerun (`cargo test --doc` on the same crates: ok); web: only the Cypress binary missing |
 | Contrast (axe color-contrast, Home, Site, Model, Rules, Decisions, light and dark, 1280x720) | 0 violations |
 
 Pictures in docs/designs/v27/ux-polish/ (`<screen>.before-*` from origin/main e1d4e5dc's build,
