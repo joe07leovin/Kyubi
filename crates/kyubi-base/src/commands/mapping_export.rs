@@ -11,6 +11,7 @@ use kyubi_context::mapping_export::{Suggest, merge};
 use kyubi_context::mapping_ontology::check_ontology;
 use kyubi_context::mapping_prefill::{Known, SiteRule, propose_rules};
 use kyubi_context::mapping_rules::MappingStatus;
+use kyubi_context::mapping_schema::MappingSchema;
 
 use kyubi_context::mapping_workbook::{EquipmentAnswers, RuleLine, SheetInfo, WorkbookData};
 use kyubi_mapping_csv::write_mapping;
@@ -288,4 +289,53 @@ pub(crate) fn kept_file(config: &Path, args: &MappingExportArgs) -> Option<PathB
         .chain(beside.iter())
         .find(|p| p.is_file())
         .cloned()
+}
+
+/// Reads a mapping file in the format its extension says (`.xlsx` is a workbook, anything else CSV):
+/// its rows, and the pattern rules of a workbook (a CSV has none).
+#[cfg(test)]
+pub(crate) fn read_state(
+    schema: &MappingSchema,
+    path: &Path,
+) -> anyhow::Result<(
+    Vec<kyubi_context::mapping_rules::RawMappingRow>,
+    Vec<RuleLine>,
+)> {
+    read_state_and_answers(schema, path).map(|(rows, rules, _)| (rows, rules))
+}
+
+/// [`read_state`], and what the workbook's Equipment summary answered (nothing for a CSV).
+#[cfg(test)]
+pub(crate) fn read_state_and_answers(
+    schema: &MappingSchema,
+    path: &Path,
+) -> anyhow::Result<(
+    Vec<kyubi_context::mapping_rules::RawMappingRow>,
+    Vec<RuleLine>,
+    kyubi_context::mapping_workbook::EquipmentAnswers,
+)> {
+    read_state_context(schema, path).map(|data| (data.rows, data.rules, data.bulk))
+}
+
+/// Rows and provenance parsed from one consistent file snapshot.
+pub(crate) fn read_state_context(
+    schema: &MappingSchema,
+    path: &Path,
+) -> anyhow::Result<WorkbookData> {
+    let bytes = std::fs::read(path).with_context(|| format!("cannot read {}", path.display()))?;
+    if path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("xlsx"))
+    {
+        crate::role::format("xlsx")?
+            .read(schema, &bytes)
+            .map_err(anyhow::Error::from_boxed)
+    } else {
+        Ok(WorkbookData {
+            export: kyubi_mapping_csv::read_export_metadata(&bytes)?,
+            rows: kyubi_mapping_csv::read_mapping_with(schema, &bytes)?,
+            ..WorkbookData::default()
+        })
+    }
+    .with_context(|| format!("{} is not valid", path.display()))
 }

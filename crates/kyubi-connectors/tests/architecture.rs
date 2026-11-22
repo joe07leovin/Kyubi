@@ -1875,9 +1875,6 @@ fn the_engine_names_no_command() {
     assert!(faults.is_empty(), "the engine names commands: {faults:?}");
 }
 
-/// Modules the engine reaches (by `crate::` paths) that still hold a command handler (they name
-/// `cli` or `role`). May only shrink; each handler moves to the command side (`commands/`).
-const ENGINE_REACHES_COMMANDS: [&str; 1] = ["mapping_export"];
 
 /// Production text of one kyubi-base module (its file and folder, without test modules).
 fn module_code(src: &cargo_metadata::camino::Utf8Path, module: &str) -> Vec<String> {
@@ -1920,14 +1917,15 @@ fn crate_paths(code: &[String], modules: &BTreeSet<String>) -> BTreeSet<String> 
     found
 }
 
-/// What the engine reaches carries no command handler, beyond the shrinking list.
+/// What the engine reaches carries no command handler: no module it reaches (by `crate::`
+/// paths) names `cli`, `role` or `commands` (locked empty; handlers live in `commands/`).
 #[test]
 fn what_the_engine_reaches_holds_no_command() {
     let meta = metadata();
     let ws = workspace_packages(&meta);
     let src = ws[BASE].manifest_path.parent().unwrap().join("src");
     let modules = crate_modules(ws[BASE]);
-    let commands = ["cli", "role"];
+    let commands = ["cli", "role", "commands"];
     let mut reached: BTreeSet<String> = BTreeSet::new();
     let mut todo: Vec<String> = ENGINE_IN_COMMANDS.iter().map(|m| (*m).to_owned()).collect();
     while let Some(module) = todo.pop() {
@@ -1948,11 +1946,10 @@ fn what_the_engine_reaches_holds_no_command() {
         })
         .cloned()
         .collect();
-    let listed = BTreeSet::from(ENGINE_REACHES_COMMANDS.map(str::to_owned));
-    assert_eq!(
-        holding, listed,
-        "modules the engine reaches that hold command handlers; a new one is refused, one that \
-         no longer does leaves ENGINE_REACHES_COMMANDS in the same commit"
+    assert!(
+        holding.is_empty(),
+        "modules the engine reaches that hold command handlers (move them to commands/): \
+         {holding:?}"
     );
 }
 

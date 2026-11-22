@@ -1,8 +1,9 @@
 //! The `mapping_import` command handlers (refactor R1: commands apart from the engine library).
 
 use crate::cli::{MappingCheckArgs, MappingImportArgs};
+use crate::commands::mapping_export::read_state_context;
 use crate::files::lock_destination;
-use crate::mapping_export::{read_state_context, read_stored_rules, rules_bytes};
+use crate::mapping_export::{read_stored_rules, rules_bytes};
 use crate::mapping_import::*;
 use crate::style::{self, Stream, Tone};
 use anyhow::{Context as _, anyhow};

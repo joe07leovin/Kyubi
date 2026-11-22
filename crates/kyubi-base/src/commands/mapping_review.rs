@@ -4,9 +4,9 @@ use anyhow::anyhow;
 use std::path::Path;
 
 use crate::cli::MappingReviewArgs;
+use crate::commands::mapping_export::read_state_context;
 use crate::files::lock_destination;
 use crate::mapping_commit::head_digest;
-use crate::mapping_export::read_state_context;
 
 /// Runs `mapping review` on the terminal.
 pub fn run(config: &Path, args: &MappingReviewArgs) -> anyhow::Result<()> {

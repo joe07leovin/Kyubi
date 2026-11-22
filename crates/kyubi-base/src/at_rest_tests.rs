@@ -185,7 +185,7 @@ fn an_opened_envelope_writes_its_sealed_bytes_never_the_plaintext() {
 
 fn run(config: &std::path::Path, command: crate::cli::KeysCommand) -> anyhow::Result<String> {
     let mut out = Vec::new();
-    super::command(config, &command, &Default::default(), &mut out)?;
+    crate::commands::keys::command(config, &command, &Default::default(), &mut out)?;
     Ok(String::from_utf8(out).unwrap())
 }
 

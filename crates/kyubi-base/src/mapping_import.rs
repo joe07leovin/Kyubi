@@ -925,8 +925,8 @@ mod tests {
             export_demo(&a, format);
             export_demo(&bb, format);
             let schema = schema_fixture::schema();
-            let mut ad = crate::mapping_export::read_state_context(&schema, &a).unwrap();
-            let mut bd = crate::mapping_export::read_state_context(&schema, &bb).unwrap();
+            let mut ad = crate::commands::mapping_export::read_state_context(&schema, &a).unwrap();
+            let mut bd = crate::commands::mapping_export::read_state_context(&schema, &bb).unwrap();
             assert_eq!(ad.export.as_ref().unwrap().base_digest, "none");
             assert!(!ad.export.as_ref().unwrap().captured_at.is_empty());
             for r in &mut ad.rows {
@@ -962,7 +962,8 @@ mod tests {
             // Export a fresh file from B's current mapping, preserving both tags.
             let fresh = dir.path().join(format!("fresh.{ext}"));
             export_demo(&fresh, format);
-            let mut data = crate::mapping_export::read_state_context(&schema, &fresh).unwrap();
+            let mut data =
+                crate::commands::mapping_export::read_state_context(&schema, &fresh).unwrap();
             assert_eq!(data.export.as_ref().unwrap().base_digest, head);
             for r in &mut data.rows {
                 if r.address.ends_with(FIVE[2]) {

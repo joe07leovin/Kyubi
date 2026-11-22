@@ -459,7 +459,7 @@ fn run(program: role::Program) -> anyhow::Result<()> {
         }
         Some(Command::State(StateCommand::Migrate)) => state::migrate_command(&cli.config),
         Some(Command::Keys(command)) => {
-            at_rest::command(&cli.config, command, &owners, &mut std::io::stdout())
+            commands::keys::command(&cli.config, command, &owners, &mut std::io::stdout())
         }
         // Starting the pipeline by accident is not harmless: say what there is to do.
         None => {

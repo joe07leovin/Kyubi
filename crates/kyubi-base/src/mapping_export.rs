@@ -20,7 +20,7 @@ use kyubi_context::mapping_prefill::{Known, SiteRule};
 use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
 use kyubi_context::mapping_schema::MappingSchema;
 
-use kyubi_context::mapping_workbook::{RuleLine, WorkbookData};
+use kyubi_context::mapping_workbook::RuleLine;
 #[cfg(test)]
 use kyubi_mapping_csv::read_mapping;
 use kyubi_mapping_csv::{StoredRule, read_site_rules, write_site_rules};
@@ -125,52 +125,6 @@ pub(crate) async fn discovery_snapshot(
         Ok(snapshot)
     })
 }
-/// Reads a mapping file in the format its extension says (`.xlsx` is a workbook, anything else CSV):
-/// its rows, and the pattern rules of a workbook (a CSV has none).
-#[cfg(test)]
-pub(crate) fn read_state(
-    schema: &MappingSchema,
-    path: &Path,
-) -> anyhow::Result<(Vec<RawMappingRow>, Vec<RuleLine>)> {
-    read_state_and_answers(schema, path).map(|(rows, rules, _)| (rows, rules))
-}
-
-/// [`read_state`], and what the workbook's Equipment summary answered (nothing for a CSV).
-#[cfg(test)]
-pub(crate) fn read_state_and_answers(
-    schema: &MappingSchema,
-    path: &Path,
-) -> anyhow::Result<(
-    Vec<RawMappingRow>,
-    Vec<RuleLine>,
-    kyubi_context::mapping_workbook::EquipmentAnswers,
-)> {
-    read_state_context(schema, path).map(|data| (data.rows, data.rules, data.bulk))
-}
-
-/// Rows and provenance parsed from one consistent file snapshot.
-pub(crate) fn read_state_context(
-    schema: &MappingSchema,
-    path: &Path,
-) -> anyhow::Result<WorkbookData> {
-    let bytes = std::fs::read(path).with_context(|| format!("cannot read {}", path.display()))?;
-    if path
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("xlsx"))
-    {
-        crate::role::format("xlsx")?
-            .read(schema, &bytes)
-            .map_err(anyhow::Error::from_boxed)
-    } else {
-        Ok(WorkbookData {
-            export: kyubi_mapping_csv::read_export_metadata(&bytes)?,
-            rows: kyubi_mapping_csv::read_mapping_with(schema, &bytes)?,
-            ..WorkbookData::default()
-        })
-    }
-    .with_context(|| format!("{} is not valid", path.display()))
-}
-
 /// The stored pattern rules next to `beside` (the configuration or the mapping store): the
 /// workbook's pattern rules sheet as kept by `mapping import`. Missing file, no rules.
 pub(crate) fn rules_file(beside: &Path) -> PathBuf {
@@ -282,10 +236,11 @@ pub(crate) fn workspace_rows(
 #[cfg(test)]
 mod tests {
     use crate::cli::{MappingExportArgs, MappingFormat};
-    use crate::commands::mapping_export::{kept_file, resolve_format};
+    use crate::commands::mapping_export::{kept_file, read_state, resolve_format};
     use crate::files::{lock_destination, write_atomically};
     use kyubi_adapter_contract::adapter_capabilities::BrowseIssue;
     use kyubi_context::mapping_ontology::Ontology;
+    use kyubi_context::mapping_workbook::WorkbookData;
     use kyubi_core::{EngineeringRange, PayloadEncoding, UnitOfMeasure};
     use kyubi_mapping_csv::write_mapping;
     use kyubi_mapping_xlsx::{read_workbook, write_xlsx};

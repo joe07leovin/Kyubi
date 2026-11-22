@@ -38,9 +38,9 @@ mod tests;
 /// records.
 #[derive(Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Settings {
+pub(crate) struct Settings {
     /// Encrypt new records.
-    encrypt: bool,
+    pub(crate) encrypt: bool,
     /// Make a new data key after this many days (0: only by `kyubi keys rotate`).
     rotate_days: u32,
 }
@@ -62,7 +62,7 @@ pub fn keys(config: &std::path::Path) -> kyubi_security::keys::StoreKeys {
 
 pub(crate) const DAY_MS: i64 = 86_400_000;
 
-fn settings(config: &std::path::Path) -> anyhow::Result<Option<Settings>> {
+pub(crate) fn settings(config: &std::path::Path) -> anyhow::Result<Option<Settings>> {
     let path = settings_file(config);
     match std::fs::read_to_string(&path) {
         Ok(text) => Ok(Some(
@@ -142,92 +142,9 @@ pub fn install(config: &std::path::Path, now_ms: i64) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// `kyubi keys`.
-///
-/// # Errors
-/// The keys cannot be read, opened or written, or a copy fails; each with its reason.
-pub fn command(
-    config: &std::path::Path,
-    command: &crate::cli::KeysCommand,
-    owners: &kyubi_core::KindOwners,
-    out: &mut dyn std::io::Write,
-) -> anyhow::Result<()> {
-    use crate::cli::KeysCommand;
-    let limit = crate::settings::bootstrap().runtime.runtime_input_max_bytes;
-    let keys = keys(config);
-    let path = ring_file(config);
-    let now = crate::log_view::now().get();
-    match command {
-        KeysCommand::Status => {
-            let encrypt = settings(config)?.is_some_and(|s| s.encrypt);
-            writeln!(
-                out,
-                "New records encrypted: {}",
-                if encrypt { "yes" } else { "no" }
-            )?;
-            if !path.exists() {
-                writeln!(out, "No key ring yet.")?;
-                return Ok(());
-            }
-            let ring = KeyRing::existing(&path, &keys, limit).map_err(|e| {
-                anyhow::anyhow!(
-                    "{e}: restore the keys with `kyubi keys restore` and the recovery key"
-                )
-            })?;
-            writeln!(
-                out,
-                "Current data key: {} ({:?}), in use since {} ms",
-                ring.current(),
-                ring.algorithm(),
-                ring.current_since_ms()
-            )?;
-        }
-        KeysCommand::Rotate => {
-            let id = KeyRing::rotate(&path, &keys, limit, now)?;
-            writeln!(
-                out,
-                "New records now use data key {id}; older keys stay for older records."
-            )?;
-        }
-        KeysCommand::Restore { recovery_key } => {
-            KeyRing::restore(&path, &keys, recovery_key, limit).map_err(|e| match e {
-                kyubi_security::keys::KeyError::WrongKey => anyhow::anyhow!(
-                    "this recovery key does not open the site's keys (or this computer holds another site's keys)"
-                ),
-                other => anyhow::anyhow!("{other}"),
-            })?;
-            KeyRing::existing(&path, &keys, limit)?;
-            writeln!(out, "The site's keys open on this computer.")?;
-        }
-        KeysCommand::OpenFile { from, to, purpose } => {
-            anyhow::ensure!(!to.exists(), "{} already exists", to.display());
-            let ring = KeyRing::existing(&path, &keys, limit).map_err(|e| {
-                anyhow::anyhow!(
-                    "{e}: restore the keys with `kyubi keys restore` and the recovery key"
-                )
-            })?;
-            let opened = open_any(&ring, purpose, from, to, limit);
-            if let Err(e) = opened {
-                let _ = std::fs::remove_file(to);
-                return Err(e.into());
-            }
-            writeln!(out, "A readable copy is in {}.", to.display())?;
-        }
-        KeysCommand::EncryptCopy { from, to } => {
-            let copied = encrypt_copy(config, from, to, owners, now)?;
-            writeln!(
-                out,
-                "Copied {copied} records, encrypted and sealed in {}.",
-                to.display()
-            )?;
-        }
-    }
-    Ok(())
-}
-
 /// Copy the log in `from` into the empty folder `to`: each record opened if it is encrypted,
 /// then encrypted with the current data key and sealed in a new chain, which is verified.
-fn encrypt_copy(
+pub(crate) fn encrypt_copy(
     config: &std::path::Path,
     from: &std::path::Path,
     to: &std::path::Path,
@@ -526,7 +443,7 @@ impl<W: std::io::Write> std::io::Write for SealingWriter<W> {
 }
 
 /// Write a readable copy of the file at rest `from` (chunked or whole) to the new file `to`.
-fn open_any(
+pub(crate) fn open_any(
     ring: &KeyRing,
     purpose: &str,
     from: &std::path::Path,
