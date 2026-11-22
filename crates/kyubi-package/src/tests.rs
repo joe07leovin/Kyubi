@@ -60,7 +60,12 @@ fn wrong_manifest_arguments_are_refused() {
             stop: Stop::Withheld("stopped"),
             serve: |_| async { Ok(()) },
         };
-        assert!(run(package, wrong, &mut Vec::new()).is_err());
+        let refused = run(package, wrong, &mut Vec::new()).unwrap_err();
+        // The words the packages that show the cause have always used.
+        assert!(
+            refused == "Expected artifact, fingerprint and length" || refused == "Invalid length",
+            "{refused}"
+        );
     }
 }
 

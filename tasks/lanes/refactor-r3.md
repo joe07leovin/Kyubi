@@ -1,5 +1,5 @@
 # R3: one shared package runtime
-Status: BRIEF (reviewer for the owner 2026-11-22: tasks/known-holes.md "Refactoring" R3, holes 9
+Status: BUILT in part (17 of 23 packages; see Result). Was BRIEF (reviewer for the owner 2026-11-22: tasks/known-holes.md "Refactoring" R3, holes 9
 and 19; plan shown before any code)
 
 Branch: main-work/refactor-r3, from origin/main. Never push to main.
@@ -65,3 +65,12 @@ The host side (supervision, restart budget, delivery waits: holes 9 and 19, fixe
 protocol code of any package; R6 (commands).
 
 ## Result
+| Step | Commit | What |
+|---|---|---|
+| 2 rule | 4bcc7251 | `packages_start_through_the_shared_runtime`: OWN_START_UP (23) may only shrink |
+| 3 runtime | e9d7d1b5 | kyubi-package `main(Package)`: manifest flag, runtime (one thread, several, or the policy's count), serve, exit code and the package's stop line (withheld, or the cause after a prefix); 5 tests with a fake package |
+| 4 packages | 0ac13bed, 3503b4bb, 7801f095 | 17 packages move: 8 plant sources and templates, fins, iec104, kafka, notify, 3 write/intake packages, influxdb, sqlserver; each `main.rs` is its declaration (13-25 lines) |
+| words kept | this commit | the refusal of wrong manifest arguments keeps "Expected artifact, fingerprint and length" (shown by the packages that say their cause) |
+| 5 waits | not changed | kyubi-kafka (pause while its local queue is full) and kyubi-iec104 (fixed reconnect delay) are constant waits, not retry schedules; a `Backoff` with no growth and no jitter would change nothing |
+| left (6) | listed | kyubi-mqtt, native-mqtt-in, native-http-json, native-sql-in, template-business (tools with several modes, `--check`, `--simulate`, `--collect`, `record`, sharing one runtime synchronously), sealed-link (no async runtime). They need a modes hook in the runtime; owner to decide whether that is worth it |
+| tests | | moved packages 154 passed, 0 failed; kyubi-package 5; architecture 35; runtime_documents (runs `--package-manifest`) ok. Full affected run not yet |

@@ -82,7 +82,7 @@ where
 {
     if args.first().is_some_and(|arg| arg == "--package-manifest") {
         let [_, artifact, digest, length] = args.as_slice() else {
-            return Err("Expected artifact, digest and length".into());
+            return Err("Expected artifact, fingerprint and length".into());
         };
         let length = length.parse().map_err(|_| "Invalid length")?;
         let manifest = (package.manifest)(artifact.clone(), digest.clone(), length)?;
