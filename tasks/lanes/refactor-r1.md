@@ -230,3 +230,13 @@ format through `role::format`, the roles' global port registry). It comes throug
 | Other tests | `the_bus_stops_engines_in_reverse_order_each_finishing_before_its_log_closes`, `an_engine_over_its_memory_budget_is_degraded_and_its_pools_are_declared` |
 | Affected (base origin/main, 89 crates) | fmt, clippy, architecture (39) ok; 2,543 passed, 1 failed: the storage refusal |
 `AFFECTED RUN FAILED: base origin/main, 89 crates, head f81eeb7f` for that one only.
+
+### 3b: the log opener (2b494fae)
+| What | How |
+|---|---|
+| Port | `engine_ports::LogOpener` (storage, writer, reader); `Logs = Arc<dyn LogOpener>` in `Ports.logs` replaces the bare storage handle; production `engine_ports::Wal` (kyubi-wal on the disk) built in kyubi-bin |
+| Engine paths | the run loop's writer (`setup.logs.writer`) and every engine reader (`log_view::open_on`) open through it |
+| Rule | `the_engine_opens_its_logs_on_the_storage_it_is_given` also refuses `WalWriter::<..>::open`, `open_blocking`, `WalReader::open_detached` in engine modules (checked: fails on the old run.rs line) |
+| Test | `the_engine_reads_its_logs_through_the_opener_it_is_given_and_stops_on_its_refusal` |
+| Affected (base origin/main, 89 crates) | fmt, clippy, architecture (39) ok; 2,544 passed, 1 failed: the storage refusal |
+`AFFECTED RUN FAILED: base origin/main, 89 crates, head 2b494fae` for that one only.
