@@ -1,0 +1,32 @@
+# Ask the data: how far one query over the read sides may go. A query is one read-only SELECT
+# over the views in data-views.toml; anything else is refused before it runs.
+
+# Rows filled into one view at most; a read side with more is cut, and the answer says so.
+view_rows = 5000
+# Rows and bytes (values as JSON text) in one answer; past either the answer stops and says why.
+answer_rows = 1000
+answer_bytes = 524288
+# Longest a query may run (filling the views not included); then it is stopped.
+time_ms = 5000
+# Longest query text, and longest value filled from a read side (a longer one is cut).
+sql_bytes = 8192
+value_bytes = 4096
+# SQLite's page cache for one query, in KiB.
+cache_kib = 16384
+# Deepest expression, and most SELECTs joined by UNION and the like.
+expr_depth = 64
+compound_selects = 8
+# How often, in SQLite steps, the time limit is looked at.
+check_every_ops = 1000
+# Most views in data-views.toml, and most columns in one view.
+views = 32
+columns = 64
+# Query texts kept beside the access log (the record names each text's SHA-256); oldest first out.
+kept_queries = 2000
+# The SQL functions a query may call. Every other function is refused.
+functions = [
+  "abs", "avg", "coalesce", "count", "date", "datetime", "glob", "group_concat", "ifnull",
+  "iif", "instr", "julianday", "length", "like", "lower", "ltrim", "max", "min", "nullif",
+  "printf", "replace", "round", "rtrim", "strftime", "substr", "substring", "sum", "time",
+  "total", "trim", "typeof", "unixepoch", "upper",
+]

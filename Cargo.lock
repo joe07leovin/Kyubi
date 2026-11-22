@@ -2607,6 +2607,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-data-sql"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "kyubi-engine-api",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tokio",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-documents"
 version = "0.1.0"
 dependencies = [
@@ -2721,6 +2735,7 @@ dependencies = [
  "kyubi-command-contract",
  "kyubi-core",
  "kyubi-credentials",
+ "kyubi-data-sql",
  "kyubi-engine-api",
  "kyubi-http-authorization",
  "kyubi-process",
@@ -3395,6 +3410,7 @@ dependencies = [
  "kyubi-context-contract",
  "kyubi-core",
  "kyubi-credentials",
+ "kyubi-data-sql",
  "kyubi-documents",
  "kyubi-engine-api",
  "kyubi-front-door",

@@ -33,7 +33,7 @@ proof) is in [holes-detail.md](holes-detail.md); this page stays short. Updated 
 | 15c | FUXA as the free greenfield SCADA pack (generator export + starter stack), Ignition for paying sites; generator under Model > Exports, approve-first publishing (owner 2026-11-22) | todo |
 | 15d | User-facing files in strict YAML (owner 2026-11-22): rules, schemas, formulas, grammars, packs as shown in Git and the SDK; one strict YAML subset (no anchors/aliases/tags); internal settings may stay TOML | todo |
 | 16 | Corrections reaching outputs; group confirm | ✅ |
-| 17 | Ask the data in plain words (SQL over read sides) | ⏳ |
+| 17 | Ask the data in plain words (SQL over read sides) | 🔄 built (main-work/ask-the-data), review pending |
 | 17b | Syntax engine: naming grammars as packs (ISA-5.1 first), FSM parser, infer from examples AND from standard documents, check/build/suggest; autocomplete (trie read side) in Ask, Rules and Set-up first, then all text fields; live diagnostics like an editor (red: invalid or not in the model, with "did you mean" quick fixes from the trie; amber: valid but not existing yet, kept only as a placeholder that waits and wakes when it appears; blue: units/style), the same checker for typed and Ask-drafted rules; ISA-88 switched on by batch evidence | ⏳ after R1, with item 11 |
 
 ## 4. Run safely and comply
