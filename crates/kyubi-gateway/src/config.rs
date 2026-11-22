@@ -35,6 +35,9 @@ pub(crate) struct Config {
     /// written through; its settings document names the system's write profile.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub business_driver: Option<DriverPin>,
+    /// Bounds of business writes; required with a business point.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub business_limits: Option<BusinessLimits>,
     /// The installed command-intake package requests and results travel through.
     pub intake: IntakePin,
     pub points: Vec<Point>,
@@ -42,6 +45,17 @@ pub(crate) struct Config {
     pub resolved_operating: Option<ResolvedOperating>,
     #[serde(skip)]
     pub launches: Option<Launches>,
+}
+/// Bounds of business writes (settings, rules.md 13).
+#[derive(Deserialize, Serialize, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct BusinessLimits {
+    /// Most bytes a request's fields (a JSON object) may have.
+    pub parameters_bytes: std::num::NonZeroUsize,
+    /// Longest id a business system may give a created record; a longer one is uncertain.
+    pub external_id_bytes: std::num::NonZeroUsize,
+    /// Most created ids held for read-back at once; one dropped ends as not reached.
+    pub created_ids: std::num::NonZeroUsize,
 }
 /// An exact installed package: id, version and digest as review printed them.
 #[derive(Deserialize, Serialize, Clone)]
@@ -390,9 +404,10 @@ impl Config {
                 ensure!(
                     p.record.is_some()
                         && c.business_driver.is_some()
+                        && c.business_limits.is_some()
                         && p.pv.is_none()
                         && p.settle_ms > 0,
-                    "a business point (json) needs the business package, its record binding and a settle time, and no process value"
+                    "a business point (json) needs the business package, business_limits, its record binding and a settle time, and no process value"
                 );
             } else {
                 ensure!(
@@ -643,6 +658,7 @@ mod tests {
             requesters: vec!["requester".into()],
             approvers: vec!["approver".into()],
             business_driver: None,
+            business_limits: None,
             driver: DriverPin {
                 credentials: Vec::new(),
                 adapter: "driver".into(),

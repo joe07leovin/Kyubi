@@ -483,7 +483,10 @@ fn a_business_request_seals_its_parameters_and_a_device_request_keeps_its_bytes(
         device.context().clone(),
     )
     .unwrap()
-    .with_parameters(br#"{"asset":"P-101","description":"vibration high, inspect"}"#.to_vec())
+    .with_parameters(
+        br#"{"asset":"P-101","description":"vibration high, inspect"}"#.to_vec(),
+        4096,
+    )
     .unwrap();
     let audit = CommandAudit::requested(business.clone());
     let back = Record::of(&audit)
@@ -509,9 +512,17 @@ fn a_business_request_seals_its_parameters_and_a_device_request_keeps_its_bytes(
         vec![b' '; 5000],
         Vec::new(),
     ] {
-        assert!(plain().with_parameters(bad).is_err());
+        assert!(plain().with_parameters(bad, 4096).is_err());
     }
-    assert!(device.clone().with_parameters(b"{}".to_vec()).is_err());
+    assert!(
+        device
+            .clone()
+            .with_parameters(b"{}".to_vec(), 4096)
+            .is_err()
+    );
+    // The limit is the caller's setting: the same object fits a larger one.
+    assert!(plain().with_parameters(br#"{"a":1}"#.to_vec(), 6).is_err());
+    assert!(plain().with_parameters(br#"{"a":1}"#.to_vec(), 7).is_ok());
     assert!(
         CommandRequest::new(
             CommandId::new("wo-3").unwrap(),

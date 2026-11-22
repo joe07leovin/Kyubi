@@ -5,15 +5,13 @@ use kyubi_core::{ChannelId, EdgeId, Limit, LogId, Record, RecordRef, SeqId};
 use kyubi_wal::{Manifest, WalConfig, WalReader};
 use std::collections::HashMap;
 use std::sync::Arc;
-/// Most business record ids held for read-back at once.
-pub(crate) const CREATED_CAPACITY: usize = 4096;
 pub(crate) struct Observations {
     reader: WalReader,
     cursor: Option<SeqId>,
     rows: std::num::NonZeroU32,
     pub latest: HashMap<ChannelId, CommandObservation>,
     /// Business records the reader recorded for a business point: (point alias, the record's
-    /// id) to where it is sealed. Bounded by [`CREATED_CAPACITY`].
+    /// id) to where it is sealed. Bounded by the `business_limits.created_ids` setting.
     pub created: HashMap<(String, String), RecordRef>,
     // Private catch-up state is never used for command authorization.
     retained: HashMap<ChannelId, CommandObservation>,
@@ -136,7 +134,8 @@ impl Observations {
                             && b.instance == identity.instance.as_str()
                             && b.entity_kind == identity.entity_kind.as_str()
                     }) {
-                        if self.created.len() >= CREATED_CAPACITY
+                        let capacity = config.business_limits.map_or(0, |l| l.created_ids.get());
+                        if self.created.len() >= capacity
                             && let Some(oldest) = self.created.keys().next().cloned()
                         {
                             // Only ids awaited within a settle time matter; one lost here ends
@@ -246,6 +245,7 @@ mod tests {
                 business: None,
             }),
             business_driver: None,
+            business_limits: None,
             driver: crate::config::DriverPin {
                 credentials: Vec::new(),
                 adapter: "driver".into(),

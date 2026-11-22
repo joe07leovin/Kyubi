@@ -593,7 +593,10 @@ fn work_order(id: &str) -> kyubi_command_contract::command::CommandRequest {
         f::request(id).context().clone(),
     )
     .unwrap()
-    .with_parameters(br#"{"asset":"P-101","description":"vibration high"}"#.to_vec())
+    .with_parameters(
+        br#"{"asset":"P-101","description":"vibration high"}"#.to_vec(),
+        4096,
+    )
     .unwrap()
 }
 

@@ -449,13 +449,21 @@ pub fn open(
             Ok((h.name.clone(), value))
         })
         .collect::<Result<Vec<_>, String>>()?;
-    let timeout = Duration::from_millis(
-        draft.values["timeout_ms"]
+    let millis = |id: &str| {
+        draft.values[id]
             .parse::<u64>()
-            .map_err(|_| "timeout_ms is not a number")?,
-    );
+            .map(Duration::from_millis)
+            .map_err(|_| format!("{id} is not a number"))
+    };
+    let (connect, timeout) = (millis("connect_timeout_ms")?, millis("timeout_ms")?);
+    if connect >= timeout {
+        return Err("connect_timeout_ms must be below timeout_ms".into());
+    }
+    // The stages are told apart by the client, not by the operating system's error kinds:
+    // not connected within its own time is "not sent"; after that, no answer is "uncertain".
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(connect)
         .timeout(timeout)
         .build()
         .map_err(|e| e.to_string())?;

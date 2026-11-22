@@ -94,7 +94,7 @@ fn frame(endpoint: String, profile: &str, consent: bool) -> DriverOpen {
         state: String::new(),
         acknowledge_insecure: consent,
         document: Some(format!(
-            "[http_json_write]\nprofile = '{profile}'\ntimeout_ms = '500'\n"
+            "[http_json_write]\nprofile = '{profile}'\nconnect_timeout_ms = '200'\ntimeout_ms = '500'\n"
         )),
         saved: None,
         encoding: Some("json".into()),
@@ -314,6 +314,12 @@ fn what_cannot_be_written_is_refused_at_open() {
             "{action} {endpoint}"
         );
     }
+    // Connecting may not take as long as the whole answer.
+    let mut slow = frame(good.into(), PROFILE, true);
+    slow.document = Some(format!(
+        "[http_json_write]\nprofile = '{PROFILE}'\nconnect_timeout_ms = '500'\ntimeout_ms = '500'\n"
+    ));
+    assert!(native_http_json_write::open(&point("open-work-order"), &slow, &mut session).is_err());
     // A missing credential: refused, naming the reference only.
     let said = native_http_json_write::open(
         &point("open-work-order"),

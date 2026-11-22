@@ -19,9 +19,6 @@ pub fn identity_valid(actor: &ActorId) -> bool {
         && !actor.as_str().chars().any(char::is_control)
 }
 
-/// Most bytes a business point's parameters (a JSON object) may have.
-pub const MAX_PARAMETERS: usize = 4096;
-
 fn target_valid(target: &SourceChannel) -> bool {
     (value::writable(target.encoding) || target.encoding == PayloadEncoding::Json)
         && target.address.as_str().len() <= 4096
@@ -262,14 +259,18 @@ impl CommandRequest {
         })
     }
     /// The same request carrying a business point's parameters: a JSON object of at most
-    /// [`MAX_PARAMETERS`] bytes, for a target whose encoding is JSON.
+    /// `limit` bytes (the gateway's setting), for a target whose encoding is JSON.
     ///
     /// # Errors
-    /// Not a business point, or not a bounded JSON object.
-    pub fn with_parameters(mut self, parameters: Vec<u8>) -> Result<Self, ValueError> {
+    /// Not a business point, or not a JSON object within `limit`.
+    pub fn with_parameters(
+        mut self,
+        parameters: Vec<u8>,
+        limit: usize,
+    ) -> Result<Self, ValueError> {
         if self.target.encoding != PayloadEncoding::Json
             || parameters.is_empty()
-            || parameters.len() > MAX_PARAMETERS
+            || parameters.len() > limit
             || !serde_json::from_slice::<serde_json::Value>(&parameters)
                 .is_ok_and(|v| v.is_object())
         {
@@ -351,7 +352,9 @@ impl CommandRequest {
         if with_parameters {
             let parameters = dec.bytes()?;
             if !parameters.is_empty() {
-                return Ok(request.with_parameters(parameters.to_vec())?);
+                // Sealed already within the gateway's limit; the record's own bound holds it.
+                let length = parameters.len();
+                return Ok(request.with_parameters(parameters.to_vec(), length)?);
             }
         }
         Ok(request)

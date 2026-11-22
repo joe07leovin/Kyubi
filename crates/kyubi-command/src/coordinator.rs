@@ -640,6 +640,7 @@ impl<L: LogStore> CommandCoordinator<L> {
         let outcome = match outcome {
             // A business write is reached only through the id the system gave; an id that is no
             // plain short text, or an acceptance with no id, cannot be read back: uncertain.
+            // The id's length is bounded by the gateway's setting before it gets here.
             WriteOutcome::Created(external) if business && plain_id(&external) => {
                 ExecutionResult::Created(external)
             }
@@ -819,11 +820,7 @@ impl<L: LogStore> CommandCoordinator<L> {
     }
 }
 
-/// Longest id a business system may give a created record.
-pub const MAX_EXTERNAL_ID: usize = 128;
-
-/// An id a business system gave: non-empty, at most [`MAX_EXTERNAL_ID`] bytes, no control
-/// characters.
+/// An id a business system gave: non-empty, no control characters.
 fn plain_id(id: &str) -> bool {
-    !id.is_empty() && id.len() <= MAX_EXTERNAL_ID && !id.chars().any(char::is_control)
+    !id.is_empty() && !id.chars().any(char::is_control)
 }

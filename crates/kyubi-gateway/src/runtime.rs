@@ -382,7 +382,13 @@ async fn intake(
             },
         )
         .and_then(|r| match &input.parameters {
-            Some(fields) => r.with_parameters(serde_json::to_vec(fields).unwrap_or_default()),
+            Some(fields) => r.with_parameters(
+                serde_json::to_vec(fields).unwrap_or_default(),
+                shared
+                    .config
+                    .business_limits
+                    .map_or(0, |l| l.parameters_bytes.get()),
+            ),
             None => Ok(r),
         });
         let request = match request {
@@ -619,6 +625,18 @@ async fn worker(
                     let outcome = tokio::time::timeout(budget.duration(), driver.write(&operation))
                         .await
                         .unwrap_or(WriteOutcome::Uncertain);
+                    // An id longer than the setting cannot be read back: uncertain, never claimed.
+                    let outcome = match outcome {
+                        WriteOutcome::Created(id)
+                            if shared
+                                .config
+                                .business_limits
+                                .is_none_or(|l| id.len() > l.external_id_bytes.get()) =>
+                        {
+                            WriteOutcome::Uncertain
+                        }
+                        other => other,
+                    };
                     let receipt = shared
                         .coordinator
                         .lock()

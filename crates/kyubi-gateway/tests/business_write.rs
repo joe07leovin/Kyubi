@@ -242,7 +242,7 @@ async fn a_work_order_is_approved_created_once_and_reached_when_its_id_is_read_b
     std::fs::write(
         &settings,
         format!(
-            "[http_json_write]\nprofile = '{}'\ntimeout_ms = '2000'\n",
+            "[http_json_write]\nprofile = '{}'\nconnect_timeout_ms = '1000'\ntimeout_ms = '2000'\n",
             profile.display()
         ),
     )
@@ -275,6 +275,7 @@ async fn a_work_order_is_approved_created_once_and_reached_when_its_id_is_read_b
             "password": "env:KYUBI_DISPOSABLE_PASSWORD",
             "requesters": ["requester"], "approvers": ["approver"],
             "driver": driver, "business_driver": business, "intake": intake,
+            "business_limits": {"parameters_bytes": 4096, "external_id_bytes": 128, "created_ids": 4096},
             "points": [order("work-order", 2_000), order("quick-order", 500)]
         }))
         .unwrap(),

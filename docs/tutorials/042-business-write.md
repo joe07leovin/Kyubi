@@ -48,7 +48,17 @@ record = { scope = "demo-plant", instance = "maint", entity_kind = "cmdbuild.pro
 ```toml
 [http_json_write]
 profile = "/srv/kyubi/connectors/native-openmaint/write.json"
-timeout_ms = "10000"
+connect_timeout_ms = "3000"          # not reached in time: nothing was sent
+timeout_ms = "10000"                 # no answer in time after sending: uncertain
+```
+
+The gateway's settings bound business writes too:
+
+```toml
+[business_limits]
+parameters_bytes = 4096    # most bytes a request's fields may have
+external_id_bytes = 128    # longest id the system may give; a longer one is uncertain
+created_ids = 4096         # ids held for read-back at once
 ```
 
 ## The write profile is data
