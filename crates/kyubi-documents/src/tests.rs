@@ -117,6 +117,7 @@ async fn ask_findings_are_kept_only_where_the_cited_page_says_them() {
         response_bytes: 65536,
         timeout_seconds: 5,
         retries: 0,
+        cannot_chars: 240,
     };
     let f = datasheet::ask(&pages, &[&recorded], &limits).await.unwrap();
     assert!(has(&f, "type", "P-101", "Centrifugal pump"));

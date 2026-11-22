@@ -4,7 +4,6 @@
 //! version is and what it is linked to; this keeps only its bytes. Nothing here is a folder:
 //! folders are views over links ([`crate::Documents::folder`]).
 use kyubi_security::keyring::{Algorithm, KeyRing, Sealed};
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
 
@@ -93,11 +92,7 @@ impl Store {
         file.extend_from_slice(&sealed.nonce);
         file.extend_from_slice(&sealed.ciphertext);
         let disk = |e: std::io::Error| StoreError::Disk(e.to_string());
-        let part = self.dir.join(format!("{version}.part"));
-        let mut out = std::fs::File::create(&part).map_err(disk)?;
-        out.write_all(&file).map_err(disk)?;
-        out.sync_all().map_err(disk)?;
-        std::fs::rename(&part, self.path(&version)).map_err(disk)?;
+        kyubi_fs::save_private(&self.path(&version), &file).map_err(disk)?;
         Ok((version, true))
     }
 

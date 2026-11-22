@@ -10,9 +10,6 @@ static DATED: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^\s*(\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?)\b").expect("date pattern")
 });
 
-/// Longest event text kept from one line.
-const EVENT_CHARS: usize = 240;
-
 /// Read a logbook's events per machine.
 ///
 /// # Errors
@@ -27,7 +24,7 @@ pub fn read(bytes: &[u8], settings: &Settings) -> Result<Vec<Finding>, Refused> 
             return Err(refused("the logbook has more lines than lines allows"));
         }
         let dated = DATED.captures(line).map(|c| c[1].to_owned());
-        let event: String = line.trim().chars().take(EVENT_CHARS).collect();
+        let event: String = line.trim().chars().take(settings.event_chars).collect();
         let mut seen = std::collections::BTreeSet::new();
         for tag in tags.find_iter(line) {
             if !seen.insert(tag.as_str()) {

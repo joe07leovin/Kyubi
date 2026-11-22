@@ -240,6 +240,7 @@ async fn ask_answers_through_search_and_always_quotes_the_page() {
         response_bytes: 1 << 16,
         timeout_seconds: 5,
         retries: 0,
+        cannot_chars: 240,
     };
     let good =
         Recorded(r#"{"answer":"80 °C","passage":1,"quote":"High temperature alarm at 80 °C"}"#);

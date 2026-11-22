@@ -36,6 +36,10 @@ pub struct Settings {
     pub passage_chars: usize,
     /// Passages kept in the index at most.
     pub passages: usize,
+    /// Longest logbook event kept, in characters; longer lines are cut.
+    pub event_chars: usize,
+    /// Most filing places proposed for one document.
+    pub proposed: usize,
 }
 
 impl Settings {

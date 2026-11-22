@@ -21,3 +21,7 @@ dims = 256
 passage_chars = 800
 # Passages kept in the index at most.
 passages = 400000
+# Longest logbook event kept, in characters; longer lines are cut.
+event_chars = 240
+# Most filing places proposed for one document.
+proposed = 32

@@ -38,10 +38,9 @@ struct Shared {
     /// Where each name was uploaded from (`machine:P-101` on a machine's page), a filing hint
     /// for this run of the engine; filing from the content holds without it.
     hints: std::collections::BTreeMap<String, String>,
+    /// Most filing places proposed for one document (settings).
+    proposed: usize,
 }
-
-/// Links proposed for one document at most.
-const PROPOSED: usize = 32;
 
 /// The folder a person's uploads of `kind` go to, beside the configuration.
 fn folder_of(kind: Kind) -> &'static str {
@@ -144,6 +143,7 @@ impl DocumentSide {
                 index: Index::new(&settings).map_err(|e| anyhow!("{e}"))?,
                 refused: vec![],
                 hints: std::collections::BTreeMap::new(),
+                proposed: settings.proposed,
             }),
             seal,
             folder: folder.clone(),
@@ -381,18 +381,7 @@ impl DocumentSide {
             let dir = self.folder.join(folder_of(kind));
             std::fs::create_dir_all(&dir).map_err(|_| api::Error::Unavailable)?;
             let path = dir.join(&file.name);
-            let temporary = dir.join(format!(".{}.upload", version));
-            let written = std::fs::File::create(&temporary).and_then(|mut f| {
-                std::io::Write::write_all(&mut f, content)?;
-                f.sync_all()
-            });
-            if written
-                .and_then(|()| std::fs::rename(&temporary, &path))
-                .is_err()
-            {
-                let _ = std::fs::remove_file(&temporary);
-                return Err(api::Error::Unavailable);
-            }
+            kyubi_fs::save(&path, content).map_err(|_| api::Error::Unavailable)?;
         }
         if let Some(from) = &file.from
             && let Ok(mut shared) = self.shared.write()
@@ -411,7 +400,7 @@ impl DocumentSide {
     fn proposal(shared: &Shared, version: &str, targets: &[(String, String)]) -> Vec<String> {
         shared.documents.get(version).map_or_else(Vec::new, |kept| {
             let from = shared.hints.get(&kept.name).map(String::as_str);
-            kyubi_documents::filing::proposed(kept, targets, from, PROPOSED)
+            kyubi_documents::filing::proposed(kept, targets, from, shared.proposed)
         })
     }
 
