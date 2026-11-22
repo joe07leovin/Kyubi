@@ -1716,3 +1716,46 @@ fn only_the_clr_forms_the_sealed_reading() {
         "crates forming the sealed reading themselves (use kyubi_clr::seal): {found:?}"
     );
 }
+
+// ---- Formula engine (tasks/lanes/formula-engine.md) ----
+
+/// Every KPI is a formula in a pack: no crate's production code names one of the shipped
+/// formulas (as an identifier or a word, in any case), so a new KPI never needs code.
+#[test]
+fn no_kpi_is_named_in_code() {
+    let meta = metadata();
+    let folder = meta.workspace_root.join("config/formulas");
+    let mut ids = BTreeSet::new();
+    for entry in std::fs::read_dir(&folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|e| e != "toml") {
+            continue;
+        }
+        let pack: toml::Table = toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        for formula in pack
+            .get("formula")
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            ids.insert(formula["id"].as_str().unwrap().to_ascii_lowercase());
+        }
+    }
+    assert!(ids.len() >= 4, "the shipped packs hold the example KPIs");
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut found = BTreeSet::new();
+    for (name, package) in workspace_packages(&meta) {
+        for text in production_text(package) {
+            let lower = text.to_ascii_lowercase();
+            for token in lower.split(|c: char| !word(c)) {
+                if ids.contains(token) {
+                    found.insert(format!("{name}: {token}"));
+                }
+            }
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "KPIs named in code (put them in a formula pack): {found:?}"
+    );
+}

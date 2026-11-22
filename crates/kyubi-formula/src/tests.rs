@@ -169,8 +169,8 @@ fn shipped_packs_load_in_dependency_order() {
         .map(|f| f.id.as_str())
         .collect::<Vec<_>>();
     let at = |id: &str| order.iter().position(|o| *o == id).unwrap();
-    assert!(at("availability") < at("oee") && at("performance") < at("oee"));
-    assert!(at("quality") < at("oee") && at("oee") < at("line_oee"));
+    assert!(at("oee_availability") < at("oee") && at("oee_performance") < at("oee"));
+    assert!(at("oee_quality") < at("oee") && at("oee") < at("line_oee"));
     assert_eq!(order.len(), 8);
     let oee = catalogue.formula("oee").unwrap();
     assert_eq!(oee.window_start(SHIFT + 3 * H), SHIFT);
@@ -266,12 +266,12 @@ fn oee_per_machine_and_line_from_readings() {
     plant.next_shift("m1");
     // Running 4 h + 1.5 h + 1 h = 6.5 h of a planned 7 h (8 h less the planned stop).
     let availability = 6.5 / 7.0;
-    close(plant.value("availability", "m1"), availability);
+    close(plant.value("oee_availability", "m1"), availability);
     close(
-        plant.value("performance", "m1"),
+        plant.value("oee_performance", "m1"),
         20.0 * 1000.0 / (6.5 * 3600.0),
     );
-    close(plant.value("quality", "m1"), 0.95);
+    close(plant.value("oee_quality", "m1"), 0.95);
     let m1 = availability * (20.0 * 1000.0 / 23400.0) * 0.95 * 100.0;
     close(plant.value("oee", "m1"), m1);
     let m2 = availability * (20.0 * 1170.0 / 23400.0) * 100.0;
@@ -334,21 +334,21 @@ fn a_figure_that_cannot_be_computed_is_a_gap_with_its_reason() {
     let odd = plant.read("odd", "state", SHIFT, 9.0);
     plant.next_shift("idle");
     assert_eq!(
-        plant.gap("performance", "idle"),
+        plant.gap("oee_performance", "idle"),
         "division by zero: time_in(state, 'running', window) is 0"
     );
-    assert_eq!(plant.value("availability", "idle"), 0.0);
+    assert_eq!(plant.value("oee_availability", "idle"), 0.0);
     assert!(
         plant
             .gap("oee", "idle")
-            .starts_with("performance of idle: division by zero")
+            .starts_with("oee_performance of idle: division by zero")
     );
     assert_eq!(
-        plant.gap("availability", "gapped"),
+        plant.gap("oee_availability", "gapped"),
         "state has a sealed gap in the window"
     );
     assert_eq!(
-        plant.gap("availability", "odd"),
+        plant.gap("oee_availability", "odd"),
         format!("state reads 9, which is not one of its states (record {odd})")
     );
     // Nothing it reads arrived: quality is not computed for it at all (only what changes).
@@ -356,9 +356,9 @@ fn a_figure_that_cannot_be_computed_is_a_gap_with_its_reason() {
         !plant
             .results
             .iter()
-            .any(|r| r.instance == "odd" && r.formula == "quality")
+            .any(|r| r.instance == "odd" && r.formula == "oee_quality")
     );
-    assert_eq!(plant.gap("quality", "idle"), "no reading of good");
+    assert_eq!(plant.gap("oee_quality", "idle"), "no reading of good");
 }
 
 #[test]
@@ -368,16 +368,20 @@ fn late_data_reopens_only_what_it_touches_and_seals_a_revision() {
     plant.shift("m1", 1000.0, 950.0, 250.0);
     plant.next_shift("m1");
     let before = plant.results.len();
-    let quality = plant.value("quality", "m1");
+    let quality = plant.value("oee_quality", "m1");
     close(quality, 0.95);
     // A good-count reading from 13:59:30 arrives after the shift was sealed (origin trusted).
     let wall = SHIFT + 8 * H + 4 * MIN;
     plant.late("m1", "good", SHIFT + 8 * H - 30_000, wall, 900.0 + 960.0);
     let new = &plant.results[before..];
     let names = new.iter().map(|r| r.formula.as_str()).collect::<Vec<_>>();
-    assert_eq!(names, ["quality", "oee"], "only quality and what reads it");
+    assert_eq!(
+        names,
+        ["oee_quality", "oee"],
+        "only quality and what reads it"
+    );
     assert!(new.iter().all(|r| r.revision == 1 && r.from_ms == SHIFT));
-    close(plant.value("quality", "m1"), 0.96);
+    close(plant.value("oee_quality", "m1"), 0.96);
     // The same figure again seals nothing.
     let count = plant.results.len();
     plant.late(
@@ -510,7 +514,7 @@ fn an_input_with_more_readings_than_kept_makes_its_window_a_gap() {
     plant.read("m1", "good", SHIFT + H, 2.0);
     plant.next_shift("m1");
     assert_eq!(
-        plant.gap("quality", "m1"),
+        plant.gap("oee_quality", "m1"),
         "more readings of total in the window than kept (samples_per_input)"
     );
     assert!(plant.engine.health().overflowed > 0);
@@ -586,7 +590,7 @@ fn the_look_budget_and_checkpoint_answer() {
     plant.read("m1", "state", SHIFT, 1.0);
     plant.read("m1", "state", SHIFT + 2 * H, 4.0);
     let last = plant.read("m1", "state", SHIFT + 4 * H, 1.0);
-    let look = plant.engine.look("availability", "m1").unwrap();
+    let look = plant.engine.look("oee_availability", "m1").unwrap();
     assert!(look.sealed.is_none());
     let (from, to, outcome) = look.open.unwrap();
     assert_eq!((from, to), (SHIFT, SHIFT + 4 * H));

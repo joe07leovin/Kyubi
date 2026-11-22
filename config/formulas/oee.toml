@@ -3,7 +3,7 @@
 edition = "oee-example-1"
 
 [[formula]]
-id = "availability"
+id = "oee_availability"
 title = "Availability: running time over planned time"
 unit = "1"
 window = "8h"
@@ -11,7 +11,7 @@ offset = "6h"
 expression = "time_in(state, 'running', window) / (window_length - time_in(state, 'planned_stop', window))"
 
 [[formula]]
-id = "performance"
+id = "oee_performance"
 title = "Performance: ideal time of the parts made over running time"
 unit = "1"
 window = "8h"
@@ -19,7 +19,7 @@ offset = "6h"
 expression = "ideal_cycle * delta(total, window) / time_in(state, 'running', window)"
 
 [[formula]]
-id = "quality"
+id = "oee_quality"
 title = "Quality: good parts over parts made"
 unit = "1"
 window = "8h"
@@ -32,7 +32,7 @@ title = "Overall equipment effectiveness"
 unit = "%"
 window = "8h"
 offset = "6h"
-expression = "availability * performance * quality"
+expression = "oee_availability * oee_performance * oee_quality"
 
 [[formula]]
 id = "line_oee"
