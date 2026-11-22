@@ -7,6 +7,8 @@ use std::{collections::BTreeMap, sync::Mutex};
 /// The simulator's Ask: off until a person chooses.
 pub(crate) struct AskSim {
     at_ms: i64,
+    /// Upload limits, from the shipped settings.
+    uploads: Uploads,
     state: Mutex<State>,
 }
 
@@ -19,17 +21,37 @@ struct State {
 }
 
 const STEP: &str = "Start a local chat server on this computer, CPU only: llama-server -m <model.gguf> -ngl 0 --port 8080. Kyubi does not download the model: get a GGUF model from a publisher you trust and check its SHA-256 against theirs.";
-const TYPES: [&str; 3] = ["text/plain", "text/csv", "text/markdown"];
-const UPLOAD_BYTES: usize = 32_768;
+/// The shipped Ask settings; the simulator takes its upload limits from their `[uploads]`.
+const SHIPPED: &str = include_str!("../../../config/ask-setup.toml");
+
+/// The upload limits of the shipped settings (`[uploads]` in config/ask-setup.toml).
+#[derive(serde::Deserialize)]
+struct Uploads {
+    max_bytes: usize,
+    media_types: Vec<String>,
+    per_question: u64,
+}
+
+#[derive(serde::Deserialize)]
+struct Shipped {
+    uploads: Uploads,
+}
+
+fn shipped_uploads() -> Result<Uploads, Error> {
+    toml::from_str::<Shipped>(SHIPPED)
+        .map(|shipped| shipped.uploads)
+        .map_err(|_| Error::Unavailable)
+}
 
 fn digest(bytes: &[u8]) -> Digest {
     Digest(kyubi_core::Hash32::from_bytes(Sha256::digest(bytes).into()))
 }
 
 impl AskSim {
-    pub(crate) fn new(at_ms: i64) -> Self {
-        Self {
+    pub(crate) fn new(at_ms: i64) -> Result<Self, Error> {
+        Ok(Self {
             at_ms,
+            uploads: shipped_uploads()?,
             state: Mutex::new(State {
                 provider: AskProvider::Off,
                 key_stored: false,
@@ -37,10 +59,10 @@ impl AskSim {
                 reviews: BTreeMap::new(),
                 uploads: Vec::new(),
             }),
-        }
+        })
     }
 
-    fn view_of(state: &State) -> AskSetupView {
+    fn view_of(state: &State, uploads: &Uploads) -> AskSetupView {
         let (ready, reason, owner_steps) = match state.provider {
             AskProvider::Off => (false, Some("No Ask provider is set up".into()), vec![]),
             AskProvider::Claude if !state.key_stored => {
@@ -56,15 +78,16 @@ impl AskSim {
             reason,
             key_stored: state.key_stored,
             owner_steps,
-            upload_bytes: UPLOAD_BYTES as u64,
-            upload_types: TYPES.iter().map(|t| (*t).to_owned()).collect(),
-            upload_per_question: 4,
+            upload_bytes: uploads.max_bytes as u64,
+            upload_types: uploads.media_types.clone(),
+            upload_per_question: uploads.per_question,
         }
     }
 
     pub(crate) fn view(&self) -> Result<AskSetupView, Error> {
         Ok(Self::view_of(
             &*self.state.lock().map_err(|_| Error::Unavailable)?,
+            &self.uploads,
         ))
     }
 
@@ -75,7 +98,7 @@ impl AskSim {
     ) -> Result<ReviewResult, Error> {
         caller.person.as_ref().ok_or(Error::Unauthorized)?;
         let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
-        if change.view != Self::view_of(&state).view {
+        if change.view != Self::view_of(&state, &self.uploads).view {
             return Err(Error::Conflict);
         }
         let key = change.key.as_ref().map(|k| k.0.as_str());
@@ -133,11 +156,11 @@ impl AskSim {
         let by = caller.person.as_ref().ok_or(Error::Unauthorized)?;
         if upload.name.trim().is_empty()
             || upload.name.contains(['/', '\\'])
-            || !TYPES.contains(&upload.media_type.as_str())
+            || !self.uploads.media_types.contains(&upload.media_type)
         {
             return Err(Error::InvalidRequest);
         }
-        if upload.text.is_empty() || upload.text.len() > UPLOAD_BYTES {
+        if upload.text.is_empty() || upload.text.len() > self.uploads.max_bytes {
             return Err(Error::Budget);
         }
         let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;

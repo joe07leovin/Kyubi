@@ -178,7 +178,7 @@ impl FakeEngine {
         });
         Ok(Arc::new(Self {
             plant,
-            ask: crate::fake_ask::AskSim::new(config.at_ms),
+            ask: crate::fake_ask::AskSim::new(config.at_ms)?,
             config,
             snapshot,
             rows,

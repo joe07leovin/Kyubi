@@ -863,7 +863,3 @@ name = "TEMPLATE"
 file = "native-mqtt-in/src/sparkplug_in.rs"
 reason = "Sparkplug datatype code or status bit of the package language"
 
-[[accepted]]
-name = "UPLOAD_BYTES"
-file = "kyubi-front-door/src/fake_ask.rs"
-reason = "simulator only (test-support): mirrors the default of the Ask uploads max_bytes setting"
