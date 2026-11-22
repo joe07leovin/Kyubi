@@ -51,8 +51,13 @@ enum Outcome {
 }
 
 /// Kyubi's check of a model's answer: a refusal, or one query the checker accepts.
-fn check_answer(text: &str, views: &Views, limits: &Limits) -> Result<Outcome, Cow<'static, str>> {
-    if let Some(reason) = kyubi_ask::cannot(text) {
+fn check_answer(
+    text: &str,
+    views: &Views,
+    limits: &Limits,
+    cannot_chars: usize,
+) -> Result<Outcome, Cow<'static, str>> {
+    if let Some(reason) = kyubi_ask::cannot(text, cannot_chars) {
         return Ok(Outcome::Cannot(reason));
     }
     let answer: Answer = serde_json::from_str(kyubi_ask::http::unfenced(text))
@@ -235,7 +240,7 @@ impl api::AskData for DataJobs {
                 &asking,
                 &request,
                 &ask_limits,
-                |text| check_answer(text, &views, &limits),
+                |text| check_answer(text, &views, &limits, ask_limits.cannot_chars),
                 &|_: &str| {},
             )
             .await
@@ -276,6 +281,7 @@ mod tests {
             r#"{"sql":"SELECT source FROM sources WHERE state != 'up'"}"#,
             &views,
             &limits,
+            240,
         ) else {
             panic!()
         };
@@ -289,13 +295,13 @@ mod tests {
             (r#"{"sql":"SELECT 1","extra":1}"#, "Return one JSON object"),
             ("not json", "Return one JSON object"),
         ] {
-            let Err(reason) = check_answer(bad, &views, &limits) else {
+            let Err(reason) = check_answer(bad, &views, &limits, 240) else {
                 panic!("{bad}")
             };
             assert!(reason.contains(why), "{bad}: {reason}");
         }
         assert!(matches!(
-            check_answer(r#"{"cannot":"no view has costs"}"#, &views, &limits),
+            check_answer(r#"{"cannot":"no view has costs"}"#, &views, &limits, 240),
             Ok(Outcome::Cannot(_))
         ));
     }
