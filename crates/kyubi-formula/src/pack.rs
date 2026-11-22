@@ -508,6 +508,11 @@ fn formula(
     if uses.contains(&file.id) {
         return Err("a formula cannot read itself".into());
     }
+    if let Some(averaged) = averaged_ratio(&tree, names, units, settings) {
+        return Err(format!(
+            "averages {averaged}, a ratio, over members; a roll-up is computed from parts: sum each part over the members and divide (sum(over: things, of: part) / sum(over: things, of: whole))"
+        ));
+    }
     let over_members = calls_over_members(&tree);
     let mut enc = kyubi_core::Encoder::new(b"kyubi/formula/v1\0");
     enc.text(&file.id)
@@ -565,6 +570,44 @@ fn uncounted<'a>(tree: &'a Expression, inputs: &BTreeMap<String, Input>) -> Opti
             }
             args.iter().find_map(|(_, e)| uncounted(e, inputs))
         }
+    }
+}
+
+/// The `of` of a `mean(over: things, of: x)` whose `x` is a ratio (no unit, or one that
+/// converts to `1`): a mean of percentages is not the figure of the whole.
+fn averaged_ratio(
+    tree: &Expression,
+    names: &BTreeMap<String, Type>,
+    units: &Units,
+    settings: &Settings,
+) -> Option<String> {
+    match tree {
+        Expression::Atom(_) => None,
+        Expression::Unary(_, a) => averaged_ratio(a, names, units, settings),
+        Expression::Binary(_, a, b) => averaged_ratio(a, names, units, settings)
+            .or_else(|| averaged_ratio(b, names, units, settings)),
+        Expression::Call(name, args) => {
+            if name == "mean"
+                && args.iter().any(|(n, _)| n.as_deref() == Some("over"))
+                && let Some((_, of)) = args.iter().find(|(n, _)| n.as_deref() == Some("of"))
+            {
+                let mut cost = settings.check_cost;
+                if let Ok(Type::Number(unit)) = check(of, names, units, &mut cost)
+                    && (unit.is_empty() || units.convert(1.0, &unit, "1").is_ok())
+                {
+                    return Some(written_of(of));
+                }
+            }
+            args.iter()
+                .find_map(|(_, e)| averaged_ratio(e, names, units, settings))
+        }
+    }
+}
+
+fn written_of(tree: &Expression) -> String {
+    match tree {
+        Expression::Atom(name) => name.clone(),
+        _ => "an expression".into(),
     }
 }
 

@@ -452,26 +452,33 @@ impl Formulas {
         })
     }
 
-    fn mark(&mut self, i: usize, at: i64, instance: &str) {
+    /// Mark one formula's window for `instance`; false when the window is older than kept.
+    fn mark(&mut self, i: usize, at: i64, instance: &str) -> bool {
         let f = &self.catalogue.formulas()[i];
         let ws = f.window_start(at);
         let next = *self.next_close[i].get_or_insert(ws);
         let kept = i64::from(self.settings.windows_kept).saturating_mul(f.window_ms);
         if ws < next.saturating_sub(kept) {
-            self.health.too_late += 1;
-            return;
+            return false;
         }
         self.marks.insert((i, ws, instance.to_owned()));
+        true
     }
 
+    /// A reading of `key` at `at`: mark what reads it; a reading too late for every formula
+    /// that reads it is counted once.
     fn touched(&mut self, key: &str, at: i64) {
         let Some(users) = self.listeners.get(key).cloned() else {
             return;
         };
+        let mut late = false;
         for (instance, input) in users {
             for i in self.readers.get(&input).cloned().unwrap_or_default() {
-                self.mark(i, at, &instance);
+                late |= !self.mark(i, at, &instance);
             }
+        }
+        if late {
+            self.health.too_late += 1;
         }
     }
 

@@ -34,12 +34,13 @@ press-1   oee_performance   0.855 1
 press-1   oee_quality       0.950 1
 press-1   oee               75.397 %
 press-2   oee_performance   gap: division by zero: time_in(state, 'running', window) is 0
-line-1    line_oee          gap: oee of press-2: oee_performance of press-2: division by zero: time_in(state, 'running', window) is 0
+line-1    line_oee          35.185 %
 press-1   energy_per_unit   0.250 kWh
 ```
 
-press-2 stood idle all shift, so its performance (and the line's OEE, which reads it) is a gap
-with the reason.
+press-2 stood idle all shift, so its performance is a gap with the reason. The line's OEE is
+not the mean of its machines' percentages: it is their good parts' ideal time over their planned
+time, summed, so the idle press pulls the line down instead of leaving it blank.
 
 Add your own KPI. Copy the packs and add a file `my-kpis/scrap.toml`:
 

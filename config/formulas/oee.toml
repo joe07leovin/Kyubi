@@ -34,10 +34,28 @@ window = "8h"
 offset = "6h"
 expression = "oee_availability * oee_performance * oee_quality"
 
+# The parts a roll-up sums: a line's figure is its machines' parts over their wholes, never the
+# mean of their percentages (a pack that averages a ratio over members is refused).
+[[formula]]
+id = "planned_time"
+title = "Planned time: the window less planned stops"
+unit = "s"
+window = "8h"
+offset = "6h"
+expression = "window_length - time_in(state, 'planned_stop', window)"
+
+[[formula]]
+id = "good_time"
+title = "Ideal time of the good parts made"
+unit = "s"
+window = "8h"
+offset = "6h"
+expression = "ideal_cycle * delta(good, window)"
+
 [[formula]]
 id = "line_oee"
-title = "Line OEE: the mean of its machines' OEE"
+title = "Line OEE: its machines' ideal time of good parts over their planned time"
 unit = "%"
 window = "8h"
 offset = "6h"
-expression = "mean(over: things, of: oee)"
+expression = "sum(over: things, of: good_time) / sum(over: things, of: planned_time)"

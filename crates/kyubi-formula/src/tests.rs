@@ -171,7 +171,7 @@ fn shipped_packs_load_in_dependency_order() {
     let at = |id: &str| order.iter().position(|o| *o == id).unwrap();
     assert!(at("oee_availability") < at("oee") && at("oee_performance") < at("oee"));
     assert!(at("oee_quality") < at("oee") && at("oee") < at("line_oee"));
-    assert_eq!(order.len(), 8);
+    assert_eq!(order.len(), 10);
     let oee = catalogue.formula("oee").unwrap();
     assert_eq!(oee.window_start(SHIFT + 3 * H), SHIFT);
     assert_eq!(oee.window_start(SHIFT - 1), SHIFT - 8 * H);
@@ -233,6 +233,14 @@ fn hostile_or_wrong_packs_are_refused_with_the_reason() {
         ("edition = \"t\"\n[units.h]\ndimension = \"time\"\nfactor = 1.0\noffset = 0.0\naliases = []\n".into(), "already in the catalogue"),
         ("x".repeat(70_000), "larger than"),
         (
+            format!(
+                "{}{}",
+                one("q", "1", "8h", "delta(good, window) / delta(total, window)"),
+                one("a", "%", "8h", "mean(over: things, of: q)").replace("edition = \"t\"\n", "")
+            ),
+            "averages q, a ratio, over members",
+        ),
+        (
             "edition = \"t\"\n[inputs.plain]\n".to_owned() + &one("a", "1", "8h", "delta(plain, window)").replace("edition = \"t\"\n", ""),
             "give plain its counter",
         ),
@@ -276,7 +284,11 @@ fn oee_per_machine_and_line_from_readings() {
     close(plant.value("oee", "m1"), m1);
     let m2 = availability * (20.0 * 1170.0 / 23400.0) * 100.0;
     close(plant.value("oee", "m2"), m2);
-    close(plant.value("line_oee", "line-1"), f64::midpoint(m1, m2));
+    // The line from its parts: good parts' ideal time over planned time, summed over machines.
+    close(
+        plant.value("line_oee", "line-1"),
+        (20.0 * 950.0 + 20.0 * 1170.0) / (2.0 * 7.0 * 3600.0) * 100.0,
+    );
     close(plant.value("energy_per_unit", "m1"), 0.25);
     let oee = plant.result("oee", "m1");
     assert_eq!(
@@ -377,8 +389,8 @@ fn late_data_reopens_only_what_it_touches_and_seals_a_revision() {
     let names = new.iter().map(|r| r.formula.as_str()).collect::<Vec<_>>();
     assert_eq!(
         names,
-        ["oee_quality", "oee"],
-        "only quality and what reads it"
+        ["oee_quality", "good_time", "oee"],
+        "only what reads the good count"
     );
     assert!(new.iter().all(|r| r.revision == 1 && r.from_ms == SHIFT));
     close(plant.value("oee_quality", "m1"), 0.96);
