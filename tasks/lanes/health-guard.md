@@ -1,5 +1,5 @@
 # Health guard: watch memory, CPU, disk and lag; shed load; fail over to a warm standby
-Status: BRIEF (reviewer for the owner 2026-11-22, tasks/known-holes.md item 18; builds on R1's
+Status: IN PROGRESS, brief approved by the owner 2026-11-22 (reviewer, tasks/known-holes.md item 18; builds on R1's
 engine bus, tasks/lanes/refactor-r1.md "Engine core"; nothing is built before R1 lands)
 
 Branch: main-work/health-guard, from origin/main after R1. Never push to main.
@@ -121,3 +121,4 @@ balancing load between sites (Nexo).
 ## Result
 | Piece | Proof | Commit |
 | --- | --- | --- |
+| Groundwork without the bus (`kyubi-health`): `health.toml` checked whole (levels ordered by direction, holds above 0, CPU window, shed order without keep, slow factor, takeover at least two leases); watches with levels held before they count and before they are left, not measured said at once; probes behind one port (Linux /proc, the log volume's free bytes; other systems say "not measured yet"); fencing: standby takes over only when the lease is stale and the new number is confirmed, gates refuse a lower number, a returning primary may not seal | kyubi-health 9 ok (settings contradictions refused 10 ways, hold and spike, lower-is-worse disk, not measured never healthy, Linux memory and CPU from /proc, split brain cannot write twice, a primary never heard from, elapsed time only); architecture ok | step 2 (part), 3, 7 (logic) |
