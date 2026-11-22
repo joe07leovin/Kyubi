@@ -1,0 +1,24 @@
+[package]
+name = "kyubi-sandbox"
+description = "Parse untrusted documents in a confined child process: no network (seccomp on Linux, via seccompiler, Apache-2.0/BSD-3-Clause), bounded memory, CPU time, input, output and time; the parent gets only the parsed result."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kyubi-process.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+rustix = { version = "1.1.6", features = ["process"] }
+seccompiler = "0.5"
+
+[[test]]
+name = "child"
+harness = false
+
+[lints]
+workspace = true

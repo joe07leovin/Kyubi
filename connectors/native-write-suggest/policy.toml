@@ -1,0 +1,3 @@
+# Package bounds: suggestion-ledger entries kept (oldest dropped) and the longest reason passed on.
+ledger_entries = 100000
+reason_chars = 256

@@ -1,7 +1,6 @@
 //! The `mapping_import` command handlers (refactor R1: commands apart from the engine library).
 
 use crate::cli::{MappingCheckArgs, MappingImportArgs};
-use crate::commands::mapping_export::read_state_context;
 use crate::mapping_export::{read_stored_rules, rules_bytes};
 use crate::mapping_import::*;
 use crate::style::{self, Stream, Tone};
@@ -156,7 +155,10 @@ pub(crate) fn process(
         format!("Reading {}", args.file.display()),
         kyubi_collector::settings::presentation(config)?,
     );
-    let read = read_state_context(&schema, &args.file);
+    // A file from outside: held and scanned before it is parsed (scan.rs).
+    let read = crate::scan::outside_file(config, &args.file).and_then(|bytes| {
+        crate::commands::mapping_export::read_state_context_bytes(&schema, &args.file, &bytes)
+    });
     reading.finish_and_clear();
     let data = read?;
     let export = data.export;

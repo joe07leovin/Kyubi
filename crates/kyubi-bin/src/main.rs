@@ -14,6 +14,11 @@ fn main() -> std::process::ExitCode {
     if kyubi_host::update::requested(&args) {
         return kyubi_host::update::main(args);
     }
+    // A confined child of this program opening an untrusted workbook: before anything else.
+    #[cfg(feature = "workbook")]
+    if let Some(code) = kyubi_role_workbook::confined_child(&args) {
+        return std::process::ExitCode::from(u8::try_from(code).unwrap_or(1));
+    }
     let roles: Vec<Box<dyn kyubi_base::role::Role>> = vec![
         #[cfg(feature = "central")]
         Box::new(kyubi_role_central::Central),

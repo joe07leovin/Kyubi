@@ -80,6 +80,9 @@ struct State {
     setup_reviews: BTreeMap<[u8; 32], (Caller, SetupEdit, Digest)>,
     jobs: BTreeMap<Name, (Caller, Progress)>,
     next_job: u64,
+    /// The simulated writes: what waits, what ended; changed by the writes port.
+    writes: WritesView,
+    write_reviews: BTreeMap<[u8; 32], (Caller, WriteChangeRequest)>,
 }
 
 /// The simulated tags still to name, grouped as the engine groups them: Sure, Likely (by name
@@ -248,6 +251,9 @@ pub(crate) struct Plant {
     state: Mutex<State>,
 }
 
+/// The simulated gateway's policy digest (EXAMPLE).
+const SIMULATED_POLICY: &str = "5eed000000000000000000000000000000000000000000000000000000000001";
+
 fn digest(bytes: &[u8]) -> Digest {
     Digest(kyubi_core::Hash32::from_bytes(Sha256::digest(bytes).into()))
 }
@@ -314,7 +320,6 @@ impl Plant {
             });
         }
         Self {
-            settings,
             state: Mutex::new(State {
                 version: 1,
                 tags,
@@ -323,7 +328,10 @@ impl Plant {
                 setup_reviews: BTreeMap::new(),
                 jobs: BTreeMap::new(),
                 next_job: 1,
+                writes: Self::writes(settings.at_ms),
+                write_reviews: BTreeMap::new(),
             }),
+            settings,
         }
     }
 
@@ -874,7 +882,7 @@ impl Plant {
             }
             LookQuery::SetupChoices {} => Ok(LookReply::SetupChoices(Self::choices())),
             LookQuery::Flows {} => Ok(LookReply::Flows(self.flows())),
-            LookQuery::Writes {} => Ok(LookReply::Writes(Self::writes(self.settings.at_ms))),
+            LookQuery::Writes {} => Ok(LookReply::Writes(state.writes.clone())),
             LookQuery::Kept {} => Ok(LookReply::Kept(KeptView {
                 records: 48_213,
                 kinds: vec![
@@ -918,9 +926,9 @@ impl Plant {
                 alias: "speed-sp".into(),
                 source: DEVICE.into(),
                 address: "D:200".into(),
-                minimum: -100,
-                maximum: 100,
-                max_step: 10,
+                minimum: Number(-100.0),
+                maximum: Number(100.0),
+                max_step: Number(10.0),
                 ttl_ms: 600_000,
             }],
             approvers: 1,
@@ -928,7 +936,7 @@ impl Plant {
                 id: "w-3".into(),
                 source: DEVICE.into(),
                 address: "D:200".into(),
-                value: 45,
+                value: Number(45.0),
                 by: "consumer-a".into(),
                 at_ms: at - 120_000,
                 expires_ms: at + 480_000,
@@ -939,7 +947,7 @@ impl Plant {
                     id: "w-2".into(),
                     source: Some(DEVICE.into()),
                     address: Some("D:200".into()),
-                    value: Some(40),
+                    value: Some(Number(40.0)),
                     outcome: WriteOutcome::Confirmed,
                     at_ms: at - 3_600_000,
                 },
@@ -947,13 +955,177 @@ impl Plant {
                     id: "w-1".into(),
                     source: Some(DEVICE.into()),
                     address: Some("D:200".into()),
-                    value: Some(120),
+                    value: Some(Number(120.0)),
                     outcome: WriteOutcome::Rejected,
                     at_ms: at - 7_200_000,
                 },
             ],
             not_kept: 0,
+            policy: Some(SIMULATED_POLICY.into()),
+            you_request: true,
+            you_approve: true,
         }
+    }
+
+    /// Ask for, approve or refuse a simulated write: checked like the gateway's screen intake.
+    pub(crate) fn write_review(
+        &self,
+        caller: &Caller,
+        change: &WriteChangeRequest,
+    ) -> Result<ReviewResult, Error> {
+        caller.person.as_ref().ok_or(Error::Unauthorized)?;
+        let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
+        if change.candidate.digest.0.to_string() != SIMULATED_POLICY {
+            return Err(Error::Conflict);
+        }
+        match &change.change {
+            WriteChange::Request {
+                point,
+                value,
+                reason,
+                ..
+            } => {
+                if change.candidate.id.as_str() != point
+                    || !state.writes.points.iter().any(|p| &p.alias == point)
+                {
+                    return Err(Error::NotFound);
+                }
+                // The simulated point holds an Int16.
+                if value.0.fract() != 0.0
+                    || !(f64::from(i16::MIN)..=f64::from(i16::MAX)).contains(&value.0)
+                    || reason.trim().is_empty()
+                {
+                    return Err(Error::InvalidRequest);
+                }
+            }
+            WriteChange::Approve { id } | WriteChange::Refuse { id } => {
+                if change.candidate.id.as_str() != id {
+                    return Err(Error::InvalidRequest);
+                }
+            }
+        }
+        if state.write_reviews.len() >= self.settings.jobs.get() {
+            return Err(Error::TryLater);
+        }
+        let mut hasher = Sha256::new();
+        hasher.update(serde_json::to_vec(&(caller, change)).map_err(|_| Error::InvalidRequest)?);
+        hasher.update(state.next_job.to_be_bytes());
+        hasher.update((state.write_reviews.len() as u64).to_be_bytes());
+        let key: [u8; 32] = hasher.finalize().into();
+        state
+            .write_reviews
+            .insert(key, (caller.clone(), change.clone()));
+        Ok(ReviewResult::Ready(Review {
+            digest: Digest(kyubi_core::Hash32::from_bytes(key)),
+            expires_at_ms: self
+                .settings
+                .at_ms
+                .saturating_add(i64::try_from(self.settings.review_ms.get()).unwrap_or(i64::MAX)),
+            approval_required: false,
+        }))
+    }
+
+    pub(crate) fn write_apply(
+        &self,
+        caller: &Caller,
+        reviewed: &Apply,
+    ) -> Result<JobHandle, Error> {
+        let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
+        let key = *reviewed.digest.0.as_bytes();
+        match state.write_reviews.get(&key) {
+            Some((owner, _)) if owner == caller && reviewed.approvals.is_empty() => {}
+            _ => return Err(Error::UnknownReview),
+        }
+        let (_, change) = state
+            .write_reviews
+            .remove(&key)
+            .ok_or(Error::UnknownReview)?;
+        let person = caller
+            .person
+            .as_ref()
+            .ok_or(Error::Unauthorized)?
+            .as_str()
+            .to_owned();
+        let at = self.settings.at_ms;
+        let writes = &mut state.writes;
+        let ended = |writes: &mut WritesView, id: &str, outcome: WriteOutcome| {
+            let asked = writes.waiting.iter().position(|w| w.id == id);
+            let target = asked.map(|i| writes.waiting.remove(i));
+            writes.last.insert(
+                0,
+                LastWrite {
+                    id: id.to_owned(),
+                    source: target.as_ref().map(|w| w.source.clone()),
+                    address: target.as_ref().map(|w| w.address.clone()),
+                    value: target.as_ref().map(|w| w.value),
+                    outcome,
+                    at_ms: at,
+                },
+            );
+        };
+        match change.change {
+            WriteChange::Request {
+                point,
+                value,
+                reason,
+                replace,
+            } => {
+                let found = writes
+                    .points
+                    .iter()
+                    .find(|p| p.alias == point)
+                    .cloned()
+                    .ok_or(Error::NotFound)?;
+                let busy = writes
+                    .waiting
+                    .iter()
+                    .find(|w| w.source == found.source && w.address == found.address)
+                    .map(|w| w.id.clone());
+                let id = format!("w-{}", writes.last.len() + writes.waiting.len() + 1);
+                match busy {
+                    Some(old) if replace => ended(writes, &old, WriteOutcome::Cancelled),
+                    Some(_) => {
+                        ended(writes, &id, WriteOutcome::Rejected);
+                        return self.job(&mut state, caller);
+                    }
+                    None => {}
+                }
+                writes.waiting.push(WaitingWrite {
+                    id,
+                    source: found.source,
+                    address: found.address,
+                    value,
+                    by: person,
+                    at_ms: at,
+                    expires_ms: at.saturating_add(i64::try_from(found.ttl_ms).unwrap_or(0)),
+                    reason,
+                });
+            }
+            WriteChange::Approve { id } => {
+                let own = writes.waiting.iter().any(|w| w.id == id && w.by == person);
+                if own {
+                    // A person never approves their own request: refused, as the gateway seals it.
+                    ended(writes, &id, WriteOutcome::Rejected);
+                } else {
+                    ended(writes, &id, WriteOutcome::Confirmed);
+                }
+            }
+            WriteChange::Refuse { id } => ended(writes, &id, WriteOutcome::Rejected),
+        }
+        self.job(&mut state, caller)
+    }
+
+    fn job(&self, state: &mut State, caller: &Caller) -> Result<JobHandle, Error> {
+        if state.jobs.len() >= self.settings.jobs.get() {
+            return Err(Error::TryLater);
+        }
+        let id = Name::new(format!("simulated-change-{}", state.next_job))?;
+        state.next_job += 1;
+        state.jobs.insert(
+            id.clone(),
+            (caller.clone(), Progress::Complete { result: None }),
+        );
+        Ok(JobHandle { id })
     }
 
     /// The simulated plant's flow: the running source reads, the stopped one does not.

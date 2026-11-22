@@ -16,6 +16,10 @@ thiserror.workspace = true
 toml.workspace = true
 serde-saphyr = { version = "=2.1.1", default-features = false, features = ["deserialize"] }
 
+[dev-dependencies]
+# The shared hostile-input pass (proof::hostile_bytes).
+kyubi-clr = { path = "../kyubi-clr" }
+
 [lints]
 workspace = true
 

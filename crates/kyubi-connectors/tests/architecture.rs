@@ -175,13 +175,15 @@ const GENERIC: [&str; 19] = [
 ];
 /// What the protocol layer and the codec crates may build on.
 const INFRASTRUCTURE: [&str; 4] = [CORE, FS, SECURITY, PROCESS];
-const NEW: [&str; 12] = [
+const NEW: [&str; 14] = [
     "kyubi-profiler",
     "kyubi-trend",
     "kyubi-screen-reads",
     "kyubi-opcua-common",
     "kyubi-opcua-write",
     "kyubi-command-mqtt",
+    "kyubi-sandbox",
+    "kyubi-command-inbox",
     "kyubi-gateway",
     "kyubi-engine-api",
     "kyubi-front-door",
@@ -960,6 +962,15 @@ fn new_adapters_are_separate_and_address_types_are_a_leaf() {
         normal_workspace_deps(ws["kyubi-command-mqtt"], &ws),
         BTreeSet::from([CORE.into(), WRITE_PROCESS.into()])
     );
+    // The sandbox is infrastructure: it parses nothing itself and knows no document format.
+    assert_eq!(
+        normal_workspace_deps(ws["kyubi-sandbox"], &ws),
+        BTreeSet::from([PROCESS.into()])
+    );
+    assert_eq!(
+        normal_workspace_deps(ws["kyubi-command-inbox"], &ws),
+        BTreeSet::from([CORE.into(), WRITE_PROCESS.into()])
+    );
     assert_eq!(
         normal_workspace_deps(ws["kyubi-opcua-write"], &ws),
         BTreeSet::from([
@@ -1579,6 +1590,8 @@ const SPOKEN_CONTRACTS: &[(&str, &str)] = &[
     ("kyubi-tui", "kyubi-context-contract"),
     // The notify output sends a rule's sealed action requests: the rules records are its input.
     ("native-notify", "kyubi-rules-contract"),
+    // The write-suggest output hands a rule's sealed suggest_write requests to the gateway.
+    ("native-write-suggest", "kyubi-rules-contract"),
     // Business packages: the submission wire builds the business observation record through the
     // business ingest port, and the business template declares its business presentation
     // section. kyubi-business holds only business types and record kinds (its runtime is in

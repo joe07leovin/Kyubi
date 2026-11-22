@@ -209,7 +209,7 @@ impl SparkplugWriteDriver {
         else {
             return WriteOutcome::NotSent(NotSentReason::UnsupportedTarget);
         };
-        let Some(value) = MetricValue::integer(metric.datatype, i64::from(command.value())) else {
+        let Some(value) = metric_value(metric.datatype, command.scalar()) else {
             return WriteOutcome::NotSent(NotSentReason::InvalidValue);
         };
         let now = std::time::SystemTime::now()
@@ -257,5 +257,64 @@ impl SparkplugWriteDriver {
 impl WriteDriver for SparkplugWriteDriver {
     fn write<'a>(&'a mut self, command: &'a NativeWrite) -> BoxFuture<'a, WriteOutcome> {
         Box::pin(self.once(command))
+    }
+}
+
+/// The command's typed value as the metric's Sparkplug type: integers and booleans through
+/// the exact integer rules, floats only into a float type that holds them exactly.
+fn metric_value(
+    datatype: kyubi_sparkplug::DataType,
+    value: Option<kyubi_core::ScalarValue>,
+) -> Option<MetricValue> {
+    use kyubi_core::ScalarValue as S;
+    use kyubi_sparkplug::DataType as D;
+    match value? {
+        S::Signed(v) => MetricValue::integer(datatype, v),
+        S::Unsigned(v) if datatype == D::UInt64 => Some(MetricValue::Long(v)),
+        S::Unsigned(v) => MetricValue::integer(datatype, i64::try_from(v).ok()?),
+        S::Boolean(v) => MetricValue::integer(datatype, i64::from(v)),
+        S::Float32(v) if datatype == D::Float => Some(MetricValue::Float(v)),
+        S::Float32(v) if datatype == D::Double => Some(MetricValue::Double(f64::from(v))),
+        S::Float64(v) if datatype == D::Double => Some(MetricValue::Double(v)),
+        #[expect(clippy::cast_possible_truncation, reason = "kept only when exact")]
+        S::Float64(v) if datatype == D::Float && f64::from(v as f32) == v => {
+            Some(MetricValue::Float(v as f32))
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod value_tests {
+    use super::*;
+    use kyubi_core::ScalarValue as S;
+    use kyubi_sparkplug::DataType as D;
+
+    #[test]
+    fn each_typed_value_goes_out_as_the_metrics_type_or_not_at_all() {
+        assert_eq!(
+            metric_value(D::Float, Some(S::Float32(21.5))),
+            Some(MetricValue::Float(21.5))
+        );
+        assert_eq!(
+            metric_value(D::Double, Some(S::Float32(0.5))),
+            Some(MetricValue::Double(0.5))
+        );
+        assert_eq!(
+            metric_value(D::Float, Some(S::Float64(0.5))),
+            Some(MetricValue::Float(0.5))
+        );
+        assert_eq!(metric_value(D::Float, Some(S::Float64(0.1))), None);
+        assert_eq!(metric_value(D::Int16, Some(S::Float32(1.0))), None);
+        assert_eq!(
+            metric_value(D::UInt64, Some(S::Unsigned(u64::MAX))),
+            Some(MetricValue::Long(u64::MAX))
+        );
+        assert_eq!(
+            metric_value(D::Boolean, Some(S::Boolean(true))),
+            MetricValue::integer(D::Boolean, 1)
+        );
+        assert_eq!(metric_value(D::Int8, Some(S::Signed(200))), None);
+        assert_eq!(metric_value(D::Int16, None), None);
     }
 }

@@ -322,7 +322,7 @@ impl Ports {
                 let direction = match p.manifest.resources {
                     R::Signals | R::Business => api::Direction::In,
                     R::Sink => api::Direction::Out,
-                    R::Names | R::Write | R::Intake => return None,
+                    R::Names | R::Write | R::Intake | R::Scan => return None,
                 };
                 Some(api::AdapterChoice {
                     direction,

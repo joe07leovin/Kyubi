@@ -290,9 +290,9 @@ async fn independent_targets_do_not_share_a_global_claim() {
     let policy = kyubi_command_contract::command::CommandPolicy::new(
         target.clone(),
         kyubi_command_contract::command::CommandLimits {
-            minimum: i16::MIN,
-            maximum: i16::MAX,
-            max_step: 100,
+            minimum: f64::from(i16::MIN),
+            maximum: f64::from(i16::MAX),
+            max_step: 100.0,
             max_ttl_ms: 30000,
             max_observation_age_ms: 5000,
         },

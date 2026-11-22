@@ -333,17 +333,26 @@ pub(crate) fn read_state_context(
     path: &Path,
 ) -> anyhow::Result<WorkbookData> {
     let bytes = std::fs::read(path).with_context(|| format!("cannot read {}", path.display()))?;
+    read_state_context_bytes(schema, path, &bytes)
+}
+
+/// As [`read_state_context`], for bytes already read (and scanned) from `path`.
+pub(crate) fn read_state_context_bytes(
+    schema: &MappingSchema,
+    path: &Path,
+    bytes: &[u8],
+) -> anyhow::Result<WorkbookData> {
     if path
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("xlsx"))
     {
         crate::role::format("xlsx")?
-            .read(schema, &bytes)
+            .read(schema, bytes)
             .map_err(anyhow::Error::from_boxed)
     } else {
         Ok(WorkbookData {
-            export: kyubi_mapping_csv::read_export_metadata(&bytes)?,
-            rows: kyubi_mapping_csv::read_mapping_with(schema, &bytes)?,
+            export: kyubi_mapping_csv::read_export_metadata(bytes)?,
+            rows: kyubi_mapping_csv::read_mapping_with(schema, bytes)?,
             ..WorkbookData::default()
         })
     }

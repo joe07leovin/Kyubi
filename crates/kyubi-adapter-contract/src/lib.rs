@@ -5,6 +5,7 @@
 
 pub mod adapter;
 pub mod adapter_capabilities;
+pub mod adapter_scan;
 pub mod adapter_sink;
 pub mod adapter_source;
 /// Package-owned version compatibility, independent of protocol identities.

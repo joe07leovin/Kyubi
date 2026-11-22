@@ -9,7 +9,9 @@ publish.workspace = true
 [dependencies]
 kyubi-base = { path = "../kyubi-base" }
 kyubi-context.workspace = true
+kyubi-adapter-contract.workspace = true
 kyubi-mapping-xlsx.workspace = true
+kyubi-sandbox.workspace = true
 
 [lints]
 workspace = true

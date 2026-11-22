@@ -1,0 +1,9 @@
+# Suggestions are few and small: a rule's budget and cooldown bound them.
+batch_records = 64
+request_bytes = 8388608
+response_bytes = 16384
+in_flight = 8
+ack_timeout_ms = 60000
+retry_ms = 5000
+idle_ms = 200
+json_depth = 32

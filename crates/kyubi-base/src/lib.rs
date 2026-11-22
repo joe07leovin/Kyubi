@@ -11,6 +11,7 @@ pub mod commands;
 pub mod deploy_folder;
 /// `kyubi run`: the roles' services composed around the engine.
 pub mod launch;
+pub mod scan;
 /// `kyubi status` (a command over the engine's state folder).
 mod status;
 // Clap turns doc comments into help text, so documenting every field would change the help.

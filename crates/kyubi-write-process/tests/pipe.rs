@@ -40,9 +40,9 @@ impl WriteDriver for Fake {
                 }
                 (_, 9) => std::process::exit(3),
                 (_, 10) => WriteOutcome::Rejected(NativeStatus::new(0x8000_0000)),
-                _ => WriteOutcome::Accepted(NativeStatus::new(u32::from(
-                    command.value().unsigned_abs(),
-                ))),
+                _ => WriteOutcome::Accepted(NativeStatus::new(
+                    u32::try_from(command.value().unsigned_abs()).unwrap_or(u32::MAX),
+                )),
             }
         })
     }
@@ -169,6 +169,7 @@ fn open(endpoint: &str) -> DriverOpen {
         acknowledge_insecure: true,
         document: None,
         saved: None,
+        encoding: None,
     }
 }
 
@@ -179,7 +180,7 @@ fn command(id: &str, value: i16, adapter: &str) -> NativeWrite {
     let request = CommandRequest::new(
         CommandId::new(id).unwrap(),
         target,
-        value,
+        i64::from(value),
         fixture.context().clone(),
     )
     .unwrap();
@@ -381,4 +382,25 @@ fn main() {
         intake_cases().await;
     });
     println!("write-v1 and intake-v1 pipes: all cases pass");
+}
+
+#[test]
+fn the_package_side_target_holds_the_points_encoding() {
+    use kyubi_core::PayloadEncoding;
+    let mut frame = open("127.0.0.1:1");
+    assert_eq!(
+        kyubi_write_process::package::target("fixture", &frame)
+            .unwrap()
+            .encoding,
+        PayloadEncoding::I16Be
+    );
+    frame.encoding = Some("f32be".into());
+    assert_eq!(
+        kyubi_write_process::package::target("fixture", &frame)
+            .unwrap()
+            .encoding,
+        PayloadEncoding::F32Be
+    );
+    frame.encoding = Some("utf9".into());
+    assert!(kyubi_write_process::package::target("fixture", &frame).is_err());
 }

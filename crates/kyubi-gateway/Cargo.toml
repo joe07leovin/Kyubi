@@ -36,6 +36,11 @@ kyubi-config = { workspace = true, features = ["test-support"] }
 kyubi-opcua-common = { workspace = true, features = ["native-sdk"] }
 kyubi-opcua-write.workspace = true
 kyubi-command-mqtt.workspace = true
+# Test only: the write-path test runs the Sparkplug write package against the in-repo broker.
+kyubi-sparkplug-write = { path = "../kyubi-sparkplug-write" }
+kyubi-sparkplug.workspace = true
+native-mqtt-in = { path = "../native-mqtt-in" }
+rumqttc.workspace = true
 proptest.workspace = true
 tempfile.workspace = true
 
