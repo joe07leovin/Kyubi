@@ -23,7 +23,7 @@ pub struct WriteSettings {
 }
 
 /// A request waiting for approval.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Waiting {
     /// The request's id.
     pub id: String,
@@ -32,7 +32,7 @@ pub struct Waiting {
     /// The point's address.
     pub address: String,
     /// The value asked for.
-    pub value: i16,
+    pub value: f64,
     /// Who asked.
     pub by: String,
     /// When the gateway received it.
@@ -60,15 +60,23 @@ pub enum Outcome {
     Confirmed,
     /// A person must check the device.
     ManualCheck,
+    /// Approved; waits to be sent when the point is free.
+    Approved,
+    /// Never sent, and never will be.
+    Cancelled,
+    /// Written, and the process value followed.
+    Reached,
+    /// Written, but the process value did not follow in time.
+    NotReached,
 }
 
 /// One write and how it ended.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct LastWrite {
     /// The request's id.
     pub id: String,
     /// Source, address and value, when the request is remembered.
-    pub target: Option<(String, String, i16)>,
+    pub target: Option<(String, String, f64)>,
     /// How it ended.
     pub outcome: Outcome,
     /// When.
@@ -76,11 +84,11 @@ pub struct LastWrite {
 }
 
 /// The writes read side.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Writes {
     settings: WriteSettings,
     waiting: BTreeMap<String, Waiting>,
-    known: HashMap<String, (String, String, i16)>,
+    known: HashMap<String, (String, String, f64)>,
     known_order: VecDeque<String>,
     last: VecDeque<LastWrite>,
     not_kept: u64,
@@ -143,7 +151,7 @@ impl Feed for Writes {
                     let target = (
                         request.target().device.to_string(),
                         request.target().address.to_string(),
-                        request.value(),
+                        request.number(),
                     );
                     if !self.known.contains_key(&id) {
                         if self.known_order.len() >= self.settings.max_known
@@ -173,7 +181,7 @@ impl Feed for Writes {
                         },
                     );
                 } else if audit.is_approved() {
-                    self.waiting.remove(&id);
+                    self.ended(&id, Outcome::Approved, audit.at().get());
                 } else {
                     self.ended(&id, Outcome::Rejected, audit.at().get());
                 }
@@ -196,6 +204,15 @@ impl Feed for Writes {
                     }
                     ExecutionEvent::ManualCheckRequired { id, .. } => {
                         self.ended(id.as_str(), Outcome::ManualCheck, at);
+                    }
+                    ExecutionEvent::Cancelled { id, .. } => {
+                        self.ended(id.as_str(), Outcome::Cancelled, at);
+                    }
+                    ExecutionEvent::Reached { id, .. } => {
+                        self.ended(id.as_str(), Outcome::Reached, at);
+                    }
+                    ExecutionEvent::NotReached { id, .. } => {
+                        self.ended(id.as_str(), Outcome::NotReached, at);
                     }
                     ExecutionEvent::Attempt { .. } | ExecutionEvent::IngressRefused { .. } => {}
                 }

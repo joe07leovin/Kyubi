@@ -32,7 +32,7 @@ fn request(id: &str, value: i16, at: i64) -> CommandRequest {
             address: ChannelAddress::new("pump-1/speed_sp").unwrap(),
             encoding: PayloadEncoding::I16Be,
         },
-        value,
+        i64::from(value),
         CommandContext {
             by: ActorId::new("consumer-a").unwrap(),
             issued_at: TimestampMs::new(at),
@@ -92,7 +92,7 @@ fn a_request_waits_until_it_ends_or_expires() {
             waiting[0].value,
             waiting[0].by.as_str()
         ),
-        ("pump-1", 42, "consumer-a")
+        ("pump-1", 42.0, "consumer-a")
     );
     assert_eq!(waiting[0].expires_ms, NOW + 540_000);
     // Ten minutes after it was asked it is no longer waiting.
@@ -114,7 +114,7 @@ fn a_request_waits_until_it_ends_or_expires() {
     assert_eq!(writes.last()[0].outcome, Outcome::Rejected);
     assert_eq!(
         writes.last()[0].target,
-        Some(("pump-1".into(), "pump-1/speed_sp".into(), 42))
+        Some(("pump-1".into(), "pump-1/speed_sp".into(), 42.0))
     );
 }
 
@@ -138,7 +138,7 @@ fn the_last_writes_are_newest_first_with_how_each_ended_and_capped() {
         (last[1].id.as_str(), last[1].outcome),
         ("w-2", Outcome::NotSent)
     );
-    assert_eq!(last[0].target.as_ref().map(|t| t.2), Some(30));
+    assert_eq!(last[0].target.as_ref().map(|t| t.2), Some(30.0));
     assert!(writes.waiting(NOW).is_empty());
 }
 

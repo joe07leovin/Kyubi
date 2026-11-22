@@ -467,12 +467,18 @@ export interface OutputSends { readonly shapes: readonly string[]; readonly targ
 export interface OutputFlowView { readonly output: string; readonly records_per_second: number | null; readonly acknowledged: number | null; readonly sends: OutputSends }
 export interface FlowsView { readonly at_ms: number; readonly sources: readonly SourceFlowView[]; readonly outputs: readonly OutputFlowView[]; readonly not_tracked: number }
 
-/** Writes on this box (write gateway settings and its sealed write log); read only. */
+/** Writes on this box: the write gateway's points and its sealed write log; asking, approving
+ * and refusing go through `WriteChange`, which the gateway checks and seals. */
 export interface WritablePoint { readonly alias: string; readonly source: string; readonly address: string; readonly minimum: number; readonly maximum: number; readonly max_step: number; readonly ttl_ms: number }
 export interface WaitingWrite { readonly id: string; readonly source: string; readonly address: string; readonly value: number; readonly by: string; readonly at_ms: number; readonly expires_ms: number; readonly reason: string }
-export type WriteOutcome = 'rejected' | 'sent' | 'refused' | 'not_sent' | 'uncertain' | 'confirmed' | 'manual_check';
+export type WriteOutcome = 'rejected' | 'sent' | 'refused' | 'not_sent' | 'uncertain' | 'confirmed' | 'manual_check' | 'approved' | 'cancelled' | 'reached' | 'not_reached';
 export interface LastWrite { readonly id: string; readonly source: string | null; readonly address: string | null; readonly value: number | null; readonly outcome: WriteOutcome; readonly at_ms: number }
-export interface WritesView { readonly points: readonly WritablePoint[]; readonly approvers: number; readonly waiting: readonly WaitingWrite[]; readonly last: readonly LastWrite[]; readonly not_kept: number }
+export interface WritesView { readonly points: readonly WritablePoint[]; readonly approvers: number; readonly waiting: readonly WaitingWrite[]; readonly last: readonly LastWrite[]; readonly not_kept: number; readonly policy: string | null; readonly you_request: boolean; readonly you_approve: boolean }
+/** What a person does on the Writes screen; `candidate` is the point (a request) or the request's id. */
+export type WriteChange =
+  | { readonly change: 'request'; readonly point: string; readonly value: number; readonly reason: string; readonly replace: boolean }
+  | { readonly change: 'approve'; readonly id: string }
+  | { readonly change: 'refuse'; readonly id: string };
 
 /** The sealed log's own account (log account read side). */
 export type ChainCheck = { readonly state: 'empty' } | { readonly state: 'holds'; readonly from: number } | { readonly state: 'broken'; readonly at: number; readonly reason: string };

@@ -1,9 +1,9 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { DestinationView } from '../../api/types';
 import { en } from '../../strings/en';
 import { expectAccessible } from '../../test/a11y';
-import { engineFor, ok } from '../../test/fakeEngine';
+import { engineFor, ok, refuse } from '../../test/fakeEngine';
 import { AT, machines, profile, readings, sources } from '../../test/samples';
 import { SiteScreen } from './SiteScreen';
 
@@ -142,6 +142,9 @@ describe('Site tabs', () => {
       waiting: [{ id: 'w-3', source: 'pump-1', address: 'pump-1/speed_sp', value: -5, by: 'consumer-a', at_ms: AT, expires_ms: AT + 600_000, reason: 'slow down' }],
       last: [{ id: 'w-1', source: 'pump-1', address: 'pump-1/speed_sp', value: 40, outcome: 'confirmed', at_ms: AT - 60_000 }],
       not_kept: 0,
+      policy: null,
+      you_request: false,
+      you_approve: false,
     };
     const { node } = engineFor({ 'look:sources': ok(site), 'look:writes': ok(writes) }, <SiteScreen />);
     const { container } = render(node);
@@ -156,15 +159,105 @@ describe('Site tabs', () => {
     expect(screen.getByText(w.limits(-100, 100, 10))).toBeTruthy();
     expect(screen.getByText(w.set('pump-1 pump-1/speed_sp', -5))).toBeTruthy();
     expect(screen.getByText(w.outcomes.confirmed)).toBeTruthy();
-    // Read only: nothing on the page approves or sends a write.
-    expect(screen.queryByRole('button', { name: /approve|refuse|send/i })).toBeNull();
+    // Neither a requester nor an approver: nothing on the page approves or asks for a write.
+    expect(screen.queryByRole('button', { name: /approve|refuse|ask/i })).toBeNull();
+    expect(screen.getByText(w.approveWhere)).toBeTruthy();
     expectAccessible(container);
   });
 
   it('says plainly when no point may be written from this box', async () => {
     window.location.hash = '#/site?tab=writes';
-    const { node } = engineFor({ 'look:sources': ok(site), 'look:writes': ok({ points: [], approvers: 0, waiting: [], last: [], not_kept: 0 }) }, <SiteScreen />);
+    const { node } = engineFor({ 'look:sources': ok(site), 'look:writes': ok({ points: [], approvers: 0, waiting: [], last: [], not_kept: 0, policy: null, you_request: false, you_approve: false }) }, <SiteScreen />);
     render(node);
     expect(await screen.findByText(en.writes.none)).toBeTruthy();
+  });
+
+  describe('Writes actions', () => {
+    const w = en.writes;
+    const POLICY = '5e'.repeat(32);
+    const point = { alias: 'speed-sp', source: 'pump-1', address: 'pump-1/speed_sp', minimum: -100, maximum: 100, max_step: 10, ttl_ms: 600_000 };
+    const asked = { id: 'w-3', source: 'pump-1', address: 'pump-1/speed_sp', value: -5, by: 'consumer-a', at_ms: AT, expires_ms: AT + 600_000, reason: 'slow down' };
+    const view = (over = {}) => ({ points: [point], approvers: 1, waiting: [asked], last: [], not_kept: 0, policy: POLICY, you_request: false, you_approve: true, ...over });
+    const engine = (over = {}, extra = {}) => ({
+      'look:sources': ok(site),
+      'look:writes': ok(view(over)),
+      '/v1/writes/review': ok({ state: 'ready', value: { digest: 'cd'.repeat(32), expires_at_ms: AT, approval_required: false } }),
+      '/v1/writes/apply': ok({ id: 'change-1' }),
+      '/v1/jobs/progress': ok({ state: 'complete', result: null }),
+      ...extra,
+    });
+
+    it('an approver approves or refuses a waiting request on the policy they saw', async () => {
+      window.location.hash = '#/site?tab=writes';
+      const { node, fake } = engineFor(engine(), <SiteScreen />);
+      const { container } = render(node);
+      fireEvent.click(await screen.findByRole('button', { name: w.approve }));
+      await waitFor(() => {
+        expect(fake.calls.find((c) => c.path === '/v1/writes/apply')).toBeTruthy();
+      });
+      expect(fake.calls.find((c) => c.path === '/v1/writes/review')?.body).toEqual({ resource: 'write', candidate: { id: 'w-3', digest: POLICY }, change: { change: 'approve', id: 'w-3' } });
+      expect(await screen.findByText(w.handed)).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: w.refuse }));
+      await waitFor(() => {
+        expect(fake.calls.filter((c) => c.path === '/v1/writes/review').at(-1)?.body.change).toEqual({ change: 'refuse', id: 'w-3' });
+      });
+      // Nobody asks for a write here unless they may.
+      expect(screen.queryByRole('form', { name: w.ask })).toBeNull();
+      expectAccessible(container);
+    });
+
+    it('a requester asks for a value; outside the limits or without a reason it is not sent', async () => {
+      window.location.hash = '#/site?tab=writes';
+      const { node, fake } = engineFor(engine({ you_request: true, you_approve: false, waiting: [] }), <SiteScreen />);
+      const { container } = render(node);
+      const form = await screen.findByRole('form', { name: w.ask });
+      const send = within(form).getByRole('button', { name: w.send });
+      fireEvent.change(within(form).getByLabelText(w.value('speed-sp')), { target: { value: '400' } });
+      expect(within(form).getByText(w.outside(-100, 100))).toBeTruthy();
+      expect(send).toHaveProperty('disabled', true);
+      fireEvent.change(within(form).getByLabelText(w.value('speed-sp')), { target: { value: '45' } });
+      expect(send).toHaveProperty('disabled', true);
+      fireEvent.change(within(form).getByLabelText(w.reason), { target: { value: 'next batch runs faster' } });
+      fireEvent.click(send);
+      await waitFor(() => {
+        expect(fake.calls.find((c) => c.path === '/v1/writes/review')?.body).toEqual({ resource: 'write', candidate: { id: 'speed-sp', digest: POLICY }, change: { change: 'request', point: 'speed-sp', value: 45, reason: 'next batch runs faster', replace: false } });
+      });
+      // Not an approver: no approve button.
+      expect(screen.queryByRole('button', { name: w.approve })).toBeNull();
+      expectAccessible(container);
+    });
+
+    it('a request already waiting on the point must be replaced on purpose', async () => {
+      window.location.hash = '#/site?tab=writes';
+      const { node, fake } = engineFor(engine({ you_request: true, you_approve: false }), <SiteScreen />);
+      render(node);
+      const form = await screen.findByRole('form', { name: w.ask });
+      expect(within(form).getByText(w.busy)).toBeTruthy();
+      fireEvent.change(within(form).getByLabelText(w.value('speed-sp')), { target: { value: '1' } });
+      fireEvent.change(within(form).getByLabelText(w.reason), { target: { value: 'changed my mind' } });
+      const send = within(form).getByRole('button', { name: w.send });
+      expect(send).toHaveProperty('disabled', true);
+      fireEvent.click(within(form).getByLabelText(w.replace));
+      fireEvent.click(send);
+      await waitFor(() => {
+        expect(fake.calls.find((c) => c.path === '/v1/writes/review')?.body.change).toEqual({ change: 'request', point: 'speed-sp', value: 1, reason: 'changed my mind', replace: true });
+      });
+    });
+
+    it('says why when the engine refuses', async () => {
+      window.location.hash = '#/site?tab=writes';
+      const { node } = engineFor(engine({}, { '/v1/writes/review': refuse(409, 'conflict') }), <SiteScreen />);
+      render(node);
+      fireEvent.click(await screen.findByRole('button', { name: w.approve }));
+      expect(await screen.findByText(en.refused.conflict)).toBeTruthy();
+    });
+
+    it('when the gateway is not running, nothing can be approved', async () => {
+      window.location.hash = '#/site?tab=writes';
+      const stopped = engineFor(engine({ policy: null }), <SiteScreen />);
+      render(stopped.node);
+      expect(await screen.findByText(w.gatewayNotRunning)).toBeTruthy();
+      expect(screen.queryAllByRole('button', { name: w.approve })).toHaveLength(0);
+    });
   });
 });
