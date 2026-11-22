@@ -1702,3 +1702,64 @@ fn only_the_clr_forms_the_sealed_reading() {
         "crates forming the sealed reading themselves (use kyubi_clr::seal): {found:?}"
     );
 }
+
+// ---- R3: one shared package runtime (tasks/lanes/refactor-r3.md) ----
+
+/// Packages whose `main.rs` still builds its own runtime or reads `--package-manifest` itself.
+/// May only shrink: a package that moves onto the shared package runtime leaves the list in
+/// the same commit, and no new package joins it.
+const OWN_START_UP: [&str; 23] = [
+    "kyubi-command-mqtt",
+    "kyubi-fins",
+    "kyubi-iec104",
+    "kyubi-kafka",
+    "kyubi-mqtt",
+    "kyubi-opcua-write",
+    "kyubi-sparkplug-write",
+    "native-bacnet",
+    "native-dnp3",
+    "native-http-in",
+    "native-http-json",
+    "native-influxdb",
+    "native-melsec-mc",
+    "native-mqtt-in",
+    "native-mtconnect",
+    "native-notify",
+    "native-sql-in",
+    "native-sqlserver",
+    "native-telegraf-in",
+    "sealed-link",
+    "template-business",
+    "template-sink",
+    "template-source",
+];
+
+/// A package's start-up (the manifest flag, its runtime, its exit) is the shared runtime's;
+/// the packages that still copy it are listed and only shrink.
+#[test]
+fn packages_start_through_the_shared_runtime() {
+    let meta = metadata();
+    let mut copying = BTreeSet::new();
+    for package in meta.workspace_packages() {
+        let main = package.manifest_path.parent().unwrap().join("src/main.rs");
+        let Ok(text) = std::fs::read_to_string(&main) else {
+            continue;
+        };
+        if [
+            "new_multi_thread",
+            "new_current_thread",
+            "\"--package-manifest\"",
+        ]
+        .iter()
+        .any(|own| text.contains(own))
+        {
+            copying.insert(package.name.to_string());
+        }
+    }
+    let listed = BTreeSet::from(OWN_START_UP.map(str::to_owned));
+    assert_eq!(
+        copying, listed,
+        "package start-up copied in main.rs: use the shared package runtime; a package that \
+         moves onto it leaves OWN_START_UP in the same commit"
+    );
+}
