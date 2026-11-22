@@ -48,6 +48,11 @@ pub struct Engine {
     pub move_data: Option<Arc<dyn MoveData>>,
     /// Reviewed schema changes (`/v1/schemas/*`), under the context group's rights.
     pub schemas: Option<Arc<dyn kyubi_engine_api::Schemas>>,
+    /// Choosing Ask's provider (`/v1/ask/setup/*`), under the set-up group's rights.
+    pub ask_setup: Option<Arc<dyn kyubi_engine_api::AskSetup>>,
+    /// Bounded text uploads (`/v1/uploads`), kept for the document store; under the context
+    /// group's rights.
+    pub ask_uploads: Option<Arc<dyn kyubi_engine_api::AskUploads>>,
     /// Drafting a schema from a sentence (`/v1/schemas/ask/*`); a draft is never kept by itself.
     pub ask_schemas: Option<Arc<dyn kyubi_engine_api::AskSchemas>>,
     /// Drafting a set-up field's value from a sentence (`/v1/set-up/ask/*`); only shown.
@@ -165,6 +170,12 @@ impl Application {
         }
         self
     }
+    /// Offer the program's packages in the first run ("Choose what to connect").
+    pub fn offer_plugins(&self, plugins: Arc<dyn crate::first_run::Plugins>) {
+        if let Some(door) = &self.shared.first_run {
+            door.offer_plugins(plugins);
+        }
+    }
     /// The same routed checks used by the live server; the guarded listener is the public entrance.
     pub(crate) fn router(&self) -> Router {
         Router::new()
@@ -236,6 +247,10 @@ impl Server {
             listener,
             tls,
         })
+    }
+    /// Offer the program's packages in the first run ("Choose what to connect").
+    pub fn offer_plugins(&self, plugins: Arc<dyn crate::first_run::Plugins>) {
+        self.application.offer_plugins(plugins);
     }
     /// Clone an admission monitor, without an engine control or transport bypass.
     pub fn monitor(&self) -> Application {
@@ -406,7 +421,11 @@ fn route(path: &str, method: &Method) -> Result<(Group, Phase), Error> {
         return Ok((Group::SetUp, Phase::Apply));
     }
     // Ask drafts a proposal (context); keeping it for approval changes nothing that runs.
+    // Choosing Ask's provider is set-up; an upload is part of the site's documents (context).
     match (path, method) {
+        ("/v1/ask/setup/review", &Method::POST) => return Ok((Group::SetUp, Phase::Review)),
+        ("/v1/ask/setup/apply", &Method::POST) => return Ok((Group::SetUp, Phase::Apply)),
+        ("/v1/uploads", &Method::POST) => return Ok((Group::Context, Phase::Apply)),
         ("/v1/ask/start" | "/v1/ask/draft", &Method::POST) => {
             return Ok((Group::Context, Phase::Review));
         }
@@ -737,7 +756,9 @@ async fn dispatch(
             _ => Err(Error::NotFound),
         };
     }
-    if let Some(step) = path.strip_prefix("/v1/ask/") {
+    if !path.starts_with("/v1/ask/setup/")
+        && let Some(step) = path.strip_prefix("/v1/ask/")
+    {
         let ask = shared.engine.ask.as_ref().ok_or(Error::Unsupported)?;
         return match step {
             "start" => ask.start(caller, decode(&bytes)?).await.map(Reply::Job),
@@ -850,6 +871,22 @@ async fn dispatch(
                 port.review(caller, $input).await.map(Reply::Review)
             }
         }};
+    }
+    if path == "/v1/uploads" {
+        return shared
+            .engine
+            .ask_uploads
+            .as_ref()
+            .ok_or(Error::Unsupported)?
+            .upload(caller, decode(&bytes)?)
+            .await
+            .map(Reply::Upload);
+    }
+    if path.starts_with("/v1/ask/setup/") {
+        return change!(
+            shared.engine.ask_setup,
+            decode::<kyubi_engine_api::AskSetupChange>(&bytes)?
+        );
     }
     if path.starts_with("/v1/schemas/") {
         return change!(
@@ -1010,5 +1047,28 @@ mod schema_routes {
             );
         }
         assert!(route("/v1/set-up/ask/keep", &Method::POST).is_err());
+    }
+
+    #[test]
+    fn choosing_asks_provider_is_set_up_and_an_upload_is_context() {
+        for (path, phase) in [
+            ("/v1/ask/setup/review", Phase::Review),
+            ("/v1/ask/setup/apply", Phase::Apply),
+        ] {
+            assert_eq!(route(path, &Method::POST), Ok((Group::SetUp, phase)));
+            assert_eq!(route(path, &Method::GET), Err(Error::NotFound));
+        }
+        assert_eq!(
+            route("/v1/uploads", &Method::POST),
+            Ok((Group::Context, Phase::Apply))
+        );
+        for refused in [
+            "/v1/ask/setup/inspect",
+            "/v1/ask/setup",
+            "/v1/uploads/x",
+            "/v1/ask/setup/../../set-up/apply",
+        ] {
+            assert!(route(refused, &Method::POST).is_err(), "{refused}");
+        }
     }
 }

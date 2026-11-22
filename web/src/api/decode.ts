@@ -6,6 +6,9 @@ import type {
   NameGroupsView,
   NamePreview,
   UnknownName,
+  AskProvider,
+  AskSetupView,
+  UploadView,
   SchemaDraftView,
   SchemaName,
   SchemaNamesView,
@@ -575,3 +578,16 @@ export const dataAnswerView = object<DataAnswerView>({
   sql: text, digest: text, state: oneOf<DataQueryState>(['running', 'ready', 'refused']), refused: nullable(text),
   columns: list(text), rows: list(list(dataValue)), truncated: nullable(text), views: list(dataFilledView), elapsed_ms: count,
 });
+const askProviders: readonly AskProvider[] = ['off', 'claude', 'local', 'other'];
+export const askSetupView = object<AskSetupView>({
+  view: text,
+  provider: oneOf(askProviders),
+  ready: flag,
+  reason: nullable(text),
+  key_stored: flag,
+  owner_steps: list(text),
+  upload_bytes: count,
+  upload_types: list(text),
+  upload_per_question: count,
+});
+export const uploadView = object<UploadView>({ digest: text, name: text, media_type: text, bytes: count, by: text, at_ms: count });

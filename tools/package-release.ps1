@@ -27,8 +27,11 @@ try {
     Copy-Item -LiteralPath $binary -Destination $package.FullName
     Copy-Item -LiteralPath $packages -Destination (Join-Path $package.FullName 'adapters') -Recurse
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../docs/install.md') -Destination $package.FullName
-    # Deploy template packs and starters, read by `kyubi deploy plan` from deploy/ beside the program.
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../deploy') -Destination (Join-Path $package.FullName 'deploy') -Recurse
+    # Every data folder the program reads at run time, beside it (packaging/data-folders.toml):
+    # deploy packs and starters, the schema packs and the rest of context/, the Ask provider files.
+    $python = if (Get-Command python3 -ErrorAction SilentlyContinue) { 'python3' } else { 'python' }
+    & $python (Join-Path $PSScriptRoot 'data_folders.py') copy $package.FullName | Out-Null
+    if ($LASTEXITCODE) { throw 'Could not copy the data folders beside the program' }
     if ($extension -eq 'zip') {
         Compress-Archive -Path (Join-Path $package.FullName '*') -DestinationPath $archive -Force
         Expand-Archive -LiteralPath $archive -DestinationPath $install.FullName
@@ -72,6 +75,15 @@ try {
         if ($installed.Count -ne $pinned) { throw "Installed $($installed.Count) of the catalogue's $pinned adapter packages" }
         kyubi workspace use $workspace
         if ($LASTEXITCODE) { throw 'Default package registration is not idempotent' }
+        # The set-up Form's Schema step: the installed program offers the schema packs shipped
+        # beside it (a new site names no [context] folder).
+        # Only a build with the screen has the Form (and the first-run command).
+        kyubi first-run --help *> $null
+        if (-not $LASTEXITCODE) {
+            $schemas = @(kyubi --config (Join-Path $workspace 'channels.toml') first-run schemas)
+            if ($LASTEXITCODE) { throw "The installed program offers no schema pack: $schemas" }
+            if (-not ($schemas -match '^\s+isa95$')) { throw "The shipped isa95 schema pack is not offered: $schemas" }
+        }
         if (@(Get-ChildItem -LiteralPath $wal -Force).Count -ne 0) { throw 'Package installation unexpectedly wrote to the WAL' }
     } finally {
         Pop-Location

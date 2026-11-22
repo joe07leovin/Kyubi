@@ -1998,6 +1998,8 @@ fn trend_history_is_answered_from_the_sealed_log_and_hostile_queries_are_refused
     });
 }
 
+#[path = "front_door_ask_setup_tests.rs"]
+mod ask_setup_tests;
 #[path = "front_door_rules_tests.rs"]
 mod rules;
 #[path = "front_door_schemas_tests.rs"]
@@ -2700,6 +2702,7 @@ fn a_query_over_the_data_is_sealed_and_kept_before_it_runs() {
                 &person("tester"),
                 api::AskSentence {
                     sentence: "How many points?".into(),
+                    attachments: vec![],
                 },
             )
             .await

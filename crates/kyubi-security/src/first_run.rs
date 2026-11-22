@@ -30,6 +30,8 @@ pub const PASSWORD_ROUNDS: u32 = 600_000;
 pub struct Policy {
     /// Digits of the one-time code.
     pub code_digits: u32,
+    /// Longest typed code taken (the printed form with spaces around it); longer is refused unread.
+    pub code_typed_bytes: usize,
     /// How long a one-time code is valid, in milliseconds.
     pub code_life_ms: i64,
     /// Wrong tries before a lock-out.
@@ -50,6 +52,7 @@ impl Default for Policy {
     fn default() -> Self {
         Self {
             code_digits: 8,
+            code_typed_bytes: 32,
             code_life_ms: 24 * 60 * 60 * 1000,
             tries: 5,
             try_window_ms: 10 * 60 * 1000,
@@ -196,6 +199,16 @@ fn random(bytes: &mut [u8]) -> Result<(), FirstRunError> {
     getrandom::fill(bytes).map_err(|_| FirstRunError::Unavailable)
 }
 
+/// A typed code without its spaces and dashes, if what is left is exactly the code's digits.
+fn normal_code(typed: &str, policy: &Policy) -> Option<String> {
+    if typed.len() > policy.code_typed_bytes {
+        return None;
+    }
+    let digits: String = typed.chars().filter(|c| !matches!(c, ' ' | '-')).collect();
+    (digits.len() == policy.code_digits as usize && digits.bytes().all(|b| b.is_ascii_digit()))
+        .then_some(digits)
+}
+
 fn code_hash(salt: &[u8], code: &str) -> [u8; 32] {
     let digits: String = code.chars().filter(char::is_ascii_digit).collect();
     let mut hash = Sha256::new();
@@ -315,6 +328,17 @@ impl FirstRun {
         })
     }
 
+    /// Whether a one-time code is waiting and has not expired (the first admin not yet made).
+    ///
+    /// # Errors
+    /// The state cannot be read.
+    pub fn code_waiting(&self, now_ms: i64) -> Result<bool, FirstRunError> {
+        let state = self.load()?;
+        Ok(!state.finished
+            && state.admin.is_none()
+            && state.code.is_some_and(|code| now_ms < code.expires_ms))
+    }
+
     /// A new one-time code (`4821-7736`), replacing any earlier one; the wrong tries start again.
     ///
     /// # Errors
@@ -371,8 +395,13 @@ impl FirstRun {
             }
             let salt = kyubi_fs::hex::decode(&waiting.salt).ok_or(FirstRunError::Unavailable)?;
             let kept = kyubi_fs::hex::decode(&waiting.hash).ok_or(FirstRunError::Unavailable)?;
-            let typed = code.len() <= 32 && code.chars().filter(char::is_ascii_digit).count() == 8;
-            if !typed || !bool::from(code_hash(&salt, code).ct_eq(kept.as_slice())) {
+            // Typed as printed (`4821-7736`), or without the dash, or with spaces: the same code.
+            let code = normal_code(code, &self.policy);
+            if code.is_none()
+                || !bool::from(
+                    code_hash(&salt, code.as_deref().unwrap_or("")).ct_eq(kept.as_slice()),
+                )
+            {
                 state.tries.wrong(now_ms, &self.policy);
                 return Err(FirstRunError::WrongCode);
             }

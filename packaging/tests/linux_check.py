@@ -25,6 +25,7 @@ Every step is timed; the table at the end is what the lane's Result quotes.
 
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -122,6 +123,13 @@ def install(machine):
         for expected in (f"User={USER}", "ProtectSystem=strict", "NoNewPrivileges=yes", "KillMode=mixed"):
             assert expected in shown, shown
         machine.kyubi("--version")
+        # A build with the screen: the set-up Form's Schema step offers the schema packs shipped
+        # beside the program (packaging/data-folders.toml), as a new site names no folder.
+        if machine.kyubi("first-run", "--help", check=False).returncode == 0:
+            schemas = machine.kyubi("first-run", "schemas").stdout
+            assert f"{LINUX['program']}/context/schema" in schemas, schemas
+            assert re.search(r"^\s+isa95$", schemas, re.M), schemas
+            machine.sh(f"test -f {LINUX['program']}/connectors/ask-claude/provider.toml")
     body()
 
 

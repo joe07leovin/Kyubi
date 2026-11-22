@@ -69,6 +69,7 @@ pub struct FakeEngine {
     last_caller: Mutex<Option<Caller>>,
     jobs: Mutex<BTreeMap<Name, (Caller, Progress)>>,
     plant: crate::fake_plant::Plant,
+    ask: crate::fake_ask::AskSim,
 }
 fn increment(counter: &AtomicU64) {
     let mut current = counter.load(Ordering::Relaxed);
@@ -177,6 +178,7 @@ impl FakeEngine {
         });
         Ok(Arc::new(Self {
             plant,
+            ask: crate::fake_ask::AskSim::new(config.at_ms)?,
             config,
             snapshot,
             rows,
@@ -209,6 +211,8 @@ impl FakeEngine {
             move_data: None,
             schemas: None,
             ask_schemas: None,
+            ask_setup: Some(self.clone()),
+            ask_uploads: Some(self.clone()),
             ask_field: None,
             data: fake_data.clone().map(|d| d as Arc<dyn DataQuery>),
             ask_data: fake_data.map(|d| d as Arc<dyn AskData>),
@@ -399,6 +403,7 @@ impl Look for FakeEngine {
             | LookQuery::Writes {}
             | LookQuery::Documents { .. }
             | LookQuery::Learning {} => self.plant.look(&query, budget),
+            LookQuery::AskSetup {} => self.ask.view().map(LookReply::AskSetup),
             // The door answers who is asking; an engine never does.
             // The fake plant keeps no rules and no custom schemas.
             LookQuery::Viewer {}
@@ -509,6 +514,28 @@ impl Context for FakeEngine {
     async fn apply(&self, caller: &Caller, reviewed: Apply) -> Result<JobHandle, Error> {
         increment(&self.review_calls);
         self.plant.apply(caller, &reviewed)
+    }
+}
+#[async_trait]
+impl AskSetup for FakeEngine {
+    async fn review(&self, caller: &Caller, change: AskSetupChange) -> Result<ReviewResult, Error> {
+        increment(&self.review_calls);
+        self.ask.review(caller, &change)
+    }
+    async fn apply(&self, caller: &Caller, reviewed: Apply) -> Result<JobHandle, Error> {
+        increment(&self.review_calls);
+        let progress = self.ask.apply(caller, &reviewed)?;
+        let mut jobs = self.jobs.lock().map_err(|_| Error::Unavailable)?;
+        let id = Name::new(format!("simulated-ask-setup-{}", jobs.len() + 1))?;
+        jobs.insert(id.clone(), (caller.clone(), progress));
+        Ok(JobHandle { id })
+    }
+}
+#[async_trait]
+impl AskUploads for FakeEngine {
+    async fn upload(&self, caller: &Caller, upload: Upload) -> Result<UploadView, Error> {
+        increment(&self.review_calls);
+        self.ask.upload(caller, upload)
     }
 }
 #[async_trait]

@@ -357,3 +357,144 @@ fn the_session_length_is_a_setting_with_a_twelve_hour_default() {
     let read: settings::Settings = toml::from_str(&older).unwrap();
     assert_eq!(read.limits.session_ms.get(), 12 * 60 * 60 * 1000);
 }
+
+/// The program's side of "Choose what to connect", as a fixture: two cards, one ticked.
+struct TwoCards(std::sync::Mutex<Vec<String>>);
+impl Plugins for TwoCards {
+    fn offer(&self) -> Result<Vec<PluginCard>, String> {
+        let installed = self.0.lock().unwrap();
+        Ok(["reader", "sender"]
+            .iter()
+            .map(|id| PluginCard {
+                id: (*id).into(),
+                version: "1.0.0".into(),
+                group: if *id == "reader" { "plant" } else { "out" }.into(),
+                description: String::new(),
+                icon: vec![],
+                tags: vec![],
+                ticked: *id == "reader",
+                installed: installed.iter().any(|i| i == id),
+            })
+            .collect())
+    }
+    fn install(&self, ids: &[String]) -> Result<Vec<String>, String> {
+        if ids.iter().any(|id| id != "reader" && id != "sender") {
+            return Err("not offered".into());
+        }
+        self.0.lock().unwrap().extend(ids.iter().cloned());
+        Ok(ids.to_vec())
+    }
+}
+
+#[tokio::test]
+async fn the_admin_chooses_what_to_connect_before_the_end_and_never_after() {
+    let b = a_box(Some("operator"));
+    let plugins = Arc::new(TwoCards(std::sync::Mutex::new(Vec::new())));
+    // Not offered yet: not here.
+    let code = b.run.new_code(now()).unwrap();
+    let (_, admin) = call(
+        &b.app,
+        "POST",
+        "/v1/first-run/admin",
+        None,
+        &admin_body(&code, "Anna", PASSWORD),
+    )
+    .await;
+    let token = admin["token"].as_str().unwrap().to_owned();
+    assert_eq!(
+        call(&b.app, "GET", "/v1/first-run/plugins", Some(&token), "")
+            .await
+            .0,
+        404
+    );
+    b.app.offer_plugins(plugins.clone());
+    // Only the admin.
+    assert_eq!(
+        call(&b.app, "GET", "/v1/first-run/plugins", None, "")
+            .await
+            .0,
+        401
+    );
+    let (status, offered) = call(&b.app, "GET", "/v1/first-run/plugins", Some(&token), "").await;
+    assert_eq!(status, 200);
+    assert_eq!(offered["plugins"].as_array().unwrap().len(), 2);
+    assert_eq!(offered["plugins"][0]["ticked"], true);
+    // More than offered, or not a list: refused, nothing installed.
+    let many = r#"{"install":["reader","sender","reader"]}"#;
+    assert_eq!(
+        call(&b.app, "POST", "/v1/first-run/plugins", Some(&token), many)
+            .await
+            .0,
+        400
+    );
+    assert_eq!(
+        call(
+            &b.app,
+            "POST",
+            "/v1/first-run/plugins",
+            Some(&token),
+            r#"{"install":"reader"}"#
+        )
+        .await
+        .0,
+        400
+    );
+    assert_eq!(
+        call(
+            &b.app,
+            "POST",
+            "/v1/first-run/plugins",
+            Some(&token),
+            r#"{"install":["other"]}"#
+        )
+        .await
+        .0,
+        400
+    );
+    assert!(plugins.0.lock().unwrap().is_empty());
+    let (status, done) = call(
+        &b.app,
+        "POST",
+        "/v1/first-run/plugins",
+        Some(&token),
+        r#"{"install":["reader"]}"#,
+    )
+    .await;
+    assert_eq!(
+        (status, done["installed"][0].as_str()),
+        (200, Some("reader"))
+    );
+    // After the end: gone, as every first-run route.
+    call(&b.app, "POST", "/v1/first-run/recovery", Some(&token), "").await;
+    assert_eq!(
+        call(
+            &b.app,
+            "POST",
+            "/v1/first-run/finish",
+            Some(&token),
+            r#"{"stored":true}"#
+        )
+        .await
+        .0,
+        200
+    );
+    assert_eq!(
+        call(&b.app, "GET", "/v1/first-run/plugins", Some(&token), "")
+            .await
+            .0,
+        410
+    );
+    assert_eq!(
+        call(
+            &b.app,
+            "POST",
+            "/v1/first-run/plugins",
+            Some(&token),
+            r#"{"install":["sender"]}"#
+        )
+        .await
+        .0,
+        410
+    );
+    assert_eq!(plugins.0.lock().unwrap().as_slice(), ["reader"]);
+}

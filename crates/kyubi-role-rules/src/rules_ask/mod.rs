@@ -65,6 +65,11 @@ impl Prepared {
     pub(crate) fn pack(&self) -> &Pack {
         &self.pack
     }
+    /// Send `documents` with the sentence; the request's byte limit still holds.
+    pub(crate) fn with_documents(mut self, documents: Vec<kyubi_base::role::AskDocument>) -> Self {
+        self.context.documents = documents;
+        self
+    }
 }
 
 /// `kyubi rules draft`: draft, check and print a rule for `sentence`.
