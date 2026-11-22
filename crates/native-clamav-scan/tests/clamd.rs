@@ -144,7 +144,10 @@ fn the_package_installs_as_a_scanner_through_the_package_loader() {
     )
     .unwrap();
     let manifest = &installed.package.manifest;
-    assert_eq!(manifest.resources, kyubi_adapter_contract::adapter::ResourceKind::Scan);
+    assert_eq!(
+        manifest.resources,
+        kyubi_adapter_contract::adapter::ResourceKind::Scan
+    );
     assert!(manifest.capabilities.is_empty());
     kyubi_config::installed_sources::resolve_native(
         &installed.state,
