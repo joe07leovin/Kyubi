@@ -72,10 +72,6 @@ fn width(encoding: PayloadEncoding) -> Option<usize> {
     })
 }
 
-fn unhex(text: &str) -> Result<Vec<u8>, Error> {
-    sample::unhex(text).map_err(|_| Error::Document("layout pattern is not lower-case hex"))
-}
-
 impl Layouts {
     /// Validate reviewed layouts before any device value is read.
     /// # Errors
@@ -112,8 +108,10 @@ impl Layouts {
                     return Err(Error::Document("a value table has no byte order"));
                 }
                 for (device, sealed) in &field.values {
-                    let device = unhex(device)?;
-                    let sealed = unhex(sealed)?;
+                    let device = kyubi_fs::hex::decode_lower(device)
+                        .ok_or(Error::Document("layout pattern is not lower-case hex"))?;
+                    let sealed = kyubi_fs::hex::decode_lower(sealed)
+                        .ok_or(Error::Document("layout pattern is not lower-case hex"))?;
                     if device.len() != field.bytes
                         || sample::payload(&sample::value(encoding, &sealed)?).is_err()
                         || width(encoding).is_some_and(|w| w != sealed.len())

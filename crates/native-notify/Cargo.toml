@@ -15,6 +15,7 @@ kyubi-package.workspace = true
 kyubi-http-sink = { path = "../kyubi-http-sink" }
 kyubi-sql-sink = { path = "../kyubi-sql-sink" }
 kyubi-core.workspace = true
+kyubi-fs.workspace = true
 kyubi-adapter-contract.workspace = true
 kyubi-credentials.workspace = true
 kyubi-rules-contract.workspace = true

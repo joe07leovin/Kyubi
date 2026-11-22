@@ -1,0 +1,88 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { en } from '../../strings/en';
+import { expectAccessible } from '../../test/a11y';
+import { engineFor, ok } from '../../test/fakeEngine';
+import { AT, learningSample } from '../../test/samples';
+import { LearningScreen } from './LearningScreen';
+import { TeachScreen } from './TeachScreen';
+
+const t = en.learning;
+const reviewed = ok({ state: 'ready', value: { digest: 'cd'.repeat(32), expires_at_ms: AT, approval_required: false } });
+const engine = (view = learningSample) => ({
+  'look:learning': ok(view),
+  '/v1/learning/review': reviewed,
+  '/v1/learning/apply': ok({ id: 'change-1' }),
+  '/v1/jobs/progress': ok({ state: 'complete', result: null }),
+});
+
+afterEach(() => {
+  window.location.hash = '';
+});
+
+describe('Learning', () => {
+  it('lists what is learned with its state and shows the picked range per operating state', async () => {
+    const { node } = engineFor(engine(), <LearningScreen />);
+    const { container } = render(node);
+    expect(await screen.findByRole('heading', { level: 2, name: 'Drive behaviour' })).toBeTruthy();
+    const list = screen.getByRole('list', { name: t.list });
+    expect(within(list).getAllByRole('button')).toHaveLength(3);
+    expect(within(list).getByRole('button', { name: /Energy per machine/u }).textContent).toContain(t.states.waiting);
+    expect(within(list).getByRole('button', { name: /Drive behaviour/u }).textContent).toContain(t.states.use);
+    const detail = screen.getByRole('region', { name: 'Drive behaviour' });
+    expect(detail.textContent).toContain(t.outsideOf(3));
+    expect(detail.textContent).toContain(t.stateWord(1));
+    expect(detail.textContent).toContain(t.meanSpread(49.9, 0.2));
+    expect(detail.textContent).toContain(t.band(49.1, 50.6));
+    // A range is not trained by a person: no Train for it.
+    expect(within(detail).queryByRole('button', { name: t.train })).toBeNull();
+    expect(container.querySelectorAll('[data-primary]')).toHaveLength(1);
+    expectAccessible(container);
+  });
+
+  it('draws the relation and writes its fit', async () => {
+    window.location.hash = '#/learning?pack=pump-curve';
+    const { node } = engineFor(engine(), <LearningScreen />);
+    render(node);
+    const detail = await screen.findByRole('region', { name: 'Pump curve' });
+    expect(detail.textContent).toContain(t.fitLine(1, 2, 0.02, 'speed', 'flow'));
+    expect(detail.textContent).toContain(t.explainsOf(0.98));
+    expect(within(detail).getByRole('img', { name: t.chart('speed', 'flow') })).toBeTruthy();
+    expect(detail.querySelectorAll('circle')).toHaveLength(3);
+  });
+
+  it('shows a model’s versions with who decided, and trains the next one through a reviewed change', async () => {
+    window.location.hash = '#/learning?pack=energy-per-machine';
+    const { fake, node } = engineFor(engine(), <LearningScreen />);
+    render(node);
+    const detail = await screen.findByRole('region', { name: 'Energy per machine' });
+    expect(detail.textContent).toContain(t.versionState(null));
+    expect(within(detail).getByRole('link', { name: t.inDecisions }).getAttribute('href')).toBe('#/decisions?filter=learning');
+    expect(detail.textContent).toContain('approved by j.engineer');
+    fireEvent.click(within(detail).getByRole('button', { name: t.train }));
+    await waitFor(() => {
+      expect(fake.calls.find((c) => c.path === '/v1/learning/review')?.body).toEqual({ resource: 'pack', candidate: { id: 'energy-per-machine', digest: 'learning-1' }, change: { change: 'train' } });
+    });
+    expect(await screen.findByText(t.trained)).toBeTruthy();
+  });
+
+  it('says plainly when nothing is learned', async () => {
+    const { node } = engineFor(engine({ view: 'empty', packs: [] }), <LearningScreen />);
+    render(node);
+    expect(await screen.findByText(t.none)).toBeTruthy();
+  });
+});
+
+describe('Teach', () => {
+  it('lists the packs on this box and keeps the ways not in this version, marked so', async () => {
+    const { node } = engineFor(engine(), <TeachScreen />);
+    const { container } = render(node);
+    const packs = await screen.findByRole('list', { name: en.teach.packList });
+    expect(within(packs).getAllByRole('button')).toHaveLength(3);
+    expect(screen.getByRole('region', { name: en.teach.ask }).textContent).toContain(en.unavailable);
+    expect(screen.getByRole('region', { name: en.teach.own }).textContent).toContain(en.unavailable);
+    fireEvent.click(within(packs).getByRole('button', { name: /Pump curve/u }));
+    expect(window.location.hash).toBe('#/learning?pack=pump-curve');
+    expectAccessible(container);
+  });
+});

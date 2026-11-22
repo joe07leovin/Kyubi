@@ -17,9 +17,6 @@ use serde_json::Value;
 
 use crate::plan::is_identifier;
 
-/// How deep blocks may nest.
-const DEPTH: usize = 16;
-
 #[derive(Debug, Clone, PartialEq)]
 enum Node {
     Text(String),
@@ -102,7 +99,11 @@ fn block(
     closing: Option<&str>,
     depth: usize,
 ) -> anyhow::Result<Vec<Node>> {
-    ensure!(depth <= DEPTH, "blocks nest deeper than {DEPTH}");
+    ensure!(
+        depth <= crate::limits::get().template_depth,
+        "blocks nest deeper than {}",
+        crate::limits::get().template_depth
+    );
     let mut nodes = Vec::new();
     while let Some(token) = tokens.next() {
         let tag = match token {

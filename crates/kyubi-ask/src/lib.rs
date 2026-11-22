@@ -129,6 +129,8 @@ pub struct Limits {
     pub timeout_seconds: u64,
     /// Corrections asked of one provider after its first answer.
     pub retries: u16,
+    /// Longest refusal reason kept from a provider, in characters.
+    pub cannot_chars: usize,
 }
 
 /// A checked answer and how it was reached.
@@ -157,13 +159,11 @@ pub enum AskError {
 }
 
 /// The most characters of a provider's own `cannot` reason shown to a person.
-const CANNOT_CHARS: usize = 240;
-
 /// A provider's plain refusal: an answer object whose `cannot` field is a string. Every caller's
 /// answer schema offers it (`{"cannot": "why"}`), and a checker takes it as a refusal with no
 /// retry and no next provider, whatever else the answer holds. The reason is the provider's
 /// text: printable characters only, one line, bounded.
-pub fn cannot(text: &str) -> Option<String> {
+pub fn cannot(text: &str, max_chars: usize) -> Option<String> {
     let answer: serde_json::Map<String, serde_json::Value> = serde_json::from_str(text).ok()?;
     let reason = answer.get("cannot")?.as_str()?;
     let reason: String = reason
@@ -172,7 +172,7 @@ pub fn cannot(text: &str) -> Option<String> {
         .join(" ")
         .chars()
         .filter(|c| !c.is_control())
-        .take(CANNOT_CHARS)
+        .take(max_chars)
         .collect();
     Some(if reason.is_empty() {
         "no reason given".into()

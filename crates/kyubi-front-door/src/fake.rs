@@ -208,6 +208,7 @@ impl FakeEngine {
             ask_schemas: None,
             ask_field: None,
             rules: None,
+            learning: None,
             writes: Some(self.clone()),
             ask: None,
         }
@@ -389,7 +390,8 @@ impl Look for FakeEngine {
             | LookQuery::Trend { .. }
             | LookQuery::Flows {}
             | LookQuery::Kept {}
-            | LookQuery::Writes {} => self.plant.look(&query, budget),
+            | LookQuery::Writes {}
+            | LookQuery::Learning {} => self.plant.look(&query, budget),
             // The door answers who is asking; an engine never does.
             // The fake plant keeps no rules and no custom schemas.
             LookQuery::Viewer {}

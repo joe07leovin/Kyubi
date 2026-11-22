@@ -1,0 +1,14 @@
+# The browser first run's policy (copy beside your configuration to change it). These are the
+# shipped values; the program uses them when the file is absent.
+# Digits of the one-time code, and how long it is valid (milliseconds: 24 h).
+code_digits = 8
+code_life_ms = 86400000
+# Wrong tries before a lock-out, and how long the lock-out lasts after the last one (10 min).
+tries = 5
+try_window_ms = 600000
+# Shortest password (characters), longest password (bytes), longest admin name (characters).
+password_chars = 12
+password_bytes = 256
+name_chars = 64
+# Largest first-run state file read, in bytes.
+state_bytes = 65536

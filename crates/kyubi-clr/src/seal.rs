@@ -98,12 +98,8 @@ pub fn json_value(value: &Typed) -> Option<String> {
         Typed::F32(_) | Typed::F64(_) => return None,
         Typed::Utf8(v) => serde_json::to_string(v).ok()?,
         Typed::Json(v) => v.clone(),
-        Typed::Bytes(v) => serde_json::to_string(&hex(v)).ok()?,
+        Typed::Bytes(v) => serde_json::to_string(&kyubi_fs::hex::encode(v)).ok()?,
     })
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// A model record sealed as one JSON sample document (encoding `json`): the record's key,

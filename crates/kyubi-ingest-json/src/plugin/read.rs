@@ -159,6 +159,14 @@ pub struct PageLimits {
     pub payload_bytes: NonZeroUsize,
     /// Maximum opaque continuation bytes.
     pub continuation_bytes: NonZeroUsize,
+    /// Deepest JSON nesting a record may have when it is re-encoded canonically.
+    #[serde(default = "json_depth")]
+    pub json_depth: usize,
+}
+
+/// Today's default: JSON nesting for canonical re-encoding.
+fn json_depth() -> usize {
+    128
 }
 /// Validated data only. No receipt or checkpoint advancement is implied.
 pub struct DecodedPage {

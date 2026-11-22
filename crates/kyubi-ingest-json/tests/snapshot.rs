@@ -23,6 +23,7 @@ fn source(records: &str, identity: &str) -> JsonSnapshot {
             entities: NonZeroUsize::new(5).unwrap(),
             payload_bytes: NonZeroUsize::new(8192).unwrap(),
             continuation_bytes: NonZeroUsize::new(128).unwrap(),
+            json_depth: 128,
         },
         NonZeroU8::new(8).unwrap(),
     )

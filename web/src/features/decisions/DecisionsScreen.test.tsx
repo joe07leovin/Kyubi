@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { en } from '../../strings/en';
 import { expectAccessible } from '../../test/a11y';
 import { engineFor, ok, refuse } from '../../test/fakeEngine';
-import { AT, ruleList, tag, unsure } from '../../test/samples';
+import { AT, learningSample, ruleList, tag, unsure } from '../../test/samples';
 import { DecisionsScreen } from './DecisionsScreen';
 
 const d = en.decisions;
@@ -102,5 +102,29 @@ describe('Decisions', () => {
     await screen.findByRole('table', { name: d.names });
     const filters = screen.getByRole('group', { name: d.filters });
     expect(within(filters).queryByRole('button', { name: new RegExp(`^${d.kinds.rules}`) })).toBeNull();
+  });
+
+  it('approves a model version waiting for approval through a reviewed change, counted with the rest', async () => {
+    window.location.hash = '#/decisions?filter=learning';
+    const { fake, node } = engineFor(engine({
+      'look:learning': ok(learningSample),
+      '/v1/learning/review': ok({ state: 'ready', value: { digest: 'cd'.repeat(32), expires_at_ms: AT, approval_required: false } }),
+      '/v1/learning/apply': ok({ id: 'change-2' }),
+    }), <DecisionsScreen />);
+    const { container } = render(node);
+    const what = d.version('Energy per machine', en.learning.versionWord(2));
+    const approve = await screen.findByRole('button', { name: d.approveOf(what) });
+    expect(screen.getByRole('button', { name: d.refuseOf(what) })).toBeTruthy();
+    expect(screen.queryByRole('table', { name: d.names })).toBeNull();
+    const filters = screen.getByRole('group', { name: d.filters });
+    expect(within(filters).getByRole('button', { name: `${d.kinds.learning}1` })).toBeTruthy();
+    // Three names, one rule change and one model version.
+    await waitFor(() => { expect(within(filters).getByRole('button', { name: `${d.all}5` })).toBeTruthy(); });
+    fireEvent.click(approve);
+    await waitFor(() => {
+      expect(fake.calls.find((c) => c.path === '/v1/learning/review')?.body).toEqual({ resource: 'model', candidate: { id: 'energy-per-machine-v2-aa', digest: 'learning-1' }, change: { change: 'approve' } });
+    });
+    expect(await screen.findByText(d.learningDone)).toBeTruthy();
+    expectAccessible(container);
   });
 });

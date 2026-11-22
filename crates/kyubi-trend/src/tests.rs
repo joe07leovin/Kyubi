@@ -16,7 +16,7 @@ fn shipped() -> Trends {
 }
 
 fn signal(source: &str, point: &str) -> Signal {
-    Signal::checked(source, point).unwrap()
+    Signal::checked(source, point, 256).unwrap()
 }
 
 fn query(signals: Vec<Signal>, from_ms: i64, to_ms: i64, points: u32) -> Query {
@@ -228,10 +228,10 @@ fn hostile_queries_are_refused_and_nothing_is_run() {
         ("a", ""),
         ("a\n", "p"),
         ("../../etc/passwd\u{0}", "p"),
-        (&"x".repeat(MAX_NAME_BYTES + 1), "p"),
+        (&"x".repeat(256 + 1), "p"),
     ] {
         assert_eq!(
-            Signal::checked(source, point),
+            Signal::checked(source, point, 256),
             Err(Refused::BadSignal),
             "{source:?}"
         );

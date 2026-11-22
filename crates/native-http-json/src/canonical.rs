@@ -40,16 +40,16 @@ pub fn items(raw: &RawValue) -> Result<Vec<&RawValue>, Invalid> {
 }
 
 /// Parse a whole document and refuse duplicate names at any depth.
-pub fn document(body: &str) -> Result<&RawValue, Invalid> {
+pub fn document(body: &str, deepest: usize) -> Result<&RawValue, Invalid> {
     let root: &RawValue = serde_json::from_str(body).map_err(|_| Invalid)?;
-    walk(root, None, 0)?;
+    walk(root, None, 0, deepest)?;
     Ok(root)
 }
 
 /// Canonical bytes of one value, sorted, compact, Python-compatible.
-pub fn encode(raw: &RawValue) -> Result<String, Invalid> {
+pub fn encode(raw: &RawValue, deepest: usize) -> Result<String, Invalid> {
     let mut out = String::with_capacity(raw.get().len());
-    walk(raw, Some(&mut out), 0)?;
+    walk(raw, Some(&mut out), 0, deepest)?;
     Ok(out)
 }
 
@@ -80,10 +80,13 @@ pub fn text(raw: &RawValue) -> Option<String> {
         .flatten()
 }
 
-const DEPTH: usize = 128;
-
-fn walk(raw: &RawValue, mut out: Option<&mut String>, depth: usize) -> Result<(), Invalid> {
-    if depth > DEPTH {
+fn walk(
+    raw: &RawValue,
+    mut out: Option<&mut String>,
+    depth: usize,
+    deepest: usize,
+) -> Result<(), Invalid> {
+    if depth > deepest {
         return Err(Invalid);
     }
     let text = raw.get();
@@ -101,7 +104,7 @@ fn walk(raw: &RawValue, mut out: Option<&mut String>, depth: usize) -> Result<()
                     out.push_str(&serde_json::to_string(key).map_err(|_| Invalid)?);
                     out.push(':');
                 }
-                walk(value, out.as_deref_mut(), depth + 1)?;
+                walk(value, out.as_deref_mut(), depth + 1, deepest)?;
             }
             push(&mut out, "}");
         }
@@ -111,7 +114,7 @@ fn walk(raw: &RawValue, mut out: Option<&mut String>, depth: usize) -> Result<()
                 if index > 0 {
                     push(&mut out, ",");
                 }
-                walk(value, out.as_deref_mut(), depth + 1)?;
+                walk(value, out.as_deref_mut(), depth + 1, deepest)?;
             }
             push(&mut out, "]");
         }
@@ -234,9 +237,9 @@ mod tests {
         let raw: &RawValue =
             serde_json::from_str(r#"{"b":1,"a":{"z":"Café\n","y":[1.50,-0]}}"#).unwrap();
         assert_eq!(
-            encode(raw).unwrap(),
+            encode(raw, 128).unwrap(),
             "{\"a\":{\"y\":[1.5,0],\"z\":\"Café\\n\"},\"b\":1}"
         );
-        assert_eq!(document(r#"{"a":{"b":1,"b":2}}"#).err(), Some(Invalid));
+        assert_eq!(document(r#"{"a":{"b":1,"b":2}}"#, 128).err(), Some(Invalid));
     }
 }
