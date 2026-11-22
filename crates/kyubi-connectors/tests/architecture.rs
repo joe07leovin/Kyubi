@@ -1691,20 +1691,52 @@ const ENGINE_MODULES: [&str; 12] = [
 ];
 
 /// Text of a source file without its trailing `#[cfg(test)] mod`.
-fn without_test_module(text: &str) -> &str {
+fn without_test_module(text: &str) -> std::borrow::Cow<'_, str> {
+    // An inline `#[cfg(test)] mod name { .. }` is removed; a `#[cfg(test)] mod name;`
+    // declaration (its file is read as test code by name) is left alone, and the rest of the
+    // file after it is still production code.
+    let mut out = String::new();
     let mut from = 0;
-    while let Some(at) = text[from..].find("#[cfg(test)]") {
-        let start = from + at;
+    let mut scan = 0;
+    while let Some(at) = text[scan..].find("#[cfg(test)]") {
+        let start = scan + at;
         let mut rest = text[start + "#[cfg(test)]".len()..].trim_start();
         while rest.starts_with("#[") {
             rest = rest[rest.find(']').map_or(rest.len(), |i| i + 1)..].trim_start();
         }
-        if rest.starts_with("mod ") {
-            return &text[..start];
+        let item = rest.strip_prefix("pub(crate) ").unwrap_or(rest);
+        if let Some(name_on) = item.strip_prefix("mod ") {
+            let head_end = name_on.find(['{', ';']).unwrap_or(name_on.len());
+            if name_on[head_end..].starts_with('{') {
+                let open = text.len() - name_on.len() + head_end;
+                let mut depth = 0usize;
+                let mut end = text.len();
+                for (i, c) in text[open..].char_indices() {
+                    match c {
+                        '{' => depth += 1,
+                        '}' => {
+                            depth -= 1;
+                            if depth == 0 {
+                                end = open + i + 1;
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                out.push_str(&text[from..start]);
+                from = end;
+                scan = end;
+                continue;
+            }
         }
-        from = start + 1;
+        scan = start + 1;
     }
-    text
+    if from == 0 {
+        return std::borrow::Cow::Borrowed(text);
+    }
+    out.push_str(&text[from..]);
+    std::borrow::Cow::Owned(out)
 }
 
 /// Top-level modules of a crate: `src/<name>.rs` files and `src/<name>/` folders.
@@ -1848,7 +1880,7 @@ fn the_engine_opens_its_logs_on_the_storage_it_is_given() {
                     faults.push(format!("{module}: {opener}"));
                 }
             }
-            let mut rest = code;
+            let mut rest: &str = &code;
             while let Some(at) = rest.find("WalConfig::builder(") {
                 let built = &rest[at..];
                 let end = built.find(".build()").unwrap_or(built.len());
@@ -1928,7 +1960,7 @@ fn module_code(src: &cargo_metadata::camino::Utf8Path, module: &str) -> Vec<Stri
         {
             continue;
         }
-        let text = without_test_module(&std::fs::read_to_string(&file).unwrap()).to_owned();
+        let text = without_test_module(&std::fs::read_to_string(&file).unwrap()).into_owned();
         // A file the module includes by `#[path]` is part of the module.
         let mut rest = text.as_str();
         while let Some(at) = rest.find("#[path = \"") {
@@ -2372,7 +2404,7 @@ fn production_files() -> Vec<(String, String)> {
                 .unwrap()
                 .to_string_lossy()
                 .replace('\\', "/");
-            out.push((path, without_test_module(&text).to_owned()));
+            out.push((path, without_test_module(&text).into_owned()));
         }
     }
     out.sort();
@@ -2381,7 +2413,10 @@ fn production_files() -> Vec<(String, String)> {
 
 /// Process-wide state: `static`s holding a lock, a once-cell or an atomic. May only shrink;
 /// state is built at the composition root and passed in.
-const PROCESS_STATICS: [&str; 23] = [
+const PROCESS_STATICS: [&str; 24] = [
+    // Hidden from the first count by the test-module scan (fixed with it); the fail-closed
+    // cipher step removes it.
+    "kyubi-collector/src/at_rest.rs LIVE",
     "kyubi-base/src/role.rs HEALTH_LOCK",
     "kyubi-base/src/style.rs ENABLED",
     "kyubi-collector/src/state.rs OVERRIDE",
@@ -2431,7 +2466,8 @@ fn process_statics() -> BTreeSet<String> {
             let Some(rest) = line.strip_prefix("static ") else {
                 continue;
             };
-            let Some((name, ty)) = rest.split_once(':') else {
+            // `NAME: Type` (the first colon not part of a `::` path).
+            let Some((name, ty)) = rest.split_once(": ") else {
                 continue;
             };
             if kinds.iter().any(|k| ty.contains(k)) {

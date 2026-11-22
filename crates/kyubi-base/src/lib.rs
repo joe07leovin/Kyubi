@@ -274,15 +274,10 @@ fn run(program: role::Program) -> anyhow::Result<()> {
             })
         }
         Some(Command::Kokonoe(cli::KokonoeCommand::Bookmark { destination, from })) => {
-            kyubi_collector::run_kokonoe::bookmark_command(&cli.config, destination, from, &owners)
+            commands::kokonoe::bookmark(&cli.config, destination, from, &owners)
         }
         Some(Command::Kokonoe(cli::KokonoeCommand::Resend { destination })) => {
-            kyubi_collector::run_kokonoe::resend_command(
-                &cli.config,
-                destination,
-                credentials.clone(),
-                &owners,
-            )
+            commands::kokonoe::resend(&cli.config, destination, credentials.clone(), &owners)
         }
         Some(Command::Connections(args)) => connections::command(
             &cli.config,
