@@ -2301,6 +2301,7 @@ dependencies = [
  "kyubi-role-central",
  "kyubi-role-deploy",
  "kyubi-role-exports",
+ "kyubi-role-generate",
  "kyubi-role-rules",
  "kyubi-role-screen",
  "kyubi-role-terminal",
@@ -3208,6 +3209,20 @@ dependencies = [
  "kyubi-parquet",
  "tokio",
  "toml",
+]
+
+[[package]]
+name = "kyubi-role-generate"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "kyubi-base",
+ "kyubi-core",
+ "kyubi-fs",
+ "kyubi-generator",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
