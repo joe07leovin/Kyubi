@@ -9,6 +9,9 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
 ## Shell (on every screen)
 - **DismissButton**: one labelled close x, shared by AskPanel and FaultBanner; takes the
   accessible action label and callback. Uses the common focus, press and disabled states.
+- **Motion** (app/motion.ts): the Ask panel slides in and out, dialogs rise in, over `--dur-base`
+  with `--ease-ui`, transform and opacity only; reduced motion sets every duration to 0 and the
+  panel then closes at once.
 - **Icons** (app/icons.tsx): Kyubi's own line set for the rail and the screens, one style: a 24
   grid, round caps and joins, 1.25 px stroke at any size (non-scaling), 16 px inline and 20 px in
   the rail (`--icon`, `--icon-rail`). Our own drawings, no third-party licence. Package icons stay

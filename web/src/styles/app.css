@@ -993,3 +993,13 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .k-icon * { vector-effect: non-scaling-stroke; stroke-width: var(--icon-stroke); }
 .rail a .k-icon, .rail .rail-later .k-icon { width: var(--icon-rail); height: var(--icon-rail); }
 
+
+/* Motion (owner 2026-11-22): slide-outs ease in and out over --dur-base, transform and opacity
+   only; the reduced-motion tokens make every duration 0, so nothing moves then. */
+@keyframes k-slide-in { from { opacity: 0; transform: translateX(var(--slide-offset)); } }
+@keyframes k-rise-in { from { opacity: 0; transform: translateY(var(--rise-offset)); } }
+@keyframes k-fade-in { from { opacity: 0; } }
+.ask-panel { animation: k-slide-in var(--dur-base) var(--ease-ui); }
+.ask-panel-leaving { opacity: 0; transform: translateX(var(--slide-offset)); transition: opacity var(--dur-base) var(--ease-ui), transform var(--dur-base) var(--ease-ui); }
+.dialog { animation: k-rise-in var(--dur-base) var(--ease-ui); }
+.scrim { animation: k-fade-in var(--dur-base) var(--ease-ui); }

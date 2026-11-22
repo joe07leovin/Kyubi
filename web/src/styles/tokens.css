@@ -209,6 +209,8 @@
   --dur-fast: 120ms;
   --dur-base: 180ms;
   --dur-slow: 250ms;
+  --slide-offset: 16px; /* how far a slide-out travels while it fades */
+  --rise-offset: 8px; /* how far a dialog rises while it fades in */
   --press-scale: 0.98;
 }
 @media (prefers-reduced-motion: reduce) {
