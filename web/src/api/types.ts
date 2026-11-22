@@ -277,6 +277,7 @@ export type LookQuery =
   | { readonly operation: 'setup_draft' }
   | { readonly operation: 'viewer' }
   | { readonly operation: 'setup_choices' }
+  | { readonly operation: 'schema_preview'; readonly pack: string; readonly levels: readonly string[] | null }
   | { readonly operation: 'flows' }
   | { readonly operation: 'kept' }
   | { readonly operation: 'writes' }
@@ -289,6 +290,13 @@ export type LookQuery =
   | { readonly operation: 'signal_names'; readonly signal: SignalRef }
   | { readonly operation: 'ask_setup' }
   | { readonly operation: 'packages' };
+
+/** A schema's structure and one sample signal as published, from the engine's real encoder. */
+export interface SchemaPreview {
+  readonly pack: string;
+  readonly tree: { readonly levels: readonly string[]; readonly machine_types: readonly string[] };
+  readonly sample: { readonly topic: string; readonly payload: string };
+}
 
 export interface SchemaChoice {
   readonly id: string;

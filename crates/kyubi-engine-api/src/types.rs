@@ -285,6 +285,15 @@ pub enum LookQuery {
     Viewer {},
     /// What the set-up form can offer: schema packs (and later packages).
     SetupChoices {},
+    /// A schema pack's structure and one sample signal as published; `levels` when the person
+    /// has renamed, added or removed levels.
+    SchemaPreview {
+        /// The pack.
+        pack: String,
+        /// The levels as customised, outermost first.
+        #[serde(default)]
+        levels: Option<Vec<String>>,
+    },
     /// Which provider Ask uses and why it cannot answer.
     AskSetup {},
     /// The packages that came with the program, and the last install of some of them.
@@ -370,6 +379,7 @@ impl LookQuery {
             | Self::SetupDraft {}
             | Self::Viewer {}
             | Self::SetupChoices {}
+            | Self::SchemaPreview { .. }
             | Self::AskSetup {}
             | Self::Packages {}
             | Self::Schemas {}
@@ -472,6 +482,8 @@ pub enum LookReply {
     Viewer(ViewerView),
     /// What the set-up form can offer.
     SetupChoices(SetupChoices),
+    /// A schema pack's structure and one sample signal as published.
+    SchemaPreview(crate::SchemaPreview),
     /// Ask's setup.
     AskSetup(crate::AskSetupView),
     /// The packages that came with the program.
@@ -522,6 +534,7 @@ impl LookReply {
                 | (LookQuery::SetupDraft {}, Self::SetupDraft(_))
                 | (LookQuery::Viewer {}, Self::Viewer(_))
                 | (LookQuery::SetupChoices {}, Self::SetupChoices(_))
+                | (LookQuery::SchemaPreview { .. }, Self::SchemaPreview(_))
                 | (LookQuery::AskSetup {}, Self::AskSetup(_))
                 | (LookQuery::Packages {}, Self::Packages(_))
                 | (LookQuery::Rules {}, Self::Rules(_))
@@ -555,6 +568,7 @@ impl LookReply {
             Self::UnknownWords(p) => p.items.len(),
             Self::Viewer(v) => v.roles.len(),
             Self::SetupChoices(v) => v.schemas.len(),
+            Self::SchemaPreview(v) => v.tree.levels.len().max(v.tree.machine_types.len()),
             Self::Rules(v) => v.items.len(),
             Self::Learning(v) => v.packs.len(),
             Self::Rule(v) => v.versions.len().max(v.sites.len()),

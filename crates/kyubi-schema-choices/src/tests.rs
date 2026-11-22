@@ -40,3 +40,51 @@ fn the_example_reads_in_the_chosen_schema() {
     let isa88 = all.iter().find(|c| c.id == "isa88").unwrap();
     assert_eq!(isa88.example, "Reactor 1/Agitator/speed");
 }
+
+/// The preview's sample, encoded directly by the payload crate, for comparison.
+fn encoded_directly(kind: Option<&str>) -> String {
+    let sample: Sample =
+        toml::from_str(include_str!("../../../config/schema-preview.toml")).unwrap();
+    let shipped = kyubi_payload::topics::Shipped::load().unwrap();
+    encode(&sample, &shipped, kind).unwrap()
+}
+
+#[test]
+fn the_preview_shows_the_tree_and_the_sample_the_real_encoder_publishes() {
+    let layout = kyubi_payload::topics::Shipped::load().unwrap();
+    let offered = offered();
+    // The recommended pack (ISA-95) and one other.
+    for pack in offered.iter().take(2) {
+        let shown = preview(&shipped(), &pack.id, None, &BTreeMap::new(), LIMIT).unwrap();
+        assert_eq!(shown.tree.levels, pack.levels, "{}", pack.id);
+        assert_eq!(shown.tree.machine_types, pack.machine_types, "{}", pack.id);
+        // The topic: the values root, the pack's own example name, the state leaf.
+        assert_eq!(
+            shown.sample.topic,
+            kyubi_payload::join(&layout.topics.values, &pack.example, &layout.topics.state),
+            "{}",
+            pack.id
+        );
+        // The payload: exactly what the encoder gives for the sample, and valid JSON.
+        let kind = pack.machine_types.first().map(String::as_str);
+        assert_eq!(shown.sample.payload, encoded_directly(kind), "{}", pack.id);
+        let json: serde_json::Value = serde_json::from_str(&shown.sample.payload).unwrap();
+        assert_eq!(json[layout.keys["value"].as_str()], 1482.0, "{}", pack.id);
+        assert_eq!(json[layout.keys["quality"].as_str()], "good", "{}", pack.id);
+    }
+}
+
+#[test]
+fn a_customised_schema_is_previewed_as_customised_and_an_unknown_pack_is_refused() {
+    let pack = &offered()[0];
+    let mut levels = pack.levels.clone();
+    levels.push("Cell".into());
+    let shown = preview(&shipped(), &pack.id, Some(&levels), &BTreeMap::new(), LIMIT).unwrap();
+    assert_eq!(shown.tree.levels, levels);
+    assert!(
+        shown.sample.topic.contains("/Cell/"),
+        "{}",
+        shown.sample.topic
+    );
+    assert!(preview(&shipped(), "no-such-pack", None, &BTreeMap::new(), LIMIT).is_err());
+}

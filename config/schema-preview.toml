@@ -1,0 +1,13 @@
+# The one reading the set-up's Schema step publishes as its preview, through the real payload
+# encoder (kyubi-payload), under the chosen schema's example names (owner 2026-11-22). Shown only:
+# never sealed, never sent. The site and names come from the pack's own example.
+# The box the sample comes from (the payload's `site`).
+edge = "site-a"
+# The sample's place in the box's log.
+seq = 1
+# The value as the source gave it.
+value = 1482.0
+# The source's quality: good, uncertain or bad.
+quality = "good"
+# When the source read it, UTC milliseconds since 1970.
+source_time_ms = 1795852800000

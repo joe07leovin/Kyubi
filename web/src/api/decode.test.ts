@@ -70,6 +70,7 @@ describe('the engine contract', () => {
       'look:setup_draft': ok(contract.setup_drafts[0]),
       'look:viewer': ok(contract.viewer),
       'look:setup_choices': ok(contract.setup_choices),
+      'look:schema_preview': ok(contract.schema_preview),
       'look:rules': ok(contract.rules),
       'look:rule': ok(contract.rule),
       '/v1/rules/review': ok(contract.review),
@@ -92,6 +93,7 @@ describe('the engine contract', () => {
     await client.setupDraft();
     expect((await client.viewer()).roles).toEqual(['operator', 'viewer']);
     expect((await client.setupChoices()).schemas[0]?.levels).toEqual(['Enterprise', 'Site']);
+    expect((await client.schemaPreview('isa95', ['Enterprise', 'Site'])).sample.topic).toBe('kokonoe/Group/Site A/state');
     expect((await client.rules()).items).toHaveLength(2);
     expect((await client.rule('hot-tank')).versions[1]?.running).toBe(true);
     const edit = contract.edits[0];

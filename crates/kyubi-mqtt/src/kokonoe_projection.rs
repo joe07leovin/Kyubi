@@ -28,9 +28,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use crate::kokonoe_payload::{
-    KokonoeMessage, MappingVersion, MessageKind, PayloadContext, encode_with_layout,
-};
+use crate::kokonoe_payload::{PayloadContext, encode_with_layout};
 use crate::kokonoe_topic::{Topic, TopicMap};
 use kyubi_core::ChannelId;
 use kyubi_core::Envelope;
@@ -38,6 +36,7 @@ use kyubi_core::Record;
 use kyubi_core::SeqId;
 use kyubi_core::{LogId, RecordRef};
 use kyubi_history_contract::{GapRecovery, RecoveryOutcome};
+use kyubi_payload::{KokonoeMessage, MappingVersion, MessageKind};
 
 /// A message ready to publish.
 #[derive(Debug, Clone, PartialEq, Eq)]

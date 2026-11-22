@@ -54,6 +54,7 @@ import type {
   DraftTest,
   SeenReading,
   SetupChoices,
+  SchemaPreview,
   SetupDraftView,
   SetupField,
   SourceState,
@@ -456,6 +457,12 @@ export const keptView = object<KeptView>({
   kinds: list(object<KeptKind>({ kind: text, records: count })),
   head: nullable(object({ id: count, hash: text })),
   check: chainCheck,
+});
+
+export const schemaPreview = object<SchemaPreview>({
+  pack: text,
+  tree: object({ levels: list(text), machine_types: list(text) }),
+  sample: object({ topic: text, payload: text }),
 });
 
 export const setupChoices = object<SetupChoices>({

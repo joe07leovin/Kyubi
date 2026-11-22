@@ -27,8 +27,8 @@ use std::pin::Pin;
 use std::time::Duration;
 
 use crate::{
-    CompactedView, KokonoeProjection, KokonoeTransport, Latest, MessageKind, Projected, Projection,
-    PublishToken, status_json,
+    CompactedView, KokonoeProjection, KokonoeTransport, Projected, Projection, PublishToken,
+    status_json,
 };
 use async_trait::async_trait;
 use futures_core::Stream;
@@ -36,6 +36,7 @@ use kyubi_adapter_contract::{AckTracker, KokonoePosition};
 use kyubi_core::{
     BoxFuture, Envelope, LogId, LogReplay, LogStoreError, Record, SeqId, Sink, SinkError,
 };
+use kyubi_payload::{Latest, MessageKind};
 use tokio::time::{Instant, sleep, timeout};
 
 use crate::position::{PositionFile, PositionLoad};

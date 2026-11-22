@@ -7,6 +7,7 @@ use kyubi_context::{
 use kyubi_context_contract::context::ContextResolver;
 use kyubi_core::*;
 use kyubi_mqtt::*;
+use kyubi_payload::MappingVersion;
 use std::{
     collections::BTreeMap,
     num::NonZeroUsize,

@@ -32,10 +32,7 @@ pub mod kokonoe_template;
 pub mod kokonoe_topic;
 pub mod kokonoe_transport;
 pub mod kokonoe_view;
-pub use kokonoe_payload::{
-    KokonoeMessage, Latest, MappingVersion, MessageKind, Origin, PayloadContext, replaces_latest,
-    status_json,
-};
+pub use kokonoe_payload::{PayloadContext, status_json};
 pub use kokonoe_projection::{KokonoeProjection, Projected, Projection};
 pub use kokonoe_sparkplug::{
     BdSeq, MetricDef, SparkplugError, SparkplugFace, SparkplugId, SparkplugMap, SparkplugMessage,

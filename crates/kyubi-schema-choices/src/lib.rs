@@ -2,6 +2,7 @@
 //!
 //! Each pack's card, levels and machine types come from the pack's own `[card]`; nothing here names
 //! a pack. How a name reads under a pack is rendered by the pack's own template from its example.
+//! [`preview`] shows a pack's structure and one sample signal as the real encoder publishes it.
 
 use kyubi_context::schema_pack::{Catalog, Engine, Selection, render_template};
 use kyubi_engine_api::SchemaChoice;
@@ -115,6 +116,165 @@ fn example_fields(
     fields.extend(card.clone());
     fields.extend(defaults.clone());
     fields
+}
+
+/// The one reading the preview publishes (config/schema-preview.toml): data, never code.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Sample {
+    edge: String,
+    seq: u64,
+    value: f64,
+    quality: String,
+    source_time_ms: i64,
+}
+
+/// `pack`'s structure (its levels, or `levels` as the person customised them, and its machine
+/// types) and one sample signal named under it, encoded by the real payload encoder.
+///
+/// # Errors
+/// The pack cannot be read, its example cannot be rendered, or the sample does not encode.
+pub fn preview(
+    directory: &Path,
+    pack_id: &str,
+    levels: Option<&[String]>,
+    defaults: &BTreeMap<String, String>,
+    limit: NonZeroUsize,
+) -> Result<kyubi_engine_api::SchemaPreview, String> {
+    let catalog = Catalog::load(directory, limit).map_err(|e| e.to_string())?;
+    if !catalog.selectable().iter().any(|id| id == pack_id) {
+        return Err(format!("no schema pack {pack_id}"));
+    }
+    let engine = catalog
+        .select(&Selection {
+            directory: Some(directory.to_owned()),
+            packs: vec![pack_id.to_owned()],
+            defaults: defaults.clone(),
+        })
+        .map_err(|e| e.to_string())?;
+    let shown = choice(&engine, pack_id.to_owned(), false, defaults, limit);
+    let card = engine.pack.card.clone().unwrap_or_default();
+    let fields = example_fields(&engine, defaults, &card.example);
+    let template = engine
+        .pack
+        .topic_template
+        .as_deref()
+        .ok_or_else(|| format!("schema pack {pack_id} names no topic"))?;
+    let levels_now: Vec<String> = levels.map_or_else(|| shown.levels.clone(), <[String]>::to_vec);
+    let topic_levels = match levels {
+        // As the pack names it.
+        None => render_template(template, &fields, limit).map_err(|e| e.to_string())?,
+        // Customised: each level's example by position (a new level reads as its own name), then
+        // what the template names below the levels (the signal).
+        Some(custom) => customised(&engine, template, &fields, custom),
+    };
+    let shipped = kyubi_payload::topics::Shipped::load()?;
+    let topic = kyubi_payload::join(&shipped.topics.values, &topic_levels, &shipped.topics.state);
+    let sample: Sample = toml::from_str(include_str!("../../../config/schema-preview.toml"))
+        .map_err(|e| e.to_string())?;
+    let payload = encode(
+        &sample,
+        &shipped,
+        card.machine_types.first().map(String::as_str),
+    )?;
+    Ok(kyubi_engine_api::SchemaPreview {
+        pack: pack_id.to_owned(),
+        tree: kyubi_engine_api::SchemaTree {
+            levels: levels_now,
+            machine_types: card.machine_types,
+        },
+        sample: kyubi_engine_api::SchemaSample { topic, payload },
+    })
+}
+
+fn customised(
+    engine: &Engine,
+    template: &str,
+    fields: &BTreeMap<String, String>,
+    custom: &[String],
+) -> String {
+    let level_fields: Vec<String> = engine
+        .pack
+        .levels
+        .iter()
+        .flatten()
+        .map(|l| l.field.clone().unwrap_or_else(|| l.id.clone()))
+        .collect();
+    let mut parts: Vec<String> = custom
+        .iter()
+        .enumerate()
+        .map(|(at, name)| {
+            level_fields
+                .get(at)
+                .and_then(|field| fields.get(field))
+                .cloned()
+                .unwrap_or_else(|| name.clone())
+        })
+        .collect();
+    // The placeholders the template names that are not levels: what sits below them.
+    let mut rest = template;
+    while let Some((_, tail)) = rest.split_once('{') {
+        let Some((key, after)) = tail.split_once('}') else {
+            break;
+        };
+        if !level_fields.iter().any(|f| f == key)
+            && let Some(value) = fields.get(key)
+        {
+            parts.push(value.clone());
+        }
+        rest = after;
+    }
+    parts.join("/")
+}
+
+fn encode(
+    sample: &Sample,
+    shipped: &kyubi_payload::topics::Shipped,
+    kind: Option<&str>,
+) -> Result<String, String> {
+    use kyubi_core::{
+        ChannelAddress, DeviceId, EdgeId, Envelope, Hash32, LogId, MonoNs, Payload,
+        PayloadEncoding, QualityClass, RawReading, Record, RunId, SeqId, SourceChannel,
+        SourceQuality, TimestampMs,
+    };
+    let class = match sample.quality.as_str() {
+        "good" => QualityClass::Good,
+        "bad" => QualityClass::Bad,
+        _ => QualityClass::Uncertain,
+    };
+    let log = LogId::raw(EdgeId::new(&sample.edge).map_err(|e| e.to_string())?);
+    let reading = RawReading {
+        channel: SourceChannel {
+            device: DeviceId::new("preview").map_err(|e| e.to_string())?,
+            adapter: "preview".into(),
+            address: ChannelAddress::new("preview").map_err(|e| e.to_string())?,
+            encoding: PayloadEncoding::F64Be,
+        },
+        payload: Payload::from(sample.value.to_be_bytes().to_vec()),
+        run: RunId::new(1),
+        t_wall: TimestampMs::new(sample.source_time_ms),
+        t_mono: MonoNs::new(0),
+        t_origin: Some(TimestampMs::new(sample.source_time_ms)),
+        source_id: None,
+        source_quality: Some(SourceQuality {
+            class,
+            native: None,
+        }),
+        late: None,
+    };
+    let envelope = Envelope::seal(
+        SeqId::new(sample.seq).map_err(|e| e.to_string())?,
+        Hash32::from_bytes([0; 32]),
+        Record::RawPayload(reading),
+    );
+    let identity = kyubi_payload::Identity {
+        mapped: true,
+        mapping_version: None,
+        kind,
+    };
+    kyubi_payload::encode(&log, &envelope, &identity, &shipped.spelling())
+        .map(kyubi_payload::KokonoeMessage::into_json)
+        .ok_or_else(|| "the sample does not encode".to_owned())
 }
 
 #[cfg(test)]

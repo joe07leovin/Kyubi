@@ -17,7 +17,8 @@ use kyubi_history_contract::{
     RecoveredValues, RecoveryOutcome,
 };
 use kyubi_mqtt::kokonoe_payload::encode;
-use kyubi_mqtt::{MappingVersion, MessageKind, PayloadContext, PointPath, TopicTree};
+use kyubi_mqtt::{PayloadContext, PointPath, TopicTree};
+use kyubi_payload::{MappingVersion, MessageKind};
 
 const EDGE: &str = "pbg-salts-edge01";
 const T0: i64 = 1_700_000_000_123; // 2023-11-14T22:13:20.123Z
@@ -90,7 +91,7 @@ fn context(point: &PointPath) -> PayloadContext<'_> {
     }
 }
 
-fn message(envelope: &Envelope) -> kyubi_mqtt::KokonoeMessage {
+fn message(envelope: &Envelope) -> kyubi_payload::KokonoeMessage {
     encode(&log(), envelope, &context(&mapped())).unwrap()
 }
 

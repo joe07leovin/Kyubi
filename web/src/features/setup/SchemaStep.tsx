@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useDeferredValue, useState, type ReactNode } from 'react';
 import type { MachineTypeDraft, SchemaChoice, SetupDraftView, SetupEdit } from '../../api/types';
 import { usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
@@ -68,6 +68,15 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
   const noPack = offer !== null && offer.schemas.length === 0;
   const problem = noPack ? t.noSchemasBlocked : shaped && edit.problem === t.badValue ? t.shapeRefused : edit.problem;
   const blank = shown.some((l) => l.name.trim() === '') || types.some((m) => m.name.trim() === '');
+  // The engine's preview of the chosen pack (its real encoder): levels sent only when customised.
+  // Typing is deferred, each pack and level list is its own query (a stale answer is never
+  // shown), and a query no longer shown is aborted.
+  const asked = useDeferredValue(same(shown.map((l) => l.name), pack?.levels ?? []) || shown.some((l) => l.name.trim() === '') ? null : shown.map((l) => l.name));
+  const [preview] = usePoll(
+    (client, signal) => client.schemaPreview(selected ?? '', asked, signal),
+    `schema_preview:${selected ?? ''}:${asked === null ? '' : JSON.stringify(asked)}`,
+    selected !== null,
+  );
   return (
     <form className="step-form" onSubmit={save} aria-label={t.step.schema}>
       <Show state={choices}>
@@ -83,11 +92,15 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
             <div className="step-block schema-preview">
               <div>
                 <h3 className="caption">{t.structure}</h3>
-                <SchemaTree levels={shown.map((l) => l.name)} types={types.map((m) => m.name)} />
+                <Show state={preview}>
+                  {(shownPreview) => <SchemaTree levels={shownPreview.tree.levels} types={edited === null ? shownPreview.tree.machine_types : types.map((m) => m.name)} />}
+                </Show>
               </div>
               <div>
-                <h3 className="caption">{t.valueNamed}</h3>
-                <p className="mono path">{same(shown.map((l) => l.name), pack.levels) ? pack.example : shown.map((l) => l.name).join(t.levelJoin)}</p>
+                <h3 className="caption">{t.publishedAs}</h3>
+                <Show state={preview}>
+                  {(shownPreview) => <Published topic={shownPreview.sample.topic} payload={shownPreview.sample.payload} />}
+                </Show>
               </div>
             </div>
             {template === null || template.machine_kinds.length === 0 ? null : (
@@ -199,6 +212,17 @@ function Types({ types, onChange }: { readonly types: readonly MachineTypeDraft[
       </tbody>
     </table>
   );
+}
+
+/** One sample signal as the engine publishes it under the chosen schema: its topic and its
+ * message, read only. */
+function Published({ topic, payload }: { readonly topic: string; readonly payload: string }) {
+  let pretty = payload;
+  try { pretty = JSON.stringify(JSON.parse(payload), null, '  '); } catch { /* shown as sent */ }
+  return <dl className="published">
+    <dt className="caption">{t.topic}</dt><dd className="mono path">{topic}</dd>
+    <dt className="caption">{t.payload}</dt><dd><pre className="mono payload">{pretty}</pre></dd>
+  </dl>;
 }
 
 /** The chosen schema as a small tree, read only: each level under the one before, the machine

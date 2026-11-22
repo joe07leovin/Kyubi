@@ -58,6 +58,7 @@ impl Serialize for Look<'_> {
             LookReply::SetupDraft(value) => value.serialize(s),
             LookReply::Viewer(value) => value.serialize(s),
             LookReply::SetupChoices(value) => value.serialize(s),
+            LookReply::SchemaPreview(value) => value.serialize(s),
             LookReply::Rules(value) => value.serialize(s),
             LookReply::Learning(value) => value.serialize(s),
             LookReply::Rule(value) => value.serialize(s),

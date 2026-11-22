@@ -39,6 +39,7 @@ kyubi-retry = { path = "crates/kyubi-retry" }
 kyubi-credentials = { path = "crates/kyubi-credentials" }
 kyubi-adapter-contract = { path = "crates/kyubi-adapter-contract" }
 kyubi-presentation = { path = "crates/kyubi-presentation" }
+kyubi-payload = { path = "crates/kyubi-payload" }
 kyubi-context-contract = { path = "crates/kyubi-context-contract" }
 kyubi-rules-contract = { path = "crates/kyubi-rules-contract" }
 kyubi-core = { path = "crates/kyubi-core" }

@@ -10,6 +10,7 @@ use kyubi_core::{
     BoxStream, ChainHead, ChannelId, Envelope, LogId, LogReplay, LogStoreError, Record, SeqId,
 };
 use kyubi_credentials::CredentialValues;
+use kyubi_payload::{Latest, replaces_latest};
 use kyubi_sink_process::{Error, server::Backend};
 use std::{
     collections::{BTreeMap, BTreeSet},

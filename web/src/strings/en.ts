@@ -518,7 +518,7 @@ export const en = {
     starters: STARTERS,
     fromTemplate: (label: string) => `From the template ${label}`, typical: 'typical',
     starterRules: 'Starter rules · off until switched on in Rules', ruleOff: 'off until switched on in Rules', samplesTitle: 'Names look like · EXAMPLE',
-    schemaTiles: 'Schemas', levelsInOrder: 'Levels, in order', valueNamed: 'A value is named', recommended: 'Recommended', structure: 'Structure', customise: 'Customise', flat: 'One flat list of tags, named as the drawings name them.', typesUnder: (types: readonly string[]) => `(${types.join(', ')})`,
+    schemaTiles: 'Schemas', levelsInOrder: 'Levels, in order', valueNamed: 'A value is named', publishedAs: 'Published as · EXAMPLE', topic: 'Topic', payload: 'Message', recommended: 'Recommended', structure: 'Structure', customise: 'Customise', flat: 'One flat list of tags, named as the drawings name them.', typesUnder: (types: readonly string[]) => `(${types.join(', ')})`,
     reset: 'Reset', renameLevel: (level: string) => `Rename ${level}`, removeLevel: (level: string) => `Remove ${level}`, addLevel: '+ Add a level', newLevel: 'New level', was: (old: string) => `was ${old}`, levelName: 'Level name', removeMark: '\u00d7',
     typeColumns: { type: 'Machine type', measures: 'Measures', change: 'Change' }, addType: '+ Add a machine type', typeName: 'Machine type', typeMeasures: 'Measures, comma between', typeDone: 'Done', editType: (name: string) => `Change ${name}`, removeType: (name: string) => `Remove ${name}`, noTypes: 'No machine types yet.',
     shapeRefused: 'This Kyubi cannot keep changed levels or machine types yet. Reset them to go on with the pack as it is.',

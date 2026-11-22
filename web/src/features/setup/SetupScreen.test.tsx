@@ -16,6 +16,12 @@ const choices = { schemas: [
   { id: 'isa95', title: 'ISA-95', line: 'Plant hierarchy', icon: ['M3 3.5h10v3H3z'], recommended: true, machine_types: ['Pump'], levels: ['Enterprise', 'Site', 'Area'], example: 'acme/cork/press-hall', in_use: false },
   { id: 'company', title: 'Company', line: 'Our own names', icon: [], recommended: false, machine_types: [], levels: ['Site', 'Line'], example: 'cork/line-1', in_use: true },
 ], adapters: [], collector: 'edge-a', templates: [] };
+/** The engine's preview of a pack (its real encoder there; a stub of its answer here). */
+const preview: Handler = (body) => {
+  const pack = choices.schemas.find((c) => c.id === body.pack) ?? choices.schemas[0];
+  const levels = Array.isArray(body.levels) ? body.levels : pack?.levels ?? [];
+  return { status: 200, body: { pack: pack?.id ?? '', tree: { levels, machine_types: pack?.machine_types ?? [] }, sample: { topic: `kokonoe/${pack?.example ?? ''}/state`, payload: JSON.stringify({ schemaVersion: 1, value: 1482, quality: 'good' }) } } };
+};
 const reviewed = ok({ state: 'ready', value: { digest: 'cd'.repeat(32), expires_at_ms: AT, approval_required: false } });
 
 /** The engine's draft, which an applied edit really changes. */
@@ -25,6 +31,7 @@ function draftEngine(start: SetupDraftView, extra: Record<string, Handler> = {})
   return {
     'look:setup_draft': () => ({ status: 200, body: draft }),
     'look:setup_choices': ok(choices),
+    'look:schema_preview': preview,
     '/v1/set-up/review': (body: Record<string, unknown>) => {
       next = JSON.stringify(body.edit).includes('schema') ? { ...schemaChosen, draft: { ...draft.draft, schema: 'company' } } : { ...named, draft: { ...draft.draft, site_name: 'Cork packaging', changed: named.draft.changed } };
       return reviewed();
@@ -73,8 +80,11 @@ describe('SetupScreen, the schema step', () => {
     fireEvent.click(within(levels).getByRole('button', { name: t.addLevel }));
     fireEvent.change(within(levels).getByLabelText(t.levelName), { target: { value: 'Equipment' } });
     fireEvent.blur(within(levels).getByLabelText(t.levelName));
-    // How a value is named follows the levels.
-    expect(screen.getByText(['Site', 'Process cell', 'Equipment'].join(t.levelJoin))).toBeTruthy();
+    // The engine's preview follows the levels: asked with them, its tree shows them.
+    await waitFor(() => {
+      expect(screen.getByRole('list', { name: t.structure }).textContent).toContain('Process cell');
+    });
+    expect(fake.calls.some((c) => c.body.operation === 'schema_preview' && JSON.stringify(c.body.levels) === JSON.stringify(['Site', 'Process cell', 'Equipment']))).toBe(true);
     // A machine type and what it measures.
     fireEvent.click(screen.getByRole('button', { name: t.addType }));
     fireEvent.change(screen.getByLabelText(t.typeName), { target: { value: 'Press' } });
@@ -109,16 +119,19 @@ describe('SetupScreen, the schema step', () => {
     expect(cards[0]?.getAttribute('aria-pressed')).toBe('true');
     expect(within(group).getByText(t.inUse)).toBeTruthy();
     expect(within(group).queryByText(t.uploadTile)).toBeNull();
-    // Its structure as a tree with its machine types, and how a name reads under it.
-    expect(screen.getByRole('list', { name: t.structure }).textContent).toContain('Pump');
-    expect(screen.getByText('acme/cork/press-hall')).toBeTruthy();
+    // Its structure as a tree with its machine types, and one sample signal as the engine
+    // publishes it: its topic and its message.
+    expect((await screen.findByRole('list', { name: t.structure })).textContent).toContain('Pump');
+    expect(await screen.findByText('kokonoe/acme/cork/press-hall/state')).toBeTruthy();
+    expect(screen.getByText(/"value": 1482/u)).toBeTruthy();
+    expect(fake.calls.some((c) => c.body.operation === 'schema_preview' && c.body.pack === 'isa95' && c.body.levels === null)).toBe(true);
     expect(go().hasAttribute('disabled')).toBe(false);
     expectAccessible(container);
     fireEvent.click(within(group).getByRole('button', { name: /Company/u }));
     // The chosen pack's levels in order and how a value is named.
     expect(screen.getByRole('button', { name: t.renameLevel('Line') })).toBeTruthy();
     expect(screen.getByRole('button', { name: t.removeLevel('Site') })).toBeTruthy();
-    expect(screen.getByText('cork/line-1')).toBeTruthy();
+    expect(await screen.findByText('kokonoe/cork/line-1/state')).toBeTruthy();
     fireEvent.click(go());
     await waitFor(() => {
       expect(page().textContent).toBe(at('sources'));

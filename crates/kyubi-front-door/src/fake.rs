@@ -398,6 +398,7 @@ impl Look for FakeEngine {
             | LookQuery::UnknownWords { .. }
             | LookQuery::SetupDraft {}
             | LookQuery::SetupChoices {}
+            | LookQuery::SchemaPreview { .. }
             | LookQuery::Trend { .. }
             | LookQuery::Flows {}
             | LookQuery::Kept {}

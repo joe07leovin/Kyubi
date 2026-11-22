@@ -42,6 +42,30 @@ impl Ports {
         Ok((sha(&bytes), draft))
     }
 
+    /// A schema pack's structure and one sample signal as published, from the configured schema
+    /// folder and the box's own captured defaults (same crate as the simulated front door).
+    pub(super) fn schema_preview(
+        &self,
+        pack: &str,
+        levels: Option<&[String]>,
+    ) -> Result<api::SchemaPreview, api::Error> {
+        let channels = kyubi_collector::workspace::load(&self.config).map_err(|e| {
+            tracing::warn!("the schema preview cannot be read: {e}");
+            api::Error::Unavailable
+        })?;
+        let selection = channels.context_choice(&self.config);
+        let directory = selection.directory.clone().ok_or(api::Error::NotFound)?;
+        let limit = kyubi_collector::settings::bootstrap()
+            .runtime
+            .runtime_input_max_bytes;
+        kyubi_schema_choices::preview(&directory, pack, levels, &selection.defaults, limit).map_err(
+            |e| {
+                tracing::info!("no schema preview for {pack}: {e}");
+                api::Error::InvalidRequest
+            },
+        )
+    }
+
     /// The schema packs a site can keep its context in: every selectable pack in the configured
     /// schema folder, each with its levels and how a value is named, and which one is in use.
     pub(super) fn setup_choices(

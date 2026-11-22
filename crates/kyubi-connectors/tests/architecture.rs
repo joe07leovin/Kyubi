@@ -175,7 +175,9 @@ const GENERIC: [&str; 19] = [
 ];
 /// What the protocol layer and the codec crates may build on.
 const INFRASTRUCTURE: [&str; 4] = [CORE, FS, SECURITY, PROCESS];
-const NEW: [&str; 17] = [
+const NEW: [&str; 18] = [
+    // The published message's one home (MQTT output, schema preview).
+    "kyubi-payload",
     "kyubi-schema-choices",
     "kyubi-profiler",
     "kyubi-trend",
@@ -510,8 +512,10 @@ fn adapters_depend_only_on_core_and_the_leaf_filesystem_utility() {
             allowed.insert(CONTEXT.into());
         }
         if adapter == "kyubi-mqtt" {
-            // Broker certificate files go through the shared bounded reader.
+            // Broker certificate files go through the shared bounded reader; the message itself
+            // has one home, the pure payload crate.
             allowed.extend([
+                "kyubi-payload".into(),
                 PROCESS.into(),
                 SINK.into(),
                 SINK_CONTEXT.into(),
@@ -553,6 +557,8 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
             NAMES,
             // Neutral capability/value ports; this does not admit a central engine or HTTP server.
             "kyubi-engine-api",
+            // The published message's pure home (no I/O of its own).
+            "kyubi-payload",
             // Shared page delivery/intake framework used by the business starter.
             "kyubi-ingest-json",
             "kyubi-source-process",

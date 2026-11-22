@@ -144,7 +144,7 @@ impl PointPath {
     }
 
     /// The point's levels below the root, up to and including the signal.
-    fn signal_levels(&self, names: &crate::layout::Topics) -> String {
+    fn signal_levels(&self, names: &kyubi_payload::Topics) -> String {
         match self {
             Self::Mapped(path) => match &path.path {
                 kyubi_context_contract::context::Path::Raw(address) => format!(
@@ -208,7 +208,7 @@ impl TopicTree {
         &self.layout
     }
     fn join(root: &TopicRoot, levels: &str, leaf: &str) -> Topic {
-        Topic(format!("{}/{levels}/{leaf}", root.as_str()))
+        Topic(kyubi_payload::join(root.as_str(), levels, leaf))
     }
 
     /// The point's value topic: `<values>/.../<signal>/state`.

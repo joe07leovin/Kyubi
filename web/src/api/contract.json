@@ -699,6 +699,14 @@
       "operation": "setup_choices"
     },
     {
+      "levels": [
+        "Enterprise",
+        "Site"
+      ],
+      "operation": "schema_preview",
+      "pack": "isa95"
+    },
+    {
       "operation": "rules"
     },
     {
@@ -984,6 +992,22 @@
       "text": null
     }
   ],
+  "schema_preview": {
+    "pack": "isa95",
+    "sample": {
+      "payload": "{\"schemaVersion\":1,\"value\":1482,\"quality\":\"good\"}",
+      "topic": "kokonoe/Group/Site A/state"
+    },
+    "tree": {
+      "levels": [
+        "Enterprise",
+        "Site"
+      ],
+      "machine_types": [
+        "Pump"
+      ]
+    }
+  },
   "schema_queries": [
     {
       "operation": "schemas"

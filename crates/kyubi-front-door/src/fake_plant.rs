@@ -911,6 +911,16 @@ impl Plant {
                 page(&words, after.as_ref(), *limit).map(LookReply::UnknownWords)
             }
             LookQuery::SetupChoices {} => Ok(LookReply::SetupChoices(Self::choices())),
+            // The shipped packs, previewed exactly as the engine previews them (same crate).
+            LookQuery::SchemaPreview { pack, levels } => kyubi_schema_choices::preview(
+                &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context/schema"),
+                pack,
+                levels.as_deref(),
+                &std::collections::BTreeMap::new(),
+                std::num::NonZeroUsize::new(1 << 20).unwrap_or(std::num::NonZeroUsize::MIN),
+            )
+            .map(LookReply::SchemaPreview)
+            .map_err(|_| Error::InvalidRequest),
             LookQuery::Flows {} => Ok(LookReply::Flows(self.flows())),
             LookQuery::Learning {} => Ok(LookReply::Learning(Self::learning(self.settings.at_ms))),
             LookQuery::Writes {} => Ok(LookReply::Writes(state.writes.clone())),

@@ -2967,6 +2967,7 @@ dependencies = [
  "kyubi-history-contract",
  "kyubi-mapping-csv",
  "kyubi-mapping-xlsx",
+ "kyubi-payload",
  "kyubi-presentation",
  "kyubi-process",
  "kyubi-protocol",
@@ -3086,6 +3087,20 @@ dependencies = [
  "parquet",
  "serde",
  "thiserror",
+ "toml",
+]
+
+[[package]]
+name = "kyubi-payload"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "kyubi-fs",
+ "kyubi-history-contract",
+ "kyubi-presentation",
+ "proptest",
+ "serde",
+ "serde_json",
  "toml",
 ]
 
@@ -3414,8 +3429,12 @@ name = "kyubi-schema-choices"
 version = "0.1.0"
 dependencies = [
  "kyubi-context",
+ "kyubi-core",
  "kyubi-engine-api",
+ "kyubi-payload",
+ "serde",
  "serde_json",
+ "toml",
 ]
 
 [[package]]

@@ -1255,6 +1255,39 @@ impl PartialEq for AdapterChoice {
 }
 impl Eq for AdapterChoice {}
 
+/// The chosen schema as the Schema step shows it, read only: its structure and one sample signal
+/// as it will be published, from the real payload encoder (`kyubi-payload`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SchemaPreview {
+    /// The pack shown.
+    pub pack: String,
+    /// The levels in order, then the machine types hung under the last one.
+    pub tree: SchemaTree,
+    /// One sample signal as published.
+    pub sample: SchemaSample,
+}
+
+/// A schema's structure: its levels in order, and the machine types under them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SchemaTree {
+    /// The levels, outermost first.
+    pub levels: Vec<String>,
+    /// The machine types a site starts with.
+    pub machine_types: Vec<String>,
+}
+
+/// One sample signal as it will be published.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SchemaSample {
+    /// The topic it goes to.
+    pub topic: String,
+    /// The message, as published (compact JSON).
+    pub payload: String,
+}
+
 /// One schema pack a site can keep its context in.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
