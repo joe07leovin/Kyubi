@@ -1,5 +1,5 @@
 # Schema-formula link: computed fields, roll-ups from parts, groups
-Status: BRIEF (known hole 15b)
+Status: BUILT (reviewer 2026-11-22, known hole 15b)
 
 Branch: main-work/schema-formula-link, from main-work/formula-engine. Never push to main.
 
@@ -64,3 +64,20 @@ Touch kyubi-core or the contract crates. Name a KPI in code. A second evaluator.
 - A computed field whose place has no bound instance is a gap with that reason, never zero.
 
 ## Result
+
+| Step | Commit | What |
+|---|---|---|
+| 1 | c8ec447b | this brief |
+| 2 | 766e8965 | a ratio averaged over members refused at load; OEE pack: line from `good_time` / `planned_time` summed; a late reading counted once |
+| 3 | ba6fbcfb | groups: `attributes` and `members_where`, re-found on every bind, capped (`max_members`); record `filter` on fields (OTIF per customer) |
+| 4 | e7308540 | schema `[[computed]]` (id, label, formula, at a level), merged by id, checked; `check_computed`; `computed(formula, place)` sealed figure or gap |
+| 5 | a4855a2d | `explain` (inputs and formulas read, per member, capped `explain_items`) and `replay` (seals nothing); shift example as a group; tutorial 046 |
+
+| Check | Result |
+|---|---|
+| kyubi-formula, 15 tests | line from parts; mean of a ratio refused; group by attributes and its cap; OTIF per customer; computed field value or gap; explain, replay, explain cap |
+| kyubi-context schema_packs | computed fields from isa95, child replaces by id, unknown level / empty formula / id twice refused |
+| Affected run (head a4855a2d, 100 crates, 1956 s) | fmt, clippy, architecture ok; tests: `run_kokonoe` (expected storage refusal); `update_cli` (Text file busy under load, 6 passed twice alone); `at_rest::the_wizard_makes_one_ring_shows_its_real_key_and_turns_encryption_on` fails the same on main + maths (d688a27c): main's recovery key now stays the same, the test still expects a new one (not this lane) |
+| Tutorial 046 | followed here; each step gave the stated output |
+| Not covered | the design screen's page (its engine side, Look / explain / replay, is here); groups from the model graph (here: instance attributes); sealing on the bus |
+
