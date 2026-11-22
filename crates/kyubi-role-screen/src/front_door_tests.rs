@@ -2002,3 +2002,164 @@ fn trend_history_is_answered_from_the_sealed_log_and_hostile_queries_are_refused
 mod rules;
 #[path = "front_door_schemas_tests.rs"]
 mod schemas;
+
+fn documents(ports: &Ports, search: Option<&str>) -> api::DocumentsView {
+    match ports
+        .look_now(
+            api::LookQuery::Documents {
+                search: search.map(str::to_owned),
+                limit: NonZeroUsize::new(50).unwrap(),
+            },
+            budget(),
+        )
+        .unwrap()
+    {
+        api::LookReply::Documents(view) => view,
+        _ => panic!("not a documents reply"),
+    }
+}
+
+fn documents_kept(ports: &Ports, count: usize) -> api::DocumentsView {
+    for _ in 0..600 {
+        let view = documents(ports, None);
+        if view.documents.len() >= count {
+            return view;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    panic!("the documents were not kept");
+}
+
+#[test]
+fn documents_in_the_folder_are_kept_encrypted_searched_and_confirmed_through_the_context_port() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/documents");
+    // Without data keys nothing is kept: documents are kept only encrypted.
+    let folder = dir.path().join("documents");
+    std::fs::create_dir_all(folder.join("dexpi")).unwrap();
+    std::fs::create_dir_all(folder.join("datasheets")).unwrap();
+    std::fs::copy(
+        fixtures.join("pumping-a1.dexpi.xml"),
+        folder.join("dexpi/pumping-a1.dexpi.xml"),
+    )
+    .unwrap();
+    {
+        let ports = ports(&config);
+        let mut view = documents(&ports, None);
+        for _ in 0..600 {
+            if !view.refused.is_empty() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+            view = documents(&ports, None);
+        }
+        assert!(view.documents.is_empty());
+        assert!(
+            view.refused[0].reason.contains("data keys"),
+            "{:?}",
+            view.refused
+        );
+    }
+    let keys = kyubi_base::at_rest::keys(&config);
+    kyubi_security::keys::KeyProvider::issue_recovery(&keys).unwrap();
+    kyubi_security::keyring::KeyRing::open_or_create(
+        &kyubi_base::at_rest::ring_file(&config),
+        &keys,
+        NonZeroUsize::new(1 << 20).unwrap(),
+        AT,
+    )
+    .unwrap();
+    std::fs::copy(
+        fixtures.join("p101-datasheet.pdf"),
+        folder.join("datasheets/p101-datasheet.pdf"),
+    )
+    .unwrap();
+    // The same bytes under another name are one version.
+    std::fs::copy(
+        fixtures.join("p101-datasheet.pdf"),
+        folder.join("datasheets/copy.pdf"),
+    )
+    .unwrap();
+    let version;
+    {
+        let ports = ports(&config);
+        let view = documents_kept(&ports, 2);
+        assert_eq!(view.documents.len(), 2, "{:?}", view.documents);
+        let sheet = view
+            .documents
+            .iter()
+            .find(|d| d.kind == "datasheet")
+            .unwrap();
+        version = sheet.version.clone();
+        assert!(
+            sheet
+                .findings
+                .iter()
+                .any(|f| f.kind == "alarm" && f.page == 2)
+        );
+        assert!(sheet.decision.is_none());
+        // Kept encrypted: the stored file does not hold the text.
+        let stored = std::fs::read(
+            dir.path()
+                .join("state/documents")
+                .join(format!("{version}.kyd")),
+        )
+        .unwrap();
+        assert!(!String::from_utf8_lossy(&stored).contains("Centrifugal"));
+        // Search through the Look names the page.
+        let found = documents(&ports, Some("when do alarms sound for high temperatures"));
+        assert_eq!(
+            (found.passages[0].version.as_str(), found.passages[0].page),
+            (version.as_str(), 2)
+        );
+        // Confirm through review and apply; a stale view is refused.
+        let who = person("engineer");
+        let change = |digest| api::ContextChange {
+            resource: api::ContextResource::Model,
+            candidate: api::Artifact {
+                id: api::Name::new(format!("documents.confirm.{version}")).unwrap(),
+                digest,
+            },
+            edit: None,
+        };
+        run(async {
+            let reviewed = review(&ports, &who, change(sheet.digest)).await.unwrap();
+            assert!(matches!(
+                apply(&ports, &who, reviewed).await,
+                Ok(api::Progress::Complete { .. })
+            ));
+            assert_eq!(
+                review(&ports, &who, change(sheet.digest)).await,
+                Err(api::Error::Conflict)
+            );
+        });
+        let decided = documents(&ports, None);
+        let sheet = decided
+            .documents
+            .iter()
+            .find(|d| d.version == version)
+            .unwrap();
+        assert_eq!(
+            sheet
+                .decision
+                .as_ref()
+                .map(|d| (d.confirmed, d.by.as_str())),
+            Some((true, "engineer"))
+        );
+    }
+    // A restart rebuilds the read side from the documents log and the index from the store.
+    let ports = ports(&config);
+    let view = documents(&ports, Some("when do alarms sound for high temperatures"));
+    assert_eq!(view.documents.len(), 2);
+    let sheet = view
+        .documents
+        .iter()
+        .find(|d| d.version == version)
+        .unwrap();
+    assert!(
+        sheet.decision.as_ref().is_some_and(|d| d.confirmed),
+        "{sheet:?}"
+    );
+    assert_eq!(view.passages[0].page, 2);
+}

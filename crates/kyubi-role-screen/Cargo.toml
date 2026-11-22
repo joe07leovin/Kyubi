@@ -20,6 +20,7 @@ kyubi-ask = { path = "../kyubi-ask" }
 kyubi-core.workspace = true
 kyubi-profiler.workspace = true
 kyubi-trend.workspace = true
+kyubi-documents.workspace = true
 kyubi-screen-reads.workspace = true
 kyubi-wal.workspace = true
 # Pinned reads of package documents (a package's card file).

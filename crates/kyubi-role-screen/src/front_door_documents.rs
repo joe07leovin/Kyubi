@@ -1,0 +1,507 @@
+//! The document engine behind the door. One `kyubi-documents` thread owns the documents log
+//! (its sealed DocumentKept, DocumentEvidence, DocumentDecision and DocumentLinked records): at
+//! start it rebuilds the read side from that log (its checkpoint is the log position) and the
+//! passage index from the encrypted store; then it looks in the documents folder beside the
+//! configuration (`documents/dexpi`, `datasheets`, `logbooks`, `pids`) each refresh, stores
+//! and seals each new version, and seals the decisions a person applies through the Context
+//! port. Settings: config/documents.toml or the site's copy.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, RwLock, mpsc};
+use std::time::Duration;
+
+use anyhow::{Context as _, anyhow};
+use kyubi_core::{LogId, LogStore as _, Record};
+use kyubi_documents::index::{Index, passages};
+use kyubi_documents::store::Store;
+use kyubi_documents::{DocumentRecord, Documents, Kind, Settings};
+use kyubi_engine_api as api;
+use kyubi_profiler::read::Follower;
+use kyubi_security::keyring::KeyRing;
+use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
+use sha2::{Digest as _, Sha256};
+
+/// The folders a document kind is put in, beside the configuration.
+const FOLDERS: [(&str, Kind); 4] = [
+    ("dexpi", Kind::Dexpi),
+    ("datasheets", Kind::Datasheet),
+    ("logbooks", Kind::Logbook),
+    ("pids", Kind::Pid),
+];
+
+/// What the thread holds and the Look reads.
+struct Shared {
+    documents: Documents,
+    index: Index,
+    /// Files not kept, with why.
+    refused: Vec<(String, String)>,
+}
+
+/// A new document version: its records to seal and its passages.
+type NewVersion = (Vec<DocumentRecord>, Vec<(u32, String)>);
+
+/// A record to seal, and where to say whether it was.
+type Seal = (DocumentRecord, mpsc::SyncSender<bool>);
+
+/// The document engine's read side and its thread.
+pub(crate) struct DocumentSide {
+    shared: RwLock<Shared>,
+    seal: mpsc::SyncSender<Seal>,
+}
+
+/// The site's data keys, when it has them: documents are kept only encrypted.
+fn ring(config: &Path) -> Option<KeyRing> {
+    KeyRing::existing(
+        &kyubi_base::at_rest::ring_file(config),
+        &kyubi_base::at_rest::keys(config),
+        kyubi_base::settings::bootstrap()
+            .runtime
+            .runtime_input_max_bytes,
+    )
+    .ok()
+}
+
+impl DocumentSide {
+    /// Rebuild from the documents log and start the thread; it ends when the side is dropped.
+    ///
+    /// # Errors
+    /// The settings are not valid, the log cannot be opened, or the thread cannot start.
+    pub(crate) fn start(
+        config: &Path,
+        edge: kyubi_core::EdgeId,
+        refresh: Duration,
+        page: kyubi_core::Limit,
+        now: crate::front_door::Clock,
+    ) -> anyhow::Result<Arc<Self>> {
+        let settings = Settings::for_config(config).map_err(anyhow::Error::msg)?;
+        let state = kyubi_base::state::dir(config);
+        let log_dir = state.join("documents-log");
+        let store = Store::open(&state.join("documents")).map_err(|e| anyhow!("{e}"))?;
+        let folder = config.parent().unwrap_or(Path::new(".")).join("documents");
+        let owners: kyubi_core::KindOwners = Arc::new(kyubi_documents::owners());
+        let policy = kyubi_base::settings::effective(config)?;
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .context("cannot start the document engine")?;
+        let wal = WalConfig::builder(
+            &log_dir,
+            LogId::derived(edge),
+            LogMode::Sealing,
+            Arc::new(kyubi_base::log_view::NoAlarms),
+        )
+        .policy(policy.storage)
+        .owners(owners.clone())
+        .build()
+        .map_err(|e| anyhow!("{e}"))?;
+        let rebuild = Rebuild {
+            wal,
+            log_dir,
+            policy: policy.storage,
+            owners,
+            page,
+        };
+        let (seal, seals) = mpsc::sync_channel::<Seal>(16);
+        let side = Arc::new(Self {
+            shared: RwLock::new(Shared {
+                documents: Documents::new(&settings),
+                index: Index::new(&settings).map_err(|e| anyhow!("{e}"))?,
+                refused: vec![],
+            }),
+            seal,
+        });
+        let worker = Arc::downgrade(&side);
+        let config = config.to_owned();
+        let (opened, ready) = mpsc::sync_channel(1);
+        std::thread::Builder::new()
+            .name("kyubi-documents".into())
+            .spawn(move || {
+                runtime.block_on(async move {
+                    let mut wal = match rebuild.run(&config, &settings, &store).await {
+                        Ok((wal, documents, index)) => {
+                            if let Some(side) = worker.upgrade()
+                                && let Ok(mut shared) = side.shared.write()
+                            {
+                                (shared.documents, shared.index) = (documents, index);
+                            }
+                            let _ = opened.send(Ok(()));
+                            wal
+                        }
+                        Err(e) => {
+                            let _ = opened.send(Err(e));
+                            return;
+                        }
+                    };
+                    loop {
+                        let Some(side) = worker.upgrade() else { break };
+                        let records = side.scan(&config, &folder, &settings, &store, now().get());
+                        for (records, version_passages) in records {
+                            let sealed = match rebuild.writer(&mut wal).await {
+                                Some(writer) => seal_all(writer, &records).await,
+                                None => false,
+                            };
+                            if sealed && let Ok(mut shared) = side.shared.write() {
+                                let version = records.first().and_then(version_of);
+                                for r in records {
+                                    shared.documents.take(r);
+                                }
+                                if let Some(version) = version {
+                                    shared.index.add(&version, &version_passages);
+                                }
+                            }
+                        }
+                        drop(side);
+                        match seals.recv_timeout(refresh) {
+                            Ok((record, done)) => {
+                                let sealed = match rebuild.writer(&mut wal).await {
+                                    Some(writer) => {
+                                        seal_all(writer, std::slice::from_ref(&record)).await
+                                    }
+                                    None => false,
+                                };
+                                if sealed
+                                    && let Some(side) = worker.upgrade()
+                                    && let Ok(mut shared) = side.shared.write()
+                                {
+                                    shared.documents.take(record);
+                                }
+                                let _ = done.send(sealed);
+                            }
+                            Err(mpsc::RecvTimeoutError::Timeout) => {}
+                            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                        }
+                    }
+                    if let Some(wal) = wal {
+                        let _ = wal.close().await;
+                    }
+                });
+            })
+            .context("cannot start the document engine")?;
+        ready
+            .recv()
+            .map_err(|_| anyhow!("the document engine did not start"))??;
+        Ok(side)
+    }
+
+    /// New document versions in the folder: their records to seal and their passages. Files
+    /// that cannot be kept are noted with why.
+    fn scan(
+        &self,
+        config: &Path,
+        folder: &Path,
+        settings: &Settings,
+        store: &Store,
+        at_ms: i64,
+    ) -> Vec<NewVersion> {
+        let mut found = Vec::new();
+        let mut refused = Vec::new();
+        let ring = ring(config);
+        for (sub, kind) in FOLDERS {
+            let Ok(entries) = std::fs::read_dir(folder.join(sub)) else {
+                continue;
+            };
+            let mut files: Vec<PathBuf> = entries
+                .filter_map(Result::ok)
+                .map(|e| e.path())
+                .filter(|p| p.is_file())
+                .collect();
+            files.sort();
+            for path in files {
+                let name = path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let too_big = std::fs::metadata(&path)
+                    .map(|m| m.len() > settings.document_bytes as u64)
+                    .unwrap_or(true);
+                if too_big {
+                    refused.push((name, "larger than document_bytes".to_owned()));
+                    continue;
+                }
+                let Ok(bytes) = std::fs::read(&path) else {
+                    refused.push((name, "cannot be read".to_owned()));
+                    continue;
+                };
+                let version = kyubi_documents::version(&bytes);
+                let kept = self.shared.read().is_ok_and(|s| s.documents.has(&version));
+                if kept {
+                    continue;
+                }
+                let Some(ring) = ring.as_ref() else {
+                    refused.push((
+                        name,
+                        "this site has no data keys yet; documents are kept only encrypted"
+                            .to_owned(),
+                    ));
+                    continue;
+                };
+                let read = self.shared.read().map(|s| {
+                    s.documents
+                        .keep(&name, kind, &bytes, settings, at_ms)
+                        .and_then(|records| passages(kind, &bytes, settings).map(|p| (records, p)))
+                });
+                match read {
+                    Ok(Ok((records, version_passages))) if !records.is_empty() => {
+                        if let Err(e) = store.put(ring, &bytes) {
+                            refused.push((name, e.to_string()));
+                            continue;
+                        }
+                        found.push((records, version_passages));
+                    }
+                    Ok(Err(why)) => refused.push((name, why.0)),
+                    _ => {}
+                }
+            }
+        }
+        if let Ok(mut shared) = self.shared.write() {
+            shared.refused = refused;
+        }
+        found
+    }
+
+    /// The view digest a decision on `version` is reviewed on: its version and decision.
+    fn digest(documents: &Documents, version: &str) -> Option<api::Digest> {
+        let kept = documents.get(version)?;
+        let mut hasher = Sha256::new();
+        hasher.update(version.as_bytes());
+        hasher.update(format!("{:?}", kept.decision).as_bytes());
+        Some(api::Digest(kyubi_core::Hash32::from_bytes(
+            hasher.finalize().into(),
+        )))
+    }
+
+    /// The current view digest of a kept version; none when it is not kept.
+    pub(crate) fn view(&self, version: &str) -> Result<Option<api::Digest>, api::Error> {
+        let shared = self.shared.read().map_err(|_| api::Error::Unavailable)?;
+        Ok(Self::digest(&shared.documents, version))
+    }
+
+    /// Seal a person's decision on a version, made on the view `view`.
+    pub(crate) fn decide(
+        &self,
+        version: &str,
+        confirmed: bool,
+        by: &str,
+        view: api::Digest,
+        at_ms: i64,
+    ) -> Result<(), api::Error> {
+        let findings = {
+            let shared = self.shared.read().map_err(|_| api::Error::Unavailable)?;
+            if Self::digest(&shared.documents, version) != Some(view) {
+                return Err(api::Error::Conflict);
+            }
+            shared
+                .documents
+                .get(version)
+                .map_or(0, |k| u32::try_from(k.findings.len()).unwrap_or(u32::MAX))
+        };
+        let record = DocumentRecord::DocumentDecision {
+            version: version.to_owned(),
+            confirmed,
+            by: by.to_owned(),
+            at_ms,
+            findings,
+        };
+        let (done, sealed) = mpsc::sync_channel(1);
+        self.seal
+            .try_send((record, done))
+            .map_err(|_| api::Error::TryLater)?;
+        if sealed.recv().unwrap_or(false) {
+            Ok(())
+        } else {
+            Err(api::Error::AuditUnavailable)
+        }
+    }
+
+    /// The Look: the newest version of each name, newest first, and passages for a search.
+    pub(crate) fn look(
+        &self,
+        search: Option<&str>,
+        limit: usize,
+    ) -> Result<api::DocumentsView, api::Error> {
+        let shared = self.shared.read().map_err(|_| api::Error::Unavailable)?;
+        let look = shared.documents.look();
+        let mut names = std::collections::BTreeSet::new();
+        let newest: Vec<_> = look
+            .documents
+            .iter()
+            .filter(|k| names.insert(k.name.clone()))
+            .collect();
+        let documents = newest
+            .iter()
+            .take(limit)
+            .map(|k| api::DocumentView {
+                name: k.name.clone(),
+                kind: k.kind.as_str().to_owned(),
+                version: k.version.clone(),
+                versions: u32::try_from(shared.documents.history(&k.name).len())
+                    .unwrap_or(u32::MAX),
+                pages: k.pages,
+                bytes: k.bytes,
+                at_ms: k.at_ms,
+                links: k.links.clone(),
+                findings: k
+                    .findings
+                    .iter()
+                    .take(limit)
+                    .map(|f| api::DocumentFindingView {
+                        kind: f.kind.clone(),
+                        subject: f.subject.clone(),
+                        value: f.value.clone(),
+                        page: f.page,
+                        place: f.place.clone(),
+                        sure: f.sure.as_str().to_owned(),
+                        how: f.how.clone(),
+                    })
+                    .collect(),
+                not_shown: k.findings.len().saturating_sub(limit) as u64,
+                decision: k.decision.as_ref().map(|(confirmed, by, at_ms)| {
+                    api::DocumentDecisionView {
+                        confirmed: *confirmed,
+                        by: by.clone(),
+                        at_ms: *at_ms,
+                    }
+                }),
+                digest: Self::digest(&shared.documents, &k.version)
+                    .unwrap_or(api::Digest(kyubi_core::Hash32::from_bytes([0; 32]))),
+            })
+            .collect();
+        let passages = search
+            .filter(|s| !s.trim().is_empty())
+            .map(|words| {
+                shared
+                    .index
+                    .search(words, limit)
+                    .into_iter()
+                    .map(|hit| api::DocumentPassageView {
+                        name: shared
+                            .documents
+                            .get(&hit.version)
+                            .map(|k| k.name.clone())
+                            .unwrap_or_default(),
+                        version: hit.version,
+                        page: hit.page,
+                        text: hit.text,
+                        score: (hit.score.clamp(0.0, 1.0) * 1000.0).round() as u32,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        Ok(api::DocumentsView {
+            documents,
+            not_shown: (newest.len().saturating_sub(limit) as u64).saturating_add(look.not_kept),
+            passages,
+            refused: shared
+                .refused
+                .iter()
+                .take(limit)
+                .map(|(name, reason)| api::RefusedDocument {
+                    name: name.clone(),
+                    reason: reason.clone(),
+                })
+                .collect(),
+            model: shared.index.model().to_owned(),
+            indexed: shared.index.len() as u64,
+            index_bytes: shared.index.memory_bytes() as u64,
+        })
+    }
+}
+
+/// What the thread needs to open its log and rebuild from it.
+struct Rebuild {
+    wal: WalConfig,
+    log_dir: PathBuf,
+    policy: kyubi_adapter_contract::configuration::StoragePolicy,
+    owners: kyubi_core::KindOwners,
+    page: kyubi_core::Limit,
+}
+
+impl Rebuild {
+    /// Open the writer first, so the read side is rebuilt from exactly what it holds (an
+    /// earlier engine of this process may still be closing it); then the read side from the
+    /// first record of the log, and the passage index from the store.
+    async fn run(
+        &self,
+        config: &Path,
+        settings: &Settings,
+        store: &Store,
+    ) -> anyhow::Result<(Option<WalWriter<Sealing>>, Documents, Index)> {
+        let mut documents = Documents::new(settings);
+        // No log yet: nothing was ever kept, and none is made until a document is.
+        if !self.log_dir.join(kyubi_wal::names::MANIFEST_FILE).exists() {
+            return Ok((
+                None,
+                documents,
+                Index::new(settings).map_err(|e| anyhow!("{e}"))?,
+            ));
+        }
+        let mut wal = None;
+        self.writer(&mut wal).await;
+        let wal = wal.ok_or_else(|| anyhow!("cannot open the documents log"))?;
+        if let Ok(reader) =
+            kyubi_base::log_view::open_with_policy(&self.log_dir, self.policy, &self.owners)
+        {
+            let mut follower = Follower::default();
+            while !follower
+                .advance(&mut documents, &reader, self.page)
+                .await
+                .map_err(|e| anyhow!("cannot read the documents log: {e}"))?
+                .caught_up
+            {}
+        }
+        let index = match ring(config) {
+            Some(ring) => Index::rebuild(settings, store, &ring, &documents.versions())
+                .map_err(|e| anyhow!("cannot rebuild the passage index: {e}"))?,
+            None => Index::new(settings).map_err(|e| anyhow!("{e}"))?,
+        };
+        Ok((Some(wal), documents, index))
+    }
+
+    /// The open writer, opened (and its folder made) on first use; an earlier engine of this
+    /// process may still be closing it, so it is tried for ten seconds.
+    async fn writer<'a>(
+        &self,
+        wal: &'a mut Option<WalWriter<Sealing>>,
+    ) -> Option<&'a mut WalWriter<Sealing>> {
+        if wal.is_none() {
+            if std::fs::create_dir_all(&self.log_dir).is_err() {
+                return None;
+            }
+            for _ in 0..100 {
+                match WalWriter::<Sealing>::open(self.wal.clone()).await {
+                    Ok(opened) => {
+                        *wal = Some(opened);
+                        break;
+                    }
+                    Err(e) => {
+                        tracing::debug!("the documents log is not open yet: {e}");
+                        tokio::time::sleep(Duration::from_millis(100)).await;
+                    }
+                }
+            }
+        }
+        wal.as_mut()
+    }
+}
+
+fn version_of(record: &DocumentRecord) -> Option<String> {
+    match record {
+        DocumentRecord::DocumentKept { version, .. } => Some(version.clone()),
+        _ => None,
+    }
+}
+
+async fn seal_all(wal: &mut WalWriter<Sealing>, records: &[DocumentRecord]) -> bool {
+    let Ok(records) = records
+        .iter()
+        .map(Record::of)
+        .collect::<Result<Vec<_>, _>>()
+    else {
+        return false;
+    };
+    let sealed = wal.append(records).await.is_ok();
+    if !sealed {
+        tracing::warn!("document records could not be sealed");
+    }
+    sealed
+}

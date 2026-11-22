@@ -41,6 +41,10 @@ describe('the engine contract', () => {
     expect(flows.outputs[0]?.sends.targets[0]?.value).toBe('plant/cork');
     expect(contract.kept.map((k) => d.decode(d.keptView, k).check.state)).toEqual(['holds', 'broken', 'empty']);
     expect(d.decode(d.keptView, contract.kept[0]).head?.id).toBe(3);
+    const documents = d.decode(d.documentsView, contract.documents);
+    expect(documents.documents[0]?.findings[0]?.page).toBe(2);
+    expect(documents.passages[0]?.page).toBe(2);
+    expect(documents.documents[0]?.decision?.confirmed).toBe(true);
     const writes = d.decode(d.writesView, contract.writes);
     expect(writes.waiting[0]?.value).toBe(-5);
     expect(writes.last[0]?.outcome).toBe('manual_check');
@@ -49,6 +53,7 @@ describe('the engine contract', () => {
     const fake = fakeEngine({
       'look:screens': ok(contract.screens),
       'look:sources': ok(contract.sources),
+      'look:documents': ok(contract.documents),
       'look:readings': ok(contract.readings),
       'look:plant': ok(contract.plant), 'look:machines': ok(contract.machines),
       'look:unsure': ok(contract.unsure), 'look:measures': ok(contract.measures),
@@ -67,6 +72,7 @@ describe('the engine contract', () => {
     });
     const client = new Client('t', fake.fetcher);
     await client.screens();
+    expect((await client.documents('high temperature alarm', 1)).model).toBe('hashed-ngram');
     await client.sources();
     await client.readings({ after: '10', limit: 1 });
     await client.plant('n1', { after: null, limit: 1 });
@@ -98,6 +104,9 @@ describe('the engine contract', () => {
     await client.applyRule(ruled);
     expect(fake.calls[contract.queries.length + 4]?.body).toEqual(change);
     expect(fake.calls[contract.queries.length + 5]?.body).toEqual(contract.apply);
+    const decided = contract.document_change;
+    await client.reviewDocument(decided.candidate.digest, 'ab'.repeat(32), true);
+    expect(fake.calls[contract.queries.length + 6]?.body).toEqual(decided);
     const changes: RuleChange[] = [{ change: 'pause' }, { change: 'resume' }, { change: 'send', version: 2 }, { change: 'discard', version: 2 }, { change: 'restore', version: 1 }, { change: 'offer', sites: ['Dublin bottling'] }];
     expect(changes).toEqual(contract.rule_changes);
   });

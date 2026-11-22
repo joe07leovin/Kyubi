@@ -247,6 +247,7 @@ export type LookQuery =
   | { readonly operation: 'flows' }
   | { readonly operation: 'kept' }
   | { readonly operation: 'writes' }
+  | { readonly operation: 'documents'; readonly search: string | null; readonly limit: number }
   | ({ readonly operation: 'trend' } & TrendQuery)
   | { readonly operation: 'rules' }
   | { readonly operation: 'rule'; readonly id: string }
@@ -443,6 +444,14 @@ export interface WaitingWrite { readonly id: string; readonly source: string; re
 export type WriteOutcome = 'rejected' | 'sent' | 'refused' | 'not_sent' | 'uncertain' | 'confirmed' | 'manual_check';
 export interface LastWrite { readonly id: string; readonly source: string | null; readonly address: string | null; readonly value: number | null; readonly outcome: WriteOutcome; readonly at_ms: number }
 export interface WritesView { readonly points: readonly WritablePoint[]; readonly approvers: number; readonly waiting: readonly WaitingWrite[]; readonly last: readonly LastWrite[]; readonly not_kept: number }
+
+/** Plant documents read into evidence (the document engine); a decision goes through Context. */
+export interface DocumentFindingView { readonly kind: string; readonly subject: string; readonly value: string; readonly page: number; readonly place: string; readonly sure: string; readonly how: string }
+export interface DocumentDecisionView { readonly confirmed: boolean; readonly by: string; readonly at_ms: number }
+export interface DocumentView { readonly name: string; readonly kind: string; readonly version: string; readonly versions: number; readonly pages: number; readonly bytes: number; readonly at_ms: number; readonly links: readonly string[]; readonly findings: readonly DocumentFindingView[]; readonly not_shown: number; readonly decision: DocumentDecisionView | null; readonly digest: string }
+export interface DocumentPassageView { readonly name: string; readonly version: string; readonly page: number; readonly text: string; readonly score: number }
+export interface RefusedDocument { readonly name: string; readonly reason: string }
+export interface DocumentsView { readonly documents: readonly DocumentView[]; readonly not_shown: number; readonly passages: readonly DocumentPassageView[]; readonly refused: readonly RefusedDocument[]; readonly model: string; readonly indexed: number; readonly index_bytes: number }
 
 /** The sealed log's own account (log account read side). */
 export type ChainCheck = { readonly state: 'empty' } | { readonly state: 'holds'; readonly from: number } | { readonly state: 'broken'; readonly at: number; readonly reason: string };

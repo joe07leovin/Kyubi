@@ -32,7 +32,7 @@ import type {
   ScreenSettings,
   AdapterChoice,
   TemplateChoice,
-  FlowsView, WritesView, WritablePoint, WaitingWrite, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
+  FlowsView, DocumentsView, DocumentView, DocumentFindingView, DocumentDecisionView, DocumentPassageView, RefusedDocument, WritesView, WritablePoint, WaitingWrite, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
   Presentation,
   Direction,
   DraftConnection,
@@ -362,6 +362,22 @@ const chainCheck: Decoder<ChainCheck> = (value, path) => {
       throw new ShapeError(`${path}.state`);
   }
 };
+
+export const documentsView = object<DocumentsView>({
+  documents: list(object<DocumentView>({
+    name: text, kind: text, version: text, versions: count, pages: count, bytes: count, at_ms: count, links: list(text),
+    findings: list(object<DocumentFindingView>({ kind: text, subject: text, value: text, page: count, place: text, sure: text, how: text })),
+    not_shown: count,
+    decision: nullable(object<DocumentDecisionView>({ confirmed: flag, by: text, at_ms: count })),
+    digest: text,
+  })),
+  not_shown: count,
+  passages: list(object<DocumentPassageView>({ name: text, version: text, page: count, text, score: count })),
+  refused: list(object<RefusedDocument>({ name: text, reason: text })),
+  model: text,
+  indexed: count,
+  index_bytes: count,
+});
 
 export const writesView = object<WritesView>({
   points: list(object<WritablePoint>({ alias: text, source: text, address: text, minimum: count, maximum: count, max_step: count, ttl_ms: count })),

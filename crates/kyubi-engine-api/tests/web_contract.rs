@@ -3,6 +3,7 @@
 //! crate serializes it, and web/src/api/decode.test.ts decodes each one. A change on either
 //! side fails one of the two tests. `KYUBI_WRITE_CONTRACT=1` rewrites the file after a
 //! deliberate change.
+#![recursion_limit = "256"]
 #![allow(clippy::unwrap_used)]
 use kyubi_engine_api::*;
 use std::{collections::BTreeMap, num::NonZeroUsize};
@@ -99,6 +100,10 @@ fn samples() -> serde_json::Value {
     ];
     let queries = [
         LookQuery::Screens {},
+        LookQuery::Documents {
+            search: Some("high temperature alarm".into()),
+            limit: NonZeroUsize::MIN,
+        },
         LookQuery::Sources {},
         LookQuery::Readings {
             source: None,
@@ -326,6 +331,29 @@ fn samples() -> serde_json::Value {
             KeptView { records: 0, kinds: vec![], head: None, check: ChainCheck::Empty },
         ],
         "writes": WritesView { points: vec![WritablePoint { alias: "speed-sp".into(), source: "pump-1".into(), address: "pump-1/speed_sp".into(), minimum: -100, maximum: 100, max_step: 10, ttl_ms: 30_000 }], approvers: 1, waiting: vec![WaitingWrite { id: "w-3".into(), source: "pump-1".into(), address: "pump-1/speed_sp".into(), value: -5, by: "consumer-a".into(), at_ms: 1_800_000_000_000, expires_ms: 1_800_000_030_000, reason: "slow down".into() }], last: vec![LastWrite { id: "w-1".into(), source: None, address: None, value: None, outcome: WriteOutcome::ManualCheck, at_ms: 1_799_999_000_000 }], not_kept: 0 },
+        "documents": DocumentsView {
+            documents: vec![DocumentView {
+                name: "p101-datasheet.pdf".into(),
+                kind: "datasheet".into(),
+                version: "ab".repeat(32),
+                versions: 2,
+                pages: 2,
+                bytes: 2048,
+                at_ms: 1_800_000_000_000,
+                links: vec!["machine:P-101".into()],
+                findings: vec![DocumentFindingView { kind: "alarm".into(), subject: "P-101".into(), value: "high temperature 80 °C".into(), page: 2, place: "line 5".into(), sure: "medium".into(), how: "rules".into() }],
+                not_shown: 0,
+                decision: Some(DocumentDecisionView { confirmed: true, by: "engineer".into(), at_ms: 1_800_000_001_000 }),
+                digest: digest(),
+            }],
+            not_shown: 0,
+            passages: vec![DocumentPassageView { name: "p101-datasheet.pdf".into(), version: "ab".repeat(32), page: 2, text: "High temperature alarm at 80 °C".into(), score: 412 }],
+            refused: vec![RefusedDocument { name: "scan.pdf".into(), reason: "the PDF has no text layer (a scan); not read".into() }],
+            model: "hashed-ngram".into(),
+            indexed: 14,
+            index_bytes: 26_880,
+        },
+        "document_change": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name(&format!("documents.confirm.{}", "ab".repeat(32))), digest: digest() }, edit: None },
         "trend_query": LookQuery::Trend { signals: vec![SignalRef { source: "press-1".into(), address: "D:100".into() }], from_ms: 1_800_000_000_000, to_ms: 1_800_003_600_000, points: std::num::NonZeroUsize::new(60).unwrap() },
         "schemas": SchemasView { view: digest(), items: vec![
             SchemaSummary { id: "data-lake".into(), title: "Data lake".into(), template: "plants.{site}.{equipment}.{signal}".into(), signals: Some(41), outputs: vec!["uns".into()], problem: None },

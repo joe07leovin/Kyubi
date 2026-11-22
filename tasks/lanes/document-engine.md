@@ -1,5 +1,5 @@
 # Document engine (READ): plant documents into naming and model evidence
-Status: BRIEF (owner 2026-11-21, via reviewer: "context is the core scope")
+Status: BUILT, awaiting review (owner 2026-11-21, via reviewer: "context is the core scope")
 
 Branch: main-work/document-engine, from main. Never push to main.
 
@@ -66,4 +66,30 @@ changes.
 `python3 tools/affected.py`; fixture documents in testdata/documents; Vitest; Cypress gate step.
 
 ## Decisions taken as the safer option
+| Decision | Why it is the safer option |
+|---|---|
+| Embedding: deterministic `hashed-ngram` (word stems + character trigrams, 256 dims) behind an `Embedder` interface, named as a pack in documents.toml | No local embedding model or crate could be fetched and checked here; nothing leaves the site, results are reproducible; a learned model is the follow-up (known-holes) |
+| Document bytes only encrypted (kyubi-security KeyRing, the encrypted logs' cipher); a site without data keys reads no documents and says so | Never a plaintext copy of plant documents on disk |
+| PDF text read by a small bounded reader over flate2 (already in Cargo.lock); no new PDF or OCR dependency | No new licence/advisory surface; scans (no text layer), CID fonts and P&ID graphics are known holes |
+| One XML reader: kyubi-names' bounded `xml::document` | No second XML path |
+| Ask findings kept only where the quote is on the cited page and every number is in the quote; Ask answers kept only when they quote a retrieved passage | A model cannot add a value a page does not say |
+| Decisions go through Context review/apply (prepared Model candidate `documents.confirm/decline.<version>`, stale view refused) and are sealed; the model's confirmed set is not touched | No second approval path, no silent model change |
+| Own documents log (`state/documents-log`, made only when the first document is kept) and own record kinds; no kyubi-core or contract change | Engine-bus shape without touching shared contracts |
+| Steps 1-4 in one commit | The four readers share one entry point (`read`) and one record kind |
+| Tutorial 040, not 039 | 039 is used by the learning branch; avoids a clash on merge |
+| Pictures made with Playwright against the same fake engine; Cypress gate step added | download.cypress.io is blocked here (proxy 403); the gate step runs on the laptop |
+
 ## Result
+| Step | Commit | Proves (tests) |
+|---|---|---|
+| Brief | 8fb63f03 | — |
+| 1-4 readers | 1fb0ff2a | DEXPI → machines/instruments/connections (high); datasheet rules → type/ranges/units/alarms with page and line; Ask keeps only on-page findings (recorded answers, no key); logbook events; P&ID labels with position; hostile XML/PDF (bomb, pages, size) refused; same bytes = one version |
+| 0 foundation | 69da08fe | store: same bytes stored once, encrypted, a changed or moved file does not open; history of a name in order; folders as views over sealed links; rebuild from store = incremental; search finds a differently worded passage and names page 2; Ask answer quotes the page, a made-up quote refused |
+| 5 engine + screen | (this commit) | folder → kept encrypted → Look `documents` → search names the page → confirm via Context review/apply sealed → stale view refused → restart rebuilds read side and index from log and store; no data keys → refused with reason; Vitest (3) + contract; pictures 1280x720 / 1366x768 light and dark |
+
+| Measured | Value |
+|---|---|
+| Passage index memory, 1,000 pages (2,000 passages, 256 dims) | 3.8 MB (3,813,780 bytes) |
+| kyubi-documents tests | 14 pass, clippy -D warnings clean |
+| kyubi-role-screen tests | 49 pass |
+| web: tsc, eslint, stylelint, Vitest (model + api) | pass (40) |

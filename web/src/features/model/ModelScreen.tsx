@@ -8,6 +8,7 @@ import { Unavailable } from '../../components/Unavailable';
 import { ViewTabs } from '../../components/ViewTabs';
 import { en } from '../../strings/en';
 import { Naming, Words, useUnsure } from '../../app/Naming';
+import { Drawings } from './Drawings';
 import { Plant } from './Plant';
 import { Schemas } from './Schemas';
 
@@ -25,6 +26,6 @@ export function ModelScreen() {
     <ScreenHeader title={m.title} sub={en.r3.modelSub(site.kind === 'ready' ? siteName(site.data) : en.r2.unnamedSite)} actions={<button type="button" className={attention.visible || (tab === 'naming' && state.kind === 'ready' && state.data.total > 0) ? 'btn-2' : 'btn'} data-primary={attention.visible || (tab === 'naming' && state.kind === 'ready' && state.data.total > 0) ? undefined : true} onClick={() => { setDrawing(!drawing); }}>{en.r2.addDrawing}</button>} />
     {drawing ? <p role="status">{en.r3.drawingMissing}</p> : null}
     <ViewTabs label={m.sections} tabs={tabs} selected={tab} onSelect={setTab} />
-    {tab === 'plant' ? <Plant /> : tab === 'schemas' ? <Schemas /> : tab === 'naming' ? <div className="column"><Naming {...naming} /><Words /></div> : <Panel title={tabs.find((item) => item.id === tab)?.label ?? m.title}><Unavailable /></Panel>}
+    {tab === 'plant' ? <Plant /> : tab === 'schemas' ? <Schemas /> : tab === 'drawings' ? <Drawings /> : tab === 'naming' ? <div className="column"><Naming {...naming} /><Words /></div> : <Panel title={tabs.find((item) => item.id === tab)?.label ?? m.title}><Unavailable /></Panel>}
   </>;
 }

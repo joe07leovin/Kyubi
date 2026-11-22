@@ -2162,3 +2162,113 @@ pub struct AskDraftView {
     /// Why there is no checked draft.
     pub problem: Option<String>,
 }
+
+/// One finding of a kept document: what it says, where, how sure, which reader.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DocumentFindingView {
+    /// `machine`, `instrument`, `connection`, `on`, `type`, `range`, `alarm`, `unit`, `event`,
+    /// `tag`.
+    pub kind: String,
+    /// What it is about (a tag).
+    pub subject: String,
+    /// What it says.
+    pub value: String,
+    /// Page (1-based), line for text, 0 for XML.
+    pub page: u32,
+    /// Where on the page or in the document.
+    pub place: String,
+    /// `low`, `medium` or `high`.
+    pub sure: String,
+    /// `dexpi`, `rules`, `ask`, `logbook` or `pid`.
+    pub how: String,
+}
+
+/// A person's decision on a document version's findings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DocumentDecisionView {
+    /// Confirmed as evidence, or declined.
+    pub confirmed: bool,
+    /// Who decided.
+    pub by: String,
+    /// When.
+    pub at_ms: i64,
+}
+
+/// One kept document version.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DocumentView {
+    /// Its name (file name).
+    pub name: String,
+    /// `dexpi`, `datasheet`, `logbook` or `pid`.
+    pub kind: String,
+    /// SHA-256 of its bytes.
+    pub version: String,
+    /// Versions of this name kept so far (this is the newest shown).
+    pub versions: u32,
+    /// Pages.
+    pub pages: u32,
+    /// Size.
+    pub bytes: u64,
+    /// When it was kept.
+    pub at_ms: i64,
+    /// Machines and sites it is linked to.
+    pub links: Vec<String>,
+    /// Findings, bounded by the page budget.
+    pub findings: Vec<DocumentFindingView>,
+    /// Findings not listed because of the page budget.
+    pub not_shown: u64,
+    /// A person's decision, when there is one.
+    pub decision: Option<DocumentDecisionView>,
+    /// The view a confirm or decline is reviewed on; a stale view is refused.
+    pub digest: Digest,
+}
+
+/// A passage the search found, with its source page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DocumentPassageView {
+    /// The document's name.
+    pub name: String,
+    /// Its version.
+    pub version: String,
+    /// The page (or first line).
+    pub page: u32,
+    /// The passage.
+    pub text: String,
+    /// Similarity, per thousand.
+    pub score: u32,
+}
+
+/// A document file the engine did not keep, with why.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RefusedDocument {
+    /// The file.
+    pub name: String,
+    /// Why.
+    pub reason: String,
+}
+
+/// The document engine's Look: kept documents (newest first), passages found for a search,
+/// files refused, the index's model and size.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DocumentsView {
+    /// Kept documents, the newest version of each name, newest first.
+    pub documents: Vec<DocumentView>,
+    /// Documents not listed because of the page budget.
+    pub not_shown: u64,
+    /// Passages found for the search, best first; empty without a search.
+    pub passages: Vec<DocumentPassageView>,
+    /// Files in the documents folder that were not kept.
+    pub refused: Vec<RefusedDocument>,
+    /// The embedding model of the passage index (a pack name).
+    pub model: String,
+    /// Passages indexed.
+    pub indexed: u64,
+    /// Bytes the index holds in memory.
+    pub index_bytes: u64,
+}

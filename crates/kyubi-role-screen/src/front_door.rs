@@ -644,6 +644,12 @@ enum Work {
         id: String,
         put: Option<String>,
     },
+    /// A person's decision on a document version's findings, made on this view.
+    Document {
+        version: String,
+        confirmed: bool,
+        view: api::Digest,
+    },
     /// A rule change, checked on the view it names.
     Rule {
         change: api::RuleChangeRequest,
@@ -679,6 +685,8 @@ pub(crate) struct Ports {
     trend: Arc<crate::front_door_trend::TrendSide>,
     /// The screens' other read sides on the raw log (flows).
     reads: Arc<crate::front_door_reads::ScreenReads>,
+    /// The document engine: documents read into evidence, the passage index.
+    documents: Arc<crate::front_door_documents::DocumentSide>,
     _reads_stop: mpsc::SyncSender<()>,
     behaviour: Arc<kyubi_base::behaviour::Behaviour>,
     /// Confirmed rows whose behaviour asks for a new look, found at most once per stale
@@ -726,6 +734,15 @@ impl Ports {
         let channels = kyubi_base::workspace::load(config)?;
         let edge = channels.edge_id(None)?;
         let raw_log = LogId::raw(edge.clone());
+        let documents = crate::front_door_documents::DocumentSide::start(
+            config,
+            edge.clone(),
+            Duration::from_millis(screens.refresh_ms.get()),
+            kyubi_core::Limit::new(
+                u32::try_from(screens.follow_records.get()).unwrap_or(u32::MAX),
+            )?,
+            now,
+        )?;
         let access = AccessLog::start(
             kyubi_base::state::dir(config).join("access-log"),
             edge,
@@ -769,6 +786,7 @@ impl Ports {
             tracker,
             trend,
             reads,
+            documents,
             _reads_stop: reads_stop,
             behaviour,
             doubts: Mutex::new(None),
@@ -1383,6 +1401,10 @@ impl Ports {
                 .map(R::Trend),
             Q::Flows {} => self.flows().map(R::Flows),
             Q::Writes {} => Ok(R::Writes(self.writes())),
+            Q::Documents { search, limit } => self
+                .documents
+                .look(search.as_deref(), limit.get())
+                .map(R::Documents),
             Q::Kept {} => self
                 .reads
                 .with(|sides| {
@@ -1693,6 +1715,31 @@ impl Ports {
         change: api::ContextChange,
     ) -> Result<api::ReviewResult, api::Error> {
         let person = caller.person.as_ref().ok_or(api::Error::Unauthorized)?;
+        if let Some((version, confirmed)) = change.document_decision() {
+            if change.edit.is_some() {
+                return Err(api::Error::InvalidRequest);
+            }
+            let view = self.documents.view(&version)?.ok_or(api::Error::NotFound)?;
+            if change.candidate.digest != view {
+                return Err(api::Error::Conflict);
+            }
+            let mut hasher = Sha256::new();
+            hasher.update(view.0.as_bytes());
+            hasher.update(person.as_str().as_bytes());
+            hasher.update([u8::from(confirmed)]);
+            hasher.update((self.now)().get().to_be_bytes());
+            let key: [u8; 32] = hasher.finalize().into();
+            return self.pend(
+                key,
+                caller,
+                api::Group::Context,
+                Work::Document {
+                    version,
+                    confirmed,
+                    view,
+                },
+            );
+        }
         let edit = change.edit.as_ref().ok_or(api::Error::Unsupported)?;
         if change.resource != api::ContextResource::Mapping
             || change.candidate.id.as_str() != "mapping"
@@ -1952,6 +1999,25 @@ impl api::Context for Ports {
         reviewed: api::Apply,
     ) -> Result<api::JobHandle, api::Error> {
         let pending = self.take(caller, &reviewed, api::Group::Context)?;
+        if let Work::Document {
+            version,
+            confirmed,
+            view,
+        } = pending.work
+        {
+            let by = caller
+                .person
+                .as_ref()
+                .ok_or(api::Error::Unauthorized)?
+                .as_str()
+                .to_owned();
+            return self
+                .submit(caller, api::Group::Context, move |me| {
+                    me.documents
+                        .decide(&version, confirmed, &by, view, (me.now)().get())
+                })
+                .await;
+        }
         let Work::Mapping(draft) = pending.work else {
             return Err(api::Error::UnknownReview);
         };

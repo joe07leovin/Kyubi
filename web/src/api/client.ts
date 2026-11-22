@@ -27,6 +27,7 @@ import type {
   FlowsView,
   KeptView,
   WritesView,
+  DocumentsView,
   SetupDraftView,
   SetupEdit,
   SourcesView,
@@ -142,6 +143,19 @@ export class Client {
 
   writes(signal: AbortSignal | null = null): Promise<WritesView> {
     return this.look({ operation: 'writes' }, d.writesView, signal);
+  }
+
+  documents(search: string | null, limit: number, signal: AbortSignal | null = null): Promise<DocumentsView> {
+    return this.look({ operation: 'documents', search, limit }, d.documentsView, signal);
+  }
+
+  /** Confirm or decline a document version's findings, on the view they were shown on. */
+  reviewDocument(view: string, version: string, confirmed: boolean): Promise<Review> {
+    return this.call(
+      '/v1/context/review',
+      { resource: 'model', candidate: { id: `documents.${confirmed ? 'confirm' : 'decline'}.${version}`, digest: view } },
+      (v) => d.decode(d.reviewResult, v),
+    );
   }
 
   kept(signal: AbortSignal | null = null): Promise<KeptView> {

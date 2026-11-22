@@ -63,6 +63,66 @@
     },
     "resource": "mapping"
   },
+  "document_change": {
+    "candidate": {
+      "digest": "abababababababababababababababababababababababababababababababab",
+      "id": "documents.confirm.abababababababababababababababababababababababababababababababab"
+    },
+    "resource": "model"
+  },
+  "documents": {
+    "documents": [
+      {
+        "at_ms": 1800000000000,
+        "bytes": 2048,
+        "decision": {
+          "at_ms": 1800000001000,
+          "by": "engineer",
+          "confirmed": true
+        },
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "findings": [
+          {
+            "how": "rules",
+            "kind": "alarm",
+            "page": 2,
+            "place": "line 5",
+            "subject": "P-101",
+            "sure": "medium",
+            "value": "high temperature 80 °C"
+          }
+        ],
+        "kind": "datasheet",
+        "links": [
+          "machine:P-101"
+        ],
+        "name": "p101-datasheet.pdf",
+        "not_shown": 0,
+        "pages": 2,
+        "version": "abababababababababababababababababababababababababababababababab",
+        "versions": 2
+      }
+    ],
+    "index_bytes": 26880,
+    "indexed": 14,
+    "model": "hashed-ngram",
+    "not_shown": 0,
+    "passages": [
+      {
+        "name": "p101-datasheet.pdf",
+        "page": 2,
+        "score": 412,
+        "text": "High temperature alarm at 80 °C",
+        "version": "abababababababababababababababababababababababababababababababab"
+      }
+    ],
+    "refused": [
+      {
+        "name": "scan.pdf",
+        "reason": "the PDF has no text layer (a scan); not read"
+      }
+    ]
+  },
   "edits": [
     {
       "edit": "confirm",
@@ -323,6 +383,11 @@
   "queries": [
     {
       "operation": "screens"
+    },
+    {
+      "limit": 1,
+      "operation": "documents",
+      "search": "high temperature alarm"
     },
     {
       "operation": "sources"

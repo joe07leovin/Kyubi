@@ -986,3 +986,12 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 /* The optional stack a template offers: a plain group, no box. */
 .stack-choices { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--space-1); }
 .stack-choices legend { padding: 0; margin-bottom: var(--space-1); }
+
+/* Model › From drawings: one section per document, its findings, its decision. */
+.documents-search { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: center; margin: 0 0 var(--space-4); }
+.documents-search input { min-width: 16rem; flex: 1 1 16rem; }
+.documents-passages { display: flex; flex-direction: column; gap: var(--space-3); margin: 0 0 var(--space-4); }
+.documents-passages blockquote { margin: var(--space-1) 0 0; padding-left: var(--space-3); border-left: var(--rule) solid var(--border-strong); white-space: pre-line; }
+.documents-one { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4) 0; border-top: var(--rule) solid var(--border-subtle); }
+.documents-head { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); align-items: baseline; }
+.documents-actions { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: center; justify-content: flex-end; }

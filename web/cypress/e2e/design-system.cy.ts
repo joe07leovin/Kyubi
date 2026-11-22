@@ -126,6 +126,23 @@ describe('design-system gate', () => {
           cy.screenshot(`${name}.built-${String(width)}x${String(height)}-${theme}`, { capture: 'viewport', overwrite: true });
         }
       });
+
+      // Model › From drawings beside docs/designs/v27/drawings.html: the fake engine's EXAMPLE
+      // documents, each finding with its page and how sure; nothing changes until confirmed.
+      it(`shoots From drawings, ${theme}, ${String(width)}x${String(height)}`, () => {
+        cy.viewport(width, height);
+        login('/#/model?tab=drawings');
+        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
+        cy.reload();
+        cy.get('html').should('have.attr', 'data-theme', theme);
+        cy.get('section[aria-label="pumping-a1.dexpi.xml"]').should('be.visible');
+        cy.contains(en.documents.unchanged).should('be.visible');
+        cy.get('#documents-find').type('high temperature alarm{enter}');
+        cy.contains(en.documents.passage('p101-datasheet.pdf', 2)).should('be.visible');
+        cy.wait(500);
+        cy.scrollTo('top', { ensureScrollable: false });
+        cy.screenshot(`drawings.built-${String(width)}x${String(height)}-${theme}`, { capture: 'viewport', overwrite: true });
+      });
     }
   }
 
