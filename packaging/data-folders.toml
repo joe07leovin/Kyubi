@@ -26,3 +26,7 @@ only = ["ask-*"]
 [[folders]]
 path = "generate"
 why = "generator packs and limits: kyubi generate set, generate import"
+
+[[folders]]
+path = "syntax"
+why = "grammar packs: the syntax engine's tag and sentence grammars (syntax_check)"

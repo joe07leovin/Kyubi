@@ -2721,3 +2721,85 @@ pub struct WriteChangeRequest {
     /// The change.
     pub change: WriteChange,
 }
+
+/// The place a text is typed in; the syntax settings name each place's grammar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SyntaxContext {
+    /// A question to Ask.
+    Ask,
+    /// A rule sentence.
+    Rule,
+    /// A tag in setup.
+    Setup,
+}
+
+/// How serious a syntax finding is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SyntaxSeverity {
+    /// Not valid, or a name the model does not have.
+    Error,
+    /// Valid but not in the model yet (a placeholder).
+    Warning,
+    /// Style or units.
+    Info,
+}
+
+/// One recognised part of the text, bytes `start..end`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyntaxToken {
+    /// First byte.
+    pub start: usize,
+    /// Past the last byte.
+    pub end: usize,
+    /// The grammar's part it fills.
+    pub segment: String,
+    /// What it means, from the grammar's table.
+    pub meaning: Option<String>,
+}
+
+/// One finding, bytes `start..end`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyntaxDiagnostic {
+    /// How serious.
+    pub severity: SyntaxSeverity,
+    /// First byte.
+    pub start: usize,
+    /// Past the last byte.
+    pub end: usize,
+    /// What, in words.
+    pub message: String,
+    /// Close real names or words.
+    pub did_you_mean: Vec<String>,
+}
+
+/// What may come next at the cursor.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyntaxSuggestion {
+    /// `name`, `separator`, `number` or `token`.
+    pub offer: String,
+    /// The text it puts in.
+    pub insert: String,
+    /// What it means.
+    pub label: String,
+}
+
+/// A text checked against its place's grammar.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyntaxView {
+    /// The grammar used.
+    pub grammar: String,
+    /// Recognised parts.
+    pub tokens: Vec<SyntaxToken>,
+    /// Findings, most serious first.
+    pub diagnostics: Vec<SyntaxDiagnostic>,
+    /// What may come next, ranked.
+    pub suggestions: Vec<SyntaxSuggestion>,
+    /// Suggestions past the bound.
+    pub not_shown: usize,
+}

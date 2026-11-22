@@ -791,6 +791,8 @@ pub(crate) struct Ports {
     _trend_stop: mpsc::SyncSender<()>,
     access: AccessLog,
     prepared: Mutex<Option<Arc<Prepared>>>,
+    /// The model's names for the syntax engine, by the mapping view they were built from.
+    syntax: Mutex<Option<(api::Digest, Arc<kyubi_syntax::Model>)>>,
     reviews: Mutex<BTreeMap<[u8; 32], Pending>>,
     jobs: Mutex<BTreeMap<String, (api::Caller, api::Progress)>>,
     next_job: AtomicU64,
@@ -891,6 +893,7 @@ impl Ports {
             _trend_stop: trend_stop,
             access,
             prepared: Mutex::new(None),
+            syntax: Mutex::new(None),
             reviews: Mutex::new(BTreeMap::new()),
             jobs: Mutex::new(BTreeMap::new()),
             owners: owners.clone(),
@@ -1784,6 +1787,11 @@ impl Ports {
             return Err(api::Error::Budget);
         }
         match query {
+            Q::SyntaxCheck {
+                text,
+                context,
+                cursor,
+            } => self.syntax_check(&text, context, cursor).map(R::Syntax),
             Q::Guard {} => crate::front_door_guard::view(
                 &self.config,
                 &self.owners,
@@ -2661,6 +2669,8 @@ impl api::Jobs for Ports {
 #[path = "front_door_tests.rs"]
 mod tests;
 
+#[path = "front_door_syntax.rs"]
+mod syntax;
 #[path = "front_door_views.rs"]
 mod views;
 

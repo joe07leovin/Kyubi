@@ -2752,3 +2752,90 @@ fn a_query_over_the_data_is_sealed_and_kept_before_it_runs() {
         2
     );
 }
+
+fn syntax(ports: &Ports, text: &str, context: api::SyntaxContext) -> api::SyntaxView {
+    match ports
+        .look_now(
+            api::LookQuery::SyntaxCheck {
+                text: text.to_owned(),
+                context,
+                cursor: text.len(),
+            },
+            budget(),
+        )
+        .unwrap()
+    {
+        api::LookReply::Syntax(view) => view,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn syntax_check_reads_a_tag_against_the_places_grammar_and_completes_real_names() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    let ports = ports(&config);
+    let tag = syntax(&ports, "TIC-1@", api::SyntaxContext::Setup);
+    assert_eq!(tag.grammar, "isa-5.1-tags");
+    assert_eq!(tag.tokens[0].meaning.as_deref(), Some("temperature"));
+    let error = &tag.diagnostics[0];
+    assert_eq!(
+        (error.severity, error.start, error.end),
+        (api::SyntaxSeverity::Error, 5, 6)
+    );
+    // The model's own tags are its names: a prefix of one is completed to it.
+    let real = unsure(&ports).page.items[0].name.clone();
+    let prefix: String = real.chars().take(2).collect();
+    let next = syntax(&ports, &prefix, api::SyntaxContext::Setup);
+    assert!(
+        next.suggestions
+            .iter()
+            .any(|s| s.offer == "name" && s.insert == real),
+        "{real}: {:?}",
+        next.suggestions
+    );
+    let rule = syntax(&ports, "whne", api::SyntaxContext::Rule);
+    assert_eq!(rule.grammar, "rule-sentence");
+    assert_eq!(rule.diagnostics[0].did_you_mean, ["when"]);
+    // A site's own grammar beside its configuration is used for the place its settings name.
+    let shipped = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../syntax/packs/isa-5.1-tags.toml"),
+    )
+    .unwrap();
+    std::fs::create_dir_all(config.with_file_name("syntax")).unwrap();
+    std::fs::write(
+        config.with_file_name("syntax").join("site-tags.toml"),
+        shipped.replace("name = \"isa-5.1-tags\"", "name = \"site-tags\""),
+    )
+    .unwrap();
+    std::fs::write(
+        config.with_file_name("syntax.toml"),
+        std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../kyubi-syntax/syntax.toml"),
+        )
+        .unwrap()
+        .replace("setup = \"isa-5.1-tags\"", "setup = \"site-tags\""),
+    )
+    .unwrap();
+    assert_eq!(
+        syntax(&ports, "TT-1", api::SyntaxContext::Setup).grammar,
+        "site-tags"
+    );
+    // A broken site pack is refused, never half read.
+    std::fs::write(
+        config.with_file_name("syntax").join("site-tags.toml"),
+        "name = 1",
+    )
+    .unwrap();
+    assert_eq!(
+        ports.look_now(
+            api::LookQuery::SyntaxCheck {
+                text: "TT-1".into(),
+                context: api::SyntaxContext::Setup,
+                cursor: 0,
+            },
+            budget(),
+        ),
+        Err(api::Error::Unavailable)
+    );
+}

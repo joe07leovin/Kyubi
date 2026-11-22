@@ -3421,6 +3421,7 @@ dependencies = [
  "kyubi-profiler",
  "kyubi-screen-reads",
  "kyubi-security",
+ "kyubi-syntax",
  "kyubi-trend",
  "kyubi-wal",
  "serde",
@@ -3664,6 +3665,15 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tokio",
+ "toml",
+]
+
+[[package]]
+name = "kyubi-syntax"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "thiserror",
  "toml",
 ]
 
