@@ -15,8 +15,6 @@ use kyubi_context::mapping_ontology::{Ontology, OntologyField, OntologyWarning};
 use kyubi_context::mapping_rules::RawMappingRow;
 use kyubi_core::TimestampMs;
 
-use crate::channels::Channels;
-use crate::cli::{OntologyProposalsArgs, OntologyRuleProposalsArgs};
 use crate::style::{self, Stream, Tone};
 
 /// The proposals file beside `store` (the stored mapping file).
@@ -169,16 +167,6 @@ pub fn list(file: &Path) -> anyhow::Result<Vec<Proposal>> {
         .filter_map(|key| latest.remove(&key))
         .collect())
 }
-
-/// Runs `kyubi ontology proposals` on the terminal.
-pub fn run(config: &Path, args: &OntologyProposalsArgs) -> anyhow::Result<()> {
-    let file = args
-        .file
-        .clone()
-        .unwrap_or_else(|| file_beside(&crate::state::store(config)));
-    show(&file, &mut std::io::stdout())
-}
-
 /// Prints the proposals in `file`.
 pub fn show(file: &Path, out: &mut dyn Write) -> anyhow::Result<()> {
     let proposals = list(file)?;
@@ -198,27 +186,13 @@ pub fn show(file: &Path, out: &mut dyn Write) -> anyhow::Result<()> {
             p.kind.to_string(),
             style::paint(Stream::Out, Tone::Warn, format!("{} (proposed)", p.word)),
             p.count.to_string(),
-            crate::log_view::time_text(p.first_seen),
+            kyubi_collector::log_view::time_text(p.first_seen),
             p.examples.join(", "),
         ]);
     }
     writeln!(out, "{table}")?;
     Ok(())
 }
-
-/// Runs `kyubi ontology rule-proposals` on the terminal.
-pub fn run_rule_proposals(config: &Path, args: &OntologyRuleProposalsArgs) -> anyhow::Result<()> {
-    let channels = if config.try_exists()? {
-        Some(Channels::load(config)?)
-    } else {
-        None
-    };
-    let path = channels.as_ref().and_then(|c| c.ontology.as_ref());
-    let ontology = crate::ontology::selected(path);
-    let stored = crate::mapping_view::load(config)?;
-    render_rule_proposals(&ontology, &stored.rows, args.json, &mut std::io::stdout())
-}
-
 /// Renders `ONT-001` rule-refinement proposals when at least two confirmed machines of a class are
 /// marked `correct_as_is` on the same `must_have` or `cannot_have` rule.
 pub fn render_rule_proposals(
@@ -320,7 +294,7 @@ mod tests {
 
     #[test]
     fn rule_proposals_renders_table_and_json_when_two_machines_agree() {
-        let ontology = crate::ontology::shipped();
+        let ontology = kyubi_collector::ontology::shipped();
         let rows = vec![
             row_with_exception(
                 "TK-101",

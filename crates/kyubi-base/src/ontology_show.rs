@@ -14,11 +14,11 @@ use kyubi_core::{WorkspaceReference, WorkspaceReferenceEntry};
 use serde_json::json;
 use termtree::Tree;
 
-use crate::channels::Channels;
 use crate::cli::OntologyShowArgs;
 use crate::mapping_view::Stored;
-use crate::ontology::{OntologyInfo, TermInfo};
 use crate::style::{self, Stream, Tone};
+use kyubi_collector::channels::Channels;
+use kyubi_collector::ontology::{OntologyInfo, TermInfo};
 
 fn compute_weights(
     info: &OntologyInfo,
@@ -79,10 +79,11 @@ pub(crate) fn reference(config: &Path) -> anyhow::Result<WorkspaceReference> {
         None
     };
     let path = channels.as_ref().and_then(|c| c.ontology.as_ref());
-    let info = crate::ontology::info(path).ok_or_else(|| anyhow!("no ontology can be read"))?;
+    let info =
+        kyubi_collector::ontology::info(path).ok_or_else(|| anyhow!("no ontology can be read"))?;
     let ontology = &info.ontology;
     let stored = crate::mapping_view::load(config)?;
-    let schema = crate::workspace::load_for_edit(config)?
+    let schema = kyubi_collector::workspace::load_for_edit(config)?
         .context
         .mapping_schema()?;
     let weights = compute_weights(&info, &stored, schema.evidence());
@@ -149,9 +150,10 @@ pub fn run(config: &Path, args: &OntologyShowArgs) -> anyhow::Result<()> {
         None
     };
     let path = channels.as_ref().and_then(|c| c.ontology.as_ref());
-    let info = crate::ontology::info(path).ok_or_else(|| anyhow!("no ontology can be read"))?;
+    let info =
+        kyubi_collector::ontology::info(path).ok_or_else(|| anyhow!("no ontology can be read"))?;
     let stored = crate::mapping_view::load(config)?;
-    let schema = crate::workspace::load_for_edit(config)?
+    let schema = kyubi_collector::workspace::load_for_edit(config)?
         .context
         .mapping_schema()?;
     render(
@@ -344,7 +346,9 @@ mod tests {
                 row("pump", "speed", "ignore"),
             ],
         };
-        let info = crate::ontology::info(Some(&crate::ontology::test_dictionary())).unwrap();
+        let info =
+            kyubi_collector::ontology::info(Some(&kyubi_collector::ontology::test_dictionary()))
+                .unwrap();
         let mut out = Vec::new();
         render(&info, &stored, json, &mut out, &EvidencePolicy::default()).unwrap();
         String::from_utf8(out).unwrap()

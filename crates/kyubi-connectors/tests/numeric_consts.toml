@@ -110,12 +110,12 @@ reason = "bytes the event-stream framing adds per line (format fact)"
 
 [[accepted]]
 name = "MAX_BOOTSTRAP_CONFIG_BYTES"
-file = "kyubi-base/src/channels.rs"
+file = "kyubi-collector/src/channels.rs"
 reason = "limit that predates this check (2026-11-22); to move into settings with its own lane"
 
 [[accepted]]
 name = "SLICE"
-file = "kyubi-base/src/run.rs"
+file = "kyubi-base/src/launch.rs"
 reason = "stop-check tick of the run loop; moving it needs an adapter-contract field"
 
 [[accepted]]

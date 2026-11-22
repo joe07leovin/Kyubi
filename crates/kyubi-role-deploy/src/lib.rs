@@ -86,7 +86,7 @@ fn run(context: &Context, command: Command) -> anyhow::Result<()> {
             };
             let request = Request {
                 plan,
-                packs: kyubi_base::deploy_folder::packs_folder(packs)?,
+                packs: kyubi_collector::deploy_folder::packs_folder(packs)?,
                 pack,
                 starters: starter,
             };
