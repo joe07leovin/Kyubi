@@ -1,5 +1,5 @@
 # Rust audit, part A: fixes from the reviewer's audit of main (2026-11-22)
-Status: IN PROGRESS
+Status: BUILT 2026-11-22 (item 3: the per-tick clone; flat whole ticks proposed as the next step, see Not covered)
 
 Branch: main-work/rust-audit-a, from origin/main. Never push to main.
 
@@ -34,6 +34,7 @@ Branch: main-work/rust-audit-a, from origin/main. Never push to main.
 | Items 6 and 7 | role-screen `a_command_is_left_after_every_waiting_one_even_after_a_restart_or_a_clock_step`, role-rules `the_book_reads_rules_with_the_sites_own_expression_depth`; role-screen and role-rules tests, clippy ok | part 2 |
 | Item 12 | role-rules `remembered_replays_stay_within_their_setting`; role-rules and role-screen tests, clippy ok | part 3 |
 | Item 3 (the clone) | rules-engine `a_tick_rolled_back_leaves_the_histories_exactly_as_they_were` (a mutation that skips restoring pruned readings fails it), `a_rolled_back_tick_leaves_the_evidence_exactly_as_it_was`, `opening_and_sealing_a_tick_costs_the_same_however_large_the_retained_window` (window x100: about the same; with one copy of the histories put back it took 30 ms -> 5.9 s and failed); rules-engine, role-rules, architecture tests and clippy ok | part 4 |
+| Proof after merging origin/main | `tools/affected.py --base origin/main` (97 crates): fmt, clippy, architecture ok; tests 2684 ok, 1 failed: the known `run_kokonoe::collector_delivery_follows_synced_appends…` (fails on main too); the web step did not run after the tests step failed (nothing under web/ changed) | proof |
 
 ## Not covered
 - A tick is not yet flat in the retained window: besides the clone (now gone), each tick still
