@@ -87,7 +87,7 @@ panel with attach, light and dark.
 | kyubi-role-rules, kyubi-engine-api (web contract) | pass; contract.json rewritten with the Ask setup and upload samples |
 | Clippy (role-screen, all targets) | clean |
 | Vitest | 177 passed, 4 skipped (Settings › Ask sends the key once and never shows it; disabled reason and link; attach refuses PDF and too large, sends the digest with the question; first run links to Settings › Ask; contract decode) |
-| Affected run | see below |
+| Affected run (`tools/affected.py`, base origin/main, 13 crates, head 3d7dc4b0, 539 s) | fmt, clippy, architecture ok. Tests: one failure, `kyubi-base run_kokonoe::tests::collector_delivery_follows_synced_appends...`: the WAL refuses this container's `/tmp` as unsafe storage (`filesystem: "ntfs"`); the same test fails the same way in every other lane's run here, and this lane does not touch kyubi-base's WAL. Web: unit tests, lint, types and build pass; the Cypress step cannot run because its binary download is refused by this container's network (as in core-split, first-run-polish). Both are the reviewer's laptop run. |
 
 Decisions and design notes (kyubi-ui-design):
 - The key is one-way: the review digest binds the key only by its hash, the access record never
