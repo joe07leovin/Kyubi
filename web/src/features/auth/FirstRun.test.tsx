@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { App } from '../../app/App';
@@ -32,9 +32,6 @@ async function toStepThree() {
   await screen.findByText(KEY);
   fireEvent.click(screen.getByLabelText(t.recovery.stored));
   fireEvent.click(screen.getByRole('button', { name: t.next }));
-  // The connectors step always shows; none came with this box, so going on installs none.
-  await screen.findByText(en.plugins.noneBundled);
-  fireEvent.click(screen.getByRole('button', { name: t.connect.goNone }));
   await screen.findByRole('heading', { name: t.site.title });
 }
 
@@ -105,10 +102,11 @@ describe('First run', () => {
     expect(screen.getByText(en.shell.brand)).toBeTruthy();
     fireEvent.click(screen.getByLabelText(t.recovery.stored));
     fireEvent.click(next());
-    // The connectors step always shows, even with none to offer.
-    expect(await screen.findByRole('heading', { name: t.connect.title })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: t.connect.goNone }));
+    // No adapter step (the installer installed them): the key stored ends the first run.
     expect(await screen.findByRole('heading', { name: t.site.title })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Choose what to connect' })).toBeNull();
+    expect(fake.calls.some((c) => c.path.startsWith('/v1/first-run/plugins'))).toBe(false);
+    expect(fake.calls.some((c) => c.path === '/v1/first-run/finish')).toBe(true);
     expect(screen.getByText(en.shell.brand)).toBeTruthy();
     // The three starts: found (nothing yet, and why), Ask, and the template named as later.
     expect(await screen.findByText(t.site.nothingFound)).toBeTruthy();
@@ -127,105 +125,6 @@ describe('First run', () => {
     expect(window.location.hash).toBe('#/setup');
     // The session is the admin's, carried to the engine.
     await waitFor(() => { expect(fake.calls.some((c) => c.path === '/v1/look' && c.token === `Bearer ${TOKEN}`)).toBe(true); });
-  });
-
-  it('choose what to connect: the cards that came with Kyubi, searchable and by kind; only the ticked ones are installed', async () => {
-    const card = (id: string, group: string, tags: string[], ticked: boolean, installed = false) => ({ id, version: '1.0.0', group, description: `${id} line`, icon: ['M2 2h4'], tags, ticked, installed });
-    const offer = [card('native-opcua', 'plant', ['Plant', 'Poll', 'OPC UA'], true), card('native-sap', 'business', ['Business', 'SAP'], false), card('native-mqtt-json', 'out', ['Output', 'MQTT'], true, true)];
-    const { fake, container } = box({
-      ...ready,
-      '/v1/first-run/plugins': (body) => (Array.isArray(body.install)
-        ? { status: 202, body: { job: '1', done: false, results: body.install.map((id: unknown) => ({ id, result: 'waiting' })) } }
-        : { status: 200, body: { plugins: offer } }),
-      // Asked about until it is done (the install runs as a job).
-      '/v1/first-run/plugins/job': () => ({ status: 200, body: { job: '1', done: true, results: [{ id: 'native-sap', result: 'installed' }] } }),
-      'look:setup_draft': ok(nothing),
-    });
-    await screen.findByRole('heading', { name: t.signIn.title });
-    type(en.password.name, 'Anna');
-    type(en.password.password, 'correct horse battery');
-    fireEvent.click(screen.getByRole('button', { name: en.password.submit }));
-    fireEvent.click(await screen.findByRole('button', { name: t.recovery.make }));
-  await screen.findByText(KEY);
-    fireEvent.click(screen.getByLabelText(t.recovery.stored));
-    fireEvent.click(screen.getByRole('button', { name: t.next }));
-    expect(await screen.findByRole('heading', { name: t.connect.title })).toBeTruthy();
-    expect(screen.getByText(t.of(3))).toBeTruthy();
-    // Not finished yet: a package can still be installed.
-    expect(fake.calls.some((c) => c.path === '/v1/first-run/finish')).toBe(false);
-    // One catalogue: the suggested ones (this box's role) on top, the compact list below.
-    const list = () => screen.getByRole('listbox', { name: en.plugins.list });
-    const rows = () => within(list()).queryAllByRole('option');
-    const ticked = (name: string) => within(list()).getByRole('option', { name: new RegExp(name) }).getAttribute('aria-selected');
-    // The suggested one is shown once, on top, ticked; the list holds the rest.
-    expect(rows()).toHaveLength(2);
-    const suggested = () => within(screen.getByRole('region', { name: en.catalogue.suggested })).getByRole('button', { name: /native-opcua/u });
-    expect(within(screen.getByRole('region', { name: en.catalogue.suggested })).getAllByRole('button')).toHaveLength(1);
-    // Ticked for this box's role (and the one already installed): tinted and ticked, only then.
-    expect(suggested().getAttribute('aria-pressed')).toBe('true');
-    expect(suggested().querySelector('.tick[data-on="true"]')).not.toBeNull();
-    expect(ticked('native-sap')).toBe('false');
-    expect(screen.getByText(en.plugins.ticked(2))).toBeTruthy();
-    expectAccessible(container);
-    // By the package's own category, and by a word of its card.
-    fireEvent.click(screen.getByRole('button', { name: en.catalogue.count('Business', 1) }));
-    expect(rows()).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: en.catalogue.all(3) }));
-    type(en.catalogue.search, 'mqtt');
-    expect(rows()).toHaveLength(1);
-    type(en.catalogue.search, 'nothing like it');
-    expect(screen.getByText(en.catalogue.none)).toBeTruthy();
-    type(en.catalogue.search, '');
-    // Untick OPC UA, tick SAP: only SAP is installed (MQTT already is).
-    fireEvent.click(suggested());
-    expect(suggested().getAttribute('aria-pressed')).toBe('false');
-    expect(suggested().querySelector('.tick[data-on="true"]')).toBeNull();
-    fireEvent.click(within(list()).getByRole('option', { name: /native-sap/u }));
-    fireEvent.click(screen.getByRole('button', { name: t.connect.go }));
-    expect(await screen.findByRole('heading', { name: t.site.title })).toBeTruthy();
-    const installs = fake.calls.filter((c) => c.path === '/v1/first-run/plugins' && Array.isArray(c.body.install));
-    expect(installs.map((c) => c.body.install)).toEqual([['native-sap']]);
-    expect(installs[0]?.token).toBe(`Bearer ${TOKEN}`);
-    // The first run ends after the install, not before.
-    const order = fake.calls.map((c) => c.path).filter((p) => p === '/v1/first-run/finish' || p === '/v1/first-run/plugins');
-    expect(order[order.length - 1]).toBe('/v1/first-run/finish');
-  });
-
-  it('a connector that is not installed stays on the page with its reason; Go on ends the first run', async () => {
-    const card = (id: string) => ({ id, version: '1.0.0', group: 'plant', description: `${id} line`, icon: ['M2 2h4'], tags: ['Plant'], ticked: true, installed: false });
-    const { fake } = box({
-      ...ready,
-      '/v1/first-run/plugins': (body) => (Array.isArray(body.install)
-        ? { status: 202, body: { job: '7', done: true, results: [{ id: 'native-opcua', result: 'installed' }, { id: 'native-postgres', result: 'failed', reason: 'the program file cannot be copied' }] } }
-        : { status: 200, body: { plugins: [card('native-opcua'), card('native-postgres')] } }),
-      'look:setup_draft': ok(nothing),
-    });
-    await screen.findByRole('heading', { name: t.signIn.title });
-    type(en.password.name, 'Anna');
-    type(en.password.password, 'correct horse battery');
-    fireEvent.click(screen.getByRole('button', { name: en.password.submit }));
-    fireEvent.click(await screen.findByRole('button', { name: t.recovery.make }));
-    await screen.findByText(KEY);
-    fireEvent.click(screen.getByLabelText(t.recovery.stored));
-    fireEvent.click(screen.getByRole('button', { name: t.next }));
-    await screen.findByRole('heading', { name: t.connect.title });
-    fireEvent.click(screen.getByRole('button', { name: t.connect.go }));
-    expect(await screen.findByText(t.connect.notAll)).toBeTruthy();
-    expect(screen.getByText(`${en.plugins.outcome.failed}: the program file cannot be copied`)).toBeTruthy();
-    expect(screen.getByText(en.plugins.outcome.installed)).toBeTruthy();
-    // Not ended while the person reads why.
-    expect(fake.calls.some((c) => c.path === '/v1/first-run/finish')).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: t.connect.goAnyway }));
-    expect(await screen.findByRole('heading', { name: t.site.title })).toBeTruthy();
-    expect(fake.calls.some((c) => c.path === '/v1/first-run/finish')).toBe(true);
-  });
-
-  it('a box that offers no connectors says so, records that none was chosen, then ends the first run', async () => {
-    const { fake } = box({ ...ready, 'look:setup_draft': ok(nothing) });
-    await toStepThree();
-    expect(fake.calls.some((c) => c.path === '/v1/first-run/plugins' && Array.isArray(c.body.install) && c.body.install.length === 0)).toBe(true);
-    expect(fake.calls.some((c) => c.path === '/v1/first-run/finish')).toBe(true);
-    expect(screen.queryByRole('heading', { name: t.connect.title })).toBeNull();
   });
 
   it('step 3 shows what the set-up form found, and the Ask start opens the Ask panel on the form', async () => {

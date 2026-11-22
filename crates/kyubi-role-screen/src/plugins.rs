@@ -1,15 +1,14 @@
-//! The first run's "Choose what to connect": the packages that came with the program (the
-//! catalogue beside it, `adapters/catalog.toml`, each pinned by digest), shown as their cards,
-//! some ticked for this box's install profile (`suggested_for` in each card, data); only the
-//! ticked ones are installed, through the same pinned, reviewed install as every package. No
-//! package list is in this code.
+//! The packages that came with the program (the catalogue beside it, `adapters/catalog.toml`,
+//! each pinned by digest), listed as their cards, some suggested for this box's install profile
+//! (`suggested_for` in each card, data). The installers install them; no package list is in
+//! this code.
 
 use std::collections::BTreeSet;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 
 use kyubi_adapter_contract::adapter::ResourceKind;
-use kyubi_front_door::{Outcome, PluginCard, PluginResult, Plugins};
+use kyubi_front_door::{PluginCard, Plugins};
 
 use crate::presentation;
 
@@ -22,8 +21,6 @@ pub(crate) struct Bundled {
     profile: Option<String>,
     limits: presentation::Limits,
     description_chars: NonZeroUsize,
-    /// One install at a time, whether the first run or Settings asked for it.
-    one_install: std::sync::Mutex<()>,
 }
 
 /// The program's own folder: the real file, not a link to it.
@@ -78,7 +75,6 @@ impl Bundled {
             profile: installed_profile(&folder),
             limits,
             description_chars,
-            one_install: std::sync::Mutex::new(()),
         })
     }
 
@@ -96,7 +92,6 @@ impl Bundled {
             profile,
             limits,
             description_chars,
-            one_install: std::sync::Mutex::new(()),
         }
     }
 
@@ -158,83 +153,6 @@ impl Plugins for Bundled {
                 })
             })
             .collect())
-    }
-
-    fn install(&self, ids: &[String], each: &mut dyn FnMut(PluginResult)) {
-        // A poisoned lock only means an earlier install panicked: this one still runs alone.
-        let _one = self
-            .one_install
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let result = |id: &str, result: Outcome, reason: Option<String>| PluginResult {
-            id: id.to_owned(),
-            result,
-            reason,
-        };
-        // Only what is offered, once each; one already installed is not installed again.
-        let offered = match self.offer() {
-            Ok(offered) => offered,
-            Err(e) => {
-                for id in ids {
-                    each(result(
-                        id,
-                        Outcome::Failed,
-                        Some(format!(
-                            "the packages that came with the program cannot be read: {e}"
-                        )),
-                    ));
-                }
-                return;
-            }
-        };
-        let mut new = Vec::new();
-        let mut seen = BTreeSet::new();
-        for id in ids {
-            match offered.iter().find(|o| &o.id == id) {
-                _ if !seen.insert(id.clone()) => {
-                    each(result(id, Outcome::Refused, Some("chosen twice".into())));
-                }
-                None => each(result(
-                    id,
-                    Outcome::Refused,
-                    Some("not one of the packages offered".into()),
-                )),
-                Some(card) if card.installed => each(result(id, Outcome::AlreadyInstalled, None)),
-                Some(_) => new.push(id.clone()),
-            }
-        }
-        if new.is_empty() {
-            return;
-        }
-        let mut answered = BTreeSet::new();
-        let ran = self.repository().and_then(|mut repository| {
-            let into = repository.root().display().to_string();
-            tracing::info!(
-                packages = new.len(),
-                repository = %into,
-                catalogue = %self.catalog.display(),
-                "installing packages that came with the program"
-            );
-            repository.install_bundled_each(&self.catalog, &new, &mut |id, installed| {
-                answered.insert(id.to_owned());
-                match installed {
-                    Ok(_) => {
-                        tracing::info!(package = id, repository = %into, "package installed");
-                        each(result(id, Outcome::Installed, None));
-                    }
-                    Err(e) => {
-                        tracing::warn!(package = id, repository = %into, "package not installed: {e}");
-                        each(result(id, Outcome::Failed, Some(e)));
-                    }
-                }
-            })
-        });
-        if let Err(e) = ran {
-            tracing::warn!("the chosen packages were not installed: {e}");
-            for id in new.iter().filter(|id| !answered.contains(*id)) {
-                each(result(id, Outcome::Failed, Some(e.clone())));
-            }
-        }
     }
 }
 
@@ -342,16 +260,18 @@ mod tests {
         ))
     }
 
-    /// Every result `install` gives, in order.
-    fn results(bundled: &Bundled, ids: &[&str]) -> Vec<PluginResult> {
+    /// Install as the installers do (`kyubi adapters bundled --set`): each id's result, in order.
+    fn results(bundled: &Bundled, ids: &[&str]) -> Vec<(String, bool)> {
         let ids: Vec<String> = ids.iter().map(|id| (*id).to_owned()).collect();
         let mut out = Vec::new();
-        bundled.install(&ids, &mut |r| out.push(r));
+        bundled
+            .repository()
+            .unwrap()
+            .install_bundled_each(&bundled.catalog, &ids, &mut |id, r| {
+                out.push((id.to_owned(), r.is_ok()));
+            })
+            .unwrap();
         out
-    }
-
-    fn outcomes(results: &[PluginResult]) -> Vec<(&str, Outcome)> {
-        results.iter().map(|r| (r.id.as_str(), r.result)).collect()
     }
 
     fn config(dir: &Path) -> PathBuf {
@@ -369,7 +289,7 @@ mod tests {
     }
 
     #[test]
-    fn the_cards_are_offered_ticked_for_the_role_and_only_the_chosen_are_installed() {
+    fn the_cards_are_offered_ticked_for_the_role_and_list_what_the_installer_installed() {
         let dir = tempfile::tempdir().unwrap();
         let catalog = distribution(dir.path());
         let config = config(dir.path());
@@ -403,25 +323,17 @@ mod tests {
             chars,
         );
         assert!(bundled.offer().unwrap()[0].ticked);
-        // Not offered: refused with its reason; the offered one is still installed.
-        let first = results(&bundled, &["other", "fixture-reader"]);
+        // Not shipped: refused; the shipped one is still installed, then listed as installed.
         assert_eq!(
-            outcomes(&first),
-            [
-                ("other", Outcome::Refused),
-                ("fixture-reader", Outcome::Installed)
-            ]
-        );
-        assert_eq!(
-            first[0].reason.as_deref(),
-            Some("not one of the packages offered")
+            results(&bundled, &["other", "fixture-reader"]),
+            [("other".into(), false), ("fixture-reader".into(), true)]
         );
         let after = bundled.offer().unwrap();
         assert!(after[0].installed && after[0].ticked);
-        // Already installed: not installed again.
+        // Installed again: the same package, nothing doubled.
         assert_eq!(
-            outcomes(&results(&bundled, &["fixture-reader"])),
-            [("fixture-reader", Outcome::AlreadyInstalled)]
+            results(&bundled, &["fixture-reader"]),
+            [("fixture-reader".into(), true)]
         );
         assert_eq!(
             kyubi_collector::adapter_settings::all_installed(&config)
@@ -499,13 +411,8 @@ mod tests {
         chosen.insert(2, "not-shipped");
         let got = results(&bundled, &chosen);
         assert_eq!(got.len(), 6, "one result each: {got:?}");
-        for r in &got {
-            if r.id == "not-shipped" {
-                assert_eq!(r.result, Outcome::Refused);
-                assert!(r.reason.is_some());
-            } else {
-                assert_eq!(r.result, Outcome::Installed, "{r:?}");
-            }
+        for (id, ok) in &got {
+            assert_eq!(*ok, id != "not-shipped", "{id}");
         }
         let installed = kyubi_collector::adapter_settings::all_installed(&config).unwrap();
         assert_eq!(installed.len(), 5);

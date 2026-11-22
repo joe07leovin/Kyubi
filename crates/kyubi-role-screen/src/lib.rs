@@ -111,7 +111,6 @@ impl Start for Prepared {
                 ports.clone(),
                 front_door::Screens::load(&self.config)?.jobs.get(),
             )));
-            let first_run_open = wizard.is_some();
             let server = kyubi_front_door::Server::bind_with(
                 self.settings,
                 engine,
@@ -136,10 +135,7 @@ impl Start for Prepared {
                     screens.description_chars,
                 ) {
                     let bundled: Arc<dyn kyubi_front_door::Plugins> = Arc::new(bundled);
-                    ports.offer_packages(bundled.clone());
-                    if first_run_open {
-                        server.offer_plugins(bundled);
-                    }
+                    ports.offer_packages(bundled);
                 } else {
                     tracing::warn!(
                         "no packages are offered to install: no {} beside the program",

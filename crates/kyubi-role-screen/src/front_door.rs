@@ -718,8 +718,6 @@ enum Work {
         id: String,
         put: Option<String>,
     },
-    /// Packages that came with the program, chosen on the packages view with this digest.
-    Packages { view: api::Digest, ids: Vec<String> },
     /// Ask's provider, chosen on the site settings with this digest; the key is held only until
     /// the change is applied or expires.
     AskSetup {
@@ -933,7 +931,6 @@ impl Ports {
             move_data: None,
             schemas: Some(self.clone()),
             ask_setup: Some(self.clone()),
-            packages: Some(self.clone()),
             ask_uploads: Some(self.clone()),
             ask_schemas: None,
             ask_field: None,

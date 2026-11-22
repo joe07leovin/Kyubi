@@ -471,10 +471,6 @@ fn samples() -> serde_json::Value {
             reason: Some("does not match its pin".into())
         }]
     });
-    samples["packages_change"] = serde_json::json!(PackagesChange {
-        view: digest(),
-        install: vec!["native-mqtt-in".into()]
-    });
     samples["upload"] = serde_json::json!(UploadView {
         digest: digest(),
         name: "pumps.txt".into(),

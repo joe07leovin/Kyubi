@@ -1,6 +1,5 @@
-//! The packages that came with the program, on the engine API: which are offered and installed,
-//! the reviewed change that installs some of them (admin's set-up rights, a job), and each
-//! package's result of the last install with its reason.
+//! The packages that came with the program, on the engine API: which are offered and which are
+//! installed. The installers install them; the screens only list them.
 use crate::Digest;
 use serde::{Deserialize, Serialize};
 
@@ -70,14 +69,4 @@ pub struct PackagesView {
     pub installing: bool,
     /// Each package of the last install since the engine started, with its result.
     pub last: Vec<InstallResultView>,
-}
-
-/// Install these packages that came with the program, chosen on the view with this digest.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PackagesChange {
-    /// The view it was chosen on.
-    pub view: Digest,
-    /// The package ids, each once.
-    pub install: Vec<String>,
 }

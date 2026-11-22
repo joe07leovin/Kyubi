@@ -8,7 +8,6 @@ import { usePreferences } from '../../components/Preferences';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { en } from '../../strings/en';
 import { AskSetupSection } from './AskSetup';
-import { InstallPackages } from '../../app/InstallPackages';
 
 const t = en.settings;
 
@@ -41,8 +40,7 @@ export function SettingsScreen() {
               <DetailList rows={c.adapters.map((a) => ({ label: a.id, value: t.packageLine(a.version, a.direction) }))} />
             )}
           </Show>
-          <h3 className="h3">{t.available}</h3>
-          <InstallPackages id="settings-packages" groups={['plant', 'business', 'out']} />
+          <p className="help">{en.setup.modifyToAdd}</p>
         </div>
       </Panel>
       <Panel title={t.theme}>

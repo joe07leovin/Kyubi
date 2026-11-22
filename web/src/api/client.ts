@@ -261,18 +261,9 @@ export class Client {
     return this.call('/v1/ask/setup/apply', { digest: review.digest, approvals: [] }, (v) => d.decode(d.jobHandle, v));
   }
 
-  /** The packages that came with Kyubi, which are installed, and the last install's results. */
+  /** The packages that came with Kyubi and which are installed (the installers install them). */
   packages(signal: AbortSignal | null = null): Promise<PackagesView> {
     return this.look({ operation: 'packages' }, d.packagesView, signal);
-  }
-
-  /** Review installing these packages that came with Kyubi, on the view they were chosen on. */
-  reviewPackages(view: string, install: readonly string[]): Promise<Review> {
-    return this.call('/v1/packages/review', { view, install }, (v) => d.decode(d.reviewResult, v));
-  }
-
-  applyPackages(review: Review): Promise<JobHandle> {
-    return this.call('/v1/packages/apply', { digest: review.digest, approvals: [] }, (v) => d.decode(d.jobHandle, v));
   }
 
   /** Keep a text file for the document store; Ask can send it with a question. */

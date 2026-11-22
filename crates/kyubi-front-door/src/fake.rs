@@ -183,7 +183,7 @@ impl FakeEngine {
         Ok(Arc::new(Self {
             plant,
             ask: crate::fake_ask::AskSim::new(config.at_ms)?,
-            packages: crate::fake_packages::PackagesSim::new(config.at_ms),
+            packages: crate::fake_packages::PackagesSim::new(),
             config,
             snapshot,
             rows,
@@ -214,7 +214,6 @@ impl FakeEngine {
             schemas: None,
             ask_schemas: None,
             ask_setup: Some(self.clone()),
-            packages: Some(self.clone()),
             ask_uploads: Some(self.clone()),
             ask_field: None,
             uploads: None,
@@ -530,21 +529,6 @@ impl AskSetup for FakeEngine {
         let progress = self.ask.apply(caller, &reviewed)?;
         let mut jobs = self.jobs.lock().map_err(|_| Error::Unavailable)?;
         let id = Name::new(format!("simulated-ask-setup-{}", jobs.len() + 1))?;
-        jobs.insert(id.clone(), (caller.clone(), progress));
-        Ok(JobHandle { id })
-    }
-}
-#[async_trait]
-impl Packages for FakeEngine {
-    async fn review(&self, caller: &Caller, change: PackagesChange) -> Result<ReviewResult, Error> {
-        increment(&self.review_calls);
-        self.packages.review(caller, &change)
-    }
-    async fn apply(&self, caller: &Caller, reviewed: Apply) -> Result<JobHandle, Error> {
-        increment(&self.review_calls);
-        let progress = self.packages.apply(caller, &reviewed)?;
-        let mut jobs = self.jobs.lock().map_err(|_| Error::Unavailable)?;
-        let id = Name::new(format!("simulated-packages-{}", jobs.len() + 1))?;
         jobs.insert(id.clone(), (caller.clone(), progress));
         Ok(JobHandle { id })
     }

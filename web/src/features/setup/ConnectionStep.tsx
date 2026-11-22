@@ -19,12 +19,8 @@ import { en } from '../../strings/en';
 import { useUrlState } from '../../app/url';
 import { StepFoot } from './StepPage';
 import { useDraftEdit, type DraftEdit } from './useDraftEdit';
-import { InstallPackages } from '../../app/InstallPackages';
 
 const t = en.setup;
-/** What each side may install: a source reads the plant or a business system; an output sends. */
-const INSTALL_IN = ['plant', 'business'] as const;
-const INSTALL_OUT = ['out'] as const;
 
 export function ConnectionStep({ direction, view, reload, back, onDone, label, ready }: {
   readonly direction: Direction;
@@ -117,10 +113,7 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
               </div>
               <h3 className="caption">{t.adapters(direction, packages.length)}</h3>
               {packages.length === 0 ? (
-                <>
-                  <p className="help">{t.noPackages(direction)}</p>
-                  <InstallPackages id={`install-${direction}`} groups={direction === 'in' ? INSTALL_IN : INSTALL_OUT} />
-                </>
+                <p className="help">{t.noPackages(direction)}</p>
               ) : (
                 <Catalogue
                   id={`adapters-${direction}`}
@@ -140,12 +133,6 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
                     words: p.presentation?.tags,
                   }))}
                 />
-              )}
-              {packages.length === 0 ? null : (
-                <details className="install-another">
-                  <summary>{t.installAnother}</summary>
-                  <InstallPackages id={`install-${direction}`} groups={direction === 'in' ? INSTALL_IN : INSTALL_OUT} />
-                </details>
               )}
             </section>
             <StepFoot back={back} label={label} disabled={!ready || edit.busy} problem={edit.problem} onGo={onDone} />
