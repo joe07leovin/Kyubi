@@ -175,8 +175,9 @@ const GENERIC: [&str; 19] = [
 ];
 /// What the protocol layer and the codec crates may build on.
 const INFRASTRUCTURE: [&str; 4] = [CORE, FS, SECURITY, PROCESS];
-const NEW: [&str; 18] = [
+const NEW: [&str; 19] = [
     "kyubi-formula",
+    "kyubi-expr",
     "kyubi-health",
     "kyubi-profiler",
     "kyubi-trend",
@@ -2053,6 +2054,34 @@ fn engines_talk_only_through_the_bus() {
         .filter(|d| engines.contains(d.as_str()))
         .collect();
     assert!(known.is_empty(), "{ENGINE_CORE} names engines {known:?}");
+}
+/// Any engine crate, on the bus or not yet (`engine = "library"`, a library the composition
+/// drives): marked in its own manifest.
+fn engine_crate(package: &Package) -> bool {
+    engine_package(package) || package.metadata["kyubi"]["engine"].as_str() == Some("library")
+}
+
+/// No engine crate depends on another engine crate, on the bus or not (normal, dev or build
+/// dependencies): what two engines share lives in a library both depend on (kyubi-expr).
+#[test]
+fn no_engine_crate_depends_on_another() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let engines: BTreeSet<&str> = ws
+        .iter()
+        .filter(|(_, p)| engine_crate(p))
+        .map(|(name, _)| name.as_str())
+        .collect();
+    assert!(engines.contains("kyubi-formula") && engines.contains("kyubi-rules-engine"));
+    let mut found = Vec::new();
+    for name in &engines {
+        for dep in &ws[*name].dependencies {
+            if dep.name != **name && engines.contains(dep.name.as_str()) {
+                found.push(format!("{name} -> {}", dep.name));
+            }
+        }
+    }
+    assert!(found.is_empty(), "engines depend on engines: {found:?}");
 }
 // ---- Typed readings (tasks/lanes/clr-typed.md) ----
 

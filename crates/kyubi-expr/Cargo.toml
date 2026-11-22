@@ -1,0 +1,21 @@
+[package]
+name = "kyubi-expr"
+description = "The bounded evaluator of the rules language (Kleene logic, typed checking, units, durations) and its sample history, shared by the rules engine and the formula engine so that neither depends on the other."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kyubi-core.workspace = true
+kyubi-rules-contract.workspace = true
+kyubi-rules-lang = { path = "../kyubi-rules-lang" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+kyubi-core = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

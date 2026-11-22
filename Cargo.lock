@@ -2654,6 +2654,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-expr"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "kyubi-rules-contract",
+ "kyubi-rules-lang",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "kyubi-fins"
 version = "0.1.0"
 dependencies = [
@@ -2684,10 +2696,10 @@ dependencies = [
  "kyubi-adapter-contract",
  "kyubi-business",
  "kyubi-core",
+ "kyubi-expr",
  "kyubi-fs",
  "kyubi-profiler",
  "kyubi-rules-contract",
- "kyubi-rules-engine",
  "kyubi-rules-lang",
  "serde",
  "serde_json",
@@ -3408,6 +3420,7 @@ dependencies = [
  "kyubi-context-contract",
  "kyubi-core",
  "kyubi-engine",
+ "kyubi-expr",
  "kyubi-retry",
  "kyubi-rules-contract",
  "kyubi-rules-lang",

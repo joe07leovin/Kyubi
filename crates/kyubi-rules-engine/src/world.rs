@@ -1,12 +1,11 @@
 //! Effective-dated, bounded evidence projections consumed by every evaluation mode.
-use crate::{
-    evaluate::{Evaluated, Sample, View},
-    history::{Histories, History},
-    model::Model,
-    plan::Plan,
-};
+use crate::{model::Model, plan::Plan};
 use kyubi_context_contract::context_rows::Snapshot;
 use kyubi_core::{Envelope, LogId, Record, RecordRef};
+use kyubi_expr::{
+    evaluate::{Evaluated, Sample, View},
+    history::{Histories, History},
+};
 use kyubi_rules_contract::rules::{
     AsOf, InputLineage, RulesRecord, TimeSource, Value, lineage_digest,
 };
@@ -137,7 +136,7 @@ impl World {
         };
         match envelope.record() {
             Record::RawPayload(raw) => {
-                let value = crate::history::project(raw);
+                let value = kyubi_expr::history::project(raw);
                 let channel = raw.channel.id().to_string();
                 self.histories.entry(&channel).push(
                     log,
@@ -403,7 +402,7 @@ impl InstanceView<'_> {
         &self,
         at: i64,
         cost: &mut usize,
-    ) -> Result<bool, crate::evaluate::Error> {
+    ) -> Result<bool, kyubi_expr::evaluate::Error> {
         for input in self
             .plan
             .inputs
@@ -449,7 +448,7 @@ impl InstanceView<'_> {
         &self,
         at: i64,
         cost: &mut usize,
-    ) -> Result<Vec<String>, crate::evaluate::Error> {
+    ) -> Result<Vec<String>, kyubi_expr::evaluate::Error> {
         let mut unavailable = Vec::new();
         for member in self.members(at, cost)? {
             if self
@@ -722,13 +721,15 @@ impl View for InstanceView<'_> {
         &self,
         at: i64,
         cost: &mut usize,
-    ) -> Result<Vec<Box<dyn View + '_>>, crate::evaluate::Error> {
+    ) -> Result<Vec<Box<dyn View + '_>>, kyubi_expr::evaluate::Error> {
         let Some(snapshot) = self.world.snapshot(at) else {
             return Ok(Vec::new());
         };
         let mut members: Vec<Box<dyn View>> = Vec::new();
         for instance in self.model.instances(&snapshot.value, &self.plan.kind) {
-            *cost = cost.checked_sub(1).ok_or(crate::evaluate::Error::Cost)?;
+            *cost = cost
+                .checked_sub(1)
+                .ok_or(kyubi_expr::evaluate::Error::Cost)?;
             let view = InstanceView {
                 world: self.world,
                 plan: self.plan,
@@ -742,7 +743,7 @@ impl View for InstanceView<'_> {
             };
             if let Some(selector) = &self.plan.selector {
                 let selector = expand(selector, &self.plan.lets, cost, self.plan.expression_depth)?;
-                if crate::evaluate::evaluate(&selector, &view, self.pack, at, cost)?.truth()
+                if kyubi_expr::evaluate::evaluate(&selector, &view, self.pack, at, cost)?.truth()
                     != kyubi_rules_contract::rules::Truth::True
                 {
                     continue;
@@ -987,10 +988,14 @@ pub(crate) fn expand(
     lets: &[(String, kyubi_rules_lang::expression::Expression)],
     budget: &mut usize,
     depth: usize,
-) -> Result<kyubi_rules_lang::expression::Expression, crate::evaluate::Error> {
+) -> Result<kyubi_rules_lang::expression::Expression, kyubi_expr::evaluate::Error> {
     use kyubi_rules_lang::expression::Expression;
-    let depth = depth.checked_sub(1).ok_or(crate::evaluate::Error::Cost)?;
-    *budget = budget.checked_sub(1).ok_or(crate::evaluate::Error::Cost)?;
+    let depth = depth
+        .checked_sub(1)
+        .ok_or(kyubi_expr::evaluate::Error::Cost)?;
+    *budget = budget
+        .checked_sub(1)
+        .ok_or(kyubi_expr::evaluate::Error::Cost)?;
     Ok(match expression {
         Expression::Atom(name) => {
             if let Some((index, (_, expr))) = lets.iter().enumerate().find(|(_, (n, _))| n == name)
@@ -1012,7 +1017,7 @@ pub(crate) fn expand(
             name.clone(),
             args.iter()
                 .map(|(n, e)| Ok((n.clone(), expand(e, lets, budget, depth)?)))
-                .collect::<Result<_, crate::evaluate::Error>>()?,
+                .collect::<Result<_, kyubi_expr::evaluate::Error>>()?,
         ),
     })
 }

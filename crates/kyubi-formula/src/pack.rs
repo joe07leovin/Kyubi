@@ -3,7 +3,7 @@
 //! any units it needs beyond the catalogue. Loading checks every expression against its names
 //! and units, refuses a cycle, and orders the formulas so each comes after what it reads.
 use crate::settings::Settings;
-use kyubi_rules_engine::evaluate::{Type, check, duration, references};
+use kyubi_expr::evaluate::{Type, check, duration, references};
 use kyubi_rules_lang::expression::{Expression, parse};
 use kyubi_rules_lang::pack::{Pack as Units, Unit};
 use std::collections::{BTreeMap, BTreeSet};

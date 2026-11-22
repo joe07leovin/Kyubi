@@ -12,9 +12,9 @@ use crate::pack::{Catalogue, Formula, InputKind, WINDOW, WINDOW_LENGTH};
 use crate::records::{FormulaRecord, FormulaResult, Outcome};
 use crate::settings::Settings;
 use kyubi_core::{ChannelId, Envelope, LogId, Record, RecordRef};
+use kyubi_expr::evaluate::{self, Evaluated, Sample, View};
+use kyubi_expr::history::{Histories, History, Reading, project};
 use kyubi_rules_contract::rules::{Finite, Quality, TimeSource, Value};
-use kyubi_rules_engine::evaluate::{self, Evaluated, Sample, View};
-use kyubi_rules_engine::history::{Histories, History, Reading, project};
 use kyubi_rules_lang::expression::Expression;
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::Arc;
@@ -502,7 +502,7 @@ impl Formulas {
                         self.touched(&key, at);
                     }
                 }
-                Err(kyubi_rules_engine::history::Error::Capacity(_)) => {
+                Err(kyubi_expr::history::Error::Capacity(_)) => {
                     let at = raw.t_origin.unwrap_or(raw.t_wall).get();
                     self.overflowed(&key, at);
                 }
