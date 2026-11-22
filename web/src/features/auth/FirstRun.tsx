@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Client, Unreachable, type Fetch } from '../../api/client';
-import { createAdmin, finishFirstRun, FirstRunRefused, installPlugins, plugins, recoveryKey, signIn, type PluginCard, type Signed } from '../../api/firstRun';
+import { createAdmin, finishFirstRun, FirstRunRefused, installPlugins, plugins, recoveryKey, signIn, type PluginCard, type PluginResult, type Signed } from '../../api/firstRun';
 import type { DraftConnection } from '../../api/types';
 import { AdapterCards } from '../../components/AdapterCards';
 import { Brand } from '../../components/Brand';
@@ -44,13 +44,15 @@ export function FirstRun({ start, fetcher, onDone }: {
   readonly onDone: (signed: Signed, start: Start) => void;
 }) {
   const [stage, setStage] = useState<Stage>(start === 'admin' ? { kind: 'admin' } : { kind: 'sign-in' });
+  // The recovery key shown, held by the first run itself: a remount of its step keeps it.
+  const [recovery, setRecovery] = useState<string | null>(null);
   switch (stage.kind) {
     case 'admin':
       return <AdminStep fetcher={fetcher} onSigned={(signed) => { setStage({ kind: 'recovery', signed }); }} />;
     case 'sign-in':
       return <SignInStep fetcher={fetcher} onSigned={(signed) => { setStage({ kind: 'recovery', signed }); }} />;
     case 'recovery':
-      return <RecoveryStep signed={stage.signed} onStored={() => { setStage({ kind: 'connect', signed: stage.signed }); }} fetcher={fetcher} />;
+      return <RecoveryStep signed={stage.signed} recoveryKey={recovery} onKey={setRecovery} onStored={() => { setStage({ kind: 'connect', signed: stage.signed }); }} fetcher={fetcher} />;
     case 'connect':
       return <ConnectStep signed={stage.signed} fetcher={fetcher} onDone={() => { setStage({ kind: 'site', signed: stage.signed }); }} />;
     case 'site':
@@ -150,17 +152,27 @@ export function PasswordForm({ fetcher, onSigned }: { readonly fetcher?: Fetch |
   );
 }
 
-function RecoveryStep({ signed, fetcher, onStored }: { readonly signed: Signed; readonly fetcher?: Fetch | undefined; readonly onStored: () => void }) {
-  const [key, setKey] = useState<string | null>(null);
+function RecoveryStep({ signed, recoveryKey: key, onKey, fetcher, onStored }: {
+  readonly signed: Signed;
+  /** The key already shown in this first run, if any. */
+  readonly recoveryKey: string | null;
+  readonly onKey: (key: string) => void;
+  readonly fetcher?: Fetch | undefined;
+  readonly onStored: () => void;
+}) {
   const [stored, setStored] = useState(false);
+  const [making, setMaking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
+  // Asked for on a click (no change is sent from an effect); the engine hands out the same key
+  // until set-up ends, so a reloaded page shows the key already given.
+  const make = () => {
+    setMaking(true);
+    setProblem(null);
     recoveryKey(signed.token, fetcher)
-      .then((made) => { if (live) { setKey(made); } })
-      .catch((error: unknown) => { if (live) { setProblem(said(error)); } });
-    return () => { live = false; };
-  }, [signed.token, fetcher]);
+      .then(onKey)
+      .catch((error: unknown) => { setProblem(said(error)); })
+      .finally(() => { setMaking(false); });
+  };
   const missing = key === null ? [t.why.key] : stored ? [] : [t.why.stored];
   const sheet = key === null ? '' : t.recovery.sheet(key, window.location.host);
   const save = () => {
@@ -180,7 +192,7 @@ function RecoveryStep({ signed, fetcher, onStored }: { readonly signed: Signed; 
       <form onSubmit={finish}>
         <p className="caption" id="recovery-key-label">{t.recovery.key}</p>
         {key === null
-          ? <p className="help">{problem === null ? t.recovery.loading : null}</p>
+          ? <p className="help"><button type="button" className="btn-2" disabled={making} onClick={make}>{making ? t.recovery.loading : t.recovery.make}</button> {t.recovery.once}</p>
           : <p className="recovery-key mono" aria-labelledby="recovery-key-label">{key}</p>}
         <div className="acts">
           <button type="button" className="btn-2" disabled={key === null} onClick={() => { window.print(); }}>{t.recovery.print}</button>
@@ -216,12 +228,31 @@ function ConnectStep({ signed, fetcher, onDone }: { readonly signed: Signed; rea
   const [group, setGroup] = useState<Group>('all');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const end = (install: readonly string[]) => {
+  const [results, setResults] = useState<readonly PluginResult[] | null>(null);
+  const finish = () => {
     setBusy(true);
     setProblem(null);
-    (install.length === 0 ? Promise.resolve([]) : installPlugins(signed.token, install, fetcher))
-      .then(() => finishFirstRun(signed.token, fetcher))
+    finishFirstRun(signed.token, fetcher)
       .then(onDone)
+      .catch((error: unknown) => { setProblem(said(error)); setBusy(false); });
+  };
+  const end = (install: readonly string[]) => {
+    if (install.length === 0) {
+      finish();
+      return;
+    }
+    setBusy(true);
+    setProblem(null);
+    installPlugins(signed.token, install, fetcher, (job) => { setResults(job.results); })
+      .then((done) => {
+        // Every one installed: go on. Otherwise stay, each reason beside its connector.
+        if (done.every((r) => r.result === 'installed' || r.result === 'already_installed')) {
+          finish();
+        } else {
+          setProblem(t.connect.notAll);
+          setBusy(false);
+        }
+      })
       .catch((error: unknown) => { setProblem(said(error)); setBusy(false); });
   };
   useEffect(() => {
@@ -278,10 +309,20 @@ function ConnectStep({ signed, fetcher, onDone }: { readonly signed: Signed; rea
           />
         )}
       </>}
+      {results === null ? null : (
+        <section aria-label={t.connect.results}>
+          <h3 className="h3">{t.connect.results}</h3>
+          <ul className="install-results" aria-live="polite">
+            {results.map((r) => <li key={r.id}><span>{r.id}</span> <span className="caption">{t.connect.outcome[r.result]}{r.reason === null ? '' : `: ${r.reason}`}</span></li>)}
+          </ul>
+        </section>
+      )}
       {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}
       <div className="step-foot">
         <span />
-        <button type="button" className="btn" data-primary disabled={busy || offered === null} onClick={() => { end(install); }}>{busy ? t.checking : install.length === 0 ? t.connect.goNone : t.connect.go}</button>
+        {results !== null && !busy && results.every((r) => r.result !== 'waiting')
+          ? <button type="button" className="btn" data-primary onClick={finish}>{t.connect.goAnyway}</button>
+          : <button type="button" className="btn" data-primary disabled={busy || offered === null} onClick={() => { end(install); }}>{busy ? t.checking : install.length === 0 ? t.connect.goNone : t.connect.go}</button>}
       </div>
     </Page>
   );

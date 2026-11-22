@@ -7,442 +7,28 @@
 //!
 //! New rows remain suggestions. Schema defaults come from the captured context selection.
 
+#[cfg(test)]
+use kyubi_collector::log_view::utc_text;
 use kyubi_context::mapping_export::{Suggest, merge};
-use std::collections::{HashMap, HashSet};
-use std::io::Write as _;
-use std::path::{Path, PathBuf};
+use std::collections::HashMap;
+use std::path::Path;
+#[cfg(test)]
+use std::path::PathBuf;
 
 #[cfg(test)]
 use crate::schema_fixture;
-use anyhow::{Context as _, anyhow};
-use kyubi_adapter_contract::adapter_capabilities::BrowseFactory;
-use kyubi_adapter_contract::discovery::{BrowseSnapshot, BrowseVariable, EngineeringProperties};
-use kyubi_context::mapping_evidence::{RuleAnswer, check_equipment_rules};
-use kyubi_context::mapping_ontology::check_ontology;
-use kyubi_context::mapping_prefill::{Known, SiteRule, propose_rules};
+use anyhow::Context as _;
+#[cfg(test)]
+use kyubi_adapter_contract::discovery::BrowseVariable;
+use kyubi_adapter_contract::discovery::{BrowseSnapshot, EngineeringProperties};
+use kyubi_context::mapping_prefill::{Known, SiteRule};
 use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
 use kyubi_context::mapping_schema::MappingSchema;
 
-use kyubi_context::mapping_workbook::{EquipmentAnswers, RuleLine, SheetInfo, WorkbookData};
+use kyubi_context::mapping_workbook::RuleLine;
 #[cfg(test)]
 use kyubi_mapping_csv::read_mapping;
-use kyubi_mapping_csv::{StoredRule, read_site_rules, write_mapping, write_site_rules};
-
-use crate::cli::{MappingExportArgs, MappingFormat};
-use crate::style::{self, Stream, Tone};
-
-/// Runs the command.
-pub fn run(
-    config: &Path,
-    args: &MappingExportArgs,
-    build: impl FnOnce(
-        kyubi_core::EdgeId,
-        kyubi_adapter_contract::configuration::ConfigurationPolicy,
-    ) -> anyhow::Result<std::sync::Arc<dyn BrowseFactory>>,
-) -> anyhow::Result<()> {
-    let channels = crate::workspace::load_for_edit(config)?;
-    let format = resolve_format(args)?;
-    if format == MappingFormat::Xlsx {
-        // Before a browse that can take minutes, not after it.
-        crate::role::format("xlsx")?;
-    }
-    // Held from before the kept rows are read until the new file is in place.
-    let _lock = args.out.as_deref().map(lock_destination).transpose()?;
-    let store = crate::state::store(config);
-    let base_digest = crate::mapping_commit::head_digest(&store)?;
-    let captured_at = utc_text(std::time::SystemTime::now());
-    let metadata = kyubi_context::mapping_revision::ExportMetadata {
-        base_digest: base_digest.clone(),
-        captured_at: captured_at.clone(),
-    };
-    let kept = kept_file(config, args);
-    let schema = channels.context.mapping_schema()?;
-    let (mut existing, mut rule_lines) = match &kept {
-        Some(path) => {
-            let data = read_state_context(&schema, path)?;
-            if let Some(export) = &data.export {
-                let csv = write_mapping(&schema, &data.rows)?;
-                crate::mapping_commit::check_base(&schema, &store, &export.base_digest, &csv)?;
-            } else if base_digest != "none"
-                && crate::mapping_commit::digest_of(&write_mapping(&schema, &data.rows)?)
-                    != base_digest
-            {
-                return Err(anyhow!(
-                    "cannot stamp a current base onto an unprotected older draft; re-export to a new file without --keep"
-                ));
-            }
-            (data.rows, data.rules)
-        }
-        None => (Vec::new(), Vec::new()),
-    };
-    // A kept CSV has no rules sheet: the rules stored by the last workbook import apply.
-    if rule_lines.is_empty() {
-        let store = crate::state::store(config);
-        rule_lines = read_stored_rules(&schema, &crate::mapping_bundle::current(&store)?.rules)?;
-    }
-    let (device_id, report, properties) = if args.demo_plant {
-        let (report, properties) = crate::demo_plant::browse()?;
-        (crate::demo_plant::DEVICE.to_owned(), report, properties)
-    } else {
-        let id = args
-            .device
-            .as_deref()
-            .ok_or_else(|| anyhow!("give --device, or --demo-plant"))?;
-        let policy = crate::settings::effective(config)?;
-        let definition = channels
-            .installed
-            .definitions(policy.security)
-            .map_err(anyhow::Error::msg)?
-            .into_iter()
-            .find(|definition| definition.connection.id == id)
-            .ok_or_else(|| anyhow!("Unknown installed source; use connections list"))?;
-        definition
-            .connection
-            .validate(policy.admission)
-            .map_err(anyhow::Error::msg)?;
-        let factory = build(channels.edge_id(args.edge.as_deref())?, policy)?;
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()?;
-        let browsing = style::spinner(
-            format!("Browsing {id} (read only)"),
-            crate::settings::presentation(config)?,
-        );
-        let browsed = runtime.block_on(discovery_snapshot(
-            factory.as_ref(),
-            &definition,
-            policy.admission.max_capacity,
-        ));
-        browsing.finish_and_clear();
-        let snapshot = browsed?;
-        (id.to_owned(), snapshot.report, snapshot.properties)
-    };
-
-    let ontology = crate::ontology::selected(channels.ontology.as_ref());
-    // The pattern's rules are the Yes lines of the workbook's pattern rules sheet (ADR 0009).
-    let rules: Vec<SiteRule> = rule_lines
-        .iter()
-        .filter(|line| line.status == MappingStatus::Confirmed)
-        .map(|line| line.rule.clone())
-        .collect();
-    let configured = crate::mapping_import::configured_channels(&channels, args.demo_plant)?;
-    crate::adapter_names::Names::new(&configured).supply(&mut existing);
-    let known = Known::from_rows(&existing, &schema);
-    let every_rule: Vec<SiteRule> = rule_lines.iter().map(|l| l.rule.clone()).collect();
-    let proposals = propose_rules(&existing, &every_rule, &schema);
-    let suggest = Suggest::new(
-        &rules,
-        &known,
-        &ontology,
-        report.limits_reached.is_empty(),
-        &schema,
-    );
-    let mut merged = merge(
-        existing,
-        &device_id,
-        &report.variables,
-        &report.skipped,
-        &properties,
-        &suggest,
-    );
-    for row in &mut merged.rows {
-        for (field, value) in channels.context.defaults() {
-            if schema.column(field, None).is_some() && row.cell(field).is_empty() {
-                row.set_cell(field, value.clone());
-            }
-        }
-    }
-    for proposal in &proposals {
-        eprintln!(
-            "{}",
-            style::paint(
-                Stream::Err,
-                Tone::Warn,
-                format!(
-                    "proposed pattern rule: a tag that contains {:?} means {} {:?} ({} corrected rows follow it)",
-                    proposal.rule.contains,
-                    proposal.rule.means.kind(),
-                    proposal.rule.means.value(),
-                    proposal.rows
-                )
-            )
-        );
-    }
-    let check = check_ontology(&ontology, &merged.rows);
-    for warning in &check.warnings {
-        eprintln!(
-            "{}",
-            style::paint(Stream::Err, Tone::Warn, format!("warning: {warning}"))
-        );
-    }
-    for finding in check_equipment_rules(&ontology, &merged.rows) {
-        if finding.answer != Some(RuleAnswer::CorrectAsIs) {
-            eprintln!(
-                "{}",
-                style::paint(Stream::Err, Tone::Warn, format!("warning: {finding}"))
-            );
-        }
-    }
-    let bytes = match format {
-        MappingFormat::Csv => {
-            kyubi_mapping_csv::write_mapping_with_metadata(&schema, &merged.rows, Some(&metadata))?
-        }
-        MappingFormat::Xlsx => {
-            let mut lines = rule_lines;
-            lines.extend(proposals.iter().map(RuleLine::proposed));
-            crate::role::format("xlsx")?
-                .write(
-                    &schema,
-                    &WorkbookData {
-                        workspace: None,
-                        export: Some(metadata.clone()),
-                        rows: merged.rows.clone(),
-                        rules: lines,
-                        info: SheetInfo {
-                            device: device_id.clone(),
-                            exported_at: captured_at,
-                            ..Default::default()
-                        },
-                        bulk: EquipmentAnswers::default(),
-                    },
-                    &crate::ontology::allowed_values(channels.ontology.as_ref()),
-                    crate::settings::presentation(config)?,
-                )
-                .map_err(anyhow::Error::from_boxed)?
-        }
-    };
-    // A browse can take minutes: never stamp a newer head onto an older snapshot.
-    let current_base = crate::mapping_commit::head_digest(&store)?;
-    if current_base != base_digest {
-        return Err(anyhow!(
-            "stored mapping changed during export; re-export to a new file"
-        ));
-    }
-    match &args.out {
-        Some(path) => save(path, &bytes)?,
-        None => std::io::stdout()
-            .write_all(&bytes)
-            .context("cannot write to standard output")?,
-    }
-    let summary = format!(
-        "{} variables under {} ({} nodes found): {} exported, {} ignored, {} kept{}; {} rows in all.",
-        report.variables.len() + merged.ignored.len(),
-        report.root,
-        report.nodes_found,
-        merged.added,
-        merged.ignored.len(),
-        merged.kept,
-        if report.limits_reached.is_empty() {
-            ""
-        } else {
-            "; stopped at a limit, so some variables may be missing"
-        },
-        merged.rows.len(),
-    );
-    eprintln!(
-        "{}",
-        if report.limits_reached.is_empty() {
-            style::ok(Stream::Err, summary)
-        } else {
-            style::paint(Stream::Err, Tone::Warn, summary)
-        }
-    );
-    for (reason, count) in reason_counts(merged.ignored.iter().map(|r| r.reason.as_str())) {
-        eprintln!(
-            "  {}",
-            style::paint(
-                Stream::Err,
-                Tone::Dim,
-                format!("ignored, {count} x {reason}")
-            )
-        );
-    }
-    for (reason, count) in reason_counts(merged.not_listed.iter().map(String::as_str)) {
-        eprintln!(
-            "  {}",
-            style::paint(
-                Stream::Err,
-                Tone::Warn,
-                format!("not listed (no address to write a row for), {count} x {reason}")
-            )
-        );
-    }
-    Ok(())
-}
-
-/// Capture one bounded independent traversal, rejecting repeated identities or
-/// cursors, and always attempt to release the owned session before returning.
-pub(crate) struct DiscoverySnapshot {
-    pub raw_names: Vec<kyubi_adapter_contract::adapter_capabilities::DiscoveredChannel>,
-    pub report: BrowseSnapshot,
-    pub properties: HashMap<String, EngineeringProperties>,
-    pub channels: Vec<kyubi_adapter_contract::adapter_source::WireChannel>,
-}
-
-pub(crate) async fn discovery_snapshot(
-    factory: &dyn BrowseFactory,
-    definition: &kyubi_adapter_contract::adapter_capabilities::SourceDefinition,
-    capacity: std::num::NonZeroUsize,
-) -> anyhow::Result<DiscoverySnapshot> {
-    let mut session = factory.browse(definition).await?;
-    let result = async {
-        let mut report = BrowseSnapshot {
-            root: definition.connection.id.clone(),
-            variables: Vec::new(),
-            nodes_found: 0,
-            limits_reached: Vec::new(),
-            skipped: Vec::new(),
-        };
-        let mut properties = HashMap::new();
-        let mut channels = Vec::new();
-        let mut raw_names = Vec::new();
-        let mut cursor = None;
-        let mut cursors = HashSet::new();
-        let mut identities = HashSet::new();
-        loop {
-            anyhow::ensure!(
-                cursors.len() < capacity.get(),
-                "Discovery exceeded the captured traversal budget; no export written"
-            );
-            let page = session.page(cursor).await?;
-            let total = report
-                .variables
-                .len()
-                .checked_add(report.skipped.len())
-                .and_then(|count| count.checked_add(page.channels.len()))
-                .and_then(|count| count.checked_add(page.issues.len()));
-            anyhow::ensure!(
-                total.is_some_and(|count| count <= capacity.get()),
-                "Discovery snapshot exceeds configured admission.max_capacity; no export written"
-            );
-            for (channel, named) in page.channels {
-                anyhow::ensure!(
-                    named.channel.source_channel(&channel.device)? == channel
-                        && channel.device.as_str() == definition.connection.id,
-                    "Discovery metadata differs from its admitted channel identity"
-                );
-                anyhow::ensure!(
-                    identities.insert(channel.id()),
-                    "Discovery repeated an address across pages; restart traversal"
-                );
-                channels.push(named.channel.clone());
-                raw_names.push(named.clone());
-                let (variable, measurement) =
-                    BrowseVariable::from_discovered(named).map_err(anyhow::Error::msg)?;
-                anyhow::ensure!(
-                    properties
-                        .insert(variable.node.clone(), measurement)
-                        .is_none(),
-                    "Discovery supplied ambiguous mapping addresses; no export written"
-                );
-                report.variables.push(variable);
-            }
-            report.skipped.extend(page.issues);
-            report.nodes_found = report.variables.len() + report.skipped.len();
-            match page.next {
-                Some(next) => {
-                    anyhow::ensure!(
-                        cursors.insert(next.clone()),
-                        "Discovery repeated its continuation; restart traversal"
-                    );
-                    cursor = Some(next);
-                }
-                None => {
-                    if !page.complete {
-                        report
-                            .limits_reached
-                            .push("Adapter did not attest complete discovery".into());
-                    }
-                    return Ok::<_, anyhow::Error>(DiscoverySnapshot {
-                        raw_names,
-                        report,
-                        properties,
-                        channels,
-                    });
-                }
-            }
-        }
-    }
-    .await;
-    let closed = session.close().await;
-    result.and_then(|snapshot| {
-        closed?;
-        Ok(snapshot)
-    })
-}
-
-/// Resolve the requested format; a binary workbook needs an output file.
-fn resolve_format(args: &MappingExportArgs) -> anyhow::Result<MappingFormat> {
-    let format =
-        args.format
-            .unwrap_or_else(|| match args.out.as_deref().and_then(Path::extension) {
-                Some(ext) if ext.eq_ignore_ascii_case("xlsx") => MappingFormat::Xlsx,
-                _ => MappingFormat::Csv,
-            });
-    if format == MappingFormat::Xlsx && args.out.is_none() {
-        return Err(anyhow!(
-            "--format xlsx writes a binary file; give it a file with --out"
-        ));
-    }
-    Ok(format)
-}
-
-/// Reads a mapping file in the format its extension says (`.xlsx` is a workbook, anything else CSV):
-/// its rows, and the pattern rules of a workbook (a CSV has none).
-#[cfg(test)]
-pub(crate) fn read_state(
-    schema: &MappingSchema,
-    path: &Path,
-) -> anyhow::Result<(Vec<RawMappingRow>, Vec<RuleLine>)> {
-    read_state_and_answers(schema, path).map(|(rows, rules, _)| (rows, rules))
-}
-
-/// [`read_state`], and what the workbook's Equipment summary answered (nothing for a CSV).
-#[cfg(test)]
-pub(crate) fn read_state_and_answers(
-    schema: &MappingSchema,
-    path: &Path,
-) -> anyhow::Result<(Vec<RawMappingRow>, Vec<RuleLine>, EquipmentAnswers)> {
-    read_state_context(schema, path).map(|data| (data.rows, data.rules, data.bulk))
-}
-
-/// Rows and provenance parsed from one consistent file snapshot.
-pub(crate) fn read_state_context(
-    schema: &MappingSchema,
-    path: &Path,
-) -> anyhow::Result<WorkbookData> {
-    let bytes = std::fs::read(path).with_context(|| format!("cannot read {}", path.display()))?;
-    read_state_context_bytes(schema, path, &bytes)
-}
-
-/// As [`read_state_context`], for bytes already read (and scanned) from `path`.
-pub(crate) fn read_state_context_bytes(
-    schema: &MappingSchema,
-    path: &Path,
-    bytes: &[u8],
-) -> anyhow::Result<WorkbookData> {
-    if path
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("xlsx"))
-    {
-        crate::role::format("xlsx")?
-            .read(schema, bytes)
-            .map_err(anyhow::Error::from_boxed)
-    } else {
-        Ok(WorkbookData {
-            export: kyubi_mapping_csv::read_export_metadata(bytes)?,
-            rows: kyubi_mapping_csv::read_mapping_with(schema, bytes)?,
-            ..WorkbookData::default()
-        })
-    }
-    .with_context(|| format!("{} is not valid", path.display()))
-}
-
-/// The stored pattern rules next to `beside` (the configuration or the mapping store): the
-/// workbook's pattern rules sheet as kept by `mapping import`. Missing file, no rules.
-pub(crate) fn rules_file(beside: &Path) -> PathBuf {
-    beside.with_file_name(kyubi_context::mapping_prefill::RULES_FILE)
-}
+use kyubi_mapping_csv::{StoredRule, read_site_rules, write_site_rules};
 
 /// Reads the stored pattern rules at `path`; none if there is no such file.
 pub(crate) fn read_stored_rules(
@@ -478,7 +64,7 @@ pub(crate) fn rules_bytes(lines: &[RuleLine]) -> anyhow::Result<Vec<u8>> {
 }
 
 /// Each distinct reason with how often it occurs, in order of first appearance.
-fn reason_counts<'a>(reasons: impl Iterator<Item = &'a str>) -> Vec<(&'a str, usize)> {
+pub(crate) fn reason_counts<'a>(reasons: impl Iterator<Item = &'a str>) -> Vec<(&'a str, usize)> {
     let mut counts: Vec<(&str, usize)> = Vec::new();
     for reason in reasons {
         match counts.iter_mut().find(|(r, _)| *r == reason) {
@@ -489,76 +75,9 @@ fn reason_counts<'a>(reasons: impl Iterator<Item = &'a str>) -> Vec<(&'a str, us
     counts
 }
 
-/// The mapping whose rows are kept: `--keep`, else `--out` if it exists, else `mapping.csv` next
-/// (or `mapping.xlsx`) next to the configuration if it exists.
-fn kept_file(config: &Path, args: &MappingExportArgs) -> Option<PathBuf> {
-    if let Some(keep) = &args.keep {
-        return Some(keep.clone());
-    }
-    // The stored mapping is the current bundle's, or the older `mapping.csv` itself.
-    let store = crate::state::store(config);
-    let stored = crate::mapping_bundle::current(&store).map_or(store, |b| b.mapping);
-    let beside = [stored, config.with_file_name("mapping.xlsx")];
-    args.out
-        .iter()
-        .chain(beside.iter())
-        .find(|p| p.is_file())
-        .cloned()
-}
-
-/// Holds the exclusive lock on a destination file for as long as it lives: the lock is on a
-/// sidecar `<name>.lock` in the same folder (the destination itself is replaced by a rename, so
-/// a lock on it would not outlive the write). The sidecar stays; it is empty.
-#[derive(Debug)]
-pub struct DestinationLock {
-    _lease: kyubi_fs::FileLease,
-}
-
-/// Takes the exclusive lock for exports to `path`. A second export to the same file, while one
-/// is running, fails at once with a message that says so, rather than reading the old file
-/// while the first is about to replace it.
-pub fn lock_destination(path: &Path) -> anyhow::Result<DestinationLock> {
-    let name = path
-        .file_name()
-        .ok_or_else(|| anyhow!("{} is not a file name", path.display()))?;
-    let mut lock_name = name.to_os_string();
-    lock_name.push(".lock");
-    let lock_path = path.with_file_name(lock_name);
-    match kyubi_fs::FileLease::acquire(path) {
-        Ok(lease) => Ok(DestinationLock { _lease: lease }),
-        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => Err(anyhow!(
-            "another export to {} is running (it holds {}); wait for it to finish, then run this again",
-            path.display(),
-            lock_path.display()
-        )),
-        Err(e) => Err(e).with_context(|| format!("cannot lock {}", lock_path.display())),
-    }
-}
-
-/// Creates a new file next to `path` that no other export, in this process or another, uses.
-pub fn create_temporary(path: &Path) -> std::io::Result<(PathBuf, std::fs::File)> {
-    kyubi_fs::create_temporary(path)
-}
-
-/// Writes `bytes` to `path` through a temporary file of its own in the same folder, so a failure
-/// leaves the old file as it was.
-pub fn save(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
-    kyubi_fs::save(path, bytes).with_context(|| format!("cannot write {}", path.display()))
-}
-
-/// `time` as `2026-10-31 19:01 UTC`, to the minute.
-pub fn utc_text(time: std::time::SystemTime) -> String {
-    let secs = time
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
-    let (year, month, day, hour, minute, _, _) =
-        kyubi_fs::calendar::parts_ms(secs.saturating_mul(1_000));
-    format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02} UTC")
-}
-
 /// Shared suggestion/merge path for a live workspace; no export file required.
 pub(crate) fn workspace_rows(
-    channels: &crate::channels::Channels,
+    channels: &kyubi_collector::channels::Channels,
     device: &str,
     report: &BrowseSnapshot,
     properties: &HashMap<String, EngineeringProperties>,
@@ -566,7 +85,7 @@ pub(crate) fn workspace_rows(
     rules: &[RuleLine],
     schema: &MappingSchema,
 ) -> Vec<RawMappingRow> {
-    let ontology = crate::ontology::selected(channels.ontology.as_ref());
+    let ontology = kyubi_collector::ontology::selected(channels.ontology.as_ref());
     let confirmed: Vec<SiteRule> = rules
         .iter()
         .filter(|r| r.status == MappingStatus::Confirmed)
@@ -592,9 +111,14 @@ pub(crate) fn workspace_rows(
 
 #[cfg(test)]
 mod tests {
+    use crate::cli::{MappingExportArgs, MappingFormat};
+    use crate::commands::mapping_export::{kept_file, read_state, resolve_format};
     use kyubi_adapter_contract::adapter_capabilities::BrowseIssue;
+    use kyubi_collector::files::{lock_destination, save};
     use kyubi_context::mapping_ontology::Ontology;
+    use kyubi_context::mapping_workbook::WorkbookData;
     use kyubi_core::{EngineeringRange, PayloadEncoding, UnitOfMeasure};
+    use kyubi_mapping_csv::write_mapping;
     use kyubi_mapping_xlsx::{read_workbook, write_xlsx};
 
     use super::*;
@@ -602,7 +126,7 @@ mod tests {
     const PLC: &str = "urn:fixture";
 
     static ONTOLOGY: std::sync::LazyLock<Ontology> =
-        std::sync::LazyLock::new(crate::ontology::shipped);
+        std::sync::LazyLock::new(kyubi_collector::ontology::shipped);
 
     static KNOWN: std::sync::LazyLock<Known> = std::sync::LazyLock::new(Known::default);
 
@@ -1197,7 +721,9 @@ mod tests {
             "isa88".to_owned(),
             "isa51".to_owned(),
         ]));
-        let allowed = crate::ontology::allowed_values(Some(&crate::ontology::test_dictionary()));
+        let allowed = kyubi_collector::ontology::allowed_values(Some(
+            &kyubi_collector::ontology::test_dictionary(),
+        ));
         let bytes = kyubi_mapping_xlsx::write_workbook(
             &schema,
             &WorkbookData {
@@ -1352,7 +878,9 @@ mod tests {
             ("area", "salts".into()),
             ("unit", "u200".into()),
         ]);
-        let allowed = crate::ontology::allowed_values(Some(&crate::ontology::test_dictionary()));
+        let allowed = kyubi_collector::ontology::allowed_values(Some(
+            &kyubi_collector::ontology::test_dictionary(),
+        ));
         std::fs::write(
             &path,
             write_xlsx(
@@ -1394,7 +922,9 @@ mod tests {
                 write_xlsx(
                     &schema_fixture::schema(),
                     std::slice::from_ref(&edited),
-                    &crate::ontology::allowed_values(Some(&crate::ontology::test_dictionary())),
+                    &kyubi_collector::ontology::allowed_values(Some(
+                        &kyubi_collector::ontology::test_dictionary(),
+                    )),
                 )
                 .unwrap(),
             ),
@@ -1420,7 +950,9 @@ mod tests {
                 write_xlsx(
                     &schema_fixture::schema(),
                     &merged.rows,
-                    &crate::ontology::allowed_values(Some(&crate::ontology::test_dictionary())),
+                    &kyubi_collector::ontology::allowed_values(Some(
+                        &kyubi_collector::ontology::test_dictionary(),
+                    )),
                 )
                 .unwrap()
             };
@@ -1559,7 +1091,7 @@ mod tests {
 
     #[test]
     fn merge_infers_equipment_classes_and_evidence_confidence_on_opaque_tags() {
-        let mut ontology = crate::ontology::shipped();
+        let mut ontology = kyubi_collector::ontology::shipped();
         let mut classes = ontology.classes().to_vec();
         if let Some(reactor) = classes.iter_mut().find(|t| t.name == "reactor") {
             reactor.must_have = vec!["level".into(), "temperature".into()];

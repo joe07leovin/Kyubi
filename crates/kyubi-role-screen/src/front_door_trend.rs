@@ -33,8 +33,8 @@ impl TrendSide {
         let side = Arc::new(Self {
             trends: RwLock::new(Trends::new(settings)),
         });
-        let policy = kyubi_base::settings::effective(config)?;
-        let dir = kyubi_base::log_view::log_dir(config, None);
+        let policy = kyubi_collector::settings::effective(config)?;
+        let dir = kyubi_collector::log_view::log_dir(config, None);
         let worker = Arc::downgrade(&side);
         std::thread::Builder::new()
             .name("kyubi-trend".into())
@@ -47,9 +47,12 @@ impl TrendSide {
                 let mut follower = Follower::default();
                 loop {
                     if reader.is_none() {
-                        reader =
-                            kyubi_base::log_view::open_with_policy(&dir, policy.storage, &owners)
-                                .ok();
+                        reader = kyubi_collector::log_view::open_with_policy(
+                            &dir,
+                            policy.storage,
+                            &owners,
+                        )
+                        .ok();
                     }
                     let Some(side) = worker.upgrade() else {
                         return;

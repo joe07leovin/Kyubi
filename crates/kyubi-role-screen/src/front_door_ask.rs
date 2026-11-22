@@ -45,7 +45,7 @@ impl AskJobs {
             next: AtomicU64::new(1),
             port: None,
             book: None,
-            now: kyubi_base::log_view::now,
+            now: kyubi_collector::log_view::now,
         }
     }
 

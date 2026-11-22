@@ -128,9 +128,9 @@ fn scanner(config: &Path) -> Result<Option<PackageScanner>> {
     };
     let file: ScanFile =
         toml::from_str(&text).with_context(|| format!("{} is not valid", path.display()))?;
-    let policy = crate::settings::effective(config)?;
+    let policy = kyubi_collector::settings::effective(config)?;
     let launch = kyubi_config::installed_sources::resolve_native(
-        &crate::state::dir(config),
+        &kyubi_collector::state::dir(config),
         &file.package,
         &file.version,
         &file.digest,
@@ -153,13 +153,13 @@ fn scanner(config: &Path) -> Result<Option<PackageScanner>> {
 /// # Errors
 /// The file cannot be read, is flagged, the scanner could not say, or its settings are wrong.
 pub(crate) fn outside_file(config: &Path, path: &Path) -> Result<Vec<u8>> {
-    let limit = crate::settings::effective(config)?
+    let limit = kyubi_collector::settings::effective(config)?
         .runtime
         .runtime_input_max_bytes;
     let bytes = kyubi_fs::read_bounded(path, limit)
         .with_context(|| format!("cannot read {}", path.display()))?;
     // Kyubi's own files (a draft the screens wrote in its state folder) did not come from outside.
-    let state = crate::state::dir(config);
+    let state = kyubi_collector::state::dir(config);
     if let (Ok(file), Ok(state)) = (path.canonicalize(), state.canonicalize())
         && file.starts_with(&state)
     {
@@ -170,7 +170,7 @@ pub(crate) fn outside_file(config: &Path, path: &Path) -> Result<Vec<u8>> {
         || path.display().to_string(),
         |n| n.to_string_lossy().into_owned(),
     );
-    let quarantine = crate::state::dir(config).join("quarantine");
+    let quarantine = kyubi_collector::state::dir(config).join("quarantine");
     match admit(
         &quarantine,
         scanner.as_ref().map(|s| s as &dyn Scanner),

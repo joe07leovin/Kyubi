@@ -48,11 +48,11 @@ pub(crate) enum FirstRunCommand {
 
 /// The first run of the box this configuration belongs to.
 pub(crate) fn first_run(config: &Path) -> FirstRun {
-    let state = kyubi_base::state::dir(config);
+    let state = kyubi_collector::state::dir(config);
     // The wizard turns encryption at rest on: the key ring at the recovery step, new records
     // encrypted when it finishes (the keys are the same store `kyubi keys` uses).
     FirstRun::new(&state, Arc::new(StoreKeys::new(state.join("secrets"))))
-        .with_at_rest(Arc::new(kyubi_base::at_rest::Wizard::new(config)))
+        .with_at_rest(Arc::new(kyubi_collector::at_rest::Wizard::new(config)))
         .with_policy(policy(config))
 }
 
@@ -115,7 +115,7 @@ fn code_text(bind: SocketAddr, code: &str) -> String {
 }
 
 fn state_unavailable(config: &Path, e: FirstRunError) -> anyhow::Error {
-    let state = kyubi_base::state::dir(config).join("first-run.json");
+    let state = kyubi_collector::state::dir(config).join("first-run.json");
     match e {
         FirstRunError::Unavailable => anyhow::anyhow!(
             "the set-up state {} cannot be read or written by this account",
@@ -128,7 +128,7 @@ fn state_unavailable(config: &Path, e: FirstRunError) -> anyhow::Error {
 /// Leave `text` in the code file: written whole or not at all, with the state folder's
 /// permissions (and only its owner's on Unix).
 fn write_code_file(config: &Path, text: &str) -> anyhow::Result<()> {
-    let path = kyubi_base::state::dir(config).join(CODE_FILE);
+    let path = kyubi_collector::state::dir(config).join(CODE_FILE);
     kyubi_fs::save_private(&path, text.as_bytes())
         .and_then(|()| hand_to_folder(&path))
         .with_context(|| format!("cannot write {}", path.display()))?;
@@ -187,8 +187,8 @@ fn hand_to_folder(_: &Path) -> std::io::Result<()> {
 /// # Errors
 /// The state cannot be read or written by the service's account, or the code file not written.
 pub(crate) fn offer_code(config: &Path, run: &FirstRun, bind: SocketAddr) -> anyhow::Result<bool> {
-    let now = kyubi_base::log_view::now().get();
-    let file = kyubi_base::state::dir(config).join(CODE_FILE);
+    let now = kyubi_collector::log_view::now().get();
+    let file = kyubi_collector::state::dir(config).join(CODE_FILE);
     match run.step().map_err(|e| state_unavailable(config, e))? {
         Step::Admin => {
             let written = std::fs::read_to_string(&file).is_ok_and(|t| t.contains(CODE_LINE));
@@ -216,13 +216,13 @@ pub(crate) fn offer_code(config: &Path, run: &FirstRun, bind: SocketAddr) -> any
 
 /// Print the schema packs the Form offers, one per line; none is an error that says where.
 fn schemas(config: &Path) -> anyhow::Result<()> {
-    let channels = kyubi_base::workspace::load(config)?;
+    let channels = kyubi_collector::workspace::load(config)?;
     let Some(directory) = channels.context_choice(config).directory else {
         anyhow::bail!(
             "no schema folder: none is configured ([context] directory) and no context/schema is shipped beside the program"
         );
     };
-    let limit = kyubi_base::settings::bootstrap()
+    let limit = kyubi_collector::settings::bootstrap()
         .runtime
         .runtime_input_max_bytes;
     let catalog = kyubi_context::schema_pack::Catalog::load(&directory, limit)
@@ -244,7 +244,7 @@ fn schemas(config: &Path) -> anyhow::Result<()> {
 fn prepare(config: &Path) -> anyhow::Result<SocketAddr> {
     let door = door_file(config);
     if !door.exists() {
-        kyubi_base::mapping_export::save(&door, wizard_settings()?.as_bytes())?;
+        kyubi_collector::files::save(&door, wizard_settings()?.as_bytes())?;
         hand_to_folder(&door).with_context(|| format!("cannot hand over {}", door.display()))?;
         println!("Front door settings written: {}", door.display());
     }
@@ -268,8 +268,8 @@ pub(crate) fn run(context: &kyubi_base::role::Context, command: Command) -> anyh
         return Ok(());
     }
     let wizard = first_run(config);
-    let now = kyubi_base::log_view::now().get();
-    let file = kyubi_base::state::dir(config).join(CODE_FILE);
+    let now = kyubi_collector::log_view::now().get();
+    let file = kyubi_collector::state::dir(config).join(CODE_FILE);
     // The code the service left, while it still opens the wizard.
     if let Ok(text) = std::fs::read_to_string(&file)
         && text.contains(CODE_LINE)
@@ -283,7 +283,7 @@ pub(crate) fn run(context: &kyubi_base::role::Context, command: Command) -> anyh
         .map_err(|e| state_unavailable(config, e))
         .context("cannot make a one-time code")?;
     // Made by this account: the service's account must still read it.
-    let state = kyubi_base::state::dir(config).join("first-run.json");
+    let state = kyubi_collector::state::dir(config).join("first-run.json");
     hand_to_folder(&state).with_context(|| format!("cannot hand over {}", state.display()))?;
     let text = code_text(bind, &code);
     write_code_file(config, &text)?;

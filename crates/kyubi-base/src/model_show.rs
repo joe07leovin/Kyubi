@@ -140,7 +140,7 @@ impl Model {
     }
 }
 pub(crate) fn reference(config: &Path) -> anyhow::Result<WorkspaceReference> {
-    let channels = crate::workspace::load(config)?;
+    let channels = kyubi_collector::workspace::load(config)?;
     let stored = crate::mapping_view::load(config)?;
     let mut entries = Vec::new();
     for row in stored.mapped() {
@@ -171,10 +171,10 @@ pub(crate) fn run_with(
     args: &ModelShowArgs,
     out: &mut dyn Write,
 ) -> anyhow::Result<()> {
-    let channels = crate::workspace::load(config)?;
+    let channels = kyubi_collector::workspace::load(config)?;
     let stored = crate::mapping_view::load(config)?;
     let configured = crate::mapping_import::configured_channels(&channels, false)?;
-    let ontology = crate::ontology::selected(channels.ontology.as_ref());
+    let ontology = kyubi_collector::ontology::selected(channels.ontology.as_ref());
     let classes = match &args.class {
         Some(class) if !ontology.has_class(class) => anyhow::bail!("unknown machine type"),
         Some(class) => Some(

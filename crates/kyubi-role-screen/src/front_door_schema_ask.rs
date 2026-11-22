@@ -58,7 +58,8 @@ async fn draft(
     credentials: &dyn kyubi_credentials::CredentialProvider,
 ) -> Result<(String, String), String> {
     let (providers, limits) = crate::ask_drafts::providers(config, sentence, credentials)?;
-    let mappings = kyubi_base::output_schemas::confirmed(config).map_err(|e| format!("{e:#}"))?;
+    let mappings =
+        kyubi_collector::output_schemas::confirmed(config).map_err(|e| format!("{e:#}"))?;
     let mut slots = BTreeSet::new();
     let mut examples = Vec::new();
     for row in &mappings {

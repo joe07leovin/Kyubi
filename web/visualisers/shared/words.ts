@@ -8,4 +8,6 @@ export const words = {
   columns: { signal: 'Signal', value: 'Value', age: 'Age' },
   sortedUp: ' ↓',
   sortedDown: ' ↑',
+  table: 'Latest readings of the chosen signals',
+  chart: (signals: string, from: string, to: string) => `${signals} from ${from} to ${to}`,
 } as const;

@@ -18,6 +18,8 @@ pub struct ScreenSettings {
     pub page_items: NonZeroUsize,
     /// A source with no reading for this long is shown as stale.
     pub stale_after_ms: NonZeroU64,
+    /// How long a page waits for one change's job before it says the change did not finish.
+    pub change_wait_ms: NonZeroU64,
 }
 
 /// What the engine knows about whether a source is reading.

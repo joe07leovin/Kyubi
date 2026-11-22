@@ -86,9 +86,9 @@ pub(crate) struct DocumentSide {
 /// The site's data keys, when it has them: documents are kept only encrypted.
 fn ring(config: &Path) -> Option<KeyRing> {
     KeyRing::existing(
-        &kyubi_base::at_rest::ring_file(config),
-        &kyubi_base::at_rest::keys(config),
-        kyubi_base::settings::bootstrap()
+        &kyubi_collector::at_rest::ring_file(config),
+        &kyubi_collector::at_rest::keys(config),
+        kyubi_collector::settings::bootstrap()
             .runtime
             .runtime_input_max_bytes,
     )
@@ -108,13 +108,13 @@ impl DocumentSide {
         now: crate::front_door::Clock,
     ) -> anyhow::Result<Arc<Self>> {
         let settings = Settings::for_config(config).map_err(anyhow::Error::msg)?;
-        let state = kyubi_base::state::dir(config);
+        let state = kyubi_collector::state::dir(config);
         let log_dir = state.join("documents-log");
         let store = Store::open(&state.join("documents")).map_err(|e| anyhow!("{e}"))?;
         let folder = config.parent().unwrap_or(Path::new(".")).join("documents");
         let state_dir = state.clone();
         let owners: kyubi_core::KindOwners = Arc::new(kyubi_documents::owners());
-        let policy = kyubi_base::settings::effective(config)?;
+        let policy = kyubi_collector::settings::effective(config)?;
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -123,7 +123,7 @@ impl DocumentSide {
             &log_dir,
             LogId::derived(edge),
             LogMode::Sealing,
-            Arc::new(kyubi_base::log_view::NoAlarms),
+            Arc::new(kyubi_collector::log_view::NoAlarms),
         )
         .policy(policy.storage)
         .owners(owners.clone())
@@ -614,7 +614,7 @@ impl Rebuild {
         self.writer(&mut wal).await;
         let wal = wal.ok_or_else(|| anyhow!("cannot open the documents log"))?;
         if let Ok(reader) =
-            kyubi_base::log_view::open_with_policy(&self.log_dir, self.policy, &self.owners)
+            kyubi_collector::log_view::open_with_policy(&self.log_dir, self.policy, &self.owners)
         {
             let mut follower = Follower::default();
             while !follower

@@ -113,7 +113,7 @@ pub(crate) fn read_site(config: &Path, settings: &Settings) -> Result<Site, api:
 }
 
 fn secrets_dir(config: &Path) -> PathBuf {
-    kyubi_base::state::dir(config).join("secrets")
+    kyubi_collector::state::dir(config).join("secrets")
 }
 
 fn key_stored(config: &Path, settings: &Settings) -> bool {
@@ -386,7 +386,7 @@ pub(crate) fn apply(
 
 /// The engine-owned uploads folder.
 pub(crate) fn uploads_dir(config: &Path) -> PathBuf {
-    kyubi_base::state::dir(config).join("uploads")
+    kyubi_collector::state::dir(config).join("uploads")
 }
 
 fn plain_name(name: &str, settings: &UploadSettings) -> bool {
