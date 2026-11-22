@@ -141,7 +141,9 @@ impl StoreKeys {
                 NonZeroUsize::MIN.saturating_add(4095),
             )
             .map_err(|_| KeyError::NoMaster)?;
-        unhex(value.expose()).ok_or(KeyError::Unavailable)
+        kyubi_fs::hex::decode(value.expose())
+            .map(Zeroizing::new)
+            .ok_or(KeyError::Unavailable)
     }
 
     fn wrapping_key(&self, recovery: &[u8], salt: &[u8]) -> Result<LessSafeKey, KeyError> {
@@ -161,22 +163,6 @@ impl StoreKeys {
 
 fn random(bytes: &mut [u8]) -> Result<(), KeyError> {
     getrandom::fill(bytes).map_err(|_| KeyError::Unavailable)
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-fn unhex(text: &str) -> Option<Zeroizing<Vec<u8>>> {
-    if !text.len().is_multiple_of(2) {
-        return None;
-    }
-    let mut out = Zeroizing::new(Vec::with_capacity(text.len() / 2));
-    for pair in text.as_bytes().chunks(2) {
-        let pair = std::str::from_utf8(pair).ok()?;
-        out.push(u8::from_str_radix(pair, 16).ok()?);
-    }
-    Some(out)
 }
 
 /// A typed recovery key as its 20 characters: groups, spaces and case do not matter.
@@ -202,7 +188,7 @@ impl KeyProvider for StoreKeys {
                 let mut fresh = Zeroizing::new(vec![0_u8; KEY_BYTES]);
                 random(&mut fresh)?;
                 store
-                    .put(MASTER, &hex(&fresh))
+                    .put(MASTER, &kyubi_fs::hex::encode(&fresh))
                     .map_err(|_| KeyError::Unavailable)?;
                 fresh
             }
@@ -231,7 +217,7 @@ impl KeyProvider for StoreKeys {
         wrapped.extend_from_slice(&nonce);
         wrapped.extend_from_slice(&sealed);
         store
-            .put(WRAPPED, &hex(&wrapped))
+            .put(WRAPPED, &kyubi_fs::hex::encode(&wrapped))
             .map_err(|_| KeyError::Unavailable)?;
         Ok(RecoveryKey(key))
     }
@@ -294,8 +280,8 @@ impl KeyProvider for StoreKeys {
             Ok(held) if bool::from(held.ct_eq(master)) => Ok(()),
             Ok(_) => Err(KeyError::WrongKey),
             Err(KeyError::NoMaster) => store
-                .put(MASTER, &hex(master))
-                .and_then(|()| store.put(WRAPPED, &hex(copy)))
+                .put(MASTER, &kyubi_fs::hex::encode(master))
+                .and_then(|()| store.put(WRAPPED, &kyubi_fs::hex::encode(copy)))
                 .map_err(|_| KeyError::Unavailable),
             Err(e) => Err(e),
         }

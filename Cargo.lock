@@ -3162,6 +3162,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "toml",
+ "tracing",
 ]
 
 [[package]]
@@ -3353,6 +3354,7 @@ dependencies = [
  "subtle",
  "tempfile",
  "thiserror",
+ "toml",
  "x509-cert 0.3.0",
  "zeroize",
 ]
@@ -3500,6 +3502,7 @@ dependencies = [
  "kyubi-context",
  "kyubi-context-contract",
  "kyubi-core",
+ "kyubi-fs",
  "kyubi-presentation",
  "ratatui",
  "serde",
@@ -3840,6 +3843,7 @@ dependencies = [
  "kyubi-config",
  "kyubi-core",
  "kyubi-credentials",
+ "kyubi-fs",
  "kyubi-plant-source",
  "kyubi-process",
  "kyubi-source-process",
@@ -3872,6 +3876,7 @@ dependencies = [
  "kyubi-config",
  "kyubi-core",
  "kyubi-credentials",
+ "kyubi-fs",
  "kyubi-plant-source",
  "kyubi-process",
  "kyubi-source-process",
@@ -3961,6 +3966,7 @@ dependencies = [
  "kyubi-config",
  "kyubi-core",
  "kyubi-credentials",
+ "kyubi-fs",
  "kyubi-plant-source",
  "kyubi-process",
  "kyubi-source-process",
@@ -4076,6 +4082,7 @@ dependencies = [
  "kyubi-adapter-contract",
  "kyubi-core",
  "kyubi-credentials",
+ "kyubi-fs",
  "kyubi-http-sink",
  "kyubi-process",
  "kyubi-protocol",

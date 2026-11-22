@@ -29,18 +29,14 @@ pub struct Signal {
     pub point: String,
 }
 
-/// The longest source or point name a query may carry, in bytes.
-pub const MAX_NAME_BYTES: usize = 256;
-
 impl Signal {
     /// A signal named in a query: plain text, not empty, bounded, no control characters.
     ///
     /// # Errors
     /// The name is empty, too long or holds a control character.
-    pub fn checked(source: &str, point: &str) -> Result<Self, Refused> {
+    pub fn checked(source: &str, point: &str, max_bytes: usize) -> Result<Self, Refused> {
         for name in [source, point] {
-            if name.is_empty() || name.len() > MAX_NAME_BYTES || name.chars().any(char::is_control)
-            {
+            if name.is_empty() || name.len() > max_bytes || name.chars().any(char::is_control) {
                 return Err(Refused::BadSignal);
             }
         }
@@ -391,7 +387,11 @@ impl Trends {
             });
         }
         for signal in &query.signals {
-            Signal::checked(&signal.source, &signal.point)?;
+            Signal::checked(
+                &signal.source,
+                &signal.point,
+                self.settings.limits.max_name_bytes,
+            )?;
             if self.series_of(signal).is_none() {
                 return Err(Refused::UnknownSignal {
                     signal: signal.clone(),
