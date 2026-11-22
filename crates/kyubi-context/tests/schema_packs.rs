@@ -383,3 +383,53 @@ fn presentation_cannot_reference_missing_fields_or_overwrite_source_identity() {
         );
     }
 }
+
+#[test]
+fn computed_fields_name_a_level_of_the_schema() {
+    let catalog = catalog();
+    let isa95 = catalog.select(&selection("isa95")).unwrap();
+    assert!(isa95.computed().iter().all(|f| !f.formula.is_empty()));
+    // A child pack replaces a computed field by its id and adds its own.
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["common.toml", "isa95.toml"] {
+        std::fs::copy(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../context/schema")
+                .join(name),
+            dir.path().join(name),
+        )
+        .unwrap();
+    }
+    let child = |extra: &str| format!("id='site'\nextends=['isa95']\n{extra}");
+    std::fs::write(
+        dir.path().join("site.toml"),
+        child("[[computed]]\nid='unit_oee'\nlabel='Unit OEE'\nformula='unit_figure'\nat='unit'\n[[computed]]\nid='site_energy'\nlabel='Energy'\nformula='energy_per_unit'\nat='site'\n"),
+    )
+    .unwrap();
+    let site = Catalog::load(dir.path(), budget())
+        .unwrap()
+        .select(&selection("site"))
+        .unwrap();
+    let fields = site
+        .computed()
+        .iter()
+        .map(|f| (f.id.as_str(), f.formula.as_str()))
+        .collect::<Vec<_>>();
+    assert!(fields.contains(&("unit_oee", "unit_figure")));
+    assert!(fields.contains(&("site_energy", "energy_per_unit")));
+    // At an unknown level, without a formula, or an id twice: refused.
+    for bad in [
+        "[[computed]]\nid='x'\nlabel='X'\nformula='f'\nat='nowhere'\n",
+        "[[computed]]\nid='x'\nlabel='X'\nformula=''\nat='unit'\n",
+        "[[computed]]\nid='x'\nlabel='X'\nformula='f'\nat='unit'\n[[computed]]\nid='x'\nlabel='Y'\nformula='g'\nat='site'\n",
+    ] {
+        std::fs::write(dir.path().join("site.toml"), child(bad)).unwrap();
+        assert!(
+            Catalog::load(dir.path(), budget())
+                .unwrap()
+                .select(&selection("site"))
+                .is_err(),
+            "{bad}"
+        );
+    }
+}

@@ -36,6 +36,20 @@ id = "equipment"
 [[levels]]
 id = "signal"
 
+# Computed fields: each place at a level shows a formula's latest sealed figure for it (the
+# formula comes from a formula pack; an unknown one is refused when both are loaded).
+[[computed]]
+id = "equipment_oee"
+label = "OEE this shift"
+formula = "oee"
+at = "equipment"
+
+[[computed]]
+id = "unit_oee"
+label = "OEE of the unit's equipment, from their parts"
+formula = "line_oee"
+at = "unit"
+
 [[roles]]
 id = "none"
 label = "None"

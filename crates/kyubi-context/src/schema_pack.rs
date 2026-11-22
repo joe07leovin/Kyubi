@@ -119,6 +119,20 @@ pub struct SummaryColumn {
     /// Width in workbook character units.
     pub width: f64,
 }
+/// A computed field: a place at one level shows a formula's result for that place. The schema
+/// names the formula; the formula catalogue checks it exists. Names are data.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ComputedField {
+    /// Stable identifier within the schema.
+    pub id: String,
+    /// Visible label.
+    pub label: String,
+    /// The formula whose result it shows.
+    pub formula: String,
+    /// The level whose places show it.
+    pub at: String,
+}
 /// One semantic review column, separate from the fields available in an editor.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -206,6 +220,9 @@ pub struct SchemaPack {
     /// File and workbook columns.
     #[serde(default)]
     pub columns: Vec<Column>,
+    /// Computed fields: formula results shown at a level's places.
+    #[serde(default)]
+    pub computed: Vec<ComputedField>,
 }
 fn last_position() -> usize {
     usize::MAX
@@ -390,6 +407,17 @@ impl Catalog {
                             merged.columns.push(column.clone());
                         }
                     }
+                    let mut own = BTreeSet::new();
+                    if next.computed.iter().any(|field| !own.insert(&field.id)) {
+                        return Err(invalid(id, "a computed field id is used twice"));
+                    }
+                    for field in &next.computed {
+                        if let Some(old) = merged.computed.iter_mut().find(|c| c.id == field.id) {
+                            *old = field.clone();
+                        } else {
+                            merged.computed.push(field.clone());
+                        }
+                    }
                     for role in &next.roles {
                         if let Some(old) = merged.roles.iter_mut().find(|r| r.id == role.id) {
                             *old = role.clone();
@@ -507,6 +535,22 @@ impl Engine {
         {
             if !ids.contains(reference) {
                 return Err(invalid(reference, "unknown grouping level"));
+            }
+        }
+        let mut computed = BTreeSet::new();
+        for field in &pack.computed {
+            if field.id.trim().is_empty()
+                || field.label.trim().is_empty()
+                || field.formula.trim().is_empty()
+                || !computed.insert(&field.id)
+            {
+                return Err(invalid(
+                    "computed",
+                    "a computed field has an id of its own, a label and a formula",
+                ));
+            }
+            if !ids.contains(&field.at) {
+                return Err(invalid(&field.id, "computed at an unknown level"));
             }
         }
         let fields: BTreeSet<_> = pack
@@ -631,6 +675,10 @@ impl Engine {
             .columns
             .iter()
             .filter(|c| c.always_visible || c.enabled_for.iter().any(|id| self.active.contains(id)))
+    }
+    /// The selected schema's computed fields (formula results shown at a level's places).
+    pub fn computed(&self) -> &[ComputedField] {
+        &self.pack.computed
     }
     /// Compile the selected columns for import/export adapters.
     pub fn mapping_schema(&self) -> Result<crate::mapping_schema::MappingSchema, ContextError> {

@@ -807,3 +807,64 @@ fn otif_per_customer_from_filtered_records() {
     let many = (0..9).map(|i| (format!("/k{i}"), "v".to_owned())).collect();
     assert!(plant.engine.bind(bad(many)).is_err());
 }
+
+#[test]
+fn a_schema_computed_field_shows_a_sealed_figure_or_says_why_not() {
+    let catalog = kyubi_context::schema_pack::Catalog::load(
+        &repo("context/schema"),
+        std::num::NonZeroUsize::new(1_000_000).unwrap(),
+    )
+    .unwrap();
+    let engine = catalog
+        .select(&kyubi_context::schema_pack::Selection {
+            directory: None,
+            packs: vec!["isa95".into()],
+            defaults: BTreeMap::new(),
+        })
+        .unwrap();
+    let fields = engine
+        .computed()
+        .iter()
+        .map(|f| (f.id.as_str(), f.formula.as_str(), f.at.as_str()))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        fields,
+        [
+            ("equipment_oee", "oee", "equipment"),
+            ("unit_oee", "line_oee", "unit")
+        ]
+    );
+    let catalogue = shipped();
+    catalogue
+        .check_computed(fields.iter().map(|(id, formula, _)| (*id, *formula)))
+        .unwrap();
+    let why = catalogue
+        .check_computed([("scrap", "scrap_rate")])
+        .unwrap_err();
+    assert!(
+        why.to_string()
+            .contains("computes scrap_rate, which no formula pack defines")
+    );
+    // The value for a place: the sealed figure of the instance named by its path, else a gap.
+    let mut plant = Plant::new(settings());
+    plant.machine("site-a/area-1/unit-1/press-1");
+    let place = "site-a/area-1/unit-1/press-1";
+    assert!(matches!(
+        plant.engine.computed("oee", place),
+        Outcome::Gap(why) if why.contains("no oee has been sealed for")
+    ));
+    assert!(matches!(
+        plant.engine.computed("oee", "site-a/area-1/unit-9"),
+        Outcome::Gap(why) if why.contains("is not bound to any formula")
+    ));
+    assert!(matches!(
+        plant.engine.computed("scrap_rate", place),
+        Outcome::Gap(why) if why.contains("no formula pack defines scrap_rate")
+    ));
+    plant.shift(place, 1000.0, 950.0, 250.0);
+    plant.next_shift(place);
+    assert!(matches!(
+        plant.engine.computed("oee", place),
+        Outcome::Value { value, .. } if (value - plant.value("oee", place)).abs() < 1e-9
+    ));
+}

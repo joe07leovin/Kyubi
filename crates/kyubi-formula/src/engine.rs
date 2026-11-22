@@ -36,7 +36,7 @@ pub enum Source {
         /// JSON pointer to the field.
         field: String,
         /// Only records whose fields (JSON pointer) hold these values (as text) feed it:
-        /// OTIF per customer is the same input filtered on `/customer`.
+        /// a figure per customer is the same input filtered on `/customer`.
         filter: BTreeMap<String, String>,
     },
 }
@@ -508,6 +508,22 @@ impl Formulas {
             sealed,
             open,
         })
+    }
+
+    /// What a schema's computed field shows for one place: the latest sealed figure of
+    /// `formula` for the instance named `place` (the place's path up to the field's level), or a
+    /// gap that says why there is none. Never a made-up number, never a running figure.
+    pub fn computed(&self, formula: &str, place: &str) -> Outcome {
+        if self.catalogue.formula(formula).is_none() {
+            return self.gap(format!("no formula pack defines {formula}"));
+        }
+        let Some(look) = self.look(formula, place) else {
+            return self.gap(format!("{place} is not bound to any formula"));
+        };
+        match look.sealed {
+            Some(result) => result.outcome,
+            None => self.gap(format!("no {formula} has been sealed for {place} yet")),
+        }
     }
 
     fn provisional(

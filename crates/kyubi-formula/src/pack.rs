@@ -358,6 +358,26 @@ impl Catalogue {
         self.inputs.get(name)
     }
 
+    /// Check a schema's computed fields, given as (field id, formula): each names a formula a
+    /// pack defines.
+    ///
+    /// # Errors
+    /// The first field naming a formula no pack defines.
+    pub fn check_computed<'a>(
+        &self,
+        fields: impl IntoIterator<Item = (&'a str, &'a str)>,
+    ) -> Result<(), Refused> {
+        for (field, formula) in fields {
+            if self.formula(formula).is_none() {
+                return Err(refused(
+                    field,
+                    format!("computes {formula}, which no formula pack defines"),
+                ));
+            }
+        }
+        Ok(())
+    }
+
     /// The unit catalogue the formulas were checked against.
     pub fn units(&self) -> &Units {
         &self.units
