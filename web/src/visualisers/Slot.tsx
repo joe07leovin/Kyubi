@@ -14,6 +14,9 @@ import { CONTRACT, LIMITS, fromVisualiser, rateLimiter, type Manifest, type Sign
 export const THEME_TOKENS = [
   '--bg-1', '--bg-2', '--bg-3', '--fg-1', '--fg-2', '--fg-3', '--edge-2', '--signal', '--gilt', '--sage', '--blued',
   '--cat-1', '--cat-2', '--cat-3', '--cat-4', '--cat-5', '--cat-6', '--cat-7',
+  // Type and space: a visualiser sets text and spacing with the screen's own tokens.
+  '--type-caption', '--type-label', '--font-data', '--weight-regular',
+  '--space-1', '--space-2', '--space-3', '--space-4', '--space-7', '--row', '--rule', '--focus', '--radius-sm',
 ] as const;
 
 /** How long a visualiser may take to say it is ready before the slot says it did not start. */
