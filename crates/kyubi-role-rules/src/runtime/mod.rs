@@ -81,6 +81,8 @@ impl EngineLimits {
         let limits: Self =
             toml::from_str(&text).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
         Ok(kyubi_engine::Limits {
+            // Rules are slowed when the box is short, never paused.
+            class: kyubi_engine::Class::Essential,
             memory_bytes: limits.memory_bytes,
             cpu_ms_per_s: limits.cpu_ms_per_s,
             // The rules engine opens no connections: it reads its logs through the bus.
