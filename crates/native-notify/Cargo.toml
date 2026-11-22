@@ -11,6 +11,7 @@ package = true
 name = "native-notify"
 path = "src/main.rs"
 [dependencies]
+kyubi-package.workspace = true
 kyubi-http-sink = { path = "../kyubi-http-sink" }
 kyubi-sql-sink = { path = "../kyubi-sql-sink" }
 kyubi-core.workspace = true

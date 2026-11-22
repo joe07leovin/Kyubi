@@ -478,6 +478,8 @@ fn adapters_depend_only_on_core_and_the_leaf_filesystem_utility() {
         let mut allowed = BTreeSet::from([CORE.to_string(), CLR.to_string()]);
         // The two named protocol tiers: the shared layer, and its own family's codecs.
         allowed.extend(protocol_tiers(ws[adapter], &ws));
+        // The shared package runtime (start-up, manifest output, exit): a leaf with no feature.
+        allowed.insert(PACKAGE.into());
         if matches!(adapter, "kyubi-wal" | "kyubi-mqtt") {
             allowed.insert(FS.to_string());
         }
@@ -1714,18 +1716,14 @@ const PACKAGE: &str = "kyubi-package";
 /// Packages whose `main.rs` still builds its own runtime or reads `--package-manifest` itself.
 /// May only shrink: a package that moves onto the shared package runtime leaves the list in
 /// the same commit, and no new package joins it.
-const OWN_START_UP: [&str; 15] = [
+const OWN_START_UP: [&str; 11] = [
     "kyubi-command-mqtt",
-    "kyubi-fins",
-    "kyubi-iec104",
-    "kyubi-kafka",
     "kyubi-mqtt",
     "kyubi-opcua-write",
     "kyubi-sparkplug-write",
     "native-http-json",
     "native-influxdb",
     "native-mqtt-in",
-    "native-notify",
     "native-sql-in",
     "native-sqlserver",
     "sealed-link",
