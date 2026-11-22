@@ -113,12 +113,7 @@ impl Pending {
 
 /// Hex SHA-256 of `bytes`.
 pub(crate) fn digest_of(bytes: &[u8]) -> String {
-    let mut buf = String::with_capacity(64);
-    for byte in Sha256::digest(bytes) {
-        use std::fmt::Write as _;
-        let _ = write!(buf, "{byte:02x}");
-    }
-    buf
+    kyubi_fs::hex::encode(&Sha256::digest(bytes))
 }
 
 /// Current mapping content digest, or `none` only when no mapping exists.

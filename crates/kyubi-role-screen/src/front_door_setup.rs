@@ -636,9 +636,7 @@ impl Ports {
             let bytes = serde_json::to_vec_pretty(&next).map_err(|_| api::Error::Unavailable)?;
             return kyubi_base::at_rest::seal_file(DRAFT_FILE, &bytes)
                 .map_err(anyhow::Error::from)
-                .and_then(|sealed| {
-                    kyubi_base::mapping_export::write_atomically(&self.setup_path(), &sealed)
-                })
+                .and_then(|sealed| kyubi_base::mapping_export::save(&self.setup_path(), &sealed))
                 .map_err(|e| {
                     tracing::warn!("the set-up draft was not stored: {e:#}");
                     api::Error::Unavailable
@@ -741,9 +739,7 @@ impl Ports {
         let bytes = serde_json::to_vec_pretty(next).map_err(|_| api::Error::Unavailable)?;
         kyubi_base::at_rest::seal_file(DRAFT_FILE, &bytes)
             .map_err(anyhow::Error::from)
-            .and_then(|sealed| {
-                kyubi_base::mapping_export::write_atomically(&self.setup_path(), &sealed)
-            })
+            .and_then(|sealed| kyubi_base::mapping_export::save(&self.setup_path(), &sealed))
             .map_err(|e| {
                 tracing::warn!("the set-up draft was not stored: {e:#}");
                 api::Error::Unavailable

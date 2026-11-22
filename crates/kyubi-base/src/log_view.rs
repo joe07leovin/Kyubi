@@ -965,11 +965,8 @@ fn decode_value_with_policy(
         PayloadEncoding::Bytes => None,
     };
     decoded.unwrap_or_else(|| {
-        let hex: String = bytes
-            .iter()
-            .take(policy.opaque_hex_preview_bytes.get())
-            .map(|b| format!("{b:02x}"))
-            .collect();
+        let hex =
+            kyubi_fs::hex::encode(&bytes[..bytes.len().min(policy.opaque_hex_preview_bytes.get())]);
         let text = if bytes.len() > policy.opaque_hex_preview_bytes.get() {
             format!("0x{hex}... ({} bytes)", bytes.len())
         } else {

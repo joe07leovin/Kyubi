@@ -217,7 +217,7 @@ impl kyubi_security::first_run::AtRest for Wizard {
             // The site's own settings are kept as they are.
             Ok(())
         } else {
-            crate::mapping_export::write_atomically(
+            crate::mapping_export::save(
                 &settings,
                 format!(
                     "# Encryption at rest, turned on by the first-run wizard (tutorial 036).\n\

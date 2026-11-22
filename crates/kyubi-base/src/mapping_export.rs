@@ -219,7 +219,7 @@ pub fn run(
         ));
     }
     match &args.out {
-        Some(path) => write_atomically(path, &bytes)?,
+        Some(path) => save(path, &bytes)?,
         None => std::io::stdout()
             .write_all(&bytes)
             .context("cannot write to standard output")?,
@@ -542,9 +542,8 @@ pub fn create_temporary(path: &Path) -> std::io::Result<(PathBuf, std::fs::File)
 
 /// Writes `bytes` to `path` through a temporary file of its own in the same folder, so a failure
 /// leaves the old file as it was.
-pub fn write_atomically(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
-    kyubi_fs::write_atomically(path, bytes)
-        .with_context(|| format!("cannot write {}", path.display()))
+pub fn save(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
+    kyubi_fs::save(path, bytes).with_context(|| format!("cannot write {}", path.display()))
 }
 
 /// `time` as `2026-10-31 19:01 UTC`, to the minute.
@@ -1437,8 +1436,8 @@ mod tests {
     fn a_failed_write_leaves_the_old_file() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("mapping.csv");
-        write_atomically(&path, b"old").unwrap();
-        write_atomically(&path, b"new").unwrap();
+        save(&path, b"old").unwrap();
+        save(&path, b"new").unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"new");
         let left: Vec<_> = std::fs::read_dir(dir.path())
             .unwrap()
@@ -1446,7 +1445,7 @@ mod tests {
             .collect();
         assert_eq!(left, ["mapping.csv"], "no temporary file is left");
         let missing = dir.path().join("no-such-folder").join("mapping.csv");
-        assert!(write_atomically(&missing, b"x").is_err());
+        assert!(save(&missing, b"x").is_err());
     }
 
     #[test]
@@ -1480,7 +1479,7 @@ mod tests {
                     start.wait();
                     match lock_destination(&path) {
                         Ok(_lock) => {
-                            write_atomically(&path, &bytes).unwrap();
+                            save(&path, &bytes).unwrap();
                             Some(bytes)
                         }
                         Err(e) => {
@@ -1497,7 +1496,7 @@ mod tests {
             .cloned()
             .map(|bytes| {
                 let path = dir.path().join("unlocked.csv");
-                std::thread::spawn(move || write_atomically(&path, &bytes).unwrap())
+                std::thread::spawn(move || save(&path, &bytes).unwrap())
             })
             .collect();
         let written: Vec<Vec<u8>> = writers

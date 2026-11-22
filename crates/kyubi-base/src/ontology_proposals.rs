@@ -1,7 +1,8 @@
 //! Words the engineers used that ONT-001 does not have, collected from `mapping import`
-//! (ADR 0009). The file `ontology-proposals.jsonl` beside the stored mapping is append only: a
-//! word is added the first time, and again only when its count or example tags change. Reading
-//! takes the last line of each word. Nothing here changes ONT-001; whoever keeps it decides.
+//! (ADR 0009). The file `ontology-proposals.jsonl` beside the stored mapping holds one line per
+//! word, rewritten whole through the safe-save when a word is new or its count or example tags
+//! change (files written by older versions, with several lines per word, read as before: the
+//! last line of each word wins). Nothing here changes ONT-001; whoever keeps it decides.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -79,29 +80,37 @@ pub fn from_warnings_with_limit(
     found
 }
 
-/// Appends what is new in `proposals` to `file`: a word not listed yet, or one whose count or
-/// examples differ from its last line (which keeps its first-seen time). Returns how many lines
-/// were added.
+/// Records what is new in `proposals` in `file`: a word not listed yet, or one whose count or
+/// examples changed (it keeps its first-seen time). The file holds one line per word, rewritten
+/// whole through the one safe-save (never appended, so it cannot grow past the words there are,
+/// and a crash leaves the old list or the new one). Returns how many words were new or changed.
 pub fn record(file: &Path, proposals: &[Proposal]) -> anyhow::Result<usize> {
-    let known = list(file)?;
-    let fresh: Vec<Proposal> = proposals
-        .iter()
-        .filter_map(
-            |p| match known.iter().find(|k| k.word == p.word && k.kind == p.kind) {
-                None => Some(p.clone()),
-                Some(k) if k.count != p.count || k.examples != p.examples => Some(Proposal {
+    let mut known = list(file)?;
+    let mut changed = 0;
+    for p in proposals {
+        match known
+            .iter_mut()
+            .find(|k| k.word == p.word && k.kind == p.kind)
+        {
+            None => {
+                known.push(p.clone());
+                changed += 1;
+            }
+            Some(k) if k.count != p.count || k.examples != p.examples => {
+                *k = Proposal {
                     first_seen: k.first_seen,
                     ..p.clone()
-                }),
-                Some(_) => None,
-            },
-        )
-        .collect();
-    if fresh.is_empty() {
+                };
+                changed += 1;
+            }
+            Some(_) => {}
+        }
+    }
+    if changed == 0 {
         return Ok(0);
     }
     let mut text = String::new();
-    for p in &fresh {
+    for p in &known {
         text.push_str(
             &serde_json::json!({
                 "word": p.word,
@@ -114,15 +123,9 @@ pub fn record(file: &Path, proposals: &[Proposal]) -> anyhow::Result<usize> {
         );
         text.push('\n');
     }
-    let mut out = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(file)
-        .with_context(|| format!("cannot open {}", file.display()))?;
-    out.write_all(text.as_bytes())
-        .and_then(|()| out.sync_data())
+    kyubi_fs::save(file, text.as_bytes())
         .with_context(|| format!("cannot write {}", file.display()))?;
-    Ok(fresh.len())
+    Ok(changed)
 }
 
 /// The proposals in `file`, one per word and kind (its last line), in the order first proposed.

@@ -135,7 +135,7 @@ pub fn plan_bundle(request: &Request, out: &Path) -> anyhow::Result<usize> {
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        std::fs::write(&target, text)
+        kyubi_fs::save(&target, text.as_bytes())
             .with_context(|| format!("cannot write {}", target.display()))?;
     }
     Ok(files.len())

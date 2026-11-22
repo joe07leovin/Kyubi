@@ -147,7 +147,7 @@ impl api::Writes for Ports {
         self.submit(caller, api::Group::Act, move |me| {
             let at = left_at(u64::try_from((me.now)().get()).map_err(|_| api::Error::Unavailable)?);
             let bytes = serde_json::to_vec(&command).map_err(|_| api::Error::InvalidRequest)?;
-            kyubi_fs::write_atomically(
+            kyubi_fs::save(
                 &inbox.join(InboxCommand::file_name(
                     at,
                     &kyubi_fs::hex::encode(&key[..8]),

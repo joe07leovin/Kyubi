@@ -255,11 +255,9 @@ mod tests {
             &[(presentation::KEY, CARD)],
         )
         .unwrap();
-        let digest: String =
-            sha2::Sha256::digest(std::fs::read(candidate.join("adapter.toml")).unwrap())
-                .iter()
-                .map(|b| format!("{b:02x}"))
-                .collect();
+        let digest: String = kyubi_fs::hex::encode(&sha2::Sha256::digest(
+            std::fs::read(candidate.join("adapter.toml")).unwrap(),
+        ));
         let catalog = adapters.join("catalog.toml");
         std::fs::write(
             &catalog,

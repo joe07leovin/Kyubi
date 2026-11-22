@@ -426,7 +426,7 @@ impl Backend {
             bytes.len() <= self.policy.runtime.runtime_input_max_bytes.get(),
             "Retained workspace exceeds runtime.runtime_input_max_bytes; previous draft unchanged"
         );
-        crate::mapping_export::write_atomically(&self.path, &bytes)?;
+        crate::mapping_export::save(&self.path, &bytes)?;
         self.fingerprint = Some(mapping_commit::digest_of(&bytes));
         Ok(())
     }
@@ -1513,7 +1513,7 @@ pub(crate) fn export_book(config: &Path, out: &Path) -> anyhow::Result<()> {
         )
         .map_err(anyhow::Error::from_boxed)?;
     let _lock = crate::mapping_export::lock_destination(out)?;
-    crate::mapping_export::write_atomically(out, &bytes)?;
+    crate::mapping_export::save(out, &bytes)?;
     println!(
         "Workspace workbook written. Edit mapping answers and independent Collection choices; close the TUI before importing."
     );

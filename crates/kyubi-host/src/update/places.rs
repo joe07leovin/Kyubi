@@ -120,7 +120,7 @@ impl Places {
     /// Replace the state in one step: a kill leaves the old state or the new one, never half.
     pub fn save(&self, state: &State) -> anyhow::Result<()> {
         kyubi_fs::create_dir_durable(&self.root.join(STATE_DIR))?;
-        kyubi_fs::write_atomically(&self.state_file(), &serde_json::to_vec_pretty(state)?)
+        kyubi_fs::save(&self.state_file(), &serde_json::to_vec_pretty(state)?)
             .with_context(|| format!("cannot write {}", self.state_file().display()))
     }
 

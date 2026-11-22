@@ -156,7 +156,7 @@ fn write(path: &Path, text: &str) -> anyhow::Result<()> {
         std::fs::create_dir_all(parent)
             .with_context(|| format!("cannot create {}", parent.display()))?;
     }
-    kyubi_fs::write_atomically(path, text.as_bytes())
+    kyubi_fs::save(path, text.as_bytes())
         .with_context(|| format!("cannot write {}", path.display()))
 }
 

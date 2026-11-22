@@ -67,10 +67,7 @@ struct Verified {
 static VERIFIED: Mutex<BTreeMap<PathBuf, Verified>> = Mutex::new(BTreeMap::new());
 
 fn hash(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    kyubi_fs::hex::encode(&Sha256::digest(bytes))
 }
 fn io<T>(result: std::io::Result<T>) -> Result<T, String> {
     result.map_err(|error| format!("Package storage operation failed ({:?}, OS {:?}); inspect storage access and pending imports", error.kind(), error.raw_os_error()))
@@ -395,11 +392,7 @@ impl DirectoryPackages {
                 io(file.write_all(&buffer[..count]))?;
             }
         }
-        let actual: String = digest
-            .finalize()
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
+        let actual: String = kyubi_fs::hex::encode(&digest.finalize());
         if bytes != expected.bytes || actual != expected.sha256 {
             return Err(
                 "Package artifact hash or length differs from the reviewed inventory".into(),

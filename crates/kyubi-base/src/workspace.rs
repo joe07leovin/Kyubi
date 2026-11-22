@@ -587,7 +587,7 @@ pub(crate) fn export(config: &Path, out: &Path) -> anyhow::Result<()> {
     mapping_commit::verify_active(&store)?;
     let bytes = serde_json::to_vec_pretty(&capture(config, &store)?)?;
     let _out_lock = crate::mapping_export::lock_destination(out)?;
-    crate::mapping_export::write_atomically(out, &bytes)?;
+    crate::mapping_export::save(out, &bytes)?;
     println!(
         "Mapping base: {}\nCollection base: {}",
         mapping_commit::head_digest(&store)?,

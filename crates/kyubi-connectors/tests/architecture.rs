@@ -1741,6 +1741,21 @@ fn file_saves_dates_and_hex_have_one_home() {
         "kyubi-config/src/appearance.rs",
         "kyubi-config/src/packages.rs",
     ];
+    // Files that still write a file plainly, with why; the list may only shrink.
+    const PLAIN_WRITES: [&str; 7] = [
+        // a download streamed to its own new file, checked before it is moved into place
+        "kyubi-host/src/update/fetch.rs",
+        // the OPC UA client's lock file (created, never holding data)
+        "kyubi-connectors/src/opcua/insecure.rs",
+        // the conformance harnesses' control files for the process they drive
+        "kyubi-sink-process/src/conformance.rs",
+        "kyubi-sql-sink/src/lib.rs",
+        // the context bench (never shipped) writes its generated worlds
+        "kyubi-context-bench/src/generate.rs",
+        "kyubi-context-bench/src/main.rs",
+        "kyubi-context-bench/src/source_files.rs",
+    ];
+    let mut plain_writers = BTreeSet::new();
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut found = Vec::new();
     let mut stack = vec![root.clone()];
@@ -1797,6 +1812,29 @@ fn file_saves_dates_and_hex_have_one_home() {
             {
                 found.push(format!("{relative}: a hex helper outside kyubi_fs::hex"));
             }
+            // Hex text of bytes: kyubi_fs::hex only (kyubi-core's Hash32 display, below the
+            // file crate, is the one exception).
+            if !relative.starts_with("kyubi-fs/")
+                && relative != "kyubi-core/src/id.rs"
+                && code.contains(":02x}")
+            {
+                found.push(format!(
+                    "{relative}: hex text written by hand (use kyubi_fs::hex)"
+                ));
+            }
+            // A plain file write: kyubi_fs::save; the list of files still doing it may only shrink.
+            if !relative.starts_with("kyubi-fs/")
+                && !relative.starts_with("kyubi-wal/")
+                && (code.contains("fs::write(") || code.contains("File::create("))
+            {
+                if PLAIN_WRITES.contains(&relative.as_str()) {
+                    plain_writers.insert(relative.clone());
+                } else {
+                    found.push(format!(
+                        "{relative}: a plain file write (use kyubi_fs::save, or kyubi_fs::replace for a rebuilt file)"
+                    ));
+                }
+            }
             let renames_a_file = code.contains("rename(")
                 && (code.contains("sync_all")
                     || code.contains(".tmp")
@@ -1810,6 +1848,11 @@ fn file_saves_dates_and_hex_have_one_home() {
                 ));
             }
         }
+    }
+    for gone in PLAIN_WRITES.iter().filter(|f| !plain_writers.contains(**f)) {
+        found.push(format!(
+            "{gone}: writes no file plainly any more; take it off PLAIN_WRITES"
+        ));
     }
     found.sort();
     assert!(
@@ -1941,4 +1984,26 @@ fn numeric_consts_are_units_formats_or_accepted() {
         here.display(),
         found.join("\n")
     );
+}
+
+/// Every crate takes lints: the workspace's (`[lints] workspace = true`) or its own tables
+/// (`[lints.rust]`, `[lints.clippy]`, for the few crates allowed an isolated `unsafe`).
+#[test]
+fn every_crate_has_lints() {
+    let meta = metadata();
+    let mut missing = Vec::new();
+    for package in meta.workspace_packages() {
+        let text = std::fs::read_to_string(package.manifest_path.as_std_path()).unwrap();
+        let manifest: toml::Table = toml::from_str(&text).unwrap();
+        let lints = manifest.get("lints").and_then(toml::Value::as_table);
+        let has = lints.is_some_and(|l| {
+            l.get("workspace").and_then(toml::Value::as_bool) == Some(true)
+                || (l.contains_key("rust") && l.contains_key("clippy"))
+        });
+        if !has {
+            missing.push(package.name.to_string());
+        }
+    }
+    missing.sort();
+    assert!(missing.is_empty(), "crates without lints: {missing:?}");
 }

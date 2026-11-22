@@ -90,7 +90,7 @@ fn write(path: &Path, bytes: &[u8], policy: ConfigurationPolicy) -> Result<()> {
         projected <= policy.runtime.runtime_input_max_bytes.get() as u64,
         "Names evidence and review drafts exceed runtime_input_max_bytes; retained files are not removed"
     );
-    crate::mapping_export::write_atomically(path, bytes)
+    crate::mapping_export::save(path, bytes)
 }
 fn definition(config: &Path, id: &str, policy: ConfigurationPolicy) -> Result<SourceDefinition> {
     let channels = crate::workspace::load_for_edit(config)?;

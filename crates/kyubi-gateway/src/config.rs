@@ -505,7 +505,7 @@ impl Config {
         }
         // The policy in force now, for the screens: a request or approval left by a person
         // names the policy they saw.
-        kyubi_fs::write_atomically(
+        kyubi_fs::save(
             &directory.join(kyubi_config::gateway::CURRENT_POLICY),
             self.digest()?.to_string().as_bytes(),
         )?;

@@ -339,12 +339,7 @@ fn is_unsure(row: &RawMappingRow) -> bool {
 
 fn node_id(path: &str) -> Result<api::Name, api::Error> {
     let hash = Sha256::digest(path.as_bytes());
-    let mut text = String::from("n");
-    for byte in hash.iter().take(12) {
-        use std::fmt::Write as _;
-        let _ = write!(text, "{byte:02x}");
-    }
-    api::Name::new(text)
+    api::Name::new(format!("n{}", kyubi_fs::hex::encode(&hash[..12])))
 }
 
 fn flatten(
@@ -2118,17 +2113,13 @@ impl Ports {
             ),
         };
         let bytes = kyubi_mapping_csv::write_mapping_with_metadata(&schema, rows, Some(&metadata))?;
-        let mut folder = String::new();
-        for byte in key {
-            use std::fmt::Write as _;
-            let _ = write!(folder, "{byte:02x}");
-        }
+        let folder = kyubi_fs::hex::encode(key.as_ref());
         let dir = kyubi_base::state::dir(&self.config)
             .join("front-door-drafts")
             .join(folder);
         std::fs::create_dir_all(&dir)?;
         let path = dir.join(&self.screens.change_file);
-        kyubi_base::mapping_export::write_atomically(&path, &bytes)?;
+        kyubi_base::mapping_export::save(&path, &bytes)?;
         Ok(path)
     }
 
@@ -2397,10 +2388,7 @@ impl Ports {
         };
         let by = caller.person.as_ref().ok_or(api::Error::Unauthorized)?;
         let bytes = std::fs::read(draft).map_err(|e| fail(e.into()))?;
-        let mapping: String = Sha256::digest(&bytes)
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
+        let mapping: String = kyubi_fs::hex::encode(&Sha256::digest(&bytes));
         let records = kyubi_context::names_confirmed::NamesConfirmed::parts(
             by.as_str(),
             (self.now)().get(),

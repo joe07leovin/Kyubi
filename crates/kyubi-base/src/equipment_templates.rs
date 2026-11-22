@@ -99,7 +99,7 @@ pub(crate) fn store(path: &Path, pattern: EquipmentTemplate) -> anyhow::Result<(
                 .collect(),
         })
         .collect();
-    crate::mapping_export::write_atomically(
+    crate::mapping_export::save(
         path,
         &serde_json::to_vec_pretty(&Store {
             version: STORE_VERSION,

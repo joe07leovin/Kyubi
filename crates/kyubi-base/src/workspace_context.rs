@@ -107,7 +107,7 @@ fn select(path: &Path, dir: &Path, state: Option<&Path>) -> anyhow::Result<Selec
     let parent = path.parent().context("invalid workspace registry path")?;
     std::fs::create_dir_all(parent)?;
     let _lock = crate::mapping_export::lock_destination(path)?;
-    crate::mapping_export::write_atomically(path, &serde_json::to_vec_pretty(&selection)?)?;
+    crate::mapping_export::save(path, &serde_json::to_vec_pretty(&selection)?)?;
     Ok(selection)
 }
 fn show(selection: &Selection) {
@@ -247,7 +247,7 @@ fn create_workspace(
     if state.try_exists()? {
         bail!("Workspace already has a state directory; choose a fresh workspace path");
     }
-    crate::mapping_export::write_atomically(&config, text.as_bytes())?;
+    crate::mapping_export::save(&config, text.as_bytes())?;
     select(registry, workspace, None)
 }
 
