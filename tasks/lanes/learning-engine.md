@@ -95,7 +95,7 @@ RelationChart, added to the components inventory first.
 | 3 | 2ad7e6a6 | linear, logistic, one-hidden-layer net; versions and training runs as named kinds |
 | 4 | 51f486cf | approval through front door review/apply; Look `learning`; sealed learning log |
 | 5 | 568a5523 | Learning, Teach, Decisions › Learning; Vitest; Cypress gate step; 20 screenshots |
-| 5 | (this) | load example, tutorial 039 (038 is the maths lane's) |
+| 5 | (this) | load example, tutorial 044 (038 is the maths lane's) |
 
 | Check | Result |
 |---|---|
