@@ -1,5 +1,5 @@
 # UX review 2: the owner's review of the built screens
-Status: BUILT (JSON sample of the Schema step blocked, see Result)
+Status: BUILT (the Schema step's JSON sample not done, see Result)
 
 Branch: main-work/ux-review-2, from main. Never push to main. Web only.
 
@@ -55,5 +55,5 @@ screenshots looked at.
 | f05b01dc | Schema step: pack cards from each pack's [card], one builder (kyubi-schema-choices) for engine and simulator |
 | 0eb2c50f + last | 196 screenshots made again (tools/screens/shoot.mjs); pairs in docs/designs/v27/ux-review-2 |
 | Checks | workspace clippy, architecture 43, changed crates' tests (one load-sensitive speed test passes alone), web 251 passed |
-| Blocked | Schema JSON sample: the payload encoder lives in kyubi-mqtt (an adapter); the architecture test forbids depending on it. Needs the encoder moved to a library crate |
+| Not done | Schema JSON sample, option (c): the encoder (kokonoe_payload) needs kokonoe_topic, layout and the Sparkplug template of kyubi-mqtt, an adapter the screens may not depend on, so it does not move cleanly (a); no package sample call exists (b). Tree and the name from the pack's own template are shown; no sample is hand-written |
 | Decisions | new ground and tint values: body text (fg-2) on every ground and tint at least 4.7:1 (AA), selection ink 8:1 (computed; Cypress axe runs on the laptop); "whole view not live" still bands every screen; contract samples answer views the simulator lacks in screenshots |
