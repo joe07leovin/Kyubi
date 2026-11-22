@@ -1714,7 +1714,7 @@ const PACKAGE: &str = "kyubi-package";
 /// Packages whose `main.rs` still builds its own runtime or reads `--package-manifest` itself.
 /// May only shrink: a package that moves onto the shared package runtime leaves the list in
 /// the same commit, and no new package joins it.
-const OWN_START_UP: [&str; 23] = [
+const OWN_START_UP: [&str; 15] = [
     "kyubi-command-mqtt",
     "kyubi-fins",
     "kyubi-iec104",
@@ -1722,22 +1722,14 @@ const OWN_START_UP: [&str; 23] = [
     "kyubi-mqtt",
     "kyubi-opcua-write",
     "kyubi-sparkplug-write",
-    "native-bacnet",
-    "native-dnp3",
-    "native-http-in",
     "native-http-json",
     "native-influxdb",
-    "native-melsec-mc",
     "native-mqtt-in",
-    "native-mtconnect",
     "native-notify",
     "native-sql-in",
     "native-sqlserver",
-    "native-telegraf-in",
     "sealed-link",
     "template-business",
-    "template-sink",
-    "template-source",
 ];
 
 /// A package's start-up (the manifest flag, its runtime, its exit) is the shared runtime's;

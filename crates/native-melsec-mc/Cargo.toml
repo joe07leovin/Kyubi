@@ -11,6 +11,7 @@ package = true
 name = "native-melsec-mc"
 path = "src/main.rs"
 [dependencies]
+kyubi-package.workspace = true
 kyubi-credentials.workspace = true
 kyubi-adapter-contract.workspace = true
 kyubi-plant-source = { path = "../kyubi-plant-source" }

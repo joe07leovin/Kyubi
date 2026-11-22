@@ -11,6 +11,7 @@ package = true
 name = "native-http-in"
 path = "src/main.rs"
 [dependencies]
+kyubi-package.workspace = true
 kyubi-adapter-contract.workspace = true
 kyubi-clr = { path = "../kyubi-clr" }
 kyubi-push-source = { path = "../kyubi-push-source" }
