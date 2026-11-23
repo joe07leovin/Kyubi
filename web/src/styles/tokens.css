@@ -131,8 +131,8 @@
   --edge-inset: var(--edge-3);
   /* Actions in three roles: primary filled (one per screen), secondary outlined, tertiary a quiet link. */
   --action-primary: var(--blued);
-  --action-secondary-edge: var(--fg-2);
-  --action-secondary-ink: var(--fg-1);
+  --action-secondary-edge: var(--blued);
+  --action-secondary-ink: var(--blued);
   --action-tertiary: var(--blued);
 }
 
@@ -202,6 +202,9 @@
   --mark: 6px;
   --rule: 1px;
   --focus: 2px;
+  /* Every field (input, textarea, select, file): 8px above and below, 12px at the sides. */
+  --field-pad-block: var(--space-2);
+  --field-pad-inline: 12px;
   --disabled: 0.5;
   --column-min: 440px;
   /* A card in a row of cards (Site › Tags positions): four fit at 1280 px. */

@@ -177,6 +177,12 @@ export function PasswordForm({ fetcher, onSigned }: { readonly fetcher?: Fetch |
   );
 }
 
+/** A key as shown on its one line: as given when it carries its own dashes, else in fixed
+ * groups of four. The copy and the saved sheet carry the key exactly as given. */
+export function shownKey(key: string): string {
+  return key.includes('-') ? key : (key.match(/.{1,4}/gu) ?? [key]).join(' ');
+}
+
 function RecoveryStep({ signed, recoveryKey: key, onKey, fetcher, onStored }: {
   readonly signed: Signed;
   /** The key already shown in this first run, if any. */
@@ -229,7 +235,7 @@ function RecoveryStep({ signed, recoveryKey: key, onKey, fetcher, onStored }: {
         <p className="caption" id="recovery-key-label">{t.recovery.key}</p>
         {key === null
           ? <p className="help" role="status">{t.recovery.loading}</p>
-          : <p className="recovery-key mono" aria-labelledby="recovery-key-label">{key}</p>}
+          : <p className="recovery-key mono" aria-labelledby="recovery-key-label">{shownKey(key)}</p>}
         <div className="acts">
           <button type="button" className="btn-2" disabled={key === null} onClick={copy}>{copied ? t.recovery.copied : t.recovery.copy}</button>
           <button type="button" className="btn-2" disabled={key === null} onClick={save}>{t.recovery.save}</button>

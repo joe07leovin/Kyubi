@@ -13,7 +13,7 @@ import { Catalogue } from '../../components/Catalogue';
 import { AdapterIcon } from '../../components/AdapterIcon';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Table } from '../../components/Table';
-import { TextField } from '../../components/TextField';
+import { TECHNICAL, TextField } from '../../components/TextField';
 import { InlineAsk } from '../../components/InlineAsk';
 import { useTextDraft } from '../../app/textDraft';
 import { en } from '../../strings/en';
@@ -227,7 +227,7 @@ function NewConnection({ direction, pack, taken, edit, onAdded, onCancel }: {
   return (
     <div className="cfgbox new-connection" aria-label={direction === 'in' ? t.newSource : t.newOutput} role="group" ref={first}>
       <div className="field-grid">
-        <TextField id={`new-${direction}`} label={t.connectionName(direction)} value={name} onChange={(v) => { edit.clear(); setName(v); }} required />
+        <TextField id={`new-${direction}`} label={t.connectionName(direction)} value={name} onChange={(v) => { edit.clear(); setName(v); }} required technical />
       </div>
       {groups(fields).map((g) => (
         <fieldset key={g.title} className="field-group">
@@ -328,7 +328,7 @@ function ListField({ id, field, value, onChange }: { readonly id: string; readon
   return (
     <div className="field-with-help">
       <label htmlFor={id}>{field.label}</label>
-      <textarea id={id} className="input" rows={Math.min(LIST_ROWS.most, Math.max(LIST_ROWS.least, lines.length + 1))} value={text} required={field.required}
+      <textarea id={id} className="input" {...TECHNICAL} rows={Math.min(LIST_ROWS.most, Math.max(LIST_ROWS.least, lines.length + 1))} value={text} required={field.required}
         onChange={(e) => { setText(e.target.value); onChange(asList(JSON.stringify(typedLines(e.target.value)))); }} />
       <p className="help">{t.onePerLine} {field.help.replace(/^JSON array[;,.]?\s*/u, '')}</p>
       {problems.map((why) => <p key={why} className="field-problem" role="alert">{why}</p>)}
@@ -360,7 +360,7 @@ function DurationField({ id, field, min, max, value, onChange }: { readonly id: 
     <div className="field-with-help">
       <label htmlFor={id}>{field.label}</label>
       <span className="duration">
-        <input id={id} className="input" inputMode="decimal" value={shown} required={field.required}
+        <input id={id} className="input" inputMode="decimal" {...TECHNICAL} value={shown} required={field.required}
           onChange={(e) => { const typed = e.target.value.trim(); onChange(typed === '' ? '' : String(Math.round(Number(typed) * by))); }} />
         <select className="select" aria-label={t.unitOf(field.label)} value={unit} onChange={(e) => { setUnit(e.target.value); }}>
           {DURATION_UNITS.map(([u]) => <option key={u} value={u}>{t.durationUnit(u)}</option>)}
@@ -389,24 +389,42 @@ function CertificateField({ id, field, kept, picked = false, busy, upload }: {
 }) {
   const { now } = useEngine();
   const [problem, setProblem] = useState<string | null>(null);
+  // The file this person chose here; the engine keeps what it certifies, not the name.
+  const [fileName, setFileName] = useState<string | null>(null);
+  // Once a file is there, its summary takes the upload's place; Replace opens the upload again.
+  const [replacing, setReplacing] = useState(false);
   const read = (file: File | undefined) => {
     if (file === undefined) { return; }
     void file.text().then((text) => {
       if (!text.trim().startsWith('-----BEGIN ')) { setProblem(t.notPem); return; }
       setProblem(null);
+      setFileName(file.name);
+      setReplacing(false);
       upload(text);
     });
   };
+  const has = kept !== null || picked;
+  const summary = kept === null
+    ? t.certificateChosen(fileName)
+    : kept.not_after_ms === null ? t.keyKept(kept.by, en.at24(kept.at_ms, now())) : t.certificateKept(kept.subject, en.at24(kept.not_after_ms, now()));
   return (
     <div className="field certificate">
       <span className="caption" id={`${id}-label`}>{field.label}</span>
-      <label className="btn-2 upload-file">
-        {t.uploadCertificate}
-        <input id={id} type="file" className="sr-only" accept=".pem,.crt,.cer,.key" aria-labelledby={`${id}-label`} disabled={busy} onChange={(e) => { read(e.target.files?.[0]); }} />
-      </label>
-      {kept === null ? (picked ? <p className="help">{t.certificatePicked}</p> : <p className="help">{field.help}</p>) : (
-        <p className="help">{kept.not_after_ms === null ? t.keyKept(kept.by, en.at24(kept.at_ms, now())) : t.certificateKept(kept.subject, en.at24(kept.not_after_ms, now()))}</p>
-      )}
+      {has && !replacing ? (
+        <div className="certificate-summary">
+          <p>{fileName === null || kept === null ? null : <span className="mono">{fileName}</span>}<span>{summary}</span></p>
+          <button type="button" className="btn-2" disabled={busy} onClick={() => { setReplacing(true); }}>{t.replace}</button>
+        </div>
+      ) : <>
+        <span className="acts">
+          <label className="btn-2 upload-file">
+            {t.uploadCertificate}
+            <input id={id} type="file" className="sr-only" accept=".pem,.crt,.cer,.key" aria-labelledby={`${id}-label`} disabled={busy} onChange={(e) => { read(e.target.files?.[0]); }} />
+          </label>
+          {replacing ? <button type="button" className="linkish" onClick={() => { setReplacing(false); }}>{t.keepFile}</button> : null}
+        </span>
+        <p className="help">{field.help}</p>
+      </>}
       {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}
     </div>
   );
@@ -517,7 +535,7 @@ function Field({ id, field, value, onChange, connection }: { readonly id: string
   }
   return (
     <div className="field-with-help">
-      <TextField id={id} label={field.label} value={value} onChange={onChange} required={field.required} />
+      <TextField id={id} label={field.label} value={value} onChange={onChange} required={field.required} technical />
       {help === '' ? null : <p className="help">{help}</p>}
       {field.draft === null || connection === undefined ? null : <FieldAsk id={id} connection={connection} field={field} onDraft={onChange} />}
     </div>

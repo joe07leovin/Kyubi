@@ -474,7 +474,9 @@ tr[data-tone] td {
 .first-run-wide .pkgs { --pkg-columns: 3; }
 .step-why { margin: 0; align-self: center; }
 .stored-check input { accent-color: var(--accent-primary); }
-.recovery-key { font: var(--type-h2); font-family: var(--font-data); letter-spacing: 0.06em; margin: 0; overflow-wrap: anywhere; padding: var(--space-3) var(--space-4); background: var(--layer-inset); border: var(--rule) solid var(--edge-inset); border-radius: var(--radius-md); }
+/* The recovery key on one line, never wrapped: in groups; a narrow screen scrolls
+   inside the inset (owner 2026-11-23). */
+.recovery-key { font: var(--type-h2); font-family: var(--font-data); letter-spacing: 0.06em; margin: 0; white-space: nowrap; overflow-x: auto; overflow-wrap: normal; padding: var(--space-3) var(--space-4); background: var(--layer-inset); border: var(--rule) solid var(--edge-inset); border-radius: var(--radius-md); }
 .stored-check { display: flex; align-items: flex-start; gap: var(--space-2); min-height: var(--control); }
 @media print {
   .first-run .acts, .first-run .step-foot, .first-run .stored-check, .first-run .help { display: none; }
@@ -1275,3 +1277,27 @@ th.narrow, td.narrow { width: var(--check-col); }
 :where(input, select, textarea):focus-visible { outline: var(--focus) solid var(--blued); outline-offset: var(--focus); }
 .secret, .field-with-help, .field, .certificate { gap: var(--space-2); }
 .duration { display: flex; gap: var(--space-2); align-items: center; } .duration .input { flex: 1 1 auto; min-width: 0; }
+
+/* Buttons and fields never look alike (owner 2026-11-23). Buttons: primary filled blued, secondary
+   a blued outline with blued text on the ground, tertiary blued text. Fields: the page ground
+   (bg-1) with an edge-3 border, one padding, one type size, text from the top left, the same
+   height on one line; a textarea differs only in rows. Focus: one 2px blued outline 2px off the
+   field, the border unchanged. */
+/* Over any screen's own field rule: one style everywhere. */
+:is(#view, .login) :is(.input, .select, textarea, input[type='file']) {
+  box-sizing: border-box;
+  min-height: calc(var(--field-pad-block) * 2 + 1lh + 2 * var(--rule));
+  padding: var(--field-pad-block) var(--field-pad-inline);
+  border: var(--rule) solid var(--edge-3);
+  border-radius: var(--radius-sm);
+  background: var(--bg-1);
+  color: var(--text-primary);
+  font: var(--type-body);
+  text-align: start;
+  vertical-align: top;
+  box-shadow: none;
+}
+textarea { resize: vertical; }
+:is(#view, .login) :is(.input, .select, textarea, input[type='file']):focus-visible { border-color: var(--edge-3); box-shadow: none; outline: var(--focus) solid var(--blued); outline-offset: var(--focus); }
+.certificate-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--layer-inset); border-radius: var(--radius-sm); }
+.certificate-summary p { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; }

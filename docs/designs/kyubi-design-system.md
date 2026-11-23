@@ -46,8 +46,11 @@ CTA conversion, SEO, bento grids) apply only to a future marketing site, never t
   (--layer-page), panels and cards on bg-2 (--layer-panel) with an edge-2 border, insets and the
   selected thing on bg-3 / --sel-bg (--layer-inset) with edge-3; rules on the page in edge-1.
   Every titled panel is a plate on the page, so regions read as layers without shadows.
-- Actions in three roles: primary filled blued (--action-primary, one per screen), secondary an
-  fg-2 outline with fg-1 text (.btn-2), tertiary a quiet blued text link (links, .linkish).
+- Actions in three roles: primary filled blued (--action-primary, one per screen), secondary a
+  blued outline with blued text on the ground (.btn-2, owner 2026-11-23), tertiary a quiet blued
+  text link (links, .linkish). A field is never styled as a button: bg-1 with an edge-3 border,
+  padding --field-pad-block / --field-pad-inline (8px 12px), the body type, text top left, one
+  height on one line; focus is one 2px blued outline 2px off it, the border unchanged.
   --signal, --gilt and --sage mark state only, never an action.
 - Type in five steps by size and weight, not colour alone: page title 24 regular Jost
   (--type-title), section 16 medium Jost (--type-section), label 12 medium (--type-label, fg-2),
