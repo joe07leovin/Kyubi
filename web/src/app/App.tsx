@@ -1,6 +1,6 @@
 import { Brand } from '../components/Brand';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Client, type Fetch } from '../api/client';
+import { Client, Refused, type Fetch } from '../api/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AskPanel, ASK_SETUP_HREF } from '../components/AskPanel';
 import { DropAnywhere, Upload } from '../components/Upload';
@@ -22,7 +22,8 @@ import { siteName, useSite } from './site';
 import { useDecisionCount } from './decisions';
 import { useLeaving } from './motion';
 import { icon, screenFor, screens } from './registry';
-import { after } from '../lib/timers';
+import { after, within } from '../lib/timers';
+import bootstrap from '../api/bootstrap.json';
 
 const TOKEN_KEY = 'kyubi.front-door';
 
@@ -46,9 +47,6 @@ function remember(token: string | null) {
   }
 }
 
-/** How often a starting box is asked again whether it answers (milliseconds). */
-const STARTING_RETRY_MS = 2000;
-
 const systemClock = () => Date.now();
 
 
@@ -60,6 +58,10 @@ export interface AppProps {
 
 export function App({ fetcher, now = systemClock }: AppProps) {
   const [session, setSession] = useState<Session | null>(null);
+  const [handoff, setHandoff] = useState(() => {
+    const token = remembered();
+    return token === null ? null : { token, failed: false };
+  });
   const [cache] = useState(() => new QueryClient());
   const preferences = useViewerPreferences();
   // A new box shows the first-run wizard; a box set up by it signs in with name and password.
@@ -75,9 +77,9 @@ export function App({ fetcher, now = systemClock }: AppProps) {
         .then((state) => {
           if (!live) { return; }
           setFirstRun(state);
-          if (state === 'starting') { cancel = after(STARTING_RETRY_MS, ask); }
+          if (state === 'starting') { cancel = after(bootstrap.retry_ms, ask); }
         })
-        .catch(() => { if (live) { setFirstRun('starting'); cancel = after(STARTING_RETRY_MS, ask); } });
+        .catch(() => { if (live) { setFirstRun('starting'); cancel = after(bootstrap.retry_ms, ask); } });
     };
     ask();
     return () => { live = false; cancel(); };
@@ -85,20 +87,31 @@ export function App({ fetcher, now = systemClock }: AppProps) {
 
 
   useEffect(() => {
-    const token = remembered();
-    if (token === null) {
-      return;
-    }
-    const client = new Client(token, fetcher);
-    client
-      .screens()
+    if (handoff === null || handoff.failed) { return; }
+    let live = true;
+    const client = new Client(handoff.token, fetcher);
+    void within(bootstrap.request_ms, (signal) => client.screens(signal))
       .then((settings) => {
+        if (!live) { return; }
         setSession({ client, settings });
+        setHandoff(null);
       })
-      .catch(() => {
-        remember(null);
+      .catch((error: unknown) => {
+        if (!live) { return; }
+        if (error instanceof Refused && error.code === 'unauthorized') {
+          remember(null);
+          setHandoff(null);
+        } else {
+          setHandoff({ ...handoff, failed: true });
+        }
       });
-  }, [fetcher]);
+    return () => { live = false; };
+  }, [fetcher, handoff]);
+
+  const authenticate = (token: string) => {
+    remember(token);
+    setHandoff({ token, failed: false });
+  };
 
   const engine = useMemo<Engine | null>(
     () =>
@@ -115,16 +128,17 @@ export function App({ fetcher, now = systemClock }: AppProps) {
     [session, now, cache],
   );
 
-  if (engine === null && firstRun === 'checking') {
-    return null;
-  }
-  if (engine === null && firstRun === 'starting') {
+  if (engine === null && (handoff !== null || firstRun === 'starting' || firstRun === 'checking')) {
+    const failed = handoff?.failed === true;
     return (
       <main className="login first-run">
         <p className="brand-head"><Brand named /></p>
         <section className="panel" aria-labelledby="starting-title">
-          <div className="panel-head"><h1 id="starting-title" className="h3">{en.firstRun.starting}</h1></div>
-          <div className="panel-body"><p className="help" role="status">{en.firstRun.startingExplain}</p></div>
+          <div className="panel-head"><h1 id="starting-title" className="h3">{handoff === null ? en.firstRun.starting : en.login.opening}</h1></div>
+          <div className="panel-body">
+            <p className="help" role="status">{handoff === null ? en.firstRun.startingExplain : failed ? en.login.openFailed : en.login.opening}</p>
+            {handoff !== null && failed ? <button type="button" className="btn" onClick={() => { setHandoff({ ...handoff, failed: false }); }}>{en.login.retryOpen}</button> : null}
+          </div>
         </section>
       </main>
     );
@@ -135,20 +149,14 @@ export function App({ fetcher, now = systemClock }: AppProps) {
         start={firstRun}
         fetcher={fetcher}
         onDone={(signed, start) => {
-          const client = new Client(signed.token, fetcher);
-          void client.screens().then((settings) => {
-            remember(signed.token);
-            setFirstRun('finished');
-            if (start === 'ask-setup') {
-              window.location.hash = ASK_SETUP_HREF;
-            } else if (start !== 'later') {
-              window.location.hash = '#/setup';
-            }
-            if (start === 'ask') {
-              preferences.setAskOpen(true);
-            }
-            setSession({ client, settings });
-          });
+          setFirstRun('finished');
+          if (start === 'ask-setup') {
+            window.location.hash = ASK_SETUP_HREF;
+          } else if (start !== 'later') {
+            window.location.hash = '#/setup';
+          }
+          if (start === 'ask') { preferences.setAskOpen(true); }
+          authenticate(signed.token);
         }}
       />
     );
@@ -158,6 +166,7 @@ export function App({ fetcher, now = systemClock }: AppProps) {
       <Login
         passwords={firstRun === 'finished'}
         fetcher={fetcher}
+        onAuthenticated={authenticate}
         onLogin={(next, token) => {
           remember(token);
           setSession(next);

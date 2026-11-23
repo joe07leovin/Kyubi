@@ -85,6 +85,7 @@ const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
 
 export const en = {
+  changePartial: (completed: number, total: number) => `${count(completed)} of ${count(total)} changes were saved. The remaining changes stopped. Check the current changes before continuing.`,
   /** The packages that came with Kyubi as cards: the first run, Settings and set-up share them. */
   catalogue: {
     idAndVersion: (id: string, version: string) => (version === '' ? id : `${id} · ${version}`),
@@ -330,6 +331,19 @@ export const en = {
     severity: { error: 'Not in this site', warning: 'New name', info: 'Style' }, said: (what: string) => `${what}: `,
   },
   writes: {
+    requestId: (id: string) => `Request ${id}`,
+    unknown: (id: string) => `Kyubi could not confirm what happened to request ${id}. Check its status before sending another write.`,
+    stillUnknown: (id: string) => `Request ${id} has no confirmed status yet. Check again before sending another write.`,
+    reconcile: 'Check request status',
+    closeReceipt: 'Close receipt',
+    receiptTarget: 'Target',
+    requested: 'Requested',
+    receiptExpiry: 'Expires',
+    approved: 'Approved',
+    attempted: 'Attempted',
+    before: 'Before the write',
+    readback: 'Independent readback',
+    receiptOutcome: 'Outcome',
     policy: (points: number) => `${plural(points, 'point', 'points')} may be written`,
     approval: 'each write needs approval', noApprover: 'nobody may approve a write yet',
     expire: (ms: number) => `requests expire after ${age(ms)}`,
@@ -609,6 +623,9 @@ export const en = {
     toSite: 'See the site',
   },
   login: {
+    opening: 'Opening Kyubi',
+    openFailed: 'Kyubi received your sign-in. The workspace could not load.',
+    retryOpen: 'Retry opening Kyubi',
     title: 'Log in to Kyubi',
     explain: 'Enter the front door token that was set for you when Kyubi was started on this computer.',
     token: 'Front door token',

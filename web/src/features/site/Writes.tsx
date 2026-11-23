@@ -5,7 +5,7 @@
 import { Button } from '../../components/Button';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEngineChange, type Outcome } from '../../app/change';
+import { operation, useEngineChange, type Outcome } from '../../app/change';
 import { useAttention } from '../../app/Faults';
 import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
@@ -16,8 +16,12 @@ import { StatusBadge, type Tone } from '../../components/StatusBadge';
 import { TextField } from '../../components/TextField';
 import { en } from '../../strings/en';
 import { queryKeys } from '../../api/queryKeys';
+import { within } from '../../lib/timers';
+import { useUrlState } from '../../app/url';
+import type { WriteReceiptStep } from '../../api/types';
 
 const w = en.writes;
+const receiptHref = (id: string) => `#/site?tab=writes&write=${encodeURIComponent(id)}`;
 
 const TONES: Readonly<Record<WriteOutcome, Tone>> = { rejected: 'none', sent: 'ok', refused: 'fault', not_sent: 'warn', uncertain: 'warn', confirmed: 'ok', manual_check: 'fault', approved: 'none', cancelled: 'none', reached: 'ok', not_reached: 'fault', created: 'ok' };
 
@@ -29,26 +33,68 @@ export function Writes() {
 interface Decide {
   readonly busy: boolean;
   readonly said: Outcome | null;
+  readonly receipt: string | null;
+  readonly unresolved: string | null;
+  readonly checked: boolean;
+  readonly reconcile: () => void;
   readonly run: (policy: string, id: string, change: WriteChange) => void;
 }
 
 /** One write change: reviewed on the policy the person saw, applied, then the writes reload. */
 function useWriteChange(): Decide {
-  const { client } = useEngine();
+  const { client, settings } = useEngine();
   const engineChange = useEngineChange();
   const cache = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<Outcome | null>(null);
+  const [receipt, setReceipt] = useState<string | null>(null);
+  const [pending, setPending] = useState<{ readonly id: string; readonly change: WriteChange['change'] } | null>(null);
+  const [checked, setChecked] = useState(false);
   return {
     busy,
     said,
+    receipt,
+    unresolved: pending?.id ?? null,
+    checked,
+    reconcile: () => {
+      if (pending === null || busy) { return; }
+      setBusy(true);
+      setChecked(false);
+      void operation(async () => {
+        const view = await within(settings.change_wait_ms, (signal) => client.writes(signal));
+        const waiting = pending.change === 'request' && view.waiting.some((write) => write.id === pending.id);
+        const latest = view.last.find((write) => write.id === pending.id);
+        if (!waiting && latest === undefined) { return { kind: 'unreachable' }; }
+        setReceipt(pending.id);
+        setPending(null);
+        return { kind: 'done' };
+      }).then(async (outcome) => {
+        setChecked(true);
+        setSaid(outcome);
+        setBusy(false);
+        await cache.invalidateQueries({ queryKey: queryKeys.view('writes') });
+      });
+    },
     run: (policy, id, c) => {
+      if (busy || pending !== null) { return; }
       setBusy(true);
       setSaid(null);
-      void engineChange(() => client.reviewWrite(policy, id, c).then((review) => client.applyWrite(review))).then(async (outcome) => {
-        await cache.invalidateQueries({ queryKey: queryKeys.engine });
+      setReceipt(null);
+      setChecked(false);
+      let command: string | null = null;
+      void engineChange(async () => {
+        const review = await within(settings.change_wait_ms, (signal) => client.reviewWrite(policy, id, c, signal));
+        command = review.command_id ?? review.digest;
+        return within(settings.change_wait_ms, (signal) => client.applyWrite(review, signal));
+      }).then(async (outcome) => {
         setBusy(false);
         setSaid(outcome);
+        if (outcome.kind === 'done') {
+          setReceipt(command);
+        } else if (command !== null && (outcome.kind === 'unreachable' || ['timeout', 'unavailable', 'audit_unavailable', 'not_found'].includes(outcome.code))) {
+          setPending({ id: command, change: c.change });
+        }
+        await cache.invalidateQueries({ queryKey: queryKeys.engine });
       });
     },
   };
@@ -56,10 +102,11 @@ function useWriteChange(): Decide {
 
 function WritesBody({ view }: { readonly view: WritesView }) {
   const decide = useWriteChange();
+  const [write, setWrite] = useUrlState('write');
   // One primary action per screen: a fault's own action comes first while its banner shows.
   const attention = useAttention();
   if (view.points.length === 0 && view.waiting.length === 0 && view.last.length === 0) {
-    return <EmptyState text={w.none} />;
+    return write === '' ? <EmptyState text={w.none} /> : <Receipt id={write} view={view} close={() => { setWrite(''); }} />;
   }
   const ttl = Math.max(0, ...view.points.map((p) => p.ttl_ms));
   const policy = view.policy;
@@ -72,7 +119,16 @@ function WritesBody({ view }: { readonly view: WritesView }) {
       {ttl > 0 ? <span>{w.expire(ttl)}</span> : null}
       <span>{w.sealed}</span>
     </p>
-    {decide.said === null ? null : <p className={decide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{decide.said.kind === 'done' ? w.handed : decide.said.kind === 'refused' ? en.refused[decide.said.code] : en.unreachable.title}</p>}
+    {decide.unresolved === null ? (
+      decide.said === null ? null : <p className={decide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">
+        {decide.said.kind === 'done' ? w.handed : decide.said.kind === 'refused' ? en.refused[decide.said.code] : en.unreachable.title}
+        {decide.receipt === null ? null : <> <a href={receiptHref(decide.receipt)}>{w.requestId(decide.receipt)}</a></>}
+      </p>
+    ) : <div>
+      <p className="field-problem" role="status">{decide.checked ? w.stillUnknown(decide.unresolved) : w.unknown(decide.unresolved)}</p>
+      <Button type="button" className="btn-2" busy={decide.busy} onClick={decide.reconcile}>{w.reconcile}</Button>
+    </div>}
+    {write === '' ? null : <Receipt id={write} view={view} close={() => { setWrite(''); }} />}
     <div className="cols3">
       <section aria-labelledby="writes-points">
         <h3 id="writes-points" className="caption">{w.points}</h3>
@@ -86,15 +142,16 @@ function WritesBody({ view }: { readonly view: WritesView }) {
           <ul className="plain writes-list">
             {view.waiting.map((r, i) => (
               <li key={r.id}>
+                <a className="mono" href={receiptHref(r.id)}>{w.requestId(r.id)}</a>
                 <strong>{r.fields.length > 0 ? w.create(r.source, r.address) : w.set(`${r.source} ${r.address}`, r.value)}</strong>
                 {r.fields.length > 0 ? <span className="mono">{w.fields(r.fields)}</span> : null}
                 <span className="help">{w.asked(r.by, en.shortWhen(r.at_ms), en.shortWhen(r.expires_ms))}</span>
                 <span>{w.because(r.reason)}</span>
                 {approves ? (
                   <span className="acts">
-                    <button type="button" className="btn-2" disabled={decide.busy} onClick={() => { decide.run(policy, r.id, { change: 'refuse', id: r.id }); }}>{w.refuse}</button>
+                    <button type="button" className="btn-2" disabled={decide.busy || decide.unresolved !== null} onClick={() => { decide.run(policy, r.id, { change: 'refuse', id: r.id }); }}>{w.refuse}</button>
                     {/* One primary action on the page: the oldest request's, unless a fault's. */}
-                    <button type="button" className={i === 0 && !attention.visible ? 'btn' : 'btn-2'} data-primary={i === 0 && !attention.visible ? true : undefined} disabled={decide.busy} onClick={() => { decide.run(policy, r.id, { change: 'approve', id: r.id }); }}>{w.approve}</button>
+                    <button type="button" className={i === 0 && !attention.visible ? 'btn' : 'btn-2'} data-primary={i === 0 && !attention.visible ? true : undefined} disabled={decide.busy || decide.unresolved !== null} onClick={() => { decide.run(policy, r.id, { change: 'approve', id: r.id }); }}>{w.approve}</button>
                   </span>
                 ) : null}
               </li>
@@ -110,6 +167,7 @@ function WritesBody({ view }: { readonly view: WritesView }) {
           <ul className="plain writes-list">
             {view.last.map((l) => (
               <li key={`${l.id}:${String(l.at_ms)}:${l.outcome}`}>
+                <a className="mono" href={receiptHref(l.id)}>{w.requestId(l.id)}</a>
                 <span className="figure">{en.shortWhen(l.at_ms)}</span>
                 <span className="mono">{w.write(l.source, l.address, l.value)}</span>
                 <StatusBadge tone={TONES[l.outcome]} label={w.outcomes[l.outcome]} />
@@ -120,6 +178,38 @@ function WritesBody({ view }: { readonly view: WritesView }) {
       </section>
     </div>
   </>;
+}
+
+function Receipt({ id, view, close }: { readonly id: string; readonly view: WritesView; readonly close: () => void }) {
+  const { now } = useEngine();
+  const when = (at: number) => en.when(at, now());
+  const separator = ' · ';
+  const waiting = view.waiting.find((item) => item.id === id);
+  const latest = view.last.find((item) => item.id === id);
+  const evidence = latest?.receipt;
+  const target = waiting ?? latest;
+  const expires = waiting?.expires_ms ?? evidence?.expires_ms;
+  const step = (entry: WriteReceiptStep | null | undefined) => entry == null ? null : (
+    <span>{when(entry.at_ms)}{entry.actor === null ? null : `${separator}${entry.actor}`}{entry.value === null ? null : <>{separator}<span className="figure">{entry.value}</span></>}{separator}<span className="mono">{entry.evidence}</span></span>
+  );
+  return <section className="panel" aria-labelledby="write-receipt-title">
+    <div className="panel-head">
+      <h3 id="write-receipt-title" className="h3">{w.requestId(id)}</h3>
+      <Button type="button" className="btn-2" onClick={close}>{w.closeReceipt}</Button>
+    </div>
+    <div className="panel-body">
+      {target === undefined ? <p role="status">{w.stillUnknown(id)}</p> : <DetailList rows={[
+        { label: w.receiptTarget, value: w.write(target.source, target.address, target.value) },
+        { label: w.requested, value: step(evidence?.requested) ?? (waiting === undefined ? null : `${when(waiting.at_ms)}${separator}${waiting.by}`) },
+        { label: w.receiptExpiry, value: expires == null ? null : when(expires) },
+        { label: w.approved, value: step(evidence?.approved) },
+        { label: w.attempted, value: step(evidence?.attempted) },
+        { label: w.before, value: step(evidence?.before) },
+        { label: w.readback, value: step(evidence?.readback) },
+        { label: w.receiptOutcome, value: latest === undefined ? w.waiting : <>{w.outcomes[latest.outcome]}{separator}{when(latest.at_ms)}{evidence == null ? null : <>{separator}<span className="mono">{evidence.evidence}</span></>}</> },
+      ]} />}
+    </div>
+  </section>;
 }
 
 /** Ask for a value on one point: the gateway checks the limits when it is approved. */
@@ -140,32 +230,29 @@ function Ask({ view, policy, decide }: { readonly view: WritesView; readonly pol
   return (
     <form className="writes-ask" aria-label={w.ask} onSubmit={(e) => {
       e.preventDefault();
-      if (ready) {
+      if (ready && !decide.busy && decide.unresolved === null) {
         decide.run(policy, point.alias, { change: 'request', point: point.alias, value: number, reason: reason.trim(), replace });
-        setValue('');
-        setReason('');
-        setReplace(false);
       }
     }}>
       <h4 className="caption">{w.ask}</h4>
       {view.points.length > 1 ? (
         <div className="field">
           <label htmlFor="writes-point">{w.point}</label>
-          <select id="writes-point" className="select" value={alias} onChange={(e) => { setAlias(e.target.value); setReplace(false); }}>
+          <select id="writes-point" className="select" value={alias} disabled={decide.busy} onChange={(e) => { setAlias(e.target.value); setReplace(false); }}>
             {view.points.map((p) => <option key={p.alias} value={p.alias}>{p.alias}</option>)}
           </select>
         </div>
       ) : null}
-      <TextField id="writes-value" label={w.value(point.alias)} value={value} onChange={setValue} error={problem} required />
-      <TextField id="writes-reason" label={w.reason} value={reason} onChange={setReason} required />
+      <TextField id="writes-value" label={w.value(point.alias)} value={value} onChange={setValue} error={problem} disabled={decide.busy} required />
+      <TextField id="writes-reason" label={w.reason} value={reason} onChange={setReason} disabled={decide.busy} required />
       {waiting ? (
         <label className="check">
-          <input type="checkbox" checked={replace} onChange={(e) => { setReplace(e.target.checked); }} />
+          <input type="checkbox" checked={replace} disabled={decide.busy} onChange={(e) => { setReplace(e.target.checked); }} />
           {w.replace}
         </label>
       ) : null}
       <p className="help">{waiting && !replace ? w.busy : w.askMeans}</p>
-      <Button type="submit" className="btn-2" disabled={!ready} busy={decide.busy}>{w.send}</Button>
+      <Button type="submit" className="btn-2" disabled={!ready || decide.unresolved !== null} busy={decide.busy}>{w.send}</Button>
     </form>
   );
 }

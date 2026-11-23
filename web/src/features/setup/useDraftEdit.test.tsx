@@ -7,13 +7,17 @@ import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { SetupDraftView, SetupEdit } from '../../api/types';
 import type { Outcome } from '../../app/change';
+import { Unreachable } from '../../api/client';
+import { en } from '../../strings/en';
 
 let finish: (outcome: Outcome) => void = () => undefined;
-vi.mock('../../app/change', () => ({
+const setupDraft = vi.fn(() => Promise.resolve({ view: 'v2' }));
+vi.mock('../../app/change', async (original) => ({
+  ...await original<typeof import('../../app/change')>(),
   useEngineChange: () => () => new Promise<Outcome>((resolve) => { finish = resolve; }),
 }));
 vi.mock('../../app/engine', () => ({
-  useEngine: () => ({ client: { setupDraft: () => Promise.resolve({ view: 'v2' }) } }),
+  useEngine: () => ({ client: { setupDraft } }),
 }));
 
 const { useDraftEdit } = await import('./useDraftEdit');
@@ -49,5 +53,18 @@ describe('useDraftEdit', () => {
     expect(done).not.toHaveBeenCalled();
     rerender({ view: 'v2' });
     await vi.waitFor(() => { expect(done).toHaveBeenCalledTimes(1); });
+  });
+
+  it('reports a partial change and reloads when the next revision cannot be read', async () => {
+    setupDraft.mockRejectedValueOnce(new Unreachable());
+    const done = vi.fn();
+    const reload = vi.fn();
+    const { result } = renderHook(() => useDraftEdit(draft('v1'), reload), { wrapper });
+    act(() => { result.current.then(nameEdit, { edit: 'schema', pack: 'isa95' }, done); });
+    await act(async () => { finish({ kind: 'done' }); await Promise.resolve(); });
+    expect(result.current.busy).toBe(false);
+    expect(result.current.problem).toBe(en.changePartial(1, 2));
+    expect(reload).toHaveBeenCalledOnce();
+    expect(done).not.toHaveBeenCalled();
   });
 });

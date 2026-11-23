@@ -5,9 +5,39 @@ import { useEffect, useRef } from 'react';
 import { Refused, Unreachable, type Client } from '../api/client';
 import type { ErrorCode, JobHandle } from '../api/types';
 import { useEngine } from './engine';
-import { sleep } from '../lib/timers';
+import { DeadlinePassed, sleep, within } from '../lib/timers';
 
 export type Outcome = { readonly kind: 'done' } | { readonly kind: 'refused'; readonly code: ErrorCode } | { readonly kind: 'unreachable' };
+
+function failure(error: unknown): Outcome {
+  if (error instanceof Refused) { return { kind: 'refused', code: error.code }; }
+  if (error instanceof DeadlinePassed) { return { kind: 'refused', code: 'timeout' }; }
+  if (error instanceof Unreachable) { return { kind: 'unreachable' }; }
+  return { kind: 'refused', code: 'unavailable' };
+}
+
+/** Reads and preparation outside a change report failures through the same outcome. */
+export async function operation(run: () => Promise<Outcome>): Promise<Outcome> {
+  try {
+    return await run();
+  } catch (error: unknown) {
+    return failure(error);
+  }
+}
+
+/** Keep the number of acknowledged steps even when a read between them fails. */
+export async function sequence<T>(steps: readonly T[], run: (step: T, completed: number) => Promise<Outcome>) {
+  let completed = 0;
+  const outcome = await operation(async () => {
+    for (const step of steps) {
+      const result = await run(step, completed);
+      if (result.kind !== 'done') { return result; }
+      completed += 1;
+    }
+    return { kind: 'done' };
+  });
+  return { completed, outcome };
+}
 
 /** How one change waits: every `every_ms`, until `deadline_ms`, unless `signal` stops it. */
 export interface Waiting {
@@ -32,7 +62,9 @@ export async function change(client: Pick<Client, 'progress'>, submit: () => Pro
     const job = await submit();
     for (;;) {
       if (waiting.signal.aborted) { throw new Stopped(); }
-      const progress = await client.progress(job);
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) { return { kind: 'refused', code: 'timeout' }; }
+      const progress = await within(remaining, (signal) => client.progress(job, AbortSignal.any([signal, waiting.signal])));
       if (progress.state === 'complete') { return { kind: 'done' }; }
       if (progress.state === 'failed') { return { kind: 'refused', code: progress.error }; }
       if (progress.state === 'running') { waiting.progress?.(progress.completed); }
@@ -41,9 +73,7 @@ export async function change(client: Pick<Client, 'progress'>, submit: () => Pro
     }
   } catch (error: unknown) {
     if (error instanceof Stopped || waiting.signal.aborted) { return null; }
-    if (error instanceof Refused) { return { kind: 'refused', code: error.code }; }
-    if (error instanceof Unreachable) { return { kind: 'unreachable' }; }
-    return { kind: 'refused', code: 'unavailable' };
+    return failure(error);
   }
 }
 

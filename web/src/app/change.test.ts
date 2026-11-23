@@ -26,4 +26,14 @@ describe('One engine change', () => {
     expect(await change(client, job, { signal: closed.signal, every_ms: 5, deadline_ms: 10_000 })).toBeNull();
     expect(asked).toBe(2);
   });
+
+  it('bounds a hung progress request', async () => {
+    let requested: AbortSignal | null | undefined;
+    const client = { progress: (_job: unknown, signal?: AbortSignal | null) => {
+      requested = signal;
+      return new Promise<Progress>(() => undefined);
+    } };
+    expect(await change(client, job, { signal: new AbortController().signal, every_ms: 1, deadline_ms: 25 })).toEqual({ kind: 'refused', code: 'timeout' });
+    expect(requested?.aborted).toBe(true);
+  });
 });

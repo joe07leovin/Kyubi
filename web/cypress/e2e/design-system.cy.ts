@@ -3,7 +3,7 @@ import type axe from 'axe-core';
 import contract from '../../src/api/contract.json';
 import { en } from '../../src/strings/en';
 
-import { login, reviewClock } from '../support/disposable';
+import { at, login, reviewClock } from '../support/disposable';
 
 declare global { interface Window { axe?: typeof axe } }
 
@@ -63,8 +63,11 @@ describe('design-system gate', () => {
 
   it('set-up plates (owner 2026-11-23): every titled region a panel plate, the preview 1 : 2, the sample in an inset', () => {
     cy.intercept('POST', '/v1/look', (request) => {
-      if (request.body.operation === 'setup_draft') {
-        request.continue((response) => { response.body.draft.site_name = 'Cork packaging'; });
+      if (at(request.body, 'operation') === 'setup_draft') {
+        request.continue((response) => {
+          const draft = at(response.body, 'draft');
+          if (typeof draft === 'object' && draft !== null) { Reflect.set(draft, 'site_name', 'Cork packaging'); }
+        });
       }
     });
     login('/#/setup?step=schema');
@@ -299,6 +302,10 @@ describe('design-system gate', () => {
       cy.contains(w.handed).should('be.visible');
       cy.contains(w.noneWaiting).should('be.visible');
       cy.contains(w.outcomes.confirmed).should('be.visible');
+      cy.contains('[role="status"] a', /^Request /).click();
+      cy.contains('.panel h3', /^Request /).should('be.visible');
+      cy.contains('.panel dt', w.receiptOutcome).should('be.visible');
+      cy.contains('button', w.closeReceipt).click();
       cy.get('#writes-value').type('400');
       cy.contains(w.outside(-100, 100)).should('be.visible');
       cy.get('#writes-value').clear().type('50');
@@ -423,7 +430,7 @@ describe('design-system gate', () => {
       cy.intercept('POST', '/v1/ask/start', { statusCode: 200, body: { id: 'ask-1' } });
       cy.intercept('POST', '/v1/ask/draft', (request) => { request.reply({ statusCode: 200, body: answers.length > 1 ? answers.shift() : answers[0] }); });
       cy.intercept('POST', '/v1/look', (request) => {
-        if (request.body.operation === 'ask_setup') {
+        if (at(request.body, 'operation') === 'ask_setup') {
           request.reply({ body: { ...contract.ask_setup, provider: 'claude', ready: true, reason: null, key_stored: true } });
         }
       });

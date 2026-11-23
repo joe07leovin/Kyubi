@@ -76,6 +76,22 @@ describe('Decisions', () => {
     expect(await screen.findByText(en.model.done)).toBeTruthy();
   });
 
+  it('reports completed decisions and stops before sending another edit if the revision read fails', async () => {
+    const { fake, node } = engineFor(engine({
+      'look:unsure': (body: Record<string, unknown>) => body.limit === 1
+        ? { status: 503, body: { error: 'unavailable' } }
+        : { status: 200, body: view },
+    }), <DecisionsScreen />);
+    render(node);
+    const confirm = await screen.findByRole('button', { name: d.confirm(2) });
+    fireEvent.click(confirm);
+    const dialog = screen.getByRole('dialog', { name: d.confirmTitle(2) });
+    fireEvent.click(within(dialog).getByRole('button', { name: en.model.confirm }));
+    expect(await screen.findByText(en.changePartial(1, 2))).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(fake.calls.filter((call) => call.path === '/v1/context/apply')).toHaveLength(1);
+  });
+
   it('answers a tag without a proposal in place, then asks before it is recorded', async () => {
     const { fake, node } = engineFor(engine(), <DecisionsScreen />);
     render(node);

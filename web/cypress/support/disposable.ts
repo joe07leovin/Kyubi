@@ -19,7 +19,7 @@ export function reviewClock() {
 }
 
 /** The value at `keys` in a JSON answer, or undefined. */
-function at(value: unknown, ...keys: readonly (string | number)[]): unknown {
+export function at(value: unknown, ...keys: readonly (string | number)[]): unknown {
   let here = value;
   for (const key of keys) {
     if (typeof here !== 'object' || here === null) { return undefined; }

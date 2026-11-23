@@ -18,6 +18,25 @@ export function after(ms: number, then: () => void): () => void {
   return () => { window.clearTimeout(timer); };
 }
 
+export class DeadlinePassed extends Error {}
+
+/** Bound the entire operation, including reading its response body. */
+export async function within<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const request = new AbortController();
+  let cancel: () => void = () => undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    cancel = after(ms, () => {
+      reject(new DeadlinePassed('deadline passed'));
+      request.abort();
+    });
+  });
+  try {
+    return await Promise.race([run(request.signal), deadline]);
+  } finally {
+    cancel();
+  }
+}
+
 /** Calls `then` every `ms`; the returned function stops it. */
 export function every(ms: number, then: () => void): () => void {
   const timer = window.setInterval(then, ms);

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { SetupDraftView, SetupEdit } from '../../api/types';
-import { useEngineChange } from '../../app/change';
+import { sequence, useEngineChange } from '../../app/change';
 import { useEngine } from '../../app/engine';
 import { en } from '../../strings/en';
 import { queryKeys } from '../../api/queryKeys';
@@ -71,20 +71,10 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
     setProblem(null);
     setProgress(null);
     const one = (on: string, edit: SetupEdit) => engineChange(() => client.reviewSetup(on, edit).then((review) => client.applySetup(review)), setProgress);
-    const all = async () => {
-      let on = view.view;
-      let last = await one(on, first);
-      for (const edit of edits.slice(1)) {
-        if (last.kind !== 'done') {
-          break;
-        }
-        // Only this person's own first edit is between the two: its result is the base.
-        on = (await client.setupDraft()).view;
-        last = await one(on, edit);
-      }
-      return last;
-    };
-    void all().then(async (outcome) => {
+    void sequence(edits, async (edit, completed) => {
+      const on = completed === 0 ? view.view : (await client.setupDraft()).view;
+      return one(on, edit);
+    }).then(async ({ outcome, completed }) => {
       if (outcome.kind === 'done') {
         if (current.current !== view.view) {
           done();
@@ -96,6 +86,11 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
       setRunning(null);
       setProgress(null);
       if (outcome.kind === 'done') {
+        return;
+      }
+      if (completed > 0) {
+        reload();
+        setProblem(en.changePartial(completed, edits.length));
         return;
       }
       if (outcome.kind === 'unreachable') {
