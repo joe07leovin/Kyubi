@@ -1354,3 +1354,24 @@ main#view > .drop-anywhere { display: flex; flex-direction: column; gap: var(--s
 :is(.selectable, .pkg, .rule-row, .flow-end, button.version-row)[aria-pressed='true'] :is(strong, .pkg-title, .flow-end-name) { font-weight: var(--weight-strong); color: var(--sel-fg); }
 :is(.selectable, .pkg, .rule-row, .flow-end, button.version-row)[aria-pressed='true'] :is(small, .help, .pkg-text, .flow-end-note, .state) { color: var(--sel-fg); }
 :is(.selectable, .pkg, .rule-row, .flow-end, button.version-row):focus-visible { outline: var(--focus) solid var(--blued); outline-offset: var(--focus); }
+
+/* Site › In › Latest readings (docs/designs/site-readings.html): a plate; groups by origin path;
+   rows one line each (Truncate), drawn only while on screen (positions from the list). */
+.readings-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); }
+.readings-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.readings-tools .input { width: var(--search-min); }
+.readings-window { max-height: var(--readings-window); overflow-y: auto; overflow-x: hidden; border-top: var(--rule) solid var(--edge-2); }
+.readings-cols, .readings-row { display: grid; grid-template-columns: var(--readings-columns); gap: var(--space-3); align-items: center; }
+.readings-row.readings-flat, .readings-cols.readings-flat { grid-template-columns: var(--readings-columns-flat); }
+.readings-cols { position: sticky; top: 0; z-index: 1; min-height: var(--row); background: var(--layer-panel); font: var(--type-label); color: var(--text-secondary); border-bottom: var(--rule) solid var(--edge-2); }
+.readings-cols .end, .readings-row .end { text-align: end; justify-self: end; }
+.readings-space { position: relative; height: var(--height); }
+.readings-row, .readings-group { position: absolute; inset-inline: 0; top: var(--at); }
+.readings-row { height: var(--readings-row); border-bottom: var(--rule) solid var(--edge-1); }
+.readings-row > * { min-width: 0; }
+.readings-group { height: var(--readings-group); display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); border-bottom: var(--rule) solid var(--edge-2); }
+.readings-group button { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; border: 0; background: transparent; padding: 0; color: var(--text-primary); font: var(--type-body); font-weight: var(--weight-strong); cursor: pointer; }
+.readings-group .help { flex: none; }
+.quality-chip { display: inline-block; padding: 0 var(--space-2); border-radius: var(--radius-sm); font: var(--type-caption); }
+.spark { width: 100%; height: var(--space-4); }
+.spark polyline { fill: none; stroke: var(--blued); stroke-width: 1.5; vector-effect: non-scaling-stroke; }

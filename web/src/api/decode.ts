@@ -223,6 +223,7 @@ const readingView = object<ReadingView>({
   at_ms: nullable(count),
   gap: nullable(gapView),
   unconfirmed: flag,
+  parts: list(text),
 });
 
 const signalRef = object<SignalRef>({ source: text, address: text });

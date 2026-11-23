@@ -317,8 +317,8 @@ fn samples() -> serde_json::Value {
             not_tracked: 0,
             page: Page {
                 items: vec![
-                    ReadingView { source: Some("press-1".into()), address: Some("D:100".into()), point: "press-1 D:100".into(), meaning: Some("site/press/oil".into()), value: Some("41".into()), unit: Some("degC".into()), quality: Some("good".into()), at_ms: Some(1), gap: None, unconfirmed: false },
-                    ReadingView { source: Some("press-1".into()), address: Some("D:7".into()), point: "press-1 D:7".into(), meaning: None, value: None, unit: None, quality: None, at_ms: Some(1), gap: Some(GapView { cause: "disconnected".into(), last_seen_ms: 0 }), unconfirmed: true },
+                    ReadingView { source: Some("press-1".into()), address: Some("D:100".into()), point: "press-1 D:100".into(), meaning: Some("site/press/oil".into()), value: Some("41".into()), unit: Some("degC".into()), quality: Some("good".into()), at_ms: Some(1), gap: None, unconfirmed: false, parts: vec!["press-1".into(), "D:100".into()] },
+                    ReadingView { source: Some("press-1".into()), address: Some("D:7".into()), point: "press-1 D:7".into(), meaning: None, value: None, unit: None, quality: None, at_ms: Some(1), gap: Some(GapView { cause: "disconnected".into(), last_seen_ms: 0 }), unconfirmed: true, parts: vec!["press-1".into(), "D:7".into()] },
                 ],
                 next: Some(name("2")),
             },
@@ -329,7 +329,7 @@ fn samples() -> serde_json::Value {
             page: Page { items: vec![PlantNode { measures: 1, id: name("n1"), level: Some("site".into()), label: "Plant".into(), class: None, children: 1 }], next: None },
         },
         "machines": MachinesView { view: digest(), total: 1, places: 1, page: Page { items: vec![MachineView { node: PlantNode { id: name("n1"), label: "Press 1".into(), level: Some("custom-owner".into()), class: Some("press".into()), children: 0, measures: 1 }, place: "Packaging".into(), schema: "company-schema".into(), kind: Some("press".into()), requirements: vec!["press must have temperature".into()], sources: vec!["press-1".into()], last: None }], next: None } },
-        "measures": MeasuresView { machine: None, view: digest(), node: PlantNode { id: name("n1"), label: "Press 1".into(), level: None, class: None, children: 0, measures: 1 }, parent: None, total: 1, page: Page { items: vec![MeasureView { tag: tag.clone(), measure: "oil temperature".into(), kind: Some("reading".into()), unit: Some("degC".into()), reading: Some(ReadingView { source: Some("press-1".into()), address: Some("D:100".into()), point: "press-1 D:100".into(), meaning: None, value: Some("41".into()), unit: Some("degC".into()), quality: Some("good".into()), at_ms: Some(1), gap: None, unconfirmed: false }) }], next: None } },
+        "measures": MeasuresView { machine: None, view: digest(), node: PlantNode { id: name("n1"), label: "Press 1".into(), level: None, class: None, children: 0, measures: 1 }, parent: None, total: 1, page: Page { items: vec![MeasureView { tag: tag.clone(), measure: "oil temperature".into(), kind: Some("reading".into()), unit: Some("degC".into()), reading: Some(ReadingView { source: Some("press-1".into()), address: Some("D:100".into()), point: "press-1 D:100".into(), meaning: None, value: Some("41".into()), unit: Some("degC".into()), quality: Some("good".into()), at_ms: Some(1), gap: None, unconfirmed: false, parts: vec![] }) }], next: None } },
         "name_groups": NameGroupsView {
             view: digest(),
             sure_at_percent: 80,

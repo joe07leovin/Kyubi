@@ -23,6 +23,7 @@ const PERCENT = 100;
 // Times people read in a sentence: 24-hour, no seconds (owner 2026-11-19). Evidence times
 // (readings, gaps) keep their seconds through `when`.
 const shortClock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const secondClock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 const shortDay = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const fullClock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 // Binary byte magnitudes, the immutable representation of the storage measurements.
@@ -109,6 +110,8 @@ export const en = {
   },
   shortWhen: (at: number) => shortClock.format(at),
   /** A time in a sentence: the clock alone today, with the day otherwise; 24-hour, no seconds. */
+  /** A reading's time of day, to the second (17:49:43). */
+  clock: (at: number) => secondClock.format(at),
   at24: (at: number, now: number) => (new Date(at).toDateString() === new Date(now).toDateString() ? shortClock : shortDay).format(at),
   r3: {
     rightChevron: '\u203a', downChevron: '\u2304', fault: 'Fault.', colon: ': ', stoppedAt: (name: string) => `${name} stopped`, at: (time: string) => `at ${time}`,
@@ -800,6 +803,15 @@ export const en = {
     nextTry: (at: number, now: number) => `Next try at ${when(at, now)}`,
     never: 'None yet',
     readings: 'Latest readings',
+    latest: (n: number) => `Latest readings · ${count(n)}`,
+    search: 'Search', searchReadings: 'Search the readings', grouping: 'How the readings are grouped', byDevice: 'By device', flat: 'Flat',
+    noneFound: 'No reading has these words.', noPath: 'No path in the name',
+    cols: { equipment: 'Equipment', signal: 'Signal', name: 'Name', value: 'Value', spark: 'Last 10 min', quality: 'Quality', at: 'Time' },
+    groupLine: (n: number, notGood: number) => `${plural(n, 'signal', 'signals')} · ${notGood === 0 ? 'all good' : `${count(notGood)} not good`}`,
+    quality: { good: 'good', stale: 'stale', bad: 'bad' },
+    staleFor: (minutes: number) => `stale ${count(minutes)} min`,
+    noSpark: 'No values in the last 10 minutes', noSparkMark: '–',
+    sparkLabel: (low: number, high: number) => `Last 10 minutes, from ${String(low)} to ${String(high)}`,
     readingsEmpty: 'No readings yet. They appear here as soon as a source delivers one.',
     notTracked: (n: number) => `${count(n)} readings from points beyond the configured limit are not shown.`,
     showRaw: 'Show raw',

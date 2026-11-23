@@ -104,6 +104,38 @@ fn typed_parts(part: &str) -> Option<(&str, &str)> {
     .then_some((letters, digits))
 }
 
+/// The separator most of `names` hold (the punctuation most of them share), learned from the
+/// names themselves: nothing here assumes `/`, `.` or `-`. `None` when there is none.
+pub fn separator<'a>(names: impl IntoIterator<Item = &'a str>) -> Option<String> {
+    let mut held: BTreeMap<char, usize> = BTreeMap::new();
+    for name in names {
+        let mut seen: Vec<char> = name
+            .chars()
+            .filter(|c| !c.is_alphanumeric() && !c.is_whitespace())
+            .collect();
+        seen.sort_unstable();
+        seen.dedup();
+        for c in seen {
+            *held.entry(c).or_default() += 1;
+        }
+    }
+    held.iter()
+        .max_by_key(|(c, n)| (**n, std::cmp::Reverse(**c)))
+        .map(|(c, _)| c.to_string())
+}
+
+/// `name`'s parts at `separator`, empty parts dropped; the whole name when it has none.
+pub fn parts(name: &str, separator: Option<&str>) -> Vec<String> {
+    match separator {
+        Some(sep) if !sep.is_empty() && name.contains(sep) => name
+            .split(sep)
+            .filter(|p| !p.is_empty())
+            .map(str::to_owned)
+            .collect(),
+        _ => vec![name.to_owned()],
+    }
+}
+
 /// Read the pattern of `names`; `None` when no separator splits most of them alike.
 pub fn read(names: &[Named<'_>], settings: &Settings) -> Option<Reading> {
     // The separator: the punctuation most names hold.
@@ -294,5 +326,27 @@ impl Pattern {
             }
         }
         Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod parts_tests {
+    use super::*;
+
+    #[test]
+    fn a_source_s_own_separator_splits_its_names_into_parts() {
+        let names = [
+            "Burnaby/PLC1/GAA3/MAA1/waterPressurePV",
+            "Burnaby/PLC1/GAA4/TAC2/PV",
+        ];
+        assert_eq!(separator(names).as_deref(), Some("/"));
+        assert_eq!(
+            parts(names[0], Some("/")),
+            ["Burnaby", "PLC1", "GAA3", "MAA1", "waterPressurePV"]
+        );
+        let dashed = ["DUB-PK1-P101-SPD", "DUB-PK1-M121-TMP"];
+        assert_eq!(separator(dashed).as_deref(), Some("-"));
+        assert_eq!(parts("plain", None), ["plain"]);
+        assert_eq!(parts("a//b", Some("/")), ["a", "b"]);
     }
 }

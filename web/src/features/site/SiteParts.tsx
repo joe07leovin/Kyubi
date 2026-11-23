@@ -11,7 +11,7 @@ import { EndList, type FlowEnd } from '../../components/SiteFlow';
 import { StatusBadge } from '../../components/StatusBadge';
 import { en } from '../../strings/en';
 import { outputEnd, sourceEnd, tone } from './flow';
-import { Readings } from './Readings';
+import { ReadingList } from './ReadingList';
 import { Trends } from './Trends';
 
 const t = en.site;
@@ -112,7 +112,7 @@ function Source({ source, end, at }: { readonly source: SourceView; readonly end
         ]} />
       </section>
     </div>
-    <Readings key={source.source} source={source.source} />
+    <ReadingList key={source.source} source={source.source} />
   </>;
 }
 

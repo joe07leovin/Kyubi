@@ -622,6 +622,7 @@ impl Plant {
                         at_ms: Some(at),
                         gap: None,
                         unconfirmed: !t.confirmed,
+                        parts: vec![DEVICE.into(), t.tag.address.to_string()],
                     })
                     .collect();
                 items.push(ReadingView {
@@ -638,6 +639,7 @@ impl Plant {
                         last_seen_ms: at.saturating_sub(60_000),
                     }),
                     unconfirmed: true,
+                    parts: vec!["simulated-stopped".into(), "D:1".into()],
                 });
                 items.retain(|reading| {
                     source
@@ -923,6 +925,7 @@ impl Plant {
                             at_ms: Some(self.settings.at_ms),
                             gap: None,
                             unconfirmed: false,
+                            parts: Vec::new(),
                         }),
                     })
                     .collect();

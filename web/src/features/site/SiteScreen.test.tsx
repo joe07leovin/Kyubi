@@ -80,7 +80,7 @@ describe('Site tabs', () => {
   });
 
   it('shows where each machine\'s signals come from and its newest reading', async () => {
-    const last = { source: 'press-7', address: 'D:1', point: 'oil', meaning: null, value: '41.5', unit: '°C', quality: null, at_ms: AT, gap: null, unconfirmed: false };
+    const last = { source: 'press-7', address: 'D:1', point: 'oil', meaning: null, value: '41.5', unit: '°C', quality: null, at_ms: AT, gap: null, unconfirmed: false, parts: [] };
     const withLast = { ...machines, page: { ...machines.page, items: machines.page.items.map((m) => ({ ...m, sources: ['press-7'], last })) } };
     const { node } = engineFor({ 'look:sources': ok(site), 'look:machines': ok(withLast) }, <SiteScreen />);
     render(node);

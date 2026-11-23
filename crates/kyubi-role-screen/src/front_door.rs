@@ -1440,9 +1440,20 @@ impl Ports {
             .collect();
         let total = scoped.len();
         let start = offset(after, total)?;
+        // Where this source's names split, learned from its names (the syntax engine).
+        let separator = kyubi_syntax::pattern::separator(
+            scoped
+                .iter()
+                .filter_map(|envelope| names.latest_of(envelope, policy.inspection))
+                .map(|l| l.point)
+                .collect::<Vec<_>>()
+                .iter()
+                .map(String::as_str),
+        );
         let mut items = Vec::new();
         for envelope in scoped.into_iter().skip(start).take(limit.get()) {
             if let Some(l) = names.latest_of(envelope, policy.inspection) {
+                let parts = kyubi_syntax::pattern::parts(&l.point, separator.as_deref());
                 items.push(api::ReadingView {
                     source: names
                         .channel_of(envelope)
@@ -1461,6 +1472,7 @@ impl Ports {
                         cause,
                         last_seen_ms,
                     }),
+                    parts,
                 });
             }
         }
