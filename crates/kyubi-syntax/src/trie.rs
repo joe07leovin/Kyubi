@@ -7,6 +7,8 @@ use std::collections::BTreeMap;
 struct Node {
     children: BTreeMap<char, usize>,
     end: bool,
+    /// What the name is, when the model says (shown beside a suggestion).
+    label: Option<String>,
 }
 
 /// Names held for completion and checking.
@@ -30,6 +32,8 @@ impl Default for Trie {
 pub struct Found {
     /// Names, ranked.
     pub names: Vec<String>,
+    /// Each name's label, in the same order.
+    pub labels: Vec<Option<String>>,
     /// Nodes visited.
     pub visited: usize,
     /// Whether the search stopped at its bound before looking everywhere.
@@ -44,19 +48,28 @@ impl Trie {
         most: usize,
         chars: usize,
     ) -> (Self, usize) {
+        Self::labelled(names.into_iter().map(|n| (n, None)), most, chars)
+    }
+
+    /// Names with their labels, as [`Trie::new`].
+    pub fn labelled<'a>(
+        names: impl IntoIterator<Item = (&'a str, Option<&'a str>)>,
+        most: usize,
+        chars: usize,
+    ) -> (Self, usize) {
         let mut trie = Self::default();
         let mut left_out = 0;
-        for name in names {
+        for (name, label) in names {
             if trie.len >= most || name.is_empty() || name.chars().count() > chars {
                 left_out += 1;
                 continue;
             }
-            trie.insert(name);
+            trie.insert(name, label);
         }
         (trie, left_out)
     }
 
-    fn insert(&mut self, name: &str) {
+    fn insert(&mut self, name: &str, label: Option<&str>) {
         let mut at = 0;
         for c in name.chars() {
             at = match self.nodes[at].children.get(&c) {
@@ -71,6 +84,7 @@ impl Trie {
         }
         if !self.nodes[at].end {
             self.nodes[at].end = true;
+            self.nodes[at].label = label.map(str::to_owned);
             self.len += 1;
         }
     }
@@ -91,6 +105,12 @@ impl Trie {
             at = *self.nodes[at].children.get(&c)?;
         }
         Some(at)
+    }
+
+    /// The label of a held name.
+    pub fn label(&self, name: &str) -> Option<&str> {
+        self.walk(name)
+            .and_then(|at| self.nodes[at].label.as_deref())
     }
 
     /// Whether `name` is held (costs its length).
@@ -123,6 +143,7 @@ impl Trie {
             let node = &self.nodes[at];
             if node.end {
                 found.names.push(text.clone());
+                found.labels.push(node.label.clone());
             }
             for (c, &next) in node.children.iter().rev() {
                 let mut longer = text.clone();
