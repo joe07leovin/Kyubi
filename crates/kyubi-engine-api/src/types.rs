@@ -314,6 +314,19 @@ pub enum LookQuery {
     Kept {},
     /// The health guard: its watches' levels and what it shed.
     Guard {},
+    /// Everything the context hub holds about one subject: each claim's decision and the
+    /// evidence behind it.
+    Why {
+        /// A tag (`device<TAB>address`) or an asset (its path).
+        subject: crate::views::WhySubject,
+    },
+    /// Close calls the context hub leaves to a person.
+    EvidenceConflicts {
+        /// Opaque engine-owned continuation.
+        after: Option<Name>,
+        /// Maximum conflicts.
+        limit: NonZeroUsize,
+    },
     /// Check a text against the grammar of a place: its parts, what is wrong, what may come
     /// next at the cursor.
     SyntaxCheck {
@@ -362,6 +375,7 @@ impl LookQuery {
             | Self::Machines { limit, .. }
             | Self::Measures { limit, .. }
             | Self::Unsure { limit, .. }
+            | Self::EvidenceConflicts { limit, .. }
             | Self::NameGroups { limit }
             | Self::UnknownWords { limit, .. }
             | Self::Schema { limit, .. }
@@ -372,6 +386,7 @@ impl LookQuery {
             | Self::Flows {}
             | Self::Kept {}
             | Self::Guard {}
+            | Self::Why { .. }
             | Self::SyntaxCheck { .. }
             | Self::Writes {}
             | Self::Status {}
@@ -503,6 +518,10 @@ pub enum LookReply {
     Flows(crate::views::FlowsView),
     /// The sealed log's account.
     Kept(crate::views::KeptView),
+    /// What the context hub holds about one subject.
+    Why(crate::views::WhyView),
+    /// The context hub's close calls.
+    EvidenceConflicts(crate::views::ConflictsView),
     /// The health guard.
     Guard(crate::views::GuardView),
     /// A text checked against its place's grammar.
@@ -546,6 +565,11 @@ impl LookReply {
                 | (LookQuery::SignalNames { .. }, Self::SignalNames(_))
                 | (LookQuery::Kept {}, Self::Kept(_))
                 | (LookQuery::Guard {}, Self::Guard(_))
+                | (LookQuery::Why { .. }, Self::Why(_))
+                | (
+                    LookQuery::EvidenceConflicts { .. },
+                    Self::EvidenceConflicts(_)
+                )
                 | (LookQuery::SyntaxCheck { .. }, Self::Syntax(_))
                 | (LookQuery::Writes {}, Self::Writes(_))
                 | (LookQuery::Documents { .. }, Self::Documents(_))
@@ -579,6 +603,8 @@ impl LookReply {
             Self::SignalNames(v) => v.names.len(),
             Self::Kept(v) => v.kinds.len(),
             Self::Guard(v) => v.watches.len().max(v.actions.len()),
+            Self::Why(v) => v.claims.len(),
+            Self::EvidenceConflicts(v) => v.page.items.len(),
             Self::Syntax(v) => v.suggestions.len().max(v.diagnostics.len()),
             Self::Writes(v) => v.points.len().max(v.waiting.len()).max(v.last.len()),
             Self::AskSetup(v) => v.owner_steps.len().max(v.upload_types.len()),

@@ -786,6 +786,8 @@ pub(crate) struct Ports {
     _trend_stop: mpsc::SyncSender<()>,
     access: AccessLog,
     prepared: Mutex<Option<Arc<Prepared>>>,
+    /// The context hub, rebuilt from its sealed log when first asked for.
+    hub: Mutex<Option<hub::HubHost>>,
     /// The model's names for the syntax engine, by the mapping view they were built from.
     syntax: Mutex<Option<(api::Digest, Arc<kyubi_syntax::Model>)>>,
     /// Items the looks have visited (points, mapping rows): the work they did, counted so a
@@ -891,6 +893,7 @@ impl Ports {
             _trend_stop: trend_stop,
             access,
             prepared: Mutex::new(None),
+            hub: Mutex::new(None),
             syntax: Mutex::new(None),
             visited: AtomicU64::new(0),
             reviews: Mutex::new(BTreeMap::new()),
@@ -1806,6 +1809,10 @@ impl Ports {
                 context,
                 cursor,
             } => self.syntax_check(&text, context, cursor).map(R::Syntax),
+            Q::Why { subject } => self.why(&subject).map(R::Why),
+            Q::EvidenceConflicts { after, limit } => self
+                .evidence_conflicts(after.as_ref(), limit)
+                .map(R::EvidenceConflicts),
             Q::Guard {} => crate::front_door_guard::view(
                 &self.config,
                 &self.owners,
@@ -2651,7 +2658,15 @@ impl api::Context for Ports {
             if let Some(confirmed) = &confirmed {
                 me.seal_confirmed(&owner, &draft, confirmed)?;
             }
-            me.store(&owner, &draft)
+            let before = me.prepared()?;
+            me.store(&owner, &draft)?;
+            // The person's confirmations go to the context hub, which seals them with who.
+            if let Some(by) = owner.person.as_ref()
+                && let Err(error) = me.hub_confirmed(&before, by.as_str())
+            {
+                tracing::warn!("the context hub did not take a confirmation: {error:?}");
+            }
+            Ok(())
         })
         .await
     }
@@ -2676,6 +2691,8 @@ impl api::Jobs for Ports {
 #[path = "front_door_tests.rs"]
 mod tests;
 
+#[path = "front_door_hub.rs"]
+mod hub;
 #[path = "front_door_syntax.rs"]
 mod syntax;
 #[path = "front_door_views.rs"]

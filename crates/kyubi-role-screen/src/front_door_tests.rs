@@ -2853,3 +2853,121 @@ fn syntax_check_reads_a_tag_against_the_places_grammar_and_completes_real_names(
         Err(api::Error::Unavailable)
     );
 }
+
+/// A front door that can seal the context hub's kinds, as the program's composition root does.
+fn hub_ports(config: &Path) -> Arc<Ports> {
+    let owners: kyubi_core::KindOwners = Arc::new(kyubi_context_contract::owners());
+    Ports::start_with(config, pinned, true, &owners).unwrap()
+}
+
+fn why(ports: &Ports, tag: &api::TagRef) -> api::WhyView {
+    match ports
+        .look_now(
+            api::LookQuery::Why {
+                subject: api::WhySubject {
+                    kind: "tag".into(),
+                    id: format!("{}\t{}", tag.device, tag.address),
+                },
+            },
+            budget(),
+        )
+        .unwrap()
+    {
+        api::LookReply::Why(view) => view,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn the_context_hub_takes_the_patterns_guess_then_a_persons_confirmation_wins_and_survives_a_restart()
+ {
+    let dir = TempDir::new().unwrap();
+    let config = with_packs(dir.path());
+    let tester = person("tester");
+    let tag = {
+        let ports = hub_ports(&config);
+        let view = unsure(&ports);
+        let tag = named(&view, RUNNING).tag.clone();
+        // The naming pattern's guess is evidence: decided, from syntax, with its reason.
+        let before = why(&ports, &tag);
+        let placement = before
+            .claims
+            .iter()
+            .find(|c| c.claim == "placement")
+            .expect("the guess is evidence");
+        assert_eq!(placement.standing, "decided");
+        assert_eq!(placement.evidence[0].source, "syntax");
+        // A person confirms it on a page: the hub seals it with who, and it wins.
+        run(async {
+            let digest = review(
+                &ports,
+                &tester,
+                change(
+                    view.view,
+                    api::MappingEdit::Confirm {
+                        tag: tag.clone(),
+                        evidence: "drawing".into(),
+                        asked_at_ms: None,
+                    },
+                ),
+            )
+            .await
+            .unwrap();
+            apply(&ports, &tester, digest).await.unwrap();
+        });
+        let after = why(&ports, &tag);
+        let placement = after
+            .claims
+            .iter()
+            .find(|c| c.claim == "placement")
+            .unwrap();
+        assert_eq!(
+            (placement.standing.as_str(), placement.why.as_str()),
+            ("confirmed", "confirmed by tester")
+        );
+        assert!(
+            placement
+                .evidence
+                .iter()
+                .any(|e| e.source == "person" && e.by.as_deref() == Some("tester"))
+        );
+        tag
+    };
+    // A new front door rebuilds the hub from its sealed log: the same decision.
+    let again = hub_ports(&config);
+    let placement = why(&again, &tag)
+        .claims
+        .into_iter()
+        .find(|c| c.claim == "placement")
+        .unwrap();
+    assert_eq!(placement.standing, "confirmed");
+    let api::LookReply::EvidenceConflicts(conflicts) = again
+        .look_now(
+            api::LookQuery::EvidenceConflicts {
+                after: None,
+                limit: NonZeroUsize::new(10).unwrap(),
+            },
+            budget(),
+        )
+        .unwrap()
+    else {
+        panic!("conflicts expected")
+    };
+    assert_eq!(
+        conflicts.total as usize,
+        conflicts.page.items.len().max(conflicts.total as usize)
+    );
+    // A subject that is neither a tag nor an asset is refused.
+    assert_eq!(
+        again.look_now(
+            api::LookQuery::Why {
+                subject: api::WhySubject {
+                    kind: "planet".into(),
+                    id: "x".into()
+                }
+            },
+            budget()
+        ),
+        Err(api::Error::InvalidRequest)
+    );
+}

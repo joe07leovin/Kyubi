@@ -2564,6 +2564,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-context-hub"
+version = "0.1.0"
+dependencies = [
+ "kyubi-context-contract",
+ "kyubi-core",
+ "serde",
+ "thiserror",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-core"
 version = "0.1.0"
 dependencies = [
@@ -3410,6 +3421,7 @@ dependencies = [
  "kyubi-config",
  "kyubi-context",
  "kyubi-context-contract",
+ "kyubi-context-hub",
  "kyubi-core",
  "kyubi-credentials",
  "kyubi-data-sql",

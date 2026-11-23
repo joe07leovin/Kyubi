@@ -1,0 +1,31 @@
+# The context hub's settings (rules.md 13: every number a setting). A site may put its own
+# hub.toml beside its configuration; a zero, a weight below 0 or an unknown key is refused.
+
+# How much each producer's weight counts (a person's confirmation is not weighed: it wins).
+[weights]
+syntax = 1.0
+maths = 1.0
+documents = 1.0
+learning = 1.0
+
+# A producer's confidence word, as the weight its evidence carries.
+[confidence]
+high = 0.9
+medium = 0.6
+low = 0.3
+
+[decide]
+# A runner-up at this share of the leading value's weight or more is a conflict for a person.
+conflict_ratio = 0.75
+
+[limits]
+# Longest subject id, value or person name, bytes.
+text_bytes = 512
+# Most reasons one piece of evidence carries.
+reasons = 8
+# Longest reason, bytes.
+reason_bytes = 512
+# Most subjects the hub holds.
+subjects = 1000000
+# Longest why, bytes (a longer one ends with what is left out).
+why_bytes = 1024

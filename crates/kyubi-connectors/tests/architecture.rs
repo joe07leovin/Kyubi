@@ -175,7 +175,8 @@ const GENERIC: [&str; 19] = [
 ];
 /// What the protocol layer and the codec crates may build on.
 const INFRASTRUCTURE: [&str; 4] = [CORE, FS, SECURITY, PROCESS];
-const NEW: [&str; 23] = [
+const NEW: [&str; 24] = [
+    "kyubi-context-hub",
     "kyubi-syntax",
     "kyubi-formula",
     "kyubi-expr",
