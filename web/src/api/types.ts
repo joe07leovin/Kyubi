@@ -452,9 +452,20 @@ export interface SetupDraft {
   readonly changed: DraftChange | null;
 }
 
+export interface SetupActiveConnection {
+  readonly values: Readonly<Record<string, string>>;
+  readonly points: readonly string[];
+}
+
+export interface SetupActive {
+  readonly revision: string;
+  readonly connections: Readonly<Record<string, SetupActiveConnection>>;
+}
+
 export interface SetupDraftView {
   readonly view: string;
   readonly draft: SetupDraft;
+  readonly active?: SetupActive | null;
 }
 
 /** A machine type and what it measures, as typed in the Schema step. */

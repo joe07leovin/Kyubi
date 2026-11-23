@@ -2119,9 +2119,7 @@ impl Ports {
                 let p = self.prepared()?;
                 page(&p.words, after.as_ref(), limit).map(R::UnknownWords)
             }
-            Q::SetupDraft {} => self
-                .setup_draft()
-                .map(|(view, draft)| R::SetupDraft(api::SetupDraftView { view, draft })),
+            Q::SetupDraft {} => self.setup_view().map(R::SetupDraft),
             Q::SetupChoices {} => self.setup_choices(budget).map(R::SetupChoices),
             Q::SchemaPreview { pack, levels, site } => self
                 .schema_preview(&pack, levels.as_deref(), site.as_deref())

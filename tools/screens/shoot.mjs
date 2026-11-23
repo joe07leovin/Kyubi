@@ -215,6 +215,29 @@ async function oneMachine(page) {
 
 /** name → how to reach it (signed in, theme set). */
 const shots = {
+  'sign-review.built': async (p) => {
+    await p.route('**/v1/look', async (route) => {
+      if (route.request().postDataJSON()?.operation !== 'setup_draft') { return route.fallback(); }
+      const response = await route.fetch();
+      if (!response.ok()) { return route.fulfill({ response }); }
+      const view = await response.json();
+      const connection = (id, adapter, address, points) => ({
+        id, adapter, version: '1.0.0', values: { address }, points, secrets: {}, found: [],
+        test: { at_ms: Date.now(), ok: true, cause: null }, replaces: false, certificates: {},
+      });
+      const draft = { ...view.draft, site_name: 'Packaging hall', schema: 'isa95', signed: null,
+        sources: [connection('press', 'simulated-reader', 'press.local', ['D:100'])],
+        outputs: [connection('broker', 'simulated-sender', 'broker.local', [])],
+      };
+      const shown = { ...view, draft };
+      return route.fulfill({ json: longText ? lengthened(shown) : shown });
+    });
+    await open(p, '#/setup?step=sign');
+    const details = p.locator('.rv-group details').first();
+    await details.locator('summary').click();
+    await details.scrollIntoViewIfNeeded();
+    await p.getByText('I reviewed this draft revision.', { exact: true }).waitFor();
+  },
   'duration-editor.built': async (p) => {
     await p.route('**/v1/look', async (route) => {
       if (route.request().postDataJSON()?.operation !== 'setup_choices') { return route.fallback(); }
