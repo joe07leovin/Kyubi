@@ -1,37 +1,14 @@
 //! Installed FINS package entry point.
-use kyubi_fins::package;
-use std::process::ExitCode;
-
-fn run() -> Result<(), String> {
-    let args: Vec<_> = std::env::args().skip(1).collect();
-    if args.first().is_some_and(|s| s == "--package-manifest") {
-        if args.len() != 4 {
-            return Err("Expected artifact, SHA-256 and byte length".into());
-        }
-        let manifest = package::manifest(
-            args[1].clone(),
-            args[2].clone(),
-            args[3].parse().map_err(|_| "Invalid length")?,
-        )?;
-        print!(
-            "{}",
-            toml::to_string(&manifest).map_err(|_| "Invalid manifest")?
-        );
-        return Ok(());
-    }
-    let limits = package::arguments(&args)?;
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|_| "Runtime unavailable")?
-        .block_on(package::serve(limits))
-}
-fn main() -> ExitCode {
-    match run() {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(_) => {
-            eprintln!("FINS package stopped; inspect the fixed source outcome. Details withheld.");
-            ExitCode::FAILURE
-        }
-    }
+fn main() -> std::process::ExitCode {
+    kyubi_package::main(kyubi_package::Package {
+        manifest: kyubi_fins::package::manifest,
+        runtime: kyubi_package::Runtime::CurrentThread,
+        stop: kyubi_package::Stop::Withheld(
+            "FINS package stopped; inspect the fixed source outcome. Details withheld.",
+        ),
+        serve: |args: Vec<String>| async move {
+            let limits = kyubi_fins::package::arguments(&args)?;
+            kyubi_fins::package::serve(limits).await
+        },
+    })
 }

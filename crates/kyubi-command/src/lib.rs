@@ -10,11 +10,7 @@ mod business_coordinator;
 mod coordinator;
 mod journal;
 mod ledger;
-pub mod ports;
 
 pub use business_coordinator::BusinessCoordinator;
 pub use coordinator::{CommandCoordinator, CoordinatorError, Dispatch, Receipt};
 pub use ledger::{CommandState, LedgerLimits};
-pub use ports::{
-    NativeStatus, NativeWrite, NotSentReason, WriteDriver, WriteOutcome, WriteTimeout,
-};

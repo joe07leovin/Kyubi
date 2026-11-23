@@ -421,6 +421,7 @@ fn workspace_has_the_expected_crates() {
             &COLLECTOR,
             &PLANT_SOURCE,
             &PUSH_SOURCE,
+            &PACKAGE,
             &PROTOCOL,
             &WRITE_PROCESS,
         ])
@@ -500,6 +501,8 @@ fn adapters_depend_only_on_core_and_the_leaf_filesystem_utility() {
         let mut allowed = BTreeSet::from([CORE.to_string(), CLR.to_string()]);
         // The two named protocol tiers: the shared layer, and its own family's codecs.
         allowed.extend(protocol_tiers(ws[adapter], &ws));
+        // The shared package runtime (start-up, manifest output, exit): a leaf with no feature.
+        allowed.insert(PACKAGE.into());
         if matches!(adapter, "kyubi-wal" | "kyubi-mqtt") {
             allowed.insert(FS.to_string());
         }
@@ -577,8 +580,11 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
             SINK_CONTEXT,
             PLANT_SOURCE,
             PUSH_SOURCE,
-            // The gateway's write port and package pipe, for write and intake packages.
-            COMMAND,
+            // The shared package runtime: start-up, manifest output, exit (leaf, no feature).
+            PACKAGE,
+            // The gateway's package pipe, for write and intake packages; the write port they
+            // implement is the command contract's.
+            "kyubi-command-contract",
             WRITE_PROCESS,
         ]
         .map(str::to_owned),
@@ -983,7 +989,7 @@ fn new_adapters_are_separate_and_address_types_are_a_leaf() {
     );
     assert_eq!(
         normal_workspace_deps(ws["kyubi-command-mqtt"], &ws),
-        BTreeSet::from([CORE.into(), WRITE_PROCESS.into()])
+        BTreeSet::from([CORE.into(), WRITE_PROCESS.into(), PACKAGE.into()])
     );
     // The template language stands alone: no Kyubi crate, no file or network access.
     assert_eq!(
@@ -997,15 +1003,15 @@ fn new_adapters_are_separate_and_address_types_are_a_leaf() {
     );
     assert_eq!(
         normal_workspace_deps(ws["kyubi-command-inbox"], &ws),
-        BTreeSet::from([CORE.into(), WRITE_PROCESS.into()])
+        BTreeSet::from([CORE.into(), WRITE_PROCESS.into(), PACKAGE.into()])
     );
     assert_eq!(
         normal_workspace_deps(ws["kyubi-opcua-write"], &ws),
         BTreeSet::from([
             CORE.into(),
-            COMMAND.into(),
             "kyubi-opcua-common".into(),
-            WRITE_PROCESS.into()
+            WRITE_PROCESS.into(),
+            PACKAGE.into()
         ])
     );
     for name in ADAPTERS.iter().copied().chain([BIN]) {
@@ -1618,6 +1624,9 @@ const SPOKEN_CONTRACTS: &[(&str, &str)] = &[
     ("kyubi-connectors", "kyubi-history-contract"),
     // A write package executes commands: the command contract is its input.
     ("kyubi-opcua-write", "kyubi-command-contract"),
+    ("kyubi-sparkplug-write", "kyubi-command-contract"),
+    ("native-modbus-write", "kyubi-command-contract"),
+    ("native-http-json-write", "kyubi-command-contract"),
     // The mapping screens show resolved context.
     ("kyubi-tui", "kyubi-context-contract"),
     // The notify output sends a rule's sealed action requests: the rules records are its input.
@@ -1645,6 +1654,8 @@ fn feature_crates() -> BTreeSet<&'static str> {
         .iter()
         .filter(|(_, tier)| *tier == Tier::Feature)
         .map(|(name, _)| *name)
+        // The command runtime is a feature too: adapters speak its contract, never the runtime.
+        .chain([COMMAND])
         .collect()
 }
 
@@ -2200,6 +2211,53 @@ fn only_the_clr_forms_the_sealed_reading() {
     assert!(
         found.is_empty(),
         "crates forming the sealed reading themselves (use kyubi_clr::seal): {found:?}"
+    );
+}
+
+// ---- R3: one shared package runtime (tasks/lanes/refactor-r3.md) ----
+
+/// The shared package runtime.
+const PACKAGE: &str = "kyubi-package";
+
+/// Packages whose `main.rs` still builds its own runtime or reads `--package-manifest` itself.
+/// May only shrink: a package that moves onto the shared package runtime leaves the list in
+/// the same commit, and no new package joins it.
+const OWN_START_UP: [&str; 6] = [
+    "kyubi-mqtt",
+    "native-http-json",
+    "native-mqtt-in",
+    "native-sql-in",
+    "sealed-link",
+    "template-business",
+];
+
+/// A package's start-up (the manifest flag, its runtime, its exit) is the shared runtime's;
+/// the packages that still copy it are listed and only shrink.
+#[test]
+fn packages_start_through_the_shared_runtime() {
+    let meta = metadata();
+    let mut copying = BTreeSet::new();
+    for package in meta.workspace_packages() {
+        let main = package.manifest_path.parent().unwrap().join("src/main.rs");
+        let Ok(text) = std::fs::read_to_string(&main) else {
+            continue;
+        };
+        if [
+            "new_multi_thread",
+            "new_current_thread",
+            "\"--package-manifest\"",
+        ]
+        .iter()
+        .any(|own| text.contains(own))
+        {
+            copying.insert(package.name.to_string());
+        }
+    }
+    let listed = BTreeSet::from(OWN_START_UP.map(str::to_owned));
+    assert_eq!(
+        copying, listed,
+        "package start-up copied in main.rs: use the shared package runtime; a package that \
+         moves onto it leaves OWN_START_UP in the same commit"
     );
 }
 

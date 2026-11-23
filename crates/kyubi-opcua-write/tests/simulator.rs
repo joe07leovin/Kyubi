@@ -3,8 +3,8 @@
 //! type refuses is rejected by the server, not sent twice. Needs Python with asyncua:
 //! `KYUBI_TEST_OPCUA_PYTHON=/path/to/python cargo test -p kyubi-opcua-write --test simulator -- --ignored`.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-use kyubi_command::{NativeWrite, WriteDriver, WriteOutcome, WriteTimeout};
 use kyubi_command_contract::command::{CommandId, CommandRequest, value};
+use kyubi_command_contract::write::{NativeWrite, WriteDriver, WriteOutcome, WriteTimeout};
 use kyubi_core::{ChannelAddress, PayloadEncoding};
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};

@@ -8,12 +8,12 @@
 //! [`package::serve_driver`] and [`package::serve_intake`] wrap a package's own
 //! driver or transport. Nothing here names a protocol.
 //!
-//! [`WriteDriver`]: kyubi_command::WriteDriver
+//! [`WriteDriver`]: kyubi_command_contract::write::WriteDriver
 pub mod host;
 pub mod package;
 
 use kyubi_adapter_contract::adapter_write::{WireNotSent, WireOutcome};
-use kyubi_command::{NativeStatus, NotSentReason, WriteOutcome};
+use kyubi_command_contract::write::{NativeStatus, NotSentReason, WriteOutcome};
 
 /// The port's outcome on the wire.
 pub fn to_wire(outcome: WriteOutcome) -> WireOutcome {
