@@ -373,6 +373,15 @@ const shots = {
   'site-kept.built': async (p) => { await open(p, '#/site?tab=kept'); await p.waitForTimeout(1500); },
   'site-kept-log.built': async (p) => { await open(p, '#/site?tab=kept'); await p.locator('#kept-chain').scrollIntoViewIfNeeded(); await p.waitForTimeout(500); },
   'drawings.built': (p) => open(p, '#/model?tab=drawings'),
+  'catalogue-reach.built': async (p) => {
+    await p.route('**/v1/look', (route) => {
+      if (route.request().postDataJSON()?.operation !== 'machines') { return route.fallback(); }
+      return route.fulfill({ json: longText ? lengthened(contract.machines) : contract.machines });
+    });
+    await open(p, '#/model?tab=plant');
+    await p.getByRole('searchbox', { name: 'Search machines' }).fill('press');
+    await p.getByRole('button', { name: /^Select Press/u }).waitFor();
+  },
   'machine.built-now': async (p) => { await oneMachine(p); await open(p, '#/model?tab=plant&node=machine'); },
   'machine.built-documents': async (p) => { await oneMachine(p); await open(p, '#/model?tab=plant&node=machine&machine=documents'); },
   'machine.built-history': async (p) => { await oneMachine(p); await open(p, '#/model?tab=plant&node=machine&machine=history'); },
