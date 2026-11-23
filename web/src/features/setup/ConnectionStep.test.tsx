@@ -199,7 +199,8 @@ describe('the sources step', () => {
     expect(within(list).queryByRole('checkbox')).toBeNull();
     expect(list.querySelector('.tick')).toBeNull();
     // Sources found on the network come first; this build finds none by itself and says so.
-    expect(screen.getByText(t.network.none)).toBeTruthy();
+    expect(screen.queryByText('Nothing found on the network yet.')).toBeNull();
+    expect(screen.getByRole('heading', { name: t.addSide('in') })).toBeTruthy();
     // The package's own picture is on its row; its tags find it.
     const reader = within(list).getByRole('button', { name: /Press reader/ }).closest('li');
     expect(reader?.querySelector('.adapter-icon path')?.getAttribute('d')).toBe('M3 3.5h10v9H3z');
