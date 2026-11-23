@@ -972,6 +972,12 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .trend-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .trend-signals { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .trend-signals .chip { align-items: center; gap: var(--space-2); background: var(--bg-2); border-color: var(--edge-2); }
+.trend-signals { min-width: 0; max-width: 100%; }
+.trend-signals li { min-width: 0; max-width: 100%; }
+.trend-signals .chip { max-width: 100%; min-width: 0; }
+.chip-text { min-width: 0; max-width: var(--chip-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trend-tools, .trends, .trend-slots > * { min-width: 0; }
+.trend-add select { max-width: 100%; text-overflow: ellipsis; }
 .trend-signals .unit { color: var(--text-muted); font-family: var(--font-data); }
 .chip-remove { border: 0; background: transparent; color: var(--text-muted); cursor: pointer; padding: 0; }
 .chip-remove:focus-visible { outline: var(--focus) solid var(--accent-primary); }
@@ -1301,3 +1307,24 @@ textarea { resize: vertical; }
 :is(#view, .login) :is(.input, .select, textarea, input[type='file']):focus-visible { border-color: var(--edge-3); box-shadow: none; outline: var(--focus) solid var(--blued); outline-offset: var(--focus); }
 .certificate-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--layer-inset); border-radius: var(--radius-sm); }
 .certificate-summary p { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; }
+
+/* Page layout (owner 2026-11-23, Site live): the page has 24px around it (32 from 1280px wide);
+   the title block, the tabs and the tab's body are 24 apart; nothing touches the tab bar. On Site,
+   the In -> Kyubi -> Out flow is a plate, Machines a plate below it, the Selected box a plate
+   aligned to the top of Machines. */
+main#view { padding: var(--space-4); gap: var(--space-4); }
+@media (min-width: 80em) { main#view { padding: var(--space-5); } }
+.site-flow { padding: var(--plate-pad); background: var(--layer-panel); border: var(--rule) solid var(--edge-panel); border-radius: var(--radius-plate); }
+.site-lower { gap: var(--space-4); }
+.site-machines, .site-detail { padding: var(--plate-pad); background: var(--layer-panel); border: var(--rule) solid var(--edge-panel); border-radius: var(--radius-plate); min-width: 0; }
+
+/* Site › In readings (owner live 2026-11-23): a tag name never wraps letter by letter; it ends
+   in an ellipsis, the whole name on hover. A source's own JSON shows its value; the raw text on
+   demand. */
+.reading-tag { display: inline-block; min-width: var(--reading-tag-min); max-width: var(--reading-tag-max); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.reading-value { display: inline-flex; flex-direction: column; align-items: end; gap: var(--space-1); }
+.reading-raw summary { cursor: pointer; color: var(--action-tertiary); font: var(--type-caption); }
+.reading-raw code { display: block; max-width: var(--reading-tag-max); white-space: pre-wrap; overflow-wrap: anywhere; text-align: start; font: var(--type-caption); }
+.reading-quality { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; }
+/* A running source's state beside its rate and tags, apart as the status component sets them. */
+.live-state { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }

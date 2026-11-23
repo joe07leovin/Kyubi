@@ -45,8 +45,8 @@ export function SiteScreen() {
         { id: 'in', label: t.tabs.in, count: view === null ? undefined : view.sources.length + view.not_shown },
         { id: 'out', label: t.tabs.out, count: view === null ? undefined : view.overview.outputs.length + view.overview.outputs_not_shown },
         { id: 'tags', label: t.tabs.tags },
-        // Kept shows the sealed log's size: without a measurement there is nothing to show.
-        ...(view !== null && view.overview.log_bytes === null ? [] : [{ id: 'kept' as const, label: t.tabs.kept }]),
+        // Kept is always there: the sealed log's account stands without a size measurement.
+        { id: 'kept', label: t.tabs.kept },
         { id: 'writes', label: t.tabs.writes },
       ]}
     />

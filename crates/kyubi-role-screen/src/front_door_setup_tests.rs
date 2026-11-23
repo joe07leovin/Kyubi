@@ -939,3 +939,41 @@ fn opening_a_source_that_is_not_configured_is_refused_and_nothing_is_stored() {
     });
     assert_eq!(draft(&ports).view, before.view);
 }
+
+#[test]
+fn the_name_given_in_a_signed_set_up_names_the_site_and_an_unsigned_one_does_not() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    let write = |draft: &api::SetupDraft| {
+        std::fs::write(
+            kyubi_collector::state::dir(&config).join("setup-draft.json"),
+            serde_json::to_vec(draft).unwrap(),
+        )
+        .unwrap();
+    };
+    let mut named = draft(&ports).draft;
+    named.site_name = Some("Cork packaging".into());
+    write(&named);
+    // Named, not signed: the site is not named yet.
+    assert_eq!(ports.site_named(), None);
+    let sign = |ok| api::DraftSign {
+        by: "alice".into(),
+        at_ms: AT,
+        ok,
+        cause: None,
+    };
+    named.signed = Some(sign(false));
+    write(&named);
+    assert_eq!(
+        ports.site_named(),
+        None,
+        "a sign that was not applied names nothing"
+    );
+    named.signed = Some(sign(true));
+    write(&named);
+    assert_eq!(
+        ports.site_named().map(|s| s.label),
+        Some("Cork packaging".to_owned())
+    );
+}

@@ -238,6 +238,9 @@
   /* Site fit names and the trend page's side column and frame height (were rem, outside the scale). */
   --fit-name: 192px;
   --trend-side: 320px;
+  --reading-tag-min: 12ch; /* a tag column never narrower */
+  --reading-tag-max: 36ch; /* a tag name's room before its ellipsis */
+  --chip-text: 32ch; /* a chip's words before they end in an ellipsis */
   --trend-frame: 352px;
   --adapter-icon: 22px;
   /* A catalogue's list and details sit side by side down to this width each, then stack. */

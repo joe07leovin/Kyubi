@@ -802,6 +802,7 @@ export const en = {
     readings: 'Latest readings',
     readingsEmpty: 'No readings yet. They appear here as soon as a source delivers one.',
     notTracked: (n: number) => `${count(n)} readings from points beyond the configured limit are not shown.`,
+    showRaw: 'Show raw',
     readingColumns: { point: 'Tag', meaning: 'Meaning', value: 'Value', quality: 'Quality', at: 'Time' },
     noMeaning: 'Not mapped yet',
     noQuality: 'No quality from source',
@@ -938,6 +939,7 @@ export const en = {
   visualisers: {
     /** Told to a visualiser whose data request got no answer. */
     noAnswer: 'the engine did not answer',
+    stillRaw: 'No values to draw yet: these readings are still raw.',
   },
 };
 
