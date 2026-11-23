@@ -646,7 +646,6 @@ export const en = {
       connected: 'connected', down: 'not connected', sending: 'sending', reading: 'reading', late: 'late', noDelivery: 'nothing delivered yet', off: 'not started',
       line: (rate: number | null, tags: number) => [rate === null ? null : `${tenths.format(rate)}/s`, plural(tags, 'tag', 'tags')].filter((x) => x !== null).join(' · '),
     },
-    network: { title: 'On your network', none: 'Nothing found on the network yet.' },
     addSide: (direction: 'in' | 'out') => (direction === 'in' ? 'Add a source' : 'Add an output'),
     search: (n: number) => `Search ${count(n)}`, searchLabel: (direction: 'in' | 'out') => (direction === 'in' ? 'Search the adapters that read' : 'Search the adapters that send'),
     adapters: (direction: 'in' | 'out', n: number) => `${direction === 'in' ? 'Adapters' : 'Output adapters'} · ${count(n)}`,

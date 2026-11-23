@@ -1,5 +1,5 @@
 // Sources (step 3) and Outputs (step 5), v27: this site's list, Add always there (network
-// suggestions, then the adapters as package cards), settings opening in place under their row,
+// the adapters as package cards), settings opening in place under their row,
 // each drawn from its package's declared fields. One component for both directions; only
 // sources browse for points.
 // Every change is one edit of the engine-held draft; a secret goes straight to the engine's
@@ -73,15 +73,6 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
         const newPack = packages.find((p) => p.id === adding) ?? null;
         return (
           <div className="step-form">
-            {direction === 'in' ? (
-              // Sources found on the plant network come first, each with Add (v27). This box finds
-              // none by itself yet: the network finding is not part of this build, so the section
-              // says so plainly and offers nothing it cannot do.
-              <section className="plate found-net" aria-labelledby="found-net">
-                <h3 id="found-net" className="plate-title">{t.network.title}</h3>
-                <p className="help">{t.network.none}</p>
-              </section>
-            ) : null}
             <section className="plate added" aria-labelledby={`site-${direction}`}>
               <h3 id={`site-${direction}`} className="plate-title">{t.thisSite(connections.length)}</h3>
               {connections.length === 0 ? <p className="help">{direction === 'in' ? t.noneYet('in') : t.nothingLeaves}</p> : null}
@@ -93,7 +84,7 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
                     <li key={c.id}>
                       <div className="added-row" data-open={isOpen}>
                         <AdapterIcon paths={pack?.presentation?.icon} />
-                        <span className="added-name"><strong>{c.id}</strong><small>{pack?.setup.label ?? c.adapter}</small></span>
+                        <span className="added-name"><strong><Truncate text={c.id} /></strong><small><Truncate text={pack?.setup.label ?? c.adapter} /></small></span>
                         <LiveState connection={c} direction={direction} flows={flows} />
                         {isOpen
                           ? <button type="button" className="linkish" aria-label={t.remove(c.id)} onClick={() => { if (!canLeave()) { return; } edit.submit({ edit: 'remove', id: c.id }, () => { setOpen(null); }); }}>{t.removeLabel}</button>

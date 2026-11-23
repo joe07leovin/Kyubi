@@ -215,6 +215,13 @@ async function oneMachine(page) {
 
 /** name → how to reach it (signed in, theme set). */
 const shots = {
+  'sources-no-discovery.built': async (p) => {
+    await setupAt(p, 'Sources');
+    await p.locator('.adapter-grid').waitFor();
+    if (await p.getByText('Nothing found on the network yet.').count() > 0) {
+      throw new Error('An unscanned network must not claim an empty result');
+    }
+  },
   'sign-review.built': async (p) => {
     await p.route('**/v1/look', async (route) => {
       if (route.request().postDataJSON()?.operation !== 'setup_draft') { return route.fallback(); }
