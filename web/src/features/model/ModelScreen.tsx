@@ -1,7 +1,7 @@
 import { useAttention } from '../../app/Faults';
 import { useUrlState } from '../../app/url';
 import { ScreenHeader } from '../../components/ScreenHeader';
-import { ViewTabs } from '../../components/ViewTabs';
+import { TabPanel } from '../../components/TabPanel';
 import { NameGroups } from '../../app/NameGroups';
 import { en } from '../../strings/en';
 import { Naming, Words, useUnsure } from '../../app/Naming';
@@ -21,7 +21,8 @@ export function ModelScreen() {
   const tabs = Object.entries(m.tabs).filter(([id]) => BUILT.has(id)).map(([id, label]) => ({ id, label: id === 'naming' && state.kind === 'ready' ? m.namingTab(state.data.total) : label }));
   return <>
     <ScreenHeader title={m.title} actions={<a className={attention.visible || (tab === 'naming' && state.kind === 'ready' && state.data.total > 0) ? 'btn-2' : 'btn'} data-primary={attention.visible || (tab === 'naming' && state.kind === 'ready' && state.data.total > 0) ? undefined : true} href="#/model?tab=drawings">{en.r2.addDrawing}</a>} />
-    <ViewTabs label={m.sections} tabs={tabs} selected={tab} onSelect={setTab} />
-    {tab === 'schemas' ? <Schemas /> : tab === 'drawings' ? <Drawings /> : tab === 'naming' ? <div className="column"><NameGroups /><Naming {...naming} /><Words /></div> : <Plant />}
+    <TabPanel label={m.sections} tabs={tabs} selected={tab} onSelect={setTab}>
+      {tab === 'schemas' ? <Schemas /> : tab === 'drawings' ? <Drawings /> : tab === 'naming' ? <div className="column"><NameGroups /><Naming {...naming} /><Words /></div> : <Plant />}
+    </TabPanel>
   </>;
 }

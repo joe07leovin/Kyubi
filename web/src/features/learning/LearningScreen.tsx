@@ -13,7 +13,8 @@ import { EmptyState } from '../../components/EmptyState';
 import { RelationChart } from '../../components/RelationChart';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { Table } from '../../components/Table';
-import { ViewTabs, type Tab } from '../../components/ViewTabs';
+import { TabPanel } from '../../components/TabPanel';
+import type { Tab } from '../../components/ViewTabs';
 import { en } from '../../strings/en';
 
 const t = en.learning;
@@ -44,7 +45,7 @@ export function LearningScreen() {
           { id: 'waiting', label: t.waiting, count: count('waiting') },
         ];
         return <>
-          <ViewTabs label={t.filters} tabs={tabs.filter((x) => x.id === 'all' || (x.count ?? 0) > 0)} selected={chosenFilter} onSelect={setFilter} />
+          <TabPanel label={t.filters} tabs={tabs.filter((x) => x.id === 'all' || (x.count ?? 0) > 0)} selected={chosenFilter} onSelect={setFilter}>
           <div className="rules-split">
             <ul className="plain rule-list" aria-label={t.list}>
               {shown.map((pack) => (
@@ -59,6 +60,7 @@ export function LearningScreen() {
             </ul>
             {chosen === null ? null : <Pack key={chosen.id} view={view} pack={chosen} />}
           </div>
+          </TabPanel>
         </>;
       }}
     </Show>

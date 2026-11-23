@@ -10,6 +10,7 @@ import { Panel } from '../../components/Panel';
 import { Quantity } from '../../components/Quantity';
 import { StatusBadge, type Tone } from '../../components/StatusBadge';
 import { Table, type Column } from '../../components/Table';
+import { Truncate } from '../../components/Truncate';
 import { en } from '../../strings/en';
 
 const s = en.sources;
@@ -18,7 +19,7 @@ const s = en.sources;
 function readingColumns(now: number, staleAfter: number): readonly Column<ReadingView>[] {
   const r = s.readingColumns;
   return [
-    { key: 'point', header: r.point, cell: (x) => <span className="mono reading-tag" title={x.point}>{x.point}</span> },
+    { key: 'point', header: r.point, cell: (x) => <span className="reading-tag"><Truncate text={x.point} mono /></span> },
     { key: 'meaning', header: r.meaning, cell: (x) => x.meaning ?? <span className="help">{s.noMeaning}</span> },
     {
       key: 'value', align: 'end',

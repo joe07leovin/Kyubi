@@ -17,7 +17,7 @@ import { ScreenHeader } from '../../components/ScreenHeader';
 import { SiteFlow } from '../../components/SiteFlow';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Table } from '../../components/Table';
-import { ViewTabs } from '../../components/ViewTabs';
+import { TabPanel } from '../../components/TabPanel';
 import { en } from '../../strings/en';
 import { outputEnd, sideSummary, sourceEnd, tone } from './flow';
 import { Kept, Outbound, Inbound } from './SiteParts';
@@ -36,7 +36,7 @@ export function SiteScreen() {
   const title = view === null ? en.nav.site : siteName(view);
   return <>
     <ScreenHeader title={title} />
-    <ViewTabs
+    <TabPanel
       label={t.sections}
       selected={tab}
       onSelect={setTab}
@@ -49,7 +49,7 @@ export function SiteScreen() {
         { id: 'kept', label: t.tabs.kept },
         { id: 'writes', label: t.tabs.writes },
       ]}
-    />
+    >
     <Show state={state}>
       {(data, at) => tab === 'in' ? <Inbound view={data} at={at} />
         : tab === 'out' ? <Outbound view={data} at={at} />
@@ -58,6 +58,7 @@ export function SiteScreen() {
         : tab === 'tags' ? <Tags />
         : <Overview view={data} at={at} />}
     </Show>
+    </TabPanel>
   </>;
 }
 
