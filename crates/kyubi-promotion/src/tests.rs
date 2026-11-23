@@ -1,0 +1,143 @@
+#![allow(clippy::unwrap_used)]
+use super::file::*;
+use ring::signature::KeyPair as _;
+
+fn key(id: &str) -> (SigningKey, Trust) {
+    let pkcs8 =
+        ring::signature::Ed25519KeyPair::generate_pkcs8(&ring::rand::SystemRandom::new()).unwrap();
+    let pair = ring::signature::Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
+    let public = pair.public_key().as_ref().to_vec();
+    (
+        SigningKey {
+            id: id.into(),
+            pkcs8: pkcs8.as_ref().to_vec(),
+        },
+        Trust(vec![(id.into(), public)]),
+    )
+}
+
+fn sealed() -> Sealed {
+    Sealed {
+        log: "edge-1/definitions".into(),
+        record: 42,
+        chain: "ab".repeat(32),
+    }
+}
+
+const RULE: &str = "id: hot-tank\nwhen: temp > 80\nthen: flag\n";
+const MAX: usize = 64 * 1024;
+
+fn limits() -> kyubi_strict::Limits {
+    kyubi_strict::Limits {
+        bytes: MAX,
+        ..kyubi_strict::Limits::shipped()
+    }
+}
+
+#[test]
+fn a_written_file_reads_back_exactly_and_shows_its_text_as_lines() {
+    let (signing, trust) = key("site-a");
+    let text = write(Kind::Rule, "hot-tank", 3, RULE, sealed(), &signing).unwrap();
+    assert!(text.contains("canonical: |\n  id: hot-tank\n"), "{text}");
+    let back = read(&text, limits(), &trust).unwrap();
+    assert_eq!(
+        (
+            back.kind,
+            back.id.as_str(),
+            back.version,
+            back.canonical.as_str()
+        ),
+        (Kind::Rule, "hot-tank", 3, RULE)
+    );
+    assert_eq!(back.sealed, sealed());
+    // Text a literal block cannot keep exactly is written escaped and still reads back.
+    for awkward in [
+        "  leading spaces\n",
+        "no newline",
+        "tab\there\n",
+        "two\n\n",
+        "",
+    ] {
+        let text = write(Kind::Formula, "f", 1, awkward, sealed(), &signing).unwrap();
+        assert_eq!(
+            read(&text, limits(), &trust).unwrap().canonical,
+            awkward,
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn an_edited_text_or_hash_or_a_foreign_key_is_refused() {
+    let (signing, trust) = key("site-a");
+    let text = write(Kind::Rule, "hot-tank", 3, RULE, sealed(), &signing).unwrap();
+    let edited = text.replace("temp > 80", "temp > 90");
+    assert_eq!(read(&edited, limits(), &trust), Err(Refused::Hash));
+    // Text and hash edited together: the signature no longer covers them.
+    let rehashed = edited.replace(&hash_of(RULE), &hash_of(&RULE.replace("80", "90")));
+    assert_eq!(read(&rehashed, limits(), &trust), Err(Refused::Signature));
+    let moved = text.replace("record: 42", "record: 43");
+    assert_eq!(read(&moved, limits(), &trust), Err(Refused::Signature));
+    let (_, other) = key("site-a");
+    assert_eq!(read(&text, limits(), &other), Err(Refused::Signature));
+    assert_eq!(
+        read(&text, limits(), &Trust(vec![])),
+        Err(Refused::Signature)
+    );
+}
+
+#[test]
+fn hostile_files_are_refused_never_a_crash() {
+    let (signing, trust) = key("site-a");
+    let good = write(Kind::Rule, "hot-tank", 3, RULE, sealed(), &signing).unwrap();
+    assert_eq!(
+        read(&"x".repeat(MAX + 1), limits(), &trust),
+        Err(Refused::TooLarge(MAX))
+    );
+    let cases = [
+        // malformed
+        "format: [1\n".to_owned(),
+        // anchors and aliases
+        good.replacen("kind: rule", "kind: &k rule", 1),
+        format!("{good}extra: *k\n"),
+        // tags
+        good.replacen("kind: rule", "kind: !!str rule", 1),
+        good.replacen("version: 3", "version: !custom 3", 1),
+        // duplicate and unknown keys
+        format!("{good}kind: pack\n"),
+        format!("{good}command: rm -rf /\n"),
+        // a kind that does not exist
+        good.replacen("kind: rule", "kind: shell", 1),
+        String::new(),
+        "\u{0}\u{1}\u{2}".to_owned(),
+    ];
+    for case in cases {
+        assert!(
+            matches!(read(&case, limits(), &trust), Err(Refused::Unreadable(_))),
+            "{case:?}"
+        );
+    }
+    for id in [
+        "../../etc/passwd",
+        "a/b",
+        ".hidden",
+        "x; DROP TABLE rules",
+        "$(reboot)",
+        "",
+    ] {
+        assert_eq!(
+            write(Kind::Rule, id, 1, RULE, sealed(), &signing).err(),
+            Some(Refused::Id(id.into()))
+        );
+        let forged = good.replacen("id: \"hot-tank\"", &format!("id: {id:?}"), 1);
+        assert!(read(&forged, limits(), &trust).is_err(), "{id}");
+    }
+    assert_eq!(
+        read(
+            &good.replacen("format: 1", "format: 2", 1),
+            limits(),
+            &trust
+        ),
+        Err(Refused::Format(2))
+    );
+}
