@@ -108,6 +108,8 @@ impl Version {
 struct Entry {
     versions: BTreeMap<u32, Version>,
     running: Option<u32>,
+    /// Where the running version's definition was sealed: (record, chain hash).
+    defined_at: Option<(u64, [u8; 32])>,
     paused: bool,
     since_ms: Option<i64>,
     offered: BTreeSet<String>,
@@ -189,13 +191,13 @@ impl Book {
                         unavailable("a record in the definitions log is not a rule record")
                     })?
                     .map_err(unavailable)?;
-                book.fold(record, row.hash());
+                book.fold(record, row.id().get(), row.hash());
             }
         }
         Ok(book)
     }
 
-    fn fold(&mut self, record: RulesRecord, hash: &Hash32) {
+    fn fold(&mut self, record: RulesRecord, seq: u64, hash: &Hash32) {
         self.head = *hash.as_bytes();
         let id = match &record {
             RulesRecord::RuleDefinition(v) => v.rule_id.as_str(),
@@ -221,6 +223,7 @@ impl Book {
                     at_ms: 0,
                 });
                 entry.running = Some(v.version);
+                entry.defined_at = Some((seq, *hash.as_bytes()));
             }
             RulesRecord::BindingDefinition(_) => entry.bound = true,
             RulesRecord::RuleProposal(v) => {
@@ -765,6 +768,69 @@ fn records(records: Vec<RulesRecord>) -> Result<Vec<Record>, api::Error> {
         .into_iter()
         .map(|r| r.into_record().map_err(|_| api::Error::InvalidRequest))
         .collect()
+}
+
+impl Book {
+    /// The running version of every rule, as promotion exports it: its canonical text and where
+    /// its definition was sealed in `log` (`<edge>/definitions`).
+    pub(crate) fn promotion_entries(&self, log: &str) -> Vec<kyubi_promotion::export::Entry> {
+        self.rules
+            .iter()
+            .filter_map(|(id, entry)| {
+                let version = entry.running?;
+                let (record, chain) = entry.defined_at?;
+                let canonical =
+                    String::from_utf8(entry.versions.get(&version)?.canonical.clone()).ok()?;
+                Some(kyubi_promotion::export::Entry {
+                    kind: kyubi_promotion::file::Kind::Rule,
+                    id: id.clone(),
+                    version,
+                    canonical,
+                    sealed: kyubi_promotion::file::Sealed {
+                        log: log.to_owned(),
+                        record,
+                        chain: kyubi_fs::hex::encode(&chain),
+                    },
+                })
+            })
+            .collect()
+    }
+}
+
+/// `kyubi rules export <tree>`: the running rules as signed files in the working tree, with the
+/// site's export key (made the first time; its public half is printed for the trust lists).
+///
+/// # Errors
+/// The book, the key or the tree cannot be read or written, or the export is over budget.
+pub(crate) fn export(config: &Path, tree: &Path) -> anyhow::Result<()> {
+    let book = Book::read(config).map_err(|e| anyhow::anyhow!("the rule book: {e:?}"))?;
+    let edge = kyubi_collector::channels::Channels::load(config)?.edge_id(None)?;
+    let key_path = kyubi_collector::state::dir(config)
+        .join("promotion")
+        .join("export-key");
+    let key = kyubi_promotion::key::load_or_make(&key_path)?;
+    let public = kyubi_promotion::key::public_of(&key.pkcs8)?;
+    let budget = kyubi_promotion::export::Budget {
+        files: 10_000,
+        bytes: 64 << 20,
+    };
+    let done = kyubi_promotion::export::export(
+        tree,
+        book.promotion_entries(&format!("{edge}/definitions")),
+        &key,
+        budget,
+    )?;
+    for path in &done.written {
+        println!("wrote {path}");
+    }
+    println!(
+        "{} written, {} unchanged; signed by key {} (public {})",
+        done.written.len(),
+        done.unchanged,
+        key.id,
+        kyubi_fs::hex::encode(&public)
+    );
+    Ok(())
 }
 
 /// The rules role's rule book port.

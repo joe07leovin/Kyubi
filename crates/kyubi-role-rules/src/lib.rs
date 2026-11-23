@@ -73,6 +73,11 @@ enum StandbyCommand {
 enum RulesCommand {
     /// Turn a sentence into a checked draft.
     Draft { sentence: String },
+    /// Write the running rules as signed files into a Git working tree, for review.
+    Export {
+        /// The working tree (one per environment, or the environment's branch checked out).
+        tree: std::path::PathBuf,
+    },
 }
 
 fn run(context: &Context, command: Command) -> anyhow::Result<()> {
@@ -80,6 +85,7 @@ fn run(context: &Context, command: Command) -> anyhow::Result<()> {
         Command::Rules(RulesCommand::Draft { sentence }) => {
             rules_ask::run(&context.config, &sentence, context.credentials.as_ref())
         }
+        Command::Rules(RulesCommand::Export { tree }) => book::export(&context.config, &tree),
         Command::Standby(StandbyCommand::Status { copy, fence_file }) => {
             runtime::standby::status(&context.config, &copy, &fence_file, &context.owners)
         }

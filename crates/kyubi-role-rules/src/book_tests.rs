@@ -382,3 +382,38 @@ fn the_book_reads_rules_with_the_sites_own_expression_depth() {
     std::fs::write(config.with_file_name("rules-runtime.toml"), text).unwrap();
     assert_eq!(Book::read(&config).unwrap().limits.depth, 12);
 }
+
+/// A rule sent to run is exported as its running version, with where its definition was sealed;
+/// a draft never is.
+#[test]
+fn the_running_version_is_what_promotion_exports() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config(dir.path());
+    let log = kyubi_collector::definitions_log::Writing::definitions(&config);
+    Kept.propose(&log, "engineer", "Hot tank", RULE.as_bytes(), 1)
+        .unwrap();
+    assert!(
+        Book::read(&config)
+            .unwrap()
+            .promotion_entries("edge/definitions")
+            .is_empty(),
+        "a draft is not exported"
+    );
+    let view = rule(&config).view;
+    Kept.record(
+        &log,
+        "supervisor",
+        &change(&view, api::RuleChange::Send { version: 1 }),
+        2,
+    )
+    .unwrap();
+    let entries = Book::read(&config)
+        .unwrap()
+        .promotion_entries("edge/definitions");
+    assert_eq!(entries.len(), 1);
+    let entry = &entries[0];
+    assert_eq!((entry.id.as_str(), entry.version), ("hot-tank", 1));
+    assert!(entry.canonical.contains("hot-tank"), "{}", entry.canonical);
+    assert!(entry.sealed.record > 0);
+    assert_eq!(entry.sealed.chain.len(), 64);
+}

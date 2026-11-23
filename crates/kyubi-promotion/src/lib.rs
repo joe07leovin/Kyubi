@@ -6,6 +6,8 @@
 /// Sealed definitions written into a working tree.
 pub mod export;
 pub mod file;
+/// The site's export key.
+pub mod key;
 
 #[cfg(test)]
 mod tests;

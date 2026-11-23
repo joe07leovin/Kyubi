@@ -3418,6 +3418,7 @@ dependencies = [
  "kyubi-fs",
  "kyubi-health",
  "kyubi-process",
+ "kyubi-promotion",
  "kyubi-rules-contract",
  "kyubi-rules-engine",
  "kyubi-rules-lang",

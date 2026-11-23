@@ -223,3 +223,20 @@ mod export {
         assert!(matches!(stopped, Err(Stopped::Io { .. })), "{stopped:?}");
     }
 }
+
+#[test]
+fn the_export_key_is_made_once_kept_and_signs_what_its_public_half_verifies() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("promotion/export-key");
+    let made = crate::key::load_or_make(&path).unwrap();
+    let again = crate::key::load_or_make(&path).unwrap();
+    assert_eq!(
+        (made.id.clone(), made.pkcs8.clone()),
+        (again.id, again.pkcs8)
+    );
+    let public = crate::key::public_of(&made.pkcs8).unwrap();
+    let text = write(Kind::Rule, "r", 1, RULE, sealed(), &made).unwrap();
+    assert!(read(&text, limits(), &Trust(vec![(made.id.clone(), public)])).is_ok());
+    std::fs::write(&path, b"not a key").unwrap();
+    assert!(crate::key::load_or_make(&path).is_err());
+}
