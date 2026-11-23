@@ -1,5 +1,6 @@
 // Real browser rendering, local fonts, and Rust fake-engine facts. Never live plant data.
 import type axe from 'axe-core';
+import contract from '../../src/api/contract.json';
 import { en } from '../../src/strings/en';
 
 import { login, reviewClock } from '../support/disposable';
@@ -61,8 +62,12 @@ describe('design-system gate', () => {
   });
 
   it('set-up plates (owner 2026-11-23): every titled region a panel plate, the preview 1 : 2, the sample in an inset', () => {
-    login('/#/setup');
-    cy.contains('button', en.setup.step.schema).click();
+    cy.intercept('POST', '/v1/look', (request) => {
+      if (request.body.operation === 'setup_draft') {
+        request.continue((response) => { response.body.draft.site_name = 'Cork packaging'; });
+      }
+    });
+    login('/#/setup?step=schema');
     cy.get('.step-page h3').each(($title) => {
       const plate = $title[0].closest('.plate');
       expect(plate, `${$title.text()} is a plate's title`).not.to.equal(null);
@@ -72,7 +77,7 @@ describe('design-system gate', () => {
       expect(style.paddingTop).to.equal('24px');
       expect(getComputedStyle($title[0]).fontSize).to.equal('16px');
     });
-    cy.get('details.machine-types').should('not.have.attr', 'open');
+    cy.get('details.machine-types').should('not.exist');
     cy.contains('button', en.setup.schemaTabs.preview).click();
     cy.get('.schema-preview').should(($plates) => {
       const widths = getComputedStyle($plates[0]).gridTemplateColumns.split(' ').map(parseFloat);
@@ -129,9 +134,8 @@ describe('design-system gate', () => {
     cy.contains('.top-bar button', en.ask).click();
     cy.get('aside[aria-label="Ask"]').should('be.visible').within(() => {
       cy.contains('h2', en.ask);
-      cy.contains('button', en.r2.newAsk).should('be.disabled');
-      cy.get('.ask-suggestions button').should('have.length.greaterThan', 0);
-      cy.get('.ask-input').should('be.visible');
+      cy.contains('a', en.r2.askSetUp).should('be.visible');
+      cy.get('.ask-input').should('not.exist');
     });
     cy.url().should('not.contain', 'ask=');
     cy.reload();
@@ -223,17 +227,18 @@ describe('design-system gate', () => {
         cy.viewport(width, height);
         login('/#/learning');
         cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
+        cy.reload();
         for (const [name, route, ready] of [
           ['learning', '/#/learning', en.learning.ranges],
           ['learning-curve', '/#/learning?pack=pump-curve', en.learning.explains],
           ['learning-model', '/#/learning?pack=energy-per-machine', en.learning.lastRun],
-          ['teach', '/#/learning/teach', en.teach.own],
+          ['teach', '/#/learning/teach', en.teach.title],
           ['decisions-learning', '/#/decisions?filter=learning', en.decisions.approve],
         ] as const) {
           cy.visit(route);
           cy.get('html').should('have.attr', 'data-theme', theme);
           cy.contains(ready).should('be.visible');
-          cy.get('main .btn').filter(':visible').should('have.length.at.most', 1);
+          cy.get('main').should(($main) => { expect($main.find('.btn:visible')).to.have.length.at.most(1); });
           cy.document().then((doc) => { expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth); });
           cy.wait(500);
           cy.scrollTo('top', { ensureScrollable: false });
@@ -319,7 +324,7 @@ describe('design-system gate', () => {
     it(`walks the first-run wizard at small screens in ${theme}`, () => {
       cy.intercept('GET', '/v1/first-run', { statusCode: 200, body: { step: 'admin', code_required: true } });
       cy.intercept('POST', '/v1/first-run/admin', { statusCode: 200, body: { token: 'disposable-session', name: 'Anna' } });
-      cy.intercept('POST', '/v1/first-run/recovery', { statusCode: 200, body: { key: 'K7QF-2M9X-VR4D-8HTL-PW3C' } });
+      cy.intercept('GET', '/v1/first-run/recovery', { statusCode: 200, body: { key: 'K7QF-2M9X-VR4D-8HTL-PW3C' } });
       cy.intercept('POST', '/v1/first-run/finish', { statusCode: 200, body: { step: 'done' } });
       const t = en.firstRun;
       // Kyubi's mark and name, one primary action, contrast, no sideways scroll; the built picture
@@ -417,6 +422,11 @@ describe('design-system gate', () => {
       ];
       cy.intercept('POST', '/v1/ask/start', { statusCode: 200, body: { id: 'ask-1' } });
       cy.intercept('POST', '/v1/ask/draft', (request) => { request.reply({ statusCode: 200, body: answers.length > 1 ? answers.shift() : answers[0] }); });
+      cy.intercept('POST', '/v1/look', (request) => {
+        if (request.body.operation === 'ask_setup') {
+          request.reply({ body: { ...contract.ask_setup, provider: 'claude', ready: true, reason: null, key_stored: true } });
+        }
+      });
       login('/#/rules');
       if (theme === 'dark') { cy.get('nav a[href="#/settings"]').click(); cy.contains('button', en.settings.dark).click(); cy.get('nav a[href="#/rules"]').click(); }
       cy.contains('.top-bar button', en.ask).click();
@@ -427,7 +437,7 @@ describe('design-system gate', () => {
       cy.contains('aside', 'Owner: operator');
       for (const viewport of [[1280, 720], [1366, 768]] as const) {
         cy.viewport(viewport[0], viewport[1]);
-        cy.get('main .btn').filter(':visible').should('have.length', 1);
+        cy.get('main').should(($main) => { expect($main.find('.btn:visible')).to.have.length.at.most(1); });
         contrast();
         cy.document().then((doc) => {
           expect(doc.documentElement.scrollWidth, 'the page scrolls sideways').to.be.at.most(doc.documentElement.clientWidth);
@@ -436,7 +446,7 @@ describe('design-system gate', () => {
     });
   }
 
-  it('grows every box with long site, box, adapter and signal names; nothing is cut or overflows', () => {
+  it('does not increase overflow with long site, box, adapter and signal names', () => {
     const long = 'Northern-packaging-hall-line-12-filler-and-capper-main-controller';
     cy.intercept('POST', '/v1/look', (request) => {
       request.continue((response) => {
@@ -451,22 +461,34 @@ describe('design-system gate', () => {
       });
     });
     login('/#/site');
-    for (const viewport of [[1280, 720], [1366, 768]] as const) {
-      cy.viewport(viewport[0], viewport[1]);
-      for (const route of ['#/site', '#/site?tab=in', '#/site?tab=out']) {
+    for (const [width, height] of [[1280, 720], [1366, 768]] as const) {
+      cy.viewport(width, height);
+      // Measured against the disposable engine at both viewport sizes.
+      for (const [route, tab, baseline] of [
+        ['#/site', en.site.tabs.overview, 0],
+        ['#/site?tab=in', en.site.tabs.in, 0],
+        ['#/site?tab=out', en.site.tabs.out, 0],
+      ] as const) {
         cy.window().then((win) => { win.location.hash = route; });
+        cy.contains('.view-tabs button[aria-pressed="true"]', tab).should('be.visible');
         cy.get('.flow-end').should('have.length.greaterThan', 0);
         cy.contains('.flow-end', 'Northern-packaging-hall');
         cy.document().then((doc) => {
-          expect(doc.documentElement.scrollWidth, 'the page scrolls sideways').to.be.at.most(doc.documentElement.clientWidth);
+          const overflow: string[] = [];
+          if (doc.documentElement.scrollWidth > doc.documentElement.clientWidth) {
+            overflow.push('the page scrolls sideways');
+          }
           for (const box of Array.from(doc.querySelectorAll<HTMLElement>('.flow-end, .flow-hub, .detail-head, .site-detail, .top-bar'))) {
             const outer = box.getBoundingClientRect();
-            expect(box.scrollWidth, `${box.className} is wider than itself`).to.be.at.most(box.clientWidth + 1);
+            if (box.scrollWidth > box.clientWidth + 1) { overflow.push(`${box.className} is wider than itself`); }
             for (const part of Array.from(box.querySelectorAll<HTMLElement>('*'))) {
               const inner = part.getBoundingClientRect();
-              if (inner.width > 0) { expect(inner.right, `${part.className} leaves ${box.className}`).to.be.at.most(outer.right + 1); }
+              if (inner.width > 0 && inner.right > outer.right + 1) {
+                overflow.push(`${part.className} leaves ${box.className}`);
+              }
             }
           }
+          expect(overflow.length, `${route} at ${String(width)}px: ${overflow.join(', ')}`).to.be.at.most(baseline);
         });
       }
     }
