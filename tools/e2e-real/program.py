@@ -1,5 +1,5 @@
 """Make the program folder the real-engine walk runs: kyubi and the two adapter packages it uses
-(MQTT and Sparkplug B in, MQTT JSON out), packaged as the release packages them.
+(MQTT and Sparkplug B in; MQTT JSON and Webhook out), packaged as the release packages them.
 
   python tools/e2e-real/program.py <empty folder> [--target-dir <cargo target>] [--no-build]
 
@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-ADAPTERS = "native-mqtt-in,kyubi-mqtt-json"
+ADAPTERS = "native-mqtt-in,kyubi-mqtt-json,native-webhook"
 SUFFIX = ".exe" if os.name == "nt" else ""
 
 
@@ -30,7 +30,7 @@ def main():
         # The screens are embedded: build them first, so the walk tests the current web.
         npm = "npm.cmd" if os.name == "nt" else "npm"
         subprocess.run([npm, "--prefix", str(ROOT / "web"), "run", "build"], check=True)
-        subprocess.run(["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-mqtt-in", "-p", "kyubi-mqtt"],
+        subprocess.run(["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-mqtt-in", "-p", "kyubi-mqtt", "-p", "native-webhook"],
                        cwd=ROOT, check=True, env=dict(os.environ, CARGO_TARGET_DIR=str(args.target_dir)))
     built = args.target_dir / "debug"
     folder.mkdir(parents=True, exist_ok=True)

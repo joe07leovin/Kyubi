@@ -20,7 +20,9 @@ real-flow.real.cy.ts and first-run.real.cy.ts (was stubbed); `npm run e2e:real`.
 | Choose points against the set-up draft (not applied) | 3 points listed (Speed, Pressure, bdSeq) |
 | Test → a reading; Tag names; output MQTT JSON checked; sign | ok |
 | Site › In | flowing, 2 tags, readings counted |
-| Total | walked in 63–64 s (+ ~10 s start) |
+| Total | 12 steps in 52–54 s (+ ~10 s start); step 13 expected-pending |
 | Bug fixed | first Next saved but did not go on: a draft poll arrived before the job's end, the wait never fired (useDraftEdit; regression test useDraftEdit.test.tsx) |
-| Seen, not fixed (screens' lane) | Tag names step empty during set-up ("That tag is not in the mapping any more."); Site › In value shows the record JSON, not the number; header "Site not named" after signing; output CA is a typed path |
+| Naming fixed | configured points without a row become unsure rows at signing and at start (front_door_naming.rs); Tags shows the pattern and the points; test every_configured_point_without_a_row_is_offered_to_name |
+| Expected-pending | webhook gets kind 36 (at-rest Encrypted) records, readable fields null: the core builder's fix; step 13 fails, said as such |
+| Seen, not fixed | Tags is empty until signing (candidates come from configured sources; the safer option: Sign not blocked, unnamed points wait in Tags); Site › In value shows the record JSON; header "Site not named" after signing |
 | Not run here | Cypress (no binary in this container): specs compile and lint; the Playwright run is the proof |

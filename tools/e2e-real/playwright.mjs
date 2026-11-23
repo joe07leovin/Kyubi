@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { start, step } from './launch.mjs';
+import { start, step, typedAt } from './launch.mjs';
 
 const WALK = JSON.parse(readFileSync(new URL('../../web/cypress/real/walk.json', import.meta.url), 'utf8'));
 
@@ -14,7 +14,7 @@ const WALK = JSON.parse(readFileSync(new URL('../../web/cypress/real/walk.json',
 function value(v, world) {
   const text = String(v);
   if (!text.startsWith('$')) return text;
-  const named = { $code: world.code, $port: String(world.broker.port), $ca: world.ca, $user: world.broker.user, $password: world.broker.password };
+  const named = { $code: world.code, $port: String(world.broker.port), $ca: world.ca, $user: world.broker.user, $password: world.broker.password, $webhook: world.webhook.url };
   if (!(text in named)) throw new Error(`the walk names ${text}, which the world does not have`);
   return named[text];
 }
@@ -46,6 +46,23 @@ async function act(page, world, [kind, a, b]) {
     case 'tick': return page.getByLabel(new RegExp(`^${a.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}`)).check();
     case 'press': return press(page, a);
     case 'pressAt': return page.locator(a).first().click();
+    case 'delivered': {
+      const end = Date.now() + (a ?? 60) * 1000;
+      while (world.webhook.bodies().length === 0) {
+        if (Date.now() > end) throw new Error('the webhook received no record');
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      return undefined;
+    }
+    case 'typed': {
+      const end = Date.now() + (b ?? 60) * 1000;
+      for (;;) {
+        const missing = typedAt(world.webhook.bodies(), a);
+        if (missing === null) return undefined;
+        if (Date.now() > end) throw new Error(missing);
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+    }
     case 'gone': return page.locator(a).first().waitFor({ state: 'detached', timeout: 20000 });
     case 'see': return page.getByText(a).first().waitFor({ state: 'visible', timeout: (b ?? 20) * 1000 });
     default: throw new Error(`unknown walk action ${kind}`);
@@ -60,10 +77,20 @@ const began = Date.now();
 let failed = null;
 try {
   for (const [i, s] of WALK.entries()) {
-    step(`${i + 1}/${WALK.length} ${s.say}`);
-    for (const a of s.act) await act(page, world, a);
+    step(`${i + 1}/${WALK.length} ${s.say}${s.pending ? ' (expected-pending)' : ''}`);
+    try {
+      for (const a of s.act) await act(page, world, a);
+    } catch (e) {
+      // An expected-pending step still fails the run, said as such: never silently skipped.
+      if (s.pending) throw new Error(`EXPECTED-PENDING: ${s.pending}. ${e.message.split('\n')[0]}`);
+      throw e;
+    }
   }
   step(`walked in ${Math.round((Date.now() - began) / 1000)} s`);
+  if (process.env.KYUBI_E2E_SHOTS) {
+    mkdirSync(process.env.KYUBI_E2E_SHOTS, { recursive: true });
+    await page.screenshot({ path: join(process.env.KYUBI_E2E_SHOTS, 'end.png'), fullPage: true });
+  }
 } catch (e) {
   failed = e;
   const shots = process.env.KYUBI_E2E_SHOTS ?? join(world.dir, 'shots');

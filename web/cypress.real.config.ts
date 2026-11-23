@@ -17,7 +17,7 @@ export default defineConfig({
     viewportWidth: 1366,
     viewportHeight: 900,
     async setupNodeEvents(on) {
-      const { start, step } = await import('../tools/e2e-real/launch.mjs');
+      const { start, step, typedAt } = await import('../tools/e2e-real/launch.mjs');
       let world: World | null = null;
       const stop = () => { world?.stop(); world = null; };
       on('task', {
@@ -25,9 +25,11 @@ export default defineConfig({
         freshWorld: async () => {
           stop();
           world = await start();
-          return { url: world.url, code: world.code, ca: world.ca, broker: world.broker };
+          return { url: world.url, code: world.code, ca: world.ca, broker: world.broker, webhook: { url: world.webhook.url } };
         },
         engineLog: () => world?.log() ?? '',
+        webhookBodies: () => world?.webhook.bodies().length ?? 0,
+        webhookTyped: (point: string) => (world === null ? 'no world' : typedAt(world.webhook.bodies(), point)),
       });
       on('after:run', () => { stop(); });
     },

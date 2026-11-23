@@ -9,6 +9,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
+import { createServer as createHttpServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sparkplugPayload } from './sparkplug.mjs';
@@ -66,6 +67,32 @@ function certificates(dir, openssl) {
   run(openssl, ['x509', '-req', '-in', at('broker.csr'), '-CA', at('ca.pem'), '-CAkey', at('ca.key'), '-CAcreateserial',
     '-days', '2', '-extfile', at('san.cnf'), '-out', at('broker.pem')]);
   return { ca: at('ca.pem'), cert: at('broker.pem'), key: at('broker.key') };
+}
+
+/** A local webhook receiver: keeps every JSON body posted to it (test data only). */
+async function receiver() {
+  const bodies = [];
+  const server = createHttpServer((request, response) => {
+    let text = '';
+    request.on('data', (chunk) => { text += chunk; });
+    request.on('end', () => {
+      try { bodies.push(JSON.parse(text)); } catch { bodies.push({ unreadable: text.slice(0, 2000) }); }
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end('{}');
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  return { url: `http://127.0.0.1:${port}/events`, bodies, stop: () => server.close() };
+}
+
+/** Whether the webhook received a readable record of `point` with a value and a time. */
+export function typedAt(bodies, point) {
+  const values = ['value_f64', 'value_i64', 'value_u64', 'value_bool', 'value_text'];
+  const of = bodies.map((b) => b?.readable).filter((r) => r && r.point === point);
+  if (of.length === 0) return `no readable record of ${point} (records: ${bodies.length}, kinds: ${[...new Set(bodies.map((b) => b?.readable?.kind))].join(',')})`;
+  const typed = of.find((r) => values.some((v) => r[v] !== null && r[v] !== undefined && !(v === 'value_text' && String(r[v]).startsWith('{'))) && r.source_time_ms !== null);
+  return typed ? null : `${point}: no typed value with a source time in ${of.length} records`;
 }
 
 /** The Sparkplug B publisher: NBIRTH, DBIRTH, then a DDATA every second, EXAMPLE names only. */
@@ -144,8 +171,8 @@ export async function start() {
     run(kyubi, ['--config', config, 'first-run', 'prepare']);
     const port = Number(/bind\s*=\s*"[^"]*:(\d+)"/.exec(readFileSync(join(settings, 'front-door.toml'), 'utf8'))?.[1] ?? 0);
     if (!port) throw new Error('the front door settings name no port');
-    run(kyubi, ['--config', config, 'adapters', 'bundled', '--set', 'native-mqtt-in,kyubi-mqtt-json']);
-    step('first run prepared; MQTT and Sparkplug B in and MQTT out installed');
+    run(kyubi, ['--config', config, 'adapters', 'bundled', '--set', 'native-mqtt-in,kyubi-mqtt-json,native-webhook']);
+    step('first run prepared; MQTT and Sparkplug B in, MQTT out and Webhook installed');
     const engine = spawn(kyubi, ['--config', config, 'run'], { stdio: ['ignore', 'pipe', 'pipe'], cwd: dir });
     let tail = '';
     const keep = (b) => { tail = (tail + b.toString()).slice(-4000); };
@@ -161,10 +188,13 @@ export async function start() {
     }, 90);
     await until('the front door', async () => { try { return (await fetch(`${url}/v1/first-run`)).status === 200; } catch { return false; } }, 60);
     step(`kyubi run at ${url}; one-time code read from its file`);
+    const hook = await receiver();
+    children.push(hook);
+    step(`webhook receiver at ${hook.url}`);
     const pubber = publisher(pub, broker, certs.ca);
     children.push(pubber);
     step(`Sparkplug publisher: ${pubber.group}/${pubber.node}/${pubber.device} (EXAMPLE names)`);
-    return { url, code, ca: certs.ca, broker, device: pubber.device, dir, log: () => tail, stop };
+    return { url, code, ca: certs.ca, broker, device: pubber.device, dir, webhook: { url: hook.url, bodies: () => hook.bodies }, log: () => tail, stop };
   } catch (e) {
     stop();
     throw e;
