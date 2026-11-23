@@ -112,6 +112,25 @@ describe('Site › Tags', () => {
     expect(await screen.findByText(t.undone(2))).toBeTruthy();
   });
 
+  it('keeps the pattern and leaves placement available when a fitting page fails', async () => {
+    window.location.hash = '#/site?tab=tags';
+    const { node, fake } = engineFor(engine({
+      'look:tag_pattern': (body: Record<string, unknown>) => {
+        if (body.show !== 'fit') { return byShow(body); }
+        return body.after === null
+          ? { status: 200, body: view({ rows: { items: view().rows.items.slice(0, 1), next: 'second-page' } }) }
+          : { status: 503, body: { error: 'unavailable' } };
+      },
+    }), <SiteScreen />);
+    render(node);
+    const place = await screen.findByRole('button', { name: t.placeAll(2) });
+    fireEvent.click(place);
+    expect(await screen.findByText(en.refused.unavailable)).toBeTruthy();
+    expect(place).toHaveProperty('disabled', false);
+    expect(screen.getByLabelText(t.meaningOf('PK2'))).toHaveProperty('value', 'Packing 2');
+    expect(fake.calls.find((call) => call.path === '/v1/context/apply')).toBeUndefined();
+  });
+
   it('places selected tags, or one place chosen for them, with the digest of exactly those tags', async () => {
     window.location.hash = '#/site?tab=tags';
     const { node, fake } = engineFor(engine(), <SiteScreen />);

@@ -94,6 +94,7 @@ const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
 
 export const en = {
+  changePartial: (completed: number, total: number) => `${count(completed)} of ${count(total)} changes were saved. The remaining changes stopped. Check the current changes before continuing.`,
   notifications: {
     newFault: 'New fault', dismissToast: 'Dismiss fault notification',
     title: 'Notifications', close: 'Close notifications', now: 'Now', waiting: 'Waiting for you',

@@ -7,7 +7,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import type { NamePattern, PatternColumn, PatternRow, TagPatternView, TagRef, TagShow } from '../../api/types';
 import { queryKeys } from '../../api/queryKeys';
-import { useEngineChange, type Outcome } from '../../app/change';
+import { operation, useEngineChange, type Outcome } from '../../app/change';
 import { useAttention } from '../../app/Faults';
 import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
@@ -19,7 +19,7 @@ import { tone } from '../../components/State';
 import { Table } from '../../components/Table';
 import { TextField } from '../../components/TextField';
 import { ViewTabs } from '../../components/ViewTabs';
-import { after } from '../../lib/timers';
+import { after, within } from '../../lib/timers';
 import { tagDigest } from '../../lib/tagDigest';
 import { en } from '../../strings/en';
 
@@ -79,7 +79,7 @@ interface Placing {
   /** The tags of the last placing, for Undo. */
   readonly last: readonly TagRef[];
   readonly undone: number;
-  readonly place: (view: TagPatternView, pattern: NamePattern, tags: readonly TagRef[] | null, cells: Readonly<Record<string, string>>) => void;
+  readonly place: (view: TagPatternView, pattern: NamePattern, tags: readonly TagRef[] | null, cells: Readonly<Record<string, string>>, done?: () => void) => void;
   readonly undo: (view: TagPatternView) => void;
 }
 
@@ -93,9 +93,9 @@ function usePlacing(): Placing {
   const [last, setLast] = useState<readonly TagRef[]>([]);
   const [undone, setUndone] = useState(0);
   const finish = async (outcome: Outcome, placed: readonly TagRef[]) => {
-    await cache.invalidateQueries({ queryKey: queryKeys.engine });
     setBusy(false);
     setSaid(outcome);
+    await cache.invalidateQueries({ queryKey: queryKeys.engine });
     setLast(outcome.kind === 'done' ? placed : []);
   };
   /** Every waiting tag that fits, page by page, so a placing of all of them can be undone. */
@@ -103,7 +103,7 @@ function usePlacing(): Placing {
     const out: TagRef[] = [];
     let after: string | null = null;
     do {
-      const page: TagPatternView = await client.tagPattern({ pattern, show: 'fit', search: null, after, limit: settings.page_items });
+      const page: TagPatternView = await within(settings.change_wait_ms, (signal) => client.tagPattern({ pattern, show: 'fit', search: null, after, limit: settings.page_items }, signal));
       out.push(...page.rows.items.map((r) => r.tag));
       after = page.rows.next;
     } while (after !== null);
@@ -111,20 +111,23 @@ function usePlacing(): Placing {
   };
   return {
     busy, said, last, undone,
-    place: (view, pattern, tags, cells) => {
+    place: (view, pattern, tags, cells, done) => {
       setBusy(true);
       setSaid(null);
       setUndone(0);
-      void (async () => {
-        const chosen = tags ?? await fitting(pattern);
+      let chosen: readonly TagRef[] = [];
+      void operation(async () => {
+        chosen = tags ?? await fitting(pattern);
         const digest = tags === null ? view.fit_digest : await tagDigest(chosen);
         const evidence = view.evidence.find((e) => !e.needs_shift)?.id;
-        const outcome = await engineChange(() => client.review(view.view, {
+        return engineChange(() => client.review(view.view, {
           edit: 'place', pattern, tags: tags ?? [], count: tags === null ? view.fit : chosen.length, digest, cells,
           ...(evidence === undefined ? {} : { evidence }),
         }).then((review) => client.apply(review)));
+      }).then(async (outcome) => {
         await finish(outcome, chosen);
-      })();
+        if (outcome.kind === 'done') { done?.(); }
+      });
     },
     undo: (view) => {
       const tags = last;
@@ -228,7 +231,7 @@ function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch }: 
       {selected.size === 0 ? null : (
         <div className="bulk-bar" {...tone('selected')}>
           <span><strong className="figure">{t.selected(selected.size)}</strong></span>
-          <button type="button" className="btn-2 btn-blued" disabled={placing.busy || chosen.length === 0 || (!named && rows.every((r) => !selected.has(key(r.tag)) || r.place.length === 0))} onClick={() => { placing.place(view, pattern, chosen, {}); setSelected(new Set()); }}>{t.accept}</button>
+          <button type="button" className="btn-2 btn-blued" disabled={placing.busy || chosen.length === 0 || (!named && rows.every((r) => !selected.has(key(r.tag)) || r.place.length === 0))} onClick={() => { placing.place(view, pattern, chosen, {}, () => { setSelected(new Set()); }); }}>{t.accept}</button>
           <button type="button" className="btn-2" disabled={placing.busy || chosen.length === 0} onClick={() => { setCells({}); setChanging(true); }}>{t.changePlace}</button>
           <button type="button" className="linkish" onClick={() => { setSkipped(new Set([...skipped, ...selected])); setSelected(new Set()); }}>{t.skip}</button>
         </div>
@@ -245,9 +248,7 @@ function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch }: 
         onConfirm={() => {
           const filled: Record<string, string> = {};
           for (const [level, value] of Object.entries(cells)) { if (value.trim() !== '') { filled[level] = value.trim(); } }
-          placing.place(view, pattern, chosen, filled);
-          setChanging(false);
-          setSelected(new Set());
+          placing.place(view, pattern, chosen, filled, () => { setChanging(false); setSelected(new Set()); });
         }}
       >
         {view.levels.map((level) => (

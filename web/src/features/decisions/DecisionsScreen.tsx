@@ -8,7 +8,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { EvidenceKind, LinkProposalsView, MappingEdit, UnsureTag, UnsureView } from '../../api/types';
-import { useEngineChange, type Outcome } from '../../app/change';
+import { sequence, useEngineChange, type Outcome } from '../../app/change';
 import { useAttention } from '../../app/Faults';
 import { useDecisionCount } from '../../app/decisions';
 import { useUnsure } from '../../app/Naming';
@@ -23,6 +23,7 @@ import { Pager } from '../../components/Pager';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { TabPanel } from '../../components/TabPanel';
 import type { Tab } from '../../components/ViewTabs';
+import { within } from '../../lib/timers';
 import { en } from '../../strings/en';
 import { queryKeys } from '../../api/queryKeys';
 
@@ -65,7 +66,7 @@ export function DecisionsScreen() {
   return <>
     <ScreenHeader title={en.nav.decisions} />
     <TabPanel label={d.filters} tabs={tabs} selected={shown} onSelect={setFilter}>
-    {decide.said === null ? null : <p className={decide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{decide.said.kind === 'done' ? en.model.done : decide.said.kind === 'refused' ? en.refused[decide.said.code] : en.unreachable.title}</p>}
+    {decide.said === null ? null : <p className={decide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{decide.partial ?? (decide.said.kind === 'done' ? en.model.done : decide.said.kind === 'refused' ? en.refused[decide.said.code] : en.unreachable.title)}</p>}
     {pending === null || state.kind !== 'ready' ? null : (
       <Question pending={pending} kinds={state.data.evidence} busy={decide.busy} onCancel={() => { setPending(null); }} onConfirm={(evidence) => { decide.run(pending.view, pending.edits(evidence), () => { setPending(null); }); }} />
     )}
@@ -235,34 +236,30 @@ function Question({ pending, kinds, busy, onConfirm, onCancel }: {
 
 /** Several mapping edits in a row, each reviewed on the view the last one left. */
 function useDecide(after: () => void) {
-  const { client } = useEngine();
+  const { client, settings } = useEngine();
   const engineChange = useEngineChange();
   const cache = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<Outcome | null>(null);
+  const [partial, setPartial] = useState<string | null>(null);
   return {
     busy,
     said,
+    partial,
     run: (view: string, edits: readonly MappingEdit[], done: () => void) => {
       setBusy(true);
       setSaid(null);
-      const all = async (): Promise<Outcome> => {
-        let on = view;
-        let last: Outcome = { kind: 'done' };
-        for (const [at, edit] of edits.entries()) {
-          if (at > 0) { on = (await client.unsure({ after: null, limit: 1 })).view; }
-          const base = on;
-          last = await engineChange(() => client.review(base, edit).then((review) => client.apply(review)));
-          if (last.kind !== 'done') { break; }
-        }
-        return last;
-      };
-      void all().then(async (outcome) => {
-        await cache.invalidateQueries({ queryKey: queryKeys.engine });
+      setPartial(null);
+      void sequence(edits, async (edit, completed) => {
+        const base = completed === 0 ? view : (await within(settings.change_wait_ms, (signal) => client.unsure({ after: null, limit: 1 }, signal))).view;
+        return engineChange(() => client.review(base, edit).then((review) => client.apply(review)));
+      }).then(({ outcome, completed }) => {
         setBusy(false);
         setSaid(outcome);
+        if (outcome.kind !== 'done' && completed > 0) { setPartial(en.changePartial(completed, edits.length)); }
         done();
         after();
+        void cache.invalidateQueries({ queryKey: queryKeys.engine });
       });
     },
   };
