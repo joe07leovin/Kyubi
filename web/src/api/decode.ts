@@ -223,7 +223,8 @@ const readingView = object<ReadingView>({
   at_ms: nullable(count),
   gap: nullable(gapView),
   unconfirmed: flag,
-  parts: list(text),
+  // A reading from an engine before name parts: its name is one part.
+  parts: (value, path) => (value === undefined ? [] : list(text)(value, path)),
 });
 
 const signalRef = object<SignalRef>({ source: text, address: text });

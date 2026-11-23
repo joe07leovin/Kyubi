@@ -72,7 +72,7 @@ describe('Site tabs', () => {
     expect(await screen.findByRole('heading', { level: 2, name: /press-2/ })).toBeTruthy();
     expect(screen.getByText('connection refused')).toBeTruthy();
     expect(screen.getByText('test-adapter')).toBeTruthy();
-    expect(await screen.findByText('Plant/Press 1/oil temperature')).toBeTruthy();
+    expect(await screen.findByText('oil temperature')).toBeTruthy();
     expect(within(screen.getByRole('group', { name: t.sections })).getByRole('button', { name: /^In/ }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: /press-1/ }));
     expect(await screen.findByRole('heading', { level: 2, name: /press-1/ })).toBeTruthy();

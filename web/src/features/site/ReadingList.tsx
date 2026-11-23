@@ -95,7 +95,7 @@ export function ReadingList({ source }: { readonly source: string }) {
   const [mode, setMode] = useUrlState('readings', 'device');
   const [find, setFind] = useState('');
   return (
-    <section className="plate readings" aria-labelledby="readings-title">
+    <section className="plate readings" aria-label={s.readings}>
       <Show state={state}>
         {(all, at) => <Body all={all.items} total={all.total} notTracked={all.notTracked} at={at} mode={mode === 'flat' ? 'flat' : 'device'} setMode={setMode} find={find} setFind={setFind} />}
       </Show>

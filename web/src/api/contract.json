@@ -601,6 +601,7 @@
             "at_ms": 1,
             "gap": null,
             "meaning": null,
+            "parts": [],
             "point": "press-1 D:100",
             "quality": "good",
             "source": "press-1",
@@ -816,6 +817,10 @@
           "at_ms": 1,
           "gap": null,
           "meaning": "site/press/oil",
+          "parts": [
+            "press-1",
+            "D:100"
+          ],
           "point": "press-1 D:100",
           "quality": "good",
           "source": "press-1",
@@ -831,6 +836,10 @@
             "last_seen_ms": 0
           },
           "meaning": null,
+          "parts": [
+            "press-1",
+            "D:7"
+          ],
           "point": "press-1 D:7",
           "quality": null,
           "source": "press-1",

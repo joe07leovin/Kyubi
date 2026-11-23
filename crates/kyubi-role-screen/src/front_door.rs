@@ -1453,7 +1453,12 @@ impl Ports {
         let mut items = Vec::new();
         for envelope in scoped.into_iter().skip(start).take(limit.get()) {
             if let Some(l) = names.latest_of(envelope, policy.inspection) {
-                let parts = kyubi_syntax::pattern::parts(&l.point, separator.as_deref());
+                let parts = reading_parts(
+                    &l.point,
+                    l.meaning.as_deref(),
+                    l.unconfirmed,
+                    separator.as_deref(),
+                );
                 items.push(api::ReadingView {
                     source: names
                         .channel_of(envelope)
@@ -2865,3 +2870,52 @@ mod rules;
 mod schemas;
 #[path = "front_door_writes.rs"]
 mod writes;
+
+/// A reading's name in parts: a confirmed tag at its place in the model (the levels of its
+/// resolved context, which the model writes joined by "/"), else the source's own name split
+/// where that source's names split (`separator`, learned by the syntax engine).
+pub(crate) fn reading_parts(
+    point: &str,
+    meaning: Option<&str>,
+    unconfirmed: bool,
+    separator: Option<&str>,
+) -> Vec<String> {
+    match meaning {
+        Some(path) if !unconfirmed && !path.is_empty() => path
+            .split('/')
+            .filter(|p| !p.is_empty())
+            .map(str::to_owned)
+            .collect(),
+        _ => kyubi_syntax::pattern::parts(point, separator),
+    }
+}
+
+#[cfg(test)]
+mod reading_parts_tests {
+    #[test]
+    fn a_named_tag_sits_at_its_model_place_and_a_raw_one_where_its_source_splits() {
+        assert_eq!(
+            super::reading_parts("Burnaby/PLC1/GAA3/MAA1/PV", None, true, Some("/")),
+            ["Burnaby", "PLC1", "GAA3", "MAA1", "PV"]
+        );
+        assert_eq!(
+            super::reading_parts(
+                "DUB-PK1-P101-SPD",
+                Some("Dublin/Packing 1/Pump 101/speed"),
+                false,
+                Some("-")
+            ),
+            ["Dublin", "Packing 1", "Pump 101", "speed"]
+        );
+        // Named but waiting for a new look: still where the source puts it.
+        assert_eq!(
+            super::reading_parts(
+                "DUB-PK1-P101-SPD",
+                Some("Dublin/Packing 1/Pump 101/speed"),
+                true,
+                Some("-")
+            ),
+            ["DUB", "PK1", "P101", "SPD"]
+        );
+    }
+}

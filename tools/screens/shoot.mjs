@@ -167,10 +167,41 @@ async function clickFirst(page, name) {
   if (await button.count() > 0) { await button.click(); await page.waitForTimeout(600); }
 }
 
+/** 500 signals shaped like the live plant (Sparkplug names, long ones among them), for the
+ * readings picture: grouped by origin path, drawn only while on screen. */
+function manyReadings() {
+  const now = Date.now();
+  const kinds = [['MAA', 'waterPressurePV', 'bar', 4.1], ['TAC', 'busVoltage', 'V', 231.4], ['TAC', 'motorCurrent', 'A', 12.8], ['FT', 'flowTotal', 'm³', 8214], ['TT', 'supplyTemperatureAfterTheSecondHeatExchangerOnTheNorthSide', '°C', 61.2]];
+  const items = [];
+  for (let i = 0; i < 500; i += 1) {
+    const [eq, signal, unit, base] = kinds[i % kinds.length];
+    const group = `GAA${String(1 + Math.floor(i / 20))}`;
+    const parts = ['Burnaby', 'PLC1', group, `${eq}${String(1 + (i % 7))}`, signal];
+    const stale = i % 37 === 0;
+    items.push({ source: 'plant-broker', address: `spBv1.0/Burnaby/DDATA/PLC1/${group}:${String(i)}`, point: parts.join('/'), meaning: null, value: (base + (i % 9) / 10).toFixed(2), unit, quality: i % 61 === 0 ? 'bad' : 'good', at_ms: now - (stale ? 9 * 60_000 : 1_000), gap: null, unconfirmed: true, parts });
+  }
+  return { total: items.length, not_tracked: 0, page: { items, next: null } };
+}
+async function readingsAt(page) {
+  const many = manyReadings();
+  await page.route('**/v1/look', async (route) => {
+    const body = route.request().postDataJSON() ?? {};
+    if (body.operation === 'readings') { return route.fulfill({ json: many }); }
+    if (body.operation === 'trend') {
+      const width = Math.round((body.to_ms - body.from_ms) / body.points);
+      return route.fulfill({ json: { series: body.signals.map((signal, n) => ({ signal, width_ms: width, buckets: Array.from({ length: body.points }, (_, k) => { const v = 4 + Math.sin((k + n) / 4) * 0.2 + k * 0.01; return [body.from_ms + k * width, v, v, v, v, 1]; }) })) } });
+    }
+    return route.fallback();
+  });
+  await open(page, '#/site?tab=in');
+  await page.waitForTimeout(1500);
+}
+
 /** name → how to reach it (signed in, theme set). */
 const shots = {
   'site.built': (p) => open(p, '#/site'),
   'site-in.built': (p) => open(p, '#/site?tab=in'),
+  'site-readings.built': async (p) => { await readingsAt(p); await p.locator('.readings').scrollIntoViewIfNeeded(); await p.waitForTimeout(800); },
   'site-out.built': (p) => open(p, '#/site?tab=out'),
   'site-writes.built': (p) => open(p, '#/site?tab=writes'),
   'site-kept.built': async (p) => { await open(p, '#/site?tab=kept'); await p.waitForTimeout(1500); },
@@ -257,8 +288,12 @@ for (const theme of THEMES) {
         if (process.env.KYUBI_SHOTS_FAILED !== undefined) { await page.screenshot({ path: join(process.env.KYUBI_SHOTS_FAILED, `${name}-${w}x${h}-${theme}.png`) }); }
         continue;
       }
-      await page.screenshot({ path: join(V27, `${name}-${w}x${h}-${theme}.png`) });
+      const design = name.slice(0, name.indexOf('.built'));
+      const beside = existsSync(join(ROOT, 'docs/designs', `${design}.html`)) ? join(ROOT, 'docs/designs') : V27;
+      await page.screenshot({ path: join(beside, `${name}-${w}x${h}-${theme}.png`) });
       await checked(page, `${name}-${w}x${h}-${theme}`);
+      await page.unroute('**/v1/look').catch(() => {});
+      await stub(page, { ask: true });
       made += 1;
     }
     if ('install-wizard'.includes(only) || only.startsWith('install-wizard')) {
