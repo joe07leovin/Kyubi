@@ -962,6 +962,20 @@
       }
     }
   ],
+  "schema_check": [
+    {
+      "id": "company-lines",
+      "problem": null
+    },
+    {
+      "id": null,
+      "problem": "The file is not a schema pack: line 2: invalid string"
+    }
+  ],
+  "schema_check_query": {
+    "operation": "schema_check",
+    "text": "id = \"company-lines\""
+  },
   "schema_drafts": [
     {
       "elapsed_ms": 400,
@@ -1373,6 +1387,10 @@
     {
       "edit": "schema",
       "pack": "isa95"
+    },
+    {
+      "edit": "schema_upload",
+      "text": "id = \"company-lines\""
     },
     {
       "adapter": "reader",

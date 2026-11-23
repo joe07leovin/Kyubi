@@ -13,18 +13,38 @@ use std::path::Path;
 /// The card role of a pack that only reads tag names (pack data: `[card] role`).
 pub const NAMING_ROLE: &str = "naming";
 
+/// The category of a pack a person uploaded whose card names none.
+pub const COMPANY: &str = "Company";
+
+/// Check an uploaded pack's `text` against the packs in `directory` and those already uploaded
+/// (`company`): its id when a site can use it, else why not, in plain words.
+///
+/// # Errors
+/// Why the text is not a pack a site can use.
+pub fn check_upload(
+    directory: &Path,
+    company: &[String],
+    text: &str,
+    limit: NonZeroUsize,
+) -> Result<String, String> {
+    Catalog::load_with(directory, company, limit)
+        .map_err(|e| e.to_string())?
+        .check_upload(text)
+}
+
 /// The selectable packs in `directory`, at most `items`, with `in_use` marked.
 ///
 /// # Errors
 /// The packs cannot be read or composed.
 pub fn choices(
     directory: &Path,
+    company: &[String],
     in_use: &[String],
     defaults: &BTreeMap<String, String>,
     limit: NonZeroUsize,
     items: usize,
 ) -> Result<Vec<SchemaChoice>, String> {
-    let catalog = Catalog::load(directory, limit).map_err(|e| e.to_string())?;
+    let catalog = Catalog::load_with(directory, company, limit).map_err(|e| e.to_string())?;
     let mut out = Vec::new();
     for id in catalog.selectable() {
         if out.len() >= items {
@@ -46,13 +66,12 @@ pub fn choices(
         {
             continue;
         }
-        out.push(choice(
-            &engine,
-            id.clone(),
-            in_use.contains(&id),
-            defaults,
-            limit,
-        ));
+        let mut card = choice(&engine, id.clone(), in_use.contains(&id), defaults, limit);
+        // A pack a person uploaded is the company's own, unless its card names a category.
+        if catalog.is_company(&id) && card.category.is_empty() {
+            card.category = COMPANY.to_owned();
+        }
+        out.push(card);
     }
     // The recommended pack first, as people meet it.
     out.sort_by_key(|c| !c.recommended);
@@ -165,13 +184,14 @@ struct Sample {
 /// The pack cannot be read, its example cannot be rendered, or the sample does not encode.
 pub fn preview(
     directory: &Path,
+    company: &[String],
     pack_id: &str,
     levels: Option<&[String]>,
     site: Option<&str>,
     defaults: &BTreeMap<String, String>,
     limit: NonZeroUsize,
 ) -> Result<kyubi_engine_api::SchemaPreview, String> {
-    let catalog = Catalog::load(directory, limit).map_err(|e| e.to_string())?;
+    let catalog = Catalog::load_with(directory, company, limit).map_err(|e| e.to_string())?;
     if !catalog.selectable().iter().any(|id| id == pack_id) {
         return Err(format!("no schema pack {pack_id}"));
     }

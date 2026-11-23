@@ -142,7 +142,11 @@ impl Channels {
                     "[context] directory is required when packs are selected: no schema packs are shipped beside the program"
                 )
             })?;
-            Catalog::load(&directory, limit)?.select(&self.context_selection)?
+            let company = kyubi_context::schema_pack::company_texts(
+                &crate::state::schema_packs_of(self),
+                limit,
+            )?;
+            Catalog::load_with(&directory, &company, limit)?.select(&self.context_selection)?
         };
         let naming = if self.naming_selection.packs.is_empty() {
             kyubi_context::naming_pack::Naming::default()

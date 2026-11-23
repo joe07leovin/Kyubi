@@ -1137,6 +1137,12 @@ pub enum SetupEdit {
         /// Starter ids, each one the template offers.
         starters: Vec<String>,
     },
+    /// Upload the company's own schema pack and choose it: the engine checks the text as a
+    /// pack (the same checks as a shipped one), keeps it for the site and takes its id.
+    SchemaUpload {
+        /// The pack file's text.
+        text: String,
+    },
     /// Choose the schema pack that holds the site's context, by its identifier.
     Schema {
         /// One of the engine's offered packs; the engine checks it is offered.
@@ -1312,6 +1318,16 @@ impl PartialEq for AdapterChoice {
     }
 }
 impl Eq for AdapterChoice {}
+
+/// An uploaded schema pack as checked: its id when a site can use it, else why not.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SchemaCheck {
+    /// The pack's id when it can be used.
+    pub id: Option<String>,
+    /// Why it cannot, in plain words.
+    pub problem: Option<String>,
+}
 
 /// The chosen schema as the Schema step shows it, read only: its structure and one sample signal
 /// as it will be published, from the real payload encoder (`kyubi-payload`).
@@ -1498,6 +1514,8 @@ impl SetupDraft {
                 chosen.dedup();
                 next.stack = chosen;
             }
+            // The engine checks and keeps the pack, then records it as the pack it chose.
+            SetupEdit::SchemaUpload { .. } => return Err(invalid),
             SetupEdit::Schema { pack } => {
                 if pack.is_empty()
                     || pack.len() > max_bytes.get()
@@ -1648,7 +1666,7 @@ impl SetupDraft {
             SetupEdit::SiteName { .. } | SetupEdit::Template { .. } | SetupEdit::Stack { .. } => {
                 "name"
             }
-            SetupEdit::Schema { .. } => "schema",
+            SetupEdit::Schema { .. } | SetupEdit::SchemaUpload { .. } => "schema",
             SetupEdit::Add {
                 direction: Direction::Out,
                 ..

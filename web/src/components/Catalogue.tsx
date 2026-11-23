@@ -41,7 +41,7 @@ export interface CatalogueAction {
   readonly busy?: boolean | undefined;
 }
 
-export function Catalogue({ id, label, items, size, selected, chosen, onPick, detail, action, below, grid = false }: {
+export function Catalogue({ id, label, items, size, selected, chosen, onPick, detail, action, below, last, grid = false }: {
   /** Unique per screen: names the search field and the list. */
   readonly id: string;
   readonly label: string;
@@ -59,6 +59,8 @@ export function Catalogue({ id, label, items, size, selected, chosen, onPick, de
   readonly action?: CatalogueAction | undefined;
   /** What the screen shows under the list, in the same column (the schema's levels and types). */
   readonly below?: ReactNode;
+  /** One more card at the end of a grid (an upload), shown whatever the search. */
+  readonly last?: ReactNode;
   /** Picked from a grid of cards, as adapters are added (owner 2026-11-23: schemas too); the
    * recommended one carries its tag instead of a separate suggestion. */
   readonly grid?: boolean;
@@ -115,9 +117,9 @@ export function Catalogue({ id, label, items, size, selected, chosen, onPick, de
             {counts.map(([name, count]) => <button key={name} type="button" className="chip" aria-pressed={category === name} onClick={() => { setCategory(name); }}>{t.count(name, count)}</button>)}
           </div>
         </div>
-        {shown.length === 0 ? (above.size === 0 || words !== '' || category !== null ? <p className="help">{t.none}</p> : null)
+        {shown.length === 0 && (!grid || last === undefined) ? (above.size === 0 || words !== '' || category !== null ? <p className="help">{t.none}</p> : null)
           : action === undefined
-            ? (grid ? <PickGrid label={label} items={shown} selected={selected} onPick={onPick} />
+            ? (grid ? <PickGrid label={label} items={shown} selected={selected} onPick={onPick} last={last} />
               : <Rows id={id} label={label} items={shown} size={size} selected={selected} chosen={chosen} onPick={onPick} />)
             : <ActionRows label={label} items={shown} size={size} action={action} />}
         {below}
@@ -206,11 +208,12 @@ function Rows({ id, label, items, size, selected, chosen, onPick }: {
 
 /** Cards to pick one from (schemas): the same card as an adapter's, the picked one tinted, its
  * tag (Recommended, In use) under its line. */
-function PickGrid({ label, items, selected, onPick }: {
+function PickGrid({ label, items, selected, onPick, last }: {
   readonly label: string;
   readonly items: readonly CatalogueItem[];
   readonly selected: string | null;
   readonly onPick: (id: string) => void;
+  readonly last?: ReactNode;
 }) {
   return (
     <ul className="pkgs adapter-grid" aria-label={label}>
@@ -224,6 +227,7 @@ function PickGrid({ label, items, selected, onPick }: {
           </button>
         </li>
       ))}
+      {last === undefined ? null : <li>{last}</li>}
     </ul>
   );
 }

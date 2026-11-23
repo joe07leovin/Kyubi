@@ -3,6 +3,7 @@ import type { MachineTypeDraft, SchemaChoice, SetupDraftView, SetupEdit } from '
 import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { Catalogue } from '../../components/Catalogue';
+import { Icon } from '../../components/Icon';
 import { EmptyState } from '../../components/EmptyState';
 import { Plate } from '../../components/Plate';
 import { ViewTabs } from '../../components/ViewTabs';
@@ -32,7 +33,7 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
   readonly label: string;
 }) {
   const { settings } = useEngine();
-  const [choices] = usePoll((client, signal) => client.setupChoices(signal), 'setup_choices');
+  const [choices, refreshChoices] = usePoll((client, signal) => client.setupChoices(signal), 'setup_choices');
   const [picked, setPicked] = useState<string | null>(null);
   const [levels, setLevels] = useState<Level[] | null>(null);
   const [edited, setTypes] = useState<readonly MachineTypeDraft[] | null>(null);
@@ -119,6 +120,7 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
               // No schema evidence is gathered yet: the pack's recommended flag suggests it.
               suggested: s.recommended ? 0 : null,
             }))}
+            last={<UploadSchema busy={edit.busy} upload={(text, id) => { reset(); edit.submit({ edit: 'schema_upload', text }, () => { refreshChoices(); setPicked(id); }); }} />}
           /></Plate>
             {pack === null ? null : <>
               {template === null || template.machine_kinds.length === 0 ? null : (
@@ -259,26 +261,49 @@ function split(payload: string, lead: readonly string[]): { readonly first: stri
 }
 
 /** The deepest level the tree draws apart; deeper ones line up with it (no runaway indent). */
+/** The last card of the schema grid: a person's own pack file, checked by the engine as a shipped
+ * pack is (its reason in plain words when it cannot be used), then uploaded and chosen. */
+function UploadSchema({ busy, upload }: { readonly busy: boolean; readonly upload: (text: string, id: string) => void }) {
+  const { client } = useEngine();
+  const [checking, setChecking] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const picked = (file: File | undefined) => {
+    if (file === undefined) { return; }
+    setProblem(null);
+    setChecking(true);
+    void file.text()
+      .then((text) => client.schemaCheck(text).then((checked) => {
+        if (checked.id === null) { setProblem(checked.problem ?? t.uploadUnreadable); return; }
+        upload(text, checked.id);
+      }))
+      .catch(() => { setProblem(t.uploadUnreadable); })
+      .finally(() => { setChecking(false); });
+  };
+  return (
+    <div className="pkg pkg-upload">
+      <span className="pkg-icon"><Icon name="upload" /></span>
+      <label className="pkg-top" htmlFor="schema-upload"><span className="pkg-title">{t.uploadSchema}</span></label>
+      <span className="pkg-text">{checking ? t.uploadChecking : t.uploadSchemaLine}</span>
+      <input id="schema-upload" className="pkg-file" type="file" accept=".toml,text/plain" disabled={busy || checking} onChange={(event) => { picked(event.target.files?.[0]); event.target.value = ''; }} />
+      {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}
+    </div>
+  );
+}
+
 const DEEPEST = 8;
 
 /** The chosen schema as a compact tree, read only: one column, each level one step in with a
- * connector, the machine types hung under the machine level (the last level but one). Labels are
- * the pack's own. */
+ * connector. The machine types sit on one muted line beside the machine level (the last level but
+ * one), so the signal follows it directly. Labels are the pack's own. */
 function SchemaTree({ levels, types }: { readonly levels: readonly string[]; readonly types: readonly string[] }) {
   if (levels.length === 0) { return <p className="help">{t.flat}</p>; }
   // The machine level is the one above the signal, the last level.
   const machineAt = levels.findLastIndex((_, at) => at < levels.length - 1);
-  const lines: { key: string; name: string; depth: number; kind: 'level' | 'type' }[] = [];
-  levels.forEach((name, at) => {
-    lines.push({ key: `level-${String(at)}`, name, depth: Math.min(at, DEEPEST), kind: 'level' });
-    if (at === machineAt) {
-      for (const type of types) { lines.push({ key: `type-${type}`, name: type, depth: Math.min(at + 1, DEEPEST), kind: 'type' }); }
-    }
-  });
   return <ol className="schema-tree" aria-label={t.structure}>
-    {lines.map((line) => (
-      <li key={line.key} data-depth={line.depth} className={line.kind === 'type' ? 'schema-type' : undefined}>
-        <span>{line.name}</span>
+    {levels.map((name, at) => (
+      <li key={`level-${String(at)}`} data-depth={Math.min(at, DEEPEST)}>
+        <span>{name}</span>
+        {at === machineAt && types.length > 0 ? <span className="schema-types">{t.typesBeside(types)}</span> : null}
       </li>
     ))}
   </ol>;

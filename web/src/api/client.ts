@@ -2,6 +2,7 @@
 // is sent as a bearer header and never stored beyond this browser tab.
 import * as d from './decode';
 import type {
+  SchemaCheck,
   SchemaPreview,
   SchemaChange,
   SchemaDraftView,
@@ -187,6 +188,11 @@ export class Client {
 
   flows(signal: AbortSignal | null = null): Promise<FlowsView> {
     return this.look({ operation: 'flows' }, d.flowsView, signal);
+  }
+
+  /** Check a schema pack a person wants to upload: its id, or why a site cannot use it. */
+  schemaCheck(text: string, signal: AbortSignal | null = null): Promise<SchemaCheck> {
+    return this.look({ operation: 'schema_check', text }, d.schemaCheck, signal);
   }
 
   /** A schema pack's structure and one sample signal as published; `levels` when customised. */

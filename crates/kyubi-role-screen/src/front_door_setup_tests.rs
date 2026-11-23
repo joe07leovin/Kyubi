@@ -375,6 +375,76 @@ fn the_schema_step_offers_the_configured_packs_with_their_levels_and_keeps_the_c
     assert_eq!(draft(&ports).draft.schema.as_deref(), Some("isa95"));
 }
 
+#[test]
+fn a_company_schema_is_checked_in_plain_words_then_uploaded_chosen_and_offered_as_the_companys() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    let shipped = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context/schema/isa88.toml"),
+    )
+    .unwrap();
+    // The company's own pack: a shipped one under its own id, its card naming no category.
+    let own = shipped
+        .replacen("id = \"isa88\"", "id = \"company-lines\"", 1)
+        .replace("category = \"Standards\"", "category = \"\"");
+    // Refused in plain words, and nothing kept: not a pack, no id, an id already here.
+    for (text, words) in [
+        ("levels = [", "not a schema pack: line"),
+        ("extends = [\"common\"]", "no id"),
+        (shipped.as_str(), "already here"),
+    ] {
+        let checked = ports.schema_check(text).unwrap();
+        assert_eq!(checked.id, None);
+        assert!(
+            checked.problem.as_deref().unwrap().contains(words),
+            "{checked:?}"
+        );
+    }
+    assert_eq!(
+        ports.schema_check(&own).unwrap().id.as_deref(),
+        Some("company-lines")
+    );
+    let alice = person("alice");
+    run(async {
+        let view = draft(&ports).view;
+        let mut bad = name_it(view, "x");
+        bad.edit = Some(api::SetupEdit::SchemaUpload {
+            text: "levels = [".into(),
+        });
+        assert_eq!(
+            review_setup(&ports, &alice, bad).await,
+            Err(api::Error::InvalidRequest)
+        );
+        let mut upload = name_it(view, "x");
+        upload.edit = Some(api::SetupEdit::SchemaUpload { text: own.clone() });
+        let reviewed = review_setup(&ports, &alice, upload).await.unwrap();
+        apply_setup(&ports, &alice, reviewed).await.unwrap();
+    });
+    assert_eq!(draft(&ports).draft.schema.as_deref(), Some("company-lines"));
+    let offered = choices(&ports);
+    let company = offered
+        .schemas
+        .iter()
+        .find(|s| s.id == "company-lines")
+        .unwrap();
+    assert_eq!(company.category, kyubi_schema_choices::COMPANY);
+    // Kept in the state folder, where the service may write; a second upload of it is refused.
+    assert!(
+        kyubi_collector::state::schema_packs_dir(&config)
+            .join("company-lines.toml")
+            .is_file()
+    );
+    assert!(
+        ports
+            .schema_check(&own)
+            .unwrap()
+            .problem
+            .unwrap()
+            .contains("already here")
+    );
+}
+
 /// One installed source package that declares an address and a password reference. Its file is
 /// metadata only: a test or browse launches nothing that can answer.
 fn install_reader(config: &Path, dir: &Path) {

@@ -403,6 +403,7 @@ impl Look for FakeEngine {
             | LookQuery::SetupDraft {}
             | LookQuery::SetupChoices {}
             | LookQuery::SchemaPreview { .. }
+            | LookQuery::SchemaCheck { .. }
             | LookQuery::Trend { .. }
             | LookQuery::Flows {}
             | LookQuery::Kept {}

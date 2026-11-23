@@ -110,6 +110,21 @@ describe('SetupScreen, the schema step', () => {
   });
 
 
+  it('uploads the company\'s own schema: a bad file is refused in plain words, a good one is uploaded and chosen', async () => {
+    const { fake, node } = engineFor(draftEngine(named, {
+      'look:schema_check': (body) => (String(body.text).includes('id =')
+        ? { status: 200, body: { id: 'company-lines', problem: null } }
+        : { status: 200, body: { id: null, problem: 'The pack has no id: add id = "your-schema" at the top' } }),
+    }), <SetupScreen />);
+    render(node);
+    const picker = await screen.findByLabelText(t.uploadSchema);
+    await userEvent.upload(picker, new File(['levels = []'], 'lines.toml', { type: 'text/plain' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('The pack has no id');
+    expect(fake.calls.some((c) => c.path === '/v1/set-up/review')).toBe(false);
+    await userEvent.upload(picker, new File(['id = "company-lines"'], 'lines.toml', { type: 'text/plain' }));
+    await waitFor(() => { expect(fake.calls.find((c) => c.path === '/v1/set-up/review')?.body.edit).toEqual({ edit: 'schema_upload', text: 'id = "company-lines"' }); });
+  });
+
   it('offers the schemas Kyubi has with levels and how a value is named, and keeps the choice', async () => {
     const { fake, node, } = engineFor(draftEngine(named), <SetupScreen />);
     const { container } = render(node);

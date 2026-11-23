@@ -54,6 +54,7 @@ import type {
   DraftTest,
   SeenReading,
   SetupChoices,
+  SchemaCheck,
   SchemaPreview,
   SetupDraftView,
   SetupField,
@@ -457,6 +458,8 @@ export const keptView = object<KeptView>({
   head: nullable(object({ id: count, hash: text })),
   check: chainCheck,
 });
+
+export const schemaCheck = object<SchemaCheck>({ id: nullable(text), problem: nullable(text) });
 
 export const schemaPreview = object<SchemaPreview>({
   pack: text,

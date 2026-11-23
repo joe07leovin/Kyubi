@@ -80,6 +80,8 @@ struct State {
     reviews: BTreeMap<[u8; 32], (Caller, MappingEdit, u64, i64)>,
     setup: SetupDraft,
     setup_reviews: BTreeMap<[u8; 32], (Caller, SetupEdit, Digest)>,
+    /// Schema packs a person uploaded (their texts), offered beside the shipped ones.
+    company_schemas: Vec<String>,
     jobs: BTreeMap<Name, (Caller, Progress)>,
     next_job: u64,
     /// Decisions on the EXAMPLE documents: version → (confirmed, by).
@@ -347,6 +349,7 @@ impl Plant {
                 reviews: BTreeMap::new(),
                 setup: SetupDraft::default(),
                 setup_reviews: BTreeMap::new(),
+                company_schemas: Vec::new(),
                 jobs: BTreeMap::new(),
                 next_job: 1,
                 documents: BTreeMap::new(),
@@ -910,10 +913,17 @@ impl Plant {
                 }];
                 page(&words, after.as_ref(), *limit).map(LookReply::UnknownWords)
             }
-            LookQuery::SetupChoices {} => Ok(LookReply::SetupChoices(Self::choices())),
+            LookQuery::SetupChoices {} => Ok(LookReply::SetupChoices(Self::choices(
+                &state.company_schemas,
+            ))),
+            LookQuery::SchemaCheck { text } => Ok(LookReply::SchemaCheck(Self::schema_check(
+                &state.company_schemas,
+                text,
+            ))),
             // The shipped packs, previewed exactly as the engine previews them (same crate).
             LookQuery::SchemaPreview { pack, levels, site } => kyubi_schema_choices::preview(
-                &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context/schema"),
+                &Self::schema_dir(),
+                &state.company_schemas,
                 pack,
                 levels.as_deref(),
                 site.as_deref(),
@@ -1787,12 +1797,37 @@ impl Plant {
         Ok(JobHandle { id })
     }
 
+    /// The shipped schema packs of the repository.
+    fn schema_dir() -> std::path::PathBuf {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context/schema")
+    }
+
+    /// An uploaded pack checked exactly as the engine checks it (same crate).
+    fn schema_check(company: &[String], text: &str) -> SchemaCheck {
+        match kyubi_schema_choices::check_upload(
+            &Self::schema_dir(),
+            company,
+            text,
+            std::num::NonZeroUsize::new(1 << 20).unwrap_or(std::num::NonZeroUsize::MIN),
+        ) {
+            Ok(id) => SchemaCheck {
+                id: Some(id),
+                problem: None,
+            },
+            Err(problem) => SchemaCheck {
+                id: None,
+                problem: Some(problem),
+            },
+        }
+    }
+
     /// Fixture schema packs; fixture words only.
-    fn choices() -> SetupChoices {
+    fn choices(company: &[String]) -> SetupChoices {
         SetupChoices {
             // The shipped schema packs, built exactly as the engine builds them (same cards); none when the repository's packs are not beside it.
             schemas: kyubi_schema_choices::choices(
-                &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context/schema"),
+                &Self::schema_dir(),
+                company,
                 &[],
                 &std::collections::BTreeMap::new(),
                 // A pack file is read up to 1 MiB; every shipped pack is offered.
@@ -1963,16 +1998,28 @@ impl Plant {
             return Err(Error::Conflict);
         }
         if let SetupEdit::Schema { pack } = edit
-            && !Self::choices().schemas.iter().any(|s| &s.id == pack)
+            && !Self::choices(&state.company_schemas)
+                .schemas
+                .iter()
+                .any(|s| &s.id == pack)
         {
             return Err(Error::NotFound);
         }
+        // An uploaded pack is checked as the engine checks it; the edit is choosing it.
+        let chosen = match edit {
+            SetupEdit::SchemaUpload { text } => SetupEdit::Schema {
+                pack: Self::schema_check(&state.company_schemas, text)
+                    .id
+                    .ok_or(Error::InvalidRequest)?,
+            },
+            other => other.clone(),
+        };
         state.setup.edited(
-            edit,
+            &chosen,
             person,
             self.settings.at_ms,
             self.settings.cell_bytes,
-            &Self::choices().adapters,
+            &Self::choices(&state.company_schemas).adapters,
         )?;
         if state.setup_reviews.len() >= self.settings.jobs.get() {
             return Err(Error::TryLater);
@@ -2056,7 +2103,7 @@ impl Plant {
                         person,
                         self.settings.at_ms,
                         self.settings.cell_bytes,
-                        &Self::choices().adapters,
+                        &Self::choices(&state.company_schemas).adapters,
                     )?;
                     state.setup.signing(DraftSign {
                         by: person.as_str().to_owned(),
@@ -2065,12 +2112,25 @@ impl Plant {
                         cause: None,
                     })
                 }
+                SetupEdit::SchemaUpload { text } => {
+                    let pack = Self::schema_check(&state.company_schemas, text)
+                        .id
+                        .ok_or(Error::Conflict)?;
+                    state.company_schemas.push(text.clone());
+                    state.setup.edited(
+                        &SetupEdit::Schema { pack },
+                        person,
+                        self.settings.at_ms,
+                        self.settings.cell_bytes,
+                        &Self::choices(&state.company_schemas).adapters,
+                    )?
+                }
                 _ => state.setup.edited(
                     &edit,
                     person,
                     self.settings.at_ms,
                     self.settings.cell_bytes,
-                    &Self::choices().adapters,
+                    &Self::choices(&state.company_schemas).adapters,
                 )?,
             };
             Progress::Complete { result: None }

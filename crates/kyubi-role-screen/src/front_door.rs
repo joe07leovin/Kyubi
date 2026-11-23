@@ -706,6 +706,8 @@ enum Work {
     Setup {
         base: api::Digest,
         edit: api::SetupEdit,
+        /// An uploaded schema pack (its id and text), kept when the edit is applied.
+        upload: Option<(String, String)>,
     },
     /// A schema change, checked on the schemas view with this digest.
     Schema {
@@ -1941,6 +1943,7 @@ impl Ports {
                 .schema_preview(&pack, levels.as_deref(), site.as_deref())
                 .map(R::SchemaPreview),
             Q::AskSetup {} => self.ask_setup_view().map(R::AskSetup),
+            Q::SchemaCheck { text } => self.schema_check(&text).map(R::SchemaCheck),
             Q::Packages {} => self.packages_view().map(R::Packages),
             Q::Schemas {} => self.schemas_view().map(R::Schemas),
             Q::Schema { id, after, limit } => self

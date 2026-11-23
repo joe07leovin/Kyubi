@@ -278,6 +278,7 @@ export type LookQuery =
   | { readonly operation: 'viewer' }
   | { readonly operation: 'setup_choices' }
   | { readonly operation: 'schema_preview'; readonly pack: string; readonly levels: readonly string[] | null; readonly site: string | null }
+  | { readonly operation: 'schema_check'; readonly text: string }
   | { readonly operation: 'flows' }
   | { readonly operation: 'kept' }
   | { readonly operation: 'writes' }
@@ -447,6 +448,7 @@ export interface MachineTypeDraft {
 export type SetupEdit =
   | { readonly edit: 'site_name'; readonly name: string }
   | { readonly edit: 'schema'; readonly pack: string }
+  | { readonly edit: 'schema_upload'; readonly text: string }
   | { readonly edit: 'template'; readonly id: string; readonly schema: string | null }
   | { readonly edit: 'stack'; readonly starters: readonly string[] }
   /** The chosen pack's levels and machine types as edited here; the engine does not take it yet. */
@@ -724,3 +726,6 @@ export interface UploadView {
   readonly by: string;
   readonly at_ms: number;
 }
+
+/** An uploaded schema pack as checked: its id when a site can use it, else why not. */
+export interface SchemaCheck { readonly id: string | null; readonly problem: string | null }

@@ -297,6 +297,12 @@ pub enum LookQuery {
         #[serde(default)]
         site: Option<String>,
     },
+    /// Check a schema pack a person wants to upload, read only: its id when a site can use it,
+    /// else why not, in plain words. Nothing is kept.
+    SchemaCheck {
+        /// The pack file's text.
+        text: String,
+    },
     /// Which provider Ask uses and why it cannot answer.
     AskSetup {},
     /// The packages that came with the program, and the last install of some of them.
@@ -397,6 +403,7 @@ impl LookQuery {
             | Self::Viewer {}
             | Self::SetupChoices {}
             | Self::SchemaPreview { .. }
+            | Self::SchemaCheck { .. }
             | Self::AskSetup {}
             | Self::Packages {}
             | Self::Schemas {}
@@ -501,6 +508,8 @@ pub enum LookReply {
     SetupChoices(SetupChoices),
     /// A schema pack's structure and one sample signal as published.
     SchemaPreview(crate::SchemaPreview),
+    /// An uploaded schema pack checked.
+    SchemaCheck(crate::SchemaCheck),
     /// Ask's setup.
     AskSetup(crate::AskSetupView),
     /// The packages that came with the program.
@@ -556,6 +565,7 @@ impl LookReply {
                 | (LookQuery::Viewer {}, Self::Viewer(_))
                 | (LookQuery::SetupChoices {}, Self::SetupChoices(_))
                 | (LookQuery::SchemaPreview { .. }, Self::SchemaPreview(_))
+                | (LookQuery::SchemaCheck { .. }, Self::SchemaCheck(_))
                 | (LookQuery::AskSetup {}, Self::AskSetup(_))
                 | (LookQuery::Packages {}, Self::Packages(_))
                 | (LookQuery::Rules {}, Self::Rules(_))
@@ -592,6 +602,7 @@ impl LookReply {
             Self::Viewer(v) => v.roles.len(),
             Self::SetupChoices(v) => v.schemas.len(),
             Self::SchemaPreview(v) => v.tree.levels.len().max(v.tree.machine_types.len()),
+            Self::SchemaCheck(_) => 1,
             Self::Rules(v) => v.items.len(),
             Self::Learning(v) => v.packs.len(),
             Self::Rule(v) => v.versions.len().max(v.sites.len()),

@@ -8,7 +8,7 @@ fn shipped() -> std::path::PathBuf {
 const LIMIT: NonZeroUsize = NonZeroUsize::new(1 << 20).unwrap();
 
 fn offered() -> Vec<SchemaChoice> {
-    choices(&shipped(), &[], &BTreeMap::new(), LIMIT, 50).unwrap()
+    choices(&shipped(), &[], &[], &BTreeMap::new(), LIMIT, 50).unwrap()
 }
 
 #[test]
@@ -57,7 +57,16 @@ fn the_preview_shows_the_tree_and_the_sample_the_real_encoder_publishes() {
     let offered = offered();
     // The recommended pack (ISA-95) and one other.
     for pack in offered.iter().take(2) {
-        let shown = preview(&shipped(), &pack.id, None, None, &BTreeMap::new(), LIMIT).unwrap();
+        let shown = preview(
+            &shipped(),
+            &[],
+            &pack.id,
+            None,
+            None,
+            &BTreeMap::new(),
+            LIMIT,
+        )
+        .unwrap();
         assert_eq!(shown.tree.levels, pack.levels, "{}", pack.id);
         assert_eq!(shown.tree.machine_types, pack.machine_types, "{}", pack.id);
         // The topic: the pack's own example name, below the output's root (the output's setting,
@@ -100,6 +109,7 @@ fn a_customised_schema_is_previewed_as_customised_and_an_unknown_pack_is_refused
     levels.push("Cell".into());
     let shown = preview(
         &shipped(),
+        &[],
         &pack.id,
         Some(&levels),
         None,
@@ -116,6 +126,7 @@ fn a_customised_schema_is_previewed_as_customised_and_an_unknown_pack_is_refused
     assert!(
         preview(
             &shipped(),
+            &[],
             "no-such-pack",
             None,
             None,
@@ -144,6 +155,7 @@ fn the_site_id_is_the_same_in_the_topic_and_the_message_and_measures_come_from_t
     let isa95 = offered().into_iter().find(|p| p.id == "isa95").unwrap();
     let shown = preview(
         &shipped(),
+        &[],
         "isa95",
         None,
         Some("cork-packaging"),
@@ -166,7 +178,16 @@ fn the_site_id_is_the_same_in_the_topic_and_the_message_and_measures_come_from_t
         "{message}"
     );
     // No site id configured yet: the sample's own, in both again.
-    let unset = preview(&shipped(), "isa95", None, None, &BTreeMap::new(), LIMIT).unwrap();
+    let unset = preview(
+        &shipped(),
+        &[],
+        "isa95",
+        None,
+        None,
+        &BTreeMap::new(),
+        LIMIT,
+    )
+    .unwrap();
     let message: serde_json::Value = serde_json::from_str(&unset.sample.payload).unwrap();
     let site = message
         .as_object()
