@@ -78,6 +78,13 @@ enum RulesCommand {
         /// The working tree (one per environment, or the environment's branch checked out).
         tree: std::path::PathBuf,
     },
+    /// What promoting the rules of one environment's tree into the next changes, in plain words.
+    PromoteCheck {
+        /// The tree promoted from.
+        from: std::path::PathBuf,
+        /// The tree promoted to (its trust list decides which signatures are believed).
+        to: std::path::PathBuf,
+    },
 }
 
 fn run(context: &Context, command: Command) -> anyhow::Result<()> {
@@ -86,6 +93,9 @@ fn run(context: &Context, command: Command) -> anyhow::Result<()> {
             rules_ask::run(&context.config, &sentence, context.credentials.as_ref())
         }
         Command::Rules(RulesCommand::Export { tree }) => book::export(&context.config, &tree),
+        Command::Rules(RulesCommand::PromoteCheck { from, to }) => {
+            book::promote_check(&context.config, &from, &to)
+        }
         Command::Standby(StandbyCommand::Status { copy, fence_file }) => {
             runtime::standby::status(&context.config, &copy, &fence_file, &context.owners)
         }

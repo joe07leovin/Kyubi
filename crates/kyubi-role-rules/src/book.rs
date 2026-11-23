@@ -833,6 +833,110 @@ pub(crate) fn export(config: &Path, tree: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// A rule's change in plain words: its cards (For each, When, Only if, Do) before and after.
+struct RuleWords {
+    pack: Pack,
+    limits: Limits,
+}
+
+impl kyubi_promotion::check::Explain for RuleWords {
+    fn explain(
+        &self,
+        _kind: kyubi_promotion::file::Kind,
+        before: Option<&str>,
+        after: &str,
+    ) -> Result<Vec<String>, String> {
+        let words = |text: &str| -> Result<Vec<String>, String> {
+            let rule = Document::parse(Kind::Rule, text, self.limits, &self.pack)
+                .map_err(|e| e.to_string())?
+                .value()
+                .clone();
+            let cards = cards(&rule, self.limits.depth);
+            let mut lines = Vec::new();
+            for (name, group) in [
+                ("When", &cards.when),
+                ("Only if", &cards.only_if),
+                ("Do", &cards.then),
+            ] {
+                lines.extend(group.iter().map(|c| format!("{name}: {}", c.text)));
+            }
+            Ok(lines)
+        };
+        let now = words(after)?;
+        let was = before
+            .map(words)
+            .transpose()
+            .unwrap_or_default()
+            .unwrap_or_default();
+        if was.is_empty() {
+            return Ok(now.into_iter().map(|l| format!("new: {l}")).collect());
+        }
+        Ok(now
+            .iter()
+            .filter(|l| !was.contains(l))
+            .map(|l| format!("now: {l}"))
+            .chain(
+                was.iter()
+                    .filter(|l| !now.contains(l))
+                    .map(|l| format!("was: {l}")),
+            )
+            .collect())
+    }
+}
+
+/// `kyubi rules promote-check <from> <to>`: what promoting the rules of the working tree `from`
+/// into `to` changes, in plain words, every file checked against `to`'s trust list. Fails when
+/// anything cannot be promoted.
+///
+/// # Errors
+/// A tree or the trust list cannot be read, or something cannot be promoted.
+pub(crate) fn promote_check(config: &Path, from: &Path, to: &Path) -> anyhow::Result<()> {
+    let strict = kyubi_strict::Limits::shipped();
+    let trust_path = to.join(kyubi_promotion::trust::FILE);
+    let trust = kyubi_promotion::trust::read(
+        &std::fs::read_to_string(&trust_path)
+            .map_err(|e| anyhow::anyhow!("{}: {e}", trust_path.display()))?,
+        strict,
+    )
+    .map_err(|e| anyhow::anyhow!("{}: {e}", trust_path.display()))?;
+    let words = RuleWords {
+        pack: pack().map_err(|e| anyhow::anyhow!("the rules pack: {e:?}"))?,
+        limits: limits(config),
+    };
+    let report = kyubi_promotion::check::check(
+        from,
+        to,
+        &trust,
+        strict,
+        &words,
+        kyubi_promotion::check::Budget { files: 10_000 },
+    )?;
+    for change in &report.changes {
+        let (now, was) = change.versions;
+        let version = |v: Option<u32>| v.map_or("none".to_owned(), |v| v.to_string());
+        println!(
+            "{} ({} -> {}){}",
+            change.path,
+            version(was),
+            version(now),
+            if change.passes {
+                ""
+            } else {
+                ": CANNOT BE PROMOTED"
+            }
+        );
+        for line in &change.words {
+            println!("  {line}");
+        }
+    }
+    for (path, why) in &report.refused {
+        println!("{path}: REFUSED: {why}");
+    }
+    anyhow::ensure!(report.passes(), "the promotion does not pass");
+    println!("{} changes, all may be promoted", report.changes.len());
+    Ok(())
+}
+
 /// The rules role's rule book port.
 pub(crate) struct Kept;
 

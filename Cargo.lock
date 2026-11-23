@@ -3423,6 +3423,7 @@ dependencies = [
  "kyubi-rules-engine",
  "kyubi-rules-lang",
  "kyubi-security",
+ "kyubi-strict",
  "kyubi-wal",
  "reqwest",
  "serde",

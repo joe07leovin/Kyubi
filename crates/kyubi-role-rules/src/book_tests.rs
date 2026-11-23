@@ -417,3 +417,51 @@ fn the_running_version_is_what_promotion_exports() {
     assert!(entry.sealed.record > 0);
     assert_eq!(entry.sealed.chain.len(), 64);
 }
+
+/// Export to the test tree, check the promotion into prod (which trusts the site's key): it
+/// passes; an edited rule file in the test tree, or no trust list in prod, does not.
+#[test]
+fn a_running_rule_is_exported_and_its_promotion_checked() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config(dir.path());
+    let log = kyubi_collector::definitions_log::Writing::definitions(&config);
+    Kept.propose(&log, "engineer", "Hot tank", RULE.as_bytes(), 1)
+        .unwrap();
+    let view = rule(&config).view;
+    Kept.record(
+        &log,
+        "supervisor",
+        &change(&view, api::RuleChange::Send { version: 1 }),
+        2,
+    )
+    .unwrap();
+    let (test, prod) = (dir.path().join("test-tree"), dir.path().join("prod-tree"));
+    std::fs::create_dir_all(&prod).unwrap();
+    assert!(
+        promote_check(&config, &test, &prod).is_err(),
+        "no tree yet, no trust list"
+    );
+    export(&config, &test).unwrap();
+    let key = kyubi_promotion::key::load_or_make(
+        &kyubi_collector::state::dir(&config).join("promotion/export-key"),
+    )
+    .unwrap();
+    let public = kyubi_promotion::key::public_of(&key.pkcs8).unwrap();
+    std::fs::write(
+        prod.join(kyubi_promotion::trust::FILE),
+        format!(
+            "keys:\n  - id: {}\n    public: {}\n",
+            key.id,
+            kyubi_fs::hex::encode(&public)
+        ),
+    )
+    .unwrap();
+    promote_check(&config, &test, &prod).unwrap();
+    let file = test.join("rule/hot-tank.yaml");
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, text.replace("80", "60")).unwrap();
+    assert!(
+        promote_check(&config, &test, &prod).is_err(),
+        "an edited file"
+    );
+}

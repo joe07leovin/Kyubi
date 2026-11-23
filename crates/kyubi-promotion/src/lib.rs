@@ -10,6 +10,8 @@ pub mod export;
 pub mod file;
 /// The site's export key.
 pub mod key;
+/// An environment's trust list.
+pub mod trust;
 
 #[cfg(test)]
 mod tests;

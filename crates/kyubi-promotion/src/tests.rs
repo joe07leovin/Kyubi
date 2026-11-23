@@ -393,3 +393,25 @@ mod check {
         ));
     }
 }
+
+#[test]
+fn a_trust_list_names_keys_by_their_own_ids_and_refuses_anything_else() {
+    let (signing, _) = key("unused");
+    let public = crate::key::public_of(&signing.pkcs8).unwrap();
+    let id = crate::key::id_of(&public);
+    let hex = kyubi_fs::hex::encode(&public);
+    let good = format!("keys:\n  - id: {id}\n    public: {hex}\n");
+    assert_eq!(
+        crate::trust::read(&good, limits()).unwrap().0,
+        [(id.clone(), public)]
+    );
+    for bad in [
+        format!("keys:\n  - id: someone-else\n    public: {hex}\n"),
+        format!("keys:\n  - id: {id}\n    public: abcd\n"),
+        format!("keys:\n  - id: {id}\n    public: {hex}\n    admin: true\n"),
+        "keys: &all []\n".to_owned(),
+        "keys: [\n".to_owned(),
+    ] {
+        assert!(crate::trust::read(&bad, limits()).is_err(), "{bad}");
+    }
+}
