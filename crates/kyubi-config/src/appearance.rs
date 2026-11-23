@@ -171,10 +171,7 @@ pub struct FileEdit {
     limit: NonZeroUsize,
 }
 fn digest(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    kyubi_fs::hex::encode(&Sha256::digest(bytes))
 }
 impl FileEdit {
     /// Capture without modifying an absent file. Invalid existing files never fall back.

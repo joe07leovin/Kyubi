@@ -407,7 +407,7 @@ fn the_session_length_is_a_setting_with_a_twelve_hour_default() {
 #[tokio::test]
 async fn packages_are_never_installed_through_the_first_run() {
     // The installers choose and install the adapters (release 0.3): no first-run route does.
-    let b = a_box(Some("admin"));
+    let b = a_box(Some("operator"));
     for (method, path) in [
         ("GET", "/v1/first-run/plugins"),
         ("POST", "/v1/first-run/plugins"),

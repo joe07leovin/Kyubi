@@ -34,6 +34,8 @@ fn main() -> std::process::ExitCode {
         Box::new(kyubi_role_rules::Rules),
         #[cfg(feature = "deploy")]
         Box::new(kyubi_role_deploy::Deploy),
+        #[cfg(feature = "generate")]
+        Box::new(kyubi_role_generate::Generate),
     ];
     // The role this box was installed as: only that profile's roles register.
     let installed = match install::profile() {
@@ -53,6 +55,7 @@ fn main() -> std::process::ExitCode {
                 .into_iter()
                 .chain(kyubi_command_contract::owners())
                 .chain(kyubi_rules_contract::owners())
+                .chain(kyubi_health::record::owners())
                 .chain(kyubi_context_contract::owners())
                 .chain(kyubi_context::owners())
                 .chain(kyubi_security::owners())

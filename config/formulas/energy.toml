@@ -1,0 +1,10 @@
+# Example KPI pack: energy per part made, per 8-hour shift starting 06:00 UTC.
+edition = "energy-example-1"
+
+[[formula]]
+id = "energy_per_unit"
+title = "Energy per part made, kWh each"
+unit = "kWh"
+window = "8h"
+offset = "6h"
+expression = "delta(energy, window) / delta(total, window)"

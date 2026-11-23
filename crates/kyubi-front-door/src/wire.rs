@@ -18,6 +18,8 @@ pub(crate) enum Reply {
     Resources(Page<Artifact>),
     Draft(Box<kyubi_engine_api::AskDraftView>),
     SchemaDraft(Box<kyubi_engine_api::SchemaDraftView>),
+    DataViews(Box<kyubi_engine_api::DataViewsView>),
+    DataAnswer(Box<kyubi_engine_api::DataAnswerView>),
     Upload(kyubi_engine_api::UploadView),
     Uploaded(kyubi_engine_api::DocumentUploaded),
 }
@@ -32,10 +34,16 @@ impl Serialize for Reply {
             Self::Resources(value) => value.serialize(s),
             Self::Draft(value) => value.serialize(s),
             Self::SchemaDraft(value) => value.serialize(s),
+            Self::DataViews(value) => value.serialize(s),
+            Self::DataAnswer(value) => value.serialize(s),
             Self::Upload(value) => value.serialize(s),
             Self::Uploaded(value) => value.serialize(s),
         }
     }
+}
+/// A read as the screens receive it, as JSON (Ask the data fills its views from these).
+pub fn look_json(reply: &LookReply) -> serde_json::Value {
+    serde_json::to_value(Look(reply)).unwrap_or(serde_json::Value::Null)
 }
 struct Look<'a>(&'a LookReply);
 impl Serialize for Look<'_> {
@@ -70,6 +78,8 @@ impl Serialize for Look<'_> {
             LookReply::SignalNames(value) => value.serialize(s),
             LookReply::Flows(value) => value.serialize(s),
             LookReply::Kept(value) => value.serialize(s),
+            LookReply::Guard(value) => value.serialize(s),
+            LookReply::Syntax(value) => value.serialize(s),
             LookReply::Writes(value) => value.serialize(s),
             LookReply::Documents(value) => value.serialize(s),
             LookReply::Alarms(value) => {

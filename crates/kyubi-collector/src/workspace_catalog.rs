@@ -213,7 +213,7 @@ pub fn fixture() -> (tempfile::TempDir, std::path::PathBuf, Collection) {
         "source".into(),
         toml::Value::try_from(vec![source, disabled]).unwrap(),
     );
-    std::fs::write(&config, toml::to_string(&document).unwrap()).unwrap();
+    kyubi_fs::save(&config, toml::to_string(&document).unwrap().as_bytes()).unwrap();
     let mut collection = super::capture(&config, &crate::state::store(&config)).unwrap();
     collection
         .source_catalog

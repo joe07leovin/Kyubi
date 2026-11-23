@@ -16,7 +16,7 @@ use kyubi_history_contract::{
     ConflictExample, Conflicts, DedupeSummary, GapRecovery, NotRecoverableReason, PartialReason,
     RecoveredValues, RecoveryOutcome,
 };
-use kyubi_mqtt::kokonoe_payload::encode;
+use kyubi_mqtt::payload::encode;
 use kyubi_mqtt::{PayloadContext, PointPath, TopicTree};
 use kyubi_payload::{MappingVersion, MessageKind};
 
@@ -687,13 +687,9 @@ fn selected_layout_renames_root_key_and_quality_without_changing_evidence() {
     layout.validate().unwrap();
     let envelope = seal(1, Record::RawPayload(reading(PayloadEncoding::Json, b"12")));
     let point = mapped();
-    let message = kyubi_mqtt::kokonoe_payload::encode_with_layout(
-        &log(),
-        &envelope,
-        &context(&point),
-        &layout,
-    )
-    .unwrap();
+    let message =
+        kyubi_mqtt::payload::encode_with_layout(&log(), &envelope, &context(&point), &layout)
+            .unwrap();
     let value: serde_json::Value = serde_json::from_str(message.as_str()).unwrap();
     assert_eq!(value["measurement"], 12);
     assert!(value.get("value").is_none());

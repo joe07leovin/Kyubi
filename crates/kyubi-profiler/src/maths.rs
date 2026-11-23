@@ -8,8 +8,17 @@
 //! Row 1, fast checks: quality, units, rate, range, spikes (a provisional verdict per run).
 //! Row 2, change detection: the profiler's CUSUM onsets (they also feed the event clues).
 //! Row 3, spectrum: the profiler's FFT sweep of fast tags, its verdict naming its window.
+//! Row 4, AR poles: declared tags, a least-squares AR fit per window; the dominant pole near or
+//! past the unit circle is a verdict naming the window.
+//! Row 5, conservation: balances declared as data; a window whose residual is past tolerance,
+//! or that misses a term, is a verdict naming the balance, its tags and the window.
 use crate::profile::{Findings, Outcome, Profiler};
+
+pub mod balance;
+pub mod poles;
 use crate::read::Feed;
+use balance::{BalanceSettings, BalanceState, Follow};
+use poles::{NotFitted, PoleSettings, PoleState, Ring};
 
 use kyubi_core::{DecodeError, Decoder, Encoder, Envelope, QualityClass, Record};
 use std::collections::{BTreeMap, HashMap, VecDeque};
@@ -25,6 +34,28 @@ pub struct MathsSettings {
     pub max_results: usize,
     /// Tags with an open run of findings at once; more are counted, not followed.
     pub max_runs: usize,
+    /// Row 4.
+    pub poles: PoleSettings,
+    /// Row 5.
+    pub balances: BalanceSettings,
+}
+
+impl MathsSettings {
+    /// Refuse numbers the rows cannot work with.
+    ///
+    /// # Errors
+    /// The setting that is out of range, in words.
+    pub fn check(&self) -> Result<(), String> {
+        if self
+            .units
+            .iter()
+            .any(|(_, [low, high])| !(low.is_finite() && high.is_finite() && low <= high))
+        {
+            return Err("units: each range is two numbers, low first".into());
+        }
+        self.poles.check()?;
+        self.balances.check()
+    }
 }
 
 /// A run of readings of one tag with the same findings, sealed as one provisional verdict.
@@ -88,6 +119,70 @@ pub struct SpectrumVerdict {
     pub on_change: bool,
 }
 
+/// The dominant AR pole of a declared tag near or past the unit circle in a sealed window, or
+/// back inside after one that was.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PoleVerdict {
+    /// The tag's source.
+    pub device: String,
+    /// Its address there.
+    pub address: String,
+    /// First record of the window.
+    pub from_seq: u64,
+    /// Last record of the window.
+    pub to_seq: u64,
+    /// Time of the first reading.
+    pub from_ms: i64,
+    /// Time of the last reading.
+    pub to_ms: i64,
+    /// Readings in the window.
+    pub readings: u32,
+    /// Every pole as (radius, angle in radians), largest radius first.
+    pub poles: Vec<(f64, f64)>,
+    /// The dominant pole's radius.
+    pub radius: f64,
+    /// Its damping ratio (0: sustained oscillation; below 0: growing).
+    pub damping: f64,
+    /// Its natural frequency, hertz.
+    pub natural_hz: f64,
+    /// Inside, near or outside.
+    pub state: PoleState,
+}
+
+/// A balance's window whose residual is past tolerance or that misses a term (a gap, with its
+/// reason), or the first window that holds again after one of those.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BalanceVerdict {
+    /// The balance, as declared.
+    pub name: String,
+    /// Its unit.
+    pub unit: String,
+    /// Its terms' tags, `device/address`, as declared.
+    pub tags: Vec<String>,
+    /// Window start.
+    pub from_ms: i64,
+    /// Window end (exclusive).
+    pub to_ms: i64,
+    /// First record read for the window.
+    pub from_seq: u64,
+    /// Last record read for the window.
+    pub to_seq: u64,
+    /// What flows in (0 for a gap).
+    pub inflow: f64,
+    /// What flows out (0 for a gap).
+    pub outflow: f64,
+    /// What is stored, per second (0 for a gap).
+    pub stored: f64,
+    /// in - out - stored (0 for a gap).
+    pub residual: f64,
+    /// Residual allowed in this window.
+    pub allowed: f64,
+    /// Holds, off or gap.
+    pub state: BalanceState,
+    /// Why it is a gap; empty otherwise.
+    pub reason: String,
+}
+
 /// The maths engine's sealed results: named kinds, owned here (no row in config/kinds.toml).
 #[derive(Debug, Clone, PartialEq)]
 pub enum MathsRecord {
@@ -97,6 +192,10 @@ pub enum MathsRecord {
     ChangeOnset(ChangeOnset),
     /// Row 3.
     SpectrumVerdict(SpectrumVerdict),
+    /// Row 4.
+    PoleVerdict(PoleVerdict),
+    /// Row 5.
+    BalanceVerdict(BalanceVerdict),
 }
 
 fn put_tag(enc: &mut Encoder, device: &str, address: &str) {
@@ -104,12 +203,20 @@ fn put_tag(enc: &mut Encoder, device: &str, address: &str) {
 }
 
 impl kyubi_core::RecordKind for MathsRecord {
-    const NAMES: &'static [&'static str] = &["ReadingVerdict", "ChangeOnset", "SpectrumVerdict"];
+    const NAMES: &'static [&'static str] = &[
+        "ReadingVerdict",
+        "ChangeOnset",
+        "SpectrumVerdict",
+        "PoleVerdict",
+        "BalanceVerdict",
+    ];
     fn name(&self) -> &'static str {
         match self {
             Self::ReadingVerdict(_) => "ReadingVerdict",
             Self::ChangeOnset(_) => "ChangeOnset",
             Self::SpectrumVerdict(_) => "SpectrumVerdict",
+            Self::PoleVerdict(_) => "PoleVerdict",
+            Self::BalanceVerdict(_) => "BalanceVerdict",
         }
     }
     fn encode_body(&self, enc: &mut Encoder) {
@@ -138,6 +245,40 @@ impl kyubi_core::RecordKind for MathsRecord {
                     .u64(v.share.to_bits())
                     .u8(u8::from(v.on_change));
             }
+            Self::PoleVerdict(v) => {
+                put_tag(enc, &v.device, &v.address);
+                enc.u64(v.from_seq)
+                    .u64(v.to_seq)
+                    .i64(v.from_ms)
+                    .i64(v.to_ms)
+                    .u32(v.readings)
+                    .u32(u32::try_from(v.poles.len()).unwrap_or(u32::MAX));
+                for (radius, angle) in &v.poles {
+                    enc.u64(radius.to_bits()).u64(angle.to_bits());
+                }
+                enc.u64(v.radius.to_bits())
+                    .u64(v.damping.to_bits())
+                    .u64(v.natural_hz.to_bits())
+                    .u8(v.state.code());
+            }
+            Self::BalanceVerdict(v) => {
+                put_tag(enc, &v.name, &v.unit);
+                enc.u32(u32::try_from(v.tags.len()).unwrap_or(u32::MAX));
+                for tag in &v.tags {
+                    enc.text(tag);
+                }
+                enc.i64(v.from_ms)
+                    .i64(v.to_ms)
+                    .u64(v.from_seq)
+                    .u64(v.to_seq)
+                    .u64(v.inflow.to_bits())
+                    .u64(v.outflow.to_bits())
+                    .u64(v.stored.to_bits())
+                    .u64(v.residual.to_bits())
+                    .u64(v.allowed.to_bits())
+                    .u8(v.state.code())
+                    .text(&v.reason);
+            }
         }
     }
     fn decode_body(name: &str, _: u32, dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
@@ -162,6 +303,66 @@ impl kyubi_core::RecordKind for MathsRecord {
                 at_ms: dec.i64()?,
                 rise: flag(dec.u8()?),
             }),
+            "PoleVerdict" => {
+                let (from_seq, to_seq, from_ms, to_ms, readings) =
+                    (dec.u64()?, dec.u64()?, dec.i64()?, dec.i64()?, dec.u32()?);
+                let count = dec.u32()?;
+                // At most 16 poles (the order's cap), 16 bytes each: refused before allocating.
+                if count > 16 {
+                    return Err(DecodeError::Oversized {
+                        field: "pole verdict poles",
+                        limit: 16 * 16,
+                    });
+                }
+                let mut poles = Vec::with_capacity(count as usize);
+                for _ in 0..count {
+                    poles.push((f64::from_bits(dec.u64()?), f64::from_bits(dec.u64()?)));
+                }
+                Self::PoleVerdict(PoleVerdict {
+                    device,
+                    address,
+                    from_seq,
+                    to_seq,
+                    from_ms,
+                    to_ms,
+                    readings,
+                    poles,
+                    radius: f64::from_bits(dec.u64()?),
+                    damping: f64::from_bits(dec.u64()?),
+                    natural_hz: f64::from_bits(dec.u64()?),
+                    state: PoleState::from_code(dec.u8()?),
+                })
+            }
+            "BalanceVerdict" => {
+                let count = dec.u32()?;
+                // At most 64 terms (the cap `balances.max_terms` is checked against).
+                if count > 64 {
+                    return Err(DecodeError::Oversized {
+                        field: "balance verdict tags",
+                        limit: 64,
+                    });
+                }
+                let mut tags = Vec::with_capacity(count as usize);
+                for _ in 0..count {
+                    tags.push(dec.text()?.to_owned());
+                }
+                Self::BalanceVerdict(BalanceVerdict {
+                    name: device,
+                    unit: address,
+                    tags,
+                    from_ms: dec.i64()?,
+                    to_ms: dec.i64()?,
+                    from_seq: dec.u64()?,
+                    to_seq: dec.u64()?,
+                    inflow: f64::from_bits(dec.u64()?),
+                    outflow: f64::from_bits(dec.u64()?),
+                    stored: f64::from_bits(dec.u64()?),
+                    residual: f64::from_bits(dec.u64()?),
+                    allowed: f64::from_bits(dec.u64()?),
+                    state: BalanceState::from_code(dec.u8()?),
+                    reason: dec.text()?.to_owned(),
+                })
+            }
             _ => Self::SpectrumVerdict(SpectrumVerdict {
                 device,
                 address,
@@ -181,9 +382,11 @@ impl kyubi_core::RecordKind for MathsRecord {
             Self::ReadingVerdict(v) => (&v.device, &v.address),
             Self::ChangeOnset(v) => (&v.device, &v.address),
             Self::SpectrumVerdict(v) => (&v.device, &v.address),
+            Self::PoleVerdict(v) => (&v.device, &v.address),
+            Self::BalanceVerdict(v) => (&v.name, &v.unit),
         };
         if device.is_empty() || address.is_empty() {
-            return Err("a maths result names its tag".into());
+            return Err("a maths result names its tag (a balance its name and unit)".into());
         }
         Ok(())
     }
@@ -205,6 +408,14 @@ pub struct Budget {
     pub max_results: usize,
     /// Open runs at most.
     pub max_runs: usize,
+    /// Tags fitted for poles at most, and the bytes each holds.
+    pub pole_tags: usize,
+    /// Bytes one pole tag holds.
+    pub pole_tag_bytes: usize,
+    /// Balances at most.
+    pub balances: usize,
+    /// Bytes the declared balances hold at most.
+    pub balance_bytes: usize,
 }
 
 /// One tag as the Look shows it: the profiler's numbers and the run still open.
@@ -216,6 +427,26 @@ pub struct Look {
     pub open: Option<ReadingVerdict>,
 }
 
+/// One declared tag's poles as the Look shows them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PoleLook {
+    /// The last window's fit, or why there was none (none before the first window is full).
+    pub last: Option<Result<poles::Fit, NotFitted>>,
+    /// Readings in the window being filled.
+    pub filled: usize,
+    /// Readings per window.
+    pub window: usize,
+}
+
+/// One balance as the Look shows it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BalanceLook {
+    /// The last closed window (holds included), none before the first closes.
+    pub last: Option<balance::Closed>,
+    /// Windows waiting for late readings.
+    pub open: usize,
+}
+
 /// Counters of what was not kept.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct MathsHealth {
@@ -223,6 +454,12 @@ pub struct MathsHealth {
     pub dropped: u64,
     /// Readings of tags beyond `max_runs` with findings, not followed.
     pub not_followed: u64,
+    /// Tags declared for poles beyond `poles.max_tags`, not fitted.
+    pub pole_tags_refused: u64,
+    /// Pole windows not fitted (flat, uneven, changed, broken, singular).
+    pub windows_not_fitted: u64,
+    /// Readings for a balance window already closed (or past the open windows): not counted.
+    pub late_readings: u64,
 }
 
 /// The maths engine over the profiler.
@@ -235,12 +472,19 @@ pub struct Maths {
     results: VecDeque<MathsRecord>,
     position: Option<u64>,
     health: MathsHealth,
+    rings: HashMap<(String, String), Ring>,
+    balances: Vec<Follow>,
+    terms: HashMap<(String, String), Vec<(usize, usize)>>,
 }
 
 impl Maths {
     /// The engine over `profiler`.
-    pub fn new(profiler: Profiler, settings: MathsSettings) -> Self {
-        Self {
+    ///
+    /// # Errors
+    /// A setting out of range, in words.
+    pub fn new(profiler: Profiler, settings: MathsSettings) -> Result<Self, String> {
+        settings.check()?;
+        Ok(Self {
             profiler,
             settings,
             units: HashMap::new(),
@@ -249,7 +493,64 @@ impl Maths {
             results: VecDeque::new(),
             position: None,
             health: MathsHealth::default(),
+            rings: HashMap::new(),
+            balances: Vec::new(),
+            terms: HashMap::new(),
+        })
+    }
+
+    /// Follow the balances declared in `text` (config/maths-balances.toml), in place of any
+    /// followed before; returns how many.
+    ///
+    /// # Errors
+    /// What is wrong with the file; the balances followed before are kept.
+    pub fn declare_balances(&mut self, text: &str) -> Result<usize, String> {
+        let declared = balance::parse(text, &self.settings.balances)?;
+        let mut terms: HashMap<(String, String), Vec<(usize, usize)>> = HashMap::new();
+        for (b, declared) in declared.iter().enumerate() {
+            for (t, term) in declared.terms.iter().enumerate() {
+                terms
+                    .entry((term.device.clone(), term.address.clone()))
+                    .or_default()
+                    .push((b, t));
+            }
         }
+        self.balances = declared.into_iter().map(Follow::new).collect();
+        self.terms = terms;
+        Ok(self.balances.len())
+    }
+
+    /// The Look of one balance.
+    pub fn balance_look(&self, name: &str) -> Option<BalanceLook> {
+        let follow = self.balances.iter().find(|f| f.balance.name == name)?;
+        Some(BalanceLook {
+            last: follow.last().cloned(),
+            open: follow.open_windows(),
+        })
+    }
+
+    /// Fit the tag's poles window by window; `false` (and counted) past `poles.max_tags`.
+    pub fn declare_poles(&mut self, device: &str, address: &str) -> bool {
+        let key = (device.to_owned(), address.to_owned());
+        if self.rings.contains_key(&key) {
+            return true;
+        }
+        if self.rings.len() >= self.settings.poles.max_tags {
+            self.health.pole_tags_refused += 1;
+            return false;
+        }
+        self.rings.insert(key, Ring::new(&self.settings.poles));
+        true
+    }
+
+    /// The Look of one declared tag's poles.
+    pub fn pole_look(&self, device: &str, address: &str) -> Option<PoleLook> {
+        let ring = self.rings.get(&(device.to_owned(), address.to_owned()))?;
+        Some(PoleLook {
+            last: ring.last().cloned(),
+            filled: ring.filled(),
+            window: self.settings.poles.window,
+        })
     }
 
     /// The tag's unit (from its mapping), checked against the units table.
@@ -282,6 +583,14 @@ impl Maths {
             sweep_samples: settings.sweep_samples.get(),
             max_results: self.settings.max_results,
             max_runs: self.settings.max_runs,
+            pole_tags: self.settings.poles.max_tags,
+            pole_tag_bytes: Ring::new(&self.settings.poles).bytes(),
+            balances: self.settings.balances.max_balances,
+            balance_bytes: self
+                .balances
+                .iter()
+                .map(|f| f.bytes(&self.settings.balances))
+                .sum(),
         }
     }
 
@@ -311,6 +620,88 @@ impl Maths {
             self.health.dropped += 1;
         } else {
             self.results.push_back(record);
+        }
+    }
+
+    /// Row 4: the reading into its tag's window; a full window may become a verdict.
+    fn poles(&mut self, key: &(String, String), seq: u64, at_ms: i64, value: f64) {
+        let Some(ring) = self.rings.get_mut(key) else {
+            return;
+        };
+        let Some(window) = ring.push(&self.settings.poles, seq, at_ms, value) else {
+            return;
+        };
+        let fit = match window.fit {
+            Ok(fit) => fit,
+            Err(_) => {
+                self.health.windows_not_fitted += 1;
+                return;
+            }
+        };
+        // By exception: near or outside, and once when back inside.
+        if fit.state == PoleState::Inside && window.before == PoleState::Inside {
+            return;
+        }
+        self.push(MathsRecord::PoleVerdict(PoleVerdict {
+            device: key.0.clone(),
+            address: key.1.clone(),
+            from_seq: window.from_seq,
+            to_seq: window.to_seq,
+            from_ms: window.from_ms,
+            to_ms: window.to_ms,
+            readings: window.readings,
+            poles: fit.poles,
+            radius: fit.radius,
+            damping: fit.damping,
+            natural_hz: fit.natural_hz,
+            state: fit.state,
+        }));
+    }
+
+    /// Row 5: a good reading into its balances' windows; windows past their settle time close.
+    fn balances(&mut self, key: &(String, String), value: Option<f64>, seq: u64, at_ms: i64) {
+        let Some(terms) = self.terms.get(key) else {
+            return;
+        };
+        let mut closed = Vec::new();
+        for &(b, t) in terms {
+            let follow = &mut self.balances[b];
+            if let Some(value) = value
+                && !follow.take(&self.settings.balances, t, seq, at_ms, value)
+            {
+                self.health.late_readings += 1;
+            }
+            for window in follow.close(&self.settings.balances, at_ms, &self.units) {
+                closed.push((b, window));
+            }
+        }
+        for (b, window) in closed {
+            // By exception: off or a gap, and once when it holds again.
+            if window.state == BalanceState::Holds && window.before == BalanceState::Holds {
+                continue;
+            }
+            let declared = &self.balances[b].balance;
+            let record = MathsRecord::BalanceVerdict(BalanceVerdict {
+                name: declared.name.clone(),
+                unit: declared.unit.clone(),
+                tags: declared
+                    .terms
+                    .iter()
+                    .map(|t| format!("{}/{}", t.device, t.address))
+                    .collect(),
+                from_ms: window.from_ms,
+                to_ms: window.to_ms,
+                from_seq: window.from_seq,
+                to_seq: window.to_seq,
+                inflow: window.inflow,
+                outflow: window.outflow,
+                stored: window.stored,
+                residual: window.residual,
+                allowed: window.allowed,
+                state: window.state,
+                reason: window.reason,
+            });
+            self.push(record);
         }
     }
 
@@ -368,11 +759,18 @@ impl Feed for Maths {
         let Some(value) = crate::read::scalar(reading) else {
             return;
         };
+        let good = !reading
+            .source_quality
+            .is_some_and(|q| q.class == QualityClass::Bad);
+        self.balances(&key, good.then_some(value), seq, at_ms);
         if reading
             .source_quality
             .is_some_and(|q| q.class == QualityClass::Bad)
         {
             // Kept and sealed as every reading; not profiled, and said once per run.
+            if let Some(ring) = self.rings.get_mut(&key) {
+                ring.spoil(NotFitted::Broken);
+            }
             self.run(key, Findings(Findings::BAD_QUALITY), seq, at_ms);
             return;
         }
@@ -392,6 +790,7 @@ impl Feed for Maths {
         {
             findings.0 |= Findings::OUT_OF_UNIT;
         }
+        self.poles(&key, seq, at_ms, value);
         self.run(key, findings, seq, at_ms);
         if let Some(rise) = onset {
             self.push(MathsRecord::ChangeOnset(ChangeOnset {

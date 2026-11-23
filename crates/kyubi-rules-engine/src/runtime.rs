@@ -4,12 +4,12 @@ pub mod checkpoint;
 pub(crate) mod recovery;
 mod slots;
 use crate::{
-    evaluate::{self, Evaluated, View},
     model::Model,
     plan::{self, Plan, Policy, Trigger},
     world::{InstanceView, World, expand},
 };
 use kyubi_core::{Envelope, Hash32, LogId, LogKind, Record, RecordRef, SeqId};
+use kyubi_expr::evaluate::{self, Evaluated, View};
 use kyubi_rules_contract::rules::{
     ActionRequest, ActionRetraction, BindingId, Bytes, Decision, Episode, HealthState,
     IncidentEvent, IncidentKind, InstanceKey, Position, Quality, ResultTruth, RuleHealth,
@@ -33,7 +33,7 @@ pub enum Error {
     Unit(#[from] kyubi_rules_lang::pack::Error),
     /// History cannot retain all still-needed evidence.
     #[error(transparent)]
-    History(#[from] crate::history::Error),
+    History(#[from] kyubi_expr::history::Error),
     /// Frozen encoding/identifier failure.
     #[error(transparent)]
     Value(#[from] kyubi_core::ValueError),
@@ -160,6 +160,9 @@ pub struct Engine {
     pub(crate) retained: Vec<(LogId, std::sync::Arc<Envelope>, i64)>,
     retained_sizes: BTreeMap<(LogId, SeqId), usize>,
     retained_bytes: usize,
+    /// While a tick is open: what it changed in the retained evidence, to undo it without a
+    /// copy (the evidence grows with the retained window).
+    retained_journal: Option<RetainedJournal>,
     intent_policy: Hash32,
     order: PlanOrder,
     meter: Option<Meter>,
@@ -429,6 +432,25 @@ impl std::fmt::Debug for Meter {
 pub(crate) struct Undo {
     base: Box<Engine>,
 }
+/// What an open tick did to the retained evidence.
+#[derive(Debug, Clone, Default)]
+struct RetainedJournal {
+    /// The byte count before the tick.
+    bytes: usize,
+    /// In order: evidence added (its key), or removed (where it stood, it, its size).
+    changes: Vec<RetainedChange>,
+}
+/// One retained piece of evidence: its log, its envelope, its event time.
+type Evidence = (LogId, std::sync::Arc<Envelope>, i64);
+/// Removed evidence, with where it stood and its counted size.
+type RemovedEvidence = (usize, Evidence, Option<usize>);
+#[derive(Debug, Clone)]
+enum RetainedChange {
+    /// A pruning pass begins: its removals' indices are of the list as it stood here.
+    Pass,
+    Added((LogId, SeqId)),
+    Removed(usize, Evidence, Option<usize>),
+}
 /// Plan position by rule id, rebuilt whenever the admitted plans change (checked by identity).
 #[derive(Debug, Clone, Default)]
 struct PlanOrder {
@@ -509,6 +531,7 @@ impl Engine {
             retained: Vec::new(),
             retained_sizes: BTreeMap::new(),
             retained_bytes: 0,
+            retained_journal: None,
             intent_policy,
             order: PlanOrder::default(),
             meter: None,
@@ -728,26 +751,94 @@ impl Engine {
         }
     }
     fn begin(&mut self) -> Undo {
+        // The slots and the reading histories (the parts that grow with rules and with the
+        // retained window) are not copied: each keeps a journal of what the tick changes.
         let slots = std::mem::take(&mut self.slots);
         let derived = std::mem::take(&mut self.derived);
+        let histories = std::mem::take(&mut self.world.histories);
+        let times = std::mem::take(&mut self.world.reading_times);
+        let retained = std::mem::take(&mut self.retained);
+        let sizes = std::mem::take(&mut self.retained_sizes);
         let base = Box::new(self.clone());
         self.slots = slots;
         self.derived = derived;
+        self.world.histories = histories;
+        self.world.reading_times = times;
+        self.retained = retained;
+        self.retained_sizes = sizes;
         self.slots.begin();
+        self.world.histories.begin();
+        self.world.begin_times();
+        self.retained_journal = Some(RetainedJournal {
+            bytes: self.retained_bytes,
+            changes: Vec::new(),
+        });
         Undo { base }
     }
     /// Keep a sealed tick's changes.
     pub(crate) fn commit(&mut self, _undo: Undo) {
         self.slots.commit();
+        self.world.histories.commit();
+        self.world.commit_times();
+        self.retained_journal = None;
     }
-    /// Return to the state before the tick: saved slots restored, the rest put back.
+    /// Undo what the tick did to the retained evidence: removals put back where they stood,
+    /// additions taken off, the byte count as it was.
+    fn rollback_retained(&mut self) {
+        let Some(journal) = self.retained_journal.take() else {
+            return;
+        };
+        let mut removed = Vec::new();
+        let put_back = |retained: &mut Vec<_>,
+                        sizes: &mut BTreeMap<(LogId, SeqId), usize>,
+                        removed: &mut Vec<RemovedEvidence>| {
+            // One pruning pass: its indices are of the list before it, so ascending.
+            removed.sort_by_key(|(index, _, _)| *index);
+            for (index, item, size) in removed.drain(..) {
+                if let Some(size) = size {
+                    sizes.insert((item.0.clone(), item.1.id()), size);
+                }
+                retained.insert(index.min(retained.len()), item);
+            }
+        };
+        for change in journal.changes.into_iter().rev() {
+            match change {
+                RetainedChange::Removed(index, item, size) => removed.push((index, item, size)),
+                RetainedChange::Pass => {
+                    put_back(&mut self.retained, &mut self.retained_sizes, &mut removed);
+                }
+                RetainedChange::Added(key) => {
+                    put_back(&mut self.retained, &mut self.retained_sizes, &mut removed);
+                    self.retained.pop();
+                    self.retained_sizes.remove(&key);
+                }
+            }
+        }
+        put_back(&mut self.retained, &mut self.retained_sizes, &mut removed);
+        self.retained_bytes = journal.bytes;
+    }
+    /// Return to the state before the tick: saved slots and histories restored, the rest put
+    /// back.
     pub(crate) fn rollback(&mut self, undo: Undo) {
         self.slots.rollback();
+        self.world.histories.rollback();
+        self.world.rollback_times();
+        self.rollback_retained();
         let slots = std::mem::take(&mut self.slots);
+        let histories = std::mem::take(&mut self.world.histories);
+        let times = std::mem::take(&mut self.world.reading_times);
+        let retained = std::mem::take(&mut self.retained);
+        let sizes = std::mem::take(&mut self.retained_sizes);
+        let bytes = self.retained_bytes;
         let meter = self.meter.take();
         let phases = self.phases;
         *self = *undo.base;
         self.slots = slots;
+        self.world.histories = histories;
+        self.world.reading_times = times;
+        self.retained = retained;
+        self.retained_sizes = sizes;
+        self.retained_bytes = bytes;
         self.meter = meter;
         self.phases = phases;
         // Dormancy is a cache; after an undo every slot is visited again.
@@ -781,6 +872,7 @@ impl Engine {
             retained: Vec::new(),
             retained_sizes: BTreeMap::new(),
             retained_bytes: 0,
+            retained_journal: None,
             intent_policy: self.intent_policy,
             order: PlanOrder::default(),
             meter: self.meter.clone(),
@@ -789,11 +881,39 @@ impl Engine {
             derived: Derived::default(),
         }
     }
+    /// Drop the retained evidence `keep` refuses, journalled while a tick is open.
+    fn drop_evidence(&mut self, keep: impl Fn(&LogId, &Envelope) -> bool) {
+        if let Some(journal) = &mut self.retained_journal {
+            journal.changes.push(RetainedChange::Pass);
+        }
+        let before = std::mem::take(&mut self.retained);
+        let mut kept = Vec::with_capacity(before.len());
+        for (index, item) in before.into_iter().enumerate() {
+            if keep(&item.0, &item.1) {
+                kept.push(item);
+            } else {
+                let key = (item.0.clone(), item.1.id());
+                let size = self.retained_sizes.remove(&key);
+                self.retained_bytes = self.retained_bytes.saturating_sub(size.unwrap_or(0));
+                if let Some(journal) = &mut self.retained_journal {
+                    journal
+                        .changes
+                        .push(RetainedChange::Removed(index, item, size));
+                }
+            }
+        }
+        self.retained = kept;
+    }
     fn retain_evidence(&mut self, log: LogId, envelope: Envelope, at: i64) {
         let bytes = Envelope::stored_len(envelope.record());
         self.retained_bytes = self.retained_bytes.saturating_add(bytes);
         self.retained_sizes
             .insert((log.clone(), envelope.id()), bytes);
+        if let Some(journal) = &mut self.retained_journal {
+            journal
+                .changes
+                .push(RetainedChange::Added((log.clone(), envelope.id())));
+        }
         self.retained.push((log, std::sync::Arc::new(envelope), at));
     }
     fn emit(&mut self, record: RulesRecord, out: &mut Vec<Envelope>) -> Result<(), Error> {
@@ -1388,18 +1508,12 @@ impl Engine {
                 kept_definitions.insert((log.clone(), envelope.id()));
             }
         }
-        self.retained.retain(|(l, e, _)| {
-            if keep.get(l).is_some_and(|k| k.contains(&e.id()))
+        // Owned log names (a few), so the evidence can be dropped while the sets are read.
+        let keep: BTreeMap<LogId, BTreeSet<SeqId>> =
+            keep.into_iter().map(|(l, k)| (l.clone(), k)).collect();
+        self.drop_evidence(|l, e| {
+            keep.get(l).is_some_and(|k| k.contains(&e.id()))
                 || (!kept_definitions.is_empty() && kept_definitions.contains(&(l.clone(), e.id())))
-            {
-                true
-            } else {
-                let key = (l.clone(), e.id());
-                self.retained_bytes = self
-                    .retained_bytes
-                    .saturating_sub(self.retained_sizes.remove(&key).unwrap_or(0));
-                false
-            }
         });
         // Retained evidence is checkpoint input, never an unbounded second log.
         let maximum = self
@@ -2162,7 +2276,7 @@ impl Engine {
             for (name, unit) in attributes {
                 names
                     .entry(format!("this.{name}"))
-                    .or_insert_with(|| crate::evaluate::Type::Number(unit.clone()));
+                    .or_insert_with(|| kyubi_expr::evaluate::Type::Number(unit.clone()));
             }
         }
         for (name, kind) in plan::thing_names() {
@@ -3385,4 +3499,179 @@ fn triggers(
         }
     }
     Ok(fire)
+}
+
+#[cfg(test)]
+mod transaction_tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+    use super::*;
+    use kyubi_core::{
+        Chain, ChannelAddress, DeviceId, EdgeId, LogKind, MonoNs, PayloadEncoding, RawReading,
+        RunId, SourceChannel, TimestampMs,
+    };
+
+    fn policy() -> Policy {
+        Policy {
+            document_bytes: 65536,
+            expression_depth: 64,
+            expression_cost: 100000,
+            samples_per_rule: 1_000_000,
+            instances_per_rule: 4,
+            windows_per_instance: 32,
+            rule_state_budget: 800_000_000,
+            checkpoint_bytes: 8_000_000,
+            checkpoint_interval: 10000,
+            tick_interval: 1000,
+            max_source_skew: 10000,
+            unavailable_after: 2000,
+            input_rate: 10,
+            input_rates: BTreeMap::new(),
+            sample_bytes: 256,
+            report_records: 100000,
+            input_records_per_tick: 100000,
+            output_records_per_tick: 100000,
+            rules: 100,
+            actions_per_interval: 100,
+            action_interval: 60000,
+            evaluation_workers: 1,
+        }
+    }
+    fn engine() -> Engine {
+        let pack = Pack::parse(
+            include_bytes!("../../../rules-packs/default/pack.json"),
+            65536,
+        )
+        .unwrap();
+        let rule = "schema: kyubi.rule/v1\nid: test-rule\nversion: 1\nabout: Fixture\nowner: role:test\nscope: {for_each: {kind: machine}}\ninputs:\n  x: {of: this, measure: quantity, unit: '1', quality: good, hold_up_to: 20s}\nwindows:\n  sample: {span: 2s, ends_at: tick 2s}\nwhen: [{on_change: [x]}, {every: 2s}]\nlate_up_to: 2s\nresult: {name: high, kind: flag, condition: 'x > 10', value: 'last(x)'}\nactions:\n  - {name: note, on: enter, do: {notify: {target: console}}, valid_for: 10s}\ntests: fixture.test.yaml\n";
+        let binding = "schema: kyubi.binding/v1\nrule: test-rule\nsite: site-a\nversion: 1\nbinding: {label: test}\n";
+        let plan = Plan::check(rule, binding, &pack, &policy(), BTreeMap::new()).unwrap();
+        Engine::new(
+            SiteId::new("site-a").unwrap(),
+            LogId {
+                edge: EdgeId::new("edge-a").unwrap(),
+                kind: LogKind::Rules,
+            },
+            vec![plan],
+            pack,
+            policy(),
+            Hash32::from_bytes([0; 32]),
+        )
+        .unwrap()
+    }
+    fn raw_log() -> LogId {
+        LogId {
+            edge: EdgeId::new("edge-a").unwrap(),
+            kind: LogKind::Raw,
+        }
+    }
+    fn reading(at: i64) -> Record {
+        Record::RawPayload(RawReading {
+            channel: SourceChannel {
+                device: DeviceId::new("device-a").unwrap(),
+                adapter: "simulator".into(),
+                address: ChannelAddress::new("value").unwrap(),
+                encoding: PayloadEncoding::I64Be,
+            },
+            payload: 1i64.to_be_bytes().to_vec().into(),
+            run: RunId::new(1),
+            t_wall: TimestampMs::new(at),
+            t_origin: Some(TimestampMs::new(at)),
+            t_mono: MonoNs::new(0),
+            source_id: None,
+            source_quality: None,
+            late: None,
+        })
+    }
+    /// An engine holding `n` readings of evidence: histories, reading times, retained.
+    fn holding(n: usize) -> (Engine, Chain) {
+        let mut engine = engine();
+        let log = raw_log();
+        let mut chain = Chain::new(log.clone());
+        for i in 0..n {
+            let envelope = chain.append(reading(i as i64)).unwrap();
+            engine
+                .world
+                .histories
+                .entry("channel")
+                .push(
+                    &log,
+                    &envelope,
+                    Value::Integer(1, "1".into()),
+                    0,
+                    i as u64,
+                    usize::MAX,
+                )
+                .unwrap();
+            engine
+                .world
+                .reading_times
+                .entry(log.clone())
+                .or_default()
+                .insert(envelope.id().get(), (i as i64, i as u64, i as i64));
+            engine.retain_evidence(log.clone(), envelope, i as i64);
+        }
+        (engine, chain)
+    }
+    fn evidence(e: &Engine) -> String {
+        format!(
+            "{:?} {:?} {:?} {:?} {}",
+            e.world.histories.get("channel").map(|h| h.readings().len()),
+            e.world.reading_times,
+            e.retained
+                .iter()
+                .map(|(l, e, at)| (l.clone(), e.id(), *at))
+                .collect::<Vec<_>>(),
+            e.retained_sizes,
+            e.retained_bytes
+        )
+    }
+
+    #[test]
+    fn a_rolled_back_tick_leaves_the_evidence_exactly_as_it_was() {
+        let (mut engine, mut chain) = holding(50);
+        let before = evidence(&engine);
+        let undo = engine.begin();
+        // The tick adds evidence, prunes the old, drops evidence: all undone.
+        for at in 50..60 {
+            let envelope = chain.append(reading(at)).unwrap();
+            engine
+                .world
+                .histories
+                .entry("channel")
+                .push(
+                    &raw_log(),
+                    &envelope,
+                    Value::Integer(1, "1".into()),
+                    0,
+                    at as u64,
+                    usize::MAX,
+                )
+                .unwrap();
+            engine.retain_evidence(raw_log(), envelope, at);
+        }
+        engine.world.prune(40);
+        engine.drop_evidence(|_, e| e.id().get() % 3 != 0);
+        assert_ne!(evidence(&engine), before);
+        engine.rollback(undo);
+        assert_eq!(evidence(&engine), before);
+    }
+
+    #[test]
+    fn opening_and_sealing_a_tick_costs_the_same_however_large_the_retained_window() {
+        // Per tick, the undo is a journal of what changed, never a copy of the window: the
+        // cost of opening and sealing a tick does not grow with the evidence held.
+        let time = |n: usize| {
+            let (mut engine, _) = holding(n);
+            let started = std::time::Instant::now();
+            for _ in 0..200 {
+                let undo = engine.begin();
+                engine.commit(undo);
+            }
+            started.elapsed()
+        };
+        let small = time(1_000).max(std::time::Duration::from_micros(200));
+        let large = time(100_000);
+        // A copy would cost about 100 times more; allow scheduling noise, not growth.
+        assert!(large < small * 8, "window x100: {small:?} -> {large:?}");
+    }
 }

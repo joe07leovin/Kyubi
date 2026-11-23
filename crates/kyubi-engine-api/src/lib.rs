@@ -12,6 +12,8 @@ mod packages;
 pub use packages::*;
 mod ports;
 pub use ports::*;
+mod data;
+pub use data::*;
 /// Reusable, transport-independent contract checks for controlled engine fixtures.
 pub mod conformance;
 

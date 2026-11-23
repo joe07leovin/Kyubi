@@ -102,8 +102,7 @@ where
 #[async_trait]
 impl KokonoeEncoder for KokonoeProjection {
     fn status_payload(&self, online: bool) -> Vec<u8> {
-        crate::kokonoe_payload::status_json_with_layout(online, self.map().tree().layout())
-            .into_bytes()
+        crate::payload::status_json_with_layout(online, self.map().tree().layout()).into_bytes()
     }
 
     fn encode(&mut self, envelope: &Envelope) -> Option<OutgoingMessage> {

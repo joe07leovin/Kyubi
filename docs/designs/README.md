@@ -10,6 +10,7 @@ Design principles that bind every screen (and say how to read the designs below)
 
 | File | What it is | Made | Status |
 |---|---|---|---|
+| site-tags.html | Site › Tags: one screen for naming tags (set-up step 4 opens it); one card per name position with its values; place by pattern in bulk, review the odd ones, undo | 2026-11-22 | Owner approved |
 | home-export/ | The Home screen exported with exact colours, type and spacing | 2026-11-13 | Reference for building |
 
 Engine designs (technical, read with the lane brief named inside each):

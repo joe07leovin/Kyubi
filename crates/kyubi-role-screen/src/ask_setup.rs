@@ -375,13 +375,13 @@ pub(crate) fn apply(
     if !written.is_empty() {
         let folder = crate::front_door::beside(config, &settings.folder);
         kyubi_fs::create_dir_durable(&folder).map_err(unavailable)?;
-        kyubi_fs::write_atomically(&folder.join("pack.json"), PACK).map_err(unavailable)?;
+        kyubi_fs::save(&folder.join("pack.json"), PACK).map_err(unavailable)?;
         for (name, text, _) in &written {
-            kyubi_fs::write_atomically(&folder.join(format!("{name}.toml")), text.as_bytes())
+            kyubi_fs::save(&folder.join(format!("{name}.toml")), text.as_bytes())
                 .map_err(unavailable)?;
         }
     }
-    kyubi_fs::write_atomically(&site_path(config), text.as_bytes()).map_err(unavailable)
+    kyubi_fs::save(&site_path(config), text.as_bytes()).map_err(unavailable)
 }
 
 /// The engine-owned uploads folder.
@@ -464,7 +464,7 @@ pub(crate) fn keep_upload(
         if held >= settings.max_files.get() {
             return Err(api::Error::Budget);
         }
-        kyubi_fs::write_atomically(&content, upload.text.as_bytes()).map_err(unavailable)?;
+        kyubi_fs::save(&content, upload.text.as_bytes()).map_err(unavailable)?;
     }
     let view = api::UploadView {
         digest: api::Digest(kyubi_core::Hash32::from_bytes(digest)),
@@ -480,7 +480,7 @@ pub(crate) fn keep_upload(
     let excess = entries.len().saturating_sub(settings.entries.get());
     entries.drain(..excess);
     let bytes = serde_json::to_vec(&entries).map_err(unavailable)?;
-    kyubi_fs::write_atomically(&entries_path, &bytes).map_err(unavailable)?;
+    kyubi_fs::save(&entries_path, &bytes).map_err(unavailable)?;
     Ok(view)
 }
 

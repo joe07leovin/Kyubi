@@ -1,0 +1,40 @@
+name = "fuxa-devices"
+version = "1.0.0"
+licence = "Apache-2.0"
+description = "A FUXA device import (JSON): one device per Kyubi source device, one tag per signal, with its address, type and description; import it in FUXA's Connections (devices) page. The connection's endpoint is filled in FUXA."
+cites = [
+  "https://github.com/frangoteam/FUXA/blob/master/client/src/app/_models/device.ts (Device, Tag, DeviceType, OpcUaTagType, DeviceNetProperty, TAG_PREFIX t_, DEVICE_PREFIX d_)",
+  "https://github.com/frangoteam/FUXA/blob/master/client/src/app/_services/project.service.ts (exportDevices / importDevices: a JSON array of devices, each with tags keyed by tag id; a device needs id and name)",
+]
+
+[views]
+site = 1
+signals = 1
+devices = 1
+
+[values]
+# The FUXA connection type of every device (a DeviceType: OPCUA, ModbusTCP, SiemensS7…).
+device_type = "OPCUA"
+
+# Kyubi's encoding to FUXA's OPC UA tag type; an encoding not listed becomes a String tag.
+[[map]]
+name = "fuxa_type"
+view = "signals"
+from = "encoding"
+default = "String"
+[map.table]
+bool = "Boolean"
+i8 = "SByte"
+u8 = "Byte"
+i16be = "Int16"
+u16be = "UInt16"
+i32be = "Int32"
+u32be = "UInt32"
+i64be = "Int64"
+f32be = "Float"
+f64be = "Double"
+utf8 = "String"
+
+[[file]]
+template = "devices.json"
+out = "fuxa-devices.json"

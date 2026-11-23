@@ -558,12 +558,7 @@ fn decode(encoding: PayloadEncoding, bytes: &[u8]) -> Decoded {
             _ => Decoded::bad(),
         },
         E::Bytes => {
-            let mut hex = String::with_capacity(bytes.len() * 2 + 2);
-            hex.push('"');
-            for b in bytes {
-                hex.push_str(&format!("{b:02x}"));
-            }
-            hex.push('"');
+            let hex = format!("\"{}\"", kyubi_fs::hex::encode(bytes));
             Decoded {
                 json: hex,
                 marker: Some("hex"),

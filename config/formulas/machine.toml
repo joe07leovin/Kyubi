@@ -1,0 +1,44 @@
+# Machine inputs the example KPI packs read. An instance binds each to a channel, a fixed value
+# or a business record's field; a pack may name its own instead.
+edition = "machine-inputs-1"
+
+[inputs.state]
+title = "What the machine is doing, as its controller reports it"
+states = { "1" = "running", "2" = "idle", "3" = "planned_stop", "4" = "fault" }
+# A state holds until it changes: at least as long as the longest window.
+hold = "7d"
+
+[inputs.total]
+title = "Parts made, counting up"
+hold = "1d"
+# A 32-bit counter; a drop to 100 or less is a reset.
+counter = { maximum = 4294967295.0, reset = 100.0 }
+
+[inputs.good]
+title = "Good parts made, counting up"
+hold = "1d"
+counter = { maximum = 4294967295.0, reset = 100.0 }
+
+[inputs.ideal_cycle]
+title = "Ideal time for one part (a fixed value per machine)"
+unit = "s"
+
+[inputs.energy]
+title = "Energy meter, counting up"
+unit = "kWh"
+hold = "1d"
+counter = { maximum = 1.0e12, reset = 1.0 }
+
+[units.kWh]
+dimension = "energy"
+factor = 1.0
+offset = 0.0
+aliases = []
+display = "kilowatt hours"
+
+[units.h]
+dimension = "time"
+factor = 3600.0
+offset = 0.0
+aliases = []
+display = "hours"

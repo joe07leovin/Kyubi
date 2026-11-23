@@ -1,6 +1,6 @@
 //! Checked executable plans; all resource bounds are supplied by the host's settings.
-use crate::evaluate::{self, Type};
 use kyubi_core::Hash32;
+use kyubi_expr::evaluate::{self, Type};
 use kyubi_rules_contract::rules::{MAX_FRAME_BYTES, RuleId, Value, binding_hash, definition_hash};
 use kyubi_rules_lang::{
     document::{Document, Kind, Limits},
@@ -67,10 +67,10 @@ fn one_worker() -> usize {
 }
 /// Attributes every site model answers for a thing (`this.name`, `this.kind`, `this.id`),
 /// typed for the checker. A pack's attribute units add more.
-pub fn thing_names() -> BTreeMap<String, crate::evaluate::Type> {
+pub fn thing_names() -> BTreeMap<String, kyubi_expr::evaluate::Type> {
     ["this.name", "this.kind", "this.id"]
         .into_iter()
-        .map(|name| (name.to_owned(), crate::evaluate::Type::Text))
+        .map(|name| (name.to_owned(), kyubi_expr::evaluate::Type::Text))
         .collect()
 }
 impl Policy {

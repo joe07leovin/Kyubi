@@ -200,6 +200,9 @@ impl FakeEngine {
     }
     /// Bind segregated ports. Mutation ports other than a denying runtime stub are absent.
     pub fn ports(self: &Arc<Self>) -> Engine {
+        let fake_data = crate::fake_data::FakeData::new(self.clone(), self.config.jobs.get())
+            .ok()
+            .map(Arc::new);
         Engine {
             link: None,
             link_admin: None,
@@ -216,6 +219,8 @@ impl FakeEngine {
             ask_setup: Some(self.clone()),
             ask_uploads: Some(self.clone()),
             ask_field: None,
+            data: fake_data.clone().map(|d| d as Arc<dyn DataQuery>),
+            ask_data: fake_data.map(|d| d as Arc<dyn AskData>),
             uploads: None,
             rules: None,
             learning: None,
@@ -401,14 +406,16 @@ impl Look for FakeEngine {
             | LookQuery::Trend { .. }
             | LookQuery::Flows {}
             | LookQuery::Kept {}
+            | LookQuery::Guard {}
             | LookQuery::Writes {}
             | LookQuery::Documents { .. }
             | LookQuery::Learning {} => self.plant.look(&query, budget),
             LookQuery::AskSetup {} => self.ask.view().map(LookReply::AskSetup),
             LookQuery::Packages {} => self.packages.view().map(LookReply::Packages),
             // The door answers who is asking; an engine never does.
-            // The fake plant keeps no rules and no custom schemas.
-            LookQuery::Viewer {}
+            // The fake plant keeps no rules, no custom schemas and no grammar packs.
+            LookQuery::SyntaxCheck { .. }
+            | LookQuery::Viewer {}
             | LookQuery::Rules {}
             | LookQuery::Rule { .. }
             | LookQuery::Schemas {}

@@ -25,7 +25,7 @@ roles = ["central", "screen", "exports"]
 [profiles.everything]
 title = "everything"
 about = "all of the above, one box"
-roles = ["screen", "central", "rules", "exports", "workbook", "terminal", "deploy"]
+roles = ["screen", "central", "rules", "exports", "workbook", "terminal", "deploy", "generate"]
 
 [roles.screen]
 commands = ["first-run"]
@@ -43,6 +43,9 @@ commands = ["export-parquet"]
 [roles.deploy]
 commands = ["deploy"]
 
+[roles.generate]
+commands = ["generate"]
+
 [roles.workbook]
 commands = []
 provides = ["xlsx"]
@@ -56,6 +59,6 @@ order = [
     "rules", "nexo", "sites", "names", "replica", "kokonoe", "connections", "adapters",
     "settings", "adapter-settings", "status", "open", "export", "export-parquet", "import",
     "check", "workspace", "browse", "cert", "run", "read", "verify", "mapping", "ontology",
-    "state", "keys", "demo", "model", "deploy", "first-run",
+    "state", "keys", "demo", "model", "deploy", "generate", "first-run",
     "kokonoe run", "kokonoe bookmark", "kokonoe resend",
 ]

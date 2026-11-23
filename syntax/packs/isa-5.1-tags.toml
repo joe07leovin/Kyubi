@@ -1,0 +1,110 @@
+# Instrument tags as ISA-5.1 writes them: the measured or initiating variable (first letter), an
+# optional variable modifier, the readout and output functions (succeeding letters), the loop
+# number and an optional suffix. A site with its own rule (an area prefix, other separators)
+# copies this pack under another name and changes it; nothing in the program knows these letters.
+name = "isa-5.1-tags"
+version = "1.0.0"
+licence = "Apache-2.0"
+cites = ["ANSI/ISA-5.1-2009 Instrumentation Symbols and Identification, table 1 (identification letters) and clause 4.3 (loop numbers)"]
+kind = "tag"
+case = "upper"
+
+[tables.first]
+A = "analysis"
+B = "burner, combustion"
+C = "user's choice"
+D = "user's choice"
+E = "voltage"
+F = "flow, flow rate"
+G = "user's choice"
+H = "hand"
+I = "current"
+J = "power"
+K = "time, schedule"
+L = "level"
+M = "user's choice"
+N = "user's choice"
+O = "user's choice"
+P = "pressure"
+Q = "quantity"
+R = "radiation"
+S = "speed, frequency"
+T = "temperature"
+U = "multivariable"
+V = "vibration, machine analysis"
+W = "weight, force"
+X = "unclassified"
+Y = "event, state, presence"
+Z = "position, dimension"
+
+[tables.modifier]
+D = "differential"
+F = "ratio"
+J = "scan"
+K = "time rate of change"
+M = "momentary"
+Q = "integrate, totalize"
+S = "safety"
+
+[tables.function]
+A = "alarm"
+B = "user's choice"
+C = "control"
+E = "sensor, primary element"
+G = "glass, gauge, viewing device"
+H = "high"
+I = "indicate"
+K = "control station"
+L = "light, low"
+M = "middle, intermediate"
+N = "user's choice"
+O = "orifice, restriction"
+P = "point, test connection"
+R = "record"
+S = "switch"
+T = "transmit"
+U = "multifunction"
+V = "valve, damper, louver"
+W = "well, probe"
+X = "unclassified"
+Y = "compute, convert, relay"
+Z = "driver, actuator, final control element"
+
+[tables.suffix]
+A = "suffix A"
+B = "suffix B"
+C = "suffix C"
+D = "suffix D"
+E = "suffix E"
+F = "suffix F"
+
+[[segment]]
+name = "variable"
+class = "letters"
+from = "first"
+
+[[segment]]
+name = "modifier"
+class = "letters"
+from = "modifier"
+optional = true
+
+[[segment]]
+name = "function"
+class = "letters"
+from = "function"
+min = 1
+max = 4
+
+[[segment]]
+name = "loop number"
+class = "digits"
+min = 1
+max = 6
+before = ["-", " ", ""]
+
+[[segment]]
+name = "suffix"
+class = "letters"
+from = "suffix"
+optional = true

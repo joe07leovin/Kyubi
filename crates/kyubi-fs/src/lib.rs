@@ -311,11 +311,6 @@ pub fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
     publish(path, bytes, Publish::Replace)
 }
 
-/// Same as [`save`]; the name the earlier callers use.
-pub fn write_atomically(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    save(path, bytes)
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Publish {
     Durable,

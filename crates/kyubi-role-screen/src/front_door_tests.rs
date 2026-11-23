@@ -1110,7 +1110,12 @@ fn twenty_thousand_points_and_two_thousand_unsure_tags_stay_bounded_and_fast() {
         seal(&config, (0..20_000).map(|i| reading(i, 1, None)).collect()).await;
         let ports = ports(&config);
         caught_up(&ports, 20_000).await;
-        let overview_at = std::time::Instant::now();
+        // Work is counted in items visited (points, mapping rows), so the bound is the site's
+        // size, never this machine's speed: each look visits each point and row a fixed
+        // number of times, and no look re-reads the log.
+        const POINTS: u64 = 20_000;
+        const ROWS: u64 = 2_000;
+        let before = ports.visited();
         let api::LookReply::Sources(overview) = ports
             .look_now(api::LookQuery::Sources {}, budget())
             .unwrap()
@@ -1118,35 +1123,44 @@ fn twenty_thousand_points_and_two_thousand_unsure_tags_stay_bounded_and_fast() {
             panic!("source overview expected")
         };
         assert!(overview.overview.missing >= 20_000);
+        let spent = ports.visited() - before;
+        // The mapping prepared once (ROWS), then each row and each point twice.
         assert!(
-            overview_at.elapsed() < Duration::from_secs(1),
-            "overview took {:?}",
-            overview_at.elapsed()
+            spent <= 3 * ROWS + 2 * POINTS + ROWS,
+            "overview visited {spent}"
         );
-        eprintln!("20,000-point source overview: {:?}", overview_at.elapsed());
         let limit = Screens::load(&config).unwrap().page_items.get();
-        let started = std::time::Instant::now();
         let mut after = None;
         let mut seen = 0;
+        let mut pages = 0_u64;
+        let before = ports.visited();
         loop {
-            let one = std::time::Instant::now();
+            let one = ports.visited();
             let page = readings(&ports, after, limit);
-            assert!(one.elapsed() < Duration::from_secs(1));
+            // One pass over the points per page, no more.
+            assert!(
+                ports.visited() - one <= POINTS,
+                "a page visited {}",
+                ports.visited() - one
+            );
             assert!(page.page.items.len() <= limit);
             seen += page.page.items.len();
+            pages += 1;
             after = page.page.next;
             if after.is_none() {
                 break;
             }
         }
         assert_eq!(seen, 20_000);
-        eprintln!(
-            "20,000 readings in pages of {limit}: {:?}",
-            started.elapsed()
-        );
-        let one = std::time::Instant::now();
+        assert!(ports.visited() - before <= pages * POINTS);
+        let one = ports.visited();
         let view = unsure(&ports);
-        assert!(one.elapsed() < Duration::from_secs(1));
+        // The unsure list and the page: never the points.
+        assert!(
+            ports.visited() - one <= 2 * ROWS + 100,
+            "unsure visited {}",
+            ports.visited() - one
+        );
         assert_eq!(view.total, 2000);
         assert_eq!(view.page.items.len(), 100);
         // TT0_PV .. TT1999_PV share one shape: one click confirms them all.
@@ -2638,3 +2652,206 @@ fn sure_names_are_accepted_together_exactly_as_shown_and_unknown_ones_wait_bigge
 }
 #[path = "front_door_writes_tests.rs"]
 mod writes;
+
+/// Ask the data on this engine: the query is on record (who, the digest of its exact text) and
+/// its text kept before it runs; it reads this engine's own read sides with the caller's rights.
+#[test]
+fn a_query_over_the_data_is_sealed_and_kept_before_it_runs() {
+    use api::{AskData as _, DataQuery as _};
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    let ports = ports(&config);
+    let limits =
+        kyubi_data_sql::Limits::parse(include_str!("../../../config/data-query.toml")).unwrap();
+    let views =
+        kyubi_data_sql::Views::parse(include_str!("../../../config/data-views.toml"), &limits)
+            .unwrap();
+    let data = crate::front_door_data::DataJobs::new(
+        ports.clone(),
+        views,
+        limits,
+        Arc::new(crate::credential_tests::provider()),
+        8,
+    );
+    let sql = "SELECT count(*) AS points FROM readings";
+    let answer = run(async {
+        let job = data
+            .run(
+                &person("tester"),
+                api::DataQueryRequest { sql: sql.into() },
+                budget(),
+            )
+            .await
+            .unwrap();
+        // Another person's answer is not theirs to see.
+        assert_eq!(
+            data.answer(&person("other"), &job).await.unwrap_err(),
+            api::Error::NotFound
+        );
+        loop {
+            let answer = data.answer(&person("tester"), &job).await.unwrap();
+            if answer.state != api::DataQueryState::Running {
+                break answer;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    });
+    assert_eq!(answer.state, api::DataQueryState::Ready, "{answer:?}");
+    assert_eq!(answer.columns, vec!["points"]);
+    // No reading is sealed in this fixture yet: the count is a real 0, and the view was read.
+    assert_eq!(answer.rows, vec![vec![api::DataValue::Integer(0)]]);
+    assert_eq!(answer.views[0].view, "readings");
+    // A hostile one is on record too, and refused, never run.
+    let refused = run(async {
+        let job = data
+            .run(
+                &person("tester"),
+                api::DataQueryRequest {
+                    sql: "DELETE FROM readings".into(),
+                },
+                budget(),
+            )
+            .await
+            .unwrap();
+        loop {
+            let answer = data.answer(&person("tester"), &job).await.unwrap();
+            if answer.state != api::DataQueryState::Running {
+                break answer;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    });
+    assert_eq!(refused.state, api::DataQueryState::Refused);
+    assert!(refused.refused.unwrap().contains("only a SELECT"));
+    // With no Ask set up, drafting says so.
+    let draft = run(async {
+        let job = data
+            .start(
+                &person("tester"),
+                api::AskSentence {
+                    sentence: "How many points?".into(),
+                    attachments: vec![],
+                },
+            )
+            .await
+            .unwrap();
+        loop {
+            let draft = data.draft(&person("tester"), &job).await.unwrap();
+            if draft.state != api::AskState::Drafting {
+                break draft;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    });
+    assert_eq!(draft.state, api::AskState::Failed);
+    assert!(draft.problem.unwrap().contains("not set up"));
+    let digest = answer.digest.0.to_string();
+    let kept = kyubi_collector::state::dir(&config)
+        .join("data-queries")
+        .join(format!("{digest}.sql"));
+    assert_eq!(std::fs::read_to_string(kept).unwrap(), sql);
+    drop(data);
+    let sealed = closed_access(&config, ports);
+    assert!(
+        sealed
+            .iter()
+            .any(|a| a.outcome == format!("data_query.{digest}")
+                && a.person.as_deref() == Some("tester")
+                && a.phase == "read"),
+        "{sealed:?}"
+    );
+    assert_eq!(
+        sealed
+            .iter()
+            .filter(|a| a.outcome.starts_with("data_query."))
+            .count(),
+        2
+    );
+}
+
+fn syntax(ports: &Ports, text: &str, context: api::SyntaxContext) -> api::SyntaxView {
+    match ports
+        .look_now(
+            api::LookQuery::SyntaxCheck {
+                text: text.to_owned(),
+                context,
+                cursor: text.len(),
+            },
+            budget(),
+        )
+        .unwrap()
+    {
+        api::LookReply::Syntax(view) => view,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn syntax_check_reads_a_tag_against_the_places_grammar_and_completes_real_names() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    let ports = ports(&config);
+    let tag = syntax(&ports, "TIC-1@", api::SyntaxContext::Setup);
+    assert_eq!(tag.grammar, "isa-5.1-tags");
+    assert_eq!(tag.tokens[0].meaning.as_deref(), Some("temperature"));
+    let error = &tag.diagnostics[0];
+    assert_eq!(
+        (error.severity, error.start, error.end),
+        (api::SyntaxSeverity::Error, 5, 6)
+    );
+    // The model's own tags are its names: a prefix of one is completed to it.
+    let real = unsure(&ports).page.items[0].name.clone();
+    let prefix: String = real.chars().take(2).collect();
+    let next = syntax(&ports, &prefix, api::SyntaxContext::Setup);
+    assert!(
+        next.suggestions
+            .iter()
+            .any(|s| s.offer == "name" && s.insert == real),
+        "{real}: {:?}",
+        next.suggestions
+    );
+    let rule = syntax(&ports, "whne", api::SyntaxContext::Rule);
+    assert_eq!(rule.grammar, "rule-sentence");
+    assert_eq!(rule.diagnostics[0].did_you_mean, ["when"]);
+    // A site's own grammar beside its configuration is used for the place its settings name.
+    let shipped = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../syntax/packs/isa-5.1-tags.toml"),
+    )
+    .unwrap();
+    std::fs::create_dir_all(config.with_file_name("syntax")).unwrap();
+    std::fs::write(
+        config.with_file_name("syntax").join("site-tags.toml"),
+        shipped.replace("name = \"isa-5.1-tags\"", "name = \"site-tags\""),
+    )
+    .unwrap();
+    std::fs::write(
+        config.with_file_name("syntax.toml"),
+        std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../kyubi-syntax/syntax.toml"),
+        )
+        .unwrap()
+        .replace("setup = \"isa-5.1-tags\"", "setup = \"site-tags\""),
+    )
+    .unwrap();
+    assert_eq!(
+        syntax(&ports, "TT-1", api::SyntaxContext::Setup).grammar,
+        "site-tags"
+    );
+    // A broken site pack is refused, never half read.
+    std::fs::write(
+        config.with_file_name("syntax").join("site-tags.toml"),
+        "name = 1",
+    )
+    .unwrap();
+    assert_eq!(
+        ports.look_now(
+            api::LookQuery::SyntaxCheck {
+                text: "TT-1".into(),
+                context: api::SyntaxContext::Setup,
+                cursor: 0,
+            },
+            budget(),
+        ),
+        Err(api::Error::Unavailable)
+    );
+}

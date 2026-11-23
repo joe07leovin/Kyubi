@@ -112,7 +112,7 @@ impl Door {
     ) -> Result<String, Refused> {
         let mut raw = [0_u8; 32];
         getrandom::fill(&mut raw).map_err(|_| Refused::Unavailable)?;
-        let token: String = raw.iter().map(|b| format!("{b:02x}")).collect();
+        let token: String = kyubi_fs::hex::encode(&raw);
         let hash: [u8; 32] = Sha256::digest(token.as_bytes()).into();
         let mut sessions = self.sessions.lock().map_err(|_| Refused::Unavailable)?;
         sessions.retain(|s| s.until_ms > now_ms);

@@ -282,6 +282,20 @@ pub struct WritablePoint {
     pub max_step: Number,
     /// How long a request stays valid.
     pub ttl_ms: u64,
+    /// A business point: it creates a record (a work order) from fields, not a value; its
+    /// limits do not apply.
+    #[serde(default)]
+    pub business: bool,
+}
+
+/// One field of a business request, as asked.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WriteField {
+    /// The field's name in the point's profile.
+    pub name: String,
+    /// Its value, as text.
+    pub value: String,
 }
 
 /// A request waiting for approval.
@@ -304,6 +318,9 @@ pub struct WaitingWrite {
     pub expires_ms: i64,
     /// Why, in the asker's words.
     pub reason: String,
+    /// A business request's fields (the record it would create); empty for a device write.
+    #[serde(default)]
+    pub fields: Vec<WriteField>,
 }
 
 /// How a write ended.
@@ -324,7 +341,10 @@ pub enum WriteOutcome {
     Confirmed,
     /// A person must check the device.
     ManualCheck,
-    /// Written, and the paired process value followed within its tolerance.
+    /// A business system created the record; its id is read back next.
+    Created,
+    /// Written, and the paired process value followed within its tolerance (for a business
+    /// record: its id was read back).
     Reached,
     /// Written, but the paired process value did not follow in time.
     NotReached,
@@ -350,6 +370,44 @@ pub struct LastWrite {
     /// How it ended.
     pub outcome: WriteOutcome,
     /// When.
+    pub at_ms: i64,
+}
+
+/// The health guard: each watch's latest level and what was shed, from its sealed events.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GuardView {
+    /// Whether the guard has sealed anything on this box (false: it has not run here yet).
+    pub running: bool,
+    /// Each watch's latest level, by watch name.
+    pub watches: Vec<GuardWatch>,
+    /// What it shed or gave back, newest first.
+    pub actions: Vec<GuardAction>,
+    /// Older actions not listed.
+    pub not_shown: u64,
+}
+
+/// One watch's latest level.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GuardWatch {
+    /// `memory`, `cpu`, `disk`, or `lag:<engine>`.
+    pub watch: String,
+    /// `ok`, `attention`, `short`, or `not measured: …`.
+    pub said: String,
+    /// What was measured, when it was.
+    pub measured: Option<Number>,
+    /// Since when, ms.
+    pub at_ms: i64,
+}
+
+/// One thing the guard did.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GuardAction {
+    /// `paused maths`, `slowed rules to one step in 4`, `resumed maths`.
+    pub said: String,
+    /// When, ms.
     pub at_ms: i64,
 }
 
@@ -2715,4 +2773,86 @@ pub struct WriteChangeRequest {
     pub candidate: crate::Artifact,
     /// The change.
     pub change: WriteChange,
+}
+
+/// The place a text is typed in; the syntax settings name each place's grammar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SyntaxContext {
+    /// A question to Ask.
+    Ask,
+    /// A rule sentence.
+    Rule,
+    /// A tag in setup.
+    Setup,
+}
+
+/// How serious a syntax finding is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SyntaxSeverity {
+    /// Not valid, or a name the model does not have.
+    Error,
+    /// Valid but not in the model yet (a placeholder).
+    Warning,
+    /// Style or units.
+    Info,
+}
+
+/// One recognised part of the text, bytes `start..end`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyntaxToken {
+    /// First byte.
+    pub start: usize,
+    /// Past the last byte.
+    pub end: usize,
+    /// The grammar's part it fills.
+    pub segment: String,
+    /// What it means, from the grammar's table.
+    pub meaning: Option<String>,
+}
+
+/// One finding, bytes `start..end`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyntaxDiagnostic {
+    /// How serious.
+    pub severity: SyntaxSeverity,
+    /// First byte.
+    pub start: usize,
+    /// Past the last byte.
+    pub end: usize,
+    /// What, in words.
+    pub message: String,
+    /// Close real names or words.
+    pub did_you_mean: Vec<String>,
+}
+
+/// What may come next at the cursor.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyntaxSuggestion {
+    /// `name`, `separator`, `number` or `token`.
+    pub offer: String,
+    /// The text it puts in.
+    pub insert: String,
+    /// What it means.
+    pub label: String,
+}
+
+/// A text checked against its place's grammar.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyntaxView {
+    /// The grammar used.
+    pub grammar: String,
+    /// Recognised parts.
+    pub tokens: Vec<SyntaxToken>,
+    /// Findings, most serious first.
+    pub diagnostics: Vec<SyntaxDiagnostic>,
+    /// What may come next, ranked.
+    pub suggestions: Vec<SyntaxSuggestion>,
+    /// Suggestions past the bound.
+    pub not_shown: usize,
 }

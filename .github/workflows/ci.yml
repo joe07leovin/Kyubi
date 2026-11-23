@@ -147,6 +147,7 @@ jobs:
           mkdir -p build/archive dist
           cp target/release/kyubi build/archive/
           if [ -d deploy ]; then cp -R deploy build/archive/deploy; fi
+          if [ -d generate ]; then cp -R generate build/archive/generate; fi
           tar -czf build/kyubi-everything-macos-arm64.tar.gz -C build/archive .
           python3 tools/package_install.py macos --archive build/kyubi-everything-macos-arm64.tar.gz --profile everything --version 0.0.0 --out dist
           pkgutil --expand dist/Kyubi-everything-0.0.0.pkg build/expanded

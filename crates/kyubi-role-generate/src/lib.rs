@@ -1,0 +1,219 @@
+//! The generate role: `kyubi generate` writes one pack's set (documents, diagrams, SCADA files)
+//! from this site's confirmed model, and `kyubi generate import` reads an export in a pack's
+//! format back as evidence. Packs are folders of data (generate/packs beside the program); a
+//! customer's pack is given with `--pack <folder>`. Same model in, same files out.
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context as _, anyhow, ensure};
+use kyubi_base::role::{Behaviour, Commands, Context, Group, Role};
+use kyubi_generator::views::{Signal, Site, Views};
+use kyubi_generator::{Limits, Pack};
+
+/// The generate role.
+#[derive(Debug, Default)]
+pub struct Generate;
+
+impl Role for Generate {
+    fn name(&self) -> &str {
+        "generate"
+    }
+    fn commands(&self) -> Vec<Box<dyn Commands>> {
+        vec![Box::new(Group::new(run).behaviour(|_| Behaviour {
+            workspace: false,
+            ..Behaviour::default()
+        }))]
+    }
+}
+
+// The commands it adds (a plain comment: clap would make a doc comment the parent's help).
+#[derive(Debug, clap::Subcommand)]
+enum Command {
+    /// Write a pack's files (documents, diagrams, SCADA tag exports) from the confirmed model.
+    #[command(subcommand)]
+    Generate(GenerateCommand),
+}
+
+#[derive(Debug, clap::Subcommand)]
+enum GenerateCommand {
+    /// Write one pack's set into a new folder, with `generated-set.json` (each file's digest).
+    Set {
+        /// The pack: a name under generate/packs, or a folder.
+        #[arg(long)]
+        pack: String,
+        /// The folder to write (it must not exist yet).
+        #[arg(long)]
+        out: PathBuf,
+        /// The folder holding packs/ and limits.toml; generate/ beside the program when not given.
+        #[arg(long)]
+        packs: Option<PathBuf>,
+    },
+    /// Read an export in a pack's format (an Ignition tag export, say) and list what it says as
+    /// evidence: proposals for a person, never a change to the model.
+    Import {
+        /// The pack whose format the export is in.
+        #[arg(long)]
+        pack: String,
+        /// The export file.
+        file: PathBuf,
+        /// As for `set`.
+        #[arg(long)]
+        packs: Option<PathBuf>,
+    },
+}
+
+/// generate/ beside the program, else the repository's (a development build): the one data
+/// folder lookup (packaging/data-folders.toml).
+fn folder(given: Option<PathBuf>) -> anyhow::Result<PathBuf> {
+    if let Some(folder) = given {
+        return Ok(folder);
+    }
+    kyubi_collector::deploy_folder::data_folder("generate", "packs").ok_or_else(|| {
+        anyhow::anyhow!(
+            "no generator packs found: put generate/ beside the program or give --packs"
+        )
+    })
+}
+
+fn load(folder: &Path, pack: &str) -> anyhow::Result<(Pack, Limits)> {
+    let limits = Limits::parse(
+        &std::fs::read_to_string(folder.join("limits.toml"))
+            .with_context(|| format!("cannot read {}", folder.join("limits.toml").display()))?,
+    )?;
+    let named = folder.join("packs").join(pack);
+    let path = if kyubi_generator_name(pack) && named.is_dir() {
+        named
+    } else {
+        PathBuf::from(pack)
+    };
+    Ok((Pack::load(&path, limits)?, limits))
+}
+
+fn kyubi_generator_name(text: &str) -> bool {
+    !text.is_empty()
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// The site's views from its confirmed mappings and the configured channels' encodings.
+pub fn views(config: &Path) -> anyhow::Result<Views> {
+    let channels = kyubi_collector::workspace::load(config)?;
+    let edge = channels.edge_id(None)?.to_string();
+    let encodings: std::collections::BTreeMap<(String, String), String> =
+        kyubi_collector::workspace::sources(&channels)
+            .into_iter()
+            .map(|c| {
+                (
+                    (c.device.to_string(), c.address.to_string()),
+                    c.encoding.name().to_owned(),
+                )
+            })
+            .collect();
+    let signals = kyubi_collector::output_schemas::confirmed(config)?
+        .into_iter()
+        .map(|m| {
+            let name = m
+                .path
+                .as_ref()
+                .map_or_else(|| m.address.to_string(), |p| p.path.to_string());
+            let (machine, leaf) = match name.rsplit_once('/') {
+                Some((machine, leaf)) if m.path.is_some() => (machine.to_owned(), leaf.to_owned()),
+                _ => (String::new(), name.clone()),
+            };
+            let key = (m.device.to_string(), m.address.to_string());
+            Signal {
+                name,
+                machine,
+                leaf,
+                device: key.0.clone(),
+                address: key.1.clone(),
+                encoding: encodings.get(&key).cloned(),
+                unit: m.uom.as_ref().map(ToString::to_string),
+                ucum: m.uom_ucum.clone(),
+                low: m.range.as_ref().map(|r| r.min()),
+                high: m.range.as_ref().map(|r| r.max()),
+                measure: m.measure.clone(),
+                range: false,
+                xid: String::new(),
+                key: String::new(),
+            }
+        })
+        .collect();
+    Ok(Views::new(
+        Site {
+            id: edge.clone(),
+            name: edge,
+        },
+        signals,
+        Vec::new(),
+    ))
+}
+
+/// Write `pack`'s set for the site at `config` into `out` (a new folder).
+///
+/// # Errors
+/// No packs, the pack refused, the model unreadable, or `out` exists.
+pub fn write_set(config: &Path, folder: &Path, pack: &str, out: &Path) -> anyhow::Result<usize> {
+    ensure!(
+        !out.exists(),
+        "{} exists already; give a new folder",
+        out.display()
+    );
+    let (pack, limits) = load(folder, pack)?;
+    let model = views(config)?;
+    // Read from the confirmed files, not at a log position: 0 until the engine reads the model
+    // on the bus (generator-engine step 5), where the set is sealed with its position.
+    let (set, files) = pack.generate(&model, 0, limits)?;
+    std::fs::create_dir_all(out).with_context(|| format!("cannot make {}", out.display()))?;
+    for (path, bytes) in &files {
+        let target = out.join(path);
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        kyubi_fs::save(&target, bytes)
+            .with_context(|| format!("cannot write {}", target.display()))?;
+    }
+    let manifest = serde_json::json!({
+        "pack": set.pack, "pack_version": set.pack_version, "site": set.site,
+        "files": set.files.iter().map(|f| serde_json::json!({
+            "path": f.path, "sha256": f.sha256.to_string(), "bytes": f.bytes,
+        })).collect::<Vec<_>>(),
+    });
+    kyubi_fs::save(
+        &out.join("generated-set.json"),
+        serde_json::to_string_pretty(&manifest)?.as_bytes(),
+    )?;
+    Ok(files.len())
+}
+
+fn run(context: &Context, command: Command) -> anyhow::Result<()> {
+    match command {
+        Command::Generate(GenerateCommand::Set { pack, out, packs }) => {
+            let written = write_set(&context.config, &folder(packs)?, &pack, &out)?;
+            println!(
+                "{written} files written to {}, with generated-set.json (each file's SHA-256).",
+                out.display()
+            );
+            Ok(())
+        }
+        Command::Generate(GenerateCommand::Import { pack, file, packs }) => {
+            let (pack, limits) = load(&folder(packs)?, &pack)?;
+            let bytes = kyubi_fs::read_bounded(
+                &file,
+                std::num::NonZeroUsize::new(limits.file_bytes)
+                    .ok_or_else(|| anyhow!("file_bytes is 0"))?,
+            )
+            .with_context(|| format!("cannot read {}", file.display()))?;
+            let evidence = pack.import(&bytes, limits)?;
+            for e in &evidence {
+                println!("{}\t{}\t{}\t{}", e.kind, e.subject, e.value, e.place);
+            }
+            eprintln!(
+                "{} pieces of evidence from {}: proposals for a person to confirm; the model is unchanged.",
+                evidence.len(),
+                file.display()
+            );
+            Ok(())
+        }
+    }
+}

@@ -10,6 +10,7 @@ publish.workspace = true
 kyubi-adapter-contract.workspace = true
 kyubi-command-contract.workspace = true
 kyubi-core.workspace = true
+kyubi-fs.workspace = true
 kyubi-command.workspace = true
 kyubi-process.workspace = true
 serde.workspace = true

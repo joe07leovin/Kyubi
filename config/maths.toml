@@ -1,4 +1,4 @@
-# The maths engine over the profiler (rows 1 to 3; the profiler's own numbers are in
+# The maths engine over the profiler (rows 1 to 5; the profiler's own numbers are in
 # naming-evidence.toml). Results wait here until the engine seals them; more are counted as
 # dropped. Open runs: tags with findings followed at once.
 max_results = 10000
@@ -10,3 +10,30 @@ max_runs = 20000
 "K" = [0.0, 1.0e9]
 "Pa abs" = [0.0, 1.0e12]
 "bar abs" = [0.0, 1.0e7]
+
+# Row 4, AR poles of the tags declared for it (as units and limits): a least-squares fit of
+# `order` poles over each window of `window` evenly spaced readings. A dominant pole at or past
+# `near_radius` (or on or past the unit circle) is a verdict. A window is not fitted when an
+# interval is `max_interval_ratio` times the mean (or that fraction of it), when the means of its
+# two halves differ by `level_shift` standard deviations (a step or a ramp), or when it does not
+# move.
+[poles]
+order = 4
+window = 256
+max_tags = 1000
+near_radius = 0.98
+max_interval_ratio = 2.0
+root_iterations = 200
+level_shift = 1.0
+
+# Row 5, conservation balances (declared as data in maths-balances.toml). A balance's window
+# closes once one of its readings is `settle_ms` past the window's end, so a late source still
+# counts; at most `max_open_windows` wait at once per balance, and a reading for a closed window
+# is counted as late. A balance's own window may not be shorter than `min_window_ms`.
+[balances]
+max_balances = 200
+max_terms = 16
+name_chars = 80
+max_open_windows = 4
+settle_ms = 10000
+min_window_ms = 10000

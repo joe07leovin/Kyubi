@@ -7,8 +7,10 @@ mod ask_setup;
 mod first_run;
 mod front_door;
 mod front_door_ask;
+mod front_door_data;
 mod front_door_documents;
 mod front_door_field_ask;
+mod front_door_guard;
 mod front_door_learning;
 mod front_door_reads;
 mod front_door_schema_ask;
@@ -111,6 +113,22 @@ impl Start for Prepared {
                 ports.clone(),
                 front_door::Screens::load(&self.config)?.jobs.get(),
             )));
+            // Ask the data: one read-only query over the read sides, on record before it runs.
+            match front_door_data::load(&self.config) {
+                Ok(Some((views, limits))) => {
+                    let data = Arc::new(front_door_data::DataJobs::new(
+                        ports.clone(),
+                        views,
+                        limits,
+                        self.credentials.clone(),
+                        front_door::Screens::load(&self.config)?.jobs.get(),
+                    ));
+                    engine.data = Some(data.clone());
+                    engine.ask_data = Some(data);
+                }
+                Ok(None) => {}
+                Err(why) => tracing::warn!("asking the data is off: {why}"),
+            }
             let server = kyubi_front_door::Server::bind_with(
                 self.settings,
                 engine,

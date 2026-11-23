@@ -6,6 +6,7 @@ import { AskPanel, ASK_SETUP_HREF } from '../components/AskPanel';
 import { DropAnywhere, Upload } from '../components/Upload';
 import { useEngine } from './engine';
 import { AskRule } from '../features/rules/AskRule';
+import { AskData } from '../features/ask-data/AskData';
 import { TopBar, type Crumb } from '../components/TopBar';
 import { Faults, useAttention } from './Faults';
 import { PreferencesContext, usePreferences } from '../components/Preferences';
@@ -199,7 +200,7 @@ function Workspace() {
         {Screen === null ? null : <Screen key={entry.route} />}
         </DropAnywhere>
       </main>
-      {!askOpen && !askLeaving ? null : <AskPanelOf leaving={askLeaving} upload={<Upload client={client} />} screen={en.nav[entry.id]} onClose={() => { setAskOpen(false); }}>{entry.id === 'rules' ? <AskRule /> : undefined}</AskPanelOf>}
+      {!askOpen && !askLeaving ? null : <AskPanelOf leaving={askLeaving} upload={<Upload client={client} />} screen={en.nav[entry.id]} onClose={() => { setAskOpen(false); }}>{entry.id === 'rules' ? <AskRule /> : <AskData />}</AskPanelOf>}
     </div>
   );
 }

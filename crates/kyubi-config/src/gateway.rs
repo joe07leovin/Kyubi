@@ -55,6 +55,23 @@ pub struct WritePoint {
     /// Raise an alarm when the process value did not follow.
     #[serde(default)]
     pub alarm_not_reached: bool,
+    /// A business point (`datatype = "json"`): where the business reader records the records it
+    /// creates, so the id the system gave is read back. With `settle_ms`, a created record not
+    /// read back in that time is not reached.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record: Option<RecordBinding>,
+}
+
+/// Which business records a business point's read-back looks at: the reader's identity parts.
+#[derive(Deserialize, Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct RecordBinding {
+    /// The reader's scope.
+    pub scope: String,
+    /// The reader's instance.
+    pub instance: String,
+    /// The kind of record the reader records it as (`cmdbuild.process.CorrectiveMaint`).
+    pub entity_kind: String,
 }
 fn default_datatype() -> String {
     "i16be".into()

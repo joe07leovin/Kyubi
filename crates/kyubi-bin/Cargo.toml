@@ -14,7 +14,7 @@ path = "src/main.rs"
 # One feature per optional role; a profile in profiles.toml is a set of them, and
 # tools/profile.py turns a profile into this list. The default is the "everything" profile.
 [features]
-default = ["screen", "central", "rules", "exports", "workbook", "terminal", "deploy"]
+default = ["screen", "central", "rules", "exports", "workbook", "terminal", "deploy", "generate"]
 screen = ["dep:kyubi-role-screen"]
 central = ["dep:kyubi-role-central"]
 rules = ["dep:kyubi-role-rules"]
@@ -22,6 +22,7 @@ exports = ["dep:kyubi-role-exports"]
 workbook = ["dep:kyubi-role-workbook"]
 terminal = ["dep:kyubi-role-terminal"]
 deploy = ["dep:kyubi-role-deploy"]
+generate = ["dep:kyubi-role-generate"]
 
 [dependencies]
 kyubi-collector.workspace = true
@@ -33,6 +34,7 @@ kyubi-rules-contract.workspace = true
 kyubi-business.workspace = true
 kyubi-command-contract.workspace = true
 kyubi-history-contract.workspace = true
+kyubi-health.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 kyubi-base = { path = "../kyubi-base" }
@@ -48,6 +50,7 @@ kyubi-role-central = { path = "../kyubi-role-central", optional = true }
 kyubi-role-workbook = { path = "../kyubi-role-workbook", optional = true }
 kyubi-role-terminal = { path = "../kyubi-role-terminal", optional = true }
 kyubi-role-deploy = { path = "../kyubi-role-deploy", optional = true }
+kyubi-role-generate = { path = "../kyubi-role-generate", optional = true }
 
 [build-dependencies]
 serde.workspace = true

@@ -1796,6 +1796,7 @@
       {
         "address": "pump-1/speed_sp",
         "alias": "speed-sp",
+        "business": false,
         "max_step": 10.0,
         "maximum": 100.0,
         "minimum": -100.0,
@@ -1810,6 +1811,7 @@
         "at_ms": 1800000000000,
         "by": "consumer-a",
         "expires_ms": 1800000030000,
+        "fields": [],
         "id": "w-3",
         "reason": "slow down",
         "source": "pump-1",

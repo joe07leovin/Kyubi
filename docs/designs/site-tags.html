@@ -1,0 +1,215 @@
+<title>Kyubi Tag Names</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500&family=Atkinson+Hyperlegible+Next:wght@400;500;700&family=Atkinson+Hyperlegible+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one Site › Tags screen; set-up step 4 opens the same screen with a step banner. NOMOS tokens. */
+:root{
+  --bg-1:#f6f6f4;--bg-2:#ebeceb;--bg-3:#dfe1e2;
+  --fg-1:#111213;--fg-2:#46494c;--fg-3:#8a8e92;
+  --edge-1:#e4e6e5;--edge-2:#d5d7d7;--edge-3:#c4c8cb;
+  --sel-bg:#d3d9df;--sel-fg:#14243d;
+  --blued:#1f3c88;--signal:#d0342c;--gilt:#a8700f;--sage:#2f6a55;
+  --ok-bg:#dce8e2;--warn-bg:#efe4cf;--err-bg:#f2dcda;--on-blued:#ffffff;
+  --f-head:"Jost",system-ui,sans-serif;
+  --f-body:"Atkinson Hyperlegible Next","Atkinson Hyperlegible",system-ui,sans-serif;
+  --f-mono:"Atkinson Hyperlegible Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg-1:#0e1a2b;--bg-2:#142338;--bg-3:#1c2f4a;--fg-1:#eeeae0;--fg-2:#b9bcc2;--fg-3:#7d8796;
+  --edge-1:#1a2a40;--edge-2:#22344f;--edge-3:#2c4466;--sel-bg:#24395a;--sel-fg:#eef2f8;
+  --blued:#a9bff0;--signal:#ff8a70;--gilt:#e2bf68;--sage:#86c7b0;
+  --ok-bg:#173a34;--warn-bg:#3a3222;--err-bg:#40232a;--on-blued:#0e1a2b;color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg-1:#0e1a2b;--bg-2:#142338;--bg-3:#1c2f4a;--fg-1:#eeeae0;--fg-2:#b9bcc2;--fg-3:#7d8796;
+  --edge-1:#1a2a40;--edge-2:#22344f;--edge-3:#2c4466;--sel-bg:#24395a;--sel-fg:#eef2f8;
+  --blued:#a9bff0;--signal:#ff8a70;--gilt:#e2bf68;--sage:#86c7b0;
+  --ok-bg:#173a34;--warn-bg:#3a3222;--err-bg:#40232a;--on-blued:#0e1a2b;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg-1);color:var(--fg-1);font:14px/1.5 var(--f-body);font-variant-numeric:tabular-nums}
+.shell{display:grid;grid-template-columns:64px 1fr;min-height:100vh}
+.rail{background:var(--bg-2);border-right:1px solid var(--edge-2);display:flex;flex-direction:column;align-items:center;gap:8px;padding-block:16px}
+.rail a{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;color:var(--fg-2);text-decoration:none;padding:8px 4px;border-radius:8px;width:56px}
+.rail a.on{background:var(--sel-bg);color:var(--sel-fg)}
+.rail svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.5}
+.main{min-width:0;padding-block:16px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:16px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:1px solid var(--edge-1);padding-bottom:16px;flex-wrap:wrap}
+.crumb{color:var(--fg-2)}.crumb b{color:var(--fg-1);font-weight:500}
+.mock{font-size:12px;color:var(--fg-3)}
+.modes{display:flex;gap:8px;font-size:12px;color:var(--fg-2);align-items:center}
+.modes button{font-size:12px;padding:4px 8px}
+.banner{background:var(--sel-bg);color:var(--sel-fg);border-radius:8px;padding:8px 16px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+h1{font:400 24px/1.2 var(--f-head);margin:0}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.filters input{font:14px var(--f-body);padding:8px;border:1px solid var(--edge-3);border-radius:4px;background:var(--bg-1);color:var(--fg-1);min-width:0;flex:1 1 200px;max-width:320px}
+.f{font:500 12px var(--f-body);border-radius:999px;padding:4px 12px;border:1px solid var(--edge-2);background:var(--bg-2);color:var(--fg-2);cursor:pointer}
+.f.on{background:var(--sel-bg);color:var(--sel-fg);border-color:var(--sel-bg)}
+.panel{background:var(--bg-2);border:1px solid var(--edge-2);border-radius:8px;padding:24px;display:flex;flex-direction:column;gap:16px;min-width:0}
+.panel h2{font:500 16px/1.2 var(--f-head);margin:0}
+.lead{margin:0;color:var(--fg-2);max-width:70ch}
+.pattern{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px}
+.part{background:var(--bg-3);border:1px solid var(--edge-3);border-radius:8px;padding:8px 16px;display:flex;flex-direction:column;gap:4px;min-width:120px}
+.part code{font:500 20px/1.2 var(--f-mono)}
+.part select{font:500 14px var(--f-body);color:var(--fg-1);background:var(--bg-1);border:1px solid var(--edge-3);border-radius:4px;padding:4px 8px}
+.part .why{font-size:12px;color:var(--fg-2);max-width:22ch}
+.sep{font:500 20px/1.2 var(--f-mono);color:var(--fg-3);padding-top:8px}
+.groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.group{background:var(--bg-3);border:1px solid var(--edge-3);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.group.ok{background:var(--ok-bg);border-color:var(--ok-bg)}
+.group.warn{background:var(--warn-bg);border-color:var(--warn-bg)}
+.group b{font:500 20px/1.2 var(--f-head)}
+.group select{font:500 16px var(--f-head);color:var(--fg-1);background:var(--bg-1);border:1px solid var(--edge-3);border-radius:4px;padding:4px 8px}
+.group td{padding:4px 8px}
+.group input{font:14px var(--f-body);width:100%;min-width:0;padding:4px 8px;border:1px solid var(--edge-3);border-radius:4px;background:var(--bg-1);color:var(--fg-1)}
+.group .row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+button{font:500 14px var(--f-body);border-radius:8px;padding:8px 16px;cursor:pointer;white-space:nowrap;transition:transform 120ms ease-out}
+button:active{transform:translateY(1px)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--blued);outline-offset:2px}
+.primary{background:var(--blued);color:var(--on-blued);border:1px solid var(--blued)}
+.secondary{background:transparent;color:var(--fg-1);border:1px solid var(--fg-2)}
+.link{background:none;border:none;color:var(--blued);padding:0}
+button:disabled{opacity:.5;cursor:default}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:640px}
+th{font-size:12px;font-weight:500;color:var(--fg-2);text-align:left;padding:8px;border-bottom:1px solid var(--edge-2)}
+td{padding:8px;border-bottom:1px solid var(--edge-2);vertical-align:middle}
+td.mono{font-family:var(--f-mono)}td.num{text-align:right;font-family:var(--f-mono)}
+tr.sel td{background:var(--sel-bg);color:var(--sel-fg)}
+tr.placed td{background:var(--ok-bg)}
+.chip{display:inline-block;font-size:12px;padding:0 8px;border-radius:999px;background:var(--bg-3);color:var(--fg-2);white-space:nowrap}
+.chip.warn{background:var(--warn-bg);color:var(--gilt)}.chip.ok{background:var(--ok-bg);color:var(--sage)}
+.bulk{position:sticky;bottom:0;background:var(--bg-3);border:1px solid var(--edge-3);border-radius:8px;padding:8px 16px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding-bottom:max(8px,env(safe-area-inset-bottom,0px))}
+.toast{background:var(--ok-bg);border-radius:8px;padding:8px 16px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.foot{display:flex;justify-content:space-between;border-top:1px solid var(--edge-1);padding-top:16px}
+input[type=checkbox]{width:16px;height:16px;accent-color:var(--blued)}
+@media (max-width:760px){.shell{grid-template-columns:1fr}.rail{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="shell">
+  <nav class="rail" aria-label="Main">
+    <a href="#"><svg viewBox="0 0 24 24"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</a>
+    <a href="#" class="on"><svg viewBox="0 0 24 24"><path d="M3 21V9l6 4V9l6 4V5l6 4v12z"/></svg>Site</a>
+    <a href="#"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/></svg>Model</a>
+    <a href="#"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Rules</a>
+    <a href="#"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 12l3 3 5-6"/></svg>Decisions</a>
+  </nav>
+
+  <main class="main">
+    <div class="top">
+      <div class="crumb">Dublin · <b>Tags</b></div>
+      <div class="modes"><span class="mock">Mockup · example data · view as</span>
+        <button class="f on" type="button" id="mSetup">During set-up</button>
+        <button class="f" type="button" id="mDaily">Any day after</button></div>
+    </div>
+
+    <div class="banner" id="banner"><span>Setting up this site · step 4 of 6, Tag names</span><span>Next: Outputs</span></div>
+
+    <h1>Tags</h1>
+
+    <div class="filters" role="group" aria-label="Show">
+      <input id="search" placeholder="Search names or places" aria-label="Search">
+      <button class="f" type="button">All 1,240</button>
+      <button class="f" type="button">Placed <span id="cPlaced">0</span></button>
+      <button class="f on" type="button">Waiting <span id="cWaiting">1,240</span></button>
+    </div>
+
+    <section class="panel">
+      <h2>Your naming pattern</h2>
+      <p class="lead">Kyubi read this from the names the PLC sent when it connected: <span class="mono" style="font-family:var(--f-mono)">DUB-PK2-P101-SPD</span> has four positions. For each position, check what it is and what its values mean. Changes apply to every tag.</p>
+      <div class="groups">
+        <div class="group"><select aria-label="Position 1 is"><option selected>Site</option><option>Area</option><option>Equipment</option><option>Signal</option><option>Ignore</option></select>
+          <span class="lead">Position 1 · 1 value</span>
+          <table style="min-width:0"><tbody>
+          <tr><td class="mono">DUB</td><td><input aria-label="DUB meaning" value="Dublin"></td><td class="num">1,240</td></tr>
+          </tbody></table></div>
+        <div class="group"><select aria-label="Position 2 is"><option>Site</option><option selected>Area</option><option>Equipment</option><option>Signal</option><option>Ignore</option></select>
+          <span class="lead">Position 2 · 4 values</span>
+          <table style="min-width:0"><tbody>
+          <tr><td class="mono">PK1</td><td><input aria-label="PK1 meaning" value="Packing 1"></td><td class="num">312</td></tr>
+          <tr><td class="mono">PK2</td><td><input aria-label="PK2 meaning" value="Packing 2"></td><td class="num">298</td></tr>
+          <tr><td class="mono">UT1</td><td><input aria-label="UT1 meaning" value="Utilities"></td><td class="num">344</td></tr>
+          <tr><td class="mono">WT1</td><td><input aria-label="WT1 meaning" value="Water treatment"></td><td class="num">244</td></tr>
+          </tbody></table></div>
+        <div class="group"><select aria-label="Position 3 is"><option>Site</option><option>Area</option><option selected>Equipment</option><option>Signal</option><option>Ignore</option></select>
+          <span class="lead">Position 3 · 186 machines · letter = type, number = which one</span>
+          <table style="min-width:0"><tbody>
+          <tr><td class="mono">P…</td><td><input aria-label="P meaning" value="Pump"></td><td class="num">64</td></tr>
+          <tr><td class="mono">V…</td><td><input aria-label="V meaning" value="Valve"></td><td class="num">81</td></tr>
+          <tr><td class="mono">M…</td><td><input aria-label="M meaning" value="Motor"></td><td class="num">29</td></tr>
+          <tr><td class="mono">T…</td><td><input aria-label="T meaning" value="Tank"></td><td class="num">12</td></tr>
+          </tbody></table></div>
+        <div class="group"><select aria-label="Position 4 is"><option>Site</option><option>Area</option><option>Equipment</option><option selected>Signal</option><option>Ignore</option></select>
+          <span class="lead">Position 4 · 9 values</span>
+          <table style="min-width:0"><tbody>
+          <tr><td class="mono">SPD</td><td><input aria-label="SPD meaning" value="speed"></td><td class="num">rpm</td></tr>
+          <tr><td class="mono">PRS</td><td><input aria-label="PRS meaning" value="pressure"></td><td class="num">bar</td></tr>
+          <tr><td class="mono">POS</td><td><input aria-label="POS meaning" value="position"></td><td class="num">%</td></tr>
+          <tr><td class="mono">TMP</td><td><input aria-label="TMP meaning" value="temperature"></td><td class="num">°C</td></tr>
+          <tr><td class="mono">CUR</td><td><input aria-label="CUR meaning" value="current"></td><td class="num">A</td></tr>
+          <tr><td class="mono">LVL</td><td><input aria-label="LVL meaning" value="level"></td><td class="num">%</td></tr>
+          <tr><td class="mono">RUN</td><td><input aria-label="RUN meaning" value="running"></td><td class="num">on/off</td></tr>
+          <tr><td class="mono">FLT</td><td><input aria-label="FLT meaning" value="fault"></td><td class="num">on/off</td></tr>
+          <tr><td class="mono">CMD</td><td><input aria-label="CMD meaning" value="command"></td><td class="num">%</td></tr>
+          </tbody></table></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2 id="waitTitle">Waiting · 1,240</h2>
+      <div class="groups">
+        <div class="group ok" id="gFit"><div class="row"><span><b id="fitN">1,198</b> fit the pattern</span><span class="chip ok">Ready</span></div>
+          <span class="lead">Each goes where its name says.</span>
+          <button class="primary" type="button" id="placeAll">Place all 1,198</button></div>
+        <div class="group warn"><div class="row"><span><b>42</b> don't fit</span><span class="chip warn">Need a look</span></div>
+          <span class="lead">Kyubi suggests a place from values and drawings.</span>
+          <button class="secondary" type="button" id="review">Review 42</button></div>
+      </div>
+      <div class="toast" id="toast" hidden><span id="toastText"></span><button class="link" type="button" id="undo">Undo</button></div>
+
+      <div class="scroll"><table>
+        <thead><tr><th><input type="checkbox" id="all" aria-label="Select all shown"></th><th>Name from the PLC</th><th>Will be placed at</th><th>Why</th><th class="num">Last value</th></tr></thead>
+        <tbody id="rows">
+          <tr data-k="fit"><td><input type="checkbox" aria-label="Select"></td><td class="mono">DUB-PK2-P101-SPD</td><td>Dublin › Packing 2 › Pump 101 › speed</td><td><span class="chip">fits pattern</span></td><td class="num">1,482 rpm</td></tr>
+          <tr data-k="fit"><td><input type="checkbox" aria-label="Select"></td><td class="mono">DUB-PK2-P101-PRS</td><td>Dublin › Packing 2 › Pump 101 › pressure</td><td><span class="chip">fits pattern</span></td><td class="num">3.4 bar</td></tr>
+          <tr data-k="fit"><td><input type="checkbox" aria-label="Select"></td><td class="mono">DUB-PK1-V201-POS</td><td>Dublin › Packing 1 › Valve 201 › position</td><td><span class="chip">fits pattern</span></td><td class="num">62 %</td></tr>
+          <tr data-k="odd"><td><input type="checkbox" aria-label="Select"></td><td class="mono">FLOW_TOTAL_1</td><td>Dublin › Utilities › Flow meter 1 › total</td><td><span class="chip warn">rises only, resets daily</span></td><td class="num">8,214 m³</td></tr>
+          <tr data-k="odd"><td><input type="checkbox" aria-label="Select"></td><td class="mono">TMP_AMB</td><td>Dublin › ambient temperature</td><td><span class="chip warn">12 to 19 °C, follows the day</span></td><td class="num">14.2 °C</td></tr>
+        </tbody></table></div>
+
+      <div class="bulk" id="bulk" hidden><span><b id="selN">0</b> selected</span><button class="primary" type="button" id="accSel">Accept selected</button><button class="secondary" type="button">Change place…</button><button class="link" type="button" id="skip">Skip</button></div>
+    </section>
+
+    <div class="foot" id="foot"><button class="secondary" type="button">Back: Sources</button><button class="secondary" type="button">Next: Outputs</button></div>
+  </main>
+</div>
+<script>
+(function(){
+  var rows=[].slice.call(document.querySelectorAll('#rows tr'));
+  var placed=0,waiting=1240,last=null;
+  function fmt(n){return n.toLocaleString('en-IE')}
+  function counts(){document.getElementById('cPlaced').textContent=fmt(placed);document.getElementById('cWaiting').textContent=fmt(waiting);document.getElementById('waitTitle').textContent='Waiting · '+fmt(waiting)}
+  function sel(){var n=rows.filter(function(r){var c=r.querySelector('input');return c&&c.checked}).length;
+    rows.forEach(function(r){var c=r.querySelector('input');r.classList.toggle('sel',!!(c&&c.checked))});
+    document.getElementById('selN').textContent=n;document.getElementById('bulk').hidden=n===0}
+  function toast(t){document.getElementById('toastText').textContent=t;document.getElementById('toast').hidden=false}
+  function place(list,label){list.forEach(function(r){r.classList.remove('sel');r.classList.add('placed');var c=r.querySelector('td');c.innerHTML='<span class="chip ok">Placed</span>'});
+    last={list:list,n:label};placed+=label;waiting-=label;counts();sel();toast(fmt(label)+' placed in the schema · recorded as you, '+new Date().toLocaleTimeString('en-IE',{hour:'2-digit',minute:'2-digit'}))}
+  rows.forEach(function(r){r.querySelector('input').addEventListener('change',sel)});
+  document.getElementById('all').addEventListener('change',function(e){rows.forEach(function(r){var c=r.querySelector('input');if(c)c.checked=e.target.checked});sel()});
+  document.getElementById('placeAll').addEventListener('click',function(){var fit=rows.filter(function(r){return r.dataset.k==='fit'&&!r.classList.contains('placed')});place(fit,1198);this.disabled=true;this.textContent='Placed';document.getElementById('fitN').textContent='0'});
+  document.getElementById('accSel').addEventListener('click',function(){var s=rows.filter(function(r){var c=r.querySelector('input');return c&&c.checked});place(s,s.length)});
+  document.getElementById('skip').addEventListener('click',function(){rows.forEach(function(r){var c=r.querySelector('input');if(c)c.checked=false});sel()});
+  document.getElementById('review').addEventListener('click',function(){rows.forEach(function(r){r.hidden=r.dataset.k!=='odd'})});
+  document.getElementById('undo').addEventListener('click',function(){if(!last)return;location.reload()});
+  function mode(setup){document.getElementById('banner').hidden=!setup;document.getElementById('foot').hidden=!setup;
+    document.getElementById('mSetup').classList.toggle('on',setup);document.getElementById('mDaily').classList.toggle('on',!setup);
+    if(!setup){placed=1198;waiting=22;counts();document.getElementById('fitN').textContent='18';document.getElementById('placeAll').textContent='Place all 18';document.getElementById('placeAll').disabled=false;
+      rows[0].cells[1].textContent='DUB-PK3-P301-SPD';rows[0].cells[2].textContent='Dublin › Packing 3 › Pump 301 › speed';
+      rows[1].cells[1].textContent='DUB-PK3-P301-PRS';rows[1].cells[2].textContent='Dublin › Packing 3 › Pump 301 › pressure';
+      rows[2].cells[1].textContent='DUB-PK3-V301-POS';rows[2].cells[2].textContent='Dublin › Packing 3 › Valve 301 › position';}
+    else{location.hash='';}}
+  document.getElementById('mSetup').addEventListener('click',function(){location.reload()});
+  document.getElementById('mDaily').addEventListener('click',function(){mode(false)});
+  counts();
+})();
+</script>

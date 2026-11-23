@@ -5,8 +5,9 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 [features]
-test-support = ["kyubi-core/test-support", "dep:async-trait", "dep:kyubi-schema-choices"]
+test-support = ["kyubi-core/test-support", "dep:async-trait", "dep:kyubi-schema-choices", "dep:kyubi-data-sql"]
 [dependencies]
+kyubi-fs.workspace = true
 kyubi-adapter-contract.workspace = true
 kyubi-credentials.workspace = true
 kyubi-command-contract.workspace = true
@@ -14,6 +15,8 @@ async-trait = { workspace = true, optional = true }
 # The simulator offers the shipped schema packs as the engine does (test-support only).
 kyubi-schema-choices = { workspace = true, optional = true }
 kyubi-engine-api.workspace = true
+# The simulator answers Ask the data with the same checker and runner as a real box.
+kyubi-data-sql = { workspace = true, optional = true }
 kyubi-core.workspace = true
 kyubi-security.workspace = true
 kyubi-process.workspace = true
@@ -36,6 +39,7 @@ zeroize.workspace = true
 toml.workspace = true
 thiserror.workspace = true
 [dev-dependencies]
+kyubi-data-sql.workspace = true
 kyubi-core = { workspace = true, features = ["test-support"] }
 async-trait.workspace = true
 reqwest = { workspace = true, features = ["json"] }

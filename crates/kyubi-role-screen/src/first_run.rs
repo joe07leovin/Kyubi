@@ -252,7 +252,7 @@ fn schemas(config: &Path) -> anyhow::Result<()> {
 fn prepare(config: &Path) -> anyhow::Result<SocketAddr> {
     let door = door_file(config);
     if !door.exists() {
-        kyubi_collector::files::write_atomically(&door, wizard_settings()?.as_bytes())?;
+        kyubi_collector::files::save(&door, wizard_settings()?.as_bytes())?;
         hand_to_folder(&door).with_context(|| format!("cannot hand over {}", door.display()))?;
         println!("Front door settings written: {}", door.display());
     }

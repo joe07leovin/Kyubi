@@ -1,5 +1,5 @@
 //! Kokonoe's projection (ADR 0018, M6 step 6): a sealed record becomes its
-//! topic ([`TopicMap`]) and its JSON message ([`crate::kokonoe_payload`]).
+//! topic ([`TopicMap`]) and its JSON message ([`crate::payload`]).
 //! Broker-agnostic, no I/O.
 //!
 //! | Record | Topic |
@@ -28,8 +28,8 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use crate::kokonoe_payload::{PayloadContext, encode_with_layout};
 use crate::kokonoe_topic::{Topic, TopicMap};
+use crate::payload::{PayloadContext, encode_with_layout};
 use kyubi_core::ChannelId;
 use kyubi_core::Envelope;
 use kyubi_core::Record;

@@ -114,7 +114,7 @@ mod tests {
     use crate::cli::{MappingExportArgs, MappingFormat};
     use crate::commands::mapping_export::{kept_file, read_state, resolve_format};
     use kyubi_adapter_contract::adapter_capabilities::BrowseIssue;
-    use kyubi_collector::files::{lock_destination, write_atomically};
+    use kyubi_collector::files::{lock_destination, save};
     use kyubi_context::mapping_ontology::Ontology;
     use kyubi_context::mapping_workbook::WorkbookData;
     use kyubi_core::{EngineeringRange, PayloadEncoding, UnitOfMeasure};
@@ -968,8 +968,8 @@ mod tests {
     fn a_failed_write_leaves_the_old_file() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("mapping.csv");
-        write_atomically(&path, b"old").unwrap();
-        write_atomically(&path, b"new").unwrap();
+        save(&path, b"old").unwrap();
+        save(&path, b"new").unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"new");
         let left: Vec<_> = std::fs::read_dir(dir.path())
             .unwrap()
@@ -977,7 +977,7 @@ mod tests {
             .collect();
         assert_eq!(left, ["mapping.csv"], "no temporary file is left");
         let missing = dir.path().join("no-such-folder").join("mapping.csv");
-        assert!(write_atomically(&missing, b"x").is_err());
+        assert!(save(&missing, b"x").is_err());
     }
 
     #[test]
@@ -1011,7 +1011,7 @@ mod tests {
                     start.wait();
                     match lock_destination(&path) {
                         Ok(_lock) => {
-                            write_atomically(&path, &bytes).unwrap();
+                            save(&path, &bytes).unwrap();
                             Some(bytes)
                         }
                         Err(e) => {
@@ -1028,7 +1028,7 @@ mod tests {
             .cloned()
             .map(|bytes| {
                 let path = dir.path().join("unlocked.csv");
-                std::thread::spawn(move || write_atomically(&path, &bytes).unwrap())
+                std::thread::spawn(move || save(&path, &bytes).unwrap())
             })
             .collect();
         let written: Vec<Vec<u8>> = writers

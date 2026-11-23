@@ -326,6 +326,18 @@ pub enum LookQuery {
     Flows {},
     /// The sealed log's own account: records by kind, the head, the chain check.
     Kept {},
+    /// The health guard: its watches' levels and what it shed.
+    Guard {},
+    /// Check a text against the grammar of a place: its parts, what is wrong, what may come
+    /// next at the cursor.
+    SyntaxCheck {
+        /// The text as typed (bounded by the syntax settings).
+        text: String,
+        /// The place it is typed in, which names its grammar.
+        context: crate::views::SyntaxContext,
+        /// Byte offset of the cursor.
+        cursor: usize,
+    },
     /// Writable points and their limits, requests waiting for approval, last writes.
     Writes {},
     /// Plant documents read into evidence, and passages found for a search.
@@ -373,6 +385,8 @@ impl LookQuery {
             Self::Trend { .. }
             | Self::Flows {}
             | Self::Kept {}
+            | Self::Guard {}
+            | Self::SyntaxCheck { .. }
             | Self::Writes {}
             | Self::Status {}
             | Self::Health {}
@@ -509,6 +523,10 @@ pub enum LookReply {
     Flows(crate::views::FlowsView),
     /// The sealed log's account.
     Kept(crate::views::KeptView),
+    /// The health guard.
+    Guard(crate::views::GuardView),
+    /// A text checked against its place's grammar.
+    Syntax(crate::views::SyntaxView),
     /// Writes.
     Writes(crate::views::WritesView),
     /// Documents.
@@ -549,6 +567,8 @@ impl LookReply {
                 | (LookQuery::Schema { .. }, Self::Schema(_))
                 | (LookQuery::SignalNames { .. }, Self::SignalNames(_))
                 | (LookQuery::Kept {}, Self::Kept(_))
+                | (LookQuery::Guard {}, Self::Guard(_))
+                | (LookQuery::SyntaxCheck { .. }, Self::Syntax(_))
                 | (LookQuery::Writes {}, Self::Writes(_))
                 | (LookQuery::Documents { .. }, Self::Documents(_))
         )
@@ -581,6 +601,8 @@ impl LookReply {
             Self::Schema(v) => v.page.items.len(),
             Self::SignalNames(v) => v.names.len(),
             Self::Kept(v) => v.kinds.len(),
+            Self::Guard(v) => v.watches.len().max(v.actions.len()),
+            Self::Syntax(v) => v.suggestions.len().max(v.diagnostics.len()),
             Self::Writes(v) => v.points.len().max(v.waiting.len()).max(v.last.len()),
             Self::AskSetup(v) => v.owner_steps.len().max(v.upload_types.len()),
             Self::Packages(v) => v.bundled.len().max(v.last.len()),
