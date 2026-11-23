@@ -58,6 +58,14 @@ pub struct SqlPlan {
     /// A per-kind view over `{view}`, `{current_table}`, `{column}` and `{kind}` (a literal).
     #[serde(default)]
     pub context_kind_view: Option<String>,
+    /// Statements adding the readings table's FOREIGN KEY to the point register, over
+    /// `{readings}`, `{name}`, `{columns}`, `{target}`, `{target_columns}`; rows already there
+    /// are not checked. Empty: no readings link.
+    #[serde(default)]
+    pub context_readings_reference: Vec<String>,
+    /// A query answering 0 when that key is not there yet; absent when the statements check.
+    #[serde(default)]
+    pub context_readings_reference_exists: Option<String>,
     /// Transaction begin, or absent for acknowledged individual statements.
     pub begin: Option<String>,
     /// Transaction commit; must accompany begin and rollback.
@@ -480,6 +488,24 @@ impl<D: Database> Database for Planned<D> {
         for sql in crate::context_layout::prepare(&self.layout, &self.table, &self.plan)? {
             self.driver.statement(&sql).await?;
         }
+        // The readings' FOREIGN KEY to the point register, once.
+        if let Some((exists, statements)) =
+            crate::current::readings_reference(&self.layout, &self.table, &self.plan)?
+        {
+            let there = match exists {
+                Some(query) => self
+                    .driver
+                    .scalar(&query)
+                    .await?
+                    .is_some_and(|n| n.trim() != "0"),
+                None => false,
+            };
+            if !there {
+                for sql in statements {
+                    self.driver.statement(&sql).await?;
+                }
+            }
+        }
         Ok(())
     }
     async fn preflight(&mut self, row: &Row) -> Result<(), Error> {
@@ -536,6 +562,12 @@ impl<D: Database> Database for Planned<D> {
             self.driver.execute(&sql, &params).await?;
         }
         self.confirm_context(&layout, row).await?;
+        // The reading's channel in the point register first: the reading refers to it.
+        if let Some((sql, params)) =
+            crate::current::reading(&self.layout, &self.table, &self.plan, row)?
+        {
+            self.driver.execute(&sql, &params).await?;
+        }
         for template in if self.layout.existing {
             self.plan.put_existing.as_ref().unwrap_or(&self.plan.put)
         } else {

@@ -39,6 +39,7 @@ context_prepare = "CREATE TABLE IF NOT EXISTS {context_table} ({context_definiti
 context_current_prepare = "CREATE TABLE IF NOT EXISTS {current_table} ({current_definitions}, PRIMARY KEY({current_keys}){current_references})"
 context_reference = ", FOREIGN KEY ({columns}) REFERENCES {target} ({target_columns})"
 context_kind_view = "CREATE OR REPLACE VIEW {view} AS SELECT * FROM {current_table} WHERE {column}={kind}"
+# No readings FOREIGN KEY here yet: the readings table is a hypertable (not proven on one).
 prepare = ["SET standard_conforming_strings=on", "SET synchronous_commit=on", "CREATE TABLE IF NOT EXISTS {table} (log_id VARCHAR(128) NOT NULL, position VARCHAR(20) NOT NULL, evidence TEXT NOT NULL, PRIMARY KEY(log_id,position))", "CREATE TABLE IF NOT EXISTS {readings} ({definitions}, partition_time_ms BIGINT NOT NULL, PRIMARY KEY(partition_time_ms,{keys}))", "SELECT create_hypertable('{readings}','partition_time_ms',chunk_time_interval=>86400000,if_not_exists=>true)"]
 put = ["INSERT INTO {table} (log_id,position,evidence) VALUES ({log},{position},{evidence}) ON CONFLICT (log_id,position) DO NOTHING", "INSERT INTO {readings} ({columns},partition_time_ms) VALUES ({values},{partition_ms}) ON CONFLICT (partition_time_ms,{keys}) DO NOTHING"]
 true_literal = "true"

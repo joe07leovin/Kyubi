@@ -7,6 +7,16 @@
 //! violated, deferred or not. Per-kind views ("pumps", "tanks") over the current table of the
 //! kind's entity are created before the transaction, when a snapshot names a new kind.
 //!
+//! The readings link in too: a point register (`[derive.current] register`) lists every channel
+//! a reading ever named, one row each, never removed. Each reading's channel is registered in the
+//! same transaction just before the reading, the readings table gets a real FOREIGN KEY to the
+//! register, and the current point table does too. A reading is never refused or dropped for a
+//! renamed or removed signal: the register keeps it.
+//!
+//! A current table's name may carry the entity's shape digest (`{shape}`), as the history tables
+//! do: a pack that changes an entity's attributes gets a new table, never a write into a table
+//! without the new column. The register and the kind views keep stable names.
+//!
 //! Every identifier comes from layout data (`[derive.current]`) and every statement shape from
 //! the dialect profile (`context_current_prepare`, `context_reference`, `context_kind_view`); a
 //! profile without them writes no current tables. A reference of an entity to itself stays
@@ -28,8 +38,12 @@ const METADATA: [&str; 4] = ["log", "id", "version", "valid_from"];
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Policy {
-    /// Table name template over `{table}` (the configured base) and `{entity}`.
+    /// Table name template over `{table}` (the configured base), `{entity}` and `{shape}` (the
+    /// entity's shape digest).
     pub table: String,
+    /// The point register's name template over `{table}`; absent: no register, no readings link.
+    #[serde(default)]
+    pub register: Option<String>,
     /// Per-kind views, when wanted.
     pub kinds: Option<KindViews>,
 }
@@ -60,6 +74,8 @@ pub struct CurrentTable {
     pub types: BTreeMap<String, String>,
     /// Reference attribute to the referenced entity (self references left out).
     pub references: BTreeMap<String, String>,
+    /// Its identities are channels (the readings' join type): its (log, id) refer to the register.
+    pub registered: bool,
 }
 
 impl CurrentTable {
@@ -85,11 +101,12 @@ impl CurrentTable {
 /// references between entities form a cycle (no insert order exists).
 pub fn project(
     policy: &Policy,
-    metadata: &BTreeMap<String, String>,
-    types: &BTreeMap<String, String>,
+    derivation: &crate::derive::Derivation,
     schema: &BTreeMap<String, Definition>,
-    exclude: &[String],
+    root: Option<&str>,
+    point_type: Option<&str>,
 ) -> Result<Vec<CurrentTable>, Error> {
+    let (metadata, types, exclude) = (&derivation.metadata, &derivation.types, &derivation.exclude);
     let mut tables = BTreeMap::new();
     for (entity, definition) in schema.iter().filter(|(e, _)| !exclude.contains(e)) {
         let mut columns = BTreeMap::new();
@@ -99,10 +116,13 @@ pub fn project(
                 Error::Detail(format!("Current tables need the {role} metadata column"))
             })?;
             columns.insert(role.to_owned(), name.clone());
-            kinds.insert(
-                role.to_owned(),
-                types.get(role).cloned().ok_or(Error::Protocol)?,
-            );
+            // A channel's id has the readings' point column type: the register and the readings
+            // refer to it, and some databases compare declared types exactly.
+            let kind = match (role, point_type) {
+                ("id", Some(point)) if root == Some(entity.as_str()) => point.to_owned(),
+                _ => types.get(role).cloned().ok_or(Error::Protocol)?,
+            };
+            kinds.insert(role.to_owned(), kind);
         }
         let references: BTreeMap<String, String> = definition
             .references
@@ -132,6 +152,10 @@ pub fn project(
             &BTreeMap::from([
                 ("table".into(), "{table}".into()),
                 ("entity".into(), entity.clone()),
+                (
+                    "shape".into(),
+                    crate::derive::shape(definition, derivation)?,
+                ),
             ]),
         )?;
         tables.insert(
@@ -142,6 +166,7 @@ pub fn project(
                 columns,
                 types: kinds,
                 references,
+                registered: root == Some(entity.as_str()) && point_type.is_some(),
             },
         );
     }
@@ -178,60 +203,245 @@ pub fn prepare(layout: &Layout, base: &str, plan: &SqlPlan) -> Result<Vec<String
     else {
         return Ok(Vec::new());
     };
+    if site_owned(layout) {
+        return Ok(Vec::new());
+    }
+    let register = Register::of(layout, base)?;
+    let mut out = Vec::new();
+    // The register first: the readings table and the current point table refer to it.
+    if let Some(register) = &register {
+        out.push(render(
+            template,
+            &BTreeMap::from([
+                ("current_table".into(), register.name.clone()),
+                (
+                    "current_definitions".into(),
+                    format!(
+                        "{} {},{} {}",
+                        register.log,
+                        plan.types.get(&register.log_type).ok_or(Error::Protocol)?,
+                        register.id,
+                        plan.types.get(&register.id_type).ok_or(Error::Protocol)?
+                    ),
+                ),
+                (
+                    "current_keys".into(),
+                    format!("{},{}", register.log, register.id),
+                ),
+                ("current_references".into(), String::new()),
+            ]),
+        )?);
+    }
     let by_entity: BTreeMap<&str, &CurrentTable> = layout
         .current
         .iter()
         .map(|t| (t.entity.as_str(), t))
         .collect();
-    layout
-        .current
-        .iter()
-        .map(|table| {
-            let definitions = table
-                .columns
-                .iter()
-                .map(|(role, name)| {
-                    let kind = table.types.get(role).ok_or(Error::Protocol)?;
-                    Ok(format!(
-                        "{name} {}",
-                        plan.types.get(kind).ok_or(Error::Protocol)?
-                    ))
-                })
-                .collect::<Result<Vec<_>, Error>>()?
-                .join(",");
-            let log = table.column("log")?;
-            let mut constraints = String::new();
-            for (attribute, target) in &table.references {
-                let target = by_entity.get(target.as_str()).ok_or(Error::Protocol)?;
-                constraints.push_str(&render(
-                    reference,
-                    &BTreeMap::from([
-                        (
-                            "columns".into(),
-                            format!("{log},{}", table.column(attribute)?),
-                        ),
-                        ("target".into(), target.name(base)?),
-                        (
-                            "target_columns".into(),
-                            format!("{},{}", target.column("log")?, target.column("id")?),
-                        ),
-                    ]),
-                )?);
-            }
-            render(
-                template,
+    for table in &layout.current {
+        let definitions = table
+            .columns
+            .iter()
+            .map(|(role, name)| {
+                let kind = table.types.get(role).ok_or(Error::Protocol)?;
+                Ok(format!(
+                    "{name} {}",
+                    plan.types.get(kind).ok_or(Error::Protocol)?
+                ))
+            })
+            .collect::<Result<Vec<_>, Error>>()?
+            .join(",");
+        let log = table.column("log")?;
+        let mut targets: Vec<(String, String, String)> = Vec::new();
+        for (attribute, target) in &table.references {
+            let target = by_entity.get(target.as_str()).ok_or(Error::Protocol)?;
+            targets.push((
+                format!("{log},{}", table.column(attribute)?),
+                target.name(base)?,
+                format!("{},{}", target.column("log")?, target.column("id")?),
+            ));
+        }
+        if let Some(register) = register.as_ref().filter(|_| table.registered) {
+            targets.push((
+                format!("{log},{}", table.column("id")?),
+                register.name.clone(),
+                format!("{},{}", register.log, register.id),
+            ));
+        }
+        let mut constraints = String::new();
+        for (columns, target, target_columns) in targets {
+            constraints.push_str(&render(
+                reference,
                 &BTreeMap::from([
-                    ("current_table".into(), table.name(base)?),
-                    ("current_definitions".into(), definitions),
-                    (
-                        "current_keys".into(),
-                        format!("{},{}", log, table.column("id")?),
-                    ),
-                    ("current_references".into(), constraints),
+                    ("columns".into(), columns),
+                    ("target".into(), target),
+                    ("target_columns".into(), target_columns),
                 ]),
-            )
-        })
-        .collect()
+            )?);
+        }
+        out.push(render(
+            template,
+            &BTreeMap::from([
+                ("current_table".into(), table.name(base)?),
+                ("current_definitions".into(), definitions),
+                (
+                    "current_keys".into(),
+                    format!("{},{}", log, table.column("id")?),
+                ),
+                ("current_references".into(), constraints),
+            ]),
+        )?);
+    }
+    Ok(out)
+}
+
+/// The logical type of the readings' point column (the register's and the channels' id type).
+pub(crate) fn point_type(layout: &Layout) -> Option<String> {
+    layout
+        .column
+        .iter()
+        .find(|c| c.field == crate::layout::Field::PointIdentity)
+        .map(|c| layout.type_key(c).to_owned())
+}
+
+/// The destination owns its tables (the whole layout, or any context table): Kyubi creates,
+/// alters and deletes nothing there, so it keeps no register, current table or view either.
+fn site_owned(layout: &Layout) -> bool {
+    layout.existing || layout.context.iter().any(|t| t.existing)
+}
+
+/// How the readings' FOREIGN KEY is added: a query answering whether it is there already (absent
+/// when the statements check that themselves), and the statements.
+pub type ReadingsReference = (Option<String>, Vec<String>);
+
+/// The point register of a layout: its name and its two columns, the metadata's log and id.
+struct Register {
+    name: String,
+    log: String,
+    id: String,
+    log_type: String,
+    id_type: String,
+}
+
+impl Register {
+    fn of(layout: &Layout, base: &str) -> Result<Option<Self>, Error> {
+        let Some(derivation) = layout.derive.as_ref().filter(|_| !site_owned(layout)) else {
+            return Ok(None);
+        };
+        let Some(template) = derivation
+            .current
+            .as_ref()
+            .and_then(|c| c.register.as_ref())
+        else {
+            return Ok(None);
+        };
+        let name = render(template, &BTreeMap::from([("table".into(), base.into())]))?;
+        crate::table(&name)?;
+        let column =
+            |role: &str| {
+                derivation.metadata.get(role).cloned().ok_or_else(|| {
+                    Error::Detail(format!("The point register needs the {role} column"))
+                })
+            };
+        let kind = |role: &str| derivation.types.get(role).cloned().ok_or(Error::Protocol);
+        Ok(Some(Self {
+            name,
+            log: column("log")?,
+            id: column("id")?,
+            log_type: kind("log")?,
+            id_type: point_type(layout).ok_or_else(|| {
+                Error::Detail("The point register needs the readings' point column".into())
+            })?,
+        }))
+    }
+
+    /// Register one channel unless it is: inside the transaction, before what refers to it.
+    fn add(&self, plan: &SqlPlan, log: &str, id: &str) -> Result<(String, Vec<Param>), Error> {
+        let mut b = Binder::new(plan);
+        let l = b.value(Param::Text(log.into()))?;
+        let i = b.value(Param::Text(id.into()))?;
+        let l2 = b.value(Param::Text(log.into()))?;
+        let i2 = b.value(Param::Text(id.into()))?;
+        Ok((
+            format!(
+                "INSERT INTO {name} ({log},{idc}) SELECT {l},{i} WHERE NOT EXISTS (SELECT 1 FROM {name} WHERE {log}={l2} AND {idc}={i2})",
+                name = self.name,
+                log = self.log,
+                idc = self.id
+            ),
+            b.params,
+        ))
+    }
+}
+
+/// A reading's channel registered just before the reading is written (same transaction), when the
+/// layout keeps a point register. Nothing for a row without a channel or for a context row.
+///
+/// # Errors
+/// The register's name is not an identifier.
+pub fn reading(
+    layout: &Layout,
+    base: &str,
+    plan: &SqlPlan,
+    row: &Row,
+) -> Result<Option<(String, Vec<Param>)>, Error> {
+    if row.context.is_some() || plan.context_current_prepare.is_none() {
+        return Ok(None);
+    }
+    let (Some(register), Some(id)) = (Register::of(layout, base)?, &row.readable.point_id) else {
+        return Ok(None);
+    };
+    register.add(plan, &row.log, id).map(Some)
+}
+
+/// The readings table's FOREIGN KEY to the register, as the dialect adds it to a table that may
+/// already hold readings (existing rows are not checked; new ones are): a query answering whether
+/// it is there already (absent when the statements check that themselves), and the statements.
+/// None when the layout keeps no register, the destination owns the tables, or the dialect cannot.
+///
+/// # Errors
+/// A name is not an identifier.
+pub fn readings_reference(
+    layout: &Layout,
+    base: &str,
+    plan: &SqlPlan,
+) -> Result<Option<ReadingsReference>, Error> {
+    if layout.existing || plan.context_readings_reference.is_empty() {
+        return Ok(None);
+    }
+    let Some(register) = Register::of(layout, base)? else {
+        return Ok(None);
+    };
+    let readings = layout.table(base)?;
+    let name = format!("{readings}_point_fk");
+    crate::table(&name)?;
+    let bindings = BTreeMap::from([
+        ("readings".into(), readings),
+        ("name".into(), name),
+        (
+            "columns".into(),
+            format!(
+                "{},{}",
+                layout.key(crate::layout::Field::EvidenceLog)?,
+                layout.key(crate::layout::Field::PointIdentity)?
+            ),
+        ),
+        ("target".into(), register.name.clone()),
+        (
+            "target_columns".into(),
+            format!("{},{}", register.log, register.id),
+        ),
+    ]);
+    let exists = plan
+        .context_readings_reference_exists
+        .as_ref()
+        .map(|q| render(q, &bindings))
+        .transpose()?;
+    let statements = plan
+        .context_readings_reference
+        .iter()
+        .map(|s| render(s, &bindings))
+        .collect::<Result<_, _>>()?;
+    Ok(Some((exists, statements)))
 }
 
 /// A kind as part of an identifier: lower case, anything else `_`.
@@ -277,6 +487,9 @@ pub fn views(
     ) else {
         return Ok(Vec::new());
     };
+    if site_owned(layout) {
+        return Ok(Vec::new());
+    }
     let Some(table) = layout.current.iter().find(|t| t.entity == policy.entity) else {
         return Ok(Vec::new());
     };
@@ -341,11 +554,22 @@ pub fn statements(
     let Some(snapshot) = &row.context else {
         return Ok(Vec::new());
     };
-    if plan.context_current_prepare.is_none() || layout.current.is_empty() {
+    if plan.context_current_prepare.is_none() || layout.current.is_empty() || site_owned(layout) {
         return Ok(Vec::new());
     }
     let rows = snapshot.rows();
     let mut out = Vec::new();
+    // Every channel the current tables name, registered first.
+    if let Some(register) = Register::of(layout, base)? {
+        for table in layout.current.iter().filter(|t| t.registered) {
+            for member in rows
+                .iter()
+                .filter(|r| r.entity == table.entity && r.valid_to.is_none())
+            {
+                out.push(register.add(plan, &row.log, &member.id)?);
+            }
+        }
+    }
     for table in &layout.current {
         let name = table.name(base)?;
         let (log, id, from) = (

@@ -201,7 +201,10 @@ keys = ["log","id","version"]
 relation_keys = ["log","version"]
 
 # Beside the history tables: one current table per entity (one row per identity) with real
-# FOREIGN KEY constraints, and one view per kind over the current assets ("…_kind_pump").
+# FOREIGN KEY constraints, and one view per kind over the current assets ("…_kind_pump"). The
+# shape digest in the name gives a changed entity a new table, as the history tables do. The point
+# register lists every channel a reading named; the readings refer to it by a FOREIGN KEY.
 [derive.current]
-table = "{table}_current_{entity}"
+table = "{table}_current_{entity}_{shape}"
+register = "{table}_point_register"
 kinds = {entity="asset", attribute="kind", view="{table}_kind_{kind}"}

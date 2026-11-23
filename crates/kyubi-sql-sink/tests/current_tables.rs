@@ -142,14 +142,25 @@ fn current_tables_follow_each_context_under_enforced_foreign_keys_with_one_view_
     assert_eq!(order.len(), first.schema.len());
     let flow = layout.current.iter().find(|t| t.entity == "flow").unwrap();
     assert_eq!(flow.references["upstream"], "asset");
+    let named = |entity: &str| {
+        layout
+            .current
+            .iter()
+            .find(|t| t.entity == entity)
+            .unwrap()
+            .table
+            .replace("{table}", "fixture")
+    };
+    let (flow_table, asset_table) = (named("flow"), named("asset"));
     let ddl = kyubi_sql_sink::context_layout::prepare(&layout, "fixture", &plan).unwrap();
     let created = ddl
         .iter()
-        .find(|s| s.contains("fixture_current_flow"))
+        .find(|s| s.contains(&format!("{flow_table} (")))
         .unwrap();
     assert!(
-        created.contains("FOREIGN KEY (log,upstream) REFERENCES fixture_current_asset (log,id)")
-            && created.contains("PRIMARY KEY(log,id)"),
+        created.contains(&format!(
+            "FOREIGN KEY (log,upstream) REFERENCES {asset_table} (log,id)"
+        )) && created.contains("PRIMARY KEY(log,id)"),
         "{created}"
     );
     let views = kyubi_sql_sink::current::views(&layout, "fixture", &plan, &first).unwrap();
@@ -169,8 +180,8 @@ fn current_tables_follow_each_context_under_enforced_foreign_keys_with_one_view_
         steps.push(serde_json::json!([sqlite(sql), []]));
     }
     let queries = serde_json::json!([
-        "SELECT COUNT(*) FROM fixture_current_flow",
-        "SELECT COUNT(*) FROM fixture_current_asset WHERE kind IS NOT NULL",
+        format!("SELECT COUNT(*) FROM {flow_table}"),
+        format!("SELECT COUNT(*) FROM {asset_table} WHERE kind IS NOT NULL"),
         "SELECT COUNT(*) FROM fixture_kind_pump",
         "SELECT COUNT(*) FROM fixture_kind_tank",
     ]);
@@ -296,7 +307,181 @@ fn a_reference_cycle_between_entities_is_refused_and_a_self_reference_stays_logi
     let ddl = kyubi_sql_sink::context_layout::prepare(&projected, "fixture", &plan()).unwrap();
     let created = ddl
         .iter()
-        .find(|s| s.contains("fixture_current_a "))
+        .find(|s| s.contains(&a.table.replace("{table}", "fixture")))
         .unwrap();
     assert!(!created.contains("FOREIGN KEY"), "{created}");
+}
+
+/// Run `steps` on SQLite with foreign keys on; each `probe` (index, query) answers after its step.
+/// A step whose SQL starts with `!` must be refused by a constraint.
+fn sqlite(steps: &[(String, Vec<serde_json::Value>)], probes: &[(usize, &str)]) -> Vec<i64> {
+    let script = r#"
+import sys, json, sqlite3
+s = json.load(sys.stdin)
+c = sqlite3.connect(':memory:')
+c.execute('PRAGMA foreign_keys=ON')
+out = []
+for i, (q, p) in enumerate(s['steps']):
+    if q.startswith('!'):
+        try:
+            c.execute(q[1:], p)
+            out.append(-1)
+        except sqlite3.IntegrityError:
+            out.append(-2)
+    else:
+        c.execute(q, p)
+    for at, query in s['probes']:
+        if at == i:
+            out.append(c.execute(query).fetchone()[0])
+print(json.dumps(out))
+"#;
+    let mut child =
+        std::process::Command::new(std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON").unwrap())
+            .args(["-c", script])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+    use std::io::Write;
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(
+            &serde_json::to_vec(&serde_json::json!({"steps": steps, "probes": probes})).unwrap(),
+        )
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    serde_json::from_slice(&out.stdout).unwrap()
+}
+
+#[test]
+fn every_reading_refers_to_a_registered_channel_and_keeps_it_when_its_signal_leaves_the_model() {
+    let plan = plan();
+    let first = context(&[("p-1", "pump"), ("tk-2", "tank")], &[(0, 1)], "v1", 1000);
+    let mut second = context(&[("p-1", "pump")], &[], "v2", 2000);
+    second.transition(Some(&first)).unwrap();
+    let layout = Layout::parse(include_str!("../layouts/context.toml"))
+        .unwrap()
+        .project(&first.schema)
+        .unwrap();
+    // A changed entity gets its own table, as the history tables do; the register keeps its name.
+    let asset = layout.current.iter().find(|t| t.entity == "asset").unwrap();
+    assert!(
+        asset.table.starts_with("{table}_current_asset_"),
+        "{}",
+        asset.table
+    );
+    let point = layout.current.iter().find(|t| t.entity == "point").unwrap();
+    assert!(point.registered);
+    let ddl = kyubi_sql_sink::context_layout::prepare(&layout, "fixture", &plan).unwrap();
+    let register = ddl
+        .iter()
+        .find(|s| s.contains("fixture_point_register ("))
+        .unwrap();
+    assert!(!register.contains("FOREIGN KEY"), "{register}");
+    // Created before anything that refers to it.
+    let at = |needle: &str| ddl.iter().position(|s| s.contains(needle)).unwrap();
+    assert!(at("fixture_point_register (") < at("REFERENCES fixture_point_register"));
+    let point_ddl = ddl
+        .iter()
+        .find(|s| s.contains(&format!("{} ", point.table.replace("{table}", "fixture"))))
+        .unwrap();
+    assert!(
+        point_ddl.contains("FOREIGN KEY (log,id) REFERENCES fixture_point_register (log,id)"),
+        "{point_ddl}"
+    );
+    // The readings' key, as PostgreSQL adds it to a table that may already hold readings.
+    let (exists, fk) = kyubi_sql_sink::current::readings_reference(&layout, "fixture", &plan)
+        .unwrap()
+        .unwrap();
+    assert!(exists.is_none());
+    assert!(
+        fk[0].contains("ADD CONSTRAINT fixture_context_readings_point_fk FOREIGN KEY (log_id,point_id) REFERENCES fixture_point_register (log,id) NOT VALID"),
+        "{fk:?}"
+    );
+    // Channels: the pump's and the tank's named signals, and one nobody named yet.
+    let channels: Vec<String> = first
+        .things
+        .iter()
+        .filter(|t| t.entity == "point")
+        .map(|t| t.id.clone())
+        .chain(["unnamed-channel".to_owned()])
+        .collect();
+    let reading = |channel: &str, at: &str, value: f64| {
+        let mut r = row(second.clone(), at);
+        r.context = None;
+        r.readable.point_id = Some(channel.to_owned());
+        let mut steps = Vec::new();
+        if let Some((sql, params)) =
+            kyubi_sql_sink::current::reading(&layout, "fixture", &plan, &r).unwrap()
+        {
+            steps.push((sql, json(params)));
+        }
+        steps.push((
+            "INSERT INTO fixture_context_readings (log_id, position, point_id, value_f64) VALUES (?,?,?,?)".to_owned(),
+            vec!["fixture".into(), at.into(), channel.into(), value.into()],
+        ));
+        steps
+    };
+    let mut steps: Vec<(String, Vec<serde_json::Value>)> =
+        ddl.iter().map(|s| (s.clone(), vec![])).collect();
+    // SQLite cannot add a key to a table after it exists: the readings table is made with it.
+    steps.push(("CREATE TABLE fixture_context_readings (log_id VARCHAR(128) NOT NULL, position VARCHAR(20) NOT NULL, point_id VARCHAR(256), value_f64 DOUBLE PRECISION, PRIMARY KEY(log_id, position), FOREIGN KEY (log_id, point_id) REFERENCES fixture_point_register (log, id))".into(), vec![]));
+    for (sql, params) in
+        kyubi_sql_sink::current::statements(&layout, "fixture", &plan, &row(first.clone(), "5"))
+            .unwrap()
+    {
+        steps.push((sql, json(params)));
+    }
+    for (at, channel) in channels.iter().enumerate() {
+        steps.extend(reading(channel, &format!("{}", 10 + at), 4.1));
+    }
+    let named = steps.len() - 1;
+    // A reading that names no channel the register knows, written without registering it.
+    steps.push((
+        "!INSERT INTO fixture_context_readings (log_id, position, point_id, value_f64) VALUES (?,?,?,?)".to_owned(),
+        vec!["fixture".into(), "90".into(), "no-such-channel".into(), 1.0.into()],
+    ));
+    // The tank leaves the model; its readings stay, and so does its channel in the register.
+    for (sql, params) in
+        kyubi_sql_sink::current::statements(&layout, "fixture", &plan, &row(second.clone(), "6"))
+            .unwrap()
+    {
+        steps.push((sql, json(params)));
+    }
+    let last = steps.len() - 1;
+    let point_table = point.table.replace("{table}", "fixture");
+    let readings_q = "SELECT COUNT(*) FROM fixture_context_readings";
+    let register_q = "SELECT COUNT(*) FROM fixture_point_register";
+    let points_q = format!("SELECT COUNT(*) FROM {point_table}");
+    let seen = sqlite(
+        &steps,
+        &[
+            (named, readings_q),
+            (named, register_q),
+            (last, readings_q),
+            (last, register_q),
+            (last, &points_q),
+        ],
+    );
+    // 3 readings, 3 channels registered; the unknown channel refused (-2); after the tank left,
+    // still 3 readings and 3 channels, and one current signal.
+    assert_eq!(seen, [3, 3, -2, 3, 3, 1], "{seen:?}");
+    if let Some(path) = std::env::var_os("KYUBI_REGISTER_DUMP") {
+        let mut native = steps.clone();
+        native.retain(|(sql, _)| !sql.starts_with("CREATE TABLE fixture_context_readings"));
+        let at = ddl.len();
+        native.insert(at, ("CREATE TABLE fixture_context_readings (log_id VARCHAR(128) NOT NULL, position VARCHAR(20) NOT NULL, point_id VARCHAR(256), value_f64 DOUBLE PRECISION, PRIMARY KEY(log_id, position))".into(), vec![]));
+        for (i, sql) in fk.iter().enumerate() {
+            native.insert(at + 1 + i, (sql.clone(), vec![]));
+        }
+        std::fs::write(path, serde_json::to_vec(&native).unwrap()).unwrap();
+    }
 }

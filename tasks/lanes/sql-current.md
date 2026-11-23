@@ -29,6 +29,25 @@ first version, so a (log, id, version) key would not match either).
   Postgres, TimescaleDB, MySQL, MariaDB (InnoDB) and SQL Server (CREATE OR ALTER VIEW). A profile
   without them writes no current tables.
 
+## The readings link (owner: "Add it")
+
+- A point register (`{table}_point_register`, layout data `register`) lists every channel a
+  reading ever named, one row each, never removed. Each reading's channel is registered in the same
+  transaction just before the reading (insert if absent): one extra keyed statement per reading.
+- The readings table gets a real FOREIGN KEY (log_id, point_id) → register (log, id), added once at
+  connect to a table that may already hold readings: existing rows are not checked (Postgres NOT
+  VALID, SQL Server WITH NOCHECK, MySQL/MariaDB foreign_key_checks off for that one statement), new
+  ones are. A reading of a tag nobody named is fine (its channel is registered); a reading is never
+  refused or dropped because its signal was renamed or left the model.
+- The current point table's (log, id) refers to the register too. Its id takes the readings' point
+  column type (SQL Server compares declared types exactly).
+- TimescaleDB: no readings key yet (its readings table is a hypertable, not proven here).
+- A destination that owns its tables (the layout, or any context table, `existing`) gets no register,
+  current table or view: Kyubi creates, alters and deletes nothing there.
+- Current table names carry the entity's shape digest (`{table}_current_{entity}_{shape}`), as the
+  history tables do: a pack that changes an entity's attributes gets a new table, never a write into
+  a table without the new column. The register and the kind views keep stable names.
+
 ## Proof
 
 - sql-sink `current_tables`: two machines and a "feeds" link, then a context without the tank and
@@ -39,6 +58,13 @@ first version, so a (log, id, version) key would not match either).
   constraints in pg_constraint (flow → asset ×2, part → asset ×2, point → asset), and an insert of a
   flow to an unknown machine is refused (fixture_current_flow_log_downstream_fkey).
   (`KYUBI_CURRENT_TABLES_DUMP=<file>` writes the statements for such a run.)
+- sql-sink `every_reading_refers_to_a_registered_channel…` (SQLite, keys on): three readings (two
+  named signals, one unnamed tag) register three channels; a reading of an unknown channel is
+  refused; after the tank leaves the model its reading and channel stay.
+- The same on PostgreSQL 16 with the dialect's own statements: a reading stored before the key
+  existed is kept (constraint added NOT VALID), known channels go in, an unknown one is refused
+  (fixture_context_readings_point_fk), 7 FOREIGN KEY constraints in all.
+  (`KYUBI_REGISTER_DUMP=<file>` writes the statements for such a run.)
 - MySQL, MariaDB and SQL Server templates are written but not run against a server here (none in
   this container); their smoke suites (connectors/native-*/smoke*.toml) are the next proof.
 
