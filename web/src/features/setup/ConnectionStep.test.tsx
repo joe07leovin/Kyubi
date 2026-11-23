@@ -132,7 +132,12 @@ describe('the sources step', () => {
     expect(await within(panel).findByRole('alert')).toHaveProperty('textContent', t.notPem);
     const pem = '-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n';
     fireEvent.change(input, { target: { files: [new File([pem], 'ca.pem')] } });
-    expect(await within(panel).findByText(t.certificatePicked)).toBeTruthy();
+    // The chosen file's summary takes the upload's place; Replace opens it again.
+    expect(await within(panel).findByText(t.certificateChosen('ca.pem'))).toBeTruthy();
+    expect(within(panel).queryByLabelText('Broker CA file')).toBeNull();
+    fireEvent.click(within(panel).getByRole('button', { name: t.replace }));
+    expect(within(panel).getByLabelText<HTMLInputElement>('Broker CA file').type).toBe('file');
+    fireEvent.click(within(panel).getByRole('button', { name: t.keepFile }));
     fireEvent.click(within(panel).getByRole('button', { name: t.addToSite }));
     await waitFor(() => { expect(fake.calls.some((c) => JSON.stringify(c.body).includes('"edit":"certificate"'))).toBe(true); });
   });

@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useEngine } from '../app/engine';
 import { en } from '../strings/en';
-import type { Client } from '../api/client';
+import { Refused, type Client } from '../api/client';
 import type { ReadingView } from '../api/types';
 import { CONTRACT, LIMITS, fromVisualiser, rateLimiter, type Manifest, type SignalLabel, type Take, type ToVisualiser } from './contract';
 import { after, every } from '../lib/timers';
@@ -75,6 +75,16 @@ async function latest(client: SlotReads, signals: readonly SignalLabel[], pageIt
   return found;
 }
 
+/** What a visualiser shows when its data is refused, in what is true: a signal the trend read
+ * side does not know has no typed values yet (its readings are still raw); "did not answer" only
+ * when the engine did not answer. */
+export function refusedReason(error: unknown): string {
+  if (error instanceof Refused) {
+    return error.code === 'not_found' ? en.visualisers.stillRaw : en.refused[error.code];
+  }
+  return en.visualisers.noAnswer;
+}
+
 export function Slot({ manifest, view, label, unavailable }: { readonly manifest: Manifest; readonly view: View; readonly label: string; readonly unavailable: string }) {
   const engine = useEngine();
   const frame = useRef<HTMLIFrameElement>(null);
@@ -107,7 +117,7 @@ export function Slot({ manifest, view, label, unavailable }: { readonly manifest
       const current = () => !stopped() && asked.current.get(request) === number;
       load(engine.client, take, v, AbortSignal.any([controller.signal, loads]), engine.settings.page_items).then(
         (data) => { if (current()) { post({ kyubi: CONTRACT, type: 'data', request, take, signals: v.signals, from_ms: take === 'time_series' ? v.from_ms : null, to_ms: take === 'time_series' ? v.to_ms : null, now_ms: engine.now(), data }); } },
-        () => { if (current()) { post({ kyubi: CONTRACT, type: 'refused', request, reason: en.visualisers.noAnswer }); } },
+        (error: unknown) => { if (current()) { post({ kyubi: CONTRACT, type: 'refused', request, reason: refusedReason(error) }); } },
       ).finally(() => { if (asked.current.get(request) === number) { inFlight.current.delete(request); } });
     };
     answerRef.current = answer;

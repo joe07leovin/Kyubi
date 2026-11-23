@@ -49,7 +49,7 @@ export function Trends() {
         <ul className="trend-signals" aria-label={t.signals}>
           {labels.map((s) => (
             <li key={key(s)}>
-              <Chip>{s.label}{s.unit === null ? null : <span className="unit">{s.unit}</span>}
+              <Chip><span className="chip-text" title={s.label}>{s.label}</span>{s.unit === null ? null : <span className="unit">{s.unit}</span>}
                 <button type="button" className="chip-remove" aria-label={t.remove(s.label)} onClick={() => { change((old) => ({ ...old, signals: old.signals.filter((o) => key(o) !== key(s)) })); }}>{t.removeMark}</button>
               </Chip>
             </li>

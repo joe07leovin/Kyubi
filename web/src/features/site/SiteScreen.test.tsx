@@ -109,6 +109,15 @@ describe('Site tabs', () => {
     expect(screen.getByText(f.sealOrder)).toBeTruthy();
   });
 
+  it('shows the sealed log\'s account even when the log size is not measured', async () => {
+    window.location.hash = '#/site?tab=kept';
+    const kept = { records: 25_033, kinds: [{ kind: 'RawPayload', records: 24_208 }, { kind: 'SourcePosition', records: 819 }], head: { id: 25_033, hash: 'cd'.repeat(32) }, check: { state: 'holds', from: 1 } };
+    const unmeasured = { ...sources, overview: { ...sources.overview, log_bytes: null, capacity_bytes: null } };
+    render(engineFor({ 'look:sources': ok(unmeasured), 'look:kept': ok(kept), 'look:readings': ok(readings) }, <SiteScreen />).node);
+    expect(await screen.findByText(en.count(25_033))).toBeTruthy();
+    expect(screen.getByText(en.count(24_208))).toBeTruthy();
+  });
+
   it('shows what the sealed log holds, its chain check and newest record, and a break as a fault', async () => {
     window.location.hash = '#/site?tab=kept';
     const k = en.source.kept;
@@ -119,7 +128,8 @@ describe('Site tabs', () => {
     expect(screen.getByText(en.count(48_213))).toBeTruthy();
     expect(screen.getByText('Readings')).toBeTruthy();
     expect(screen.getByText('SomethingNew')).toBeTruthy();
-    expect(screen.getByText('ab'.repeat(32))).toBeTruthy();
+    // The head hash short, the whole on hover.
+    expect(screen.getByText(`${'ab'.repeat(6)}…`).getAttribute('title')).toBe('ab'.repeat(32));
     expectAccessible(container);
   });
 

@@ -133,7 +133,7 @@ export const en = {
     sourcesTitle: (site: string) => `${site} sources`, allSites: 'All sites', breadcrumb: (place: string) => `All sites > ${place}`, siteScope: 'Site',
     summary: (sources: number, stopped: number) => `${plural(sources, 'source', 'sources')}, ${count(stopped)} stopped.`,
     writes: 'Writes are asked for on Site › Writes; the write gateway checks every limit and another person approves each one before it is sent.',
-    install: 'Install an adapter', addSource: 'Add a source', addDrawing: 'Add a drawing', replace: 'Replace', reviewed: 'Reviewed.',
+    install: 'Install an adapter', addSource: 'Add a source', addDrawing: 'Add a drawing', replace: 'Replace', keepFile: 'Keep this file', reviewed: 'Reviewed.',
     commandHelp: 'Command help', close: 'Close', installHelp: 'Install a reviewed adapter package', sourceHelp: 'Prepare a source connection',
     missing: (n: number) => `Missing, ${count(n)}`, profileMissing: 'No reviewed package is recorded.', addressMissing: 'No physical address declared.',
     sourceSubtitle: (tags: number, adapter: string) => `${plural(tags, 'tag', 'tags')}, read with ${adapter}`,
@@ -599,7 +599,7 @@ export const en = {
     addToSite: 'Add to site', groupConnection: 'Connection', groupLogin: 'Login', secretNote: 'Kept encrypted; never shown again.', uploadCertificate: 'Upload certificate', onePerLine: 'One per line.', lineEmpty: 'it is empty', lineSpaces: 'it starts or ends with a space', lineTwice: 'it is there twice', lineProblem: (n: number, why: string) => `Line ${String(n)}: ${why}.`,
     unitOf: (label: string) => `Unit of ${label}`, durationUnit: (u: string) => ({ ms: 'milliseconds', s: 'seconds', min: 'minutes', h: 'hours' })[u] ?? u,
     duration: (n: number, u: string) => { const words: Record<string, [string, string]> = { ms: ['millisecond', 'milliseconds'], s: ['second', 'seconds'], min: ['minute', 'minutes'], h: ['hour', 'hours'] }; const [one, many] = words[u] ?? [u, u]; return `${n.toLocaleString('en')} ${n === 1 ? one : many}`; },
-    durationRange: (low: string, high: string) => `From ${low} to ${high}.`, notPem: 'This is not a PEM file: it should start with -----BEGIN.', certificatePicked: 'Chosen; kept when it is added.', certificateKept: (subject: string, until: string) => `For ${subject}, valid until ${until}`, keyKept: (by: string, at: string) => `Key kept by ${by} at ${at}; never shown again.`, cancel: 'Cancel', nameFirst: 'Name it first; this is how the log knows it.',
+    durationRange: (low: string, high: string) => `From ${low} to ${high}.`, notPem: 'This is not a PEM file: it should start with -----BEGIN.', certificateChosen: (name: string | null) => (name === null ? 'Chosen; what it certifies shows once it is added.' : `${name} chosen; what it certifies shows once it is added.`), replace: 'Replace', keepFile: 'Keep this file', certificateKept: (subject: string, until: string) => `For ${subject}, valid until ${until}`, keyKept: (by: string, at: string) => `Key kept by ${by} at ${at}; never shown again.`, cancel: 'Cancel', nameFirst: 'Name it first; this is how the log knows it.',
     keptInStore: 'Kept in the secret store',
     nothingLeaves: 'Nothing leaves this box yet; the sealed log keeps everything.',
     group: { site: 'Site', schema: 'Schema', tags: 'Tag names', starts: 'Starts', sources: (n: number) => `Sources · ${count(n)}`, outputs: (n: number) => `Outputs · ${count(n)}` },
@@ -803,6 +803,7 @@ export const en = {
     readings: 'Latest readings',
     readingsEmpty: 'No readings yet. They appear here as soon as a source delivers one.',
     notTracked: (n: number) => `${count(n)} readings from points beyond the configured limit are not shown.`,
+    showRaw: 'Show raw',
     readingColumns: { point: 'Tag', meaning: 'Meaning', value: 'Value', quality: 'Quality', at: 'Time' },
     noMeaning: 'Not mapped yet',
     noQuality: 'No quality from source',
@@ -939,6 +940,7 @@ export const en = {
   visualisers: {
     /** Told to a visualiser whose data request got no answer. */
     noAnswer: 'the engine did not answer',
+    stillRaw: 'No values to draw yet: these readings are still raw.',
   },
 };
 
