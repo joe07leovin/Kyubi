@@ -55,3 +55,16 @@ Code › Admin › Recovery key › Done; Sources and Outputs show what is insta
 | Modify on a used box: `adapters bundled` needs no settings DB or keys (shipped package limits when the settings cannot be read; no key ring opened) | same test with an unreadable settings DB and key ring; Windows: laptop |
 | Schema step: schemas as the adapter grid; ISA-5.1 out by its card `role = "naming"`; machine types folded with their line; plates on every step; tree lines by CSS; sample in an inset; topic and message carry the same site id | kyubi-schema-choices, role-screen, vitest (plates), Cypress gate (laptop) |
 | Not done | Upload a company schema: the custom-schemas path stores naming templates, not structure packs; a structure-pack upload needs its own engine path |
+
+### Linux walk (this container, d7b14559; no systemd, so the unit's ExecStart was run by hand as `kyubi`)
+| Step | Outcome |
+|---|---|
+| Build | kyubi by `cargo zigbuild` for glibc 2.28; adapters by `cargo build` (rdkafka's zig build lacks curl headers here); `package_install.py linux` → .deb and .rpm |
+| `KYUBI_ROLE=everything dpkg -i` | 26 adapters installed by id; no code printed (the postinst waits for it only under systemd) |
+| Service by hand | code written to /var/lib/kyubi/first-run-code.txt (0600 kyubi): `One-time code: XXXX-XXXX` |
+| First run over HTTP | admin 200; recovery 200 twice, same key; finish 200; GET /v1/first-run 410; login 200 |
+| setup_choices | 25 of the catalog's 26: all but `native-clamav-scan` (a scan package, not a source or output) |
+| Modify: `KYUBI_ADAPTERS=<all but native-webhook> dpkg -i` | `removed native-webhook`; setup_choices 24; again with it: `installed native-webhook`, 25 |
+| Unknown id in KYUBI_ADAPTERS | refused before any change, valid ids listed, exit 1 (dpkg leaves it half-configured; `dpkg --configure kyubi` restores) |
+| `dpkg --purge` | kept data, settings, logs (as before); says how to delete them |
+| `KYUBI_DELETE_DATA=1 dpkg --purge` with the service running | FIXED: purge never deleted data; then a still-running process kept the account. Now it stops the account's processes and deletes data, settings, logs, program and the account; checked nothing is left; test `test_purge_deletes_the_data_only_when_asked` |

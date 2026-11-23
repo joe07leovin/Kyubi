@@ -152,6 +152,36 @@ class Packages(unittest.TestCase):
         self.assertEqual(done.returncode, 3, done.stderr)
 
 
+    def test_purge_deletes_the_data_only_when_asked(self):
+        values = dict(package_install.values_for("linux", "everything"))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for key in ("data", "settings", "logs", "program"):
+                values[key] = str(root / key)
+            # A user that does not exist: the account part is skipped, the folders are what count.
+            values["user"] = "kyubi-test-nobody"
+            text = package_install.render(
+                (package_install.PACKAGING / "linux" / "postrm").read_text(encoding="utf-8"), values)
+            def make():
+                for key in ("data", "settings", "logs", "program"):
+                    (root / key / "secrets").mkdir(parents=True, exist_ok=True)
+                    (root / key / "secrets" / "x").write_text("s")
+            env = {"PATH": os.environ["PATH"]}
+            make()
+            kept = subprocess.run(["sh", "-c", text, "postrm", "purge"], env=env,
+                                  capture_output=True, text=True)
+            self.assertEqual(kept.returncode, 0, kept.stderr)
+            self.assertTrue((root / "data" / "secrets" / "x").exists(), "purge without asking deleted data")
+            gone = subprocess.run(["sh", "-c", text, "postrm", "purge"],
+                                  env={**env, "KYUBI_DELETE_DATA": "1"}, capture_output=True, text=True)
+            self.assertEqual(gone.returncode, 0, gone.stderr)
+            self.assertEqual([k for k in ("data", "settings", "logs", "program") if (root / k).exists()], [])
+            make()
+            rpm = subprocess.run(["sh", "-c", text, "postun", "0"],
+                                 env={**env, "KYUBI_DELETE_DATA": "1"}, capture_output=True, text=True)
+            self.assertEqual(rpm.returncode, 0, rpm.stderr)
+            self.assertFalse((root / "data").exists(), "rpm erase with KYUBI_DELETE_DATA kept the data")
+
 
 class Windows(unittest.TestCase):
     def test_the_role_page_lists_exactly_the_build_s_roles(self):

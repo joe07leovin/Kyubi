@@ -8,7 +8,41 @@ case "$1" in
         if [ -d /run/systemd/system ]; then
             systemctl daemon-reload >/dev/null || true
         fi
-        echo "Kyubi removed. Kept: {data} (sealed log), {settings}, {logs}."
-        echo "Delete them by hand only when the log is no longer needed."
+        # Purged with KYUBI_DELETE_DATA=1 (the Linux form of "also delete my data"): the data,
+        # settings, logs, secrets and the service account go too. Without it they stay.
+        if { [ "$1" = purge ] || [ "$1" = 0 ]; } && [ "${KYUBI_DELETE_DATA:-}" = 1 ]; then
+            if [ -d /run/systemd/system ]; then
+                systemctl stop {name}.service >/dev/null 2>&1 || true
+            fi
+            # Whatever still runs as the account (a program started by hand, an adapter left
+            # behind) is stopped first, or the account cannot be deleted.
+            if getent passwd {user} >/dev/null; then
+                pkill -TERM -u {user} >/dev/null 2>&1 || true
+                tries=0
+                while pgrep -u {user} >/dev/null 2>&1 && [ "$tries" -lt 20 ]; do
+                    sleep 0.5
+                    tries=$((tries + 1))
+                done
+                pkill -KILL -u {user} >/dev/null 2>&1 || true
+            fi
+            rm -rf {data} {settings} {logs} {program}
+            if getent passwd {user} >/dev/null; then
+                userdel {user} >/dev/null 2>&1 || true
+            fi
+            getent group {user} >/dev/null && groupdel {user} >/dev/null 2>&1 || true
+            left=""
+            getent passwd {user} >/dev/null && left=" the {user} account"
+            for folder in {data} {settings} {logs} {program}; do
+                [ -e "$folder" ] && left="$left $folder"
+            done
+            if [ -n "$left" ]; then
+                echo "Kyubi purged, but could not delete:$left" >&2
+                exit 1
+            fi
+            echo "Kyubi purged: data, settings, logs and the {user} account deleted."
+        else
+            echo "Kyubi removed. Kept: {data} (sealed log), {settings}, {logs}."
+            echo "To delete them too: KYUBI_DELETE_DATA=1 dpkg --purge {name} (or rpm -e with it set)."
+        fi
         ;;
 esac
