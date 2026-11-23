@@ -136,7 +136,7 @@ describe('Site › Tags', () => {
     const { node, fake } = engineFor(engine(), <SiteScreen />);
     render(node);
     fireEvent.click(await screen.findByRole('checkbox', { name: t.select('FLOW_TOTAL_1') }));
-    expect(screen.getByText(t.selected(1))).toBeTruthy();
+    expect(screen.getByText(t.selectionScope(1, 0))).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: t.changePlace }));
     const dialog = screen.getByRole('dialog');
     await userEvent.setup().type(within(dialog).getByLabelText('Area'), 'Utilities');

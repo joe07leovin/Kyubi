@@ -373,6 +373,14 @@ const shots = {
   'site-kept.built': async (p) => { await open(p, '#/site?tab=kept'); await p.waitForTimeout(1500); },
   'site-kept-log.built': async (p) => { await open(p, '#/site?tab=kept'); await p.locator('#kept-chain').scrollIntoViewIfNeeded(); await p.waitForTimeout(500); },
   'drawings.built': (p) => open(p, '#/model?tab=drawings'),
+  'tag-selection.built': async (p) => {
+    await open(p, '#/site?tab=tags');
+    await p.locator('tbody input[type="checkbox"]:enabled').first().check();
+    await p.locator('#tags-search').fill('unmatched tag name');
+    const selection = p.getByText(/0 selected on this page/u);
+    await selection.waitFor();
+    await selection.scrollIntoViewIfNeeded();
+  },
   'catalogue-reach.built': async (p) => {
     await p.route('**/v1/look', (route) => {
       if (route.request().postDataJSON()?.operation !== 'machines') { return route.fallback(); }

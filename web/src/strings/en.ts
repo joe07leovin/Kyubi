@@ -317,6 +317,7 @@ export const en = {
     seeFiling: 'See the filing',
   },
   tags: {
+    selectionScope: (visible: number, hidden: number) => `${count(visible)} selected on this page · ${count(hidden)} hidden`,
     title: 'Tags', search: 'Search names or places', show: 'Show',
     shows: { all: (n: number) => `All ${count(n)}`, placed: (n: number) => `Placed ${count(n)}`, waiting: (n: number) => `Waiting ${count(n)}` },
     band: (step: number, of: number, title: string) => `Setting up this site · step ${count(step)} of ${count(of)}, ${title}`,
