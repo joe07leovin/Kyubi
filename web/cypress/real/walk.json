@@ -318,7 +318,7 @@
  },
  {
   "say": "the webhook receives value, point and time for each chosen point",
-  "pending": "typed values on the readable output (raw to typed, at-rest encrypted records) are the core builder's fix; until it lands this step fails",
+  "pending": "outputs receive the site's at-rest Encrypted records (kind 36), so the readable value, point and time stay null even after sparkplug-typed; the core builder's fix; until it lands this step fails",
   "act": [
    [
     "typed",
