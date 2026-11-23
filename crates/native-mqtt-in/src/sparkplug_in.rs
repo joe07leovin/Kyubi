@@ -156,6 +156,8 @@ pub struct Host {
     language: Arc<SparkplugB>,
     nodes: HashMap<String, Node>,
     departures: BTreeMap<(String, &'static str), u64>,
+    /// The topic of the message being read (a held one's own, when it is read later).
+    topic: String,
 }
 
 impl std::fmt::Debug for Host {
@@ -223,6 +225,7 @@ impl Host {
             language,
             nodes: HashMap::new(),
             departures: BTreeMap::new(),
+            topic: String::new(),
         }
     }
 
@@ -380,6 +383,7 @@ impl Host {
             },
             status,
             names: Some(names),
+            topic: Some(self.topic.clone()),
         })));
     }
 
@@ -571,6 +575,12 @@ impl Host {
     }
 
     fn message(&mut self, text: &str, bytes: &[u8], out: &mut Vec<Out>, retried: bool) {
+        let outer = std::mem::replace(&mut self.topic, text.to_owned());
+        self.read_message(text, bytes, out, retried);
+        self.topic = outer;
+    }
+
+    fn read_message(&mut self, text: &str, bytes: &[u8], out: &mut Vec<Out>, retried: bool) {
         if bytes.len() > self.language.limits.message_bytes {
             out.push(Out::Refused("over_budget"));
             return;
@@ -703,6 +713,14 @@ impl Reader for Host {
             reason: self.no_history(),
         });
     }
+    fn waiting_for_birth(&self) -> Vec<(String, u64)> {
+        self.nodes
+            .iter()
+            .filter(|(_, n)| !n.held.is_empty())
+            .map(|(node, n)| (node.clone(), n.held.len() as u64))
+            .collect()
+    }
+
     fn departures(&self) -> Vec<(String, &'static str, u64)> {
         self.departures
             .iter()

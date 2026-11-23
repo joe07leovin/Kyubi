@@ -23,6 +23,7 @@ pub enum Field {
     Value,
     Quality,
     NativeStatus,
+    Unit,
     EvidenceLog,
     EvidencePosition,
     Evidence,
@@ -310,6 +311,7 @@ impl Layout {
             .unwrap_or(Value::Null),
             Field::Quality => serde_json::json!(r.quality),
             Field::NativeStatus => serde_json::json!(r.native_status),
+            Field::Unit => serde_json::json!(r.unit),
             Field::EvidenceLog => serde_json::json!(row.log),
             Field::EvidencePosition => row
                 .position
