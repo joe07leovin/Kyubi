@@ -375,6 +375,17 @@ const shots = {
     await p.locator('#write-receipt-title').waitFor();
   },
   'site-writes.built': (p) => open(p, '#/site?tab=writes'),
+  'kept-visualisers.built-empty': async (p) => {
+    await open(p, '#/site?tab=kept');
+    await p.getByRole('combobox', { name: 'Add a signal' }).waitFor();
+    if (await p.locator('.trend-slots iframe').count() !== 0) { throw new Error('An empty trend has no visualiser frames'); }
+  },
+  'kept-visualisers.built-one': async (p) => {
+    await open(p, '#/site?tab=kept');
+    const picker = p.getByRole('combobox', { name: 'Add a signal' });
+    await picker.selectOption({ index: 1 });
+    await p.locator('.trend-slots iframe').first().waitFor();
+  },
   'site-kept.built': async (p) => { await open(p, '#/site?tab=kept'); await p.waitForTimeout(1500); },
   'site-kept-log.built': async (p) => { await open(p, '#/site?tab=kept'); await p.locator('#kept-chain').scrollIntoViewIfNeeded(); await p.waitForTimeout(500); },
   'drawings.built': (p) => open(p, '#/model?tab=drawings'),
