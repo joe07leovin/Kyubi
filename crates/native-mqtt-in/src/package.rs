@@ -140,7 +140,10 @@ const LANGUAGES: [(&str, &str); 6] = [
     ),
 ];
 
-fn config<E>(_: E) -> SourceFailure {
+/// A setting that cannot be used: its cause goes to the error output, which the host keeps
+/// and shows beside the refusal (the wire carries only the fixed class).
+fn config<E: std::fmt::Display>(cause: E) -> SourceFailure {
+    eprintln!("settings refused: {cause}");
     SourceFailure::Configuration
 }
 

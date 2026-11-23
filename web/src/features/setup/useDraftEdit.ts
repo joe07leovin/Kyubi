@@ -14,6 +14,8 @@ export interface DraftEdit {
   readonly busy: boolean;
   /** Which edit is running, so only its own button says so. */
   readonly running: SetupEdit['edit'] | null;
+  /** How far the running test or browse got: null before the engine says, then points found. */
+  readonly progress: number | null;
   /** Why the last edit was not kept, in plain words. */
   readonly problem: string | null;
   readonly clear: () => void;
@@ -31,6 +33,7 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
   const [running, setRunning] = useState<SetupEdit['edit'] | null>(null);
   const busy = running !== null;
   const [problem, setProblem] = useState<string | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
   // A finished edit goes on only once this screen holds the draft it left: the step it opens
   // must be one that draft can reach. Waits for the new draft, never for a timer.
   const waiting = useRef<{ readonly from: string; readonly done: () => void } | null>(null);
@@ -48,7 +51,8 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
     }
     setRunning(edits.at(-1)?.edit ?? null);
     setProblem(null);
-    const one = (on: string, edit: SetupEdit) => engineChange(() => client.reviewSetup(on, edit).then((review) => client.applySetup(review)));
+    setProgress(null);
+    const one = (on: string, edit: SetupEdit) => engineChange(() => client.reviewSetup(on, edit).then((review) => client.applySetup(review)), setProgress);
     const all = async () => {
       let on = view.view;
       let last = await one(on, first);
@@ -68,6 +72,7 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
       }
       await cache.invalidateQueries({ queryKey: queryKeys.view('setup_draft') });
       setRunning(null);
+      setProgress(null);
       if (outcome.kind === 'done') {
         return;
       }
@@ -81,5 +86,5 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
       setProblem(outcome.code === 'conflict' ? t.conflict : outcome.code === 'invalid_request' ? t.badValue : en.refused[outcome.code]);
     });
   };
-  return { busy, running, problem, clear: () => { setProblem(null); }, submit: (edit, done) => { run([edit], done); }, then: (first, second, done) => { run([first, second], done); }, chain: (edits, done) => { run(edits, done); } };
+  return { busy, running, progress, problem, clear: () => { setProblem(null); }, submit: (edit, done) => { run([edit], done); }, then: (first, second, done) => { run([first, second], done); }, chain: (edits, done) => { run(edits, done); } };
 }
