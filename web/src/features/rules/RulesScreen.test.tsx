@@ -102,6 +102,16 @@ describe('Rules', () => {
     expect(await screen.findByText(t.notRunYet)).toBeTruthy();
   });
 
+  it('leads with the rule list; the new-rule box opens from New rule and closes again', async () => {
+    render(engineFor(engine(ruleDetail), <RulesScreen />).node);
+    expect(await screen.findByRole('list', { name: t.list })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: en.checking.editor })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: en.checking.newRule }));
+    expect(await screen.findByRole('region', { name: en.checking.editor })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: en.checking.closeEditor }));
+    expect(screen.queryByRole('region', { name: en.checking.editor })).toBeNull();
+  });
+
   it('where rules are not kept, shows the new-rule box only, never a dead line', async () => {
     render(engineFor(engine(ruleDetail, { 'look:rules': refuse(400, 'unsupported') }), <RulesScreen />).node);
     expect(await screen.findByRole('region', { name: en.checking.editor })).toBeTruthy();

@@ -9,7 +9,7 @@ import { en } from '../../strings/en';
 
 const c = en.checking;
 
-export function RuleEditor({ primary }: { readonly primary: boolean }) {
+export function RuleEditor({ primary, onClose }: { readonly primary: boolean; readonly onClose?: (() => void) | undefined }) {
   const { client } = useEngine();
   const [, setJob] = useUrlState('ask');
   const [sentence, setSentence] = useState('');
@@ -23,13 +23,16 @@ export function RuleEditor({ primary }: { readonly primary: boolean }) {
     setProblem(null);
     client
       .askStart(sentence.trim(), [])
-      .then((handle) => { setJob(handle.id); setSentence(''); })
+      .then((handle) => { setJob(handle.id); setSentence(''); onClose?.(); })
       .catch(() => { setProblem(en.rules.ask.failed); })
       .finally(() => { setBusy(false); });
   };
   return (
     <section className="rule-editor" aria-labelledby="rule-editor">
-      <h2 id="rule-editor">{c.editor}</h2>
+      <div className="rule-editor-head">
+        <h2 id="rule-editor">{c.editor}</h2>
+        {onClose === undefined ? null : <button type="button" className="linkish" onClick={onClose}>{c.closeEditor}</button>}
+      </div>
       <p className="help">{c.ruleHelp}</p>
       <form onSubmit={(e) => { e.preventDefault(); save(); }}>
         <CheckedText id="rule-text" label={c.ruleLabel} context="rule" value={sentence} placeholder={c.placeholder} onChange={setSentence} onChecked={setChecked} onEnter={save} />

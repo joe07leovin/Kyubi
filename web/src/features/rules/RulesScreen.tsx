@@ -39,16 +39,23 @@ export function RulesScreen() {
   const [tab] = useUrlState('tab', 'now');
   // The rule's own action (send, offer) is the primary one while its tab is open.
   // A draft from Ask brings its own primary (send for approval).
-  // The new-rule box's Save is the screen's one primary while nothing else claims it.
-  const editorPrimary = !attention.visible && tab !== 'change' && tab !== 'sites' && asking.draft === null;
+  // The rule list leads; the new-rule box opens from New rule (or by itself where no rule is kept).
+  const [opened, setOpened] = useUrlState('new');
+  const noRules = state.kind === 'refused' || (state.kind === 'ready' && state.data.items.length === 0);
+  const editing = asking.draft === null && (opened === '1' || noRules);
+  // One primary: the box's Save while it is open, else New rule, while nothing else claims it.
+  const free = !attention.visible && tab !== 'change' && tab !== 'sites' && asking.draft === null;
   // The draft shows whether or not the site's rules are listed yet.
   const alone = asking.draft !== null && (state.kind !== 'ready' || state.data.items.length === 0);
   return <>
     <ScreenHeader
       title={t.title}
-      actions={<button type="button" className="btn-2" onClick={() => { setAskOpen(true); }}>{t.newByAsking}</button>}
+      actions={<>
+        <button type="button" className="btn-2" onClick={() => { setAskOpen(true); }}>{t.newByAsking}</button>
+        {editing ? null : <button type="button" className={free ? 'btn' : 'btn-2'} data-primary={free ? true : undefined} onClick={() => { setOpened('1'); }}>{en.checking.newRule}</button>}
+      </>}
     />
-    {asking.draft === null ? <RuleEditor primary={editorPrimary} /> : null}
+    {editing ? <RuleEditor primary={free} onClose={noRules ? undefined : () => { setOpened(''); }} /> : null}
     {alone ? <AskDraftReview cards={Cards} /> : state.kind === 'refused' && state.code === 'unsupported' ? null : <Show state={state}>
       {(view) => {
         if (view.items.length === 0) {

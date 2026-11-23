@@ -2,8 +2,17 @@
 // docs/designs/name-checking.html), built against the disposable fake engine: pictures beside each
 // design, light and dark, small sizes first; one primary action; nothing scrolls sideways.
 import { en } from '../../src/strings/en';
-import { askClaude, ruleDetail, ruleList } from '../../src/test/samples';
+import { askClaude, AT, ruleDetail, ruleList } from '../../src/test/samples';
 import { login } from '../support/disposable';
+
+/** A YEAR around the samples' clock: times there are moved to now, keeping their distance. */
+const YEAR_MS = 365 * 24 * 3_600_000;
+function recent(value: unknown): unknown {
+  if (typeof value === 'number' && Math.abs(value - AT) < YEAR_MS) { return Date.now() - (AT - value); }
+  if (Array.isArray(value)) { return value.map(recent); }
+  if (typeof value === 'object' && value !== null) { return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, recent(v)])); }
+  return value;
+}
 
 describe('naming screens', () => {
   // Site › Tags and name checking beside their owner-approved designs (docs/designs/site-tags.html,
@@ -44,11 +53,13 @@ describe('naming screens', () => {
           const body: unknown = request.body;
           const operation = typeof body === 'object' && body !== null && 'operation' in body ? body.operation : '';
           if (operation === 'ask_setup') { request.reply({ statusCode: 200, body: askClaude }); }
-          else if (operation === 'rules') { request.reply({ statusCode: 200, body: ruleList }); }
-          else if (operation === 'rule') { request.reply({ statusCode: 200, body: ruleDetail }); }
+          // The EXAMPLE rules' times as of now (the samples are dated for the unit tests' clock).
+          else if (operation === 'rules') { request.reply({ statusCode: 200, body: recent(ruleList) }); }
+          else if (operation === 'rule') { request.reply({ statusCode: 200, body: recent(ruleDetail) }); }
           else { request.continue(); }
         });
         cy.visit('/#/rules');
+        cy.contains('main button', new RegExp(`^${en.checking.newRule}$`)).click();
         cy.get('#rule-text').type('When PT-10l is above 6 KPA for 5 min and PT-205 is running, raise an alarm on P-101.');
         cy.get('#rule-text').blur();
         cy.contains('.rule-editor', en.checking.toFix(1)).should('be.visible');

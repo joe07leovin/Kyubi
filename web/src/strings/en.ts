@@ -313,7 +313,7 @@ export const en = {
     olderPage: 'More tags', moreRows: (n: number) => `${count(n)} more; search to narrow them.`,
   },
   checking: {
-    editor: 'New rule', ruleLabel: 'Rule', ruleHelp: 'Write it as a sentence. Start a tag name and Kyubi lists the real ones; press Enter or Tab to take one.', save: 'Save rule', saving: 'Saving…', placeholder: 'When…',
+    editor: 'New rule', newRule: 'New rule', closeEditor: 'Close', ruleLabel: 'Rule', ruleHelp: 'Write it as a sentence. Start a tag name and Kyubi lists the real ones; press Enter or Tab to take one.', save: 'Save rule', saving: 'Saving…', placeholder: 'When…',
     problems: 'Names in this text',
     allFound: 'All names found in this site.',
     use: (fix: string) => `Use ${fix}`,
