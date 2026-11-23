@@ -338,8 +338,10 @@ if ('ask-setup'.includes(only) || only.startsWith('ask-setup')) {
 }
 // The long-text pass (owner 2026-11-23): every screen again with 500-character values, at the
 // smallest size: nothing wraps mid-word, overflows its box or widens the page.
-if (process.env.KYUBI_SHOTS_LONG === '1') {
-  // Opt-in until every screen truncates its values (tasks/lanes/layout-check.md lists what fails).
+// A ratchet (review 2026-11-23): each screen's count of long-text findings may only go down from
+// tools/screens/long-text-baseline.json; a screen not in it must have none. KYUBI_SHOTS_LONG=0 skips.
+const baseline = JSON.parse(readFileSync(join(import.meta.dirname, 'long-text-baseline.json'), 'utf8'));
+if (process.env.KYUBI_SHOTS_LONG !== '0') {
   longText = true;
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await context.newPage();
@@ -348,7 +350,14 @@ if (process.env.KYUBI_SHOTS_LONG === '1') {
   for (const [name, reach] of [...Object.entries(shots).filter(([n]) => !n.startsWith('setup')), ...Object.entries(polish).map(([n, route]) => [`polish-${n}`, (p) => open(p, route)])]) {
     if (!name.includes(only)) { continue; }
     try { await reach(page); } catch (error) { failures.push(`${name} long text: could not be reached: ${String(error).split('\n')[0]}`); continue; }
-    for (const problem of await longTextProblems(page)) { failures.push(`${name} long text: ${problem}`); }
+    const found = await longTextProblems(page);
+    const allowed = baseline[name] ?? 0;
+    if (found.length > allowed) {
+      failures.push(`${name} long text: ${String(found.length)} findings, the baseline allows ${String(allowed)}:`);
+      for (const problem of found) { failures.push(`  ${name} long text: ${problem}`); }
+    } else if (found.length < allowed) {
+      console.log(`${name}: long-text findings down to ${String(found.length)} from ${String(allowed)}; lower its baseline`);
+    }
   }
   await context.close();
   longText = false;

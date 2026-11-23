@@ -8,7 +8,7 @@ describe('first run', () => {
     let issued = 0;
     cy.intercept('GET', '/v1/first-run', { statusCode: 200, body: { step: 'admin', code_required: true } });
     cy.intercept('POST', '/v1/first-run/admin', { statusCode: 200, body: { token: 'session-token', name: 'Anna' } });
-    cy.intercept('POST', '/v1/first-run/recovery', (request) => { issued += 1; request.reply({ statusCode: 200, body: { key: KEY } }); });
+    cy.intercept('GET', '/v1/first-run/recovery', (request) => { issued += 1; request.reply({ statusCode: 200, body: { key: KEY } }); });
     cy.intercept('GET', '/v1/first-run/plugins', { statusCode: 200, body: { plugins: [] } });
     cy.visit('/#/');
     cy.contains('h1', 'Make the first admin').should('be.visible');
