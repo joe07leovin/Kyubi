@@ -45,7 +45,9 @@ export function useAttention() {
   const signature = JSON.stringify(state);
   const preferences = usePreferences();
   // A fault bands Home and Site only; Kyubi not answering or every value old bands every screen.
-  const here = BANNER_SCREENS.has(route ?? '') || state.kind !== 'faults';
+  // A set-up step opened as its own page (from=setup) carries the step band: the only band there.
+  const [from] = useUrlState('from');
+  const here = from !== 'setup' && (BANNER_SCREENS.has(route ?? '') || state.kind !== 'faults');
   const visible = here && state.kind !== 'clear' && preferences.dismissedFault !== signature;
   return { state, now, visible, ready: site.kind === 'ready', dismiss: () => { preferences.dismissFault(signature); } };
 }

@@ -1194,7 +1194,7 @@ h3.caption, .flow-heading, .flow-heading:last-child, .field-label, th, dt, .fact
   width: 100%;
 }
 .checked-layer { position: absolute; inset: 0; color: transparent; overflow: hidden; pointer-events: none; }
-.checked-input { position: relative; display: block; background: transparent; resize: vertical; min-height: var(--control); }
+.checked-input { position: relative; display: block; background: transparent; resize: none; overflow: hidden; min-height: var(--control); }
 .mark-line { text-decoration-line: underline; text-decoration-style: wavy; text-decoration-thickness: var(--rule); text-underline-offset: var(--space-1); }
 .mark-line[data-severity='error'] { text-decoration-color: var(--status-error); }
 .mark-line[data-severity='warning'] { text-decoration-color: var(--status-warning); }
@@ -1214,18 +1214,25 @@ h3.caption, .flow-heading, .flow-heading:last-child, .field-label, th, dt, .fact
 .step-foot a { text-decoration: none; }
 .tags-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .tags-filters input[type='search'] { min-width: min(var(--card-min), 100%); }
+.tags-panel { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-card); background: var(--bg-2); min-width: 0; }
+.tags-panel h2 { margin: 0; font: var(--type-section); }
+.tags-panel .lead { margin: 0; }
 .positions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(var(--card-min), 100%), 1fr)); gap: var(--space-3); align-items: start; }
-.position-card { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-md); background: var(--bg-2); min-width: 0; }
-.position-card select { font-weight: var(--weight-strong); }
-.position-values { width: 100%; table-layout: fixed; }
-.position-values td:first-child { width: 22%; }
-.position-values td:last-child { width: 26%; }
-.position-values td { padding-block: var(--space-1); }
-.position-values td:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.position-values .input { width: 100%; min-width: 0; min-height: 0; padding: 0 var(--space-1); }
-.position-values td, .position-values td:first-child, .position-values td:last-child { padding-inline: var(--space-1); }
+.position-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-3); border: var(--rule) solid var(--edge-3); border-radius: var(--radius-card); background: var(--bg-3); min-width: 0; }
+.position-role { width: auto; max-width: 100%; font-weight: var(--weight-strong); }
+.position-values { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; gap: var(--space-1) var(--space-2); align-items: center; width: 100%; }
+.position-value { display: contents; }
+.position-value .input { width: 100%; min-width: 0; min-height: var(--control); }
+.position-value .figure { text-align: end; }
 .fit-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(var(--column-min), 100%), 1fr)); gap: var(--space-3); }
-.fit-half { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-md); background: var(--bg-2); }
+.fit-half { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-card); background: var(--bg-3); }
 .fit-line { display: flex; gap: var(--space-2); align-items: baseline; }
+.tags-panel thead th { position: sticky; top: var(--header-height); z-index: 1; background: var(--bg-2); }
+th.narrow, td.narrow { width: var(--check-col); }
 .bulk-bar { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); }
 .undo-line { display: flex; gap: var(--space-2); align-items: baseline; }
+.rule-editor { display: flex; flex-direction: column; gap: var(--space-2); }
+.rule-editor h2 { margin: 0; font: var(--type-section); }
+.rule-editor form { display: flex; flex-direction: column; gap: var(--space-2); }
+.rule-editor-foot { display: flex; justify-content: flex-end; align-items: baseline; gap: var(--space-3); }
+.tags-panel .table-wrap { overflow: visible; }

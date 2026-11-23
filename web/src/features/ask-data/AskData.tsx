@@ -94,7 +94,7 @@ export function AskData() {
         )}
       </div>
       <form className="ask-input" onSubmit={ask}>
-        <CheckedText id="ask-data-text" label={t.label} hideLabel rows={1} context="ask" value={sentence} placeholder={t.placeholder} onChange={setSentence} onEnter={() => { if (!busy && sentence.trim() !== '') { ask({ preventDefault: () => undefined }); } }} />
+        <CheckedText id="ask-data-text" label={t.label} hideLabel context="ask" value={sentence} placeholder={t.placeholder} onChange={setSentence} onEnter={() => { if (!busy && sentence.trim() !== '') { ask({ preventDefault: () => undefined }); } }} />
         <button type="submit" className="btn-2" disabled={busy || sentence.trim() === ''}>{t.ask}</button>
       </form>
     </>

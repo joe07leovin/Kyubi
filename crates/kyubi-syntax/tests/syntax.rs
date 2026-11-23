@@ -412,12 +412,14 @@ fn free_text_marks_bad_names_red_new_ones_amber_and_units_blue_with_fixes() {
         found.contains(&(Severity::Info, "KPA", Some("kPa"))),
         "{found:?}"
     );
-    assert!(
-        found.contains(&(Severity::Info, "pt-101", Some("PT-101"))),
-        "{found:?}"
-    );
     // P-101 is real; plain words, numbers and the one-letter words are not findings.
-    assert_eq!(found.len(), 5, "{found:?}");
+    assert_eq!(found.len(), 4, "{found:?}");
+    // A name typed in another case is the name: no finding, the token in the site's own case.
+    assert!(
+        read.tokens
+            .iter()
+            .any(|t| t.text == "PT-101" && &text[t.span.start..t.span.end] == "pt-101")
+    );
     assert_eq!(
         read.tokens
             .iter()

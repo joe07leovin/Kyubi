@@ -31,6 +31,8 @@ the mapping's review and apply, never direct.
 | Engine API `tag_pattern`, `Place`/`Unplace` edits; front door (real: mapping review/apply, sealed group; simulator: EXAMPLE Dublin, 1,240 tags) | role-screen `site_tags_reads_the_naming_pattern_places_all_that_fit_as_one_group_and_undoes_it`, `syntax_check_…`; front-door `the_example_site_reads_as_dublin_…`; contract samples | backend |
 | Web: Site › Tags, CheckedText in Ask for a rule and Ask the data, Table selection, step band; strings in en.ts, tokens only, states by tint | vitest: Tags 6, CheckedText 4, AskRule 7 (red blocks sending); Cypress naming.cy.ts 4 ok, pictures beside each mockup (docs/designs/*.built-*.png, light and dark, 1280x720 and 1366x768) | web |
 
+| Review 1 (reviewer 2026-11-23): panels 24 padded with section titles; each position a card (bg-3, edge-3, radius 8, padding 16), its select sized to its word; meanings fluid; one count source ("1,198 of the 1,240 names have them"); no fault banner during set-up (the step band only); checkbox column 40, the header row pinned under the top bar; Rules shows its list and a full-width New rule box (Save rule primary, blocked while red), never a dead line; the word being typed is judged after a pause; names match in any case and are written as the site writes them; the box is 3 lines and grows | vitest 284 ok (typing pause and recasing, the Rules box without rules); syntax 14 ok (case-insensitive tokens); Cypress naming 4 ok, pictures again | review 1 |
+
 ## Not covered yet
 - Meanings are each value itself on a real box (no dictionary suggestion yet); the simulator shows the EXAMPLE's.
 - No reader back from FUXA-style object tags; misfit "Review" lists them with Kyubi's guess, placing uses the existing evidence.

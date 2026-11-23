@@ -742,6 +742,7 @@ export interface PatternRow { readonly tag: TagRef; readonly name: string; reado
 export interface TagPatternView {
   readonly view: string;
   readonly example: string;
+  readonly patterned: number;
   readonly sources: readonly string[];
   readonly levels: readonly ColumnView[];
   readonly pattern: NamePattern;
@@ -761,7 +762,7 @@ export interface TagPatternRequest { readonly pattern: NamePattern | null; reado
 /** Where a text is typed; the syntax settings name each place's grammar. */
 export type SyntaxContext = 'ask' | 'rule' | 'setup';
 export type SyntaxSeverity = 'error' | 'warning' | 'info';
-export interface SyntaxToken { readonly start: number; readonly end: number; readonly segment: string; readonly meaning: string | null }
+export interface SyntaxToken { readonly start: number; readonly end: number; readonly segment: string; readonly text: string; readonly meaning: string | null }
 export interface SyntaxDiagnostic { readonly severity: SyntaxSeverity; readonly start: number; readonly end: number; readonly message: string; readonly did_you_mean: readonly string[]; readonly fix: string | null }
 export interface SyntaxSuggestion { readonly offer: string; readonly insert: string; readonly label: string }
 export interface SyntaxView { readonly grammar: string; readonly tokens: readonly SyntaxToken[]; readonly diagnostics: readonly SyntaxDiagnostic[]; readonly suggestions: readonly SyntaxSuggestion[]; readonly not_shown: number }

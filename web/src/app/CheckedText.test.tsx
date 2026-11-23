@@ -71,6 +71,22 @@ describe('CheckedText', () => {
     expect(screen.getByLabelText<HTMLTextAreaElement>('Rule').value).toBe('how fast is PT-102 ');
   });
 
+  it('does not judge the word being typed until a pause, and writes a name in the site’s own case', async () => {
+    const half: SyntaxView = { ...clean, diagnostics: [{ severity: 'warning', start: 12, end: 16, message: 'a valid name, not in this site yet: kept as a placeholder', did_you_mean: [], fix: null }] };
+    const named: SyntaxView = { ...clean, tokens: [{ start: 12, end: 18, segment: 'name', text: 'PT-101', meaning: 'Pressure, Pump 101 discharge · bar' }] };
+    const { node } = engineFor({ 'look:syntax_check': (body) => ({ status: 200, body: body.text === 'how fast is pt-1' ? half : body.text === 'how fast is pt-101 now' ? named : clean }) }, <Harness initial="" onChecked={() => undefined} />);
+    const { container } = render(node);
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText('Rule'), 'how fast is pt-1');
+    // Mid-word: no line yet.
+    await new Promise((r) => { setTimeout(r, 400); });
+    expect(container.querySelector('[data-severity]')).toBeNull();
+    // After the pause, the word is judged.
+    await waitFor(() => { expect(container.querySelector('[data-severity="warning"]')).not.toBeNull(); }, { timeout: 3000 });
+    await user.type(screen.getByLabelText('Rule'), '01 now');
+    await waitFor(() => { expect(screen.getByLabelText<HTMLTextAreaElement>('Rule').value).toBe('how fast is PT-101 now'); }, { timeout: 3000 });
+  });
+
   it('counts positions in bytes as the engine does', () => {
     const text = 'Tank °C PT-1';
     expect(byteOfIndex(text, text.indexOf('PT'))).toBe(9);

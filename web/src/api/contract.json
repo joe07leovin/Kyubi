@@ -1748,7 +1748,8 @@
         "end": 11,
         "meaning": "Pressure, Pump 101 discharge · bar",
         "segment": "name",
-        "start": 5
+        "start": 5,
+        "text": "PT-101"
       }
     ]
   },
@@ -1814,6 +1815,7 @@
       ],
       "separator": "-"
     },
+    "patterned": 1198,
     "placed": 0,
     "positions": [
       {

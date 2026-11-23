@@ -2835,6 +2835,8 @@ pub struct SyntaxToken {
     pub end: usize,
     /// The grammar's part it fills.
     pub segment: String,
+    /// The part as the site writes it (a name typed in another case comes back in its own).
+    pub text: String,
     /// What it means, from the grammar's table.
     pub meaning: Option<String>,
 }
@@ -2983,6 +2985,8 @@ pub struct TagPatternView {
     pub view: Digest,
     /// One name with every position.
     pub example: String,
+    /// Names that have the pattern's positions (each value's count is of these).
+    pub patterned: u64,
     /// Who sent the names (the sources), for the sentence above the pattern.
     pub sources: Vec<String>,
     /// The levels a position can fill (the schema's columns).

@@ -354,6 +354,7 @@ fn samples() -> serde_json::Value {
         "tag_pattern": TagPatternView {
             view: digest(),
             example: "DUB-PK2-P101-SPD".into(),
+            patterned: 1198,
             sources: vec!["plc-packing".into()],
             levels: vec![ColumnView { column: "area".into(), header: "Area".into() }, ColumnView { column: "equipment".into(), header: "Equipment".into() }],
             pattern: name_pattern(),
@@ -381,7 +382,7 @@ fn samples() -> serde_json::Value {
         "tag_pattern_query": LookQuery::TagPattern { pattern: Some(name_pattern()), show: TagShow::Misfit, search: Some("flow".into()), after: None, limit: NonZeroUsize::new(50).unwrap() },
         "syntax": SyntaxView {
             grammar: "names-in-text".into(),
-            tokens: vec![SyntaxToken { start: 5, end: 11, segment: "name".into(), meaning: Some("Pressure, Pump 101 discharge · bar".into()) }],
+            tokens: vec![SyntaxToken { start: 5, end: 11, segment: "name".into(), text: "PT-101".into(), meaning: Some("Pressure, Pump 101 discharge · bar".into()) }],
             diagnostics: vec![
                 SyntaxDiagnostic { severity: SyntaxSeverity::Error, start: 5, end: 11, message: "not in this site; did you mean PT-101?".into(), did_you_mean: vec!["PT-101".into()], fix: Some("PT-101".into()) },
                 SyntaxDiagnostic { severity: SyntaxSeverity::Warning, start: 30, end: 36, message: "a valid name, not in this site yet: kept as a placeholder".into(), did_you_mean: vec![], fix: None },

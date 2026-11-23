@@ -221,6 +221,7 @@ pub(crate) fn syntax(
                 start: t.span.start,
                 end: t.span.end,
                 segment: t.segment,
+                text: t.text,
                 meaning: t.meaning,
             })
             .collect(),

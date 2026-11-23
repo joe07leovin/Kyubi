@@ -8,7 +8,11 @@ export interface Column<T> {
   readonly cell: (row: T) => ReactNode;
   /** Counts and other numbers line up on the right. */
   readonly align?: 'start' | 'end';
+  /** A narrow column of controls (the selection's checkboxes). */
+  readonly narrow?: boolean;
 }
+
+const cellClass = <T,>(c: Column<T>) => [c.align === 'end' ? 'end' : '', c.narrow === true ? 'narrow' : ''].filter((x) => x !== '').join(' ') || undefined;
 
 export interface TableProps<T> {
   readonly density?: 'standard' | 'compact';
@@ -57,6 +61,7 @@ export function Table<T>({ caption, columns: given, rows, rowKey, rowTone, detai
   const columns: readonly Column<T>[] = select === undefined ? given : [{
     key: 'select',
     header: '',
+    narrow: true,
     cell: (row: T) => {
       const key = rowKey(row);
       const on = select.selected.has(key);
@@ -67,7 +72,7 @@ export function Table<T>({ caption, columns: given, rows, rowKey, rowTone, detai
   const body = (items: readonly T[]) => items.map((row) => { const detail = details?.(row); return (
     <Fragment key={rowKey(row)}><tr {...tone(rowTone?.(row) === 'ok' ? 'none' : rowTone?.(row))}>
       {columns.map((c) => (
-        <td key={c.key} className={c.align === 'end' ? 'end' : undefined}>
+        <td key={c.key} className={cellClass(c)}>
           {c.cell(row)}
         </td>
       ))}
@@ -81,7 +86,7 @@ export function Table<T>({ caption, columns: given, rows, rowKey, rowTone, detai
         <thead>
           <tr>
             {columns.map((c) => (
-              <th key={c.key} scope="col" className={c.align === 'end' ? 'end' : undefined}>
+              <th key={c.key} scope="col" className={cellClass(c)}>
                 {c.key === 'select' && select !== undefined ? <input type="checkbox" aria-label={select.allLabel} checked={allOn} onChange={() => { select.onChange(allOn ? new Set() : new Set(rows.map(rowKey))); }} /> : c.header}
               </th>
             ))}

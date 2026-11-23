@@ -23,6 +23,7 @@ const pattern = {
 const view = (over: Partial<TagPatternView> = {}): TagPatternView => ({
   view: 'v1',
   example: 'DUB-PK2-P101-SPD',
+  patterned: 1198,
   sources: ['plc-packing'],
   levels: [{ column: 'site', header: 'Site' }, { column: 'area', header: 'Area' }, { column: 'equipment', header: 'Equipment' }, { column: 'signal', header: 'Signal' }],
   pattern,

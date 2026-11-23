@@ -102,8 +102,10 @@ describe('Rules', () => {
     expect(await screen.findByText(t.notRunYet)).toBeTruthy();
   });
 
-  it('says plainly when Kyubi does not answer for rules', async () => {
+  it('where rules are not kept, shows the new-rule box only, never a dead line', async () => {
     render(engineFor(engine(ruleDetail, { 'look:rules': refuse(400, 'unsupported') }), <RulesScreen />).node);
-    expect(await screen.findByText(en.refused.unsupported)).toBeTruthy();
+    expect(await screen.findByRole('region', { name: en.checking.editor })).toBeTruthy();
+    expect(screen.getByRole('button', { name: en.checking.save }).hasAttribute('disabled')).toBe(true);
+    expect(screen.queryByText(en.refused.unsupported)).toBeNull();
   });
 });

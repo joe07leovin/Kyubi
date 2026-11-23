@@ -315,6 +315,7 @@ const patternRow = object<PatternRow>({ tag: tagRef, name: text, placed: flag, f
 export const tagPatternView = object<TagPatternView>({
   view: text,
   example: text,
+  patterned: count,
   sources: list(text),
   levels: list(columnView),
   pattern: namePattern,
@@ -329,7 +330,7 @@ export const tagPatternView = object<TagPatternView>({
   rows: page(patternRow),
   listed: count,
 });
-const syntaxToken = object<SyntaxToken>({ start: count, end: count, segment: text, meaning: nullable(text) });
+const syntaxToken = object<SyntaxToken>({ start: count, end: count, segment: text, text, meaning: nullable(text) });
 const syntaxDiagnostic = object<SyntaxDiagnostic>({ severity: oneOf(['error', 'warning', 'info'] as const), start: count, end: count, message: text, did_you_mean: list(text), fix: nullable(text) });
 const syntaxSuggestion = object<SyntaxSuggestion>({ offer: text, insert: text, label: text });
 export const syntaxView = object<SyntaxView>({ grammar: text, tokens: list(syntaxToken), diagnostics: list(syntaxDiagnostic), suggestions: list(syntaxSuggestion), not_shown: count });

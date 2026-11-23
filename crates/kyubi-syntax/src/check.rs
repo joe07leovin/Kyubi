@@ -996,15 +996,15 @@ pub fn scan(
         if !(letters && digits) {
             continue;
         }
+        // Names match whatever their case; the token carries the name as the site writes it.
         let upper = word.to_uppercase();
         if upper != word && model.names.contains(&upper) {
-            say(
-                Severity::Info,
-                where_,
-                format!("{} names are written in upper case: {upper}", tags.name),
-                Vec::new(),
-                Some(upper),
-            );
+            tokens.push(Token {
+                span: where_,
+                segment: "name".into(),
+                meaning: model.names.label(&upper).map(str::to_owned),
+                text: upper,
+            });
             continue;
         }
         let read = check(tags, model, settings, word, 0);

@@ -48,6 +48,8 @@ pub struct Reading {
     pub separator: String,
     /// One name that has every position, as an example.
     pub example: String,
+    /// Names that have the pattern's positions (the counts below are of these).
+    pub patterned: u64,
     /// The positions.
     pub positions: Vec<Learned>,
 }
@@ -196,6 +198,7 @@ pub fn read(names: &[Named<'_>], settings: &Settings) -> Option<Reading> {
     Some(Reading {
         separator,
         example,
+        patterned: alike.len() as u64,
         positions,
     })
 }

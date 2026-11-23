@@ -288,8 +288,8 @@ export const en = {
     footBack: 'Back: Sources', footNext: 'Next: Outputs',
     pattern: 'Your naming pattern',
     readFrom: (sources: string) => `Kyubi read this from the names ${sources} sent: `,
-    positionsOf: (n: number) => ` has ${plural(n, 'position', 'positions')}. For each position, say what it is and what its values mean. Changes apply to every tag.`,
-    positionIs: (n: number) => `Position ${count(n)} is`, ignore: 'Ignore',
+    positionsOf: (n: number, patterned: number, total: number) => ` has ${plural(n, 'position', 'positions')}; ${count(patterned)} of the ${count(total)} names have them. For each position, say what it is and what its values mean. Changes apply to every tag.`,
+    positionIs: (n: number) => `Position ${count(n)} is`, valuesOf: (n: number) => `Values of position ${count(n)}`, ignore: 'Ignore',
     position: (n: number, values: number) => `Position ${count(n)} · ${plural(values, 'value', 'values')}`,
     typed: (n: number, machines: number) => `Position ${count(n)} · ${plural(machines, 'machine', 'machines')} · letter = type, number = which one`,
     more: (n: number) => `${count(n)} more values, each its own meaning`,
@@ -313,6 +313,7 @@ export const en = {
     olderPage: 'More tags', moreRows: (n: number) => `${count(n)} more; search to narrow them.`,
   },
   checking: {
+    editor: 'New rule', ruleLabel: 'Rule', ruleHelp: 'Write it as a sentence. Start a tag name and Kyubi lists the real ones; press Enter or Tab to take one.', save: 'Save rule', saving: 'Saving…', placeholder: 'When…',
     problems: 'Names in this text',
     allFound: 'All names found in this site.',
     use: (fix: string) => `Use ${fix}`,

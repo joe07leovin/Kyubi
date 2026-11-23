@@ -4,7 +4,7 @@
 // under it with their fix, and the site's real names offered for the word at the cursor
 // (Enter or Tab takes one). The engine checks; this part only draws and edits the text.
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { SyntaxContext, SyntaxDiagnostic, SyntaxSeverity, SyntaxView } from '../api/types';
 import { queryKeys } from '../api/queryKeys';
 import { useEngine } from './engine';
@@ -16,6 +16,10 @@ import { after } from '../lib/timers';
 const t = en.checking;
 /** Typing settles this long before the engine is asked. */
 const SETTLE_MS = 150;
+/** The word being typed is judged only after a pause this long (or once the cursor leaves it). */
+const PAUSE_MS = 900;
+/** The box shows at least this many lines and grows with its text. */
+const MIN_ROWS = 3;
 const TONES: Readonly<Record<SyntaxSeverity, StateTone>> = { error: 'fault', warning: 'warn', info: 'selected' };
 /** A character of a word the engine reads as one (a tag, a path, a unit). */
 const WORD = /[\p{L}\p{N}\-_/.%°³²]/u;
@@ -76,7 +80,7 @@ function marked(text: string, findings: readonly SyntaxDiagnostic[]): ReactNode[
   return out;
 }
 
-export function CheckedText({ id, label, value, onChange, context, placeholder, rows = 2, onChecked, onEnter, hideLabel = false }: {
+export function CheckedText({ id, label, value, onChange, context, placeholder, rows = MIN_ROWS, onChecked, onEnter, hideLabel = false }: {
   readonly id: string;
   readonly label: string;
   readonly value: string;
@@ -98,7 +102,31 @@ export function CheckedText({ id, label, value, onChange, context, placeholder, 
   const [closed, setClosed] = useState(false);
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
   const view = useSyntax(value, context, cursor);
-  const findings = view?.diagnostics ?? [];
+  // While a word is being typed it is not judged yet: no line under half a name.
+  const [typing, setTyping] = useState(false);
+  useEffect(() => (typing ? after(PAUSE_MS, () => { setTyping(false); }) : undefined), [typing, value]);
+  const atCursor = (d: SyntaxDiagnostic) => indexOfByte(value, d.start) <= cursor && indexOfByte(value, d.end) >= cursor;
+  const findings = (view?.diagnostics ?? []).filter((d) => !(typing && atCursor(d)));
+  // A name typed in another case is the name: once its word is done it is written as the site writes it.
+  useEffect(() => {
+    if (view === null || typing) { return; }
+    const recased = view.tokens.find((tk) => {
+      const from = indexOfByte(value, tk.start), to = indexOfByte(value, tk.end);
+      const said = value.slice(from, to);
+      return said !== tk.text && said.toUpperCase() === tk.text.toUpperCase() && !(from <= cursor && to >= cursor);
+    });
+    if (recased !== undefined) {
+      const from = indexOfByte(value, recased.start), to = indexOfByte(value, recased.end);
+      onChange(`${value.slice(0, from)}${recased.text}${value.slice(to)}`);
+    }
+  }, [view, typing, value, cursor, onChange]);
+  // The box grows with its text, from its first lines.
+  useLayoutEffect(() => {
+    const box = input.current;
+    if (box === null) { return; }
+    box.style.height = 'auto';
+    box.style.height = `${String(box.scrollHeight)}px`;
+  }, [value]);
   const errors = findings.filter((d) => d.severity === 'error').length;
   const notes = findings.length - errors;
   useEffect(() => { onChecked?.({ errors, notes }); }, [errors, notes, onChecked]);
@@ -150,7 +178,7 @@ export function CheckedText({ id, label, value, onChange, context, placeholder, 
           aria-controls={menuId}
           aria-autocomplete="list"
           aria-activedescendant={offered.length > 0 ? `${menuId}-${String(shown)}` : undefined}
-          onChange={(e) => { onChange(e.target.value); setCursor(e.target.selectionStart); setActive(0); setClosed(false); }}
+          onChange={(e) => { onChange(e.target.value); setCursor(e.target.selectionStart); setActive(0); setClosed(false); setTyping(true); }}
           onKeyDown={keys}
           onKeyUp={(e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') { moved(); } }}
           onClick={moved}

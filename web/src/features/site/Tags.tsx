@@ -175,9 +175,9 @@ function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch }: 
         ]}
       />
     </div>
-    <section className="panel" aria-labelledby="tags-pattern">
+    <section className="tags-panel" aria-labelledby="tags-pattern">
       <h2 id="tags-pattern">{t.pattern}</h2>
-      <p className="lead">{t.readFrom(sources)}<span className="mono">{view.example}</span>{t.positionsOf(view.positions.length)}</p>
+      <p className="lead">{t.readFrom(sources)}<span className="mono">{view.example}</span>{t.positionsOf(view.positions.length, view.patterned, view.total)}</p>
       <div className="positions">
         {view.positions.map((column, at) => (
           <PositionCard key={column.values.map((v) => v.value).join(' ')} at={at} column={column} view={view} role={pattern.positions[at]?.role ?? ''} meanings={pattern.positions[at]?.meanings ?? {}}
@@ -186,7 +186,7 @@ function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch }: 
         ))}
       </div>
     </section>
-    <section className="panel" aria-labelledby="tags-waiting">
+    <section className="tags-panel" aria-labelledby="tags-waiting">
       <h2 id="tags-waiting">{t.waiting(view.waiting)}</h2>
       <div className="fit-split">
         <div className="fit-half" {...tone(view.fit > 0 ? 'ok' : null)}>
@@ -270,23 +270,20 @@ function PositionCard({ at, column, view, role, meanings, onRole, onMeaning }: {
   return (
     <div className="position-card" {...tone(role === '' ? null : 'selected')}>
       <label className="sr-only" htmlFor={`position-${String(n)}`}>{t.positionIs(n)}</label>
-      <select id={`position-${String(n)}`} className="input" value={role} onChange={(e) => { onRole(e.target.value); }}>
+      <select id={`position-${String(n)}`} className="input position-role" value={role} onChange={(e) => { onRole(e.target.value); }}>
         {view.levels.map((l) => <option key={l.column} value={l.column}>{l.header}</option>)}
         <option value="">{t.ignore}</option>
       </select>
       <p className="help">{column.typed ? t.typed(n, column.distinct) : t.position(n, column.distinct)}</p>
-      <table className="table-compact position-values">
-        <caption className="sr-only">{t.positionIs(n)}</caption>
-        <tbody>
-          {column.values.map((v) => (
-            <tr key={v.value}>
-              <td className="mono">{column.typed ? t.typedValue(v.value) : v.value}</td>
-              <td><input className="input" aria-label={t.meaningOf(v.value)} value={meanings[v.value] ?? v.meaning} onChange={(e) => { onMeaning(v.value, e.target.value); }} /></td>
-              <td className="end figure">{units ? (v.unit ?? '') : en.count(v.count)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="position-values" role="group" aria-label={t.valuesOf(n)}>
+        {column.values.map((v) => (
+          <div key={v.value} className="position-value">
+            <span className="mono">{column.typed ? t.typedValue(v.value) : v.value}</span>
+            <input className="input" aria-label={t.meaningOf(v.value)} value={meanings[v.value] ?? v.meaning} onChange={(e) => { onMeaning(v.value, e.target.value); }} />
+            <span className="figure">{units ? (v.unit ?? '') : en.count(v.count)}</span>
+          </div>
+        ))}
+      </div>
       {column.not_shown > 0 ? <p className="help">{t.more(column.not_shown)}</p> : null}
     </div>
   );

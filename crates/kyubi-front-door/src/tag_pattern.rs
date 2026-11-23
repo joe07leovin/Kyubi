@@ -245,6 +245,7 @@ pub fn view(items: &[Item], ask: &Ask<'_>) -> Result<api::TagPatternView, api::E
     Ok(api::TagPatternView {
         view: ask.view,
         example: reading.example,
+        patterned: reading.patterned,
         sources,
         levels: ask.levels.to_vec(),
         pattern: to_api(&pattern),
