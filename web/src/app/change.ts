@@ -14,6 +14,8 @@ export interface Waiting {
   readonly signal: AbortSignal;
   readonly every_ms: number;
   readonly deadline_ms: number;
+  /** Told how far a running job got (its completed units), when the engine says so. */
+  readonly progress?: (completed: number) => void;
 }
 
 /** Thrown inside `change` when the screen that asked has closed. */
@@ -33,6 +35,7 @@ export async function change(client: Pick<Client, 'progress'>, submit: () => Pro
       const progress = await client.progress(job);
       if (progress.state === 'complete') { return { kind: 'done' }; }
       if (progress.state === 'failed') { return { kind: 'refused', code: progress.error }; }
+      if (progress.state === 'running') { waiting.progress?.(progress.completed); }
       if (Date.now() + waiting.every_ms > deadline) { return { kind: 'refused', code: 'timeout' }; }
       await sleep(waiting.every_ms, waiting.signal).catch(() => { throw new Stopped(); });
     }
@@ -48,7 +51,7 @@ export async function change(client: Pick<Client, 'progress'>, submit: () => Pro
  * One change from a screen: its outcome, or a promise that never settles once the screen has
  * closed (so nothing after it runs for a screen that is gone).
  */
-export function useEngineChange(): (submit: () => Promise<JobHandle>) => Promise<Outcome> {
+export function useEngineChange(): (submit: () => Promise<JobHandle>, progress?: (completed: number) => void) => Promise<Outcome> {
   const { client, settings } = useEngine();
   const closed = useRef<AbortController | null>(null);
   useEffect(() => {
@@ -56,10 +59,10 @@ export function useEngineChange(): (submit: () => Promise<JobHandle>) => Promise
     closed.current = controller;
     return () => { controller.abort(); };
   }, []);
-  return (submit) => {
+  return (submit, progress) => {
     // Before the screen is shown nothing is asked: a change never starts unseen.
     const signal = closed.current?.signal ?? AbortSignal.abort();
-    return change(client, submit, { signal, every_ms: settings.refresh_ms, deadline_ms: settings.change_wait_ms })
+    return change(client, submit, { signal, every_ms: settings.refresh_ms, deadline_ms: settings.change_wait_ms, ...(progress === undefined ? {} : { progress }) })
       .then((outcome) => outcome ?? new Promise<Outcome>(() => undefined));
   };
 }

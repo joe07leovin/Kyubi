@@ -148,6 +148,21 @@ pub enum Error {
     /// API operation does not belong to this session phase.
     #[error("source session is not open for this operation")]
     Phase,
+    /// A failure with what the package itself said: its exit and its last error output,
+    /// with resolved credentials removed. Classified as the failure it explains.
+    #[error("{1}")]
+    Said(Box<Error>, String),
+}
+
+impl Error {
+    /// The failure this one explains, without the package's own words.
+    #[must_use]
+    pub fn cause(&self) -> &Self {
+        match self {
+            Self::Said(inner, _) => inner.cause(),
+            other => other,
+        }
+    }
 }
 
 /// Reviewed launch factory. It does not register packages, resolve credentials or own WAL.
@@ -159,6 +174,7 @@ pub struct Host {
     limits: Limits,
     admission: Arc<Admission>,
     credentials: Arc<kyubi_credentials::CredentialValues>,
+    kept: Option<NonZeroUsize>,
 }
 impl Host {
     /// Wire an admitted installed package and explicit process settings without spawning.
@@ -205,7 +221,15 @@ impl Host {
             limits,
             admission,
             credentials: Arc::new(BTreeMap::new()),
+            kept: None,
         })
+    }
+    /// Keep the last `bytes` of the package's error output and show them, with its exit and
+    /// resolved credentials removed, beside a failure. Without this the output is discarded.
+    #[must_use]
+    pub fn keeping(mut self, bytes: NonZeroUsize) -> Self {
+        self.kept = Some(bytes);
+        self
     }
     /// Inject an admitted startup snapshot; no lookup during reads or reconnect.
     pub fn with_credentials(mut self, values: kyubi_credentials::CredentialValues) -> Self {
@@ -214,13 +238,21 @@ impl Host {
     }
     /// Spawn and verify running identity/capabilities before sending connection settings.
     pub async fn start(&self) -> Result<Session, Error> {
-        let mut child =
-            ManagedChild::spawn(&self.spec, self.admission.acquire()?).map_err(|error| {
-                Error::Detail(
-                    format!("{}: {error}", self.spec.executable.display())
-                        .replace(['\r', '\n'], " "),
+        let permit = self.admission.acquire()?;
+        let spawned = match self.kept {
+            Some(kept) => ManagedChild::spawn_keeping(&self.spec, permit, kept)
+                .map(|(child, tail)| (child, Some(tail))),
+            None => ManagedChild::spawn(&self.spec, permit).map(|child| (child, None)),
+        };
+        let (mut child, tail) = spawned.map_err(|error| {
+            Error::Detail(
+                format!(
+                    "the adapter could not be started ({}): {error}",
+                    self.spec.executable.display()
                 )
-            })?;
+                .replace(['\r', '\n'], " "),
+            )
+        })?;
         let input = child
             .get()
             .map_err(|error| Error::Detail(format!("{}: {error}", self.spec.executable.display())))?
@@ -256,6 +288,7 @@ impl Host {
             selection: BTreeMap::new(),
             credentials: self.credentials.clone(),
             settings: None,
+            tail,
         };
         match session.exchange(SourceOperation::Describe {}).await? {
             SourceResult::Described {
@@ -347,6 +380,8 @@ pub struct Session {
     /// The settings in effect and the revision label they were applied as
     /// (`None` for the settings the session was opened with).
     settings: Option<(Option<String>, SetupDraft)>,
+    /// The package's last error output, when the host keeps it.
+    tail: Option<kyubi_process::ErrorTail>,
 }
 /// A settings revision the host or the package refused; the previous one stays.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -447,6 +482,62 @@ impl Session {
         wire.source_channel(device).map_err(|_| Error::Protocol)
     }
     async fn exchange(&mut self, operation: SourceOperation) -> Result<SourceResult, Error> {
+        let mut pipes = None;
+        match self.exchange_once(operation, &mut pipes).await {
+            Ok(result) => Ok(result),
+            Err(error) => Err(self.explained(error, pipes).await),
+        }
+    }
+    /// Add what the package said to a failure: whether it stopped, with which exit, and its
+    /// last error output with resolved credentials removed. Unchanged when nothing is kept.
+    async fn explained(&self, error: Error, pipes: Option<SessionIo>) -> Error {
+        let Some(tail) = &self.tail else {
+            return error;
+        };
+        let mut stopped = None;
+        if let Some(mut pipes) = pipes
+            && !matches!(error, Error::Rejected(_))
+            && let Ok(child) = pipes.child.get()
+        {
+            // A child that just failed may still be writing its last words.
+            stopped = tokio::time::timeout(Duration::from_millis(200), child.wait())
+                .await
+                .ok()
+                .and_then(Result::ok);
+        }
+        let output = tail.text();
+        if output.is_empty() && stopped.is_none() {
+            return error;
+        }
+        let mut text = error.to_string();
+        if let Some(status) = stopped {
+            text.push_str(&match status.code() {
+                Some(code) => format!("; the adapter stopped with exit code {code}"),
+                None => "; the adapter was stopped by the system".to_owned(),
+            });
+        }
+        if !output.is_empty() {
+            text.push_str("; it said: ");
+            text.push_str(&output);
+        }
+        let mut values: Vec<_> = self.credentials.values().collect();
+        values.sort_by_key(|value| std::cmp::Reverse(value.expose().len()));
+        for secret in values {
+            if !secret.expose().is_empty() {
+                text = text.replace(secret.expose(), "[redacted]");
+            }
+        }
+        let text = text
+            .chars()
+            .map(|ch| if ch.is_control() { ' ' } else { ch })
+            .collect();
+        Error::Said(Box::new(error), text)
+    }
+    async fn exchange_once(
+        &mut self,
+        operation: SourceOperation,
+        failed: &mut Option<SessionIo>,
+    ) -> Result<SourceResult, Error> {
         if matches!(
             &operation,
             SourceOperation::Read { .. } | SourceOperation::History { .. }
@@ -509,8 +600,18 @@ impl Session {
                 serde_json::from_slice::<SourceReply>(&bytes).map_err(|_| Error::Protocol)
             },
         )
-        .await
-        .map_err(|_| Error::Timeout)??;
+        .await;
+        let reply = match reply {
+            Ok(Ok(reply)) => reply,
+            Ok(Err(error)) => {
+                *failed = Some(pipes);
+                return Err(error);
+            }
+            Err(_) => {
+                *failed = Some(pipes);
+                return Err(Error::Timeout);
+            }
+        };
         if reply.version != wire_version
             || reply.request_id != request.request_id
             || !matches!(
@@ -560,9 +661,11 @@ impl Session {
                     )
             )
         {
+            *failed = Some(pipes);
             return Err(Error::Protocol);
         }
         if let SourceResult::Failed { reason } = reply.result {
+            *failed = Some(pipes);
             return Err(Error::Rejected(reason));
         }
         self.phase = previous;

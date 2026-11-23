@@ -81,13 +81,20 @@ fn later(delay: NonZeroU64) -> Result<Instant, SourceError> {
 }
 
 pub(crate) fn failure(error: Error) -> SourceError {
-    match error {
-        Error::Compatibility(cause) => SourceError::IncompatibleVersion(cause),
-        Error::Rejected(SourceFailure::Unsupported) => SourceError::Unsupported,
-        Error::Rejected(SourceFailure::IdentityExpired) => {
-            SourceError::ClientCertificateExpired(Box::new(error))
-        }
-        Error::Io | Error::Timeout => SourceError::ProcessCrashed(Box::new(error)),
+    // A failure the package explained is classified as the failure it explains.
+    enum Class {
+        Incompatible(String),
+        Unsupported,
+        Expired,
+        Crashed,
+        Configuration,
+        Connect,
+    }
+    let class = match error.cause() {
+        Error::Compatibility(cause) => Class::Incompatible(cause.clone()),
+        Error::Rejected(SourceFailure::Unsupported) => Class::Unsupported,
+        Error::Rejected(SourceFailure::IdentityExpired) => Class::Expired,
+        Error::Io | Error::Timeout => Class::Crashed,
         Error::Configuration
         | Error::Position(_)
         | Error::Launch
@@ -101,8 +108,19 @@ pub(crate) fn failure(error: Error) -> SourceError {
             | SourceFailure::MalformedDocument
             | SourceFailure::Authentication
             | SourceFailure::TrustRequired,
-        ) => SourceError::Configuration(Box::new(error)),
-        _ => SourceError::Connect(Box::new(error)),
+        ) => Class::Configuration,
+        _ => Class::Connect,
+    };
+    match class {
+        Class::Incompatible(cause) => match error {
+            Error::Said(_, said) => SourceError::IncompatibleVersion(said),
+            _ => SourceError::IncompatibleVersion(cause),
+        },
+        Class::Unsupported => SourceError::Unsupported,
+        Class::Expired => SourceError::ClientCertificateExpired(Box::new(error)),
+        Class::Crashed => SourceError::ProcessCrashed(Box::new(error)),
+        Class::Configuration => SourceError::Configuration(Box::new(error)),
+        Class::Connect => SourceError::Connect(Box::new(error)),
     }
 }
 
