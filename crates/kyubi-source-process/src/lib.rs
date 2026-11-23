@@ -174,7 +174,27 @@ pub struct Host {
     limits: Limits,
     admission: Arc<Admission>,
     credentials: Arc<kyubi_credentials::CredentialValues>,
-    kept: Option<NonZeroUsize>,
+    stopped: Stopped,
+}
+
+/// What a host keeps when its package stops on its own (stopped.toml).
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Stopped {
+    /// Last bytes of the package's error output kept and shown.
+    pub kept_output_bytes: std::num::NonZeroUsize,
+    /// Wait for a package whose pipe closed to finish exiting, ms.
+    pub exit_wait_ms: NonZeroU64,
+}
+impl Stopped {
+    /// The shipped values.
+    ///
+    /// # Errors
+    /// The shipped file is not valid.
+    pub fn shipped() -> Result<Self, Error> {
+        kyubi_process::data::toml("stopped.toml", include_str!("../stopped.toml"))
+            .map_err(|_| Error::Configuration)
+    }
 }
 impl Host {
     /// Wire an admitted installed package and explicit process settings without spawning.
@@ -221,14 +241,21 @@ impl Host {
             limits,
             admission,
             credentials: Arc::new(BTreeMap::new()),
-            kept: None,
+            stopped: Stopped::shipped()?,
         })
     }
-    /// Keep the last `bytes` of the package's error output and show them, with its exit and
-    /// resolved credentials removed, beside a failure. Without this the output is discarded.
+    /// Keep the last `bytes` of the package's error output (instead of the shipped
+    /// `kept_output_bytes`); it is always kept, bounded, and shown beside a failure with
+    /// resolved credentials removed.
     #[must_use]
     pub fn keeping(mut self, bytes: NonZeroUsize) -> Self {
-        self.kept = Some(bytes);
+        self.stopped.kept_output_bytes = bytes;
+        self
+    }
+    /// Use other values for what is kept when the package stops on its own.
+    #[must_use]
+    pub fn with_stopped(mut self, stopped: Stopped) -> Self {
+        self.stopped = stopped;
         self
     }
     /// Inject an admitted startup snapshot; no lookup during reads or reconnect.
@@ -238,13 +265,14 @@ impl Host {
     }
     /// Spawn and verify running identity/capabilities before sending connection settings.
     pub async fn start(&self) -> Result<Session, Error> {
-        let permit = self.admission.acquire()?;
-        let spawned = match self.kept {
-            Some(kept) => ManagedChild::spawn_keeping(&self.spec, permit, kept)
-                .map(|(child, tail)| (child, Some(tail))),
-            None => ManagedChild::spawn(&self.spec, permit).map(|child| (child, None)),
-        };
-        let (mut child, tail) = spawned.map_err(|error| {
+        // The error output is always kept (bounded): a package that stops before it answers,
+        // for example a service account that cannot load a library, says why only there.
+        let (mut child, tail) = ManagedChild::spawn_keeping(
+            &self.spec,
+            self.admission.acquire()?,
+            self.stopped.kept_output_bytes,
+        )
+        .map_err(|error| {
             Error::Detail(
                 format!(
                     "the adapter could not be started ({}): {error}",
@@ -289,6 +317,7 @@ impl Host {
             credentials: self.credentials.clone(),
             settings: None,
             tail,
+            stopped: self.stopped,
         };
         match session.exchange(SourceOperation::Describe {}).await? {
             SourceResult::Described {
@@ -380,8 +409,9 @@ pub struct Session {
     /// The settings in effect and the revision label they were applied as
     /// (`None` for the settings the session was opened with).
     settings: Option<(Option<String>, SetupDraft)>,
-    /// The package's last error output, when the host keeps it.
-    tail: Option<kyubi_process::ErrorTail>,
+    /// The package's last error output (always kept, bounded).
+    tail: kyubi_process::ErrorTail,
+    stopped: Stopped,
 }
 /// A settings revision the host or the package refused; the previous one stays.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -489,21 +519,22 @@ impl Session {
         }
     }
     /// Add what the package said to a failure: whether it stopped, with which exit, and its
-    /// last error output with resolved credentials removed. Unchanged when nothing is kept.
+    /// last error output with resolved credentials removed. Unchanged when it said nothing.
     async fn explained(&self, error: Error, pipes: Option<SessionIo>) -> Error {
-        let Some(tail) = &self.tail else {
-            return error;
-        };
+        let tail = &self.tail;
         let mut stopped = None;
         if let Some(mut pipes) = pipes
             && !matches!(error, Error::Rejected(_))
             && let Ok(child) = pipes.child.get()
         {
             // A child that just failed may still be writing its last words.
-            stopped = tokio::time::timeout(Duration::from_millis(200), child.wait())
-                .await
-                .ok()
-                .and_then(Result::ok);
+            stopped = tokio::time::timeout(
+                Duration::from_millis(self.stopped.exit_wait_ms.get()),
+                child.wait(),
+            )
+            .await
+            .ok()
+            .and_then(Result::ok);
         }
         let output = tail.text();
         if output.is_empty() && stopped.is_none() {

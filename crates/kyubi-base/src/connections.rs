@@ -626,10 +626,20 @@ pub async fn probe(
                     let mut source = tokio::task::spawn_blocking(move || sources.source(&captured, context)).await??;
                     let selected_count = unseen.len();
                     let required = definition.connection.policy.readiness;
+                    // A failure the source retries (the package stopped, the device refused) is
+                    // not the end of the test, but it is the cause when the deadline passes.
+                    let last_failure = std::sync::Mutex::new(None::<String>);
+                    let remember = |error: &kyubi_core::SourceError| {
+                        if let Ok(mut last) = last_failure.lock() {
+                            *last = Some(failure_text(error).to_string());
+                        }
+                    };
                     let readiness = async {
                     let opened = std::time::Instant::now();
-                    if let Err(error) = source.connect().await
-                        && error.is_terminal() { return Err(error.into()); }
+                    if let Err(error) = source.connect().await {
+                        if error.is_terminal() { return Err(error.into()); }
+                        remember(&error);
+                    }
                     println!("Source {} opened in {:.3}s; waiting for {:?} selected-channel readiness.", definition.connection.id,opened.elapsed().as_secs_f64(),required);
                     let (stop, stopped) = tokio::sync::oneshot::channel();
                     let mut events = source.run(Box::pin(async move { let _ = stopped.await; }));
@@ -651,7 +661,8 @@ pub async fn probe(
                             },
                             Ok(_) => {},
                             Err(error) if error.is_terminal() => return Err(error.into()),
-                            Err(_) => {}, // Existing source supervision keeps transient attempts bounded by this test's deadline.
+                            // Existing source supervision keeps transient attempts bounded by this test's deadline.
+                            Err(error) => remember(&error),
                         }
                     }
                     ensure!(observed.snapshot().link.is_some_and(|link| link.state == LinkState::Up),
@@ -661,8 +672,9 @@ pub async fn probe(
                     };
                     let (stop, mut events, replayable) = tokio::time::timeout(
                         Duration::from_millis(policy.runtime.handover_timeout_ms.get()), readiness,
-                    ).await.with_context(|| format!("Source test exceeded readiness deadline; {} of {} selected channels unread: {}; previous revision retained", unseen.len(), selected_count,
-                        definition.connection.channels.iter().filter(|wire|wire.source_channel(&device).is_ok_and(|channel|unseen.contains(&channel.id()))).map(|wire|wire.address.as_str()).collect::<Vec<_>>().join(", ")))??;
+                    ).await.with_context(|| format!("Source test exceeded readiness deadline; {} of {} selected channels unread: {}; previous revision retained{}", unseen.len(), selected_count,
+                        definition.connection.channels.iter().filter(|wire|wire.source_channel(&device).is_ok_and(|channel|unseen.contains(&channel.id()))).map(|wire|wire.address.as_str()).collect::<Vec<_>>().join(", "),
+                        last_failure.lock().ok().and_then(|last| last.clone()).map(|cause| format!("; last source failure: {cause}")).unwrap_or_default()))??;
                     if replayable {
                         drop(stop);drop(events);drop(source);
                         println!("Tested source {}: replayable batch received; disconnected without acknowledging new items. Full selected-channel readiness is checked during collection. Nothing collected or activated.",definition.connection.id);
@@ -908,4 +920,34 @@ pub(crate) fn command(
         }
     }
     Ok(())
+}
+
+/// A source failure as text with its causes, for a message that outlives the error.
+fn failure_text(error: &kyubi_core::SourceError) -> anyhow::Error {
+    let mut text = error.to_string();
+    let mut cause = std::error::Error::source(error);
+    while let Some(next) = cause {
+        text.push_str(": ");
+        text.push_str(&next.to_string());
+        cause = next.source();
+    }
+    anyhow::Error::msg(text.replace(['\r', '\n'], " "))
+}
+
+#[cfg(test)]
+mod failure_text_tests {
+    #[test]
+    fn a_stopped_package_keeps_how_and_why_in_the_test_message() {
+        let stopped = kyubi_source_process::Error::Said(
+            Box::new(kyubi_source_process::Error::Io),
+            "source process connection closed; the adapter stopped with exit code 7; it said: no CA"
+                .into(),
+        );
+        let error = kyubi_core::SourceError::ProcessCrashed(Box::new(stopped));
+        assert_eq!(
+            super::failure_text(&error).to_string(),
+            "source process crashed: source process connection closed; the adapter stopped \
+             with exit code 7; it said: no CA"
+        );
+    }
 }
