@@ -59,3 +59,8 @@ The web app; the front door's HTTP side; R3 (packages); what any command does be
 and the path it takes to the engine.
 
 ## Result
+| Step | Commit | What |
+|---|---|---|
+| 2 rules | (this branch) | `the_command_tree_only_shrinks` (23 top-level commands); `commands_reach_the_engine_only_as_listed` (38 command modules, 321 direct `kyubi_collector::` paths; `launch.rs` composes the engine and is not counted) |
+| 3 tree | waits | renames every command: the old-to-new table needs the owner's yes before code |
+| 4 handlers | waits | the engine API's real implementation (`Look`, the change ports) lives in the screen role; the command crate cannot depend on a role. Proposed: move it into kyubi-collector so the door and the commands share it, then the look group (status, read, verify). Owner/reviewer to confirm |
