@@ -594,7 +594,7 @@ pub async fn probe(
                 found = true;
             } else if !launch.connection.enabled || launch.connection.channels.is_empty() { continue; }
             let definition = SourceDefinition { connection: launch.connection, runtime_profile: launch.runtime, security: policy.security };
-            println!("Testing source {}: opening the adapter; device readiness is checked separatelyâ€¦", definition.connection.id);
+            println!("Testing source {}: opening the adapter; device readiness is checked separately...", definition.connection.id);
             let operation = async {
                 if let Some((_, cursor)) = &discovery {
                     discover(services.browse.as_ref(), &definition, cursor.clone(), &mut *on_found).await?;

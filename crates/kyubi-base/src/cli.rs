@@ -370,7 +370,7 @@ pub enum MappingCommand {
   kyubi mapping import tags.xlsx --yes   store without asking")]
     Import(MappingImportArgs),
     /// Open an exported draft CSV in a terminal UI: answer rows, then press `a` to apply.
-    /// CSV only â€” for xlsx, first run `mapping export --out x.csv`.
+    /// CSV only; for xlsx, first run `mapping export --out x.csv`.
     #[command(after_help = "Examples:
   kyubi mapping review draft.csv
   kyubi mapping review draft.csv --by alice")]

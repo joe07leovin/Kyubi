@@ -52,7 +52,9 @@ async fn apply_setup(
     tokio::time::timeout(Duration::from_secs(60), async {
         loop {
             match api::Jobs::progress(ports, who, &job).await {
-                Ok(api::Progress::Queued) => tokio::time::sleep(Duration::from_millis(10)).await,
+                Ok(api::Progress::Queued | api::Progress::Running { .. }) => {
+                    tokio::time::sleep(Duration::from_millis(10)).await
+                }
                 other => return other,
             }
         }
@@ -768,6 +770,9 @@ fn a_test_or_browse_that_cannot_reach_the_device_says_why_and_changes_nothing_el
         assert!(browsed.found.is_empty());
         let cause = browsed.test.and_then(|t| t.cause).unwrap_or_default();
         assert!(!cause.is_empty() && !cause.contains('\n'), "{cause}");
+        // Browsed from the draft's own settings, before anything is applied: never looked up
+        // among the applied sources.
+        assert!(!cause.contains("Unknown installed source"), "{cause}");
     });
     assert_eq!(std::fs::read(&config).unwrap(), running);
 }

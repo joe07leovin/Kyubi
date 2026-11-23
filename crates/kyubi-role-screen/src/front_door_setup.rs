@@ -494,8 +494,12 @@ impl Ports {
         id: &str,
         browse: bool,
         limit: usize,
+        report: &(dyn Fn(u64) + Sync),
     ) -> Result<Result<Tried, String>, api::Error> {
         let connection = draft.connection(id).ok_or(api::Error::NotFound)?;
+        let what = if browse { "Browse" } else { "Test" };
+        tracing::info!("{what} of source {}: starting the adapter", connection.id);
+        report(0);
         let preview = kyubi_base::connections::Preview::new(self.screens.preview_readings);
         let attempt = || -> anyhow::Result<Vec<api::FoundPoint>> {
             let (candidate, text) = self.candidate(&[connection], browse)?;
@@ -511,6 +515,7 @@ impl Ports {
             let mut collect =
                 |named: &kyubi_adapter_contract::adapter_capabilities::DiscoveredChannel| {
                     if found.len() < limit {
+                        report(found.len() as u64 + 1);
                         found.push(api::FoundPoint {
                             channel: named.channel.clone(),
                             name: Some(named.name.clone()).filter(|n| !n.is_empty()),
@@ -540,6 +545,22 @@ impl Ports {
             Ok(found)
         };
         let outcome = attempt();
+        // Never silent: the outcome is in the program's log as it is on the screen.
+        match &outcome {
+            Ok(found) if browse => {
+                tracing::info!(
+                    "{what} of source {}: {} points found",
+                    connection.id,
+                    found.len()
+                );
+            }
+            Ok(_) => tracing::info!("{what} of source {}: passed", connection.id),
+            Err(error) => tracing::warn!(
+                "{what} of source {}: {}",
+                connection.id,
+                format!("{error:#}").replace(['\r', '\n'], " ")
+            ),
+        }
         let seen = preview
             .newest()
             .into_iter()
@@ -686,6 +707,7 @@ impl Ports {
         caller: &api::Caller,
         base: api::Digest,
         edit: &api::SetupEdit,
+        report: &(dyn Fn(u64) + Sync),
     ) -> Result<(), api::Error> {
         let person = caller.person.as_ref().ok_or(api::Error::Unauthorized)?;
         if matches!(edit, api::SetupEdit::Sign {}) {
@@ -737,7 +759,7 @@ impl Ports {
                     id,
                     browse,
                     settings,
-                    self.try_connection(&draft, id, browse, self.screens.page_items.get())?,
+                    self.try_connection(&draft, id, browse, self.screens.page_items.get(), report)?,
                 ))
             }
             _ => None,
@@ -862,11 +884,11 @@ impl api::SetUp for Ports {
             return Err(api::Error::UnknownReview);
         };
         let owner = caller.clone();
-        self.submit(caller, api::Group::SetUp, move |me| {
+        self.submit_reporting(caller, api::Group::SetUp, move |me, report| {
             if let Some((id, text)) = &upload {
                 me.keep_schema_pack(id, text)?;
             }
-            me.setup_store(&owner, base, &edit)
+            me.setup_store(&owner, base, &edit, report)
         })
         .await
     }

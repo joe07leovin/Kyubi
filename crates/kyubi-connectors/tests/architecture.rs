@@ -2493,3 +2493,41 @@ fn no_kpi_is_named_in_code() {
         "KPIs named in code (put them in a formula pack): {found:?}"
     );
 }
+
+/// Text that was UTF-8 read as Windows-1252 and saved again (an ellipsis shown as three odd characters) reaches people's
+/// logs and screens as gibberish. No source, settings or package file may hold it.
+#[test]
+fn no_text_is_double_encoded() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(root.join("crates")).unwrap() {
+        let crate_dir = entry.unwrap().path();
+        for part in ["src", "tests"] {
+            if crate_dir.join(part).is_dir() {
+                rust_files(&crate_dir.join(part), &mut files);
+            }
+        }
+    }
+    for dir in ["config", "connectors"] {
+        let mut pending = vec![root.join(dir)];
+        while let Some(next) = pending.pop() {
+            for entry in std::fs::read_dir(&next).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    pending.push(path);
+                } else if path.extension().is_some_and(|e| e == "toml") {
+                    files.push(path);
+                }
+            }
+        }
+    }
+    let broken = '\u{e2}'.to_string() + "\u{20ac}";
+    let found: Vec<String> = files
+        .iter()
+        .filter(|path| {
+            std::fs::read_to_string(path).is_ok_and(|text| text.contains(broken.as_str()))
+        })
+        .map(|path| path.display().to_string())
+        .collect();
+    assert!(found.is_empty(), "double-encoded text in: {found:?}");
+}

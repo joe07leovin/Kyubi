@@ -2554,6 +2554,18 @@ impl Ports {
         group: api::Group,
         work: impl FnOnce(&Ports) -> Result<(), api::Error> + Send + 'static,
     ) -> Result<api::JobHandle, api::Error> {
+        self.submit_reporting(caller, group, move |me, _| work(me))
+            .await
+    }
+
+    /// Like `submit`, and the work says how far it got (`Running`, units done so far) while
+    /// it runs, so a long test or browse is never a silent wait.
+    pub(crate) async fn submit_reporting(
+        &self,
+        caller: &api::Caller,
+        group: api::Group,
+        work: impl FnOnce(&Ports, &(dyn Fn(u64) + Sync)) -> Result<(), api::Error> + Send + 'static,
+    ) -> Result<api::JobHandle, api::Error> {
         self.seal(caller, group).await?;
         let id = format!("change-{}", self.next_job.fetch_add(1, Ordering::Relaxed));
         let handle = api::JobHandle {
@@ -2563,7 +2575,17 @@ impl Ports {
         let me = self.me.upgrade().ok_or(api::Error::Unavailable)?;
         let owner = caller.clone();
         tokio::task::spawn_blocking(move || {
-            let progress = match work(&me) {
+            let report = |completed: u64| {
+                me.finish(
+                    &owner,
+                    &id,
+                    api::Progress::Running {
+                        completed,
+                        total: None,
+                    },
+                );
+            };
+            let progress = match work(&me, &report) {
                 Ok(()) => api::Progress::Complete { result: None },
                 Err(error) => api::Progress::Failed { error },
             };
