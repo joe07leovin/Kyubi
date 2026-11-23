@@ -1463,3 +1463,6 @@ button.rel-box:focus-visible { outline: var(--focus) solid var(--blued); outline
 .notification-toast { position: absolute; inset-block-start: calc(100% + var(--space-3)); inset-inline-end: 0; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--space-1) var(--space-3); width: max-content; max-width: min(var(--ask-width), 75vw); padding: var(--space-2) var(--space-3); border: var(--rule) solid var(--edge-panel); border-radius: var(--radius-plate); }
 .notification-toast[data-tone='fault'] { background: var(--tint-error); }
 .notification-toast a { justify-self: start; }
+
+.pkg-open .field-group { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.pkg-open .field-group legend { padding: 0; margin-block-end: var(--space-2); }

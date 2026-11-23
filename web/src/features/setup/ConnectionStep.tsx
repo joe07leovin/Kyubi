@@ -204,6 +204,8 @@ function NewConnection({ direction, pack, taken, edit, onAdded, onCancel }: {
 }) {
   const [name, setName] = useState(() => freeName(pack, taken));
   const fields = pack.setup.fields;
+  const [invalid, setInvalid] = useState<Record<string, boolean>>({});
+  const hasInvalid = Object.values(invalid).some(Boolean);
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(fields.filter((f) => f.kind.type !== 'reference' && !isFileField(f)).map((f) => [f.id, f.default ?? ''])));
   const [secrets, setSecrets] = useState<Record<string, string>>({});
   const [pems, setPems] = useState<Record<string, string>>({});
@@ -228,7 +230,7 @@ function NewConnection({ direction, pack, taken, edit, onAdded, onCancel }: {
     return out;
   };
   const go = (test: boolean) => {
-    if (id === '' || missing) { return; }
+    if (id === '' || missing || hasInvalid) { return; }
     edit.chain(edits(test), onAdded);
   };
   return (
@@ -244,15 +246,15 @@ function NewConnection({ direction, pack, taken, edit, onAdded, onCancel }: {
               ? <CertificateField key={f.id} id={`new-${direction}-${f.id}`} field={f} kept={null} picked={(pems[f.id] ?? '') !== ''} busy={edit.busy} upload={(pem) => { edit.clear(); setPems({ ...pems, [f.id]: pem }); }} />
               : f.kind.type === 'reference'
               ? <div key={f.id} className="secret"><TextField id={`new-${direction}-${f.id}`} label={<Truncate text={plainLabel(f.label)} />} type="password" autoComplete="new-password" value={secrets[f.id] ?? ''} onChange={(v) => { edit.clear(); setSecrets({ ...secrets, [f.id]: v }); }} /><p className="help">{t.secretNote}</p></div>
-              : <Field key={f.id} id={`new-${direction}-${f.id}`} field={f} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />))}
+              : <Field key={f.id} id={`new-${direction}-${f.id}`} field={f} onInvalid={(v) => { setInvalid((old) => ({ ...old, [f.id]: v })); }} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />))}
           </div>
         </fieldset>
       ))}
       <div className="cfg-acts">
         <button type="button" className="linkish" onClick={onCancel}>{t.cancel}</button>
         <span className="acts">
-          <Button className="btn-2" disabled={id === '' || missing || edit.busy} busy={edit.running === 'test'} onClick={() => { go(true); }}>{direction === 'in' ? t.test : t.check}</Button>
-          <Button className="btn" data-primary disabled={id === '' || missing || edit.busy} busy={edit.busy && edit.running !== 'test'} onClick={() => { go(false); }}>{t.addToSite}</Button>
+          <Button className="btn-2" disabled={id === '' || missing || hasInvalid || edit.busy} busy={edit.running === 'test'} onClick={() => { go(true); }}>{direction === 'in' ? t.test : t.check}</Button>
+          <Button className="btn" data-primary disabled={id === '' || missing || hasInvalid || edit.busy} busy={edit.busy && edit.running !== 'test'} onClick={() => { go(false); }}>{t.addToSite}</Button>
         </span>
       </div>
       {edit.problem === null ? null : <p className="field-problem" role="alert">{edit.problem}</p>}
@@ -357,23 +359,51 @@ export function inWords(ms: number): string {
   return t.duration(ms / unit[1], unit[0]);
 }
 
-function DurationField({ id, field, min, max, value, onChange }: { readonly id: string; readonly field: SetupField; readonly min: number; readonly max: number; readonly value: string; readonly onChange: (v: string) => void }) {
+export function durationMillis(text: string, multiplier: number, min: number, max: number): number | null {
+  const trimmed = text.trim();
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/u.test(trimmed)) { return null; }
+  const ms = Math.round(Number(trimmed) * multiplier);
+  return Number.isSafeInteger(ms) && ms >= min && ms <= max ? ms : null;
+}
+
+export function DurationField({ id, field, min, max, value, onChange, onInvalid }: {
+  readonly id: string; readonly field: SetupField; readonly min: number; readonly max: number; readonly value: string;
+  readonly onChange: (v: string) => void; readonly onInvalid: (invalid: boolean) => void;
+}) {
   const ms = value === '' ? null : Number(value);
   const start = ms === null || !Number.isFinite(ms) ? DURATION_UNITS[0] : ([...DURATION_UNITS].reverse().find(([, by]) => ms >= by && ms % by === 0) ?? DURATION_UNITS[0]);
   const [unit, setUnit] = useState<string>(start[0]);
+  const [raw, setRaw] = useState(() => ms === null ? '' : String(ms / start[1]));
   const by = DURATION_UNITS.find(([u]) => u === unit)?.[1] ?? 1;
-  const shown = ms === null || !Number.isFinite(ms) ? '' : String(ms / by);
+  const effective = durationMillis(raw, by, min, max);
+  const invalid = raw.trim() === '' ? field.required : effective === null;
+  const update = (text: string, multiplier: number) => {
+    const next = durationMillis(text, multiplier, min, max);
+    const empty = text.trim() === '';
+    onInvalid(empty ? field.required : next === null);
+    if (empty) { onChange(''); }
+    else if (next !== null) { onChange(String(next)); }
+  };
+  useMarkDraft(`duration:${id}`, invalid && raw.trim() !== '');
   return (
     <div className="field-with-help">
       <label htmlFor={id}><Truncate text={field.label} /></label>
       <span className="duration">
-        <input id={id} className="input" inputMode="decimal" {...TECHNICAL} value={shown} required={field.required}
-          onChange={(e) => { const typed = e.target.value.trim(); onChange(typed === '' ? '' : String(Math.round(Number(typed) * by))); }} />
-        <select className="select" aria-label={t.unitOf(field.label)} value={unit} onChange={(e) => { setUnit(e.target.value); }}>
+        <input id={id} className="input" inputMode="decimal" {...TECHNICAL} value={raw} required={field.required}
+          aria-invalid={invalid} aria-describedby={`${id}-effective`}
+          onChange={(e) => { const text = e.target.value; setRaw(text); update(text, by); }} />
+        <select className="select" aria-label={t.unitOf(field.label)} value={unit} onChange={(e) => {
+          const next = DURATION_UNITS.find(([u]) => u === e.target.value) ?? DURATION_UNITS[0];
+          setUnit(next[0]);
+          const converted = effective === null ? raw : String(effective / next[1]);
+          setRaw(converted);
+          update(converted, next[1]);
+        }}>
           {DURATION_UNITS.map(([u]) => <option key={u} value={u}>{t.durationUnit(u)}</option>)}
         </select>
       </span>
       <p className="help">{[field.help, t.durationRange(inWords(min), inWords(max))].filter((x) => x !== '').join(' ')}</p>
+      <p id={`${id}-effective`} className={invalid ? 'field-problem' : 'help'}>{invalid ? t.invalidDuration : effective === null ? '' : t.effectiveDuration(inWords(effective))}</p>
     </div>
   );
 }
@@ -457,6 +487,8 @@ function Connection({ connection, direction, pack, edit }: {
   const more = [...plain.filter((f) => !f.required), ...files.filter((f) => !f.required)];
   const secret = fields.filter((f) => f.kind.type === 'reference');
   const shown = (k: string) => connection.values[k] ?? plain.find((f) => f.id === k)?.default ?? '';
+  const [invalid, setInvalid] = useState<Record<string, boolean>>({});
+  const hasInvalid = Object.values(invalid).some(Boolean);
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(plain.map((f) => [f.id, shown(f.id)])));
   // What each field held when this person began (UX-03): only fields they changed are sent; a
   // field they left follows the draft; a field the draft changed under their edit is a conflict.
@@ -478,6 +510,7 @@ function Connection({ connection, direction, pack, edit }: {
   const test = connection.test;
   const save = () => { edit.submit({ edit: 'settings', id: connection.id, values: changed }, () => undefined); };
   const run = (what: 'test' | 'browse') => {
+    if (hasInvalid) { return; }
     if (dirty) {
       edit.then({ edit: 'settings', id: connection.id, values: changed }, { edit: what, id: connection.id }, () => undefined);
     } else {
@@ -490,7 +523,7 @@ function Connection({ connection, direction, pack, edit }: {
       <div className="field-grid">
         {asked.map((f) => (isFileField(f)
           ? <CertificateField key={f.id} id={`${connection.id}-${f.id}`} field={f} kept={connection.certificates[f.id] ?? null} busy={edit.busy} upload={(pem) => { edit.submit({ edit: 'certificate', id: connection.id, field: f.id, pem }, () => undefined); }} />
-          : <Field key={f.id} id={`${connection.id}-${f.id}`} field={f} connection={connection.id} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />))}
+          : <Field key={f.id} id={`${connection.id}-${f.id}`} field={f} connection={connection.id} onInvalid={(v) => { setInvalid((old) => ({ ...old, [f.id]: v })); }} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />))}
         {secret.map((f) => <Secret key={f.id} connection={connection} field={f} edit={edit} />)}
       </div>
       {more.length === 0 ? null : (
@@ -499,7 +532,7 @@ function Connection({ connection, direction, pack, edit }: {
           <div className="field-grid">
             {more.map((f) => (isFileField(f)
               ? <CertificateField key={f.id} id={`${connection.id}-${f.id}`} field={f} kept={connection.certificates[f.id] ?? null} busy={edit.busy} upload={(pem) => { edit.submit({ edit: 'certificate', id: connection.id, field: f.id, pem }, () => undefined); }} />
-              : <Field key={f.id} id={`${connection.id}-${f.id}`} field={f} connection={connection.id} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />))}
+              : <Field key={f.id} id={`${connection.id}-${f.id}`} field={f} connection={connection.id} onInvalid={(v) => { setInvalid((old) => ({ ...old, [f.id]: v })); }} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />))}
           </div>
         </details>
       )}
@@ -527,7 +560,7 @@ function Connection({ connection, direction, pack, edit }: {
             </span>
           )}
         </span>
-        <Button className="btn-2 btn-blued" disabled={!dirty || edit.busy} busy={edit.running === 'settings'} onClick={save}>{t.save}</Button>
+        <Button className="btn-2 btn-blued" disabled={!dirty || hasInvalid || edit.busy} busy={edit.running === 'settings'} onClick={save}>{t.save}</Button>
       </div>
       {test === null || test.preview.length === 0 ? null : (
         <Table
@@ -548,7 +581,7 @@ function Connection({ connection, direction, pack, edit }: {
 }
 
 /** One package-declared setting, drawn by its kind; nothing here knows a vendor or a field name. */
-function Field({ id, field, value, onChange, connection }: { readonly id: string; readonly field: SetupField; readonly value: string; readonly onChange: (v: string) => void; readonly connection?: string }) {
+function Field({ id, field, value, onChange, onInvalid, connection }: { readonly id: string; readonly field: SetupField; readonly value: string; readonly onChange: (v: string) => void; readonly onInvalid: (invalid: boolean) => void; readonly connection?: string }) {
   const kind = field.kind;
   const help = kind.type === 'unsigned' || kind.type === 'decimal' ? [field.help, t.unit(kind.unit, kind.min, kind.max)].filter((s) => s !== '').join(' ') : field.help;
   if (kind.type === 'boolean' || kind.type === 'choice') {
@@ -568,7 +601,7 @@ function Field({ id, field, value, onChange, connection }: { readonly id: string
     return <ListField id={id} field={field} value={value} onChange={onChange} />;
   }
   if (kind.type === 'unsigned' && kind.unit === 'ms') {
-    return <DurationField id={id} field={field} min={kind.min} max={kind.max} value={value} onChange={onChange} />;
+    return <DurationField id={id} field={field} min={kind.min} max={kind.max} value={value} onChange={onChange} onInvalid={onInvalid} />;
   }
   return (
     <div className="field-with-help">
