@@ -244,6 +244,15 @@
   --radius-sm: 3px;
   --radius-md: 3px;
   --radius-pill: 9999px;
+  /* A plate: a titled region of a step (owner 2026-11-23): a panel ground, edge-2, radius 8,
+     padding 24, 16 between its parts. An inset inside it: bg-3, edge-3, radius 8, padding 16. */
+  --radius-plate: 8px;
+  --plate-pad: var(--space-4);
+  --plate-gap: var(--space-3);
+  --inset-pad: var(--space-3);
+  /* The schema tree: 16 in per level, 32 per row. */
+  --indent-tree: 16px;
+  --row-tree: 32px;
 
   --border: var(--rule) solid var(--border-subtle);
 

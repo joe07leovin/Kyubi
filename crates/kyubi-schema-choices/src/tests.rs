@@ -14,7 +14,9 @@ fn offered() -> Vec<SchemaChoice> {
 #[test]
 fn every_pack_is_offered_with_its_own_card_and_the_recommended_one_first() {
     let all = offered();
-    assert!(all.len() >= 4, "{all:?}");
+    assert!(all.len() >= 3, "{all:?}");
+    // A naming pack (ISA-5.1) is no structure: its own card's role keeps it out, never its id.
+    assert!(all.iter().all(|c| c.title != "ISA-5.1"), "{all:?}");
     assert!(all[0].recommended, "the recommended pack leads");
     assert_eq!(all.iter().filter(|c| c.recommended).count(), 1);
     for c in &all {
@@ -46,7 +48,7 @@ fn encoded_directly(kind: Option<&str>) -> String {
     let sample: Sample =
         toml::from_str(include_str!("../../../config/schema-preview.toml")).unwrap();
     let shipped = kyubi_payload::topics::Shipped::load().unwrap();
-    encode(&sample, &shipped, kind).unwrap()
+    encode(&sample, &sample.edge, &shipped, kind).unwrap()
 }
 
 #[test]
@@ -60,7 +62,16 @@ fn the_preview_shows_the_tree_and_the_sample_the_real_encoder_publishes() {
         assert_eq!(shown.tree.machine_types, pack.machine_types, "{}", pack.id);
         // The topic: the pack's own example name, below the output's root (the output's setting,
         // never a name of this program's own).
-        assert_eq!(shown.sample.topic, pack.example, "{}", pack.id);
+        // The site part is the site id (the same one the message carries), the rest as named.
+        let topic: Vec<_> = shown.sample.topic.split('/').collect();
+        let example: Vec<_> = pack.example.split('/').collect();
+        assert_eq!(topic.len(), example.len(), "{}", pack.id);
+        let differing: Vec<_> = topic.iter().zip(&example).filter(|(a, b)| a != b).collect();
+        assert!(
+            differing.iter().all(|(a, _)| **a == "site-a") && differing.len() <= 1,
+            "{} {differing:?}",
+            pack.id
+        );
         assert!(
             !shown.sample.topic.contains(&layout.topics.values),
             "{}",
@@ -129,22 +140,41 @@ fn every_shipped_level_is_named_as_people_name_it_never_by_its_identifier() {
 }
 
 #[test]
-fn the_site_name_given_fills_the_field_the_pack_names_and_measures_come_from_the_pack() {
+fn the_site_id_is_the_same_in_the_topic_and_the_message_and_measures_come_from_the_pack() {
     let isa95 = offered().into_iter().find(|p| p.id == "isa95").unwrap();
     let shown = preview(
         &shipped(),
         "isa95",
         None,
-        Some("Cork packaging"),
+        Some("cork-packaging"),
         &BTreeMap::new(),
         LIMIT,
     )
     .unwrap();
     assert!(
-        shown.sample.topic.contains("/Cork packaging/"),
+        shown.sample.topic.contains("/cork-packaging/"),
         "{}",
         shown.sample.topic
     );
+    let message: serde_json::Value = serde_json::from_str(&shown.sample.payload).unwrap();
+    assert!(
+        message
+            .as_object()
+            .unwrap()
+            .values()
+            .any(|v| v == "cork-packaging"),
+        "{message}"
+    );
+    // No site id configured yet: the sample's own, in both again.
+    let unset = preview(&shipped(), "isa95", None, None, &BTreeMap::new(), LIMIT).unwrap();
+    let message: serde_json::Value = serde_json::from_str(&unset.sample.payload).unwrap();
+    let site = message
+        .as_object()
+        .unwrap()
+        .values()
+        .filter_map(serde_json::Value::as_str)
+        .find(|v| unset.sample.topic.split('/').any(|part| part == *v));
+    assert!(site.is_some(), "{} / {message}", unset.sample.topic);
     // Every machine type the pack offers says what it measures.
     for kind in &isa95.machine_types {
         assert!(

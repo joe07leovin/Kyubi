@@ -10,6 +10,9 @@ use std::collections::BTreeMap;
 use std::num::NonZeroUsize;
 use std::path::Path;
 
+/// The card role of a pack that only reads tag names (pack data: `[card] role`).
+pub const NAMING_ROLE: &str = "naming";
+
 /// The selectable packs in `directory`, at most `items`, with `in_use` marked.
 ///
 /// # Errors
@@ -23,7 +26,10 @@ pub fn choices(
 ) -> Result<Vec<SchemaChoice>, String> {
     let catalog = Catalog::load(directory, limit).map_err(|e| e.to_string())?;
     let mut out = Vec::new();
-    for id in catalog.selectable().into_iter().take(items) {
+    for id in catalog.selectable() {
+        if out.len() >= items {
+            break;
+        }
         let engine = catalog
             .select(&Selection {
                 directory: Some(directory.to_owned()),
@@ -31,6 +37,15 @@ pub fn choices(
                 defaults: defaults.clone(),
             })
             .map_err(|e| e.to_string())?;
+        // A naming pack (its card says so) is no structure to build a site in.
+        if engine
+            .pack
+            .card
+            .as_ref()
+            .is_some_and(|c| c.role == NAMING_ROLE)
+        {
+            continue;
+        }
         out.push(choice(
             &engine,
             id.clone(),
@@ -143,7 +158,8 @@ struct Sample {
 }
 
 /// `pack`'s structure (its levels, or `levels` as the person customised them, and its machine
-/// types) and one sample signal named under it, encoded by the real payload encoder.
+/// types) and one sample signal named under it, encoded by the real payload encoder. `site` is
+/// the box's configured site id: the topic and the message carry the same one.
 ///
 /// # Errors
 /// The pack cannot be read, its example cannot be rendered, or the sample does not encode.
@@ -169,11 +185,17 @@ pub fn preview(
     let shown = choice(&engine, pack_id.to_owned(), false, defaults, limit);
     let card = engine.pack.card.clone().unwrap_or_default();
     let mut fields = example_fields(&engine, defaults, &card.example);
-    // The site's own name, where the pack says which field names the site (card data).
-    if let Some(site) = site.map(str::trim).filter(|s| !s.is_empty())
-        && !card.site_field.is_empty()
-    {
-        fields.insert(card.site_field.clone(), site.to_owned());
+    let sample: Sample = toml::from_str(include_str!("../../../config/schema-preview.toml"))
+        .map_err(|e| e.to_string())?;
+    // One site id for the topic and the message alike: the box's configured site id, else the
+    // sample's own; the field the pack says names the site takes it (card data).
+    let site_id = site
+        .map(str::trim)
+        .filter(|s| kyubi_core::EdgeId::new(*s).is_ok())
+        .unwrap_or(&sample.edge)
+        .to_owned();
+    if !card.site_field.is_empty() {
+        fields.insert(card.site_field.clone(), site_id.clone());
     }
     let template = engine
         .pack
@@ -192,10 +214,9 @@ pub fn preview(
     // The topic below the output's own root: the root and its leaf are the output's settings
     // (its publication layout), chosen with the output, not with the schema.
     let topic = topic_levels;
-    let sample: Sample = toml::from_str(include_str!("../../../config/schema-preview.toml"))
-        .map_err(|e| e.to_string())?;
     let payload = encode(
         &sample,
+        &site_id,
         &shipped,
         card.machine_types.first().map(String::as_str),
     )?;
@@ -259,6 +280,7 @@ fn customised(
 
 fn encode(
     sample: &Sample,
+    site_id: &str,
     shipped: &kyubi_payload::topics::Shipped,
     kind: Option<&str>,
 ) -> Result<String, String> {
@@ -272,7 +294,7 @@ fn encode(
         "bad" => QualityClass::Bad,
         _ => QualityClass::Uncertain,
     };
-    let log = LogId::raw(EdgeId::new(&sample.edge).map_err(|e| e.to_string())?);
+    let log = LogId::raw(EdgeId::new(site_id).map_err(|e| e.to_string())?);
     let reading = RawReading {
         channel: SourceChannel {
             device: DeviceId::new("preview").map_err(|e| e.to_string())?,

@@ -1,7 +1,8 @@
 # The one reading the set-up's Schema step publishes as its preview, through the real payload
 # encoder (kyubi-payload), under the chosen schema's example names (owner 2026-11-22). Shown only:
 # never sealed, never sent. The site and names come from the pack's own example.
-# The box the sample comes from (the payload's `site`).
+# The site id the sample comes from when the box has none configured yet; the topic's site and
+# the payload's `site` are always this one id.
 edge = "site-a"
 # The sample's place in the box's log.
 seq = 1

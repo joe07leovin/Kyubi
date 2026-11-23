@@ -18,8 +18,8 @@ export function Templates({ templates, view, edit }: {
     edit.submit({ edit: 'stack', starters: on ? [...now, starter] : now }, () => undefined);
   };
   return <>
-    <section aria-labelledby="start-from">
-      <h3 id="start-from" className="caption">{t.templates(templates.length)}</h3>
+    <section className="plate" aria-labelledby="start-from">
+      <h3 id="start-from" className="plate-title">{t.templates(templates.length)}</h3>
       <AdapterCards
         label={t.templates(templates.length)}
         selected={view.draft.template}

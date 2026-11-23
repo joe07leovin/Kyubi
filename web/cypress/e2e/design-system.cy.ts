@@ -60,6 +60,32 @@ describe('design-system gate', () => {
     });
   });
 
+  it('set-up plates (owner 2026-11-23): every titled region a panel plate, the preview 1 : 2, the sample in an inset', () => {
+    login('/#/setup');
+    cy.contains('button', en.setup.step.schema).click();
+    cy.get('.step-page h3').each(($title) => {
+      const plate = $title[0].closest('.plate');
+      expect(plate, `${$title.text()} is a plate's title`).not.to.equal(null);
+      if (plate === null) { return; }
+      const style = getComputedStyle(plate);
+      expect(style.borderTopLeftRadius).to.equal('8px');
+      expect(style.paddingTop).to.equal('24px');
+      expect(getComputedStyle($title[0]).fontSize).to.equal('16px');
+    });
+    cy.get('details.machine-types').should('not.have.attr', 'open');
+    cy.contains('button', en.setup.schemaTabs.preview).click();
+    cy.get('.schema-preview').should(($plates) => {
+      const widths = getComputedStyle($plates[0]).gridTemplateColumns.split(' ').map(parseFloat);
+      expect(widths).to.have.length(2);
+      expect(Math.round(widths[1] / widths[0])).to.equal(2);
+    });
+    cy.get('.published .payload').should(($inset) => {
+      const style = getComputedStyle($inset[0]);
+      expect(style.paddingTop).to.equal('16px');
+      expect(style.borderTopLeftRadius).to.equal('8px');
+    });
+  });
+
   it('UX polish (owner 2026-11-22): no numbers on rail icons, layered grounds, three action roles, eased Ask', () => {
     login('/#/');
     // A count is quiet text inside the label, never a badge beside the icon.

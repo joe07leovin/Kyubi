@@ -41,7 +41,7 @@ export interface CatalogueAction {
   readonly busy?: boolean | undefined;
 }
 
-export function Catalogue({ id, label, items, size, selected, chosen, onPick, detail, action, below }: {
+export function Catalogue({ id, label, items, size, selected, chosen, onPick, detail, action, below, grid = false }: {
   /** Unique per screen: names the search field and the list. */
   readonly id: string;
   readonly label: string;
@@ -59,10 +59,13 @@ export function Catalogue({ id, label, items, size, selected, chosen, onPick, de
   readonly action?: CatalogueAction | undefined;
   /** What the screen shows under the list, in the same column (the schema's levels and types). */
   readonly below?: ReactNode;
+  /** Picked from a grid of cards, as adapters are added (owner 2026-11-23: schemas too); the
+   * recommended one carries its tag instead of a separate suggestion. */
+  readonly grid?: boolean;
 }) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string | null>(null);
-  const suggested = useMemo(() => items.filter((i) => i.suggested !== null).toSorted((a, b) => (a.suggested ?? 0) - (b.suggested ?? 0)).slice(0, SUGGESTED), [items]);
+  const suggested = useMemo(() => (grid ? [] : items).filter((i) => i.suggested !== null).toSorted((a, b) => (a.suggested ?? 0) - (b.suggested ?? 0)).slice(0, SUGGESTED), [items, grid]);
   const counts = useMemo(() => {
     const out = new Map<string, number>();
     for (const item of items) { out.set(item.category, (out.get(item.category) ?? 0) + 1); }
@@ -114,7 +117,8 @@ export function Catalogue({ id, label, items, size, selected, chosen, onPick, de
         </div>
         {shown.length === 0 ? (above.size === 0 || words !== '' || category !== null ? <p className="help">{t.none}</p> : null)
           : action === undefined
-            ? <Rows id={id} label={label} items={shown} size={size} selected={selected} chosen={chosen} onPick={onPick} />
+            ? (grid ? <PickGrid label={label} items={shown} selected={selected} onPick={onPick} />
+              : <Rows id={id} label={label} items={shown} size={size} selected={selected} chosen={chosen} onPick={onPick} />)
             : <ActionRows label={label} items={shown} size={size} action={action} />}
         {below}
       </div>
@@ -197,6 +201,30 @@ function Rows({ id, label, items, size, selected, chosen, onPick }: {
       </div>
       {items.length > rows ? <p className="caption" role="status">{t.window(start + 1, end, items.length)}</p> : null}
     </div>
+  );
+}
+
+/** Cards to pick one from (schemas): the same card as an adapter's, the picked one tinted, its
+ * tag (Recommended, In use) under its line. */
+function PickGrid({ label, items, selected, onPick }: {
+  readonly label: string;
+  readonly items: readonly CatalogueItem[];
+  readonly selected: string | null;
+  readonly onPick: (id: string) => void;
+}) {
+  return (
+    <ul className="pkgs adapter-grid" aria-label={label}>
+      {items.map((item) => (
+        <li key={item.id}>
+          <button type="button" className="pkg" aria-pressed={item.id === selected} onClick={() => { onPick(item.id); }}>
+            <span className="pkg-icon"><AdapterIcon paths={item.icon} /></span>
+            <span className="pkg-top"><span className="pkg-title">{item.title}</span></span>
+            <span className="pkg-text">{item.line}</span>
+            {item.badge === undefined || item.badge === '' ? null : <span className="pkg-tags"><span>{item.badge}</span></span>}
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 

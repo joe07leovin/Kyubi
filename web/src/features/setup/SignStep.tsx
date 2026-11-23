@@ -33,9 +33,9 @@ export function SignStep({ view, reload, back, onChange }: {
   const state = (c: DraftConnection, direction: 'in' | 'out') => (c.test === null ? <StatusBadge tone="none" label={t.notTested} /> : c.test.ok ? <StatusBadge tone="ok" label={direction === 'in' ? t.reading : t.checked} /> : <StatusBadge tone="fault" label={t.refusedTest} />);
   const secrets = draft.sources.reduce((n, c) => n + Object.keys(c.secrets).length, 0) + draft.outputs.reduce((n, c) => n + Object.keys(c.secrets).length, 0);
   const group = (title: string, step: StepId | null, who: string | null, rows: readonly { readonly label: string; readonly value: ReactNode }[]) => (
-    <section className="rv-group" aria-label={title}>
+    <section className="plate rv-group" aria-label={title}>
       <div className="rv-head">
-        <h3>{title}</h3>
+        <h3 className="plate-title">{title}</h3>
         {who === null ? null : <span className="help">{who}</span>}
         {step === null ? null : <button type="button" className="linkish" aria-label={t.changeStep(t.step[step])} onClick={() => { onChange(step); }}>{t.edit}</button>}
       </div>

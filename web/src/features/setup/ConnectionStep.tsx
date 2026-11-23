@@ -71,13 +71,13 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
               // Sources found on the plant network come first, each with Add (v27). This box finds
               // none by itself yet: the network finding is not part of this build, so the section
               // says so plainly and offers nothing it cannot do.
-              <section className="found-net" aria-labelledby="found-net">
-                <h3 id="found-net" className="caption">{t.network.title}</h3>
+              <section className="plate found-net" aria-labelledby="found-net">
+                <h3 id="found-net" className="plate-title">{t.network.title}</h3>
                 <p className="help">{t.network.none}</p>
               </section>
             ) : null}
-            <section className="added" aria-labelledby={`site-${direction}`}>
-              <h3 id={`site-${direction}`} className="caption">{t.thisSite(connections.length)}</h3>
+            <section className="plate added" aria-labelledby={`site-${direction}`}>
+              <h3 id={`site-${direction}`} className="plate-title">{t.thisSite(connections.length)}</h3>
               {connections.length === 0 && newPack === null ? <p className="help">{direction === 'in' ? t.noneYet('in') : t.nothingLeaves}</p> : null}
               <ul className="plain added-list">
                 {connections.map((c) => {
@@ -110,11 +110,11 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
                 )}
               </ul>
             </section>
-            <section className="add-side" aria-labelledby={`add-${direction}`}>
+            <section className="plate add-side" aria-labelledby={`add-${direction}`}>
               <div className="add-head">
-                <h3 id={`add-${direction}`} className="caption">{t.addSide(direction)}</h3>
+                <h3 id={`add-${direction}`} className="plate-title">{t.addSide(direction)}</h3>
               </div>
-              <h3 className="caption">{t.adapters(direction, packages.length)}</h3>
+              <h4 className="caption">{t.adapters(direction, packages.length)}</h4>
               {packages.length === 0 ? (
                 <p className="help">{t.noPackages(direction)}</p>
               ) : (

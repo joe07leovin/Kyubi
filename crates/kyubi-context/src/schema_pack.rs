@@ -165,6 +165,10 @@ pub struct PackCard {
     /// The catalogue category it is filed under ("Standards"); data, never code.
     #[serde(default)]
     pub category: String,
+    /// What the pack is for: empty for a structure a site is built in; `naming` for a pack that
+    /// only reads tag names (ISA-5.1), used by the tag names step, never offered as a structure.
+    #[serde(default)]
+    pub role: String,
 }
 
 /// Schema pack as stored. Parent composition is resolved before any consumer sees it.

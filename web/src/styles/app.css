@@ -663,7 +663,7 @@ button.step-item:hover .t { color: var(--accent-primary); }
 .step-title:focus { outline: none; }
 .step-form { display: flex; flex-direction: column; gap: var(--space-3); flex: 1; }
 .step-block { display: flex; flex-direction: column; gap: var(--space-1); }
-.step-foot { display: flex; justify-content: space-between; gap: var(--space-3); padding-top: var(--space-3); margin-top: auto; border-top: var(--rule) solid var(--border-subtle); }
+.step-foot { display: flex; justify-content: space-between; gap: var(--space-3); padding-top: var(--space-4); margin-top: var(--space-5); border-top: var(--rule) solid var(--edge-page); }
 .field-grid { display: grid; grid-template-columns: repeat(var(--field-columns), minmax(0, 1fr)); gap: var(--space-3) var(--space-4); }
 .field-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: calc(var(--measure) + var(--space-6)); }
 .field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
@@ -1110,12 +1110,20 @@ h3.caption, .flow-heading, .flow-heading:last-child, .field-label, th, dt, .fact
 
 /* Set-up, Schema (owner 2026-11-22): the chosen schema's structure and how a name reads, side by
    side; editing waits under Customise. */
-.schema-preview { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-3); align-items: start; }
-.schema-preview h3 { margin: 0 0 var(--space-1); }
-/* The schema tree: one column, a small step in per level with a connector (tokens), never a
-   deep indent. */
-.schema-tree { list-style: none; margin: 0; padding: 0; font: var(--type-body-sm); }
-.schema-tree li { padding: 0 0 0 calc(var(--space-2) * var(--tree-depth, 0)); }
+/* Plates (owner 2026-11-23): every titled region of a set-up step is a panel plate; inside it,
+   everything starts at the plate's own padding. Two plates side by side take 1 : 2, stacked on a
+   narrow screen. */
+.plate { display: flex; flex-direction: column; gap: var(--plate-gap); padding: var(--plate-pad); background: var(--layer-panel); border: var(--rule) solid var(--edge-panel); border-radius: var(--radius-plate); min-width: 0; }
+.plate-title { margin: 0; font: var(--type-section); color: var(--text-primary); }
+.plate > * { margin: 0; }
+.plates { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--space-4); align-items: start; }
+@media (max-width: 56.25em) {
+  .plates { grid-template-columns: minmax(0, 1fr); }
+}
+/* The schema tree: 14 body, 16 in per level, 32 a row; its connectors drawn by the page in edge-3
+   (never characters); machine types a quieter list under the machine level. */
+.schema-tree { list-style: none; margin: 0; padding: 0; font: var(--type-body); }
+.schema-tree li { position: relative; display: flex; align-items: center; min-height: var(--row-tree); padding-inline-start: calc(var(--indent-tree) * var(--tree-depth, 0)); }
 .schema-tree li[data-depth='1'] { --tree-depth: 1; }
 .schema-tree li[data-depth='2'] { --tree-depth: 2; }
 .schema-tree li[data-depth='3'] { --tree-depth: 3; }
@@ -1124,12 +1132,16 @@ h3.caption, .flow-heading, .flow-heading:last-child, .field-label, th, dt, .fact
 .schema-tree li[data-depth='6'] { --tree-depth: 6; }
 .schema-tree li[data-depth='7'] { --tree-depth: 7; }
 .schema-tree li[data-depth='8'] { --tree-depth: 8; }
-.schema-tree .tree-line { color: var(--line-read); }
-.schema-tree .schema-type { color: var(--text-secondary); }
-.published { display: flex; flex-direction: column; gap: var(--space-1); }
-.published .topic { margin: 0; }
-.published .payload { margin: 0; padding: var(--space-2); background: var(--layer-inset); white-space: pre-wrap; overflow-wrap: anywhere; font: var(--type-caption); }
-/* The schema tree drawn with connector lines (├─ └─), at secondary-text contrast. */
+.schema-tree li:not([data-depth='0'])::before { content: ''; position: absolute; inset-block: 0 50%; inset-inline-start: calc(var(--indent-tree) * (var(--tree-depth, 1) - 1) + var(--space-1)); inline-size: calc(var(--indent-tree) - var(--space-2)); border-inline-start: var(--rule) solid var(--edge-3); border-block-end: var(--rule) solid var(--edge-3); }
+.schema-tree li > span { padding-inline-start: var(--space-1); }
+.schema-tree .schema-type { color: var(--text-secondary); font: var(--type-body-sm); }
+/* The sample: the topic on its own row, the message in an inset, "More fields" a quiet link. */
+.published { display: flex; flex-direction: column; gap: var(--space-2); }
+.published .topic { margin: 0; font-family: var(--font-data); font-size: var(--size-body); overflow-wrap: anywhere; }
+.published .payload { margin: 0; padding: var(--inset-pad); background: var(--layer-inset); border: var(--rule) solid var(--edge-inset); border-radius: var(--radius-plate); white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-data); font-size: var(--size-body); line-height: var(--lh-body); }
+.published .more-fields { display: flex; flex-direction: column; gap: var(--space-2); }
+.machine-types > summary { display: flex; flex-direction: column; gap: var(--space-1); cursor: pointer; }
+.published .more-fields > summary { color: var(--text-secondary); cursor: pointer; font: var(--type-body-sm); }
 
 /* Autofill: a field the browser fills starts this animation, so the page reads the form again
    (components/useFilled.ts); autofill sends no input event of its own. */

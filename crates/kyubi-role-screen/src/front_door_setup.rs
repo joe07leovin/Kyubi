@@ -48,7 +48,7 @@ impl Ports {
         &self,
         pack: &str,
         levels: Option<&[String]>,
-        site: Option<&str>,
+        _site: Option<&str>,
     ) -> Result<api::SchemaPreview, api::Error> {
         let channels = kyubi_collector::workspace::load(&self.config).map_err(|e| {
             tracing::warn!("the schema preview cannot be read: {e}");
@@ -59,11 +59,21 @@ impl Ports {
         let limit = kyubi_collector::settings::bootstrap()
             .runtime
             .runtime_input_max_bytes;
-        kyubi_schema_choices::preview(&directory, pack, levels, site, &selection.defaults, limit)
-            .map_err(|e| {
-                tracing::info!("no schema preview for {pack}: {e}");
-                api::Error::InvalidRequest
-            })
+        // The topic and the message carry the box's own site id (its configured edge id), never
+        // the site's display name: one source for both.
+        let site_id = channels.edge_id(None).ok().map(|id| id.to_string());
+        kyubi_schema_choices::preview(
+            &directory,
+            pack,
+            levels,
+            site_id.as_deref(),
+            &selection.defaults,
+            limit,
+        )
+        .map_err(|e| {
+            tracing::info!("no schema preview for {pack}: {e}");
+            api::Error::InvalidRequest
+        })
     }
 
     /// The schema packs a site can keep its context in: every selectable pack in the configured

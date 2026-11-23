@@ -324,7 +324,7 @@ fn a_new_box_with_no_schema_folder_is_offered_the_shipped_packs() {
     let offered = choices(&ports);
     let ids: Vec<_> = offered.schemas.iter().map(|s| s.id.as_str()).collect();
     // The recommended pack first (its own card says so), then the others in folder order.
-    assert_eq!(ids, ["isa95", "isa51", "isa88", "isa95-isa88"]);
+    assert_eq!(ids, ["isa95", "isa88", "isa95-isa88"]);
     assert!(offered.schemas.iter().all(|s| !s.in_use));
     // The site templates beside the shipped schema folder come with them.
     assert!(!offered.templates.is_empty());
@@ -337,9 +337,10 @@ fn the_schema_step_offers_the_configured_packs_with_their_levels_and_keeps_the_c
     let ports = ports(&config);
     let offered = choices(&ports);
     let ids: Vec<_> = offered.schemas.iter().map(|s| s.id.as_str()).collect();
-    // Every selectable pack of the folder; the abstract ones (common, mapping-format) never.
+    // Every selectable pack of the folder; the abstract ones (common, mapping-format) never,
+    // nor a naming pack (ISA-5.1: its card's role says so).
     // The recommended pack first (its own card says so), then the others in folder order.
-    assert_eq!(ids, ["isa95", "isa51", "isa88", "isa95-isa88"]);
+    assert_eq!(ids, ["isa95", "isa88", "isa95-isa88"]);
     let isa95 = offered.schemas.iter().find(|s| s.id == "isa95").unwrap();
     assert_eq!(isa95.levels.len(), 6);
     assert_eq!(isa95.example.split('/').count(), 6);

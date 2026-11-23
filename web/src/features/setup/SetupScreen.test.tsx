@@ -113,19 +113,22 @@ describe('SetupScreen, the schema step', () => {
   it('offers the schemas Kyubi has with levels and how a value is named, and keeps the choice', async () => {
     const { fake, node, } = engineFor(draftEngine(named), <SetupScreen />);
     const { container } = render(node);
-    // Packs in the one catalogue, from their own data: the recommended one suggested on top and
-    // chosen to start with, all of them in the list.
-    const group = await screen.findByRole('listbox', { name: t.schemaTiles });
-    // The suggested pack is shown once, on top; the list holds the others.
-    const rows = within(group).getAllByRole('option');
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.textContent).toContain('Company');
+    // Packs as a grid of cards, from their own data (owner 2026-11-23), the recommended one
+    // chosen to start with and tagged so; the chips above filter by the packs' own categories.
+    const group = await screen.findByRole('list', { name: t.schemaTiles });
+    const cards = within(group).getAllByRole('button');
+    expect(cards).toHaveLength(2);
+    expect(cards[0]?.textContent).toContain('ISA-95');
+    expect(cards[0]?.textContent).toContain('Plant hierarchy');
+    expect(cards[0]?.getAttribute('aria-pressed')).toBe('true');
+    expect(cards[1]?.textContent).toContain('Company');
     expect(within(group).getByText(t.inUse)).toBeTruthy();
-    const top = within(screen.getByRole('region', { name: en.catalogue.suggested })).getAllByRole('button');
-    expect(top).toHaveLength(1);
-    expect(top[0]?.textContent).toContain('ISA-95');
-    expect(top[0]?.textContent).toContain('Plant hierarchy');
-    expect(top[0]?.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByRole('region', { name: en.catalogue.suggested })).toBeNull();
+    // Machine types start folded, with the line that says what they hold.
+    const types = container.querySelector('details.machine-types');
+    expect(types?.querySelector('summary .plate-title')?.textContent).toMatch(/^Machine types \(\d+\) ›$/u);
+    expect(types?.hasAttribute('open')).toBe(false);
+    expect(screen.getByText(t.machineTypesWhy)).toBeTruthy();
     expect(screen.getByRole('button', { name: en.catalogue.count('Standards', 1) })).toBeTruthy();
     // Its structure as a tree with its machine types, and one sample signal as the engine
     // publishes it: its topic and its message, on the Preview tab.
@@ -137,7 +140,7 @@ describe('SetupScreen, the schema step', () => {
     expect(go().hasAttribute('disabled')).toBe(false);
     expectAccessible(container);
     fireEvent.click(screen.getByRole('button', { name: t.schemaTabs.setup }));
-    fireEvent.click(within(screen.getByRole('listbox', { name: t.schemaTiles })).getByRole('option', { name: /Company/u }));
+    fireEvent.click(within(screen.getByRole('list', { name: t.schemaTiles })).getByRole('button', { name: /Company/u }));
     // The chosen pack's levels in order and how a value is named.
     expect(screen.getByRole('button', { name: t.renameLevel('Line') })).toBeTruthy();
     expect(screen.getByRole('button', { name: t.removeLevel('Site') })).toBeTruthy();
@@ -193,7 +196,7 @@ describe('SetupScreen', () => {
     expect(fake.calls.find((c) => c.path === '/v1/set-up/apply')?.body).toEqual({ digest: 'cd'.repeat(32), approvals: [] });
     expect(within(list()).getByRole('button', { name: t.open(t.step.name, 'Cork packaging') })).toBeTruthy();
     expect(item(t.step.schema).getAttribute('aria-current')).toBe('step');
-    expect(await screen.findByRole('listbox', { name: t.schemaTiles })).toBeTruthy();
+    expect(await screen.findByRole('list', { name: t.schemaTiles })).toBeTruthy();
     expect(go().hasAttribute('disabled')).toBe(false);
     expect(window.location.hash).toContain('step=schema');
     // Back returns to the name with it filled in.

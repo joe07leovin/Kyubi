@@ -4,6 +4,7 @@ import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { Catalogue } from '../../components/Catalogue';
 import { EmptyState } from '../../components/EmptyState';
+import { Plate } from '../../components/Plate';
 import { ViewTabs } from '../../components/ViewTabs';
 import { en } from '../../strings/en';
 import { StepFoot } from './StepPage';
@@ -88,23 +89,23 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
         {(data) => data.schemas.length === 0 ? <EmptyState text={t.noSchemas} /> : <>
           <ViewTabs label={t.schemaTabs.label} tabs={[{ id: 'setup', label: t.schemaTabs.setup }, { id: 'preview', label: t.schemaTabs.preview }]} selected={tab} onSelect={setTab} />
           {tab === 'preview' ? (pack === null ? <p className="help">{t.schemaTabs.pickFirst}</p> : (
-            <div className="schema-preview">
-              <div>
-                <h3 className="caption">{t.structure}</h3>
+            <div className="plates schema-preview">
+              <Plate title={t.structure}>
                 <Show state={preview}>
                   {(shownPreview) => <SchemaTree levels={shownPreview.tree.levels} types={edited === null ? shownPreview.tree.machine_types : types.map((m) => m.name)} />}
                 </Show>
-              </div>
-              <div>
-                <h3 className="caption">{t.publishedAs}</h3>
+              </Plate>
+              <Plate title={t.publishedAs}>
                 <Show state={preview}>
                   {(shownPreview) => <Published topic={shownPreview.sample.topic} payload={shownPreview.sample.payload} lead={shownPreview.sample.lead} />}
                 </Show>
-              </div>
+              </Plate>
             </div>
           )) : (
-          /* Packs as cards, like the plugin cards: icon, name, one line, all from the pack's own data. */
-          <Catalogue
+          /* Packs as a grid of cards, the same grid as the adapters' (owner 2026-11-23): icon, name,
+             one line and its tag, all from the pack's own data; search and category chips above. */
+          <><Plate title={t.schemaTiles}><Catalogue
+            grid
             id="schemas"
             label={t.schemaTiles}
             size={settings.page_items}
@@ -112,36 +113,33 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
             onPick={(id) => { reset(); setPicked(id); }}
             items={data.schemas.map((s) => ({
               id: s.id, title: s.title, line: s.line, icon: s.icon,
-              // The pack's own category (card data).
-              category: s.category,
+              // The pack's own category (card data); a pack that files itself nowhere is the company's own.
+              category: s.category === '' ? t.company : s.category,
               badge: s.in_use ? t.inUse : s.recommended ? t.recommended : '',
               // No schema evidence is gathered yet: the pack's recommended flag suggests it.
               suggested: s.recommended ? 0 : null,
             }))}
-            below={pack === null ? null : <>
+          /></Plate>
+            {pack === null ? null : <>
               {template === null || template.machine_kinds.length === 0 ? null : (
-                <div className="step-block">
-                  <h3 className="caption">{t.fromTemplate(template.label)}</h3>
+                <Plate title={t.fromTemplate(template.label)}>
                   <ul className="plain template-kinds">{template.machine_kinds.map((k) => <li key={k.name}><strong>{k.name}</strong> <span className="help">{k.measures.join(', ')}</span></li>)}</ul>
-                  {template.samples.length === 0 ? null : <><h3 className="caption">{t.samplesTitle}</h3>{template.samples.map((sample) => <p key={sample} className="mono path">{sample}</p>)}</>}
-                </div>
+                  {template.samples.length === 0 ? null : <><h4 className="caption">{t.samplesTitle}</h4>{template.samples.map((sample) => <p key={sample} className="mono path">{sample}</p>)}</>}
+                </Plate>
               )}
               {/* The chosen pack's levels as chips in order and its machine types with what each
                   measures: shown, changed in place (v27), never hidden behind a disclosure. */}
-              <div className="step-block">
-                <div className="region-head">
-                  <h3 id="schema-levels" className="caption">{t.levelsInOrder}</h3>
-                  {shaped ? <button type="button" className="linkish" onClick={reset}>{t.reset}</button> : null}
-                </div>
+              <Plate title={t.levelsInOrder} action={shaped ? <button type="button" className="linkish" onClick={reset}>{t.reset}</button> : undefined}>
                 <Levels levels={shown} onChange={(next) => { edit.clear(); setLevels(next); }} />
                 <p className="help">{t.valueNamed} <span className="mono path">{same(shown.map((l) => l.name), pack.levels) ? pack.example : shown.map((l) => l.name).join(t.levelJoin)}</span></p>
-              </div>
-              <div className="step-block">
-                <h3 id="schema-types" className="caption">{t.machineTypes}</h3>
+              </Plate>
+              {/* Collapsed to start with (owner 2026-11-23): one line says what it holds. */}
+              <details className="plate machine-types">
+                <summary><span className="plate-title">{t.machineTypesCount(types.length)}</span><span className="help">{t.machineTypesWhy}</span></summary>
                 <Types types={types} onChange={(next) => { edit.clear(); setTypes(next); }} />
-              </div>
+              </details>
             </>}
-          />
+          </>
           )}
         </>}
       </Show>
@@ -156,7 +154,7 @@ function Levels({ levels, onChange }: { readonly levels: readonly Level[]; reado
   const [added, setAdded] = useState(0);
   const put = (key: string, name: string) => { onChange(levels.map((l) => (l.key === key ? { ...l, name } : l))); };
   return (
-    <ol className="levels" aria-labelledby="schema-levels">
+    <ol className="levels" aria-label={t.levelsInOrder}>
       {levels.map((level) => (
         <li key={level.key}>
           {editing === level.key ? (
@@ -280,7 +278,7 @@ function SchemaTree({ levels, types }: { readonly levels: readonly string[]; rea
   return <ol className="schema-tree" aria-label={t.structure}>
     {lines.map((line) => (
       <li key={line.key} data-depth={line.depth} className={line.kind === 'type' ? 'schema-type' : undefined}>
-        {line.depth === 0 ? null : <span className="tree-line" aria-hidden="true">{t.treeJoin}</span>}{line.name}
+        <span>{line.name}</span>
       </li>
     ))}
   </ol>;
