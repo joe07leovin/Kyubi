@@ -1,6 +1,7 @@
 // The one checked boundary: every byte from the engine is parsed here into the types in
 // types.ts or refused. Type assertions are allowed in this file only, and only after a check.
 import type {
+  NamePattern, PatternPosition, PatternValue, PatternColumn, PatternRow, TagPatternView, SyntaxToken, SyntaxDiagnostic, SyntaxSuggestion, SyntaxView,
   GroupBy,
   NameGroup,
   NameGroupsView,
@@ -300,6 +301,40 @@ const nameGroup = object<NameGroup>({
   preview: list(object<NamePreview>({ tag: tagRef, name: text, proposed: text })),
   digest: text,
 });
+
+const meanings: Decoder<Readonly<Record<string, string>>> = (value, path) => {
+  if (!isRecord(value)) { throw new ShapeError(path); }
+  const out: Record<string, string> = {};
+  for (const [key, meaning] of Object.entries(value)) { out[key] = text(meaning, `${path}.${key}`); }
+  return out;
+};
+const patternPosition = object<PatternPosition>({ role: text, typed: flag, meanings });
+export const namePattern = object<NamePattern>({ separator: text, positions: list(patternPosition) });
+const patternValue = object<PatternValue>({ value: text, meaning: text, count, unit: nullable(text) });
+const patternColumn = object<PatternColumn>({ role: text, typed: flag, distinct: count, values: list(patternValue), not_shown: count });
+const patternRow = object<PatternRow>({ tag: tagRef, name: text, placed: flag, fits: flag, place: list(text), why: text, last: nullable(text), at_ms: nullable(count) });
+export const tagPatternView = object<TagPatternView>({
+  view: text,
+  example: text,
+  patterned: count,
+  sources: list(text),
+  levels: list(columnView),
+  pattern: namePattern,
+  positions: list(patternColumn),
+  total: count,
+  placed: count,
+  waiting: count,
+  fit: count,
+  fit_digest: text,
+  misfit: count,
+  evidence: list(evidenceKind),
+  rows: page(patternRow),
+  listed: count,
+});
+const syntaxToken = object<SyntaxToken>({ start: count, end: count, segment: text, text, meaning: nullable(text) });
+const syntaxDiagnostic = object<SyntaxDiagnostic>({ severity: oneOf(['error', 'warning', 'info'] as const), start: count, end: count, message: text, did_you_mean: list(text), fix: nullable(text) });
+const syntaxSuggestion = object<SyntaxSuggestion>({ offer: text, insert: text, label: text });
+export const syntaxView = object<SyntaxView>({ grammar: text, tokens: list(syntaxToken), diagnostics: list(syntaxDiagnostic), suggestions: list(syntaxSuggestion), not_shown: count });
 
 export const nameGroupsView = object<NameGroupsView>({
   view: text,

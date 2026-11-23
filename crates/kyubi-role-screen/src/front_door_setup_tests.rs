@@ -344,7 +344,22 @@ fn the_schema_step_offers_the_configured_packs_with_their_levels_and_keeps_the_c
     let isa95 = offered.schemas.iter().find(|s| s.id == "isa95").unwrap();
     assert_eq!(isa95.levels.len(), 6);
     assert_eq!(isa95.example.split('/').count(), 6);
-    assert!(isa95.example.starts_with("gis/pbg/"), "{}", isa95.example);
+    // The line reads as the published topic: the site is the box's own site id, one source.
+    let api::LookReply::SchemaPreview(preview) = ports
+        .look_now(
+            api::LookQuery::SchemaPreview {
+                pack: "isa95".into(),
+                levels: None,
+                site: None,
+            },
+            budget(),
+        )
+        .unwrap()
+    else {
+        panic!("not a schema preview");
+    };
+    assert_eq!(isa95.example, preview.sample.topic);
+    assert!(isa95.example.starts_with("gis/"), "{}", isa95.example);
     assert!(!isa95.in_use);
     assert!(
         offered

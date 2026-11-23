@@ -83,6 +83,7 @@ impl Serialize for Look<'_> {
             LookReply::Syntax(value) => value.serialize(s),
             LookReply::Why(value) => value.serialize(s),
             LookReply::EvidenceConflicts(value) => value.serialize(s),
+            LookReply::TagPattern(value) => value.serialize(s),
             LookReply::Writes(value) => value.serialize(s),
             LookReply::Documents(value) => value.serialize(s),
             LookReply::Alarms(value) => {

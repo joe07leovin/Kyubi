@@ -204,6 +204,12 @@
   --focus: 2px;
   --disabled: 0.5;
   --column-min: 440px;
+  /* A card in a row of cards (Site › Tags positions): four fit at 1280 px. */
+  --card-min: 216px;
+  /* A card's corners (Site › Tags positions, the design's cards). */
+  --radius-card: 8px;
+  /* A column of checkboxes. */
+  --check-col: 40px;
   --plant-width: 296px;
   --detail-grow: 2;
   --map-height: 256px;

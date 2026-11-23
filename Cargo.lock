@@ -2753,6 +2753,7 @@ dependencies = [
  "kyubi-process",
  "kyubi-schema-choices",
  "kyubi-security",
+ "kyubi-syntax",
  "reqwest",
  "rustls-pemfile",
  "serde",

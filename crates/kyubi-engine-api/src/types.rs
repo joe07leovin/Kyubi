@@ -267,6 +267,22 @@ pub enum LookQuery {
         /// Maximum tags.
         limit: NonZeroUsize,
     },
+    /// The site's naming pattern read from its tag names (Site › Tags): each position with its
+    /// values, how many tags fit, and a page of tags with where each would be placed.
+    TagPattern {
+        /// The pattern as the person has it on screen; absent: as Kyubi read it.
+        #[serde(default)]
+        pattern: Option<crate::views::NamePattern>,
+        /// Which tags the page lists.
+        show: crate::views::TagShow,
+        /// Words a listed tag's name or place holds.
+        #[serde(default)]
+        search: Option<String>,
+        /// Opaque engine-owned continuation.
+        after: Option<Name>,
+        /// Maximum tags.
+        limit: NonZeroUsize,
+    },
     /// Every tag still to name, grouped to confirm many at once: Sure, Likely groups, Unknown.
     NameGroups {
         /// Most Likely groups and Unknown tags returned (each list).
@@ -396,6 +412,7 @@ impl LookQuery {
             | Self::Measures { limit, .. }
             | Self::Unsure { limit, .. }
             | Self::EvidenceConflicts { limit, .. }
+            | Self::TagPattern { limit, .. }
             | Self::NameGroups { limit }
             | Self::UnknownWords { limit, .. }
             | Self::Schema { limit, .. }
@@ -553,6 +570,8 @@ pub enum LookReply {
     EvidenceConflicts(crate::views::ConflictsView),
     /// The health guard.
     Guard(crate::views::GuardView),
+    /// The site's naming pattern and its tags.
+    TagPattern(crate::views::TagPatternView),
     /// A text checked against its place's grammar.
     Syntax(crate::views::SyntaxView),
     /// Writes.
@@ -578,6 +597,7 @@ impl LookReply {
                 | (LookQuery::Machines { .. }, Self::Machines(_))
                 | (LookQuery::Measures { .. }, Self::Measures(_))
                 | (LookQuery::Unsure { .. }, Self::Unsure(_))
+                | (LookQuery::TagPattern { .. }, Self::TagPattern(_))
                 | (LookQuery::NameGroups { .. }, Self::NameGroups(_))
                 | (LookQuery::UnknownWords { .. }, Self::UnknownWords(_))
                 | (LookQuery::SetupDraft {}, Self::SetupDraft(_))
@@ -640,6 +660,7 @@ impl LookReply {
             Self::Why(v) => v.claims.len(),
             Self::EvidenceConflicts(v) => v.page.items.len(),
             Self::Syntax(v) => v.suggestions.len().max(v.diagnostics.len()),
+            Self::TagPattern(v) => v.rows.items.len().max(v.positions.len()),
             Self::Writes(v) => v.points.len().max(v.waiting.len()).max(v.last.len()),
             Self::AskSetup(v) => v.owner_steps.len().max(v.upload_types.len()),
             Self::Packages(v) => v.bundled.len().max(v.last.len()),

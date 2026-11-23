@@ -150,6 +150,8 @@ pub fn infer(name: &str, examples: &[String], settings: &Settings) -> Result<Pro
         },
         tables,
         segments,
+        tags: None,
+        units: None,
     };
     // A trailing separator is part of the pattern only in words; the grammar is checked as a pack.
     let grammar = Grammar::parse(&grammar.to_toml()?, settings)?;

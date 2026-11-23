@@ -2,7 +2,7 @@
 // tools/first-slice/prepare.py. The address, token and stop command come from the
 // environment, never from code.
 import { execSync } from 'node:child_process';
-import { copyFileSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { defineConfig } from 'cypress';
 
@@ -20,11 +20,15 @@ export default defineConfig({
         return launch;
       });
       // A screenshot named "<design>.built-[<part>-]<size>-<theme>" is the built picture kept beside its
-      // design in docs/designs/v27, so a gate run refreshes the pictures a reviewer compares.
+      // design (docs/designs/v27, or docs/designs for a design kept there), so a gate run refreshes the pictures a reviewer compares.
       on('after:screenshot', (details) => {
         const name = basename(details.path);
         if (/^[a-z-]+\.built-([a-z0-9-]+-)?\d+x\d+-(light|dark)\.png$/.test(name)) {
-          copyFileSync(details.path, new URL(`../docs/designs/v27/${name}`, import.meta.url));
+          // Beside its design: in v27, or a design kept at the top of docs/designs (site-tags.html).
+          const design = name.slice(0, name.indexOf('.built-'));
+          const top = new URL(`../docs/designs/${design}.html`, import.meta.url);
+          const folder = existsSync(top) ? '../docs/designs/' : '../docs/designs/v27/';
+          copyFileSync(details.path, new URL(`${folder}${name}`, import.meta.url));
         }
         return {};
       });

@@ -5,11 +5,12 @@
 pub mod check;
 pub mod infer;
 pub mod pack;
+pub mod pattern;
 pub mod settings;
 pub mod trie;
 
 pub use check::{
-    Checked, Diagnostic, Model, Names, Offer, Severity, Span, Suggestion, Token, check,
+    Checked, Diagnostic, Model, Names, Offer, Severity, Span, Suggestion, Token, check, scan,
 };
 pub use infer::{Proposal, infer};
 pub use pack::Grammar;

@@ -398,6 +398,7 @@ impl Look for FakeEngine {
             | LookQuery::Machines { .. }
             | LookQuery::Plant { .. }
             | LookQuery::Unsure { .. }
+            | LookQuery::TagPattern { .. }
             | LookQuery::NameGroups { .. }
             | LookQuery::UnknownWords { .. }
             | LookQuery::SetupDraft {}
@@ -414,9 +415,13 @@ impl Look for FakeEngine {
             LookQuery::AskSetup {} => self.ask.view().map(LookReply::AskSetup),
             LookQuery::Packages {} => self.packages.view().map(LookReply::Packages),
             // The door answers who is asking; an engine never does.
+            LookQuery::SyntaxCheck {
+                text,
+                context,
+                cursor,
+            } => crate::fake_tags::syntax(&text, context, cursor).map(LookReply::Syntax),
             // The fake plant keeps no rules, no custom schemas, no grammar packs and no context hub.
-            LookQuery::SyntaxCheck { .. }
-            | LookQuery::Why { .. }
+            LookQuery::Why { .. }
             | LookQuery::EvidenceConflicts { .. }
             | LookQuery::Viewer {}
             | LookQuery::Rules {}

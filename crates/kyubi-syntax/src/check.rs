@@ -51,6 +51,8 @@ pub struct Diagnostic {
     pub message: String,
     /// Real names or table words close to what was written.
     pub did_you_mean: Vec<String>,
+    /// The text to put in its place, when there is one clear fix.
+    pub fix: Option<String>,
 }
 
 /// What a suggestion offers.
@@ -103,15 +105,20 @@ pub struct Model {
 
 /// Where the model's names come from: the front door's model read side implements it.
 pub trait Names {
-    /// The real names (signals, tags), each once.
-    fn names(&self) -> Vec<String>;
+    /// The real names (signals, tags), each once, with what each is when known.
+    fn names(&self) -> Vec<(String, Option<String>)>;
 }
 
 impl Model {
     /// The names a read side gives, within the settings.
     pub fn from_names(names: &dyn Names, settings: &Settings) -> Self {
         let names = names.names();
-        Self::new(names.iter().map(String::as_str), settings)
+        let (names, left_out) = Trie::labelled(
+            names.iter().map(|(n, l)| (n.as_str(), l.as_deref())),
+            settings.names,
+            settings.name_chars,
+        );
+        Self { names, left_out }
     }
 
     /// The given names, within the settings.
@@ -202,6 +209,7 @@ impl<'a> Run<'a> {
             span: at,
             message,
             did_you_mean: Vec::new(),
+            fix: None,
         });
     }
 
@@ -432,6 +440,7 @@ impl<'a> Run<'a> {
                         span: span(start, self.pos),
                         message: format!("{word:?} is not a name in the model"),
                         did_you_mean: near.names,
+                        fix: None,
                     });
                     self.token(start, &segment.name, None);
                 }
@@ -463,6 +472,7 @@ impl<'a> Run<'a> {
                             .take(self.settings.suggestions)
                             .map(|(_, k)| k.clone())
                             .collect(),
+                        fix: None,
                     });
                     self.stopped = true;
                 }
@@ -514,16 +524,8 @@ pub fn check(
     text: &str,
     cursor: usize,
 ) -> Checked {
-    if text.len() > settings.text_bytes {
-        return Checked {
-            diagnostics: vec![Diagnostic {
-                severity: Severity::Error,
-                span: span(0, text.len()),
-                message: format!("longer than {} bytes; not checked", settings.text_bytes),
-                did_you_mean: Vec::new(),
-            }],
-            ..Checked::default()
-        };
+    if let Some(refused) = too_long(text, settings) {
+        return refused;
     }
     let mut cursor = cursor.min(text.len());
     while !text.is_char_boundary(cursor) {
@@ -553,6 +555,14 @@ pub fn check(
     let mut out = Checked::default();
     let mut suggestions = Vec::new();
     match grammar.kind {
+        Kind::Scan => run.say(
+            Severity::Error,
+            span(0, text.len()),
+            format!(
+                "{} reads free text: check it with its tag grammar",
+                grammar.name
+            ),
+        ),
         Kind::Tag => {
             if !run.stopped {
                 run.tag();
@@ -618,6 +628,7 @@ pub fn check(
                             grammar.name
                         ),
                         did_you_mean: near.names,
+                        fix: None,
                     });
                 }
             }
@@ -644,13 +655,18 @@ pub fn check(
                 .names
                 .complete(prefix, settings.suggestions, settings.search_nodes);
             run.work += names.visited;
-            suggestions.extend(names.names.into_iter().filter(|n| n != prefix).map(|n| {
-                Suggestion {
-                    offer: Offer::Name,
-                    insert: n,
-                    label: "in the model".to_owned(),
-                }
-            }));
+            suggestions.extend(
+                names
+                    .names
+                    .into_iter()
+                    .zip(names.labels)
+                    .filter(|(n, _)| n != prefix)
+                    .map(|(n, label)| Suggestion {
+                        offer: Offer::Name,
+                        insert: n,
+                        label: label.unwrap_or_else(|| "in the model".to_owned()),
+                    }),
+            );
         }
         Kind::Sentence => {
             match words(text, settings.tokens) {
@@ -724,7 +740,7 @@ pub fn check(
     out.not_shown = suggestions.len().saturating_sub(settings.suggestions);
     suggestions.truncate(settings.suggestions);
     out.suggestions = suggestions;
-    run.diagnostics.sort_by_key(|d| (d.severity, d.span.start));
+    finish(&mut run.diagnostics);
     out.tokens = run.tokens;
     out.diagnostics = run.diagnostics;
     out.work = run.work;
@@ -799,10 +815,12 @@ fn sentence_offers(
                     .names
                     .complete(word, settings.suggestions, settings.search_nodes);
                 *work += found.visited;
-                out.extend(found.names.into_iter().map(|n| Suggestion {
-                    offer: Offer::Name,
-                    insert: n,
-                    label: segment.name.clone(),
+                out.extend(found.names.into_iter().zip(found.labels).map(|(n, label)| {
+                    Suggestion {
+                        offer: Offer::Name,
+                        insert: n,
+                        label: label.unwrap_or_else(|| segment.name.clone()),
+                    }
                 }));
             }
             Class::Number => out.push(Suggestion {
@@ -831,4 +849,236 @@ fn sentence_offers(
             break;
         }
     }
+}
+
+/// Most serious first, then by place; a finding with one close name offers it as the fix.
+fn finish(diagnostics: &mut [Diagnostic]) {
+    for d in diagnostics.iter_mut() {
+        if d.fix.is_none() && d.severity != Severity::Info {
+            d.fix = d.did_you_mean.first().cloned();
+        }
+    }
+    diagnostics.sort_by_key(|d| (d.severity, d.span.start));
+}
+
+fn too_long(text: &str, settings: &Settings) -> Option<Checked> {
+    (text.len() > settings.text_bytes).then(|| Checked {
+        diagnostics: vec![Diagnostic {
+            severity: Severity::Error,
+            span: span(0, text.len()),
+            message: format!("longer than {} bytes; not checked", settings.text_bytes),
+            did_you_mean: Vec::new(),
+            fix: None,
+        }],
+        ..Checked::default()
+    })
+}
+
+/// Whether `c` belongs to a word a scan reads (a tag, a path, a unit).
+fn word_char(c: char) -> bool {
+    c.is_alphanumeric() || matches!(c, '-' | '_' | '/' | '%' | '°' | '³' | '²' | '.')
+}
+
+/// Free text read word by word with the `pack`'s scan: every tag-like word (letters and digits)
+/// against the `tags` grammar and the model, every unit against the pack's units; with the real
+/// names that complete the word at the cursor.
+pub fn scan(
+    pack: &Grammar,
+    tags: &Grammar,
+    model: &Model,
+    settings: &Settings,
+    text: &str,
+    cursor: usize,
+) -> Checked {
+    if let Some(refused) = too_long(text, settings) {
+        return refused;
+    }
+    let mut cursor = cursor.min(text.len());
+    while !text.is_char_boundary(cursor) {
+        cursor -= 1;
+    }
+    let mut out = Checked::default();
+    let mut say = |severity, at: Span, message: String, did_you_mean: Vec<String>, fix| {
+        out.diagnostics.push(Diagnostic {
+            severity,
+            span: at,
+            message,
+            did_you_mean,
+            fix,
+        });
+    };
+    if let Some((at, c)) = text
+        .char_indices()
+        .find(|(_, c)| c.is_control() && *c != '\n')
+    {
+        say(
+            Severity::Error,
+            span(at, at + c.len_utf8()),
+            format!("a control character ({}) is not text", c.escape_unicode()),
+            Vec::new(),
+            None,
+        );
+        out.work = at;
+        return out;
+    }
+    let units: std::collections::HashMap<String, &String> = pack
+        .units
+        .as_ref()
+        .and_then(|u| pack.tables.get(u))
+        .map(|t| t.keys().map(|k| (k.to_lowercase(), k)).collect())
+        .unwrap_or_default();
+    let mut words = Vec::new();
+    let mut start = None;
+    for (i, c) in text
+        .char_indices()
+        .chain(std::iter::once((text.len(), ' ')))
+    {
+        match (word_char(c), start) {
+            (true, None) => start = Some(i),
+            (false, Some(s)) => {
+                // A full stop ends a sentence, not a word.
+                let word = text[s..i].trim_end_matches('.');
+                if !word.is_empty() {
+                    words.push((s, word));
+                }
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    out.work += text.len();
+    if words.len() > settings.tokens {
+        say(
+            Severity::Error,
+            span(0, text.len()),
+            format!("more than {} words; not checked", settings.tokens),
+            Vec::new(),
+            None,
+        );
+        return out;
+    }
+    let mut tokens = Vec::new();
+    for &(at, word) in &words {
+        let where_ = span(at, at + word.len());
+        // One letter is a word as often as a unit (a, s, h): only exact, never case-corrected.
+        let unit = units
+            .get(&word.to_lowercase())
+            .filter(|u| u.as_str() == word || word.chars().count() > 1);
+        if let Some(unit) = unit {
+            if word != unit.as_str() {
+                say(
+                    Severity::Info,
+                    where_,
+                    format!("the site writes this unit as {unit}"),
+                    Vec::new(),
+                    Some((*unit).clone()),
+                );
+            }
+            tokens.push(Token {
+                span: where_,
+                segment: "unit".into(),
+                text: word.into(),
+                meaning: None,
+            });
+            continue;
+        }
+        let letters = word.chars().any(char::is_alphabetic);
+        let digits = word.chars().any(|c| c.is_ascii_digit());
+        if model.names.contains(word) {
+            tokens.push(Token {
+                span: where_,
+                segment: "name".into(),
+                text: word.into(),
+                meaning: model.names.label(word).map(str::to_owned),
+            });
+            continue;
+        }
+        if !(letters && digits) {
+            continue;
+        }
+        // Names match whatever their case; the token carries the name as the site writes it.
+        let upper = word.to_uppercase();
+        if upper != word && model.names.contains(&upper) {
+            tokens.push(Token {
+                span: where_,
+                segment: "name".into(),
+                meaning: model.names.label(&upper).map(str::to_owned),
+                text: upper,
+            });
+            continue;
+        }
+        let read = check(tags, model, settings, word, 0);
+        out.work += read.work;
+        let near: Vec<String> = read
+            .diagnostics
+            .iter()
+            .find(|d| !d.did_you_mean.is_empty())
+            .map(|d| d.did_you_mean.clone())
+            .unwrap_or_default();
+        if read
+            .diagnostics
+            .iter()
+            .any(|d| d.severity == Severity::Error)
+        {
+            say(
+                Severity::Error,
+                where_,
+                format!("not a tag name in this site's pattern ({})", tags.name),
+                near,
+                None,
+            );
+        } else if let Some(typo) = {
+            let close = model
+                .names
+                .near(word, settings.typo, 1, settings.search_nodes);
+            out.work += close.visited;
+            close.names.into_iter().next()
+        } {
+            // One edit from a real name: a typo, not a new tag.
+            say(
+                Severity::Error,
+                where_,
+                format!("not in this site; did you mean {typo}?"),
+                near,
+                Some(typo),
+            );
+        } else if !model.names.contains(word) && !model.is_empty() {
+            say(
+                Severity::Warning,
+                where_,
+                "a valid name, not in this site yet: kept as a placeholder".into(),
+                Vec::new(),
+                None,
+            );
+        }
+    }
+    // The word at the cursor, completed from the real names.
+    let before = &text[..cursor];
+    let from = before.rfind(|c: char| !word_char(c)).map_or(0, |i| {
+        i + before[i..].chars().next().map_or(1, char::len_utf8)
+    });
+    let current = &before[from..];
+    if current.chars().next().is_some_and(char::is_alphabetic) {
+        let mut seen = std::collections::BTreeSet::new();
+        for prefix in [current.to_owned(), current.to_uppercase()] {
+            let found = model
+                .names
+                .complete(&prefix, settings.suggestions, settings.search_nodes);
+            out.work += found.visited;
+            for (name, label) in found.names.into_iter().zip(found.labels) {
+                if name != current && seen.insert(name.clone()) {
+                    out.suggestions.push(Suggestion {
+                        offer: Offer::Name,
+                        insert: name,
+                        label: label.unwrap_or_else(|| "in the model".to_owned()),
+                    });
+                }
+            }
+        }
+    }
+    out.not_shown = out.suggestions.len().saturating_sub(settings.suggestions);
+    out.suggestions.truncate(settings.suggestions);
+    out.tokens = tokens;
+    finish(&mut out.diagnostics);
+    out
 }
