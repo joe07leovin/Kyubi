@@ -86,3 +86,32 @@ Pictures: docs/designs/relationships.built-{1280x720,1366x768}-{light,dark}.png;
 - Per-kind SQL tables (pumps(id, line_id → lines.id)) and real FOREIGN KEY constraints: the SQL output
   writes per entity (assets, parts, points, flow) with logical references; the panel names those.
 - Now / Documents / History machine tabs: not built (hidden).
+
+## Result (lane closed 2026-11-23: UI work moves to Codex)
+
+Done and pushed on `main-work/relationships`:
+- Model › a machine › Relationships, built from docs/designs/relationships.html and the 2026-11-23
+  design standard: the diagram first with one actionable exception, In words, the kind's rules
+  checked on the machine's own signals with Find it, Change a relationship, and In the database
+  behind a disclosure.
+- The relationship proposal end to end: relation kinds as pack data; propose → a decision on
+  Decisions › Relationships → approved and sealed in the context hub with who and why → a confirmed
+  link the collector seals into the context (a new context version) → a SQL output's `flow` table
+  row. The engine reads a sentence ("Pump 1 feeds Tank 2", "Tank 2 is fed by Pump 1") with the
+  packs' words.
+- Fixed on the way: a machine's kind sat only on its signal's node; a decision's receipt was lost
+  when the views reloaded; long names widened the page.
+
+Questioned and changed: the mockup's "Propose" has no field for why; the sentence itself is kept as
+the why (the person's own words).
+
+Open for the next owner of this screen:
+- No way to remove a confirmed relationship yet (needs its own audited op, a person's claim against
+  the link).
+- The Claude Ask panel does not draft relationships; the engine's own reading does.
+- Per-kind SQL tables and real FOREIGN KEY constraints are not built (the SQL output writes per
+  entity with logical references).
+- Machine tabs Now / Documents / History are not built.
+- Proof (rule 16): affected run at 10a04693, base origin/main-work/test, 113 crates: fmt, clippy,
+  architecture and web (design-system Cypress) ok; tests fail only on the known collector
+  `collector_delivery_follows_synced_appends…`.
