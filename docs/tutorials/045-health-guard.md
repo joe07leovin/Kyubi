@@ -83,3 +83,26 @@ Nothing takes over by itself in this version: a stale lease is something a perso
 cargo test -p kyubi-role-rules standby
 cargo test -p kyubi-write-process --test pipe
 ```
+
+## When fencing state cannot be opened
+
+A stored fencing number is an authority record, like a retained key register. A configured
+write package now refuses to open if that record is corrupt, truncated, unreadable or not a
+regular file. Its refusal starts `fencing authority cannot be opened`; no driver is opened
+and the original record is left intact. A newly provisioned, empty state directory gets a
+durable zero record before it can admit an unnumbered write. An inaccessible configured
+directory is an error, not a request to run without retained state.
+An initialization record beside the number distinguishes first use from a missing authority
+file after earlier use; a lost number is refused rather than recreated. Opening or describing
+alone creates no files: publication is durable before the first write reaches the driver.
+Admission rechecks retained authority under a local lease held through that write attempt.
+The existing decimal fencing-number format is unchanged.
+
+Run the pipe check above against its disposable simulator. It prints
+`write-v1 and intake-v1 pipes (and fencing): all cases pass`, including damaged authority,
+restart, interrupted publication and first initialization. Windows also tests a real file
+sharing denial. This is a local admission check, not a two-machine isolation qualification.
+
+If an installed package refuses its authority record, keep it for diagnosis and restore
+only verified authority through the site's recovery procedure. Do not delete it, replace
+it with zero or retry with a smaller number to get writes running.

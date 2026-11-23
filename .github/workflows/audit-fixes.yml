@@ -1,0 +1,45 @@
+name: Audit repair closure
+
+on:
+  push:
+    branches: [main-work/audit-fixes]
+
+permissions:
+  contents: read
+
+jobs:
+  affected:
+    name: Affected proof (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_BUILD_JOBS: '2'
+      KYUBI_SKIP_DOCKER_TESTS: '1'
+    steps:
+      - name: Preserve fixture bytes
+        shell: bash
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Pinned toolchain
+        run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - name: Gate driver regression
+        run: python -m unittest tools.test_affected
+      - name: Exact finding delta, including all dependent consumers
+        shell: python
+        run: |
+          import os, subprocess, sys
+          os.environ['KYUBI_TEST_PLUGIN_PYTHON'] = sys.executable
+          raise SystemExit(subprocess.call([sys.executable, 'tools/affected.py', '--base', 'HEAD^']))

@@ -24,10 +24,21 @@ const ADAPTER: &str = "fake";
 const MODE: &str = "FAKE_PACKAGE";
 const FRAMES: usize = 16 * 1024;
 
-struct Fake(String);
+struct Fake(String, String);
 impl WriteDriver for Fake {
     fn write<'a>(&'a mut self, command: &'a NativeWrite) -> BoxFuture<'a, WriteOutcome> {
         Box::pin(async move {
+            if !self.1.is_empty() {
+                let state = std::path::Path::new(&self.1);
+                assert!(
+                    state.join("fence").is_file(),
+                    "driver ran before authority publication"
+                );
+                assert_eq!(
+                    std::fs::read(state.join("fence.initialized")).unwrap(),
+                    b"1"
+                );
+            }
             match (self.0.as_str(), command.value()) {
                 (_, 7) => {
                     tokio::time::sleep(Duration::from_secs(3600)).await;
@@ -132,7 +143,7 @@ fn package(mode: &str) {
                             return Err("endpoint not allowed".to_owned());
                         }
                         Ok((
-                            Fake(open.endpoint.clone()),
+                            Fake(open.endpoint.clone(), open.state.clone()),
                             format!("{{\"endpoint\":{:?}}}", open.endpoint),
                         ))
                     },
@@ -166,7 +177,9 @@ fn open(endpoint: &str) -> DriverOpen {
         device: target.device.to_string(),
         address: target.address.to_string(),
         endpoint: endpoint.into(),
-        state: "/nonexistent".into(),
+        // These transport cases explicitly exercise an unnumbered/stateless driver. A
+        // configured but inaccessible persistent folder is tested as a refusal below.
+        state: String::new(),
         acknowledge_insecure: true,
         document: None,
         saved: None,
@@ -284,8 +297,7 @@ async fn driver_cases() {
     ));
 }
 
-/// Warm standby: a package takes writes only from the highest fencing number it has seen, kept
-/// across restarts; a package without the rule is sent nothing once the box is numbered.
+/// Local monotonic admission survives restart; this does not establish distributed ownership.
 async fn fencing_cases() {
     let state = std::env::temp_dir().join(format!("kyubi-fence-{}", std::process::id()));
     std::fs::create_dir_all(&state).unwrap();
@@ -313,6 +325,94 @@ async fn fencing_cases() {
         );
     }
     assert_eq!(std::fs::read_to_string(state.join("fence")).unwrap(), "2");
+    // An unpublished temporary from an interrupted save cannot replace durable authority.
+    let interrupted = state.join(".fence.interrupted.tmp");
+    std::fs::write(&interrupted, b"unfinished").unwrap();
+    let (mut restarted, _) =
+        PackageDriver::open(spec("driver"), declaration(Some(ADAPTER)), kept.clone())
+            .await
+            .unwrap();
+    restarted.set_fence(1);
+    assert_eq!(
+        restarted.write(&command("interrupted", 5, ADAPTER)).await,
+        WriteOutcome::NotSent(NotSentReason::Fenced)
+    );
+    assert_eq!(std::fs::read(&interrupted).unwrap(), b"unfinished");
+    // Every invalid prior authority refuses opening, before any driver attempt, and remains
+    // byte-identical for diagnosis. Empty/truncated publication is not a new installation.
+    for damaged in [
+        b"damaged".as_slice(),
+        b"",
+        b"18446744073709551616",
+        b"00000000000000000000000",
+        b"\xff",
+    ] {
+        std::fs::write(state.join("fence"), damaged).unwrap();
+        assert!(matches!(
+            PackageDriver::open(spec("driver"), declaration(Some(ADAPTER)), kept.clone()).await,
+            Err(OpenError::Refused(_))
+        ));
+        assert_eq!(std::fs::read(state.join("fence")).unwrap(), damaged);
+    }
+    std::fs::write(state.join("fence"), b"2").unwrap();
+    let blocked = state.join("blocked");
+    std::fs::write(&blocked, b"not a directory").unwrap();
+    let mut missing = kept.clone();
+    missing.state = blocked.join("state").display().to_string();
+    assert!(matches!(
+        PackageDriver::open(spec("driver"), declaration(Some(ADAPTER)), missing).await,
+        Err(OpenError::Refused(_))
+    ));
+    assert_eq!(std::fs::read(&blocked).unwrap(), b"not a directory");
+    // The native Windows sharing denial exercises a real unreadable authority file.
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        let denied = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(state.join("fence"))
+            .unwrap();
+        assert!(matches!(
+            PackageDriver::open(spec("driver"), declaration(Some(ADAPTER)), kept.clone()).await,
+            Err(OpenError::Refused(_))
+        ));
+        drop(denied);
+        assert_eq!(std::fs::read(state.join("fence")).unwrap(), b"2");
+    }
+    // The configured state may be empty on first installation; zero must be durably published
+    // before even an unnumbered write is accepted.
+    let fresh = state.join("fresh");
+    assert!(!fresh.exists());
+    let mut initial = kept.clone();
+    initial.state = fresh.display().to_string();
+    let (mut initial, _) = PackageDriver::open(spec("driver"), declaration(Some(ADAPTER)), initial)
+        .await
+        .unwrap();
+    assert!(!fresh.exists(), "read-only open created state");
+    assert_eq!(
+        initial.write(&command("new", 5, ADAPTER)).await,
+        WriteOutcome::Accepted(NativeStatus::new(5))
+    );
+    assert_eq!(std::fs::read(fresh.join("fence")).unwrap(), b"0");
+    // Losing a previously initialized canonical record is not another first installation.
+    std::fs::remove_file(fresh.join("fence")).unwrap();
+    let mut missing_authority = kept.clone();
+    missing_authority.state = fresh.display().to_string();
+    assert!(matches!(
+        PackageDriver::open(
+            spec("driver"),
+            declaration(Some(ADAPTER)),
+            missing_authority
+        )
+        .await,
+        Err(OpenError::Refused(_))
+    ));
+    assert!(!fresh.join("fence").exists());
+    assert_eq!(
+        std::fs::read(fresh.join("fence.initialized")).unwrap(),
+        b"1"
+    );
     // A package that does not keep the rule: nothing is sent once the box holds a number.
     let mut old_package = declaration(Some(ADAPTER));
     old_package.fencing = false;

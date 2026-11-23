@@ -86,6 +86,18 @@ def step(title: str, cmd: list[str]) -> bool:
     return ok
 
 
+def format_workspace(dirs: dict[str, pathlib.Path]) -> bool:
+    """Check the same whole workspace, one package invocation at a time.
+
+    cargo fmt --all expands every target into one rustfmt command line, which
+    exceeds Windows' argument limit in this workspace. Do not omit packages or
+    change formatter options to work around that operating-system limit.
+    """
+    results = [step(f"fmt {crate}", ["cargo", "fmt", "-p", crate, "--check"])
+               for crate in sorted(dirs)]
+    return bool(results) and all(results)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--base", default="origin/main")
@@ -105,7 +117,7 @@ def main() -> int:
         return 0
     packages = [arg for crate in affected for arg in ("-p", crate)]
     results = []
-    results.append(step("fmt", ["cargo", "fmt", "--all", "--check"]))
+    results.append(format_workspace(dirs))
     if packages:
         results.append(step("clippy", ["cargo", "clippy", "--locked", "--all-targets", *packages,
                                        "--", "-D", "warnings"]))

@@ -124,3 +124,42 @@ counts as a loss on a selected point (the simulator may send a type the package 
 decode for an address that is selected, or the address is read wrongly from an unknown
 type), fix it, and show that test passing. Finding 3 stays open until then.
 
+
+## System audit repair series — 2026-11-23
+
+Owner-requested scope supersedes no historical package-audit result above.
+Branch: `main-work/audit-fixes`, based on `origin/main` `bc7a17b3`.
+Order: N01, N02, N05, N03, N04, N13, N14, N07, N15, N11, N12, N17, N18,
+then N06 after merging origin/main. N19 is owned elsewhere; N08–N10/N16 are not requested.
+N02 owner decision: refuse takeover until a site verifier is configured; local counters
+never establish cross-machine exclusion.
+
+### N01 — corrupt local authority
+
+BUILT: fallible, bounded fence admission preserves damaged evidence;
+a genuinely new package state directory is provisioned durably before initialization;
+a recorded initialization followed by missing authority refuses instead of resetting. Explicit
+stateless/unnumbered drivers remain supported; inaccessible configured state refuses.
+Pipe regressions cover corruption/truncation, read denial on Windows, interrupted temporary
+publication, lower-owner restart and legitimate first initialization. No real device is used.
+The initial good-driver fixture supplied a nonexistent persistent folder; it now explicitly
+selects stateless operation, while a separate negative case asserts that a blocked
+configured folder is refused. The first affected integration run exposed that the host gives
+packages a not-yet-created state directory; durable provisioning now preserves that supported
+first-start path. The existing gateway and installed-driver tests were not changed. Their read-only describe
+assertions also caught eager state creation: open now only validates, while first-write
+admission provisions and publishes under the existing lease, held through the attempt. No assertion, timeout or safety guard was relaxed.
+Windows' argv limit prevented whole-workspace rustfmt launch. The driver now invokes the
+same formatter check once per workspace package; three tests prove none is omitted, failures
+are retained and an empty selection cannot pass. Clippy/test dependency selection is unchanged.
+The audit branch's push workflow runs the exact commit delta on Windows, Linux and macOS;
+remote results remain pending until actually observed, not claimed from native Windows proof.
+
+Final native proof: `python tools/affected.py --base HEAD` via the Windows build setup,
+log `target/audit-fixes-n01-proof.log`: `== clippy: ok`, `== architecture: ok`
+(55 passed), `== tests: ok`, `AFFECTED RUN PASSED: base HEAD, 8 crates, head bc7a17b3`.
+All workspace packages passed formatting; the gate-driver regression passed 3 tests.
+Existing ignored rehearsals were not run or counted as evidence. The focused read-only
+gateway check also passed all 5 active cases after rebuilding its fixture in the same invocation.
+Tutorial: `docs/tutorials/045-health-guard.md`; simulated pipe proves publication before
+the device callback and refusal without resetting corrupt state. No production device writes.
