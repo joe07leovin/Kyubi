@@ -3,6 +3,8 @@
 //! as a proposal, never applied until a person there approves it into that site's log.
 //!
 //! [`file`]: one definition as a signed strict-YAML file, written and read with every refusal.
+/// Sealed definitions written into a working tree.
+pub mod export;
 pub mod file;
 
 #[cfg(test)]

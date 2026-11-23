@@ -141,3 +141,85 @@ fn hostile_files_are_refused_never_a_crash() {
         Err(Refused::Format(2))
     );
 }
+
+mod export {
+    use super::*;
+    use crate::export::{Budget, Entry, Stopped, export};
+
+    fn entry(id: &str, text: &str) -> Entry {
+        Entry {
+            kind: Kind::Rule,
+            id: id.into(),
+            version: 1,
+            canonical: text.into(),
+            sealed: sealed(),
+        }
+    }
+
+    const ROOM: Budget = Budget {
+        files: 10,
+        bytes: 1 << 20,
+    };
+
+    #[test]
+    fn definitions_land_at_stable_paths_and_a_second_export_changes_nothing() {
+        let (signing, trust) = key("site-a");
+        let tree = tempfile::tempdir().unwrap();
+        let done = export(
+            tree.path(),
+            [entry("hot-tank", RULE), entry("cold-tank", RULE)],
+            &signing,
+            ROOM,
+        )
+        .unwrap();
+        assert_eq!(done.written, ["rule/hot-tank.yaml", "rule/cold-tank.yaml"]);
+        let text = std::fs::read_to_string(tree.path().join("rule/hot-tank.yaml")).unwrap();
+        assert_eq!(read(&text, limits(), &trust).unwrap().canonical, RULE);
+        let again = export(tree.path(), [entry("hot-tank", RULE)], &signing, ROOM).unwrap();
+        assert_eq!((again.written.len(), again.unchanged), (0, 1));
+    }
+
+    #[test]
+    fn a_refused_entry_or_an_export_over_budget_writes_nothing() {
+        let (signing, _) = key("site-a");
+        let tree = tempfile::tempdir().unwrap();
+        let refused = export(
+            tree.path(),
+            [entry("fine", RULE), entry("../escape", RULE)],
+            &signing,
+            ROOM,
+        );
+        assert!(matches!(refused, Err(Stopped::Refused { .. })));
+        let over = export(
+            tree.path(),
+            (0..3).map(|i| entry(&format!("r{i}"), RULE)),
+            &signing,
+            Budget {
+                files: 2,
+                bytes: 1 << 20,
+            },
+        );
+        assert!(matches!(over, Err(Stopped::Budget("definitions"))));
+        let big = export(
+            tree.path(),
+            [entry("big", &"x\n".repeat(10_000))],
+            &signing,
+            Budget {
+                files: 10,
+                bytes: 1000,
+            },
+        );
+        assert!(matches!(big, Err(Stopped::Budget("bytes"))));
+        assert_eq!(std::fs::read_dir(tree.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn an_unwritable_tree_stops_with_its_path() {
+        let (signing, _) = key("site-a");
+        let tree = tempfile::tempdir().unwrap();
+        // A file where the kind's folder should be.
+        std::fs::write(tree.path().join("rule"), b"not a folder").unwrap();
+        let stopped = export(tree.path(), [entry("hot-tank", RULE)], &signing, ROOM);
+        assert!(matches!(stopped, Err(Stopped::Io { .. })), "{stopped:?}");
+    }
+}
