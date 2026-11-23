@@ -158,7 +158,9 @@ describe('the sources step', () => {
     const panel = screen.getByRole('group', { name: t.newSource });
     fireEvent.change(within(panel).getByLabelText('Address'), { target: { value: '10.9.9.9' } });
     fireEvent.click(within(panel).getByRole('button', { name: t.test }));
-    expect(await within(panel).findByRole('alert')).toHaveProperty('textContent', t.testRefused('connect failed: connection refused'));
+    const reported = (await within(panel).findByRole('alert')).textContent;
+    expect(reported).toContain(en.changePartial(2, 3));
+    expect(reported).toContain(t.testRefused('connect failed: connection refused'));
   });
 
   it('adds from one panel at the clicked card, with every setting, and leaves exactly one row and no open form', async () => {

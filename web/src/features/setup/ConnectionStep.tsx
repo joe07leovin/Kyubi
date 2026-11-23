@@ -133,7 +133,7 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
                 />
               )}
             </section>
-            <StepFoot back={back} label={label} disabled={!ready} busy={edit.busy} problem={edit.problem} onGo={onDone} />
+            <StepFoot back={back} label={label} disabled={!ready} busy={edit.busy} problem={newPack === null ? edit.problem : null} onGo={onDone} />
           </div>
         );
       }}
@@ -239,7 +239,7 @@ function NewConnection({ direction, pack, taken, edit, onAdded, onCancel }: {
             {g.fields.map((f) => (isFileField(f)
               ? <CertificateField key={f.id} id={`new-${direction}-${f.id}`} field={f} kept={null} picked={(pems[f.id] ?? '') !== ''} busy={edit.busy} upload={(pem) => { edit.clear(); setPems({ ...pems, [f.id]: pem }); }} />
               : f.kind.type === 'reference'
-              ? <div key={f.id} className="secret"><TextField id={`new-${direction}-${f.id}`} label={plainLabel(f.label)} type="password" autoComplete="new-password" value={secrets[f.id] ?? ''} onChange={(v) => { edit.clear(); setSecrets({ ...secrets, [f.id]: v }); }} /><p className="help">{t.secretNote}</p></div>
+              ? <div key={f.id} className="secret"><TextField id={`new-${direction}-${f.id}`} label={<Truncate text={plainLabel(f.label)} />} type="password" autoComplete="new-password" value={secrets[f.id] ?? ''} onChange={(v) => { edit.clear(); setSecrets({ ...secrets, [f.id]: v }); }} /><p className="help">{t.secretNote}</p></div>
               : <Field key={f.id} id={`new-${direction}-${f.id}`} field={f} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />))}
           </div>
         </fieldset>
@@ -330,7 +330,7 @@ function ListField({ id, field, value, onChange }: { readonly id: string; readon
   const problems = lineProblems(lines);
   return (
     <div className="field-with-help">
-      <label htmlFor={id}>{field.label}</label>
+      <label htmlFor={id}><Truncate text={field.label} /></label>
       <textarea id={id} className="input" {...TECHNICAL} rows={Math.min(LIST_ROWS.most, Math.max(LIST_ROWS.least, lines.length + 1))} value={text} required={field.required}
         onChange={(e) => { setText(e.target.value); onChange(asList(JSON.stringify(typedLines(e.target.value)))); }} />
       <p className="help">{t.onePerLine} {field.help.replace(/^JSON array[;,.]?\s*/u, '')}</p>
@@ -361,7 +361,7 @@ function DurationField({ id, field, min, max, value, onChange }: { readonly id: 
   const shown = ms === null || !Number.isFinite(ms) ? '' : String(ms / by);
   return (
     <div className="field-with-help">
-      <label htmlFor={id}>{field.label}</label>
+      <label htmlFor={id}><Truncate text={field.label} /></label>
       <span className="duration">
         <input id={id} className="input" inputMode="decimal" {...TECHNICAL} value={shown} required={field.required}
           onChange={(e) => { const typed = e.target.value.trim(); onChange(typed === '' ? '' : String(Math.round(Number(typed) * by))); }} />
@@ -550,7 +550,7 @@ function Field({ id, field, value, onChange, connection }: { readonly id: string
     const options = kind.type === 'boolean' ? [{ value: 'true', label: t.yes }, { value: 'false', label: t.no }] : kind.options;
     return (
       <div className="field">
-        <label htmlFor={id}>{field.label}</label>
+        <label htmlFor={id}><Truncate text={field.label} /></label>
         <select id={id} className="select" value={value} onChange={(e) => { onChange(e.target.value); }}>
           {field.required ? null : <option value="">{en.absent}</option>}
           {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -567,7 +567,7 @@ function Field({ id, field, value, onChange, connection }: { readonly id: string
   }
   return (
     <div className="field-with-help">
-      <TextField id={id} label={field.label} value={value} onChange={onChange} required={field.required} technical />
+      <TextField id={id} label={<Truncate text={field.label} />} value={value} onChange={onChange} required={field.required} technical />
       {help === '' ? null : <p className="help">{help}</p>}
       {field.draft === null || connection === undefined ? null : <FieldAsk id={id} connection={connection} field={field} onDraft={onChange} />}
     </div>

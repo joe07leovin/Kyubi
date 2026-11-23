@@ -215,6 +215,20 @@ async function oneMachine(page) {
 
 /** name → how to reach it (signed in, theme set). */
 const shots = {
+  'setup-edit-recovery.built': async (p) => {
+    await setupAt(p, 'Sources');
+    await p.locator('.adapter-grid .pkg-act button').first().click();
+    let reviewed = false;
+    await p.route('**/v1/set-up/review', (route) => {
+      if (reviewed) { return route.fulfill({ status: 409, json: { error: 'conflict' } }); }
+      reviewed = true;
+      return route.fallback();
+    });
+    await p.getByRole('button', { name: 'Add to site', exact: true }).click();
+    const partial = p.getByRole('alert').filter({ hasText: /changes were saved/u });
+    await partial.waitFor();
+    await partial.scrollIntoViewIfNeeded();
+  },
   'sign-in.built-retry': async (p) => {
     await p.route('**/v1/look', async (route) => {
       if (route.request().postDataJSON()?.operation !== 'screens') { return route.fallback(); }
@@ -470,7 +484,7 @@ if (process.env.KYUBI_SHOTS_LONG !== '0') {
   const page = await context.newPage();
   await stub(page, { ask: true });
   await signIn(page, 'light');
-  for (const [name, reach] of [...Object.entries(shots).filter(([n]) => !n.startsWith('setup')), ...Object.entries(polish).map(([n, route]) => [`polish-${n}`, (p) => open(p, route)])]) {
+  for (const [name, reach] of [...Object.entries(shots).filter(([n]) => (!n.startsWith('setup') || n === 'setup-edit-recovery.built' || n === 'setup-unsaved.built')), ...Object.entries(polish).map(([n, route]) => [`polish-${n}`, (p) => open(p, route)])]) {
     if (!name.includes(only)) { continue; }
     try { await reach(page); } catch (error) { failures.push(`${name} long text: could not be reached: ${String(error).split('\n')[0]}`); continue; }
     const found = await longTextProblems(page);
