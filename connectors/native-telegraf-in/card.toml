@@ -11,5 +11,7 @@ description = "Takes metrics sent by Telegraf."
 
 [[packages]]
 name = "native-telegraf-in"
+# Its own id (the manifest's): the one name installers and `adapters bundled --set` use.
+id = "native-telegraf-in"
 crate = "native-telegraf-in"
 binary = "native-telegraf-in"

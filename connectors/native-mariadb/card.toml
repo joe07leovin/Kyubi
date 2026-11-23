@@ -11,6 +11,8 @@ description = "Sends sealed readings to a MariaDB table."
 
 [[packages]]
 name = "native-mariadb"
+# Its own id (the manifest's): the one name installers and `adapters bundled --set` use.
+id = "native-mariadb"
 crate = "native-mysql"
 binary = "native-mysql"
 arguments = ["--profile", "{folder}/profile.toml", "--package", "{package}"]

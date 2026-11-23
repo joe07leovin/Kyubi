@@ -13,5 +13,7 @@ suggested_for = ["edge-screen", "central", "everything"]
 
 [[packages]]
 name = "native-opcua"
+# Its own id (the manifest's): the one name installers and `adapters bundled --set` use.
+id = "kyubi-opcua-native"
 crate = "kyubi-connectors"
 binary = "kyubi-opcua-adapter"

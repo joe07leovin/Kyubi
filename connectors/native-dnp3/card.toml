@@ -11,5 +11,7 @@ description = "Reads DNP3 outstations (utilities, water, energy)."
 
 [[packages]]
 name = "native-dnp3"
+# Its own id (the manifest's): the one name installers and `adapters bundled --set` use.
+id = "native-dnp3"
 crate = "native-dnp3"
 binary = "native-dnp3"

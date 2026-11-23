@@ -94,10 +94,19 @@ fn bundled(config: &Path, set: Option<&str>, json: bool) -> Result<()> {
             catalog.display()
         );
     }
-    let policy = kyubi_collector::settings::effective(config)?;
+    // The site's package limits when this account can read the settings; otherwise (the
+    // installer's Modify as an administrator, the settings owned by the service) the shipped
+    // limits. Packages are files and their registry: no settings, keys or log are needed.
+    let limits = match kyubi_collector::settings::effective(config) {
+        Ok(policy) => policy.packages,
+        Err(why) => {
+            eprintln!("Package limits as shipped: the site settings cannot be read here ({why})");
+            kyubi_collector::settings::bootstrap().packages
+        }
+    };
     let mut repository = kyubi_config::packages::DirectoryPackages::in_state(
         &kyubi_collector::state::dir(config),
-        policy.packages,
+        limits,
     )
     .map_err(anyhow::Error::msg)?;
     let offered: std::collections::BTreeSet<String> = repository
@@ -137,15 +146,20 @@ fn bundled(config: &Path, set: Option<&str>, json: bool) -> Result<()> {
         .filter(|id| !id.is_empty())
         .map(str::to_owned)
         .collect();
+    // A name that is no package of this program is reported, with the ids that are; the
+    // others are still installed (one wrong name never refuses the rest).
     let unknown: Vec<_> = wanted.difference(&offered).cloned().collect();
+    let mut failed = unknown.len();
     if !unknown.is_empty() {
-        anyhow::bail!(
-            "Not adapters that came with this program: {}. Nothing was changed.",
-            unknown.join(", ")
+        println!(
+            "failed {}: not adapters that came with this program; these are: {}",
+            unknown.join(", "),
+            offered.iter().cloned().collect::<Vec<_>>().join(", ")
         );
     }
+    let wanted: std::collections::BTreeSet<String> =
+        wanted.intersection(&offered).cloned().collect();
     let entitlement = kyubi_config::packages::AllFree;
-    let mut failed = 0_usize;
     let mut to_install = Vec::new();
     for id in wanted.difference(&installed) {
         match entitlement.allows(id) {

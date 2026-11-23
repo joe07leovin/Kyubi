@@ -172,13 +172,17 @@ KYUBI_ADAPTER_READ
 # kyubi_install_adapters <program> <settings> <data> <user> <kept-file>: installs the chosen
 # adapters this build ships (as root, then given to the service's account), unregisters the
 # others unless a connection uses them, and keeps the list for the next upgrade.
+# KYUBI_ADAPTERS_FAILED is 1 when any was not: the script then ends with a failure, after the
+# box is otherwise set up.
 kyubi_install_adapters() {
     list=""
     for package in $KYUBI_ADAPTERS_CHOSEN; do
-        [ -d "$1/adapters/$package" ] && list="$list,$package"
+        list="$list,$package"
     done
+    KYUBI_ADAPTERS_FAILED=0
     if ! "$1/kyubi" --config "$2/kyubi.toml" adapters bundled --set "${list#,}"; then
         echo "Kyubi: some adapters were not installed or removed; see the lines above." >&2
+        KYUBI_ADAPTERS_FAILED=1
     fi
     chown -R "$4:$4" "$3/adapter-packages" 2>/dev/null || true
     printf '%s\n' "$KYUBI_ADAPTERS_NAMES" >"$5.tmp" && mv -f "$5.tmp" "$5"

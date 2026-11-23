@@ -11,5 +11,7 @@ description = "Reads machine tools through an MTConnect agent."
 
 [[packages]]
 name = "native-mtconnect"
+# Its own id (the manifest's): the one name installers and `adapters bundled --set` use.
+id = "native-mtconnect"
 crate = "native-mtconnect"
 binary = "native-mtconnect"

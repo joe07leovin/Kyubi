@@ -28,6 +28,10 @@ struct DistributionCatalog {
 #[serde(deny_unknown_fields)]
 struct BundledPackage {
     directory: String,
+    /// The package's own id (its manifest's), the one name installers and `--set` use; checked
+    /// against the manifest. Catalogues made before 0.3.1 do not carry it.
+    #[serde(default)]
+    id: Option<String>,
     digest: String,
 }
 
@@ -229,6 +233,13 @@ impl DirectoryPackages {
             let review = self.review(&source).map_err(|error| error.to_string())?;
             if review.package.digest != bundled.digest {
                 return Err("Bundled package differs from its distribution pin".into());
+            }
+            if bundled
+                .id
+                .as_ref()
+                .is_some_and(|id| *id != review.package.manifest.id)
+            {
+                return Err("Bundled package id differs from its manifest's".into());
             }
             candidates.push(Bundled {
                 folder: path,
@@ -896,10 +907,12 @@ mod tests {
             packages: vec![
                 BundledPackage {
                     directory: "independent-a".into(),
+                    id: None,
                     digest: pin(&a),
                 },
                 BundledPackage {
                     directory: "independent-b".into(),
+                    id: None,
                     digest: pin(&b),
                 },
             ],
@@ -950,10 +963,12 @@ mod tests {
             packages: vec![
                 BundledPackage {
                     directory: "independent-a".into(),
+                    id: None,
                     digest: pin(&a),
                 },
                 BundledPackage {
                     directory: "independent-b".into(),
+                    id: None,
                     digest: "00".repeat(32),
                 },
             ],
@@ -971,6 +986,14 @@ mod tests {
         assert_eq!(installed.len(), 2);
         assert_eq!(repository.install_bundled(&catalog).unwrap().len(), 2);
         assert_eq!(repository.installed().unwrap().len(), 2);
+        // The catalogue's id is the package's own: one that is not refuses the catalogue.
+        data.packages[1].id = Some("not-its-id".into());
+        fs::write(&catalog, toml::to_string(&data).unwrap()).unwrap();
+        assert!(repository.bundled(&catalog).is_err());
+        data.packages[1].id = Some("independent-b".into());
+        fs::write(&catalog, toml::to_string(&data).unwrap()).unwrap();
+        assert_eq!(repository.bundled(&catalog).unwrap().len(), 2);
+        data.packages[1].id = None;
         data.packages[0].directory = "../outside".into();
         fs::write(&catalog, toml::to_string(&data).unwrap()).unwrap();
         assert!(repository.install_bundled(&catalog).is_err());

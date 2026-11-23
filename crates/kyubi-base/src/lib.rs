@@ -238,7 +238,12 @@ fn run(program: role::Program) -> anyhow::Result<()> {
     }
     // Encryption at rest: the site's cipher for every log this process opens. `kyubi keys`
     // works on the keys themselves (a restore runs before the keys open).
-    if !matches!(cli.command, Some(Command::Keys(_))) {
+    // Bundled adapters are package files and their registry, never a log: the installer's
+    // Modify runs this as an administrator, who cannot (and need not) open the service's keys.
+    if !matches!(
+        cli.command,
+        Some(Command::Keys(_) | Command::Adapters(cli::AdaptersCommand::Bundled { .. }))
+    ) {
         kyubi_collector::at_rest::install(&cli.config, kyubi_collector::log_view::now().get())?;
     }
     let credentials: std::sync::Arc<dyn kyubi_credentials::CredentialProvider> =

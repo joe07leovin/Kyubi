@@ -71,3 +71,7 @@ elif [ -n "$browser" ]; then
 else
     echo "Set up a source, then: systemctl start {name}"
 fi
+# Any adapter not installed or removed: the install reports a failure (the lines above say which).
+if [ "${KYUBI_ADAPTERS_FAILED:-0}" = 1 ]; then
+    exit 1
+fi

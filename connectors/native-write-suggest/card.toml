@@ -7,5 +7,7 @@ tags = ["Output", "Rules", "Writes"]
 description = "Turns a rule's write suggestion into a request a person approves on the Writes screen."
 [[packages]]
 name = "native-write-suggest"
+# Its own id (the manifest's): the one name installers and `adapters bundled --set` use.
+id = "native-write-suggest"
 crate = "native-write-suggest"
 binary = "native-write-suggest"

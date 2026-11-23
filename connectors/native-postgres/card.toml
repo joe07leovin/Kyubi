@@ -11,5 +11,7 @@ description = "Sends sealed readings to a PostgreSQL table."
 
 [[packages]]
 name = "native-postgres"
+# Its own id (the manifest's): the one name installers and `adapters bundled --set` use.
+id = "native-postgres"
 crate = "native-postgres"
 binary = "native-postgres"

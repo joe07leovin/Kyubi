@@ -11,5 +11,7 @@ description = "Sends sealed readings to Kafka."
 
 [[packages]]
 name = "native-kafka"
+# Its own id (the manifest's): the one name installers and `adapters bundled --set` use.
+id = "kyubi-kafka-native"
 crate = "kyubi-kafka"
 binary = "kyubi-kafka-adapter"

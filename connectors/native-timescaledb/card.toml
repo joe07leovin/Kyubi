@@ -11,6 +11,8 @@ description = "Sends sealed readings to TimescaleDB."
 
 [[packages]]
 name = "native-timescaledb"
+# Its own id (the manifest's): the one name installers and `adapters bundled --set` use.
+id = "native-timescaledb"
 crate = "native-postgres"
 binary = "native-postgres"
 arguments = ["--profile", "{folder}/profile.toml", "--package", "{package}"]

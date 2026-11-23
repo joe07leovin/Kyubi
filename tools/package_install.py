@@ -342,15 +342,29 @@ def adapter_choices(catalogue: Path | None, profile_keys: list[str]) -> list[dic
     every card's packages when no catalogue is given, for previews and tests). Each has its
     card key, title, one line, group (in, out or other, from its tags), packages, and the
     roles it is ticked for: every role for "everything", else the card's suggested_for."""
+    cards = [(card, tomllib.loads(card.read_text(encoding="utf-8")))
+             for card in sorted((ROOT / "connectors").glob("*/card.toml"))]
+    # One identity: a package is named by its own id (its manifest's, on its card), never by
+    # the folder it is packed in; the folder name only finds the card's entry.
+    ids = {}
+    for card, data in cards:
+        for entry in data.get("packages", []):
+            if not entry.get("id"):
+                raise SystemExit(f"package_install: {card}: package {entry['name']} has no id")
+            ids[entry["name"]] = entry["id"]
     shipped = None
     if catalogue is not None:
         data = tomllib.loads(catalogue.read_text(encoding="utf-8")) if catalogue.is_file() else {"packages": []}
-        shipped = {p["directory"] for p in data.get("packages", [])}
+        shipped = set()
+        for entry in data.get("packages", []):
+            known = ids.get(entry["directory"])
+            if known is None or entry.get("id", known) != known:
+                raise SystemExit(f"package_install: {catalogue}: {entry['directory']} is not the package its card names")
+            shipped.add(known)
     choices = []
-    for card in sorted((ROOT / "connectors").glob("*/card.toml")):
-        data = tomllib.loads(card.read_text(encoding="utf-8"))
+    for card, data in cards:
         # A vendor profile card (openMAINT, SAP ...) ships inside the package it is a profile of.
-        own = [p["name"] for p in data.get("packages", [])] or [data.get("profile", {}).get("of", "")]
+        own = [p["id"] for p in data.get("packages", [])] or [ids.get(data.get("profile", {}).get("of", ""), "")]
         packages = [p for p in own if p and (shipped is None or p in shipped)]
         if not packages:
             continue

@@ -13,12 +13,16 @@ suggested_for = ["edge-screen", "central", "everything"]
 
 [[packages]]
 name = "native-mqtt-json"
+# Its own id (the manifest's): the one name installers and `adapters bundled --set` use.
+id = "kyubi-mqtt-json"
 crate = "kyubi-mqtt"
 binary = "kyubi-mqtt-adapter"
 arguments = ["--format", "json"]
 
 [[packages]]
 name = "native-mqtt-sparkplug"
+# Its own id (the manifest's): the one name installers and `adapters bundled --set` use.
+id = "kyubi-mqtt-sparkplug"
 crate = "kyubi-mqtt"
 binary = "kyubi-mqtt-adapter"
 arguments = ["--format", "sparkplug"]

@@ -11,5 +11,7 @@ description = "Sends the sealed log to another Kyubi."
 
 [[packages]]
 name = "sealed-link"
+# Its own id (the manifest's): the one name installers and `adapters bundled --set` use.
+id = "sealed-link"
 crate = "sealed-link"
 binary = "sealed-link"

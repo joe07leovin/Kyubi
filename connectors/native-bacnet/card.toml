@@ -11,5 +11,7 @@ description = "Reads BACnet/IP building and plant controllers."
 
 [[packages]]
 name = "native-bacnet"
+# Its own id (the manifest's): the one name installers and `adapters bundled --set` use.
+id = "native-bacnet"
 crate = "native-bacnet"
 binary = "native-bacnet"

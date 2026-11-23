@@ -7,5 +7,7 @@ tags = ["Scan", "Malware"]
 description = "Holds a file from outside in quarantine until ClamAV on this computer finds it clean."
 [[packages]]
 name = "native-clamav-scan"
+# Its own id (the manifest's): the one name installers and `adapters bundled --set` use.
+id = "native-clamav-scan"
 crate = "native-clamav-scan"
 binary = "native-clamav-scan"

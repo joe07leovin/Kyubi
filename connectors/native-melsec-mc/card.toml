@@ -11,5 +11,7 @@ description = "Reads Mitsubishi MELSEC PLCs over MC protocol."
 
 [[packages]]
 name = "native-melsec-mc"
+# Its own id (the manifest's): the one name installers and `adapters bundled --set` use.
+id = "native-melsec-mc"
 crate = "native-melsec-mc"
 binary = "native-melsec-mc"

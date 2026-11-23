@@ -11,5 +11,7 @@ description = "Sends sealed readings to InfluxDB."
 
 [[packages]]
 name = "native-influxdb"
+# Its own id (the manifest's): the one name installers and `adapters bundled --set` use.
+id = "native-influxdb"
 crate = "native-influxdb"
 binary = "native-influxdb"

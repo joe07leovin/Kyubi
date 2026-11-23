@@ -11,5 +11,7 @@ description = "Takes readings pushed to Kyubi over HTTP."
 
 [[packages]]
 name = "native-http-in"
+# Its own id (the manifest's): the one name installers and `adapters bundled --set` use.
+id = "native-http-in"
 crate = "native-http-in"
 binary = "native-http-in"

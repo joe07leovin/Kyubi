@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -262,8 +263,25 @@ class Adapters(unittest.TestCase):
 
     def test_only_what_the_build_ships_is_offered(self):
         choices = self.choices(["native-opcua", "native-mqtt-json"])
+        # Named by the packages' own ids, never the folders they are packed in.
         self.assertEqual([(c["key"], c["packages"]) for c in choices],
-                         [("native-mqtt", ["native-mqtt-json"]), ("native-opcua", ["native-opcua"])])
+                         [("native-mqtt", ["kyubi-mqtt-json"]), ("native-opcua", ["kyubi-opcua-native"])])
+
+    def test_a_catalogue_whose_id_is_not_its_card_s_is_refused(self):
+        folder = Path(tempfile.mkdtemp())
+        catalogue = folder / "catalog.toml"
+        catalogue.write_text('version = 1\n\n[[packages]]\ndirectory = "native-opcua"\n'
+                             'id = "native-opcua"\ndigest = "x"\n')
+        with self.assertRaises(SystemExit):
+            package_install.adapter_choices(catalogue, self.keys)
+        catalogue.write_text('version = 1\n\n[[packages]]\ndirectory = "native-opcua"\n'
+                             'id = "kyubi-opcua-native"\ndigest = "x"\n')
+        self.assertEqual(package_install.adapter_choices(catalogue, self.keys)[0]["packages"], ["kyubi-opcua-native"])
+
+    def test_every_card_package_has_its_own_id(self):
+        for card in sorted((ROOT / "connectors").glob("*/card.toml")):
+            for entry in tomllib.loads(card.read_text())["packages"] if "packages" in tomllib.loads(card.read_text()) else []:
+                self.assertTrue(entry.get("id"), f"{card}: {entry['name']}")
 
     def test_the_adapters_page_has_one_section_per_adapter_with_its_title_and_line(self):
         choices = self.choices()
@@ -307,8 +325,8 @@ class Adapters(unittest.TestCase):
     def test_linux_and_macos_take_the_role_s_adapters_kyubi_adapters_or_the_kept_list(self):
         code, out = self.shell({"ROLE": "edge-screen"})
         self.assertEqual(code, 0, out)
-        self.assertIn("native-mqtt-json", out)
-        self.assertIn("native-opcua", out)
+        self.assertIn("kyubi-mqtt-json", out)
+        self.assertIn("kyubi-opcua-native", out)
         code, out = self.shell({"ROLE": "everything"})
         self.assertIn("native-http-json", out)
         self.assertIn("native-timescaledb", out)
@@ -319,7 +337,10 @@ class Adapters(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(out.strip().split("chosen=")[1].split(), ["native-postgres", "native-bacnet"])
         code, out = self.shell({"ROLE": "everything"}, kept="native-kafka\n")
-        self.assertEqual(out.strip().split("chosen=")[1].split(), ["native-kafka"])
+        self.assertEqual(out.strip().split("chosen=")[1].split(), ["kyubi-kafka-native"])
+        # A package id names that package; a card key all the card's.
+        code, out = self.shell({"ROLE": "edge", "KYUBI_ADAPTERS": "kyubi-mqtt-sparkplug"})
+        self.assertEqual(out.strip().split("chosen=")[1].split(), ["kyubi-mqtt-sparkplug"])
 
     def test_an_unknown_or_hostile_adapter_is_refused_before_anything_changes(self):
         for name in ("nope", "a;rm", "../x"):

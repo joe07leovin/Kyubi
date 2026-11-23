@@ -8,5 +8,7 @@ tags = ["Plant", "Poll", "SQL", "Database", "PostgreSQL", "SQL Server"]
 description = "Reads values from a SQL database table."
 [[packages]]
 name = "native-sql-in"
+# Its own id (the manifest's): the one name installers and `adapters bundled --set` use.
+id = "native-sql-in"
 crate = "native-sql-in"
 binary = "native-sql-in"

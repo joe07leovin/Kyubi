@@ -105,3 +105,7 @@ if [ -n "$first_run" ]; then
         sudo -u "$console" open "{first_run}" >/dev/null 2>&1 || true
     fi
 fi
+# Any adapter not installed or removed: the install reports a failure (the lines above say which).
+if [ "${KYUBI_ADAPTERS_FAILED:-0}" = 1 ]; then
+    exit 1
+fi

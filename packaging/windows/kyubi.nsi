@@ -172,7 +172,7 @@ Function .onInit
     SetErrorLevel 3
     Quit
   ${EndIf}
-  ; The adapters: /ADAPTERS=a,b (card keys or package ids), else those of an earlier install
+  ; The adapters: /ADAPTERS=a,b (card keys or package ids, as the catalogue names them), else those of an earlier install
   ; (Modify), else the role's (set when the role is chosen). An unknown name stops here.
   StrCpy $AdaptersFixed 0
   ClearErrors
@@ -306,6 +306,13 @@ Section "-Kyubi"
   Pop $1
   Push "Adapters (exit $0): $1"
   Call InstallLog
+  ; Any adapter not installed or removed: the install still finishes, and says so by its exit
+  ; code (a silent install's caller sees it), the lines above naming which and why.
+  ${If} $0 != 0
+    Push "Adapters: not all were installed or removed (exit code 5)."
+    Call InstallLog
+    SetErrorLevel 5
+  ${EndIf}
   ${If} ${FileExists} "${DATA}\adapter-packages\*.*"
     nsExec::ExecToLog 'icacls "${DATA}\adapter-packages" /reset /T /C /Q'
     Pop $0

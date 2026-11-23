@@ -11,5 +11,7 @@ description = "Reads Omron PLCs over FINS."
 
 [[packages]]
 name = "native-fins"
+# Its own id (the manifest's): the one name installers and `adapters bundled --set` use.
+id = "kyubi-fins-native"
 crate = "kyubi-fins"
 binary = "kyubi-fins-adapter"

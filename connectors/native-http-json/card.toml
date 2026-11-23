@@ -11,5 +11,7 @@ description = "Reads business records from an HTTP JSON service."
 
 [[packages]]
 name = "native-http-json"
+# Its own id (the manifest's): the one name installers and `adapters bundled --set` use.
+id = "native-http-json"
 crate = "native-http-json"
 binary = "native-http-json"

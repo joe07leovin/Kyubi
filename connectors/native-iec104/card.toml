@@ -11,5 +11,7 @@ description = "Reads IEC 60870-5-104 stations."
 
 [[packages]]
 name = "native-iec104"
+# Its own id (the manifest's): the one name installers and `adapters bundled --set` use.
+id = "kyubi-iec104-native"
 crate = "kyubi-iec104"
 binary = "kyubi-iec104-adapter"

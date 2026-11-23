@@ -11,5 +11,7 @@ description = "Sends sealed readings to a MySQL table."
 
 [[packages]]
 name = "native-mysql"
+# Its own id (the manifest's): the one name installers and `adapters bundled --set` use.
+id = "native-mysql"
 crate = "native-mysql"
 binary = "native-mysql"
