@@ -8,6 +8,7 @@ import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { siteName, useSite } from '../../app/site';
 import { useUrlState } from '../../app/url';
+import { useAttention } from '../../app/Faults';
 import type { SourcesView } from '../../api/types';
 import { AdapterIcon } from '../../components/AdapterIcon';
 import { Age } from '../../components/Age';
@@ -63,14 +64,15 @@ export function SiteScreen() {
 
 function Overview({ view, at }: { readonly view: SourcesView; readonly at: number }) {
   const { settings } = useEngine();
+  const attention = useAttention();
   const [selected, setSelected] = useUrlState('selected');
   const ins = view.sources.map((s) => sourceEnd(s, at, settings.stale_after_ms));
   const outs = view.overview.outputs.map((o) => outputEnd(o, at));
   const chosen = selected !== '' ? selected : (ins[0]?.id ?? outs[0]?.id ?? '');
   return <>
     <SiteFlow
-      inbound={{ title: t.boxes(t.in, ins.length + view.not_shown), summary: sideSummary(ins), ends: ins, empty: t.noSources, add: { label: t.addSource, href: '#/setup?step=sources', primary: true } }}
-      outbound={{ title: t.boxes(t.out, outs.length + view.overview.outputs_not_shown), summary: sideSummary(outs), ends: outs, empty: t.noOutputs, add: { label: t.addOutput, href: '#/setup?step=outputs' } }}
+      inbound={{ title: t.boxes(t.in, ins.length + view.not_shown), summary: sideSummary(ins, view.not_shown), ends: ins, empty: t.noSources, add: { label: t.addSource, href: '#/setup?step=sources', primary: !attention.visible } }}
+      outbound={{ title: t.boxes(t.out, outs.length + view.overview.outputs_not_shown), summary: sideSummary(outs, view.overview.outputs_not_shown), ends: outs, empty: t.noOutputs, add: { label: t.addOutput, href: '#/setup?step=outputs' } }}
       hub={<Hub view={view} />}
       selected={chosen}
       onSelect={setSelected}

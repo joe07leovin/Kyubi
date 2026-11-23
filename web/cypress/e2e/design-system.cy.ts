@@ -61,7 +61,7 @@ describe('design-system gate', () => {
     });
   });
 
-  it('set-up plates (owner 2026-11-23): every titled region a panel plate, the preview 1 : 2, the sample in an inset', () => {
+  it('keeps set-up groups on the canvas and the comparison preview at 1 : 2', () => {
     cy.intercept('POST', '/v1/look', (request) => {
       if (at(request.body, 'operation') === 'setup_draft') {
         request.continue((response) => {
@@ -76,8 +76,9 @@ describe('design-system gate', () => {
       expect(plate, `${$title.text()} is a plate's title`).not.to.equal(null);
       if (plate === null) { return; }
       const style = getComputedStyle(plate);
-      expect(style.borderTopLeftRadius).to.equal('8px');
-      expect(style.paddingTop).to.equal('24px');
+      expect(style.backgroundColor).to.equal('rgba(0, 0, 0, 0)');
+      expect(style.borderTopWidth).to.equal('1px');
+      expect(style.borderInlineStartWidth).to.equal('0px');
       expect(getComputedStyle($title[0]).fontSize).to.equal('16px');
     });
     cy.get('details.machine-types').should('not.exist');
@@ -111,16 +112,12 @@ describe('design-system gate', () => {
         expect(getComputedStyle($panel[0]).backgroundColor, 'panel on its own ground').not.to.equal(page);
       });
     });
-    // Secondary actions (owner 2026-11-23): a blued outline with blued text on the ground, never
-    // filled, so they read as buttons and never as the primary.
-    cy.get('.btn').first().then(($primary) => {
-      const blued = getComputedStyle($primary[0]).backgroundColor;
-      cy.get('main .btn-2').first().should(($button) => {
-        const style = getComputedStyle($button[0]);
-        expect(style.backgroundColor, 'secondary is not filled').to.equal('rgba(0, 0, 0, 0)');
-        expect(style.borderTopColor, 'secondary outline is blued').to.equal(blued);
-        expect(style.color, 'secondary text is blued').to.equal(blued);
-      });
+    cy.get('main .btn-2').first().should(($button) => {
+      const style = getComputedStyle($button[0]);
+      const dark = style.colorScheme === 'dark';
+      expect(style.backgroundColor, 'secondary is transparent').to.equal('rgba(0, 0, 0, 0)');
+      expect(style.borderTopColor, 'secondary uses the functional outline').to.equal(dark ? 'rgb(130, 149, 174)' : 'rgb(116, 122, 127)');
+      expect(style.color, 'secondary has neutral primary text').to.equal(dark ? 'rgb(238, 234, 224)' : 'rgb(17, 18, 19)');
     });
     // The Ask panel eases in over --dur-base, transform and opacity only.
     cy.contains('button', en.ask).click();
@@ -455,8 +452,9 @@ describe('design-system gate', () => {
 
   it('does not increase overflow with long site, box, adapter and signal names', () => {
     const long = 'Northern-packaging-hall-line-12-filler-and-capper-main-controller';
-    cy.intercept('POST', '/v1/look', (request) => {
-      request.continue((response) => {
+    cy.task('token').then((token) =>
+      cy.request({ method: 'POST', url: '/v1/look', headers: { Authorization: `Bearer ${String(token)}` }, body: { operation: 'sources' }, log: false }),
+    ).then((response) => {
         const longer: unknown = JSON.parse(JSON.stringify(response.body)
           .replaceAll('simulated-source', `${long}-reader`)
           .replaceAll('simulated-stopped', `${long}-backup`)
@@ -464,8 +462,9 @@ describe('design-system gate', () => {
           .replaceAll('Simulated site', 'Cork packaging and filling plant, northern hall, building twelve')
           .replaceAll('simulated-edge', 'edge-box-in-the-northern-packaging-hall-cabinet-12')
           .replaceAll('"Simulator"', '"Sparkplug B over MQTT 5 with TLS and client certificates"'));
-        response.body = longer;
-      });
+        cy.intercept('POST', '/v1/look', (request) => {
+          if (at(request.body, 'operation') === 'sources') { request.reply({ body: longer }); }
+        });
     });
     login('/#/site');
     for (const [width, height] of [[1280, 720], [1366, 768]] as const) {

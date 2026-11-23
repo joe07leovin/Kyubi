@@ -132,19 +132,20 @@ export function Outbound({ view, at }: { readonly view: SourcesView; readonly at
 function Output({ output, end, at }: { readonly output: DestinationView; readonly end: FlowEnd; readonly at: number }) {
   const p = output.profile;
   const flow = useFlows()?.outputs.find((x) => x.output === output.id);
+  const delivery = [
+    ...(flow?.acknowledged == null ? [] : [{ label: f.confirmed, value: <span className="figure">{f.record(flow.acknowledged)}</span> }]),
+    ...(output.backlog === null ? [] : [{ label: t.facts.backlog, value: <span className="figure">{en.count(output.backlog)}</span> }]),
+    ...(output.at_ms === null ? [] : [{ label: t.facts.delivered, value: <Age at={output.at_ms} now={at} /> }]),
+    ...(flow?.records_per_second == null ? [] : [{ label: f.sentPerSecond, value: <span className="figure">{f.perSecond(flow.records_per_second)}</span> }]),
+  ];
   return <>
     <Head end={end} />
     {output.cause === null ? null : <p className="field-problem">{output.cause}</p>}
-    <div className="cols3">
-      <section aria-labelledby="output-now">
+    <div className="cols3 output-facts">
+      {delivery.length === 0 ? null : <section aria-labelledby="output-now">
         <h3 id="output-now" className="caption">{s.now}</h3>
-        <DetailList rows={[
-          { label: t.facts.backlog, value: output.backlog === null ? null : <span className="figure">{en.count(output.backlog)}</span> },
-          { label: t.facts.delivered, value: output.at_ms === null ? null : <Age at={output.at_ms} now={at} /> },
-          ...(flow?.records_per_second == null ? [] : [{ label: f.sentPerSecond, value: <span className="figure">{f.perSecond(flow.records_per_second)}</span> }]),
-          ...(flow?.acknowledged == null ? [] : [{ label: f.confirmed, value: <span className="figure">{f.record(flow.acknowledged)}</span> }]),
-        ]} />
-      </section>
+        <DetailList rows={delivery} />
+      </section>}
       <section aria-labelledby="output-other">
         <h3 id="output-other" className="caption">{s.otherSide}</h3>
         <DetailList rows={[

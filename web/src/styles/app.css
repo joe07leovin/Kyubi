@@ -205,7 +205,6 @@ label {
 .btn:disabled,
 .btn-2:disabled {
   cursor: not-allowed;
-  opacity: var(--disabled);
 }
 .acts {
   display: flex;
@@ -294,7 +293,7 @@ tr[data-tone] td {
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
 .mark-none {
-  border: var(--rule) solid var(--border-strong);
+  background: var(--status-unknown);
 }
 /* The word stays in ink; the mark beside it carries the colour. */
 .state-fault,
@@ -544,9 +543,9 @@ button, a[href], summary { -webkit-tap-highlight-color: transparent; }
 :where(button, a[href], summary):hover { color: var(--accent-primary-hover); }
 :where(input, select, textarea):hover:not(:disabled) { border-color: var(--text-primary); }
 :where(input, select, textarea):active:not(:disabled) { border-color: var(--accent-primary); }
-:where(button, a[href], summary, input, select, textarea):focus-visible { outline: var(--focus) solid var(--accent-primary); outline-offset: var(--focus); }
+:where(button, a[href], summary, input, select, textarea):focus-visible { outline: var(--focus) solid var(--focus-ring); outline-offset: var(--focus); }
 :where(button, a[href], summary):active { transform: scale(var(--press-scale)); }
-:where(button, input, select, textarea):disabled, [aria-disabled='true'] { opacity: var(--disabled); cursor: not-allowed; }
+:where(button, input, select, textarea):disabled, [aria-disabled='true'] { cursor: not-allowed; }
 :where(button, a, summary):disabled:active { transform: none; }
 :where(.view-tabs, .pager, .tree, .machine-list) :active { transform: none; }
 .h1 { font: var(--type-h2); }
@@ -685,7 +684,7 @@ button.step-item:hover .t { color: var(--accent-primary); }
 .choice-card[data-selected='true'] small { color: var(--sel-fg); }
 .tile-later, .choice-later { background: var(--layer-inset); color: var(--text-muted); cursor: default; }
 .choice-card input { position: absolute; opacity: 0; pointer-events: none; }
-.choice-card:has(input:focus-visible) { outline: var(--focus) solid var(--accent-primary); outline-offset: var(--focus); }
+.choice-card:has(input:focus-visible) { outline: var(--focus) solid var(--focus-ring); outline-offset: var(--focus); }
 .choice-top { display: flex; justify-content: space-between; gap: var(--space-2); align-items: baseline; }
 .choice-top small { font: var(--type-caption); color: var(--text-muted); white-space: nowrap; }
 .choice-title { font-weight: var(--weight-strong); overflow-wrap: anywhere; }
@@ -813,12 +812,12 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .flow-end-name small { margin-inline-start: var(--space-2); font: var(--type-caption); color: var(--text-muted); }
 .flow-end-note { font: var(--type-body-sm); color: var(--text-secondary); font-family: var(--font-data); text-align: end; overflow-wrap: anywhere; }
 .flow-add { align-self: start; font: var(--type-body-sm); font-weight: var(--weight-strong); }
-.end-wire path { fill: none; stroke: var(--fg-3); stroke-width: var(--rule); }
+.end-wire path { fill: none; stroke: var(--line-read); stroke-width: var(--rule); }
 .end-wire-stale path { stroke: var(--gilt); stroke-dasharray: var(--link-dash); }
 .end-wire-down path, .end-wire-down .end-cross { stroke: var(--signal); stroke-dasharray: var(--link-dash); }
 .end-wire-down .end-cross { stroke-dasharray: none; }
 .end-wire-off path, .end-wire-unknown path { stroke-dasharray: var(--link-dash); }
-.end-arrow path { fill: none; stroke: var(--fg-3); stroke-width: var(--rule); }
+.end-arrow path { fill: none; stroke: var(--line-read); stroke-width: var(--rule); }
 .end-arrow-stale path { stroke: var(--gilt); }
 .end-arrow-down path { stroke: var(--signal); }
 .hub-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-1); }
@@ -846,7 +845,7 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .ask-files .chip { align-items: center; gap: var(--space-2); min-height: var(--control); }
 .settings #ask .field { max-width: var(--measure); }
 .ask-attach { display: inline-flex; align-items: center; cursor: pointer; }
-.ask-attach:has(input:focus-visible) { outline: var(--focus) solid var(--accent-primary); outline-offset: var(--focus); }
+.ask-attach:has(input:focus-visible) { outline: var(--focus) solid var(--focus-ring); outline-offset: var(--focus); }
 .ask-attach[data-disabled] { cursor: default; color: var(--text-secondary); }
 .seg { display: inline-flex; border: var(--rule) solid var(--border-strong); border-radius: var(--radius-sm); }
 .seg button { border: 0; background: transparent; padding: var(--space-1) var(--space-3); color: var(--text-secondary); cursor: pointer; }
@@ -1017,7 +1016,7 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 /* The one upload flow: a button with its line; a drop anywhere shows one hint and one status. */
 .upload { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
 .drop-anywhere { position: relative; min-height: 100%; }
-.drop-anywhere[data-over='true'] { background: var(--sel-bg); outline: var(--rule) solid var(--accent-primary); outline-offset: calc(-1 * var(--space-2)); }
+.drop-anywhere[data-over='true'] { background: var(--sel-bg); outline: var(--rule) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-2)); }
 .drop-hint { position: sticky; top: 0; margin: 0; padding: var(--space-2) var(--space-3); background: var(--bg-surface); border-bottom: var(--rule) solid var(--border-subtle); }
 .drop-status { margin: var(--space-3) 0 0; }
 .documents-filing { display: block; font: var(--type-caption); color: var(--text-secondary); }
@@ -1038,9 +1037,7 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .dialog { animation: k-rise-in var(--dur-base) var(--ease-ui); }
 .scrim { animation: k-fade-in var(--dur-base) var(--ease-ui); }
 
-/* ===== Depth (owner 2026-11-22): layers, action roles and a five-step type scale. =====
-   Back to front: the page on --layer-page, panels and cards on --layer-panel, insets and the
-   selected thing on --layer-inset / --sel-bg; each edge a darker tone of its own ground. */
+/* Canvas, distinct inspectors and bounded comparisons. Nested groups share their parent surface. */
 body, main { background: var(--layer-page); }
 .top-bar { background: var(--layer-page); border-bottom-color: var(--edge-page); }
 .rail { background: var(--layer-panel); border-right: var(--rule) solid var(--edge-panel); }
@@ -1057,9 +1054,10 @@ body, main { background: var(--layer-page); }
 .panel th, .panel td { border-bottom-color: var(--edge-panel); }
 .panel .facts dt, .panel .facts dd { border-bottom-color: var(--edge-panel); }
 /* Something inside a panel that stands apart sits one layer further in. */
-.panel .panel, .panel .node-select, .panel .detail-row > td, .panel .chip { background: var(--layer-inset); border-color: var(--edge-inset); }
+.panel .node-select, .panel .detail-row > td, .panel .chip { background: var(--layer-inset); border-color: var(--edge-inset); }
+.panel .panel { background: transparent; border: 0; border-radius: 0; }
 .panel .node-select[aria-pressed='true'] { background: var(--sel-bg); color: var(--sel-fg); }
-/* A node's state is its box's tinted ground (data-tone); the button on it lets it show. */
+/* A node carries its state through its mark and readable label. */
 .panel .node-box[data-tone] .node-select:not([aria-pressed='true']) { background: transparent; }
 .site-detail, .split-detail { padding: var(--space-3) var(--space-4); background: var(--layer-panel); border: var(--rule) solid var(--edge-panel); border-radius: var(--radius-md); }
 .site-detail .facts dt, .site-detail .facts dd, .split-detail .facts dt, .split-detail .facts dd, .detail-head { border-bottom-color: var(--edge-panel); }
@@ -1072,14 +1070,16 @@ body, main { background: var(--layer-page); }
 /* Actions: primary filled in blued, the one per screen; secondary an outline in the index ink;
    tertiary a quiet text link. State colours (signal, gilt, sage) never mark an action. */
 .btn { background: var(--action-primary); border-color: var(--action-primary); color: var(--on-accent); }
-.btn:hover { background: var(--action-primary); color: var(--on-accent); }
+.btn:hover:not(:disabled) { text-decoration: underline; }
 .btn-2, .btn-blued { background: transparent; border: var(--rule) solid var(--action-secondary-edge); color: var(--action-secondary-ink); }
-.btn-2:hover, .btn-blued:hover { border-color: var(--action-secondary-ink); color: var(--action-secondary-ink); background: var(--layer-inset); }
-a, .linkish, .more-settings summary { color: var(--action-tertiary); font-weight: var(--weight-regular); }
+.btn-2:hover, .btn-blued:hover, .linkish:hover { background: var(--bg-inset); }
+a { color: var(--link-ink); }
+:is(p, dd) a:where(:not(.btn, .btn-2)), .writes-list a { text-decoration: underline; }
+.linkish, .more-settings summary { color: var(--action-tertiary); font-weight: var(--weight-regular); }
 a.btn, a.btn:hover { color: var(--on-accent); }
 a.btn-2, a.btn-2:hover { color: var(--action-secondary-ink); }
 .rail a, .rail a:hover { color: var(--text-muted); }
-.rail a[aria-current='page'] { color: var(--sel-fg); }
+.rail a[aria-current='page'] { color: var(--sel-fg); background: var(--sel-bg); text-decoration: underline; text-underline-offset: var(--space-1); }
 
 /* Type: five steps. */
 .h1, .screen-title h1 { font: var(--type-title); color: var(--text-primary); }
@@ -1106,11 +1106,10 @@ h3.caption, .flow-heading, .flow-heading:last-child, .field-label, th, dt, .fact
 .facts-list { display: flex; flex-direction: column; gap: var(--space-1); }
 .teach { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-4); }
 
-/* State (owner 2026-11-22): set only through components/State.tsx as data-tone; a tinted ground,
-   never a border. Selected parts keep --sel-bg. */
-[data-tone='fault'] { background: var(--tint-error); }
-[data-tone='warn'] { background: var(--tint-warning); }
-[data-tone='ok'] { background: var(--tint-ok); }
+/* Tint a prominent notice. Routine status labels and marks stay on their working surface. */
+.band[data-tone='fault'] { background: var(--tint-error); }
+.band[data-tone='warn'] { background: var(--tint-warning); }
+.band[data-tone='ok'] { background: var(--tint-ok); }
 [data-tone='selected'] { background: var(--tint-selected); color: var(--sel-fg); }
 
 /* A fault open behind the Site (owner 2026-11-22): a small red dot on its rail item, off Home and Site. */
@@ -1118,10 +1117,8 @@ h3.caption, .flow-heading, .flow-heading:last-child, .field-label, th, dt, .fact
 
 /* Set-up, Schema (owner 2026-11-22): the chosen schema's structure and how a name reads, side by
    side; editing waits under Customise. */
-/* Plates (owner 2026-11-23): every titled region of a set-up step is a panel plate; inside it,
-   everything starts at the plate's own padding. Two plates side by side take 1 : 2, stacked on a
-   narrow screen. */
-.plate { display: flex; flex-direction: column; gap: var(--plate-gap); padding: var(--plate-pad); background: var(--layer-panel); border: var(--rule) solid var(--edge-panel); border-radius: var(--radius-plate); min-width: 0; }
+/* Set-up groups share the canvas. A fine rule separates related form regions. */
+.plate { display: flex; flex-direction: column; gap: var(--plate-gap); padding-block-start: var(--space-3); border-block-start: var(--rule) solid var(--edge-page); min-width: 0; }
 .plate-title { margin: 0; font: var(--type-section); color: var(--text-primary); }
 .plate > * { margin: 0; }
 .plates { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--space-4); align-items: start; }
@@ -1280,23 +1277,19 @@ th.narrow, td.narrow { width: var(--check-col); }
 .adapter-grid > .pkg-open { grid-column: 1 / -1; }
 /* Focus on a field (owner 2026-11-23): a 2px blue outline 2px off the field, and 8px between a
    field and the button under it, so the ring never meets the next control. */
-:where(input, select, textarea):focus-visible { outline: var(--focus) solid var(--blued); outline-offset: var(--focus); }
+:where(input, select, textarea):focus-visible { outline: var(--focus) solid var(--focus-ring); outline-offset: var(--focus); }
 .secret, .field-with-help, .field, .certificate { gap: var(--space-2); }
 .duration { display: flex; gap: var(--space-2); align-items: center; } .duration .input { flex: 1 1 auto; min-width: 0; }
 
-/* Buttons and fields never look alike (owner 2026-11-23). Buttons: primary filled blued, secondary
-   a blued outline with blued text on the ground, tertiary blued text. Fields: the page ground
-   (bg-1) with an edge-3 border, one padding, one type size, text from the top left, the same
-   height on one line; a textarea differs only in rows. Focus: one 2px blued outline 2px off the
-   field, the border unchanged. */
+/* Fields use the canvas and a functional outline. Focus leaves the boundary in place. */
 /* Over any screen's own field rule: one style everywhere. */
 :is(#view, .login) :is(.input, .select, textarea, input[type='file']) {
   box-sizing: border-box;
   min-height: calc(var(--field-pad-block) * 2 + 1lh + 2 * var(--rule));
   padding: var(--field-pad-block) var(--field-pad-inline);
-  border: var(--rule) solid var(--edge-3);
+  border: var(--rule) solid var(--outline-functional);
   border-radius: var(--radius-sm);
-  background: var(--bg-1);
+  background: var(--bg-field);
   color: var(--text-primary);
   font: var(--type-body);
   text-align: start;
@@ -1304,20 +1297,19 @@ th.narrow, td.narrow { width: var(--check-col); }
   box-shadow: none;
 }
 textarea { resize: vertical; }
-:is(#view, .login) :is(.input, .select, textarea, input[type='file']):focus-visible { border-color: var(--edge-3); box-shadow: none; outline: var(--focus) solid var(--blued); outline-offset: var(--focus); }
+:is(#view, .login) :is(.input, .select, textarea, input[type='file']):focus-visible { border-color: var(--outline-functional); box-shadow: none; outline: var(--focus) solid var(--focus-ring); outline-offset: var(--focus); }
 .certificate-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--layer-inset); border-radius: var(--radius-sm); }
 .certificate-summary p { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; }
 
-/* Page layout (owner 2026-11-23, Site live): the page has 24px around it (32 from 1280px wide);
-   the title block, the tabs and the tab's body are 24 apart; nothing touches the tab bar. On Site,
-   the In -> Kyubi -> Out flow is a plate, Machines a plate below it, the Selected box a plate
-   aligned to the top of Machines. */
+/* The flow and machine list share the canvas. The selected detail has its own surface. */
 main#view { padding: var(--space-4); gap: var(--space-4); }
 main#view > .drop-anywhere { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 @media (min-width: 80em) { main#view { padding: var(--space-5); } }
-.site-flow { padding: var(--plate-pad); background: var(--layer-panel); border: var(--rule) solid var(--edge-panel); border-radius: var(--radius-plate); }
+.site-flow { padding-block: var(--space-3); border-block-end: var(--rule) solid var(--edge-page); }
 .site-lower { gap: var(--space-4); }
-.site-machines, .site-detail { padding: var(--plate-pad); background: var(--layer-panel); border: var(--rule) solid var(--edge-panel); border-radius: var(--radius-plate); min-width: 0; }
+.site-machines { min-width: 0; }
+.site-detail { min-width: 0; }
+.output-facts { grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--flow-min)), 1fr)); }
 
 /* Site › In readings (owner live 2026-11-23): a tag name never wraps letter by letter; it ends
    in an ellipsis, the whole name on hover. A source's own JSON shows its value; the raw text on
@@ -1329,3 +1321,17 @@ main#view > .drop-anywhere { display: flex; flex-direction: column; gap: var(--s
 .reading-quality { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; }
 /* A running source's state beside its rate and tags, apart as the status component sets them. */
 .live-state { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+
+/* The flow is a diagram on the canvas, with operable endpoints and one detail inspector. */
+.flow-hub { background: var(--bg-canvas); border: 0; }
+.flow-end { background: var(--bg-canvas); border-color: var(--outline-functional); }
+.flow-end:hover { background: var(--bg-inset); border-color: var(--outline-functional); }
+.flow-end[aria-pressed='true'] { background: var(--sel-bg); border-color: var(--sel-fg); }
+.flow-end[aria-pressed='true'] .mark-warn { background: var(--sel-fg); }
+
+:where(input, textarea)::placeholder { color: var(--text-secondary); opacity: 1; }
+:is(#view, .login) :is(.btn, .btn-2, .linkish, .input, .select, textarea, input[type='file']):disabled {
+  background: var(--disabled-bg);
+  color: var(--disabled-ink);
+  border-color: var(--outline-functional);
+}

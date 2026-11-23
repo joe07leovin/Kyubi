@@ -25,10 +25,12 @@ export const outputEnd = (output: DestinationView, now: number): FlowEnd => {
 };
 
 /** "1 failing", "2 stale" or "all working": the side's state in a few words. */
-export function sideSummary(ends: readonly FlowEnd[]): string {
+export function sideSummary(ends: readonly FlowEnd[], hidden: number): string {
   const down = ends.filter((e) => e.state === 'down').length;
   const stale = ends.filter((e) => e.state === 'stale').length;
-  return down > 0 ? en.site.failing(down) : stale > 0 ? en.site.stale(stale) : ends.length === 0 ? '' : en.site.allWell;
+  if (down > 0) { return en.site.failing(down); }
+  if (stale > 0) { return en.site.stale(stale); }
+  return hidden === 0 && ends.length > 0 && ends.every((end) => end.state === 'flowing') ? en.site.allWell : '';
 }
 
 /** The badge tone for a box's state. */
