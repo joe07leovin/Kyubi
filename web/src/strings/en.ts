@@ -548,6 +548,7 @@ export const en = {
     notKept: 'Kyubi keeps each step when you continue, and Close keeps it; nothing runs until you sign.',
     badName: 'Use one line of plain text, no longer than Kyubi allows.',
     badValue: 'Kyubi cannot keep this as it stands.',
+    testRefused: (cause: string) => `The test did not pass: ${cause}`,
     schemas: 'Schemas Kyubi has',
     noSchemas: 'This Kyubi has no schema packs: none came beside the program (context/schema) and no [context] directory is set in its settings.',
     noSchemasBlocked: 'Set-up cannot go on without a schema. Run the Kyubi installer again and pick Modify to put its schema packs back.',
