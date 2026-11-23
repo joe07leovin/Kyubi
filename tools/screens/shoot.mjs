@@ -270,6 +270,27 @@ const shots = {
   'site-in.built': (p) => open(p, '#/site?tab=in'),
   'site-readings.built': async (p) => { await readingsAt(p); await p.locator('.readings').scrollIntoViewIfNeeded(); await p.waitForTimeout(800); },
   'site-out.built': (p) => open(p, '#/site?tab=out'),
+  'write-receipt.built': async (p) => {
+    await p.route('**/v1/look', async (route) => {
+      if (route.request().postDataJSON()?.operation !== 'writes') { return route.fallback(); }
+      const response = await route.fetch();
+      if (!response.ok()) { return route.fulfill({ response }); }
+      const view = await response.json();
+      const last = view.last.map((item) => {
+        if (item.id !== 'w-2') { return item; }
+        const step = (actor, value, evidence) => ({ at_ms: item.at_ms, actor, value, evidence });
+        return { ...item, receipt: {
+          requested: step('Requester', item.value, 'write #24'), expires_ms: null,
+          approved: step('Approver', null, 'write #25'), attempted: step(null, item.value, 'write #26'),
+          before: step(null, 35, 'write #27'), readback: step(null, item.value, 'write #28'), evidence: 'write #29',
+        } };
+      });
+      const shown = { ...view, last };
+      return route.fulfill({ json: longText ? lengthened(shown) : shown });
+    });
+    await open(p, '#/site?tab=writes&write=w-2');
+    await p.locator('#write-receipt-title').waitFor();
+  },
   'site-writes.built': (p) => open(p, '#/site?tab=writes'),
   'site-kept.built': async (p) => { await open(p, '#/site?tab=kept'); await p.waitForTimeout(1500); },
   'site-kept-log.built': async (p) => { await open(p, '#/site?tab=kept'); await p.locator('#kept-chain').scrollIntoViewIfNeeded(); await p.waitForTimeout(500); },

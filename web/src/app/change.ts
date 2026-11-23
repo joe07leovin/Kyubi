@@ -9,6 +9,16 @@ import { after, sleep } from '../lib/timers';
 
 export type Outcome = { readonly kind: 'done' } | { readonly kind: 'refused'; readonly code: ErrorCode } | { readonly kind: 'unreachable' };
 
+/** Read a result without starting or retrying an engine change. */
+export async function operation(run: () => Promise<Outcome>): Promise<Outcome> {
+  try { return await run(); }
+  catch (error: unknown) {
+    if (error instanceof Refused) { return { kind: 'refused', code: error.code }; }
+    if (error instanceof Unreachable) { return { kind: 'unreachable' }; }
+    return { kind: 'refused', code: 'unavailable' };
+  }
+}
+
 /** How one change waits: every `every_ms`, until `deadline_ms`, unless `signal` stops it. */
 export interface Waiting {
   readonly signal: AbortSignal;

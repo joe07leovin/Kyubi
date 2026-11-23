@@ -378,6 +378,43 @@ pub struct LastWrite {
     pub outcome: WriteOutcome,
     /// When.
     pub at_ms: i64,
+    /// The sealed events and independently observed values still available for this request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub receipt: Option<WriteReceipt>,
+}
+
+/// The write log's evidence for the lifecycle of a request.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WriteReceipt {
+    /// Original request.
+    pub requested: Option<WriteReceiptStep>,
+    /// Expiry sealed with the original request.
+    pub expires_ms: Option<i64>,
+    /// Signed approval.
+    pub approved: Option<WriteReceiptStep>,
+    /// Durable attempted write.
+    pub attempted: Option<WriteReceiptStep>,
+    /// Independent value before dispatch.
+    pub before: Option<WriteReceiptStep>,
+    /// Independent value afterward.
+    pub readback: Option<WriteReceiptStep>,
+    /// Evidence reference of the freshest event.
+    pub evidence: String,
+}
+
+/// One audit event or reading, shown only with facts from its sealed record.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WriteReceiptStep {
+    /// Time of the event or independent reading.
+    pub at_ms: i64,
+    /// Requester or approver, if recorded on this event.
+    pub actor: Option<String>,
+    /// Observed value, when available.
+    pub value: Option<Number>,
+    /// Site-local sealed record address.
+    pub evidence: String,
 }
 
 /// The health guard: each watch's latest level and what was shed, from its sealed events.

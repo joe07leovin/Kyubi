@@ -2,7 +2,7 @@
 export const TECHNICAL = { spellCheck: false, autoCapitalize: 'off', autoCorrect: 'off' } as const;
 
 /** One labelled text input: the label above, an error under it, never a floating label. */
-export function TextField({ id, label, value, onChange, name, type = 'text', autoComplete = 'off', placeholder, error, required, inputMode, technical = false }: {
+export function TextField({ id, label, value, onChange, name, type = 'text', autoComplete = 'off', placeholder, error, required, disabled, inputMode, technical = false }: {
   readonly id: string;
   readonly label: string;
   /** Without a value the field is the page's own (read through its form, as autofill sets it). */
@@ -16,6 +16,7 @@ export function TextField({ id, label, value, onChange, name, type = 'text', aut
   /** Why the value was not accepted, in plain words. */
   readonly error?: string | null | undefined;
   readonly required?: boolean | undefined;
+  readonly disabled?: boolean | undefined;
   /** The keyboard a phone offers (a code: numbers). */
   readonly inputMode?: 'text' | 'numeric' | undefined;
   /** A host, topic, id, path, code or tag name: no spelling check, no capitals or corrections. */
@@ -35,6 +36,7 @@ export function TextField({ id, label, value, onChange, name, type = 'text', aut
         name={name}
         value={value}
         required={required}
+        disabled={disabled}
         {...(technical ? TECHNICAL : {})}
         aria-invalid={problem === null ? undefined : true}
         aria-describedby={problem === null ? undefined : `${id}-problem`}
