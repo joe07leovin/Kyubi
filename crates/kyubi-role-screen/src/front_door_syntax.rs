@@ -8,17 +8,34 @@ use super::*;
 struct ModelNames<'a>(&'a Prepared);
 
 impl kyubi_syntax::Names for ModelNames<'_> {
-    fn names(&self) -> Vec<String> {
-        let mut names: Vec<String> = self
-            .0
-            .rows
-            .iter()
-            .map(|row| row.source_name().to_owned())
-            .chain(self.0.nodes.keys().map(|id| id.as_str().to_owned()))
-            .collect();
-        names.sort();
-        names.dedup();
-        names
+    fn names(&self) -> Vec<(String, Option<String>)> {
+        let p = self.0;
+        // A tag's label is its place when confirmed, with its unit.
+        let place = |row: &RawMappingRow| {
+            let mut parts: Vec<&str> = p
+                .columns
+                .iter()
+                .map(|c| row.cell(&c.column).trim())
+                .filter(|v| !v.is_empty())
+                .collect();
+            parts.dedup();
+            let unit = row.uom.trim();
+            let text = parts.join(", ");
+            match (text.is_empty(), unit.is_empty()) {
+                (true, _) => None,
+                (false, true) => Some(text),
+                (false, false) => Some(format!("{text} · {unit}")),
+            }
+        };
+        let mut names: BTreeMap<String, Option<String>> = BTreeMap::new();
+        for row in &p.rows {
+            let label = (!is_unsure(row)).then(|| place(row)).flatten();
+            names.entry(row.source_name().to_owned()).or_insert(label);
+        }
+        for id in p.nodes.keys() {
+            names.entry(id.as_str().to_owned()).or_insert(None);
+        }
+        names.into_iter().collect()
     }
 }
 
@@ -76,7 +93,25 @@ impl Ports {
                 api::Error::Unavailable
             })?;
         let model = self.syntax_model(&settings)?;
-        let checked = kyubi_syntax::check(&grammar, &model, &settings, text, cursor);
+        let checked = match (grammar.kind, grammar.tags.as_deref()) {
+            // Free text: its tag-like words read with the tag grammar the scan names.
+            (kyubi_syntax::pack::Kind::Scan, Some(tags)) => {
+                let tags = kyubi_syntax::Grammar::named(&folder, tags, &settings)
+                    .or_else(|_| {
+                        kyubi_collector::deploy_folder::data_folder("syntax", "packs")
+                            .ok_or_else(|| kyubi_syntax::Refused("no packs".into()))
+                            .and_then(|f| {
+                                kyubi_syntax::Grammar::named(&f.join("packs"), tags, &settings)
+                            })
+                    })
+                    .map_err(|e| {
+                        tracing::warn!("grammar pack refused: {e}");
+                        api::Error::Unavailable
+                    })?;
+                kyubi_syntax::scan(&grammar, &tags, &model, &settings, text, cursor)
+            }
+            _ => kyubi_syntax::check(&grammar, &model, &settings, text, cursor),
+        };
         Ok(api::SyntaxView {
             grammar: grammar.name,
             tokens: checked
@@ -102,6 +137,7 @@ impl Ports {
                     end: d.span.end,
                     message: d.message,
                     did_you_mean: d.did_you_mean,
+                    fix: d.fix,
                 })
                 .collect(),
             suggestions: checked

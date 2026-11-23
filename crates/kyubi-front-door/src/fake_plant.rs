@@ -89,7 +89,12 @@ struct State {
     /// The simulated writes: what waits, what ended; changed by the writes port.
     writes: WritesView,
     write_reviews: BTreeMap<[u8; 32], (Caller, WriteChangeRequest)>,
+    /// Site › Tags: the EXAMPLE tags placed so far, by (source, address), with their place.
+    placed: BTreeMap<(String, String), Vec<String>>,
 }
+
+/// One tag a placing places: (source, address) and its place, level by level.
+type Placing = ((String, String), Vec<String>);
 
 /// The simulated tags still to name, grouped as the engine groups them: Sure, Likely (by name
 /// pattern when two or more agree, else by machine), Unknown (biggest machine first).
@@ -255,6 +260,10 @@ fn name_group(
 pub(crate) struct Plant {
     settings: PlantSettings,
     state: Mutex<State>,
+    /// Site › Tags: the EXAMPLE schema's levels, the ways to confirm, the syntax settings.
+    tag_levels: Vec<ColumnView>,
+    tag_evidence: Vec<EvidenceView>,
+    syntax: kyubi_syntax::Settings,
 }
 
 /// The EXAMPLE documents: name, kind, version, pages.
@@ -341,6 +350,22 @@ impl Plant {
             });
         }
         Self {
+            tag_levels: crate::fake_tags::LEVELS
+                .iter()
+                .map(|(c, h)| ColumnView {
+                    column: (*c).into(),
+                    header: (*h).into(),
+                })
+                .collect(),
+            tag_evidence: EVIDENCE
+                .iter()
+                .map(|(id, label, needs_shift)| EvidenceView {
+                    id: (*id).into(),
+                    label: (*label).into(),
+                    needs_shift: *needs_shift,
+                })
+                .collect(),
+            syntax: kyubi_syntax::Settings::shipped(),
             state: Mutex::new(State {
                 version: 1,
                 tags,
@@ -353,6 +378,7 @@ impl Plant {
                 document_reviews: BTreeMap::new(),
                 writes: Self::writes(settings.at_ms),
                 write_reviews: BTreeMap::new(),
+                placed: BTreeMap::new(),
             }),
             settings,
         }
@@ -674,6 +700,37 @@ impl Plant {
                     },
                     page: page(&children, after.as_ref(), *limit)?,
                 }))
+            }
+            LookQuery::TagPattern {
+                pattern,
+                show,
+                search,
+                after,
+                limit,
+            } => {
+                let items = Self::named(&state, at);
+                let mut ask = self.tags_ask(
+                    &state,
+                    None,
+                    *show,
+                    search.as_deref(),
+                    after.as_ref(),
+                    *limit,
+                );
+                let first;
+                let sent = match pattern {
+                    Some(sent) => sent,
+                    None => {
+                        let mut read = crate::tag_pattern::view(&items, &ask)?.pattern;
+                        crate::fake_tags::suggested(&mut read);
+                        first = read;
+                        &first
+                    }
+                };
+                ask.pattern = Some(sent);
+                Ok(LookReply::TagPattern(crate::tag_pattern::view(
+                    &items, &ask,
+                )?))
             }
             LookQuery::Unsure { after, limit } => {
                 let tags: Vec<UnsureTag> = state
@@ -1549,6 +1606,131 @@ impl Plant {
         }
     }
 
+    /// The EXAMPLE tags with what has been placed.
+    fn named(state: &State, at_ms: i64) -> Vec<crate::tag_pattern::Item> {
+        let mut items = crate::fake_tags::items(at_ms);
+        for item in &mut items {
+            if let Some(place) = state
+                .placed
+                .get(&(item.tag.device.clone(), item.tag.address.clone()))
+            {
+                item.placed = true;
+                item.cells = crate::fake_tags::LEVELS
+                    .iter()
+                    .zip(place)
+                    .map(|((level, _), value)| ((*level).to_owned(), value.clone()))
+                    .collect();
+            }
+        }
+        items
+    }
+
+    fn tags_ask<'a>(
+        &'a self,
+        state: &State,
+        pattern: Option<&'a NamePattern>,
+        show: TagShow,
+        search: Option<&'a str>,
+        after: Option<&'a Name>,
+        limit: NonZeroUsize,
+    ) -> crate::tag_pattern::Ask<'a> {
+        crate::tag_pattern::Ask {
+            pattern,
+            show,
+            search,
+            after,
+            limit,
+            levels: &self.tag_levels,
+            evidence: &self.tag_evidence,
+            settings: &self.syntax,
+            view: Self::view(state),
+        }
+    }
+
+    /// What a placing places: each tag with its place, checked as the engine checks it.
+    fn placing(
+        &self,
+        state: &State,
+        edit: &MappingEdit,
+    ) -> Result<Vec<Placing>, Error> {
+        let items = Self::named(state, self.settings.at_ms);
+        match edit {
+            MappingEdit::Place {
+                pattern,
+                tags,
+                count,
+                digest: shown,
+                cells,
+                evidence: kind,
+            } => {
+                if !kind.is_empty() && !EVIDENCE.iter().any(|e| e.0 == kind) {
+                    return Err(Error::InvalidRequest);
+                }
+                let pattern = crate::tag_pattern::pattern(pattern, &self.syntax)?;
+                if cells
+                    .keys()
+                    .any(|c| !crate::fake_tags::LEVELS.iter().any(|(k, _)| k == c))
+                    || cells
+                        .values()
+                        .any(|v| v.trim().is_empty() || v.chars().any(char::is_control))
+                {
+                    return Err(Error::InvalidRequest);
+                }
+                let chosen: Vec<&crate::tag_pattern::Item> = if tags.is_empty() {
+                    crate::tag_pattern::fitting(&items, &pattern)
+                } else {
+                    tags.iter()
+                        .map(|t| {
+                            items
+                                .iter()
+                                .find(|i| &i.tag == t && !i.placed)
+                                .ok_or(Error::NotFound)
+                        })
+                        .collect::<Result<_, _>>()?
+                };
+                // Exactly the tags shown, or nothing.
+                if chosen.is_empty()
+                    || chosen.len() as u64 != *count
+                    || &crate::tag_pattern::digest(chosen.iter().map(|i| &i.tag)) != shown
+                {
+                    return Err(Error::Conflict);
+                }
+                chosen
+                    .into_iter()
+                    .map(|i| {
+                        let place = if !cells.is_empty() {
+                            crate::fake_tags::LEVELS
+                                .iter()
+                                .filter_map(|(k, _)| cells.get(*k).cloned())
+                                .collect()
+                        } else {
+                            match pattern.place(&i.name) {
+                                Ok(at) => at.into_iter().map(|(_, m)| m).collect(),
+                                Err(_) if !i.place.is_empty() => i.place.clone(),
+                                Err(_) => return Err(Error::InvalidRequest),
+                            }
+                        };
+                        Ok(((i.tag.device.clone(), i.tag.address.clone()), place))
+                    })
+                    .collect()
+            }
+            MappingEdit::Unplace { tags } => {
+                let undone: Vec<_> = tags
+                    .iter()
+                    .filter_map(|t| {
+                        let key = (t.device.clone(), t.address.clone());
+                        state.placed.contains_key(&key).then_some((key, Vec::new()))
+                    })
+                    .collect();
+                if undone.is_empty() {
+                    return Err(Error::NotFound);
+                }
+                Ok(undone)
+            }
+            _ => Ok(Vec::new()),
+        }
+    }
+
     fn edited(&self, state: &State, edit: &MappingEdit) -> Result<Vec<usize>, Error> {
         let find = |tag: &TagRef| {
             state
@@ -1570,6 +1752,10 @@ impl Plant {
         let of_machine =
             |machine: &str, tag: &Tag| tag.cells.get("equipment").is_some_and(|m| m == machine);
         match edit {
+            MappingEdit::Place { .. } | MappingEdit::Unplace { .. } => {
+                self.placing(state, edit)?;
+                Ok(Vec::new())
+            }
             MappingEdit::Confirm {
                 tag,
                 evidence: kind,
@@ -1761,6 +1947,13 @@ impl Plant {
             }
         } else {
             let touched = self.edited(&state, &edit)?;
+            for (key, place) in self.placing(&state, &edit)? {
+                if matches!(edit, MappingEdit::Unplace { .. }) {
+                    state.placed.remove(&key);
+                } else {
+                    state.placed.insert(key, place);
+                }
+            }
             if let MappingEdit::Correct { cells, .. } = &edit
                 && let Some(&at) = touched.first()
             {

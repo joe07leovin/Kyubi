@@ -770,6 +770,32 @@ pub enum MappingEdit {
         /// The machine, as the view names it.
         machine: String,
     },
+    /// Place tags by the naming pattern, as one audited group: with no tags, every waiting tag
+    /// that fits (exactly `count` of them with `digest`, as the view showed); with tags, those
+    /// (each by the pattern when it fits, else as Kyubi guessed); `cells` set the same place for
+    /// every tag instead ("Change place").
+    Place {
+        /// The pattern as the person confirmed it.
+        pattern: NamePattern,
+        /// The tags; empty for every waiting tag that fits.
+        #[serde(default)]
+        tags: Vec<TagRef>,
+        /// How many tags, as the view showed.
+        count: u64,
+        /// Digest of exactly those tags, as the view showed.
+        digest: Digest,
+        /// One place for every tag, by schema column; empty: the pattern's or the guess.
+        #[serde(default)]
+        cells: BTreeMap<String, String>,
+        /// Evidence kind, from the view's list; empty when the view lists none.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        evidence: String,
+    },
+    /// Undo a placing: the tags wait again (their names are kept, marked for a new look).
+    Unplace {
+        /// The tags the placing placed.
+        tags: Vec<TagRef>,
+    },
     /// Answer Yes for this tag and every unsure tag of the same shape.
     ConfirmLookAlikes {
         /// The example tag.
@@ -2827,6 +2853,8 @@ pub struct SyntaxDiagnostic {
     pub message: String,
     /// Close real names or words.
     pub did_you_mean: Vec<String>,
+    /// The text to put in its place, when there is one clear fix.
+    pub fix: Option<String>,
 }
 
 /// What may come next at the cursor.
@@ -2855,4 +2883,130 @@ pub struct SyntaxView {
     pub suggestions: Vec<SyntaxSuggestion>,
     /// Suggestions past the bound.
     pub not_shown: usize,
+}
+
+/// What a person says one position of the tag names is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PatternPosition {
+    /// The level it fills (a schema column), or empty to ignore it.
+    pub role: String,
+    /// Letters for the type, digits for which one (P101).
+    pub typed: bool,
+    /// Value (or type letters) to meaning.
+    pub meanings: BTreeMap<String, String>,
+}
+
+/// A naming pattern: the separator and the positions in order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NamePattern {
+    /// The separator between positions.
+    pub separator: String,
+    /// The positions.
+    pub positions: Vec<PatternPosition>,
+}
+
+/// Which tags Site › Tags lists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TagShow {
+    /// Every tag.
+    All,
+    /// Tags with a confirmed place.
+    Placed,
+    /// Tags still to place.
+    Waiting,
+    /// Waiting tags that fit the pattern.
+    Fit,
+    /// Waiting tags that do not.
+    Misfit,
+}
+
+/// One value of a position, with its meaning in the pattern.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PatternValue {
+    /// The value (for a type-and-number position, its letters).
+    pub value: String,
+    /// What it means.
+    pub meaning: String,
+    /// Tags that carry it.
+    pub count: u64,
+    /// The unit most of them have.
+    pub unit: Option<String>,
+}
+
+/// One position as read from the names.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PatternColumn {
+    /// The level it fills, or empty.
+    pub role: String,
+    /// Letters for the type, digits for which one.
+    pub typed: bool,
+    /// Distinct values (for a typed position: machines).
+    pub distinct: u64,
+    /// Values, most common first.
+    pub values: Vec<PatternValue>,
+    /// Values past the bound.
+    pub not_shown: u64,
+}
+
+/// One tag on Site › Tags.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PatternRow {
+    /// The tag.
+    pub tag: TagRef,
+    /// The source's own name.
+    pub name: String,
+    /// Whether its place is confirmed.
+    pub placed: bool,
+    /// Whether it fits the pattern.
+    pub fits: bool,
+    /// Where it is or would be placed, level by level; empty when nowhere yet.
+    pub place: Vec<String>,
+    /// Why: `fits pattern`, or what does not fit and what Kyubi guessed from.
+    pub why: String,
+    /// Its newest value as text, with its unit.
+    pub last: Option<String>,
+    /// When that value was read.
+    pub at_ms: Option<i64>,
+}
+
+/// Site › Tags: the naming pattern read from the tag names and the tags with their places.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TagPatternView {
+    /// The mapping view a placing is reviewed against.
+    pub view: Digest,
+    /// One name with every position.
+    pub example: String,
+    /// Who sent the names (the sources), for the sentence above the pattern.
+    pub sources: Vec<String>,
+    /// The levels a position can fill (the schema's columns).
+    pub levels: Vec<ColumnView>,
+    /// The pattern in use (as sent, or as Kyubi read it).
+    pub pattern: NamePattern,
+    /// The positions with their values.
+    pub positions: Vec<PatternColumn>,
+    /// Every tag.
+    pub total: u64,
+    /// Placed tags.
+    pub placed: u64,
+    /// Tags waiting.
+    pub waiting: u64,
+    /// Waiting tags that fit.
+    pub fit: u64,
+    /// Digest of exactly the waiting tags that fit (for placing them all).
+    pub fit_digest: Digest,
+    /// Waiting tags that do not fit.
+    pub misfit: u64,
+    /// Ways a place can be confirmed, strongest first.
+    pub evidence: Vec<EvidenceView>,
+    /// Tags listed.
+    pub rows: Page<PatternRow>,
+    /// Tags the list holds in all.
+    pub listed: u64,
 }

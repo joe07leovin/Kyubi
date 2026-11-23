@@ -58,6 +58,8 @@ pub(crate) struct Screens {
     pub audit_queue: NonZeroUsize,
     /// Name the mapping history records for a change made on a page.
     pub change_file: String,
+    /// The reason kept with tags whose placing was undone (Site › Tags).
+    pub placing_undone: String,
     /// Largest package card file read (its picture and tags).
     pub card_bytes: NonZeroUsize,
     /// Tags shown in a name group's preview.
@@ -1804,6 +1806,21 @@ impl Ports {
             return Err(api::Error::Budget);
         }
         match query {
+            Q::TagPattern {
+                pattern,
+                show,
+                search,
+                after,
+                limit,
+            } => self
+                .tag_pattern(
+                    pattern.as_ref(),
+                    show,
+                    search.as_deref(),
+                    after.as_ref(),
+                    limit,
+                )
+                .map(R::TagPattern),
             Q::SyntaxCheck {
                 text,
                 context,
@@ -1986,6 +2003,9 @@ impl Ports {
         };
         let mut rows = p.rows.clone();
         match edit {
+            api::MappingEdit::Place { .. } | api::MappingEdit::Unplace { .. } => {
+                self.placed_rows(p, edit, &mut rows)?;
+            }
             api::MappingEdit::Confirm {
                 tag,
                 evidence,
@@ -2303,6 +2323,37 @@ impl Ports {
                 };
                 // One confirmation seals at most the site's parts of the site's size, each
                 // text within the site's bound (naming-evidence.toml `[confirm]`).
+                if !self
+                    .behaviour
+                    .part_limits()
+                    .admits(&confirmed.tags, &confirmed.group)
+                {
+                    return Err(api::Error::InvalidRequest);
+                }
+                Some(confirmed)
+            }
+            // A placing is sealed as one confirmed group, named by its pattern's levels.
+            api::MappingEdit::Place { pattern, .. } => {
+                let members = self.placed_rows(&p, edit, &mut p.rows.clone())?;
+                let confirmed = Confirmed {
+                    group: pattern
+                        .positions
+                        .iter()
+                        .map(|q| {
+                            if q.role.is_empty() {
+                                "*"
+                            } else {
+                                q.role.as_str()
+                            }
+                        })
+                        .collect::<Vec<_>>()
+                        .join(&pattern.separator),
+                    tags: members
+                        .iter()
+                        .map(|&i| (p.rows[i].device.clone(), p.rows[i].address.clone()))
+                        .collect(),
+                    fix_past_from: None,
+                };
                 if !self
                     .behaviour
                     .part_limits()
@@ -2685,6 +2736,8 @@ mod tests;
 
 #[path = "front_door_syntax.rs"]
 mod syntax;
+#[path = "front_door_tags.rs"]
+mod tags;
 #[path = "front_door_views.rs"]
 mod views;
 

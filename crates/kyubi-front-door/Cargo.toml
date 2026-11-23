@@ -15,6 +15,8 @@ async-trait = { workspace = true, optional = true }
 # The simulator offers the shipped schema packs as the engine does (test-support only).
 kyubi-schema-choices = { workspace = true, optional = true }
 kyubi-engine-api.workspace = true
+# Site › Tags reads the naming pattern with the syntax engine (a library).
+kyubi-syntax.workspace = true
 # The simulator answers Ask the data with the same checker and runner as a real box.
 kyubi-data-sql = { workspace = true, optional = true }
 kyubi-core.workspace = true
