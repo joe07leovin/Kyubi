@@ -10,6 +10,7 @@ Design principles that bind every screen (and say how to read the designs below)
 
 | File | What it is | Made | Status |
 |---|---|---|---|
+| source-connect.html | One generic source form for every adapter, from its manifest: Essentials only (address, port, login, certificate summary), Advanced (N) with the package's defaults, Connect discovers what is there as tick boxes (ticking writes the adapter's own settings), wire language detected, refusals in plain words; pictures source-connect.mockup-{empty,found,refused}-* | 2026-11-23 | Mockup, waits for the owner |
 | name-checking.html | Name checking while typing in Rules and Ask: red (not in site, did-you-mean), amber (valid, placeholder), blue (units/style), autocomplete from the real tags; Save blocked while red | 2026-11-23 | Owner approved |
 | site-tags.html | Site › Tags: one screen for naming tags (set-up step 4 opens it); one card per name position with its values; place by pattern in bulk, review the odd ones, undo | 2026-11-22 | Owner approved |
 | home-export/ | The Home screen exported with exact colours, type and spacing | 2026-11-13 | Reference for building |
