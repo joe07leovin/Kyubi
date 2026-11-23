@@ -282,9 +282,10 @@ function UploadSchema({ busy, upload }: { readonly busy: boolean; readonly uploa
   return (
     <div className="pkg pkg-upload">
       <span className="pkg-icon"><Icon name="upload" /></span>
-      <label className="pkg-top" htmlFor="schema-upload"><span className="pkg-title">{t.uploadSchema}</span></label>
+      <span className="pkg-top"><span className="pkg-title">{t.uploadSchema}</span></span>
       <span className="pkg-text">{checking ? t.uploadChecking : t.uploadSchemaLine}</span>
-      <input id="schema-upload" className="pkg-file" type="file" accept=".toml,text/plain" disabled={busy || checking} onChange={(event) => { picked(event.target.files?.[0]); event.target.value = ''; }} />
+      <input id="schema-upload" className="sr-only" type="file" accept=".toml,text/plain" aria-label={t.uploadSchema} disabled={busy || checking} onChange={(event) => { picked(event.target.files?.[0]); event.target.value = ''; }} />
+      <label className="btn-2 pkg-pick" htmlFor="schema-upload">{t.chooseFile}</label>
       {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}
     </div>
   );

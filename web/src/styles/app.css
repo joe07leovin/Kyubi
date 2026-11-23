@@ -1134,7 +1134,7 @@ h3.caption, .flow-heading, .flow-heading:last-child, .field-label, th, dt, .fact
 .schema-tree li[data-depth='8'] { --tree-depth: 8; }
 .schema-tree li:not([data-depth='0'])::before { content: ''; position: absolute; inset-block: 0 50%; inset-inline-start: calc(var(--indent-tree) * (var(--tree-depth, 1) - 1) + var(--space-1)); inline-size: calc(var(--indent-tree) - var(--space-2)); border-inline-start: var(--rule) solid var(--edge-3); border-block-end: var(--rule) solid var(--edge-3); }
 .schema-tree li > span { padding-inline-start: var(--space-1); }
-.schema-tree .schema-types { color: var(--text-secondary); font: var(--type-body-sm); padding-inline-start: var(--space-2); }
+.schema-tree .schema-types { flex: 1 1 0; min-inline-size: 0; color: var(--text-secondary); font: var(--type-body-sm); padding-inline-start: var(--space-2); }
 /* The sample: the topic on its own row, the message in an inset, "More fields" a quiet link. */
 .published { display: flex; flex-direction: column; gap: var(--space-2); }
 .published .topic { margin: 0; font-family: var(--font-data); font-size: var(--size-body); overflow-wrap: anywhere; }
@@ -1196,4 +1196,4 @@ h3.caption, .flow-heading, .flow-heading:last-child, .field-label, th, dt, .fact
 .pkg:has(.tick) .pkg-top { padding-right: calc(var(--icon) + var(--space-2)); }
 
 /* The upload card: the same card as a pack's, its file picker the card's own control. */
-.pkg-upload .pkg-file { font: var(--type-body-sm); color: var(--text-secondary); }
+.pkg-upload .pkg-pick { align-self: start; justify-self: start; inline-size: max-content; }

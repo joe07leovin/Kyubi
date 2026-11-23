@@ -531,7 +531,7 @@ export const en = {
     reset: 'Reset', renameLevel: (level: string) => `Rename ${level}`, removeLevel: (level: string) => `Remove ${level}`, addLevel: '+ Add a level', newLevel: 'New level', was: (old: string) => `was ${old}`, levelName: 'Level name', removeMark: '\u00d7',
     typeColumns: { type: 'Machine type', measures: 'Measures', change: 'Change' }, addType: '+ Add a machine type', typeName: 'Machine type', typeMeasures: 'Measures, comma between', typeDone: 'Done', editType: (name: string) => `Change ${name}`, removeType: (name: string) => `Remove ${name}`, noTypes: 'No machine types yet.',
     shapeRefused: 'This Kyubi cannot keep changed levels or machine types yet. Reset them to go on with the pack as it is.',
-    machineTypes: 'Machine types and their measures', uploadTile: 'Upload a schema', uploadSchema: 'Upload your company\'s schema', uploadSchemaLine: 'A schema pack file (.toml): checked like the shipped ones, then kept for this site.', uploadChecking: 'Checking the file…', uploadUnreadable: 'The file could not be read.',
+    machineTypes: 'Machine types and their measures', uploadTile: 'Upload a schema', uploadSchema: 'Upload your company\'s schema', uploadSchemaLine: 'A schema pack file (.toml): checked like the shipped ones, then kept for this site.', uploadChecking: 'Checking the file…', chooseFile: 'Choose a file', uploadUnreadable: 'The file could not be read.',
     thisSite: (n: number) => `This site · ${count(n)}`,
     live: {
       connected: 'connected', down: 'not connected', sending: 'sending',
