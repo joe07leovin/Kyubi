@@ -1808,3 +1808,167 @@ async fn subscribed(b: &Broker, filter: &str) {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
 }
+
+/// A recorded Sparkplug stream (EXAMPLE names) read live: data named by metric before any
+/// birth is read at once (quality at most uncertain, said as before the birth); data naming
+/// its values only by alias waits raw, said in the status, and is read once the birth arrives.
+/// Every sealed reading reads back as a typed value with its unit, quality and source time
+/// (`kyubi_adapter_contract::sample_reading`, what outputs and trends read). The sealed
+/// payloads are the recording `tests/fixtures/sparkplug_typed.txt`, which the output tests read.
+#[tokio::test(flavor = "multi_thread")]
+async fn sparkplug_readings_seal_as_typed_values_with_and_without_births() {
+    use kyubi_adapter_contract::sample_reading::{self, Value};
+    use kyubi_core::ScalarValue;
+    let b = broker(plain()).await;
+    let mut s = Session::new();
+    s.open(
+        settings(b.address(), "sparkplug-b.json", &["spBv1.0/EXAMPLE/#"]),
+        vec![
+            channel("EXAMPLE/Edge1/Line1/Temp"),
+            channel("EXAMPLE/Edge1/Line1/Running"),
+            channel("EXAMPLE/Edge1/Line1/Count"),
+        ],
+    )
+    .await;
+    s.cycle(16).await;
+    // Before any birth: Temp by name, Count by alias only.
+    send(
+        b.address(),
+        &[
+            (
+                "spBv1.0/EXAMPLE/DDATA/Edge1/Line1".into(),
+                sp(
+                    Some(0),
+                    vec![sp_metric(
+                        Some("Temp"),
+                        None,
+                        10,
+                        Some(V::DoubleValue(21.5)),
+                    )],
+                ),
+            ),
+            (
+                "spBv1.0/EXAMPLE/DDATA/Edge1/Line1".into(),
+                sp(
+                    Some(1),
+                    vec![sp_metric(None, Some(3), 4, Some(V::LongValue(41)))],
+                ),
+            ),
+        ],
+    )
+    .await;
+    let mut events = collect(&mut s, 1, Duration::from_secs(10)).await;
+    let end = Instant::now() + Duration::from_secs(10);
+    while s.native.status().waiting_for_birth.is_empty() && Instant::now() < end {
+        events.extend(s.cycle(16).await.0);
+    }
+    assert_eq!(
+        s.native.status().waiting_for_birth,
+        BTreeMap::from([("EXAMPLE/Edge1".to_owned(), 1)]),
+        "alias-only data waits raw, said plainly"
+    );
+    // The births: units and aliases; the held message is read.
+    let mut temp = sp_metric(Some("Temp"), Some(1), 10, Some(V::DoubleValue(21.75)));
+    temp.properties = props(&[("engUnit", P::StringValue("degC".into()))]);
+    send(
+        b.address(),
+        &[
+            (
+                "spBv1.0/EXAMPLE/NBIRTH/Edge1".into(),
+                sp(
+                    Some(0),
+                    vec![sp_metric(Some("bdSeq"), None, 8, Some(V::LongValue(1)))],
+                ),
+            ),
+            (
+                "spBv1.0/EXAMPLE/DBIRTH/Edge1/Line1".into(),
+                sp(
+                    Some(1),
+                    vec![
+                        temp,
+                        sp_metric(Some("Running"), Some(2), 11, Some(V::BooleanValue(true))),
+                        sp_metric(Some("Count"), Some(3), 4, Some(V::LongValue(40))),
+                    ],
+                ),
+            ),
+        ],
+    )
+    .await;
+    events.extend(collect(&mut s, 4, Duration::from_secs(10)).await);
+    let end = Instant::now() + Duration::from_secs(10);
+    while values(&events).len() < 5 && Instant::now() < end {
+        events.extend(s.cycle(16).await.0);
+    }
+    assert!(
+        s.native.status().waiting_for_birth.is_empty(),
+        "read once born"
+    );
+    let mut recording = String::new();
+    let mut typed = Vec::new();
+    for e in &events {
+        let WireEvent::Reading { sample, .. } = e else {
+            continue;
+        };
+        let text = std::str::from_utf8(&sample.payload).unwrap();
+        recording.push_str(&format!("{}\t{text}\n", sample.channel.address));
+        let r = sample_reading::read(&sample.payload).expect("a typed reading");
+        assert_eq!(r.key, sample.channel.address, "point = the raw address");
+        assert_eq!(r.time_ms, Some(1_700_000_000_000));
+        typed.push((
+            r.key.clone(),
+            r.value.clone(),
+            r.unit.clone(),
+            r.before_description(),
+            sample.quality,
+        ));
+    }
+    let a = |k: &str| format!("EXAMPLE/Edge1/Line1/{k}");
+    assert_eq!(
+        typed,
+        [
+            (
+                a("Temp"),
+                Value::Scalar(ScalarValue::Float64(21.5)),
+                None,
+                true,
+                Some(2)
+            ),
+            (
+                a("Temp"),
+                Value::Scalar(ScalarValue::Float64(21.75)),
+                Some("degC".into()),
+                false,
+                None
+            ),
+            (
+                a("Running"),
+                Value::Scalar(ScalarValue::Boolean(true)),
+                None,
+                false,
+                None
+            ),
+            (
+                a("Count"),
+                Value::Scalar(ScalarValue::Signed(40)),
+                None,
+                false,
+                None
+            ),
+            (
+                a("Count"),
+                Value::Scalar(ScalarValue::Signed(41)),
+                None,
+                false,
+                None
+            ),
+        ],
+        "{recording}"
+    );
+    kyubi_clr::proof::golden(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/sparkplug_typed.txt"),
+        &recording,
+    )
+    .unwrap();
+    s.call(SourceOperation::Close {}).await;
+}
