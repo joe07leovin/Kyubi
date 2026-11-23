@@ -955,6 +955,13 @@ impl Ports {
             .name("screens-prepare".into())
             .spawn(move || {
                 if let Some(ports) = warm.upgrade() {
+                    // Sources set up before this start whose points were never offered to name
+                    // (the demo plant's points are the demo's own, never added).
+                    if !ports.demo
+                        && let Err(e) = ports.name_candidates(ENGINE)
+                    {
+                        tracing::warn!("the points to name were not added: {e:#}");
+                    }
                     let _ = ports.prepared();
                 }
             })
@@ -2835,6 +2842,10 @@ mod setup;
 mod ask_setup_port;
 #[path = "front_door_learning_port.rs"]
 mod learning_port;
+#[path = "front_door_naming.rs"]
+mod naming;
+/// Who the engine itself is in the mapping's history, for the points it offers to name.
+const ENGINE: &str = "kyubi";
 #[path = "front_door_packages.rs"]
 mod packages_port;
 #[path = "front_door_rules.rs"]

@@ -3250,3 +3250,22 @@ fn site_tags_reads_the_naming_pattern_places_all_that_fit_as_one_group_and_undoe
         assert_eq!((undone.placed, undone.waiting), (0, 18));
     });
 }
+
+/// A source set up and running whose points were never offered to name: its points enter the
+/// naming queue (unsure rows), the syntax engine reads their pattern, and nothing is added twice.
+#[test]
+fn every_configured_point_without_a_row_is_offered_to_name() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    assert_eq!(unsure(&ports).total, 0);
+    let added = ports.name_candidates("setup").unwrap() as u64;
+    let offered = unsure(&ports).total;
+    assert_eq!(added, offered);
+    let channels = kyubi_collector::workspace::load(&config).unwrap();
+    let configured = kyubi_base::mapping_import::configured_channels(&channels, true).unwrap();
+    assert_eq!(offered, configured.len() as u64);
+    assert_eq!(ports.name_candidates("setup").unwrap(), 0, "added twice");
+    let pattern = tag_pattern(&ports, None, api::TagShow::All);
+    assert!(pattern.total > 0, "{pattern:?}");
+}
