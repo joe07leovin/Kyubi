@@ -14,6 +14,7 @@ import { AdapterIcon } from '../../components/AdapterIcon';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Table } from '../../components/Table';
 import { TECHNICAL, TextField } from '../../components/TextField';
+import { outputFlowLive, sourceFlowLive, type LiveState } from '../../app/liveState';
 import { Truncate } from '../../components/Truncate';
 import { InlineAsk } from '../../components/InlineAsk';
 import { useTextDraft } from '../../app/textDraft';
@@ -142,22 +143,22 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
 /** A connection of this site as it is now: running ones say connected or not, their rate and
  * their tags (the flows read side); one not running yet says how its test went. */
 function LiveState({ connection, direction, flows }: { readonly connection: DraftConnection; readonly direction: Direction; readonly flows: FlowsView | null }) {
+  const { now, settings } = useEngine();
   const source = direction === 'in' ? flows?.sources.find((f) => f.source === connection.id) ?? null : null;
   const output = direction === 'out' ? flows?.outputs.find((f) => f.output === connection.id) ?? null : null;
   if (source === null && output === null) {
     return <TestState connection={connection} direction={direction} />;
   }
   const tags = connection.points.length;
-  if (source !== null) {
-    const rate = source.window_s > 0 ? source.window_readings / source.window_s : null;
-    return <span className="live-state">
-      <StatusBadge tone={source.connected_since_ms === null ? 'fault' : 'ok'} label={source.connected_since_ms === null ? t.live.down : t.live.connected} />
-      <span className="help">{t.live.line(rate, tags)}</span>
-    </span>;
-  }
+  // The same states as Site and Home (app/liveState.ts): reading or sending only from a fresh
+  // delivery; nothing delivered yet is said so, never "sending".
+  const state: LiveState = source !== null ? sourceFlowLive(source, now(), settings.stale_after_ms) : output === null ? 'unknown' : outputFlowLive(output);
+  const rate = source !== null ? (source.window_s > 0 ? source.window_readings / source.window_s : null) : output?.records_per_second ?? null;
+  const words = { flowing: direction === 'in' ? t.live.reading : t.live.sending, stale: t.live.late, down: t.live.down, off: t.live.off, unknown: t.live.noDelivery } as const;
+  const toneOf = { flowing: 'ok', stale: 'warn', down: 'fault', off: 'none', unknown: 'none' } as const;
   return <span className="live-state">
-    <StatusBadge tone="ok" label={t.live.sending} />
-    <span className="help">{t.live.line(output?.records_per_second ?? null, tags)}</span>
+    <StatusBadge tone={toneOf[state]} label={words[state]} />
+    <span className="help">{t.live.line(rate, tags)}</span>
   </span>;
 }
 

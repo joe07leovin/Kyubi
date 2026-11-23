@@ -219,8 +219,18 @@ describe('the sources step', () => {
     const running: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100', 'D:101', 'D:102', 'D:103', 'D:104', 'D:105', 'D:106'], found: [], test: null, replaces: false, certificates: {} };
     const flows = { at_ms: AT, sources: [{ source: 'press-1', window_readings: 780, window_s: 60, reconnects_24h: 0, gaps_24h: 0, missing_ms_24h: 0, connected_since_ms: AT - 1000, last_reading_ms: AT }], outputs: [], not_tracked: 0 };
     render(engineFor({ ...stateful({ ...base, sources: [running] }), 'look:flows': ok(flows) }, <SetupScreen />).node);
-    expect(await screen.findByText(t.live.connected)).toBeTruthy();
+    expect(await screen.findByText(t.live.reading)).toBeTruthy();
     expect(screen.getByText(t.live.line(13, 7))).toBeTruthy();
+  });
+
+  it('says reading or sending only from a fresh delivery: an old reading is late, an output with nothing out has delivered nothing yet (UX-01)', async () => {
+    const press: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [], test: null, replaces: false, certificates: {} };
+    const broker: DraftConnection = { ...press, id: 'broker-1', adapter: 'sender', version: '2.0.0' };
+    const flows = { at_ms: AT, sources: [{ source: 'press-1', window_readings: 0, window_s: 60, reconnects_24h: 0, gaps_24h: 0, missing_ms_24h: 0, connected_since_ms: AT - 3_600_000, last_reading_ms: AT - 3_600_000 }], outputs: [{ output: 'broker-1', records_per_second: null, acknowledged: null, sends: { shapes: [], targets: [], batch_records: null } }], not_tracked: 0 };
+    window.location.hash = '#/setup?step=sources';
+    render(engineFor({ ...stateful({ ...base, sources: [press], outputs: [broker] }), 'look:flows': ok(flows) }, <SetupScreen />).node);
+    expect(await screen.findByText(t.live.late)).toBeTruthy();
+    expect(screen.queryByText(t.live.reading)).toBeNull();
   });
 
   it('sends a typed secret once, to the store, and afterwards shows only who stored it and when', async () => {

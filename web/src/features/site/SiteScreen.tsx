@@ -66,7 +66,7 @@ function Overview({ view, at }: { readonly view: SourcesView; readonly at: numbe
   const { settings } = useEngine();
   const [selected, setSelected] = useUrlState('selected');
   const ins = view.sources.map((s) => sourceEnd(s, at, settings.stale_after_ms));
-  const outs = view.overview.outputs.map((o) => outputEnd(o, at));
+  const outs = view.overview.outputs.map((o) => outputEnd(o, at, settings.stale_after_ms));
   const chosen = selected !== '' ? selected : (ins[0]?.id ?? outs[0]?.id ?? '');
   return <>
     <SiteFlow
@@ -152,7 +152,7 @@ function Selected({ view, id, at }: { readonly view: SourcesView; readonly id: s
     );
   }
   if (output !== undefined) {
-    const end = outputEnd(output, at);
+    const end = outputEnd(output, at, settings.stale_after_ms);
     return (
       <aside className="site-detail" aria-label={t.selected(t.out)}>
         <p className="caption">{t.selected(t.out)}</p>
