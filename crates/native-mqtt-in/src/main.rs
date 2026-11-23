@@ -28,7 +28,11 @@ fn ddata_only(n: u64) -> (String, Vec<u8>, i64) {
         timestamp: Some(1_700_000_000_000 + n),
         metrics: vec![
             metric("Area1/Tank1/Level", 10, V::DoubleValue(3.9568 + n as f64)),
-            metric("Area1/Tank1/Running", 11, V::BooleanValue(n.is_multiple_of(2))),
+            metric(
+                "Area1/Tank1/Running",
+                11,
+                V::BooleanValue(n.is_multiple_of(2)),
+            ),
         ],
         seq: Some(n % 256),
         uuid: None,
