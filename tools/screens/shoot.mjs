@@ -215,6 +215,20 @@ async function oneMachine(page) {
 
 /** name → how to reach it (signed in, theme set). */
 const shots = {
+  'sign-in.built-retry': async (p) => {
+    await p.route('**/v1/look', async (route) => {
+      if (route.request().postDataJSON()?.operation !== 'screens') { return route.fallback(); }
+      return route.fulfill({ status: 503, json: { error: 'unavailable' } });
+    });
+    await p.reload();
+    await p.getByRole('button', { name: 'Retry opening Kyubi' }).waitFor();
+  },
+  'sign-in.built-starting': async (p) => {
+    await p.route('**/v1/first-run', (route) => route.fulfill({ status: 503 }));
+    await p.evaluate(() => sessionStorage.removeItem('kyubi.front-door'));
+    await p.reload();
+    await p.locator('#starting-title').waitFor();
+  },
   'site.built': (p) => open(p, '#/site'),
   'site-overview-ask.built': async (p) => {
     await open(p, '#/site', true);

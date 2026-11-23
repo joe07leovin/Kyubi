@@ -638,6 +638,9 @@ export const en = {
     toSite: 'See the site',
   },
   login: {
+    opening: 'Opening Kyubi',
+    openFailed: 'Kyubi received your sign-in. The workspace could not load.',
+    retryOpen: 'Retry opening Kyubi',
     title: 'Log in to Kyubi',
     explain: 'Enter the front door token that was set for you when Kyubi was started on this computer.',
     token: 'Front door token',
