@@ -1,0 +1,174 @@
+<title>Kyubi Name Checking</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500&family=Atkinson+Hyperlegible+Next:wght@400;500;700&family=Atkinson+Hyperlegible+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: Rules editor + Ask box sharing one checker; NOMOS tokens */
+:root{
+  --bg-1:#f6f6f4;--bg-2:#ebeceb;--bg-3:#dfe1e2;
+  --fg-1:#111213;--fg-2:#46494c;--fg-3:#8a8e92;
+  --edge-1:#e4e6e5;--edge-2:#d5d7d7;--edge-3:#c4c8cb;
+  --sel-bg:#d3d9df;--sel-fg:#14243d;
+  --blued:#1f3c88;--signal:#d0342c;--gilt:#a8700f;--sage:#2f6a55;
+  --ok-bg:#dce8e2;--warn-bg:#efe4cf;--err-bg:#f2dcda;--info-bg:#dde4f0;--on-blued:#fff;
+  --f-head:"Jost",system-ui,sans-serif;
+  --f-body:"Atkinson Hyperlegible Next","Atkinson Hyperlegible",system-ui,sans-serif;
+  --f-mono:"Atkinson Hyperlegible Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg-1:#0e1a2b;--bg-2:#142338;--bg-3:#1c2f4a;--fg-1:#eeeae0;--fg-2:#b9bcc2;--fg-3:#7d8796;
+  --edge-1:#1a2a40;--edge-2:#22344f;--edge-3:#2c4466;--sel-bg:#24395a;--sel-fg:#eef2f8;
+  --blued:#a9bff0;--signal:#ff8a70;--gilt:#e2bf68;--sage:#86c7b0;
+  --ok-bg:#173a34;--warn-bg:#3a3222;--err-bg:#40232a;--info-bg:#1f2f4d;--on-blued:#0e1a2b;color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg-1:#0e1a2b;--bg-2:#142338;--bg-3:#1c2f4a;--fg-1:#eeeae0;--fg-2:#b9bcc2;--fg-3:#7d8796;
+  --edge-1:#1a2a40;--edge-2:#22344f;--edge-3:#2c4466;--sel-bg:#24395a;--sel-fg:#eef2f8;
+  --blued:#a9bff0;--signal:#ff8a70;--gilt:#e2bf68;--sage:#86c7b0;
+  --ok-bg:#173a34;--warn-bg:#3a3222;--err-bg:#40232a;--info-bg:#1f2f4d;--on-blued:#0e1a2b;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg-1);color:var(--fg-1);font:14px/1.5 var(--f-body)}
+.main{max-width:960px;margin:0 auto;padding-block:24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:24px}
+.top{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;border-bottom:1px solid var(--edge-1);padding-bottom:16px}
+.crumb{color:var(--fg-2)}.crumb b{color:var(--fg-1);font-weight:500}
+.mock{font-size:12px;color:var(--fg-3)}
+h1{font:400 24px/1.2 var(--f-head);margin:0}
+.panel{background:var(--bg-2);border:1px solid var(--edge-2);border-radius:8px;padding:24px;display:flex;flex-direction:column;gap:16px;min-width:0}
+.panel h2{font:500 16px/1.2 var(--f-head);margin:0}
+.lead{margin:0;color:var(--fg-2);max-width:70ch}
+.label{font-size:12px;font-weight:500;color:var(--fg-2)}
+.editor{position:relative}
+.field{position:relative;background:var(--bg-1);border:1px solid var(--edge-3);border-radius:4px;min-height:48px}
+.field:focus-within{outline:2px solid var(--blued);outline-offset:2px}
+.layer,.field textarea{font:16px/1.6 var(--f-body);padding:12px;margin:0;white-space:pre-wrap;word-wrap:break-word;width:100%}
+.layer{position:absolute;inset:0;color:transparent;pointer-events:none;overflow:hidden}
+.field textarea{position:relative;background:transparent;border:0;resize:vertical;color:var(--fg-1);min-height:80px;outline:none;display:block}
+.u-err{text-decoration:underline wavy var(--signal);text-decoration-thickness:1.5px;text-underline-offset:4px}
+.u-warn{text-decoration:underline wavy var(--gilt);text-decoration-thickness:1.5px;text-underline-offset:4px}
+.u-info{text-decoration:underline dotted var(--blued);text-decoration-thickness:2px;text-underline-offset:4px}
+.menu{position:absolute;left:0;right:0;top:100%;margin-top:4px;background:var(--bg-2);border:1px solid var(--edge-3);border-radius:8px;z-index:5;max-height:260px;overflow:auto;padding:4px}
+.menu button{display:flex;width:100%;justify-content:space-between;gap:16px;text-align:left;background:none;border:0;padding:8px;border-radius:4px;color:var(--fg-1);font:14px var(--f-body);cursor:pointer}
+.menu button.on,.menu button:hover{background:var(--sel-bg);color:var(--sel-fg)}
+.menu .k{font-family:var(--f-mono)}.menu .d{color:var(--fg-2);font-size:12px}
+.menu .hint{font-size:12px;color:var(--fg-3);padding:4px 8px}
+.probs{display:flex;flex-direction:column;gap:8px;list-style:none;margin:0;padding:0}
+.prob{border-radius:8px;padding:8px 16px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+.prob.err{background:var(--err-bg)}.prob.warn{background:var(--warn-bg)}.prob.info{background:var(--info-bg)}.prob.ok{background:var(--ok-bg)}
+.prob .t{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.prob .m{font-family:var(--f-mono)}
+.dot{width:8px;height:8px;border-radius:999px;display:inline-block;flex:none;align-self:center}
+.err .dot{background:var(--signal)}.warn .dot{background:var(--gilt)}.info .dot{background:var(--blued)}.ok .dot{background:var(--sage)}
+button.fix{font:500 14px var(--f-body);background:transparent;border:1px solid var(--fg-2);color:var(--fg-1);border-radius:8px;padding:4px 12px;cursor:pointer;white-space:nowrap}
+button.primary{font:500 14px var(--f-body);background:var(--blued);color:var(--on-blued);border:1px solid var(--blued);border-radius:8px;padding:8px 16px;cursor:pointer}
+button.primary:disabled{opacity:.5;cursor:default}
+button:focus-visible,textarea:focus-visible{outline:2px solid var(--blued);outline-offset:2px}
+.legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
+.legend div{display:flex;flex-direction:column;gap:4px}
+.legend .s{font-size:16px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<main class="main">
+  <div class="top"><div class="crumb">Dublin · Rules · <b>New rule</b></div><span class="mock">Mockup for approval · example data · type in the boxes</span></div>
+  <h1>Name checking while you type</h1>
+
+  <section class="panel">
+    <h2>What the lines mean</h2>
+    <div class="legend">
+      <div><span class="s u-err">PT-999</span><span class="lead">Red: not a valid name, or not in this site. A fix is offered.</span></div>
+      <div><span class="s u-warn">PT-205</span><span class="lead">Amber: a valid name that does not exist yet. Kept as a placeholder; it connects when the tag appears.</span></div>
+      <div><span class="s u-info">KPA</span><span class="lead">Blue: style or units. Works, but the site's standard says otherwise.</span></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Rule</h2>
+    <p class="lead">Write it as a sentence. Start a tag name and Kyubi lists the real ones; press Enter or Tab to take one.</p>
+    <div class="editor">
+      <label class="label" for="rule">When…</label>
+      <div class="field"><div class="layer" id="ruleLayer" aria-hidden="true"></div><textarea id="rule" spellcheck="false" rows="3">When PT-999 is above 6 KPA for 5 min and PT-205 is running, raise an alarm on Packing 2</textarea></div>
+      <div class="menu" id="ruleMenu" hidden role="listbox"></div>
+    </div>
+    <ul class="probs" id="ruleProbs" aria-live="polite"></ul>
+    <div class="row"><span class="lead" id="ruleSummary"></span><button class="primary" type="button" id="save">Save rule</button></div>
+  </section>
+
+  <section class="panel">
+    <h2>Ask</h2>
+    <p class="lead">The same checking in Ask. Try typing <span style="font-family:var(--f-mono)">how fast is P-1</span></p>
+    <div class="editor">
+      <label class="label" for="ask">Question</label>
+      <div class="field"><div class="layer" id="askLayer" aria-hidden="true"></div><textarea id="ask" spellcheck="false" rows="2">What was the average pressure on PT-102 last shift</textarea></div>
+      <div class="menu" id="askMenu" hidden role="listbox"></div>
+    </div>
+    <ul class="probs" id="askProbs" aria-live="polite"></ul>
+  </section>
+</main>
+
+<script>
+(function(){
+  // Example site model (the real one comes from the syntax engine's Look call)
+  var TAGS={'PT-101':'Pressure, Pump 101 discharge · bar','PT-102':'Pressure, Pump 102 discharge · bar','FT-101':'Flow, Pump 101 · m³/h','TT-101':'Temperature, Pump 101 bearing · °C','LT-301':'Level, Tank 301 · %','P-101':'Pump 101, Packing 2','P-102':'Pump 102, Packing 2','V-201':'Valve 201, Packing 1'};
+  var UNITS={'KPA':'kPa','MBAR':'mbar','DEGC':'°C','M3H':'m³/h'};
+  var TAG=/^[A-Z]{1,4}-\d{2,4}[A-Z]?$/;   // ISA-5.1 style, from the grammar pack
+  function dist(a,b){var m=[],i,j;for(i=0;i<=a.length;i++){m[i]=[i]}for(j=0;j<=b.length;j++){m[0][j]=j}
+    for(i=1;i<=a.length;i++)for(j=1;j<=b.length;j++)m[i][j]=Math.min(m[i-1][j]+1,m[i][j-1]+1,m[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return m[a.length][b.length]}
+  function near(w){var best=null,bd=9;Object.keys(TAGS).forEach(function(t){var d=dist(w,t);if(d<bd){bd=d;best=t}});return bd<=2?best:null}
+  function esc(s){return s.replace(/[&<>]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;'}[c]})}
+  function check(text){
+    var out=[],re=/[A-Za-z0-9-]+/g,m;
+    while((m=re.exec(text))){var w=m[0],W=w.toUpperCase(),s=m.index,e=s+w.length;
+      if(/^[A-Za-z]{1,4}-\d/.test(w)){
+        if(TAGS[W]) continue;
+        if(TAG.test(W)){var n=near(W);
+          if(/^PT-2\d\d$/.test(W)) out.push({k:'warn',s:s,e:e,w:w,msg:'Valid name, not in this site yet. Kept as a placeholder.',fix:null});
+          else out.push({k:'err',s:s,e:e,w:w,msg:'Not in this site.'+(n?' Did you mean '+n+'?':''),fix:n});
+        } else out.push({k:'err',s:s,e:e,w:w,msg:'Not a tag name in the ISA-5.1 pattern (letters, dash, number).',fix:near(W)});
+      } else if(UNITS[W]&&w!==UNITS[W]) out.push({k:'info',s:s,e:e,w:w,msg:'The site writes this unit as '+UNITS[W]+'.',fix:UNITS[W]});
+    }
+    return out;
+  }
+  function wire(id,showSave){
+    var ta=document.getElementById(id),layer=document.getElementById(id+'Layer'),menu=document.getElementById(id+'Menu'),probs=document.getElementById(id+'Probs'),active=0,items=[];
+    function render(){
+      var t=ta.value,ps=check(t),h='',at=0;
+      ps.forEach(function(p){h+=esc(t.slice(at,p.s))+'<span class="u-'+p.k+'">'+esc(t.slice(p.s,p.e))+'</span>';at=p.e});
+      layer.innerHTML=h+esc(t.slice(at))+'\n';
+      probs.innerHTML='';
+      if(!ps.length){probs.innerHTML='<li class="prob ok"><span class="t"><span class="dot"></span>All names found in this site.</span></li>'}
+      ps.forEach(function(p){var li=document.createElement('li');li.className='prob '+p.k;
+        li.innerHTML='<span class="t"><span class="dot"></span><span class="m">'+esc(p.w)+'</span><span>'+esc(p.msg)+'</span></span>';
+        if(p.fix){var b=document.createElement('button');b.className='fix';b.type='button';b.textContent='Use '+p.fix;
+          b.onclick=function(){ta.value=ta.value.slice(0,p.s)+p.fix+ta.value.slice(p.e);render();ta.focus()};li.appendChild(b)}
+        else if(p.k==='warn'){var b2=document.createElement('button');b2.className='fix';b2.type='button';b2.textContent='Keep as placeholder';b2.onclick=function(){b2.replaceWith(Object.assign(document.createElement('span'),{textContent:'Kept · connects when PT-205 appears'}))};li.appendChild(b2)}
+        probs.appendChild(li)});
+      if(showSave){var errs=ps.filter(function(p){return p.k==='err'}).length;
+        document.getElementById('save').disabled=errs>0;
+        document.getElementById('ruleSummary').textContent=errs?errs+' name'+(errs>1?'s':'')+' to fix before saving':'Ready to save'+(ps.length?' · notes are not blocking':'');}
+      suggest();
+    }
+    function word(){var c=ta.selectionStart,t=ta.value,s=c;while(s>0&&/[A-Za-z0-9-]/.test(t[s-1]))s--;return{s:s,e:c,w:t.slice(s,c)}}
+    function suggest(){
+      var w=word(),q=w.w.toUpperCase();
+      if(document.activeElement!==ta||q.length<1||!/^[A-Z]{1,4}-?\d*$/.test(q)){menu.hidden=true;return}
+      items=Object.keys(TAGS).filter(function(t){return t.indexOf(q)===0});
+      if(!items.length){menu.hidden=true;return}
+      active=Math.min(active,items.length-1);
+      menu.innerHTML='<div class="hint">'+items.length+' in this site · Enter to take</div>'+items.map(function(t,i){return '<button type="button" role="option" class="'+(i===active?'on':'')+'" data-t="'+t+'"><span class="k">'+t+'</span><span class="d">'+esc(TAGS[t])+'</span></button>'}).join('');
+      menu.hidden=false;
+      [].forEach.call(menu.querySelectorAll('button'),function(b){b.onmousedown=function(e){e.preventDefault();take(b.dataset.t)}});
+    }
+    function take(t){var w=word();ta.value=ta.value.slice(0,w.s)+t+' '+ta.value.slice(w.e);var p=w.s+t.length+1;ta.setSelectionRange(p,p);menu.hidden=true;render()}
+    ta.addEventListener('input',function(){active=0;render()});
+    ta.addEventListener('click',suggest);ta.addEventListener('keyup',function(e){if(['ArrowLeft','ArrowRight'].indexOf(e.key)>=0)suggest()});
+    ta.addEventListener('blur',function(){menu.hidden=true});
+    ta.addEventListener('scroll',function(){layer.scrollTop=ta.scrollTop});
+    ta.addEventListener('keydown',function(e){if(menu.hidden)return;
+      if(e.key==='ArrowDown'){e.preventDefault();active=(active+1)%items.length;suggest()}
+      else if(e.key==='ArrowUp'){e.preventDefault();active=(active-1+items.length)%items.length;suggest()}
+      else if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();take(items[active])}
+      else if(e.key==='Escape'){menu.hidden=true}});
+    render();
+  }
+  wire('rule',true);wire('ask',false);
+})();
+</script>

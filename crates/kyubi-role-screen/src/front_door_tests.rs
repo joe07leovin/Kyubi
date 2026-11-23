@@ -206,16 +206,13 @@ fn history(config: &Path) -> Vec<Vec<u8>> {
 }
 
 /// The sealed access log, read once the engine that wrote it has closed it.
+/// The access log once the ports are gone: dropping the last reference seals every queued
+/// decision and closes the log before it returns, so one read sees them all.
 fn closed_access(config: &Path, ports: Arc<Ports>) -> Vec<AccessAudit> {
+    let ports = Arc::try_unwrap(ports)
+        .unwrap_or_else(|_| panic!("the test holds the last reference to the ports"));
     drop(ports);
-    let started = std::time::Instant::now();
-    loop {
-        let found = access(config);
-        if !found.is_empty() || started.elapsed() > Duration::from_secs(10) {
-            return found;
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    access(config)
 }
 
 fn access(config: &Path) -> Vec<AccessAudit> {
@@ -2853,5 +2850,226 @@ fn syntax_check_reads_a_tag_against_the_places_grammar_and_completes_real_names(
             budget(),
         ),
         Err(api::Error::Unavailable)
+    );
+}
+
+/// A front door that can seal the context hub's kinds, as the program's composition root does.
+fn hub_ports(config: &Path) -> Arc<Ports> {
+    let owners: kyubi_core::KindOwners = Arc::new(kyubi_context_contract::owners());
+    Ports::start_with(config, pinned, true, &owners).unwrap()
+}
+
+fn why(ports: &Ports, tag: &api::TagRef) -> api::WhyView {
+    match ports
+        .look_now(
+            api::LookQuery::Why {
+                subject: api::WhySubject {
+                    kind: "tag".into(),
+                    id: format!("{}\t{}", tag.device, tag.address),
+                },
+            },
+            budget(),
+        )
+        .unwrap()
+    {
+        api::LookReply::Why(view) => view,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn the_context_hub_takes_the_patterns_guess_then_a_persons_confirmation_wins_and_survives_a_restart()
+ {
+    let dir = TempDir::new().unwrap();
+    let config = with_packs(dir.path());
+    let tester = person("tester");
+    let tag = {
+        let ports = hub_ports(&config);
+        let view = unsure(&ports);
+        let tag = named(&view, RUNNING).tag.clone();
+        // The naming pattern's guess is evidence: decided, from syntax, with its reason.
+        let before = why(&ports, &tag);
+        let placement = before
+            .claims
+            .iter()
+            .find(|c| c.claim == "placement")
+            .expect("the guess is evidence");
+        assert_eq!(placement.standing, "decided");
+        assert_eq!(placement.evidence[0].source, "syntax");
+        // A person confirms it on a page: the hub seals it with who, and it wins.
+        run(async {
+            let digest = review(
+                &ports,
+                &tester,
+                change(
+                    view.view,
+                    api::MappingEdit::Confirm {
+                        tag: tag.clone(),
+                        evidence: "drawing".into(),
+                        asked_at_ms: None,
+                    },
+                ),
+            )
+            .await
+            .unwrap();
+            apply(&ports, &tester, digest).await.unwrap();
+        });
+        let after = why(&ports, &tag);
+        let placement = after
+            .claims
+            .iter()
+            .find(|c| c.claim == "placement")
+            .unwrap();
+        assert_eq!(
+            (placement.standing.as_str(), placement.why.as_str()),
+            ("confirmed", "confirmed by tester")
+        );
+        assert!(
+            placement
+                .evidence
+                .iter()
+                .any(|e| e.source == "person" && e.by.as_deref() == Some("tester"))
+        );
+        tag
+    };
+    // A new front door rebuilds the hub from its sealed log: the same decision.
+    let again = hub_ports(&config);
+    let placement = why(&again, &tag)
+        .claims
+        .into_iter()
+        .find(|c| c.claim == "placement")
+        .unwrap();
+    assert_eq!(placement.standing, "confirmed");
+    let api::LookReply::EvidenceConflicts(conflicts) = again
+        .look_now(
+            api::LookQuery::EvidenceConflicts {
+                after: None,
+                limit: NonZeroUsize::new(10).unwrap(),
+            },
+            budget(),
+        )
+        .unwrap()
+    else {
+        panic!("conflicts expected")
+    };
+    assert_eq!(
+        conflicts.total as usize,
+        conflicts.page.items.len().max(conflicts.total as usize)
+    );
+    // A subject that is neither a tag nor an asset is refused.
+    assert_eq!(
+        again.look_now(
+            api::LookQuery::Why {
+                subject: api::WhySubject {
+                    kind: "planet".into(),
+                    id: "x".into()
+                }
+            },
+            budget()
+        ),
+        Err(api::Error::InvalidRequest)
+    );
+}
+
+fn why_of(ports: &Ports, kind: &str, id: &str) -> api::WhyView {
+    match ports
+        .look_now(
+            api::LookQuery::Why {
+                subject: api::WhySubject {
+                    kind: kind.into(),
+                    id: id.into(),
+                },
+            },
+            budget(),
+        )
+        .unwrap()
+    {
+        api::LookReply::Why(view) => view,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Each producer's adapter: what it makes of the producer's output reaches the hub through the
+/// one port, from its own source, and is there after a restart (sealed).
+#[test]
+fn every_producers_evidence_reaches_the_hub_through_its_adapter_and_is_sealed() {
+    use kyubi_context_contract::evidence::{Subject, SubjectKind};
+    let dir = TempDir::new().unwrap();
+    let config = with_packs(dir.path());
+    let settings = kyubi_context_hub::Settings::shipped();
+    let tag = {
+        let ports = hub_ports(&config);
+        let view = unsure(&ports);
+        let tag = named(&view, RUNNING).tag.clone();
+        let subject = format!("{}\t{}", tag.device, tag.address);
+        // syntax: the naming pattern's guess, through `from_guess` on the next look.
+        let syntax = why_of(&ports, "tag", &subject);
+        assert!(
+            syntax
+                .claims
+                .iter()
+                .any(|c| c.evidence.iter().any(|e| e.source == "syntax")),
+            "{syntax:?}"
+        );
+        // maths: a behaviour proposal for the tag.
+        let maths = hub::from_behaviour(
+            hub::tag_subject(&tag.device, &tag.address),
+            "running",
+            "high",
+            &settings,
+            AT,
+        )
+        .unwrap();
+        // documents: a finding about an asset.
+        let pump = Subject {
+            kind: SubjectKind::Asset,
+            id: "P-205".into(),
+        };
+        let documents =
+            hub::from_finding(pump.clone(), "unit", "bar", "medium", 3, &settings, AT).unwrap();
+        // learning: a relation learned between two signals.
+        let learning =
+            hub::from_relation(pump, "P-205/speed", "predicts", "low", &settings, AT).unwrap();
+        ports.hub_submit(vec![maths, documents, learning]).unwrap();
+        let tag_why = why_of(&ports, "tag", &subject);
+        let typed = tag_why.claims.iter().find(|c| c.claim == "type").unwrap();
+        assert_eq!(
+            (typed.value.as_str(), typed.evidence[0].source.as_str()),
+            ("running", "maths")
+        );
+        let asset = why_of(&ports, "asset", "P-205");
+        let sources: Vec<(&str, &str)> = asset
+            .claims
+            .iter()
+            .flat_map(|c| {
+                c.evidence
+                    .iter()
+                    .map(move |e| (c.claim.as_str(), e.source.as_str()))
+            })
+            .collect();
+        assert_eq!(sources, [("unit", "documents"), ("relation", "learning")]);
+        tag
+    };
+    // Sealed: a new front door rebuilds them from the hub's log.
+    let again = hub_ports(&config);
+    let asset = why_of(&again, "asset", "P-205");
+    assert_eq!(asset.claims.len(), 2);
+    let typed = why_of(&again, "tag", &format!("{}\t{}", tag.device, tag.address));
+    assert!(
+        typed
+            .claims
+            .iter()
+            .any(|c| c.claim == "type" && c.value == "running")
+    );
+    // Conflicts are paged within the screen's budget.
+    assert_eq!(
+        again.look_now(
+            api::LookQuery::EvidenceConflicts {
+                after: None,
+                limit: NonZeroUsize::new(257).unwrap()
+            },
+            budget()
+        ),
+        Err(api::Error::Budget)
     );
 }

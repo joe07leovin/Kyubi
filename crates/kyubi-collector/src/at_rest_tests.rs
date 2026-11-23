@@ -288,14 +288,20 @@ async fn the_wizard_makes_one_ring_shows_its_real_key_and_turns_encryption_on() 
     let code = run.new_code(1).unwrap();
     run.create_admin(&code, "anna", "correct horse battery", 2)
         .unwrap();
-    // The recovery step makes the ring; asked again (a second browser) before finish, the same
-    // key is given and the ring is not changed.
+    // The recovery step makes the ring; asked again before finish (a second browser), the same
+    // key is handed out again (first run keeps it until finish, 83c61cb5): one ring, one copy.
     let first = run.issue_recovery().unwrap().grouped();
     let ring = ring_file(&config);
     let made = std::fs::read(&ring).unwrap();
     let second = run.issue_recovery().unwrap().grouped();
-    assert_eq!(first, second, "a second request gave another key");
-    assert_eq!(std::fs::read(&ring).unwrap(), made, "the ring changed");
+    let after: serde_json::Value = serde_json::from_slice(&std::fs::read(&ring).unwrap()).unwrap();
+    let before: serde_json::Value = serde_json::from_slice(&made).unwrap();
+    assert_eq!(after["keys"], before["keys"], "a second ring was made");
+    assert_eq!(
+        after["recovery"], before["recovery"],
+        "the ring's copy changed"
+    );
+    assert_eq!(first, second, "a second key was issued before finish");
     let elsewhere = |key: &str| {
         let other = tempfile::tempdir().unwrap();
         let keys = StoreKeys::new(other.path().join("store"));

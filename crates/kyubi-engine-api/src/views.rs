@@ -2874,3 +2874,81 @@ pub struct SyntaxView {
     /// Suggestions past the bound.
     pub not_shown: usize,
 }
+
+/// A subject of the context hub.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WhySubject {
+    /// `tag` or `asset`.
+    pub kind: String,
+    /// A tag's `device<TAB>address`, or an asset's path.
+    pub id: String,
+}
+
+/// One piece of evidence, as the hub holds it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClaimEvidence {
+    /// `syntax`, `maths`, `documents`, `learning` or `person`.
+    pub source: String,
+    /// The claimed value.
+    pub value: String,
+    /// How strongly.
+    pub weight: Number,
+    /// Why, in words.
+    pub reasons: Vec<String>,
+    /// When, ms since the epoch.
+    pub at_ms: i64,
+    /// The person, for a person's claim.
+    pub by: Option<String>,
+}
+
+/// One claim of a subject: the hub's decision and its evidence.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClaimView {
+    /// `placement`, `type`, `unit` or `relation`.
+    pub claim: String,
+    /// The value decided (for a conflict, the leading one).
+    pub value: String,
+    /// `decided`, `conflict` or `confirmed`.
+    pub standing: String,
+    /// Why, in words.
+    pub why: String,
+    /// Each source's latest evidence.
+    pub evidence: Vec<ClaimEvidence>,
+}
+
+/// Everything the context hub holds about one subject.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WhyView {
+    /// The subject.
+    pub subject: WhySubject,
+    /// Its claims.
+    pub claims: Vec<ClaimView>,
+}
+
+/// One close call for a person.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ConflictView {
+    /// The subject.
+    pub subject: WhySubject,
+    /// Which claim.
+    pub claim: String,
+    /// The leading value.
+    pub value: String,
+    /// Why, in words (the leader and the runner-up).
+    pub why: String,
+}
+
+/// The context hub's close calls.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ConflictsView {
+    /// A page of them, in subject order.
+    pub page: crate::Page<ConflictView>,
+    /// How many there are.
+    pub total: u64,
+}
