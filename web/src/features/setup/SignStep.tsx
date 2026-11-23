@@ -85,7 +85,7 @@ export function SignStep({ view, reload, back, onChange }: {
           <a className="btn" data-primary href="#/site">{t.toSite}</a>
         </div>
       ) : (
-        <StepFoot back={back} label={edit.busy ? t.signing : t.sign} disabled={open.length > 0 || edit.busy} problem={edit.problem} onGo={() => { edit.submit({ edit: 'sign' }, () => undefined); }} />
+        <StepFoot back={back} label={t.sign} disabled={open.length > 0} busy={edit.busy} problem={edit.problem} onGo={() => { edit.submit({ edit: 'sign' }, () => undefined); }} />
       )}
     </div>
   );

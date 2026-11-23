@@ -5,6 +5,7 @@
 // compact list (icon, name, one line, chevron) that the keyboard
 // walks with ↑↓ and Enter and that renders one window of rows at a time, so a thousand packs
 // stay fast; the picked one's details on the right.
+import { Button } from './Button';
 import { useMemo, useState, type KeyboardEvent, type ReactNode, type WheelEvent } from 'react';
 import { en } from '../strings/en';
 import { AdapterCards } from './AdapterCards';
@@ -39,6 +40,8 @@ export interface CatalogueAction {
   readonly run: (id: string) => void;
   /** No action while one runs. */
   readonly busy?: boolean | undefined;
+  /** The row whose action runs now: its button shows it is busy. */
+  readonly running?: string | null | undefined;
 }
 
 export function Catalogue({ id, label, items, size, selected, chosen, onPick, detail, action, below, last, grid = false }: {
@@ -102,7 +105,7 @@ export function Catalogue({ id, label, items, size, selected, chosen, onPick, de
                     <span className="pkg-top"><span className="pkg-title">{i.title}</span><small>{i.badge}</small></span>
                     <span className="pkg-text">{i.line}</span>
                     <Tags words={i.words} />
-                    <button type="button" className="btn-2" disabled={action.busy === true} aria-label={`${action.label(i)} ${i.title}`} onClick={() => { action.run(i.id); }}>{action.label(i)}</button>
+                    <Button className="btn-2" busy={action.busy === true && action.running === i.id} disabled={action.busy === true} aria-label={`${action.label(i)} ${i.title}`} onClick={() => { action.run(i.id); }}>{action.label(i)}</Button>
                   </li>
                 ))}
               </ul>
@@ -263,7 +266,7 @@ function ActionRows({ label, items, size, action }: {
             <span className="pkg-top"><span className="pkg-title">{item.title}</span>{item.badge === undefined || item.badge === '' ? null : <small>{item.badge}</small>}</span>
             <span className="pkg-text">{item.line}</span>
             <Tags words={item.words} />
-            <button type="button" className="btn-2" disabled={action.busy === true} aria-label={`${action.label(item)} ${item.title}`} onClick={() => { action.run(item.id); }}>{action.label(item)}</button>
+            <Button className="btn-2" busy={action.busy === true && action.running === item.id} disabled={action.busy === true} aria-label={`${action.label(item)} ${item.title}`} onClick={() => { action.run(item.id); }}>{action.label(item)}</Button>
           </li>
         ))}
       </ul>

@@ -146,7 +146,7 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
           )}
         </>}
       </Show>
-      <StepFoot back={back} label={edit.busy ? t.saving : label} disabled={noPack || selected === null || blank || edit.busy} problem={problem} />
+      <StepFoot back={back} label={label} disabled={noPack || selected === null || blank} busy={edit.busy} problem={problem} />
     </form>
   );
 }

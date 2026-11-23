@@ -1257,3 +1257,13 @@ th.narrow, td.narrow { width: var(--check-col); }
 .rule-editor form { display: flex; flex-direction: column; gap: var(--space-2); }
 .rule-editor-foot { display: flex; justify-content: flex-end; align-items: baseline; gap: var(--space-3); }
 .tags-panel .table-wrap { overflow: visible; }
+
+/* A busy button: its label stays; a 12 px dial with one thin hand sweeps beside it. */
+[data-busy] { display: inline-flex; align-items: center; gap: var(--space-2); cursor: progress; }
+.busy-dial { position: relative; display: inline-block; inline-size: var(--loader-size); block-size: var(--loader-size); border: var(--rule) solid currentColor; border-radius: 50%; }
+.busy-dial > span { position: absolute; inset-inline-start: calc(50% - var(--rule) / 2); inset-block-start: var(--rule); inline-size: var(--rule); block-size: calc(50% - var(--rule)); background: currentColor; transform-origin: 50% 100%; animation: busy-sweep var(--dur-sweep) linear infinite; }
+@keyframes busy-sweep { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  .busy-dial > span { animation: none; inset-block-start: calc(50% - var(--rule)); block-size: calc(var(--rule) * 2); inline-size: calc(var(--rule) * 2); inset-inline-start: calc(50% - var(--rule)); border-radius: 50%; }
+}
+

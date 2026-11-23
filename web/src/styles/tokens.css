@@ -271,6 +271,9 @@
   --slide-offset: 16px; /* how far a slide-out travels while it fades */
   --rise-offset: 8px; /* how far a dialog rises while it fades in */
   --press-scale: 0.98;
+  /* The busy dial inside a button: its size and one sweep of its hand. */
+  --loader-size: 12px;
+  --dur-sweep: 1200ms;
 }
 @media (prefers-reduced-motion: reduce) {
   :root {
@@ -278,5 +281,6 @@
     --dur-base: 0ms;
     --dur-slow: 0ms;
     --press-scale: 1;
+    --dur-sweep: 0ms;
   }
 }

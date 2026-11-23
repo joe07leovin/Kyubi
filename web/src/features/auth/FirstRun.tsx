@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { Button } from '../../components/Button';
 import { Client, Unreachable, type Fetch } from '../../api/client';
 import { createAdmin, finishFirstRun, FirstRunRefused, recoveryKey, signIn, type Signed } from '../../api/firstRun';
 import type { DraftConnection } from '../../api/types';
@@ -107,7 +108,7 @@ function AdminStep({ fetcher, onSigned }: { readonly fetcher?: Fetch | undefined
         {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}
         <div className="step-foot">
           <Why id="admin-why" missing={missing} />
-          <button type="submit" className="btn" data-primary aria-describedby={missing.length === 0 ? undefined : 'admin-why'} disabled={busy || missing.length > 0}>{busy ? t.checking : t.next}</button>
+          <Button type="submit" className="btn" data-primary aria-describedby={missing.length === 0 ? undefined : 'admin-why'} disabled={missing.length > 0} busy={busy}>{t.next}</Button>
         </div>
       </form>
     </Page>
@@ -149,7 +150,7 @@ export function PasswordForm({ fetcher, onSigned }: { readonly fetcher?: Fetch |
       {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}
       <div className="step-foot">
         <Why id="sign-in-why" missing={missing} />
-        <button type="submit" className="btn" data-primary aria-describedby={missing.length === 0 ? undefined : 'sign-in-why'} disabled={busy || missing.length > 0}>{busy ? t.checking : en.password.submit}</button>
+        <Button type="submit" className="btn" data-primary aria-describedby={missing.length === 0 ? undefined : 'sign-in-why'} disabled={missing.length > 0} busy={busy}>{en.password.submit}</Button>
       </div>
     </form>
   );

@@ -4,6 +4,7 @@
 // sources browse for points.
 // Every change is one edit of the engine-held draft; a secret goes straight to the engine's
 // secret store and is never shown again.
+import { Button } from '../../components/Button';
 import { useEffect, useState } from 'react';
 import type { AdapterChoice, Direction, DraftConnection, FlowsView, FoundPoint, SetupDraftView, SetupField } from '../../api/types';
 import { useEngine, usePoll } from '../../app/engine';
@@ -125,7 +126,7 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
                   selected={null}
                   onPick={() => undefined}
                   // Each row adds one of this package; nothing is ticked here.
-                  action={{ label: () => en.catalogue.add, run: (id) => { edit.clear(); setOpen(null); setAdding(id); }, busy: edit.busy }}
+                  action={{ label: () => en.catalogue.add, run: (id) => { edit.clear(); setOpen(null); setAdding(id); }, busy: edit.busy, running: adding }}
                   items={packages.map((p) => ({
                     id: p.id, title: p.setup.label, line: p.setup.description, icon: p.presentation?.icon,
                     // The package's own first tag is its category (card data).
@@ -139,7 +140,7 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
                 />
               )}
             </section>
-            <StepFoot back={back} label={label} disabled={!ready || edit.busy} problem={edit.problem} onGo={onDone} />
+            <StepFoot back={back} label={label} disabled={!ready} busy={edit.busy} problem={edit.problem} onGo={onDone} />
           </div>
         );
       }}
@@ -200,7 +201,7 @@ function NewConnection({ direction, pack, edit, onAdded }: {
       <p className="help">{t.nameFirst}</p>
       <div className="cfg-acts">
         <span />
-        <button type="button" className="btn-2 btn-blued" disabled={id === '' || edit.busy} onClick={add}>{edit.running === 'add' ? t.adding : t.addToSite}</button>
+        <Button className="btn-2 btn-blued" disabled={id === '' || edit.busy} busy={edit.running === 'add'} onClick={add}>{t.addToSite}</Button>
       </div>
     </div>
   );
@@ -248,14 +249,14 @@ function Connection({ connection, direction, pack, edit }: {
       )}
       <div className="cfg-acts">
         <span className="acts">
-          <button type="button" className="btn-2" disabled={edit.busy} onClick={() => { run('test'); }}>{edit.running === 'test' ? (direction === 'in' ? t.testing : t.checking) : direction === 'in' ? t.test : t.check}</button>
+          <Button className="btn-2" disabled={edit.busy} busy={edit.running === 'test'} onClick={() => { run('test'); }}>{direction === 'in' ? t.test : t.check}</Button>
           {test === null ? <span className="help">{direction === 'in' ? t.testHelp : t.checkHelp}</span> : (
             <span className={test.ok ? 'state state-ok' : 'field-problem'} role="status">
               {test.ok ? (direction === 'in' ? t.testOk(en.at24(test.at_ms, now())) : t.checkOk(en.at24(test.at_ms, now()))) : t.testFailed(en.at24(test.at_ms, now()), test.cause ?? '')}
             </span>
           )}
         </span>
-        <button type="button" className="btn-2 btn-blued" disabled={!dirty || edit.busy} onClick={save}>{t.save}</button>
+        <Button className="btn-2 btn-blued" disabled={!dirty || edit.busy} busy={edit.running === 'settings'} onClick={save}>{t.save}</Button>
       </div>
       {test === null || test.preview.length === 0 ? null : (
         <Table
@@ -357,7 +358,7 @@ function Points({ connection, edit, onBrowse }: { readonly connection: DraftConn
   return (
     <div className="points">
       <div className="acts">
-        <button type="button" className="btn-2" disabled={edit.busy} onClick={onBrowse}>{edit.running === 'browse' ? t.browsing : t.browse}</button>
+        <Button className="btn-2" disabled={edit.busy} busy={edit.running === 'browse'} onClick={onBrowse}>{t.browse}</Button>
         <span className="help">{t.browseHelp}</span>
       </div>
       {connection.found.length === 0 ? <p className="help">{t.noneFound}</p> : (
