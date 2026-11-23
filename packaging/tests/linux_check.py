@@ -34,7 +34,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from common import PLACES, ROOT, TIMES, nothing_missing, report, run, sealed_values, sealing, step, until  # noqa: E402
+from common import PLACES, ROOT, TIMES, nothing_missing, release_commit, report, run, screens_are_from, sealed_values, sealing, step, until  # noqa: E402
 
 LINUX, PACKAGE = PLACES["linux"], PLACES["package"]
 NAME, USER = PACKAGE["name"], PACKAGE["user"]
@@ -123,6 +123,11 @@ def install(machine):
         for expected in (f"User={USER}", "ProtectSystem=strict", "NoNewPrivileges=yes", "KillMode=mixed"):
             assert expected in shown, shown
         machine.kyubi("--version")
+        # The program embeds the screens of the commit being released, never an older web build.
+        if machine.kyubi("first-run", "--help", check=False).returncode == 0:
+            binary = machine.sh(f"readlink -f {LINUX['command']}").stdout.strip()
+            marker = machine.sh(f"grep -ao 'kyubi-build\" content=\"[^\"]*' {binary} | head -1").stdout
+            screens_are_from(f'<meta name="{marker.strip()}">'.encode(), release_commit())
         # A build with the screen: the set-up Form's Schema step offers the schema packs shipped
         # beside the program (packaging/data-folders.toml), as a new site names no folder.
         if machine.kyubi("first-run", "--help", check=False).returncode == 0:

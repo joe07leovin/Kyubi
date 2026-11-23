@@ -138,6 +138,13 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the web screens the program embeds (a release refuses a missing or old web/dist)
+        run: |
+          npm --prefix web ci --no-audit --no-fund
+          npm --prefix web run build
       - name: Build the program (everything profile)
         run: cargo build --locked --release -p kyubi-bin --bin kyubi
       - name: kyubi-host on macOS (launchd)

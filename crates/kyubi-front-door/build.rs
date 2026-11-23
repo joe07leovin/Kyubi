@@ -1,6 +1,11 @@
 //! Embed the built web app (web/dist) so the binary serves it with no file or network access.
 //! A build without web/dist embeds nothing; the door then says how to build the app.
+//! A release build refuses a web/dist that is missing or older than the web sources (it would
+//! ship old screens), unless KYUBI_WEB_NOT_EMBEDDED=1 says on purpose that it carries none.
 use std::{env, fmt::Write as _, fs, path::Path};
+
+#[path = "build/web_fresh.rs"]
+mod web_fresh;
 
 fn kind(path: &Path) -> &'static str {
     match path.extension().and_then(|e| e.to_str()) {
@@ -38,8 +43,32 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<(String, String)>) -> std::io::Re
 
 fn main() -> std::io::Result<()> {
     let manifest = env::var("CARGO_MANIFEST_DIR").map_err(std::io::Error::other)?;
-    let dist = Path::new(&manifest).join("../../web/dist");
+    let web = Path::new(&manifest).join("../../web");
+    let dist = web.join("dist");
     println!("cargo:rerun-if-changed={}", dist.display());
+    for source in web_fresh::SOURCES {
+        println!("cargo:rerun-if-changed={}", web.join(source).display());
+    }
+    println!("cargo:rerun-if-env-changed=KYUBI_WEB_NOT_EMBEDDED");
+    let release = env::var("PROFILE").is_ok_and(|p| p == "release");
+    let none_on_purpose = env::var("KYUBI_WEB_NOT_EMBEDDED").is_ok_and(|v| v == "1");
+    let rebuild = "rebuild it with `npm --prefix web ci && npm --prefix web run build`";
+    let problem = match web_fresh::check(&web) {
+        web_fresh::Fresh::Current => None,
+        web_fresh::Fresh::Missing => Some(format!("web/dist is missing; {rebuild}")),
+        web_fresh::Fresh::Stale(source) => Some(format!(
+            "web/dist is older than {}: it would serve old screens; {rebuild}",
+            source.display()
+        )),
+    };
+    if let Some(problem) = problem {
+        if release && !none_on_purpose {
+            return Err(std::io::Error::other(format!(
+                "{problem} (a release embeds the screens; set KYUBI_WEB_NOT_EMBEDDED=1 only for a build that carries none)"
+            )));
+        }
+        println!("cargo:warning={problem}");
+    }
     let mut files = Vec::new();
     if dist.is_dir() {
         let dist = dist.canonicalize()?;

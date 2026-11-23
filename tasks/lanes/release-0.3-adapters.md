@@ -68,3 +68,11 @@ Code › Admin › Recovery key › Done; Sources and Outputs show what is insta
 | Unknown id in KYUBI_ADAPTERS | refused before any change, valid ids listed, exit 1 (dpkg leaves it half-configured; `dpkg --configure kyubi` restores) |
 | `dpkg --purge` | kept data, settings, logs (as before); says how to delete them |
 | `KYUBI_DELETE_DATA=1 dpkg --purge` with the service running | FIXED: purge never deleted data; then a still-running process kept the account. Now it stops the account's processes and deletes data, settings, logs, program and the account; checked nothing is left; test `test_purge_deletes_the_data_only_when_asked` |
+
+Stale screens (owner's install shipped a web/dist from 2026-11-21): a release build of the front
+door now refuses a web/dist missing or older than web/src, index.html, the package files or the
+Vite settings (`crates/kyubi-front-door/build/web_fresh.rs`; dev builds warn; KYUBI_WEB_NOT_EMBEDDED=1
+only for a build with no screens). Every page names its commit (`<meta name="kyubi-build">`);
+built.test.ts, linux_check, windows_check and package-release.ps1 refuse screens from another
+commit. CI's macOS package job now builds the web first. Proven: touching web/src/main.tsx fails
+`cargo check --release -p kyubi-front-door`; after `npm run build` it passes.

@@ -33,7 +33,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from common import PLACES, ROOT, nothing_missing, report, run, sealed_values, sealing, step, until  # noqa: E402
+from common import PLACES, ROOT, nothing_missing, release_commit, report, run, screens_are_from, sealed_values, sealing, step, until  # noqa: E402
 
 PACKAGE = PLACES["package"]
 NAME = PACKAGE["name"]
@@ -246,6 +246,9 @@ def role(machine, installer, chosen, walk=False):
         door = tomllib.loads((SETTINGS / "front-door.toml").read_text())["bind"]
         status, body = first_run_get(door)
         assert status == 200 and body.get("step") == "admin", (status, body)
+        # The program serves the screens of the commit being released, never an older web build.
+        with urllib.request.urlopen(f"http://{door}/", timeout=10) as answer:
+            screens_are_from(answer.read(), release_commit())
         # Administrators, the system and the service's account only.
         acl = run(["icacls", str(DATA / "first-run-code.txt")]).stdout
         assert "Everyone" not in acl and "BUILTIN\\Users" not in acl, acl
