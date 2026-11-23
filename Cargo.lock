@@ -3276,6 +3276,7 @@ name = "kyubi-profiler"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "kyubi-adapter-contract",
  "kyubi-context",
  "kyubi-core",
  "serde",
