@@ -27,6 +27,9 @@ describe('a machine\'s relationships', () => {
     // A confirmed relation, in the pack's own words.
     expect(within(words).getByText('feeds')).toBeTruthy();
     expect(within(words).getByRole('button', { name: 'Tank 2' })).toBeTruthy();
+    const remove = within(words).getByRole('button', { name: t.remove });
+    expect(remove instanceof HTMLButtonElement && remove.disabled).toBe(true);
+    expect(within(words).getByText(en.model.machineTabs.unavailable)).toBeTruthy();
     const rules = screen.getByRole('region', { name: t.shouldHave('centrifugal pump') });
     expect(within(rules).getByText('PT-101 · bar')).toBeTruthy();
     expect(within(rules).getByRole('link', { name: t.findIt }).getAttribute('href')).toBe('#/site?tab=tags&q=P-101');

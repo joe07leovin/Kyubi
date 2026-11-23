@@ -260,6 +260,9 @@ const shots = {
   'site-kept.built': async (p) => { await open(p, '#/site?tab=kept'); await p.waitForTimeout(1500); },
   'site-kept-log.built': async (p) => { await open(p, '#/site?tab=kept'); await p.locator('#kept-chain').scrollIntoViewIfNeeded(); await p.waitForTimeout(500); },
   'drawings.built': (p) => open(p, '#/model?tab=drawings'),
+  'machine.built-now': async (p) => { await oneMachine(p); await open(p, '#/model?tab=plant&node=machine'); },
+  'machine.built-documents': async (p) => { await oneMachine(p); await open(p, '#/model?tab=plant&node=machine&machine=documents'); },
+  'machine.built-history': async (p) => { await oneMachine(p); await open(p, '#/model?tab=plant&node=machine&machine=history'); },
   'relationships.built': async (p) => { await oneMachine(p); await open(p, '#/model?tab=plant&node=machine&machine=relationships'); },
   // The operator journey of a relationship: said on the machine, waiting on Decisions, approved
   // there, then drawn on the machine (the fake engine keeps what it was told).

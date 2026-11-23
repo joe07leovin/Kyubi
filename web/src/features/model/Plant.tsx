@@ -22,12 +22,19 @@ function Selected({ id, open }: { readonly id: string; readonly open: (id: strin
   const [asked, setTab] = useUrlState('machine', 'signals');
   const [machines] = usePoll((client, signal) => client.measures(id, { after: null, limit: 1 }, signal), JSON.stringify(['measures-head', id]));
   const isMachine = machines.kind === 'ready' && machines.data.machine !== null;
-  const tab = isMachine && asked === 'relationships' ? 'relationships' : 'signals';
+  const tab = asked === 'relationships' || asked === 'documents' || asked === 'history' ? asked : 'signals';
   const total = machines.kind === 'ready' ? machines.data.total : 0;
   if (!isMachine) { return <Signals id={id} />; }
   return (
-    <TabPanel label={m.machineSections} tabs={[{ id: 'signals', label: m.machineTabs.signals(total) }, { id: 'relationships', label: m.machineTabs.relationships }]} selected={tab} onSelect={setTab}>
-      {tab === 'relationships' ? <Relationships machine={id} open={open} /> : <Signals id={id} />}
+    <TabPanel label={m.machineSections} tabs={[
+      { id: 'signals', label: m.machineTabs.now, count: total },
+      { id: 'relationships', label: m.machineTabs.relationships },
+      { id: 'documents', label: m.machineTabs.documents },
+      { id: 'history', label: m.machineTabs.history },
+    ]} selected={tab} onSelect={setTab}>
+      {tab === 'relationships' ? <Relationships machine={id} open={open} />
+        : tab === 'signals' ? <Signals id={id} />
+        : <EmptyState text={m.machineTabs.unavailable} />}
     </TabPanel>
   );
 }
@@ -42,11 +49,11 @@ function Signals({ id }: { readonly id: string }) {
       { key: 'measure', header: c.measure, cell: (item) => item.measure },
       { key: 'kind', header: c.kind, cell: (item) => item.kind ?? en.r2.noKind },
       { key: 'unit', header: c.unit, cell: (item) => item.unit ?? en.r2.noUnit },
-      { key: 'tag', header: c.tag, cell: (item) => <span className="mono">{item.tag.address}</span> },
+      { key: 'tag', header: c.tag, cell: (item) => <Truncate text={item.tag.address} mono /> },
       { key: 'from', header: c.from, cell: (item) => item.tag.device },
-      { key: 'now', align: 'end', header: c.now, cell: (item) => <span className="stack"><Quantity value={item.reading?.value ?? null} unit={item.unit} />{item.reading?.at_ms === null || item.reading?.at_ms === undefined ? null : <Freshness at={item.reading.at_ms} now={at} staleAfter={settings.stale_after_ms} />}{item.reading?.gap?.cause}</span> },
+      { key: 'now', align: 'end', header: c.now, cell: (item) => <span className="stack"><Quantity value={item.reading?.value ?? null} unit={item.unit} />{item.reading?.at_ms === null || item.reading?.at_ms === undefined ? null : <Freshness at={item.reading.at_ms} now={at} staleAfter={settings.stale_after_ms} />}{item.reading?.gap?.cause == null ? null : <Truncate text={item.reading.gap.cause} />}</span> },
     ]} /><CursorControls label={m.measures} previous={pages.index === 0 ? null : pages.previous} next={view.page.next === null ? null : () => { if (view.page.next !== null) { pages.next(view.page.next); } }} /></Panel>
-    {view.parent === null ? null : <Panel title={m.relations}><div className="panel-body"><DetailList rows={[{ label: en.r2.partOf, value: view.parent.label }]} /></div></Panel>}
+    {view.parent === null ? null : <Panel title={m.relations}><div className="panel-body"><DetailList rows={[{ label: en.r2.partOf, value: <Truncate text={view.parent.label} /> }]} /></div></Panel>}
   </>}</Show>;
 }
 
