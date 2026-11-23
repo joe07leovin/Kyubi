@@ -1,0 +1,11 @@
+# Limits for every file a person edits (packs, grammars, formulas, schemas), YAML or TOML.
+# rules.md 13: every number a setting; a site may put its own strict.toml beside its configuration.
+
+# Largest file, bytes.
+bytes = 1048576
+# Deepest nesting of lists and tables.
+depth = 32
+# Longest single value, bytes.
+scalar_bytes = 65536
+# Most values (keys, items and scalars) in one file.
+nodes = 200000

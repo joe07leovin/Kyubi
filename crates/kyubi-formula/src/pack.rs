@@ -154,7 +154,8 @@ pub struct Catalogue {
 }
 
 impl Catalogue {
-    /// Read and check every `*.toml` in `dir`, in name order. An empty folder is an empty
+    /// Read and check every `*.toml`, `*.yaml` and `*.yml` in `dir` (strict YAML or TOML, the
+    /// same model), in name order. An empty folder is an empty
     /// catalogue.
     ///
     /// # Errors
@@ -165,7 +166,7 @@ impl Catalogue {
         let mut paths = entries
             .filter_map(Result::ok)
             .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|e| e == "toml"))
+            .filter(|p| kyubi_strict::Format::of(p).is_some())
             .collect::<Vec<_>>();
         paths.sort();
         if paths.len() > settings.max_packs {
@@ -212,7 +213,11 @@ impl Catalogue {
                     format!("larger than {} bytes", settings.pack_bytes),
                 ));
             }
-            let file: File = toml::from_str(text).map_err(|e| refused(name, e.message()))?;
+            // A file's form by its name: `.yaml` / `.yml` strict YAML, anything else TOML.
+            let format =
+                kyubi_strict::Format::of(Path::new(name)).unwrap_or(kyubi_strict::Format::Toml);
+            let file: File = kyubi_strict::load(text, format, kyubi_strict::Limits::shipped())
+                .map_err(|e| refused(name, e.to_string()))?;
             if file.edition.trim().is_empty() {
                 return Err(refused(name, "a pack names its edition"));
             }

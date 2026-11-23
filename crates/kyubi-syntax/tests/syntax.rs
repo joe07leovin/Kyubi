@@ -358,3 +358,59 @@ fn a_grammar_is_proposed_from_examples_with_its_coverage_and_never_from_too_few(
             .contains("at least")
     );
 }
+
+#[test]
+fn every_shipped_grammar_reads_the_same_from_toml_and_from_strict_yaml() {
+    let settings = settings();
+    let limits = kyubi_strict::Limits::shipped();
+    let mut read = 0;
+    for file in std::fs::read_dir(packs()).unwrap() {
+        let path = file.unwrap().path();
+        let text = std::fs::read_to_string(&path).unwrap();
+        let from_toml = Grammar::parse(&text, &settings).unwrap();
+        let node = kyubi_strict::parse(&text, kyubi_strict::Format::Toml, limits).unwrap();
+        let yaml = kyubi_strict::to_yaml(&node);
+        let from_yaml = Grammar::parse_as(&yaml, kyubi_strict::Format::Yaml, &settings).unwrap();
+        assert_eq!(from_toml, from_yaml, "{}", path.display());
+        // And back to TOML from the YAML.
+        let back = kyubi_strict::to_toml(
+            &kyubi_strict::parse(&yaml, kyubi_strict::Format::Yaml, limits).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            Grammar::parse(&back, &settings).unwrap(),
+            from_toml,
+            "{}",
+            path.display()
+        );
+        read += 1;
+    }
+    assert!(read >= 2);
+    // A site's own grammar may be YAML: named finds it before a TOML of the same name.
+    let dir = std::env::temp_dir().join(format!("kyubi-grammar-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let text = std::fs::read_to_string(packs().join("isa-5.1-tags.toml")).unwrap();
+    let yaml = kyubi_strict::to_yaml(
+        &kyubi_strict::parse(&text, kyubi_strict::Format::Toml, limits).unwrap(),
+    );
+    std::fs::write(
+        dir.join("isa-5.1-tags.yaml"),
+        yaml.replace("\"1.0.0\"", "\"2.0.0\""),
+    )
+    .unwrap();
+    assert_eq!(
+        Grammar::named(&dir, "isa-5.1-tags", &settings)
+            .unwrap()
+            .version,
+        "2.0.0"
+    );
+    std::fs::write(dir.join("isa-5.1-tags.yaml"), "name: x\nname: y\n").unwrap();
+    let error = Grammar::named(&dir, "isa-5.1-tags", &settings)
+        .unwrap_err()
+        .0;
+    assert!(
+        error.contains("line 2, column 1") && error.contains("written twice"),
+        "{error}"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}

@@ -177,7 +177,8 @@ const GENERIC: [&str; 19] = [
 ];
 /// What the protocol layer and the codec crates may build on.
 const INFRASTRUCTURE: [&str; 4] = [CORE, FS, SECURITY, PROCESS];
-const NEW: [&str; 24] = [
+const NEW: [&str; 25] = [
+    "kyubi-strict",
     "kyubi-context-hub",
     "kyubi-syntax",
     "kyubi-formula",
@@ -465,9 +466,15 @@ fn process_lifecycle_utility_has_no_domain_or_adapter_dependency() {
         normal_workspace_deps(workspace[PROCESS], &workspace),
         BTreeSet::from([FS.to_owned()])
     );
+    // The strict loader for files a person edits is a leaf: it depends on no workspace crate,
+    // so the context crate taking it adds no domain or adapter dependency.
+    assert_eq!(
+        normal_workspace_deps(workspace["kyubi-strict"], &workspace),
+        BTreeSet::new()
+    );
     assert_eq!(
         normal_workspace_deps(workspace[CONTEXT], &workspace),
-        BTreeSet::from([CORE.to_owned(), FS.to_owned()])
+        BTreeSet::from([CORE.to_owned(), FS.to_owned(), "kyubi-strict".to_owned()])
     );
     assert_eq!(
         normal_workspace_deps(workspace[NAMES], &workspace),

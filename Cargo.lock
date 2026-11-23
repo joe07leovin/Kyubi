@@ -2524,6 +2524,7 @@ dependencies = [
  "kyubi-context-contract",
  "kyubi-core",
  "kyubi-fs",
+ "kyubi-strict",
  "proptest",
  "regex",
  "serde",
@@ -2727,6 +2728,7 @@ dependencies = [
  "kyubi-profiler",
  "kyubi-rules-contract",
  "kyubi-rules-lang",
+ "kyubi-strict",
  "serde",
  "serde_json",
  "thiserror",
@@ -2823,6 +2825,7 @@ dependencies = [
  "kyubi-core",
  "kyubi-documents",
  "kyubi-fs",
+ "kyubi-strict",
  "kyubi-templates",
  "serde",
  "serde_json",
@@ -3329,6 +3332,7 @@ dependencies = [
  "kyubi-collector",
  "kyubi-core",
  "kyubi-fs",
+ "kyubi-strict",
  "kyubi-templates",
  "serde",
  "serde_json",
@@ -3683,9 +3687,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-strict"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde-saphyr",
+ "serde_json",
+ "thiserror",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-syntax"
 version = "0.1.0"
 dependencies = [
+ "kyubi-strict",
  "serde",
  "thiserror",
  "toml",

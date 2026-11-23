@@ -175,8 +175,16 @@ impl Pack {
                 .map_err(|e| fail!("cannot read {}: {e}", path.display()))?;
             String::from_utf8(bytes).map_err(|_| fail!("{} is not UTF-8", path.display()))
         };
-        let declared: PackFile = toml::from_str(&read(&folder.join("pack.toml"))?)
-            .map_err(|e| fail!("{}: {e}", folder.join("pack.toml").display()))?;
+        // pack.yaml (strict YAML) or pack.toml: the same model.
+        let yaml = folder.join("pack.yaml");
+        let (path, format) = if yaml.is_file() {
+            (yaml, kyubi_strict::Format::Yaml)
+        } else {
+            (folder.join("pack.toml"), kyubi_strict::Format::Toml)
+        };
+        let declared: PackFile =
+            kyubi_strict::load(&read(&path)?, format, kyubi_strict::Limits::shipped())
+                .map_err(|e| fail!("{}: {e}", path.display()))?;
         if !kyubi_templates::is_identifier(&declared.name, limits.name_chars) {
             return Err(fail!("pack name {:?} is not a plain name", declared.name));
         }

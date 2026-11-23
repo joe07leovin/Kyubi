@@ -33,6 +33,7 @@ kyubi-role-generate = { path = "crates/kyubi-role-generate" }
 kyubi-health = { path = "crates/kyubi-health" }
 kyubi-syntax = { path = "crates/kyubi-syntax" }
 kyubi-context-hub = { path = "crates/kyubi-context-hub" }
+kyubi-strict = { path = "crates/kyubi-strict" }
 kyubi-command-inbox = { path = "crates/kyubi-command-inbox" }
 native-modbus-write = { path = "crates/native-modbus-write" }
 native-http-json-write = { path = "crates/native-http-json-write" }
