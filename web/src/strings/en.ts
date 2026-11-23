@@ -494,6 +494,7 @@ export const en = {
     noPacks: 'No learning pack on this box. Put one in config/learning beside your settings.',
   },
   decisions: {
+    writeWaiting: 'Writes waiting for approval', reviewWrite: 'Review write',
     filters: 'What to decide', all: 'All', kinds: { names: 'Names', rules: 'Rules', relationships: 'Relationships', ontology: 'Ontology', writes: 'Writes', learning: 'Learning' },
     columns: { what: 'What', proposes: 'Kyubi proposes', sure: 'Sure', action: 'Your answer' },
     names: 'Names', noMachine: 'No machine yet', notSure: 'not sure',

@@ -4,22 +4,26 @@
 // How the names were checked is asked in that one question, never as a picker in the way.
 // model versions waiting for approval, approved or refused here through review and apply.
 // relations between machines proposed on Model, approved or turned down here.
-// Ontology and Writes hold no decisions yet: their filters are not drawn.
+// Waiting writes link to the existing approval detail in Site.
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import type { EvidenceKind, LinkProposalsView, MappingEdit, UnsureTag, UnsureView } from '../../api/types';
+import type { EvidenceKind, LinkProposalsView, MappingEdit, UnsureTag, UnsureView, WaitingWrite } from '../../api/types';
 import { sequence, useEngineChange, type Outcome } from '../../app/change';
-import { useDecisionCount } from '../../app/decisions';
+import { useDecisionCount, useWaitingWrites } from '../../app/decisions';
 import { useUnsure } from '../../app/Naming';
 import { useEngine, usePoll } from '../../app/engine';
 import { Said, useLearning, useLearningChange, waitingVersions, type Waiting } from '../../app/learning';
 import { Show } from '../../app/Polled';
+import { writeReceiptHref } from '../../app/site';
 import { useUrlState } from '../../app/url';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { DecisionTable, confirmable } from '../../components/DecisionTable';
 import { EmptyState } from '../../components/EmptyState';
 import { Pager } from '../../components/Pager';
 import { ScreenHeader } from '../../components/ScreenHeader';
+import { Table } from '../../components/Table';
+import { Truncate } from '../../components/Truncate';
+import { StatusBadge } from '../../components/StatusBadge';
 import { TabPanel } from '../../components/TabPanel';
 import type { Tab } from '../../components/ViewTabs';
 import { within } from '../../lib/timers';
@@ -51,13 +55,15 @@ export function DecisionsScreen() {
   const names = state.kind === 'ready' ? state.data.total : 0;
   // The same number as the rail's: one source.
   const all = useDecisionCount();
+  const waitingWrites = useWaitingWrites();
+  const writeTab: Tab<Filter> = { id: 'writes', label: d.kinds.writes, count: waitingWrites?.length };
   const tabs: Tab<Filter>[] = [
     { id: 'all', label: d.all, count: all },
     { id: 'names', label: d.kinds.names, count: names },
     ...(rules.kind === 'ready' ? [{ id: 'rules' as const, label: d.kinds.rules, count: waitingRules.length }] : []),
     ...(waitingLinks === null ? [] : [{ id: 'relationships' as const, label: d.kinds.relationships, count: waitingLinks.total }]),
     { id: 'ontology', label: d.kinds.ontology, soon: en.site.soon },
-    { id: 'writes', label: d.kinds.writes, soon: en.site.soon },
+    ...(waitingWrites === undefined ? [] : [writeTab]),
     ...(learning.kind === 'ready' ? [{ id: 'learning' as const, label: d.kinds.learning, count: waitingModels.length }] : [{ id: 'learning' as const, label: d.kinds.learning, soon: en.site.soon }]),
   ];
   const shown: Filter = tabs.find((x) => x.id === filter && x.soon === undefined)?.id ?? 'all';
@@ -68,13 +74,13 @@ export function DecisionsScreen() {
     {pending === null || state.kind !== 'ready' ? null : (
       <Question pending={pending} kinds={state.data.evidence} busy={decide.busy} onCancel={() => { setPending(null); }} onConfirm={(evidence) => { decide.run(pending.view, pending.edits(evidence), () => { setPending(null); }); }} />
     )}
-    {shown === 'rules' || shown === 'learning' || shown === 'relationships' ? null : (
+    {shown === 'rules' || shown === 'learning' || shown === 'relationships' || shown === 'writes' ? null : (
       <Show state={state}>
         {(view) => {
           const ready = view.page.items.filter(confirmable);
           const next = view.page.next;
           if (view.total === 0) {
-            return shown === 'names' || waitingRules.length + waitingModels.length + (waitingLinks?.total ?? 0) === 0 ? <EmptyState text={d.empty} /> : null;
+            return shown === 'names' || waitingRules.length + waitingModels.length + (waitingLinks?.total ?? 0) + (waitingWrites?.length ?? 0) === 0 ? <EmptyState text={d.empty} /> : null;
           }
           return <>
             {view.total > view.page.items.length ? (
@@ -97,7 +103,7 @@ export function DecisionsScreen() {
     {(shown === 'all' || shown === 'relationships') && waitingLinks !== null && waitingLinks.total > 0 ? <LinksWaiting view={waitingLinks} decide={linkDecide} /> : null}
     {shown === 'learning' && waitingModels.length === 0 ? <EmptyState text={d.empty} /> : null}
     {(shown === 'all' || shown === 'learning') && learning.kind === 'ready' && waitingModels.length > 0 ? <ModelsWaiting view={learning.data.view} waiting={waitingModels} /> : null}
-    {shown === 'names' || shown === 'learning' || shown === 'relationships' || waitingRules.length === 0 ? null : (
+    {shown === 'names' || shown === 'learning' || shown === 'relationships' || shown === 'writes' || waitingRules.length === 0 ? null : (
       <table className="decisions">
         <caption className="sr-only">{d.ruleKind}</caption>
         <tbody>
@@ -112,8 +118,23 @@ export function DecisionsScreen() {
         </tbody>
       </table>
     )}
+    {shown === 'writes' && waitingWrites?.length === 0 ? <EmptyState text={d.empty} /> : null}
+    {(shown === 'all' || shown === 'writes') && waitingWrites !== undefined && waitingWrites.length > 0
+      ? <WritesWaiting rows={waitingWrites} /> : null}
     </TabPanel>
   </>;
+}
+
+function WritesWaiting({ rows }: { readonly rows: readonly WaitingWrite[] }) {
+  const { now } = useEngine();
+  const w = en.writes;
+  return <Table caption={d.writeWaiting} rows={rows} rowKey={(row) => row.id} columns={[
+    { key: 'target', header: w.receiptTarget, cell: (row) => <Truncate text={w.write(row.source, row.address, row.value)} /> },
+    { key: 'requester', header: w.requested, cell: (row) => <Truncate text={row.by} /> },
+    { key: 'expires', header: w.receiptExpiry, cell: (row) => <time dateTime={new Date(row.expires_ms).toISOString()}>{en.when(row.expires_ms, now())}</time> },
+    { key: 'state', header: w.receiptOutcome, cell: () => <StatusBadge tone="warn" label={w.waiting} /> },
+    { key: 'open', header: d.columns.action, cell: (row) => <a className="btn-2" href={writeReceiptHref(row.id)}>{d.reviewWrite}</a> },
+  ]} />;
 }
 
 /** A decision on a relation between machines, held by the screen: its receipt stays while the
