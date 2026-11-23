@@ -848,6 +848,99 @@ impl Plant {
                     page: page(&machines, after.as_ref(), *limit)?,
                 }))
             }
+            LookQuery::Relationships { machine } => {
+                let confirmed: Vec<_> = state.tags.iter().filter(|tag| tag.confirmed).collect();
+                if machine.as_str() != "machine" || confirmed.is_empty() {
+                    return Err(Error::NotFound);
+                }
+                let node = |id: &str,
+                            label: &str,
+                            level: &str,
+                            class: Option<&str>|
+                 -> Result<PlantNode, Error> {
+                    Ok(PlantNode {
+                        id: Name::new(id)?,
+                        level: Some(level.into()),
+                        label: label.into(),
+                        class: class.map(Into::into),
+                        children: 0,
+                        measures: 0,
+                    })
+                };
+                let tag = confirmed[0];
+                let rule = |effect, measure: &str, found: bool| KindRuleView {
+                    effect,
+                    measures: vec![measure.into()],
+                    sentence: format!(
+                        "press {} {measure}",
+                        match effect {
+                            KindRuleEffect::Must => "must have",
+                            KindRuleEffect::Usual => "usually has",
+                            KindRuleEffect::Can => "can have",
+                            KindRuleEffect::MustNot => "must not have",
+                        }
+                    ),
+                    kind: "press".into(),
+                    found: if found {
+                        vec![RuleSignal {
+                            tag: TagRef {
+                                device: DEVICE.into(),
+                                address: tag.tag.address.to_string(),
+                            },
+                            name: format!("{DEVICE} {}", tag.tag.address),
+                            unit: Some("degC".into()),
+                        }]
+                    } else {
+                        vec![]
+                    },
+                };
+                Ok(LookReply::Relationships(Box::new(RelationshipsView {
+                    machine: node("machine", "press-1", "machine", Some("press"))?,
+                    schema: "simulator-schema".into(),
+                    is_a: vec!["press".into(), "machine".into()],
+                    part_of: vec![node("site", "press-hall", "area", None)?],
+                    has_part: vec![node(
+                        "press-1-hydraulics",
+                        "hydraulics",
+                        "machine",
+                        Some("hydraulic unit"),
+                    )?],
+                    has_part_not_shown: 0,
+                    feeds: vec![],
+                    fed_by: vec![],
+                    rules: vec![
+                        rule(KindRuleEffect::Must, "temperature", true),
+                        rule(KindRuleEffect::Must, "pressure", false),
+                        rule(KindRuleEffect::Can, "vibration", false),
+                        rule(KindRuleEffect::MustNot, "level", false),
+                    ],
+                    tables: vec![
+                        ModelTableView {
+                            entity: "asset".into(),
+                            columns: vec!["kind".into(), "label".into(), "level".into()],
+                            references: vec![],
+                        },
+                        ModelTableView {
+                            entity: "part".into(),
+                            columns: vec!["child".into(), "parent".into()],
+                            references: vec![
+                                ("child".into(), "asset".into()),
+                                ("parent".into(), "asset".into()),
+                            ],
+                        },
+                        ModelTableView {
+                            entity: "point".into(),
+                            columns: vec![
+                                "asset".into(),
+                                "label".into(),
+                                "measure".into(),
+                                "unit".into(),
+                            ],
+                            references: vec![("asset".into(), "asset".into())],
+                        },
+                    ],
+                })))
+            }
             LookQuery::Measures {
                 parent,
                 after,

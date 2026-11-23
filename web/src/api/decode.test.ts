@@ -81,6 +81,7 @@ describe('the engine contract', () => {
       'look:schema_preview': ok(contract.schema_preview),
       'look:rules': ok(contract.rules),
       'look:rule': ok(contract.rule),
+      'look:relationships': ok(contract.relationships),
       '/v1/rules/review': ok(contract.review),
       '/v1/rules/apply': ok(contract.job),
       '/v1/context/review': ok(contract.review),
@@ -96,6 +97,7 @@ describe('the engine contract', () => {
     await client.plant('n1', { after: null, limit: 1 });
     await client.machines({ after: null, limit: 1 });
     await client.measures('n1', { after: null, limit: 1 });
+    expect((await client.relationships('n1')).is_a).toEqual(['centrifugal pump', 'pump']);
     await client.unsure({ after: null, limit: 1 });
     await client.unknownWords({ after: null, limit: 1 });
     await client.setupDraft();

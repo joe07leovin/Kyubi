@@ -398,6 +398,7 @@ impl Look for FakeEngine {
             | LookQuery::Sources {}
             | LookQuery::Readings { .. }
             | LookQuery::Measures { .. }
+            | LookQuery::Relationships { .. }
             | LookQuery::Machines { .. }
             | LookQuery::Plant { .. }
             | LookQuery::Unsure { .. }
@@ -429,7 +430,6 @@ impl Look for FakeEngine {
             | LookQuery::Viewer {}
             | LookQuery::Rules {}
             | LookQuery::Rule { .. }
-            | LookQuery::Relationships { .. }
             | LookQuery::Schemas {}
             | LookQuery::Schema { .. }
             | LookQuery::SignalNames { .. } => Err(Error::Unsupported),

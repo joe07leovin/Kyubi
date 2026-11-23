@@ -277,6 +277,7 @@ export type LookQuery =
   | { readonly operation: 'sources' }
   | ({ readonly operation: 'machines' } & PageRequest)
   | ({ readonly operation: 'measures'; readonly parent: string } & PageRequest)
+  | { readonly operation: 'relationships'; readonly machine: string }
   | ({ readonly operation: 'readings'; readonly source: string | null } & PageRequest)
   | ({ readonly operation: 'plant'; readonly parent: string | null } & PageRequest)
   | ({ readonly operation: 'unsure' } & PageRequest)
@@ -501,6 +502,23 @@ export interface ConnectionView { readonly adapter: string; readonly version: st
 export interface DestinationView { readonly id: string; readonly profile: ConnectionView; readonly state: string | null; readonly cause: string | null; readonly at_ms: number | null; readonly backlog: number | null }
 export interface SiteOverview { readonly command_help: Readonly<Record<string, string>>; readonly site: SiteView | null; readonly collector: string; readonly runtimes: number; readonly needs_naming: number; readonly named: number; readonly assets: number; readonly missing: number; readonly log_bytes: number | null; readonly capacity_bytes: number | null; readonly storage_at_ms: number | null; readonly outputs: readonly DestinationView[]; readonly outputs_not_shown: number }
 export interface MeasureView { readonly tag: TagRef; readonly measure: string; readonly kind: string | null; readonly unit: string | null; readonly reading: ReadingView | null }
+/** A machine's neighbourhood in the confirmed model and its kind's rules, from the packs. */
+export type KindRuleEffect = 'must' | 'usual' | 'can' | 'must_not';
+export interface RuleSignal { readonly tag: TagRef; readonly name: string; readonly unit: string | null }
+export interface KindRuleView { readonly effect: KindRuleEffect; readonly measures: readonly string[]; readonly sentence: string; readonly kind: string; readonly found: readonly RuleSignal[] }
+export interface ModelTableView { readonly entity: string; readonly columns: readonly string[]; readonly references: readonly (readonly [string, string])[] }
+export interface RelationshipsView {
+  readonly machine: PlantNode;
+  readonly schema: string;
+  readonly is_a: readonly string[];
+  readonly part_of: readonly PlantNode[];
+  readonly has_part: readonly PlantNode[];
+  readonly has_part_not_shown: number;
+  readonly feeds: readonly PlantNode[];
+  readonly fed_by: readonly PlantNode[];
+  readonly rules: readonly KindRuleView[];
+  readonly tables: readonly ModelTableView[];
+}
 export interface MeasuresView { readonly machine: MachineView | null; readonly view: string; readonly node: PlantNode; readonly parent: PlantNode | null; readonly total: number; readonly page: Page<MeasureView> }
 
 /** How a source flows, from the sealed log (flows read side). */

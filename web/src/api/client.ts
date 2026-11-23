@@ -56,6 +56,7 @@ import type {
   RuleChange,
   RulesView,
   RuleView,
+  RelationshipsView,
 } from './types';
 
 /** The engine did not answer at all: Kyubi is stopped or the network is down. */
@@ -145,6 +146,11 @@ export class Client {
   }
   measures(parent: string, page: PageRequest, signal: AbortSignal | null = null): Promise<MeasuresView> {
     return this.look({ operation: 'measures', parent, ...page }, d.measuresView, signal);
+  }
+
+  /** One machine's relationships and its kind's rules. */
+  relationships(machine: string, signal: AbortSignal | null = null): Promise<RelationshipsView> {
+    return this.look({ operation: 'relationships', machine }, d.relationshipsView, signal);
   }
 
   /** Every tag still to name, grouped: Sure, Likely groups, Unknown (biggest machine first). */

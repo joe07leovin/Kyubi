@@ -197,6 +197,22 @@ async function readingsAt(page) {
   await page.waitForTimeout(1500);
 }
 
+/** One tag confirmed through the front door, as a person does on Model › Names, so the simulator
+ * has a machine (once per run: a confirmed tag stays confirmed). */
+async function oneMachine(page) {
+  const auth = { Authorization: `Bearer ${TOKEN}` };
+  const machines = await (await page.request.post(`${BASE}/v1/look`, { headers: auth, data: { operation: 'machines', after: null, limit: 1 } })).json();
+  if (machines.total > 0) { return; }
+  const unsure = await (await page.request.post(`${BASE}/v1/look`, { headers: auth, data: { operation: 'unsure', after: null, limit: 20 } })).json();
+  // A tag with nothing to fix, confirmed as matching a drawing (an evidence kind the view lists).
+  const tag = unsure.page.items.find((item) => item.problems.length === 0)?.tag;
+  if (tag === undefined) { return; }
+  const evidence = unsure.evidence.find((e) => !e.needs_shift)?.id ?? '';
+  const review = await (await page.request.post(`${BASE}/v1/context/review`, { headers: auth, data: { resource: 'mapping', candidate: { id: 'mapping', digest: unsure.view }, edit: { edit: 'confirm', tag, evidence } } })).json();
+  await page.request.post(`${BASE}/v1/context/apply`, { headers: auth, data: { digest: review.value.digest, approvals: [] } });
+  await page.waitForTimeout(500);
+}
+
 /** name → how to reach it (signed in, theme set). */
 const shots = {
   'site.built': (p) => open(p, '#/site'),
@@ -207,6 +223,7 @@ const shots = {
   'site-kept.built': async (p) => { await open(p, '#/site?tab=kept'); await p.waitForTimeout(1500); },
   'site-kept-log.built': async (p) => { await open(p, '#/site?tab=kept'); await p.locator('#kept-chain').scrollIntoViewIfNeeded(); await p.waitForTimeout(500); },
   'drawings.built': (p) => open(p, '#/model?tab=drawings'),
+  'relationships.built': async (p) => { await oneMachine(p); await open(p, '#/model?tab=plant&node=machine&machine=relationships'); },
   'decisions.built': (p) => open(p, '#/decisions'),
   'decisions-learning.built': (p) => open(p, '#/decisions?filter=learning'),
   'learning.built': (p) => open(p, '#/learning'),
