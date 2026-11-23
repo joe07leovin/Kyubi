@@ -231,6 +231,11 @@ const shots = {
     });
     if (!fits) { throw new Error('Overview nodes must retain one-line names and stay within the diagram'); }
   },
+  'site-overview-notifications.built': async (p) => {
+    await open(p, '#/site');
+    await p.getByRole('button', { name: 'Notifications' }).click();
+    await p.getByRole('complementary', { name: 'Notifications' }).waitFor();
+  },
   'site-in.built': (p) => open(p, '#/site?tab=in'),
   'site-readings.built': async (p) => { await readingsAt(p); await p.locator('.readings').scrollIntoViewIfNeeded(); await p.waitForTimeout(800); },
   'site-out.built': (p) => open(p, '#/site?tab=out'),

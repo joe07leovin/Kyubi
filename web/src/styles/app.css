@@ -1449,3 +1449,12 @@ button.rel-box:focus-visible { outline: var(--focus) solid var(--blued); outline
 .shell:has(.site-overview) .crumb { min-width: 0; overflow: hidden; }
 .shell:has(.site-overview) .crumb li { min-width: 0; }
 .shell:has(.site-overview) .crumb [aria-current] { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+.notification-bell { position: relative; }
+.notification-bell svg { width: var(--space-4); height: var(--space-4); fill: none; stroke: currentcolor; }
+.notification-dot { position: absolute; inset-block-start: 0; inset-inline-end: 0; width: var(--space-2); aspect-ratio: 1; border-radius: 50%; }
+.notification-dot[data-tone='fault'] { background: var(--status-error); }
+.notification-dot[data-tone='warn'] { background: var(--status-warning); }
+.notification-list { margin: 0; padding: 0; list-style: none; }
+.notification-list li { display: grid; gap: var(--space-1); padding-block: var(--space-2); border-bottom: var(--rule) solid var(--edge-panel); }
+.ask-panel[aria-label] .icon-button:focus:not(:focus-visible) { outline: none; }

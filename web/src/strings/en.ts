@@ -94,6 +94,14 @@ const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
 
 export const en = {
+  notifications: {
+    title: 'Notifications', close: 'Close notifications', now: 'Now', waiting: 'Waiting for you',
+    earlier: 'Earlier', clear: 'No current faults or warnings.', review: 'Review decisions',
+    cannotConnect: (name: string, cause: string) => `${name} can’t connect (${cause})`,
+    cannotSend: (name: string, cause: string) => `${name} can’t send (${cause})`,
+    since: (time: string) => `since ${time}.`,
+    receivesNothing: (outputs: string, count: number) => `${outputs} ${count === 1 ? 'gets' : 'get'} nothing from it.`,
+  },
   /** The packages that came with Kyubi as cards: the first run, Settings and set-up share them. */
   catalogue: {
     idAndVersion: (id: string, version: string) => (version === '' ? id : `${id} · ${version}`),
