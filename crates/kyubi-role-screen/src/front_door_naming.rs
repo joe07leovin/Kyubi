@@ -10,8 +10,6 @@ use kyubi_engine_api as api;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Duration;
 
-static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
 /// One candidate's names: from the set-up's browse when it found the point, else its address.
 struct Named {
     name: String,
@@ -43,8 +41,10 @@ impl Ports {
     /// as imported `by` (the person who signed, or `kyubi` when the engine offers them at start).
     /// Returns how many were added; none to add stores nothing.
     pub(crate) fn name_candidates(&self, by: &str) -> anyhow::Result<usize> {
-        // One at a time: the start and a signing may both ask; the second then finds nothing.
-        let _one = ONE
+        // One at a time, as every set-up edit: the start and a signing may both ask; the second
+        // then finds nothing to add.
+        let _one = self
+            .setup_draft
             .lock()
             .map_err(|_| anyhow::anyhow!("the naming candidates' lock is poisoned"))?;
         let channels = kyubi_collector::workspace::load(&self.config)?;
