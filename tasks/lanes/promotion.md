@@ -74,3 +74,4 @@ by people and CI; Kyubi reads and writes files in a working tree.
 | 7 lock | ff3e0c99 | `nothing_runs_from_a_repo_file_without_a_local_approval`; bounds in rules-runtime.toml `[promotion]` (`promotion_bounds_are_settings`) |
 | blocked | | packs, formulas and grammars are files on disk, not sealed in the definitions log: nothing to export or drift against. Owner to decide: seal them first, or promote them as files |
 | not done | | Decisions queue (no backend one exists: drift and receive fail with the item's words); delivery of central's file to a site (Git or the central channel, which carries no rules today) |
+| affected (base origin/main, 112 crates, head 1bab8350) | | fmt, clippy, architecture ok; 2 failed: the storage refusal, and `a_package_that_stops_before_answering_says_how_and_why` (timing under load: its stderr words missing; passes 3 of 3 alone; untouched by this lane) |
