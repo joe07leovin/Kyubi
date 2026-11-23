@@ -976,6 +976,101 @@ pub(crate) fn drift(config: &Path, tree: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// How many versions offered by central may wait on one site before it refuses more.
+const MAX_WAITING_FROM_CENTRAL: usize = 100;
+
+/// Who a version offered by central was asked by, in the book.
+const CENTRAL: &str = "central";
+
+/// What became of a version offered by central on this site.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Received {
+    /// Sealed as a waiting version: a Decision for a person here.
+    Waiting(String, u32),
+    /// The same offer already waits (or was decided) here as this version: the same Decision.
+    Already(String, u32),
+}
+
+/// `kyubi rules receive <file>`: a rule version central offers this site, as a signed definition
+/// file. Checked against the site's trust list for central, re-parsed, and sealed as a waiting
+/// version: nothing runs until a person here sends it (the rule book's review). The site's
+/// binding of the rule (its own points and values) is not in the file and stays as it is.
+///
+/// # Errors
+/// The trust list or the file cannot be read, the file is refused, or the site already holds as
+/// many waiting offers as it may.
+pub(crate) fn receive(config: &Path, file: &Path, at_ms: i64) -> anyhow::Result<Received> {
+    receive_within(config, file, at_ms, MAX_WAITING_FROM_CENTRAL)
+}
+
+fn receive_within(config: &Path, file: &Path, at_ms: i64, most: usize) -> anyhow::Result<Received> {
+    let strict = kyubi_strict::Limits::shipped();
+    let trust_path = kyubi_collector::state::dir(config)
+        .join("promotion")
+        .join("central-trust.yaml");
+    let trust = kyubi_promotion::trust::read(
+        &std::fs::read_to_string(&trust_path)
+            .map_err(|e| anyhow::anyhow!("{}: {e}", trust_path.display()))?,
+        strict,
+    )
+    .map_err(|e| anyhow::anyhow!("{}: {e}", trust_path.display()))?;
+    let text = kyubi_fs::read_bounded(
+        file,
+        std::num::NonZeroUsize::new(strict.bytes.max(1)).unwrap_or(std::num::NonZeroUsize::MIN),
+    )
+    .map_err(|e| anyhow::anyhow!("{}: {e}", file.display()))?;
+    let text =
+        String::from_utf8(text).map_err(|_| anyhow::anyhow!("{}: not text", file.display()))?;
+    let definition = kyubi_promotion::file::read(&text, strict, &trust)
+        .map_err(|e| anyhow::anyhow!("{}: refused: {e}", file.display()))?;
+    anyhow::ensure!(
+        definition.kind == kyubi_promotion::file::Kind::Rule,
+        "{}: refused: a site receives rules from central, not a {}",
+        file.display(),
+        definition.kind.as_str()
+    );
+    let sentence = format!(
+        "central offers {} version {} (hash {}, key {})",
+        definition.id,
+        definition.version,
+        &definition.hash[..16.min(definition.hash.len())],
+        definition.key
+    );
+    let book = Book::read(config).map_err(|e| anyhow::anyhow!("the rule book: {e:?}"))?;
+    let same = book.rules.get(&definition.id).and_then(|entry| {
+        entry
+            .versions
+            .iter()
+            .find(|(_, v)| v.asked.as_ref().is_some_and(|a| a.sentence == sentence))
+            .map(|(n, _)| *n)
+    });
+    if let Some(version) = same {
+        return Ok(Received::Already(definition.id, version));
+    }
+    let waiting = book
+        .rules
+        .values()
+        .flat_map(|e| e.versions.values())
+        .filter(|v| v.waiting() && v.asked.as_ref().is_some_and(|a| a.by == CENTRAL))
+        .count();
+    anyhow::ensure!(
+        waiting < most,
+        "this site already holds {waiting} offers from central waiting for a decision; \
+         decide some before more are received"
+    );
+    let log = kyubi_collector::definitions_log::Writing::definitions(config);
+    let (id, version) = kyubi_base::role::RuleBook::propose(
+        &Kept,
+        &log,
+        CENTRAL,
+        &sentence,
+        definition.canonical.as_bytes(),
+        at_ms,
+    )
+    .map_err(|e| anyhow::anyhow!("{}: refused: {e:?}", file.display()))?;
+    Ok(Received::Waiting(id, version))
+}
+
 /// The rules role's rule book port.
 pub(crate) struct Kept;
 

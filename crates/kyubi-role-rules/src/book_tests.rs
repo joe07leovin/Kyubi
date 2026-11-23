@@ -474,3 +474,111 @@ fn a_running_rule_is_exported_and_its_promotion_checked() {
         "an edited file"
     );
 }
+
+/// Central exports a running rule; a site that trusts central's key receives it as a waiting
+/// version (a Decision), the same offer twice is the same Decision, an edited or untrusted file
+/// is refused, a full site refuses more, and sending it keeps the site's own binding.
+#[test]
+fn a_rule_offered_by_central_waits_for_the_site_and_keeps_its_binding() {
+    let dir = tempfile::tempdir().unwrap();
+    for side in ["central", "site"] {
+        std::fs::create_dir_all(dir.path().join(side)).unwrap();
+    }
+    let central = config(&dir.path().join("central"));
+    let log = kyubi_collector::definitions_log::Writing::definitions(&central);
+    Kept.propose(&log, "engineer", "Hot tank", RULE.as_bytes(), 1)
+        .unwrap();
+    let view = rule(&central).view;
+    Kept.record(
+        &log,
+        "supervisor",
+        &change(&view, api::RuleChange::Send { version: 1 }),
+        2,
+    )
+    .unwrap();
+    let tree = dir.path().join("offers");
+    export(&central, &tree).unwrap();
+    let file = tree.join("rule/hot-tank.yaml");
+
+    let site = config(&dir.path().join("site"));
+    assert!(
+        receive(&site, &file, 3).is_err(),
+        "no trust list for central"
+    );
+    let key = kyubi_promotion::key::load_or_make(
+        &kyubi_collector::state::dir(&central)
+            .join("promotion")
+            .join("export-key"),
+    )
+    .unwrap();
+    let public = kyubi_promotion::key::public_of(&key.pkcs8).unwrap();
+    let trust = kyubi_collector::state::dir(&site).join("promotion");
+    std::fs::create_dir_all(&trust).unwrap();
+    std::fs::write(
+        trust.join("central-trust.yaml"),
+        format!(
+            "keys:\n  - id: {}\n    public: {}\n",
+            key.id,
+            kyubi_fs::hex::encode(&public)
+        ),
+    )
+    .unwrap();
+
+    let edited = dir.path().join("edited.yaml");
+    std::fs::write(
+        &edited,
+        std::fs::read_to_string(&file)
+            .unwrap()
+            .replacen("hot-tank", "hot-tanq", 1),
+    )
+    .unwrap();
+    assert!(receive(&site, &edited, 3).is_err(), "an edited file");
+
+    let got = receive(&site, &file, 3).unwrap();
+    assert_eq!(got, Received::Waiting("hot-tank".into(), 1));
+    assert_eq!(
+        receive(&site, &file, 4).unwrap(),
+        Received::Already("hot-tank".into(), 1),
+        "the same offer is the same Decision"
+    );
+    let book = Book::read(&site).unwrap();
+    let entry = &book.rules["hot-tank"];
+    assert_eq!(
+        entry.running, None,
+        "nothing runs before a person here sends it"
+    );
+    assert!(!entry.bound);
+
+    // Central sends a second version; the site holds one waiting offer and may hold one.
+    Kept.propose(&log, "engineer", "Hot tank again", RULE.as_bytes(), 5)
+        .unwrap();
+    let view = rule(&central).view;
+    Kept.record(
+        &log,
+        "supervisor",
+        &change(&view, api::RuleChange::Send { version: 2 }),
+        6,
+    )
+    .unwrap();
+    let second = dir.path().join("second");
+    export(&central, &second).unwrap();
+    let full = receive_within(&site, &second.join("rule/hot-tank.yaml"), 7, 1)
+        .unwrap_err()
+        .to_string();
+    assert!(full.contains("decide some"), "{full}");
+
+    // Sent here: it runs, bound once with this site's own binding.
+    let view = rule(&site).view;
+    let site_log = kyubi_collector::definitions_log::Writing::definitions(&site);
+    Kept.record(
+        &site_log,
+        "site supervisor",
+        &change(&view, api::RuleChange::Send { version: 1 }),
+        6,
+    )
+    .unwrap();
+    let book = Book::read(&site).unwrap();
+    let entry = &book.rules["hot-tank"];
+    assert_eq!(entry.running, Some(1));
+    assert!(entry.bound, "the site's binding is sealed here");
+}

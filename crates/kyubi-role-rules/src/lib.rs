@@ -84,6 +84,11 @@ enum RulesCommand {
         /// The environment's tree.
         tree: std::path::PathBuf,
     },
+    /// A rule version central offers this site (a signed file): sealed as a waiting version.
+    Receive {
+        /// The signed definition file.
+        file: std::path::PathBuf,
+    },
     PromoteCheck {
         /// The tree promoted from.
         from: std::path::PathBuf,
@@ -99,6 +104,24 @@ fn run(context: &Context, command: Command) -> anyhow::Result<()> {
         }
         Command::Rules(RulesCommand::Export { tree }) => book::export(&context.config, &tree),
         Command::Rules(RulesCommand::Drift { tree }) => book::drift(&context.config, &tree),
+        Command::Rules(RulesCommand::Receive { file }) => {
+            let at_ms = i64::try_from(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis())
+                    .unwrap_or(0),
+            )
+            .unwrap_or(i64::MAX);
+            match book::receive(&context.config, &file, at_ms)? {
+                book::Received::Waiting(id, version) => println!(
+                    "{id} version {version} waits for a decision here; this site's binding is unchanged"
+                ),
+                book::Received::Already(id, version) => {
+                    println!("{id}: the same offer is already here as version {version}");
+                }
+            }
+            Ok(())
+        }
         Command::Rules(RulesCommand::PromoteCheck { from, to }) => {
             book::promote_check(&context.config, &from, &to)
         }
