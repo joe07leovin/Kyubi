@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { DraftConnection, SetupDraft, SetupDraftView } from '../../api/types';
 import { en } from '../../strings/en';
 import { expectAccessible } from '../../test/a11y';
-import { engineFor, ok } from '../../test/fakeEngine';
+import { engineFor, ok, settings } from '../../test/fakeEngine';
 import { AT } from '../../test/samples';
 import { SetupScreen } from './SetupScreen';
 
@@ -221,6 +221,26 @@ describe('the sources step', () => {
     render(engineFor({ ...stateful({ ...base, sources: [running] }), 'look:flows': ok(flows) }, <SetupScreen />).node);
     expect(await screen.findByText(t.live.reading)).toBeTruthy();
     expect(screen.getByText(t.live.line(13, 7))).toBeTruthy();
+  });
+
+  it('an apply that never answers ends at the change deadline in plain words, and the draft is read again (UX-02)', async () => {
+    const engine = stateful(base);
+    let looked = 0;
+    const look = engine['look:setup_draft'];
+    const { node } = engineFor({
+      ...engine,
+      'look:setup_draft': () => { looked += 1; return look(); },
+      '/v1/set-up/apply': () => 'hang',
+    }, <SetupScreen />, { settings: { ...settings, change_wait_ms: 50, refresh_ms: 10 } });
+    window.location.hash = '#/setup?step=name';
+    render(node);
+    const name = await screen.findByLabelText(t.siteName);
+    fireEvent.change(name, { target: { value: 'Porto Plant' } });
+    const before = looked;
+    fireEvent.click(screen.getByRole('button', { name: t.nextTo(t.step.schema) }));
+    expect(await screen.findByText(en.refused.timeout)).toBeTruthy();
+    // Read again: if the apply did go through, the screen shows it.
+    await waitFor(() => { expect(looked).toBeGreaterThan(before); });
   });
 
   it('says reading or sending only from a fresh delivery: an old reading is late, an output with nothing out has delivered nothing yet (UX-01)', async () => {
