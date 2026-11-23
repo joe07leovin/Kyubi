@@ -10,6 +10,7 @@ Design principles that bind every screen (and say how to read the designs below)
 
 | File | What it is | Made | Status |
 |---|---|---|---|
+| rule-tests.html | Rules › a rule › Tests tab: each test in plain words with example-reading graphs and what must happen; failing test explains itself and blocks Save; add a test by saying it, from a real moment, or by copying; versioned and approved | 2026-11-23 | Owner approved |
 | name-checking.html | Name checking while typing in Rules and Ask: red (not in site, did-you-mean), amber (valid, placeholder), blue (units/style), autocomplete from the real tags; Save blocked while red | 2026-11-23 | Owner approved |
 | site-tags.html | Site › Tags: one screen for naming tags (set-up step 4 opens it); one card per name position with its values; place by pattern in bulk, review the odd ones, undo | 2026-11-22 | Owner approved |
 | home-export/ | The Home screen exported with exact colours, type and spacing | 2026-11-13 | Reference for building |
