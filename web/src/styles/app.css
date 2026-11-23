@@ -1313,6 +1313,7 @@ textarea { resize: vertical; }
    the In -> Kyubi -> Out flow is a plate, Machines a plate below it, the Selected box a plate
    aligned to the top of Machines. */
 main#view { padding: var(--space-4); gap: var(--space-4); }
+main#view > .drop-anywhere { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 @media (min-width: 80em) { main#view { padding: var(--space-5); } }
 .site-flow { padding: var(--plate-pad); background: var(--layer-panel); border: var(--rule) solid var(--edge-panel); border-radius: var(--radius-plate); }
 .site-lower { gap: var(--space-4); }

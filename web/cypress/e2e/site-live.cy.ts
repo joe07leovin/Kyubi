@@ -19,9 +19,12 @@ describe('Site tabs', () => {
           cy.get('.view-tabs').should('be.visible');
           // Nothing touches the tab bar: 24px between the tabs and what follows.
           cy.get('.view-tabs').then(($tabs) => {
-            const below = $tabs[0].nextElementSibling;
             const tabs = $tabs[0].getBoundingClientRect();
-            if (below instanceof HTMLElement) {
+            // The first thing drawn under the tabs (an element of the page's own window).
+            let below = $tabs[0].nextElementSibling;
+            while (below !== null && below.getBoundingClientRect().height === 0) { below = below.nextElementSibling; }
+            expect(below, `${tab}: something under the tabs`).not.to.equal(null);
+            if (below !== null) {
               expect(below.getBoundingClientRect().top - tabs.bottom, `${tab}: space under the tabs`).to.be.at.least(24);
             }
           });
