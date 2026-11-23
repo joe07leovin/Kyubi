@@ -15,6 +15,8 @@ pub mod context;
 pub mod context_audit;
 /// Confirmed temporal context evidence and projections.
 pub mod context_rows;
+/// Evidence for the context hub and its decisions.
+pub mod evidence;
 #[cfg(feature = "test-support")]
 pub mod testing;
 
@@ -24,5 +26,7 @@ pub fn owners() -> Vec<Box<dyn kyubi_core::KindOwner>> {
         kyubi_core::kinds::owner::<context_rows::Snapshot>(),
         kyubi_core::kinds::owner::<context_audit::MappingChange>(),
         kyubi_core::kinds::owner::<access_audit::AccessAudit>(),
+        kyubi_core::kinds::owner::<evidence::Evidence>(),
+        kyubi_core::kinds::owner::<evidence::Decision>(),
     ]
 }

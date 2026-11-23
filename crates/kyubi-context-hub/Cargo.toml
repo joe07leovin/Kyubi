@@ -1,0 +1,21 @@
+[package]
+name = "kyubi-context-hub"
+description = "The context hub: the one writer of the model's placements, types, units and relations. Producers submit evidence; the hub folds it per subject into a decision with its why, sends close calls to a person, and lets a person's confirmation win. Its decisions are rebuilt from the sealed evidence."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[package.metadata.kyubi]
+# An engine, not on the bus yet (a library the composition drives): it depends on no other engine.
+engine = "library"
+
+[dependencies]
+kyubi-core.workspace = true
+kyubi-context-contract.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+
+[lints]
+workspace = true
