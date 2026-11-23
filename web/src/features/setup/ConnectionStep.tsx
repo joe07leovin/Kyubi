@@ -5,9 +5,10 @@
 // Every change is one edit of the engine-held draft; a secret goes straight to the engine's
 // secret store and is never shown again.
 import { Button } from '../../components/Button';
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import type { AdapterChoice, Direction, DraftCertificate, DraftConnection, FlowsView, FoundPoint, SetupDraftView, SetupEdit, SetupField } from '../../api/types';
 import { useEngine, usePoll } from '../../app/engine';
+import { DraftCanLeave, useMarkDraft } from '../../app/dirtyDraft';
 import { Show } from '../../app/Polled';
 import { Catalogue } from '../../components/Catalogue';
 import { AdapterIcon } from '../../components/AdapterIcon';
@@ -55,6 +56,7 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
     }
     setChange('', true);
   }, [change, connections, edit, setChange]);
+  const canLeave = useContext(DraftCanLeave);
   const [adding, setAdding] = useState<string | null>(null);
   const { settings } = useEngine();
   // What each running connection is doing now (the flows read side): connected, its rate.
@@ -94,8 +96,8 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
                         <span className="added-name"><strong>{c.id}</strong><small>{pack?.setup.label ?? c.adapter}</small></span>
                         <LiveState connection={c} direction={direction} flows={flows} />
                         {isOpen
-                          ? <button type="button" className="linkish" aria-label={t.remove(c.id)} onClick={() => { edit.submit({ edit: 'remove', id: c.id }, () => { setOpen(null); }); }}>{t.removeLabel}</button>
-                          : <button type="button" className="linkish" aria-label={t.editOf(c.id)} onClick={() => { setAdding(null); setOpen(c.id); }}>{t.edit}</button>}
+                          ? <button type="button" className="linkish" aria-label={t.remove(c.id)} onClick={() => { if (!canLeave()) { return; } edit.submit({ edit: 'remove', id: c.id }, () => { setOpen(null); }); }}>{t.removeLabel}</button>
+                          : <button type="button" className="linkish" aria-label={t.editOf(c.id)} onClick={() => { if (canLeave()) { setAdding(null); setOpen(c.id); } }}>{t.edit}</button>}
                       </div>
                       {isOpen ? <Connection key={c.id} connection={c} direction={direction} pack={pack} edit={edit} /> : null}
                     </li>
@@ -118,8 +120,8 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
                   selected={null}
                   onPick={() => undefined}
                   // Each row adds one of this package; nothing is ticked here.
-                  action={{ label: () => en.catalogue.add, run: (id) => { edit.clear(); setOpen(null); setAdding(adding === id ? null : id); }, busy: edit.busy, running: adding,
-                    open: newPack === null ? null : { id: newPack.id, panel: <NewConnection key={newPack.id} direction={direction} pack={newPack} taken={connections.map((c) => c.id)} edit={edit} onAdded={() => { setAdding(null); setOpen(null); }} onCancel={() => { setAdding(null); }} /> } }}
+                  action={{ label: () => en.catalogue.add, run: (id) => { if (!canLeave()) { return; } edit.clear(); setOpen(null); setAdding(adding === id ? null : id); }, busy: edit.busy, running: adding,
+                    open: newPack === null ? null : { id: newPack.id, panel: <NewConnection key={newPack.id} direction={direction} pack={newPack} taken={connections.map((c) => c.id)} edit={edit} onAdded={() => { setAdding(null); setOpen(null); }} onCancel={() => { if (canLeave()) { setAdding(null); } }} /> } }}
                   items={packages.map((p) => ({
                     id: p.id, title: p.setup.label, line: p.setup.description, icon: p.presentation?.icon,
                     // The package's own first tag is its category (card data).
@@ -205,6 +207,8 @@ function NewConnection({ direction, pack, taken, edit, onAdded, onCancel }: {
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(fields.filter((f) => f.kind.type !== 'reference' && !isFileField(f)).map((f) => [f.id, f.default ?? ''])));
   const [secrets, setSecrets] = useState<Record<string, string>>({});
   const [pems, setPems] = useState<Record<string, string>>({});
+  const local = name !== freeName(pack, taken) || Object.entries(values).some(([id, value]) => value !== (fields.find((field) => field.id === id)?.default ?? ''));
+  useMarkDraft('new-connection', local || Object.keys(secrets).length > 0 || Object.keys(pems).length > 0);
   const first = useRef<HTMLDivElement>(null);
   // Focus the first field where the panel opened; the page stays where it is.
   useEffect(() => { first.current?.querySelector<HTMLInputElement>('input, select, textarea')?.focus({ preventScroll: true }); }, []);
@@ -470,6 +474,7 @@ function Connection({ connection, direction, pack, edit }: {
   const mine = sendable(plain, values);
   const changed = Object.fromEntries(Object.entries(mine).filter(([k, v]) => touched(k) && (connection.values[k] ?? '') !== v));
   const dirty = Object.keys(changed).length > 0 && conflicts.length === 0;
+  useMarkDraft('connection-settings', dirty || conflicts.length > 0);
   const test = connection.test;
   const save = () => { edit.submit({ edit: 'settings', id: connection.id, values: changed }, () => undefined); };
   const run = (what: 'test' | 'browse') => {
@@ -584,6 +589,7 @@ function FieldAsk({ id, connection, field, onDraft }: { readonly id: string; rea
 function Secret({ connection, field, edit }: { readonly connection: DraftConnection; readonly field: SetupField; readonly edit: DraftEdit }) {
   const { now } = useEngine();
   const [typed, setTyped] = useState('');
+  useMarkDraft(`secret:${field.id}`, typed !== '');
   const kept = connection.secrets[field.id] ?? null;
   const [changing, setChanging] = useState(kept === null);
   const id = `${connection.id}-${field.id}`;
@@ -625,6 +631,7 @@ function GroupTitle({ name, rows }: { readonly name: string; readonly rows: read
 /** What a browse found, grouped as the source groups it; the chosen ones are read. */
 function Points({ connection, edit, onBrowse }: { readonly connection: DraftConnection; readonly edit: DraftEdit; readonly onBrowse: () => void }) {
   const [chosen, setChosen] = useState<readonly string[]>(connection.points);
+  useMarkDraft('connection-points', chosen.length !== connection.points.length || chosen.some((point) => !connection.points.includes(point)));
   const same = chosen.length === connection.points.length && chosen.every((p) => connection.points.includes(p));
   const toggle = (address: string) => { setChosen(chosen.includes(address) ? chosen.filter((p) => p !== address) : [...chosen, address]); };
   return (

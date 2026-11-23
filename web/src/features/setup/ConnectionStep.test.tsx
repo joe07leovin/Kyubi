@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DraftConnection, SetupDraft, SetupDraftView } from '../../api/types';
 import { en } from '../../strings/en';
 import { expectAccessible } from '../../test/a11y';
@@ -102,7 +102,10 @@ const addConnection = async (card: RegExp, direction: 'in' | 'out', name: string
 };
 const addSource = (name: string) => addConnection(/Press reader/, 'in', name);
 
+beforeEach(() => { vi.spyOn(window, 'confirm').mockReturnValue(true); });
+
 afterEach(() => {
+  vi.restoreAllMocks();
   window.location.hash = '';
 });
 

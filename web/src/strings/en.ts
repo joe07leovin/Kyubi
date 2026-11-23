@@ -95,6 +95,10 @@ const DAY_MS = 86_400_000;
 
 export const en = {
   changePartial: (completed: number, total: number) => `${count(completed)} of ${count(total)} changes were saved. The remaining changes stopped. Check the current changes before continuing.`,
+  unsaved: {
+    indicator: 'Unsaved changes',
+    discard: 'Discard your unsaved changes?',
+  },
   notifications: {
     newFault: 'New fault', dismissToast: 'Dismiss fault notification',
     title: 'Notifications', close: 'Close notifications', now: 'Now', waiting: 'Waiting for you',
@@ -610,8 +614,8 @@ export const en = {
     position: (n: number, total: number, title: string) => `${count(n)} / ${count(total)} · ${title}`,
     sides: { in: 'in', out: 'out' },
     nextTo: (step: string) => `Next: ${step}`,
-    draftKept: 'Draft kept',
-    draftChanged: (by: string, at: string) => `Draft kept, changed ${at} by ${by}`,
+    draftKept: 'Saved draft',
+    draftChanged: (by: string, at: string) => `Last saved ${at} by ${by}`,
     partOf: 'Part of', thisBox: 'This box', timeZone: 'Time zone',
     startFrom: 'Start from', emptySite: 'Empty site',
     templates: (n: number) => `Start from · templates · ${count(n)}`,

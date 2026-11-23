@@ -215,6 +215,11 @@ async function oneMachine(page) {
 
 /** name → how to reach it (signed in, theme set). */
 const shots = {
+  'setup-unsaved.built': async (p) => {
+    await open(p, '#/setup?step=name');
+    await p.getByLabel('Site name').fill('Temporary workshop');
+    await p.getByText('Unsaved changes', { exact: true }).waitFor();
+  },
   'setup-edit-recovery.built': async (p) => {
     await setupAt(p, 'Sources');
     await p.locator('.adapter-grid .pkg-act button').first().click();

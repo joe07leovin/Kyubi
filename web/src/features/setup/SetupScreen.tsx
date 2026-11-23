@@ -2,9 +2,10 @@
 // progress and summary in one; the current step alone is at the right with Back and the way on
 // at its foot. Every step edits one set-up draft that the engine holds; Close keeps it; nothing
 // runs until the reviewed draft is signed.
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import type { SetupDraftView } from '../../api/types';
 import { usePoll, useEngine } from '../../app/engine';
+import { DraftCanLeave, DraftEdits, useDiscardGuard, useDraftEdits } from '../../app/dirtyDraft';
 import { Show } from '../../app/Polled';
 import { useUrlState } from '../../app/url';
 import { ScreenHeader } from '../../components/ScreenHeader';
@@ -26,17 +27,22 @@ export function SetupScreen() {
   const [typed, setTyped] = useState<string | null>(null);
   const draft = state.kind === 'ready' ? state.data.draft : null;
   const changed = draft?.changed ?? null;
+  const savedRevision = state.kind === 'ready' ? state.data.view : undefined;
+  const edits = useDraftEdits();
+  const nameDirty = typed !== null && typed !== (draft?.site_name ?? '');
+  const canLeave = useDiscardGuard(edits.dirty || nameDirty);
   return <>
     <ScreenHeader
       title={t.heading}
       actions={<>
-        {draft === null ? null : <span className="help">{changed === null ? t.draftKept : t.draftChanged(changed.by, en.at24(changed.at_ms, now()))}</span>}
+        {draft === null ? null : <span className="help" title={savedRevision}>{changed === null ? t.draftKept : t.draftChanged(changed.by, en.at24(changed.at_ms, now()))}</span>}
+        {edits.dirty || nameDirty ? <span className="field-problem" role="status">{en.unsaved.indicator}</span> : null}
         <a className="btn-2" href="#/site" aria-label={t.closeName}>{t.close}</a>
       </>}
     />
-    <Show state={state}>
+    <DraftCanLeave.Provider value={canLeave}><DraftEdits.Provider value={edits.register}><Show state={state}>
       {(view) => <Steps view={view} typed={typed} onType={setTyped} reload={reload} />}
-    </Show>
+    </Show></DraftEdits.Provider></DraftCanLeave.Provider>
   </>;
 }
 
@@ -46,6 +52,7 @@ function Steps({ view, typed, onType, reload }: {
   readonly onType: (value: string | null) => void;
   readonly reload: () => void;
 }) {
+  const canLeave = useContext(DraftCanLeave);
   const [asked, setStep] = useUrlState('step');
   const draft = view.draft;
   const firstOpen = openOf(draft);
@@ -69,12 +76,12 @@ function Steps({ view, typed, onType, reload }: {
       title: t.step[s],
       state: st,
       line: st === 'done' ? value : null,
-      open: st === 'done' ? { name: t.open(t.step[s], value), onOpen: () => { setStep(s); } } : undefined,
+      open: st === 'done' ? { name: t.open(t.step[s], value), onOpen: () => { if (canLeave()) { onType(null); setStep(s); } } } : undefined,
     };
   });
   const goTo = (s: StepId | null) => { setStep(s ?? ''); };
-  const back = () => { goTo(previous); };
-  const onDone = () => { goTo(next); };
+  const back = () => { if (canLeave()) { onType(null); goTo(previous); } };
+  const onDone = () => { if (current === 'name' || canLeave()) { goTo(next); } };
   const label = next === null ? t.sign : t.nextTo(t.step[next]);
   const side = current === 'sources' ? t.sides.in : current === 'outputs' ? t.sides.out : null;
   const position = t.position(at(current) + 1, STEPS.length, side === null ? t.step[current] : en.list([t.step[current], side]));
