@@ -937,6 +937,45 @@ pub(crate) fn promote_check(config: &Path, from: &Path, to: &Path) -> anyhow::Re
     Ok(())
 }
 
+/// `kyubi rules drift <tree>`: the running rules against the environment's tree (its trust list
+/// at its root). Prints each rule's state; nothing is applied. Fails when a person must decide
+/// one (behind, or changed outside review), so a schedule can raise it.
+///
+/// # Errors
+/// The book, the tree or its trust list cannot be read, or a rule needs a decision.
+pub(crate) fn drift(config: &Path, tree: &Path) -> anyhow::Result<()> {
+    let strict = kyubi_strict::Limits::shipped();
+    let trust_path = tree.join(kyubi_promotion::trust::FILE);
+    let trust = kyubi_promotion::trust::read(
+        &std::fs::read_to_string(&trust_path)
+            .map_err(|e| anyhow::anyhow!("{}: {e}", trust_path.display()))?,
+        strict,
+    )
+    .map_err(|e| anyhow::anyhow!("{}: {e}", trust_path.display()))?;
+    let book = Book::read(config).map_err(|e| anyhow::anyhow!("the rule book: {e:?}"))?;
+    let edge = kyubi_collector::channels::Channels::load(config)?.edge_id(None)?;
+    let running = book.promotion_entries(&format!("{edge}/definitions"));
+    let found = kyubi_promotion::drift::drift(
+        kyubi_promotion::file::Kind::Rule,
+        &running,
+        tree,
+        &trust,
+        strict,
+        10_000,
+    )?;
+    for item in &found {
+        let mark = if item.needs_a_decision() {
+            "DECIDE"
+        } else {
+            "ok"
+        };
+        println!("{mark}: {}", item.words);
+    }
+    let decide = found.iter().filter(|d| d.needs_a_decision()).count();
+    anyhow::ensure!(decide == 0, "{decide} rules need a decision");
+    Ok(())
+}
+
 /// The rules role's rule book port.
 pub(crate) struct Kept;
 

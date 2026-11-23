@@ -5,6 +5,8 @@
 //! [`file`]: one definition as a signed strict-YAML file, written and read with every refusal.
 /// The promotion check between two environments.
 pub mod check;
+/// Drift between a site's log and its environment's tree.
+pub mod drift;
 /// Sealed definitions written into a working tree.
 pub mod export;
 pub mod file;

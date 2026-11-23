@@ -415,3 +415,107 @@ fn a_trust_list_names_keys_by_their_own_ids_and_refuses_anything_else() {
         assert!(crate::trust::read(&bad, limits()).is_err(), "{bad}");
     }
 }
+
+mod drift {
+    use super::*;
+    use crate::drift::{State, drift};
+    use crate::export::{Budget, Entry, export};
+
+    fn entry(id: &str, version: u32, text: &str) -> Entry {
+        Entry {
+            kind: Kind::Rule,
+            id: id.into(),
+            version,
+            canonical: text.into(),
+            sealed: sealed(),
+        }
+    }
+
+    #[test]
+    fn each_definition_is_in_step_ahead_behind_or_changed_outside_review() {
+        let (signing, trust) = key("site-a");
+        let tree = tempfile::tempdir().unwrap();
+        export(
+            tree.path(),
+            [
+                entry("same", 1, "a\n"),
+                entry("newer-in-tree", 2, "b2\n"),
+                entry("only-in-tree", 1, "c\n"),
+                entry("edited", 1, "d\n"),
+            ],
+            &signing,
+            Budget {
+                files: 10,
+                bytes: 1 << 20,
+            },
+        )
+        .unwrap();
+        let edited = tree.path().join("rule/edited.yaml");
+        let text = std::fs::read_to_string(&edited).unwrap();
+        std::fs::write(&edited, text.replace("  d\n", "  e\n")).unwrap();
+        let running = [
+            entry("same", 1, "a\n"),
+            entry("newer-in-tree", 1, "b1\n"),
+            entry("only-here", 1, "x\n"),
+            entry("edited", 1, "d\n"),
+        ];
+        let found = drift(Kind::Rule, &running, tree.path(), &trust, limits(), 100).unwrap();
+        let states: Vec<_> = found.iter().map(|d| (d.path.as_str(), d.state)).collect();
+        assert_eq!(
+            states,
+            [
+                ("rule/same.yaml", State::InStep),
+                ("rule/newer-in-tree.yaml", State::Behind),
+                ("rule/only-here.yaml", State::Ahead),
+                ("rule/edited.yaml", State::ChangedOutsideReview),
+                ("rule/only-in-tree.yaml", State::Behind),
+            ]
+        );
+        let decide: Vec<_> = found
+            .iter()
+            .filter(|d| d.needs_a_decision())
+            .map(|d| d.path.as_str())
+            .collect();
+        assert_eq!(
+            decide,
+            [
+                "rule/newer-in-tree.yaml",
+                "rule/edited.yaml",
+                "rule/only-in-tree.yaml"
+            ]
+        );
+        assert!(
+            found[1]
+                .words
+                .contains("v2 waits in the tree; v1 runs here")
+        );
+    }
+
+    #[test]
+    fn no_tree_means_everything_is_ahead_and_a_tree_over_budget_stops() {
+        let (signing, trust) = key("site-a");
+        let empty = tempfile::tempdir().unwrap();
+        let found = drift(
+            Kind::Rule,
+            &[entry("r", 1, "a\n")],
+            empty.path(),
+            &trust,
+            limits(),
+            10,
+        )
+        .unwrap();
+        assert_eq!(found[0].state, State::Ahead);
+        let tree = tempfile::tempdir().unwrap();
+        export(
+            tree.path(),
+            (0..3).map(|i| entry(&format!("r{i}"), 1, "a\n")),
+            &signing,
+            Budget {
+                files: 10,
+                bytes: 1 << 20,
+            },
+        )
+        .unwrap();
+        assert!(drift(Kind::Rule, &[], tree.path(), &trust, limits(), 2).is_err());
+    }
+}

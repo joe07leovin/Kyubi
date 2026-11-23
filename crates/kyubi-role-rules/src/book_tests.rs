@@ -457,6 +457,15 @@ fn a_running_rule_is_exported_and_its_promotion_checked() {
     )
     .unwrap();
     promote_check(&config, &test, &prod).unwrap();
+    // The test tree holds what runs here (with prod's trust list copied in): in step.
+    std::fs::copy(
+        prod.join(kyubi_promotion::trust::FILE),
+        test.join(kyubi_promotion::trust::FILE),
+    )
+    .unwrap();
+    drift(&config, &test).unwrap();
+    // Prod's tree lacks the rule: this site is ahead, which needs no decision.
+    drift(&config, &prod).unwrap();
     let file = test.join("rule/hot-tank.yaml");
     let text = std::fs::read_to_string(&file).unwrap();
     std::fs::write(&file, text.replace("80", "60")).unwrap();

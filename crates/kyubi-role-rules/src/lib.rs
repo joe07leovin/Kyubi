@@ -79,6 +79,11 @@ enum RulesCommand {
         tree: std::path::PathBuf,
     },
     /// What promoting the rules of one environment's tree into the next changes, in plain words.
+    /// The running rules against the environment's tree: in step, ahead, behind, or changed.
+    Drift {
+        /// The environment's tree.
+        tree: std::path::PathBuf,
+    },
     PromoteCheck {
         /// The tree promoted from.
         from: std::path::PathBuf,
@@ -93,6 +98,7 @@ fn run(context: &Context, command: Command) -> anyhow::Result<()> {
             rules_ask::run(&context.config, &sentence, context.credentials.as_ref())
         }
         Command::Rules(RulesCommand::Export { tree }) => book::export(&context.config, &tree),
+        Command::Rules(RulesCommand::Drift { tree }) => book::drift(&context.config, &tree),
         Command::Rules(RulesCommand::PromoteCheck { from, to }) => {
             book::promote_check(&context.config, &from, &to)
         }
