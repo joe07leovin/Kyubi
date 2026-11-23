@@ -45,3 +45,13 @@ Code › Admin › Recovery key › Done; Sources and Outputs show what is insta
 | 5 | web tsc, lint, build, vitest pass; screenshots against the real bundled cards, light and dark, 1280x720 and 1366x768 |
 | Windows | windows_check.py: /ROLE=everything lists every shipped adapter; /ADAPTERS, Modify, unknown refused (laptop) |
 | Not here | Scan (BLOCKED, core); installer page screenshots (laptop) |
+
+### Fixes from the real install (reviewer, 0.3.0 exe)
+
+| Fix | Proof |
+|---|---|
+| One identity: each card's `[[packages]] id` is the manifest's; the packager refuses a mismatch; catalog.toml carries `id`; the installer, roles and /ADAPTERS use ids | test_package_adapters: every catalogue id = its adapter.toml id, "everything" = every shipped id |
+| `adapters bundled --set`: unknown names reported with the valid ids, the rest installed, non-zero exit; installers exit non-zero (NSIS 5, Linux/macOS 1) and log it | test_package_adapters (one unknown among all) |
+| Modify on a used box: `adapters bundled` needs no settings DB or keys (shipped package limits when the settings cannot be read; no key ring opened) | same test with an unreadable settings DB and key ring; Windows: laptop |
+| Schema step: schemas as the adapter grid; ISA-5.1 out by its card `role = "naming"`; machine types folded with their line; plates on every step; tree lines by CSS; sample in an inset; topic and message carry the same site id | kyubi-schema-choices, role-screen, vitest (plates), Cypress gate (laptop) |
+| Not done | Upload a company schema: the custom-schemas path stores naming templates, not structure packs; a structure-pack upload needs its own engine path |
