@@ -405,4 +405,36 @@ describe('changing a configured source', () => {
     expect(opened.filter((b) => JSON.stringify(b).includes('"open"'))).toHaveLength(1);
     expect(window.location.hash).not.toContain('change=');
   });
+
+  it('sends only the fields this person changed; a field changed under their edit is shown old, now and theirs (UX-03)', async () => {
+    const press: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: { host: '127.0.0.1', port: '5020' }, secrets: {}, points: [], found: [], test: null, replaces: false, certificates: {} };
+    let draft: SetupDraft = { ...base, sources: [press] };
+    let version = 1;
+    const sent: Record<string, unknown>[] = [];
+    const routes = {
+      ...stateful(draft),
+      'look:setup_draft': () => ({ status: 200, body: { view: `draft-${String(version)}`, draft } }),
+      '/v1/set-up/review': (body: Record<string, unknown>) => { sent.push(body); return { status: 200, body: { state: 'ready', value: { digest: 'ab'.repeat(32), expires_at_ms: AT, approval_required: false } } }; },
+    };
+    window.location.hash = '#/setup?step=sources';
+    const { node } = engineFor(routes, <SetupScreen />, { settings: { ...settings, refresh_ms: 20 } });
+    render(node);
+    fireEvent.click(await screen.findByRole('button', { name: t.editOf('press-1') }));
+    const region = await screen.findByRole('region', { name: t.settingsOf('press-1') });
+    fireEvent.change(within(region).getByLabelText('Address'), { target: { value: '10.0.0.5' } });
+    // Someone else changes the address and the port while this person types.
+    draft = { ...draft, sources: [{ ...press, values: { host: '10.9.9.9', port: '5021' } }] };
+    version = 2;
+    // The port, untouched here, follows the draft; the address is a conflict, saved only once chosen.
+    await waitFor(() => { expect(within(region).getByLabelText<HTMLInputElement>('Port').value).toBe('5021'); });
+    const conflict = await within(region).findByRole('alert');
+    expect(conflict.textContent).toContain('10.9.9.9');
+    expect(conflict.textContent).toContain('10.0.0.5');
+    expect(within(region).getByRole('button', { name: t.save }).hasAttribute('disabled')).toBe(true);
+    fireEvent.click(within(conflict).getByRole('button', { name: t.keepMine }));
+    fireEvent.click(within(region).getByRole('button', { name: t.save }));
+    await waitFor(() => { expect(sent.length).toBeGreaterThan(0); });
+    // Only the address goes: the port this person never touched is not sent back.
+    expect(JSON.stringify(sent.at(-1)?.edit)).toContain('"values":{"host":"10.0.0.5"}');
+  });
 });

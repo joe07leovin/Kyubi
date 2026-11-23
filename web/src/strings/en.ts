@@ -599,6 +599,8 @@ export const en = {
     noMatch: 'No adapter matches.',
     pkgVersion: (v: string) => `v${v} · installed`,
     edit: 'Edit', editOf: (id: string) => `Edit ${id}`, settingUp: 'setting up', isNew: 'new',
+    conflictOn: (field: string) => `${field} was changed by someone else while you were editing it. Choose which to keep.`,
+    conflictWas: 'When you began', conflictNow: 'Now in the draft', conflictYours: 'Yours', takeTheirs: 'Take theirs', keepMine: 'Keep mine',
     addToSite: 'Add to site', groupConnection: 'Connection', groupLogin: 'Login', secretNote: 'Kept encrypted; never shown again.', uploadCertificate: 'Upload certificate', onePerLine: 'One per line.', lineEmpty: 'it is empty', lineSpaces: 'it starts or ends with a space', lineTwice: 'it is there twice', lineProblem: (n: number, why: string) => `Line ${String(n)}: ${why}.`,
     unitOf: (label: string) => `Unit of ${label}`, durationUnit: (u: string) => ({ ms: 'milliseconds', s: 'seconds', min: 'minutes', h: 'hours' })[u] ?? u,
     duration: (n: number, u: string) => { const words: Record<string, [string, string]> = { ms: ['millisecond', 'milliseconds'], s: ['second', 'seconds'], min: ['minute', 'minutes'], h: ['hour', 'hours'] }; const [one, many] = words[u] ?? [u, u]; return `${n.toLocaleString('en')} ${n === 1 ? one : many}`; },

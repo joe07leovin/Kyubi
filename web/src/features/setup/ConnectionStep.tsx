@@ -14,6 +14,7 @@ import { AdapterIcon } from '../../components/AdapterIcon';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Table } from '../../components/Table';
 import { TECHNICAL, TextField } from '../../components/TextField';
+import { tone } from '../../components/State';
 import { outputFlowLive, sourceFlowLive, type LiveState } from '../../app/liveState';
 import { Truncate } from '../../components/Truncate';
 import { InlineAsk } from '../../components/InlineAsk';
@@ -451,9 +452,24 @@ function Connection({ connection, direction, pack, edit }: {
   const asked = [...plain.filter((f) => f.required), ...files.filter((f) => f.required)];
   const more = [...plain.filter((f) => !f.required), ...files.filter((f) => !f.required)];
   const secret = fields.filter((f) => f.kind.type === 'reference');
-  const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(plain.map((f) => [f.id, connection.values[f.id] ?? f.default ?? ''])));
-  const changed = Object.fromEntries(Object.entries(sendable(plain, values)).filter(([k, v]) => (connection.values[k] ?? '') !== v));
-  const dirty = Object.keys(changed).length > 0;
+  const shown = (k: string) => connection.values[k] ?? plain.find((f) => f.id === k)?.default ?? '';
+  const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(plain.map((f) => [f.id, shown(f.id)])));
+  // What each field held when this person began (UX-03): only fields they changed are sent; a
+  // field they left follows the draft; a field the draft changed under their edit is a conflict.
+  const [base, setBase] = useState<Record<string, string>>(() => Object.fromEntries(plain.map((f) => [f.id, shown(f.id)])));
+  const touched = (k: string) => (values[k] ?? '') !== (base[k] ?? '');
+  const followed = plain.filter((f) => !touched(f.id) && (values[f.id] ?? '') !== shown(f.id)).map((f) => f.id);
+  // A field the draft now holds as this person has it (their save went in) starts again from there.
+  const synced = plain.filter((f) => touched(f.id) && shown(f.id) === (values[f.id] ?? '')).map((f) => f.id);
+  if (followed.length > 0 || synced.length > 0) {
+    const next = Object.fromEntries([...followed, ...synced].map((k) => [k, shown(k)]));
+    setValues({ ...values, ...next });
+    setBase({ ...base, ...next });
+  }
+  const conflicts = plain.filter((f) => touched(f.id) && shown(f.id) !== (base[f.id] ?? '') && shown(f.id) !== (values[f.id] ?? ''));
+  const mine = sendable(plain, values);
+  const changed = Object.fromEntries(Object.entries(mine).filter(([k, v]) => touched(k) && (connection.values[k] ?? '') !== v));
+  const dirty = Object.keys(changed).length > 0 && conflicts.length === 0;
   const test = connection.test;
   const save = () => { edit.submit({ edit: 'settings', id: connection.id, values: changed }, () => undefined); };
   const run = (what: 'test' | 'browse') => {
@@ -482,9 +498,23 @@ function Connection({ connection, direction, pack, edit }: {
           </div>
         </details>
       )}
+      {conflicts.map((f) => (
+        <div key={f.id} className="conflict" role="alert" {...tone('warn')}>
+          <p>{t.conflictOn(f.label)}</p>
+          <dl className="facts">
+            <dt>{t.conflictWas}</dt><dd className="mono">{base[f.id] ?? ''}</dd>
+            <dt>{t.conflictNow}</dt><dd className="mono">{shown(f.id)}</dd>
+            <dt>{t.conflictYours}</dt><dd className="mono">{values[f.id] ?? ''}</dd>
+          </dl>
+          <span className="acts">
+            <button type="button" className="btn-2" onClick={() => { setValues({ ...values, [f.id]: shown(f.id) }); setBase({ ...base, [f.id]: shown(f.id) }); }}>{t.takeTheirs}</button>
+            <button type="button" className="btn-2" onClick={() => { setBase({ ...base, [f.id]: shown(f.id) }); }}>{t.keepMine}</button>
+          </span>
+        </div>
+      ))}
       <div className="cfg-acts">
         <span className="acts">
-          <Button className="btn-2" disabled={edit.busy} busy={edit.running === 'test'} onClick={() => { run('test'); }}>{direction === 'in' ? t.test : t.check}</Button>
+          <Button className="btn-2" disabled={edit.busy || conflicts.length > 0} busy={edit.running === 'test'} onClick={() => { run('test'); }}>{direction === 'in' ? t.test : t.check}</Button>
           {edit.running === 'test' || edit.running === 'browse' ? <span className="help" role="status">{edit.progress === null || edit.progress === 0 ? t.connecting : t.listening(edit.progress)}</span> : null}
           {test === null ? <span className="help">{direction === 'in' ? t.testHelp : t.checkHelp}</span> : (
             <span className={test.ok ? 'state state-ok' : 'field-problem'} role="status">
