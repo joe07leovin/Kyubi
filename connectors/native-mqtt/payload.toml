@@ -1,2 +1,0 @@
-# Package-owned payload-parser admission; independent from process-frame nesting.
-json_depth = 128
