@@ -1421,3 +1421,31 @@ button.rel-box:focus-visible { outline: var(--focus) solid var(--blued); outline
 .rel-rule-state { font: var(--type-caption); color: var(--text-secondary); }
 .rel-tables { white-space: pre-wrap; overflow-wrap: anywhere; }
 .machine-list { padding: var(--space-2) var(--space-4) var(--space-3); }
+
+.site-overview { container-type: inline-size; }
+.site-overview .flow-side { background: transparent; }
+.screen-title h1:has(> .truncate) { min-width: 0; }
+.site-overview .site-flow {
+  grid-template-columns: minmax(var(--site-node-min), 1fr) var(--site-wire) var(--site-hub) var(--site-wire) minmax(var(--site-node-min), 1fr);
+  background: transparent;
+  padding: 0 0 var(--space-3);
+  border: 0;
+  border-bottom: var(--rule) solid var(--edge-page);
+  border-radius: 0;
+}
+.flow-hub { background: var(--layer-panel); border-color: var(--edge-panel); border-radius: var(--radius-plate); padding: var(--space-3); }
+.flow-end { grid-template-columns: var(--icon) minmax(0, 1fr) auto; scroll-margin-block-start: calc(var(--header-height) + var(--space-2)); }
+.flow-end-name { display: grid; min-width: 0; }
+.flow-end-name small { min-width: 0; margin: 0; }
+.flow-end-state { display: grid; justify-items: end; gap: var(--space-1); }
+.flow-end-note { white-space: nowrap; }
+/* Two nodes plus the hub and its two wire lanes require 890 CSS pixels. */
+@container (width < 890px) {
+  .site-overview .site-flow { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+  .flow-in, .flow-hub, .flow-out { grid-column: 1; }
+  .site-flow .flow-wires { display: none; }
+}
+
+.shell:has(.site-overview) .crumb { min-width: 0; overflow: hidden; }
+.shell:has(.site-overview) .crumb li { min-width: 0; }
+.shell:has(.site-overview) .crumb [aria-current] { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
