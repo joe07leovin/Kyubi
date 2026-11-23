@@ -103,13 +103,15 @@ describe('design-system gate', () => {
         expect(getComputedStyle($panel[0]).backgroundColor, 'panel on its own ground').not.to.equal(page);
       });
     });
-    // Secondary actions are an outline in the index ink, not a second blue.
+    // Secondary actions (owner 2026-11-23): a blued outline with blued text on the ground, never
+    // filled, so they read as buttons and never as the primary.
     cy.get('.btn').first().then(($primary) => {
       const blued = getComputedStyle($primary[0]).backgroundColor;
       cy.get('main .btn-2').first().should(($button) => {
         const style = getComputedStyle($button[0]);
-        expect(style.backgroundColor).to.equal('rgba(0, 0, 0, 0)');
-        expect(style.borderTopColor, 'secondary outline is not the primary blue').not.to.equal(blued);
+        expect(style.backgroundColor, 'secondary is not filled').to.equal('rgba(0, 0, 0, 0)');
+        expect(style.borderTopColor, 'secondary outline is blued').to.equal(blued);
+        expect(style.color, 'secondary text is blued').to.equal(blued);
       });
     });
     // The Ask panel eases in over --dur-base, transform and opacity only.
