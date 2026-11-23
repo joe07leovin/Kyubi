@@ -87,7 +87,9 @@ pub(crate) fn failure(error: Error) -> SourceError {
         Error::Rejected(SourceFailure::IdentityExpired) => {
             SourceError::ClientCertificateExpired(Box::new(error))
         }
-        Error::Io | Error::Timeout => SourceError::ProcessCrashed(Box::new(error)),
+        Error::Io | Error::Stopped(_) | Error::Timeout => {
+            SourceError::ProcessCrashed(Box::new(error))
+        }
         Error::Configuration
         | Error::Position(_)
         | Error::Launch

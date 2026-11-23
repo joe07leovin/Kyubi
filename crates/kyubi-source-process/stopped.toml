@@ -1,0 +1,5 @@
+# What a source host keeps when its package stops on its own (kyubi-source-process).
+# Last bytes of the package's error output kept and shown, credentials blanked.
+kept_output_bytes = 2048
+# How long to wait for a package whose pipe closed to finish exiting, ms.
+exit_wait_ms = 250

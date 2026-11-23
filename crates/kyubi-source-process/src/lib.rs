@@ -130,6 +130,10 @@ pub enum Error {
     /// A pipe closed or failed. The session cannot be reused.
     #[error("source process connection closed")]
     Io,
+    /// The package stopped on its own: how it stopped and the end of its error output,
+    /// credentials blanked. Handled as a closed connection.
+    #[error("source process connection closed{0}")]
+    Stopped(String),
     /// A reply exceeded its captured capacity.
     #[error("source process byte or record budget exceeded")]
     Budget,
@@ -159,6 +163,27 @@ pub struct Host {
     limits: Limits,
     admission: Arc<Admission>,
     credentials: Arc<kyubi_credentials::CredentialValues>,
+    stopped: Stopped,
+}
+
+/// What a host keeps when its package stops on its own (stopped.toml).
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Stopped {
+    /// Last bytes of the package's error output kept and shown.
+    pub kept_output_bytes: std::num::NonZeroUsize,
+    /// Wait for a package whose pipe closed to finish exiting, ms.
+    pub exit_wait_ms: NonZeroU64,
+}
+impl Stopped {
+    /// The shipped values.
+    ///
+    /// # Errors
+    /// The shipped file is not valid.
+    pub fn shipped() -> Result<Self, Error> {
+        kyubi_process::data::toml("stopped.toml", include_str!("../stopped.toml"))
+            .map_err(|_| Error::Configuration)
+    }
 }
 impl Host {
     /// Wire an admitted installed package and explicit process settings without spawning.
@@ -205,7 +230,13 @@ impl Host {
             limits,
             admission,
             credentials: Arc::new(BTreeMap::new()),
+            stopped: Stopped::shipped()?,
         })
+    }
+    /// Use other values for what is kept when the package stops on its own.
+    pub fn with_stopped(mut self, stopped: Stopped) -> Self {
+        self.stopped = stopped;
+        self
     }
     /// Inject an admitted startup snapshot; no lookup during reads or reconnect.
     pub fn with_credentials(mut self, values: kyubi_credentials::CredentialValues) -> Self {
@@ -214,13 +245,18 @@ impl Host {
     }
     /// Spawn and verify running identity/capabilities before sending connection settings.
     pub async fn start(&self) -> Result<Session, Error> {
-        let mut child =
-            ManagedChild::spawn(&self.spec, self.admission.acquire()?).map_err(|error| {
-                Error::Detail(
-                    format!("{}: {error}", self.spec.executable.display())
-                        .replace(['\r', '\n'], " "),
-                )
-            })?;
+        // The error output is kept (bounded): a package that stops before it answers,
+        // for example a service account that cannot load a library, says why only there.
+        let (mut child, tail) = ManagedChild::spawn_keeping(
+            &self.spec,
+            self.admission.acquire()?,
+            self.stopped.kept_output_bytes,
+        )
+        .map_err(|error| {
+            Error::Detail(
+                format!("{}: {error}", self.spec.executable.display()).replace(['\r', '\n'], " "),
+            )
+        })?;
         let input = child
             .get()
             .map_err(|error| Error::Detail(format!("{}: {error}", self.spec.executable.display())))?
@@ -256,6 +292,8 @@ impl Host {
             selection: BTreeMap::new(),
             credentials: self.credentials.clone(),
             settings: None,
+            tail,
+            stopped: self.stopped,
         };
         match session.exchange(SourceOperation::Describe {}).await? {
             SourceResult::Described {
@@ -347,6 +385,8 @@ pub struct Session {
     /// The settings in effect and the revision label they were applied as
     /// (`None` for the settings the session was opened with).
     settings: Option<(Option<String>, SetupDraft)>,
+    tail: kyubi_process::ErrorTail,
+    stopped: Stopped,
 }
 /// A settings revision the host or the package refused; the previous one stays.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -446,6 +486,48 @@ impl Session {
         }
         wire.source_channel(device).map_err(|_| Error::Protocol)
     }
+    /// A closed pipe says nothing by itself: add how the package stopped and the end of
+    /// its error output, credentials blanked. Other failures are left as they are.
+    async fn explained(&self, error: Error, pipes: &mut SessionIo) -> Error {
+        if !matches!(error, Error::Io | Error::Detail(_)) {
+            return error;
+        }
+        let status = match pipes.child.get() {
+            Ok(child) => tokio::time::timeout(
+                Duration::from_millis(self.stopped.exit_wait_ms.get()),
+                child.wait(),
+            )
+            .await
+            .ok()
+            .and_then(Result::ok),
+            Err(_) => None,
+        };
+        let mut reason = String::new();
+        if let Error::Detail(detail) = &error {
+            reason.push_str(": ");
+            reason.push_str(detail);
+        }
+        if let Some(status) = status {
+            reason.push_str(&match status.code() {
+                Some(code) => format!("; the package stopped with exit code {code} ({code:#x})"),
+                None => "; the package was stopped by a signal".to_owned(),
+            });
+        }
+        let output = self.tail.text();
+        if !output.is_empty() {
+            reason.push_str("; its error output: ");
+            reason.push_str(&output);
+        }
+        if status.is_none() && output.is_empty() {
+            return error;
+        }
+        let mut values: Vec<_> = self.credentials.values().collect();
+        values.sort_by_key(|value| std::cmp::Reverse(value.expose().len()));
+        for secret in values.into_iter().filter(|v| !v.expose().is_empty()) {
+            reason = reason.replace(secret.expose(), "[redacted]");
+        }
+        Error::Stopped(reason.replace(['\r', '\n'], " "))
+    }
     async fn exchange(&mut self, operation: SourceOperation) -> Result<SourceResult, Error> {
         if matches!(
             &operation,
@@ -510,7 +592,11 @@ impl Session {
             },
         )
         .await
-        .map_err(|_| Error::Timeout)??;
+        .map_err(|_| Error::Timeout)?;
+        let reply = match reply {
+            Ok(reply) => reply,
+            Err(error) => return Err(self.explained(error, &mut pipes).await),
+        };
         if reply.version != wire_version
             || reply.request_id != request.request_id
             || !matches!(

@@ -17,6 +17,13 @@ offered = None
 if delay := os.environ.get("KYUBI_TEST_STARTUP_DELAY_MS"):
     time.sleep(int(delay) / 1000)
 
+if mode == "stops-before-describe":
+    # A package that cannot start (a missing library, an unreadable file) says why on its
+    # error output only, then stops before it answers.
+    sys.stderr.write("cannot open C:\\certs\\ca.pem: access is denied\n")
+    sys.stderr.flush()
+    sys.exit(7)
+
 
 def preparation_digest():
     if mode == "capabilities-setup-uncertain":

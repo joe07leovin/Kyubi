@@ -324,6 +324,22 @@ async fn source_diagnostics_use_host_scope_without_confusing_process_admission_w
 }
 
 #[tokio::test]
+async fn a_package_that_stops_before_answering_says_how_and_why() {
+    let Some((host, _)) = fixture("stops-before-describe") else {
+        return;
+    };
+    let Err(error) = host.start().await else {
+        panic!("a stopped package cannot start a session");
+    };
+    let text = error.to_string();
+    assert!(text.contains("exit code 7"), "{text}");
+    assert!(
+        text.contains(r"cannot open C:\certs\ca.pem: access is denied"),
+        "{text}"
+    );
+}
+
+#[tokio::test]
 async fn subscription_drains_ready_batches_without_polling_delay() {
     use futures_util::StreamExt;
     use kyubi_adapter_contract::adapter_capabilities::SourceFactory;
