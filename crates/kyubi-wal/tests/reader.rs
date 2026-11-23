@@ -43,6 +43,7 @@ impl Env {
             LogMode::Sealing,
             Arc::new(self.alarms.clone()),
         )
+        .plaintext("test fixture")
         .storage(Arc::new(self.faults.clone()))
         .clock(Arc::new(|| TimestampMs::new(1_761_739_200_000)))
         .index_stride(4)

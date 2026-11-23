@@ -55,6 +55,7 @@ fn run() -> Result<(), Error> {
             Arc::new(Alarms),
         )
         .policy(settings.engine.storage)
+        .plaintext("test fixture")
         .build()?,
     )?;
     let first: u64 = args[2].parse()?;

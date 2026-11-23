@@ -53,12 +53,12 @@ fn reader(dir: &Path, log: LogId) -> Option<WalReader> {
     if !dir.exists() {
         return None;
     }
-    let config = WalConfig::builder(
+    let config = kyubi_collector::at_rest::chosen(WalConfig::builder(
         dir,
         log,
         LogMode::Sealing,
         Arc::new(kyubi_collector::log_view::NoAlarms),
-    )
+    ))
     .owners(owners())
     .build()
     .ok()?;

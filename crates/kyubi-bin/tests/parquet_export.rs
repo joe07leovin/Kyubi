@@ -78,6 +78,7 @@ async fn exports_only_acknowledged_sealed_segments_and_rebuilds_the_same_file() 
     )
     .max_batch_bytes(batch_bytes)
     .max_segment_bytes(u64::try_from(SEGMENT_HEADER_LEN + batch_bytes).unwrap())
+    .plaintext("test fixture")
     .build()
     .unwrap();
     let mut wal = WalWriter::<Sealing>::open(cfg).await.unwrap();

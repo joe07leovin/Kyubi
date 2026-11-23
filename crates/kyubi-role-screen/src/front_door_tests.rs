@@ -645,6 +645,7 @@ async fn seal(config: &Path, records: Vec<Record>) {
         LogMode::Sealing,
         Arc::new(kyubi_collector::log_view::NoAlarms),
     )
+    .plaintext("test fixture")
     .build()
     .unwrap();
     let mut wal = WalWriter::<Sealing>::open(cfg).await.unwrap();
@@ -1836,6 +1837,7 @@ fn writes_are_answered_from_the_gateway_settings_and_its_write_log_read_only() {
             LogMode::Sealing,
             Arc::new(kyubi_collector::log_view::NoAlarms),
         )
+        .plaintext("test fixture")
         .build()
         .unwrap();
         let mut wal = WalWriter::<Sealing>::open(cfg).await.unwrap();

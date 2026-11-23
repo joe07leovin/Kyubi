@@ -518,12 +518,12 @@ impl AccessLog {
     fn start(dir: PathBuf, edge: kyubi_core::EdgeId, capacity: usize) -> anyhow::Result<Self> {
         std::fs::create_dir_all(&dir)
             .with_context(|| format!("cannot create the access log folder {}", dir.display()))?;
-        let config = WalConfig::builder(
+        let config = kyubi_collector::at_rest::chosen(WalConfig::builder(
             &dir,
             LogId::access(edge),
             LogMode::Sealing,
             Arc::new(kyubi_collector::log_view::NoAlarms),
-        )
+        ))
         .build()
         .map_err(|e| anyhow!("{e}"))?;
         let (queue, entries) = mpsc::sync_channel::<(

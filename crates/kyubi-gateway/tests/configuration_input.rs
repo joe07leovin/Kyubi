@@ -249,6 +249,7 @@ async fn describe_pins_a_verified_workspace_and_exposes_its_captured_driver_poli
         LogMode::Sealing,
         Arc::new(Quiet),
     )
+    .plaintext("test fixture")
     .build()
     .unwrap();
     let mut writer = WalWriter::<Sealing>::open(config).await.unwrap();
@@ -497,6 +498,7 @@ async fn configured_broker_dispatch_uses_reviewed_settings() {
         LogMode::Sealing,
         Arc::new(Quiet),
     )
+    .plaintext("test fixture")
     .build()
     .unwrap();
     let mut raw = WalWriter::<Sealing>::open(raw_config).await.unwrap();
@@ -663,6 +665,7 @@ async fn configured_broker_dispatch_uses_reviewed_settings() {
         LogMode::Sealing,
         Arc::new(Quiet),
     )
+    .plaintext("test fixture")
     .build()
     .unwrap();
     let writer = WalWriter::<Sealing>::open(write_config.clone())

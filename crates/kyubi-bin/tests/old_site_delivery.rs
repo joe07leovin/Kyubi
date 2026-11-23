@@ -35,6 +35,7 @@ fn config(dir: &std::path::Path, mode: LogMode, owners: &KindOwners) -> WalConfi
     WalConfig::builder(dir, log(), mode, Arc::new(RecordingAlarms::new()))
         .owners(owners.clone())
         .allow_unsafe_storage(true)
+        .plaintext("test fixture")
         .build()
         .unwrap()
 }

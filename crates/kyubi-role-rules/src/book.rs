@@ -44,7 +44,7 @@ fn log(config: &Path) -> Result<(PathBuf, WalConfig), api::Error> {
         .and_then(|c| c.edge_id(None))
         .map_err(unavailable)?;
     let dir = dir(config);
-    let wal = WalConfig::builder(
+    let wal = kyubi_collector::at_rest::chosen(WalConfig::builder(
         &dir,
         LogId {
             edge,
@@ -52,7 +52,7 @@ fn log(config: &Path) -> Result<(PathBuf, WalConfig), api::Error> {
         },
         LogMode::Sealing,
         Arc::new(kyubi_collector::log_view::NoAlarms),
-    )
+    ))
     .build()
     .map_err(unavailable)?;
     Ok((dir, wal))

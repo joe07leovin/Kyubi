@@ -389,6 +389,7 @@ async fn the_write_path_end_to_end_with_each_hostile_case() {
             LogMode::Sealing,
             Arc::new(Quiet),
         )
+        .plaintext("test fixture")
         .build()
         .unwrap(),
     )
@@ -721,6 +722,7 @@ async fn the_write_path_end_to_end_with_each_hostile_case() {
         LogMode::Sealing,
         Arc::new(Quiet),
     )
+    .plaintext("test fixture")
     .build()
     .unwrap();
     WalWriter::<Sealing>::open(write.clone())

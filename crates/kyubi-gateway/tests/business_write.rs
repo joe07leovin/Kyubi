@@ -289,6 +289,7 @@ async fn a_work_order_is_approved_created_once_and_reached_when_its_id_is_read_b
             LogMode::Sealing,
             Arc::new(Quiet),
         )
+        .plaintext("test fixture")
         .build()
         .unwrap(),
     )

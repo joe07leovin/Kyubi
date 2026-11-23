@@ -310,6 +310,7 @@ async fn after_a_restart_an_unsent_approval_is_cancelled_and_nothing_is_sent_twi
             LogMode::Sealing,
             Arc::new(RecordingAlarms::new()),
         )
+        .plaintext("test fixture")
         .build()
         .unwrap()
     };

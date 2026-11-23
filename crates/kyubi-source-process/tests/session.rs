@@ -1334,6 +1334,7 @@ async fn shared_qualification_requires_a_real_process_outage_and_sealed_recovery
         kyubi_wal::LogMode::Sealing,
         context.alarms.clone(),
     )
+    .plaintext("test fixture")
     .build()
     .unwrap();
     let mut writer = kyubi_wal::WalWriter::<kyubi_wal::Sealing>::open(config.clone())

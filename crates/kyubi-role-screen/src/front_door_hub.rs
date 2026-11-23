@@ -246,7 +246,7 @@ fn seal(
                     .enable_all()
                     .build()?;
                 runtime.block_on(async {
-                    let wal = kyubi_wal::WalConfig::builder(
+                    let wal = kyubi_collector::at_rest::chosen(kyubi_wal::WalConfig::builder(
                         &dir,
                         LogId {
                             edge,
@@ -254,7 +254,7 @@ fn seal(
                         },
                         kyubi_wal::LogMode::Sealing,
                         Arc::new(kyubi_collector::log_view::NoAlarms),
-                    )
+                    ))
                     .owners(owners)
                     .build()?;
                     let mut writer = kyubi_wal::WalWriter::<kyubi_wal::Sealing>::open(wal).await?;

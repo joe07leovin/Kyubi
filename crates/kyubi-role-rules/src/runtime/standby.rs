@@ -23,12 +23,12 @@ pub(crate) struct Held {
 fn copy_reader(copy: &Path, owners: &kyubi_core::KindOwners) -> anyhow::Result<WalReader> {
     let manifest = log_view::manifest_of(copy)?;
     if manifest.mode == LogMode::Import {
-        let config = WalConfig::builder(
+        let config = kyubi_collector::at_rest::chosen(WalConfig::builder(
             copy,
             manifest.log,
             LogMode::Import,
             Arc::new(log_view::NoAlarms),
-        )
+        ))
         .owners(owners.clone())
         .build()?;
         Ok(WalReader::open_replica(config)?)
@@ -126,7 +126,7 @@ pub(crate) async fn take_over(
     let edge = channels.edge_id(None)?;
     let dir = super::host::dir(config).join("health");
     std::fs::create_dir_all(&dir)?;
-    let wal = WalConfig::builder(
+    let wal = kyubi_collector::at_rest::chosen(WalConfig::builder(
         &dir,
         LogId {
             edge: edge.clone(),
@@ -134,7 +134,7 @@ pub(crate) async fn take_over(
         },
         LogMode::Sealing,
         Arc::new(log_view::NoAlarms),
-    )
+    ))
     .owners(owners.clone())
     .build()?;
     let mut writer = WalWriter::<Sealing>::open(wal).await?;
@@ -213,6 +213,7 @@ mod tests {
             Arc::new(log_view::NoAlarms),
         )
         .owners(owners())
+        .plaintext("test fixture")
         .build()
         .unwrap();
         let mut writer = WalWriter::<Sealing>::open(wal).await.unwrap();

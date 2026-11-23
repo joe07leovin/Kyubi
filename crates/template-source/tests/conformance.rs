@@ -167,6 +167,7 @@ async fn kill_before_seal_and_restart_after_seal_never_skip_or_repeat() {
         context.alarms.clone(),
     )
     .policy(policy.storage)
+    .plaintext("test fixture")
     .build()
     .unwrap();
     let mut wal = kyubi_wal::WalWriter::<kyubi_wal::Sealing>::open(config)
@@ -281,6 +282,7 @@ async fn transport_loss(replay: bool) {
         context.alarms.clone(),
     )
     .policy(policy.storage)
+    .plaintext("test fixture")
     .build()
     .unwrap();
     let mut wal = kyubi_wal::WalWriter::<kyubi_wal::Sealing>::open(config)

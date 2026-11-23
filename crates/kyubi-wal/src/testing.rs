@@ -456,6 +456,7 @@ impl LogStoreFixture for WalSealingFixture {
             Arc::new(self.alarms.clone()),
         )
         .storage(Arc::new(self.faults.clone()))
+        .plaintext("test fixture")
         .build()
         .unwrap();
         WalWriter::open_blocking(config).unwrap()
@@ -505,6 +506,7 @@ impl LogImportFixture for WalImportFixture {
             Arc::new(self.alarms.clone()),
         )
         .storage(Arc::new(self.faults.clone()))
+        .plaintext("test fixture")
         .build()
         .unwrap();
         WalWriter::open_blocking(config).unwrap()

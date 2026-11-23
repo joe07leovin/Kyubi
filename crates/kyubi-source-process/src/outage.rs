@@ -154,6 +154,7 @@ mod tests {
             kyubi_wal::LogMode::Sealing,
             std::sync::Arc::new(Alarms),
         )
+        .plaintext("test fixture")
         .build()
         .unwrap();
         let mut writer = kyubi_wal::WalWriter::<kyubi_wal::Sealing>::open(config)

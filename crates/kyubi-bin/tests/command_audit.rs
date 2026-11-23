@@ -26,6 +26,7 @@ async fn the_existing_cli_reads_and_verifies_the_separate_command_wal() {
         LogMode::Sealing,
         Arc::new(RecordingAlarms::new()),
     )
+    .plaintext("test fixture")
     .build()
     .unwrap();
     let mut wal = WalWriter::<Sealing>::open(cfg).await.unwrap();

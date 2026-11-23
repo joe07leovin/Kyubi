@@ -540,6 +540,7 @@ mod tests {
             LogMode::Sealing,
             Arc::new(RecordingAlarms::new()),
         )
+        .plaintext("test fixture")
         .build()
         .unwrap();
         let mut wal = WalWriter::<Sealing>::open(config).await.unwrap();
@@ -849,6 +850,7 @@ mod tests {
             LogMode::Sealing,
             Arc::new(RecordingAlarms::new()),
         )
+        .plaintext("test fixture")
         .build()
         .unwrap();
         let mut writer = WalWriter::<Sealing>::open(config).await.unwrap();

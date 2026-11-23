@@ -14,6 +14,7 @@ fn config(path: &std::path::Path, storage: &FaultyStorage) -> WalConfig {
         Arc::new(RecordingAlarms::new()),
     )
     .storage(Arc::new(storage.clone()))
+    .plaintext("test fixture")
     .build()
     .unwrap()
 }

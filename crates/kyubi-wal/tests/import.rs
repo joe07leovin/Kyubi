@@ -51,6 +51,7 @@ impl Env {
             LogMode::Import,
             Arc::new(self.alarms.clone()),
         )
+        .plaintext("test fixture")
         .storage(Arc::new(self.faults.clone()))
         .clock(Arc::new(|| TimestampMs::new(1_761_739_200_000)))
     }
@@ -365,6 +366,7 @@ async fn an_import_writer_needs_an_import_log() {
         Arc::new(e.alarms.clone()),
     )
     .storage(Arc::new(e.faults.clone()))
+    .plaintext("test fixture")
     .build()
     .unwrap();
     WalWriter::<Sealing>::open(sealing)

@@ -89,6 +89,7 @@ pub async fn qualify_cases(bytes: &[u8]) {
             alarms.clone(),
         )
         .policy(policy.storage)
+        .plaintext("test fixture")
         .build()
         .unwrap();
         let mut writer = kyubi_wal::WalWriter::<kyubi_wal::Sealing>::open(configuration.clone())

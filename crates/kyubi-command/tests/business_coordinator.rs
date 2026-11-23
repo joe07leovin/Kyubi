@@ -144,6 +144,7 @@ async fn business_receipts_and_review_survive_memory_and_real_wal_replay() {
             Arc::new(RecordingAlarms::new()),
         )
         .storage(Arc::new(storage.clone()))
+        .plaintext("test fixture")
         .build()
         .unwrap()
     };
@@ -260,6 +261,7 @@ async fn failed_review_sync_stops_new_actions_and_preserves_pending_receipt() {
         Arc::new(RecordingAlarms::new()),
     )
     .storage(Arc::new(storage.clone()))
+    .plaintext("test fixture")
     .build()
     .unwrap();
     let mut coordinator =
@@ -600,6 +602,7 @@ async fn orphan_attempt_reconciles_and_replays_again_without_dispatch() {
             Arc::new(RecordingAlarms::new()),
         )
         .storage(Arc::new(storage.clone()))
+        .plaintext("test fixture")
         .build()
         .unwrap()
     };
@@ -767,6 +770,7 @@ async fn physical_wal_reopen_preserves_orphan_ownership_and_reconciled_confirmat
             Arc::new(RecordingAlarms::new()),
         )
         .storage(Arc::new(storage.clone()))
+        .plaintext("test fixture")
         .build()
         .unwrap()
     };

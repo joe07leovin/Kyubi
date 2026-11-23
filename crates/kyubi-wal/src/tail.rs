@@ -17,14 +17,19 @@ impl AlarmSink for NoAlarms {
 ///
 /// # Errors
 /// The log is another kind, cannot be verified, changed while read, or its last record is not
+/// The caller's at-rest choice for the log it reads (the site's cipher, or a named plaintext):
+/// infrastructure holds no cipher of its own.
+pub type AtRestChoice = fn(crate::WalConfigBuilder) -> crate::WalConfigBuilder;
+
 /// a `T`.
 pub fn last_record<T: RecordKind>(
     dir: &Path,
     kind: LogKind,
     storage: StoragePolicy,
     owners: &KindOwners,
+    at_rest: AtRestChoice,
 ) -> io::Result<Option<(LogId, T)>> {
-    last_record_within::<T>(dir, kind, storage, owners, 1)
+    last_record_within::<T>(dir, kind, storage, owners, 1, at_rest)
 }
 
 /// The last record of kind `T` among the log's last `within` records: other kinds sealed after
@@ -38,6 +43,7 @@ pub fn last_record_within<T: RecordKind>(
     storage: StoragePolicy,
     owners: &KindOwners,
     within: usize,
+    at_rest: AtRestChoice,
 ) -> io::Result<Option<(LogId, T)>> {
     if !dir.try_exists()? {
         return Ok(None);
@@ -50,11 +56,16 @@ pub fn last_record_within<T: RecordKind>(
         return Err(invalid("The log is not of the expected kind"));
     }
     let log = manifest.log.clone();
-    let config = WalConfig::builder(dir, manifest.log, manifest.mode, Arc::new(NoAlarms))
-        .policy(storage)
-        .owners(owners.clone())
-        .build()
-        .map_err(|_| invalid("Log reader policy is invalid"))?;
+    let config = at_rest(WalConfig::builder(
+        dir,
+        manifest.log,
+        manifest.mode,
+        Arc::new(NoAlarms),
+    ))
+    .policy(storage)
+    .owners(owners.clone())
+    .build()
+    .map_err(|_| invalid("Log reader policy is invalid"))?;
     let reader = WalReader::open_detached(config)
         .map_err(|_| invalid("Log integrity cannot be verified; restore or recover it"))?;
     let Some(head) = reader

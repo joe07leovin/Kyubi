@@ -46,15 +46,21 @@ pub struct WalConfig {
     pub(crate) owners: kyubi_core::KindOwners,
     /// Encryption at rest: records are encrypted, then sealed; read records are opened.
     pub(crate) cipher: Option<Arc<dyn RecordCipher>>,
+    /// How records are kept at rest, chosen by whoever builds the configuration. There is no
+    /// default: a configuration built without a choice is refused (it fails closed, never
+    /// silently plaintext).
+    pub(crate) at_rest: Option<AtRest>,
 }
 
-/// The process's cipher, installed once by the program at start: every log config built
-/// afterwards encrypts and opens with it, unless built `sealed` (to verify or copy as sealed).
-static DEFAULT_CIPHER: std::sync::OnceLock<Arc<dyn RecordCipher>> = std::sync::OnceLock::new();
-
-/// Install the process's cipher; false when one is already installed (it stays).
-pub fn install_cipher(cipher: Arc<dyn RecordCipher>) -> bool {
-    DEFAULT_CIPHER.set(cipher).is_ok()
+/// How a log keeps its records at rest: the choice every configuration names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AtRest {
+    /// Encrypted with the configuration's cipher.
+    Encrypted,
+    /// Plaintext on purpose, with why (a site that does not encrypt, a fixture).
+    Plaintext(&'static str),
+    /// The bytes as sealed, never opened: to verify, copy or replicate a log.
+    Sealed,
 }
 
 /// Encryption at rest, as the log sees it (kyubi-security's key ring implements it). The writer
@@ -129,8 +135,14 @@ impl WalConfig {
             clock: system_clock(),
             read_policy: policy,
             owners: kyubi_core::KindOwners::default(),
-            cipher: DEFAULT_CIPHER.get().cloned(),
+            cipher: None,
+            at_rest: None,
         })
+    }
+
+    /// How the log keeps its records at rest.
+    pub fn at_rest(&self) -> Option<AtRest> {
+        self.at_rest
     }
 
     /// The WAL directory.
@@ -174,12 +186,21 @@ impl WalConfigBuilder {
     /// copy or replicate a log, never to show it.
     pub fn sealed(mut self) -> Self {
         self.0.cipher = None;
+        self.0.at_rest = Some(AtRest::Sealed);
         self
     }
 
     /// Encrypt records at rest with `cipher`, and open them when reading.
     pub fn cipher(mut self, cipher: Arc<dyn RecordCipher>) -> Self {
         self.0.cipher = Some(cipher);
+        self.0.at_rest = Some(AtRest::Encrypted);
+        self
+    }
+
+    /// Keep records in plaintext on purpose; `why` names the reason (shown when it matters).
+    pub fn plaintext(mut self, why: &'static str) -> Self {
+        self.0.cipher = None;
+        self.0.at_rest = Some(AtRest::Plaintext(why));
         self
     }
 
@@ -277,6 +298,12 @@ impl WalConfigBuilder {
         // partial tail after a crash, which a random nonce would break.
         if c.mode == LogMode::Import || c.log.kind == kyubi_core::LogKind::Rules {
             c.cipher = None;
+            c.at_rest = Some(AtRest::Sealed);
+        }
+        if c.at_rest.is_none() {
+            return Err(ConfigError(
+                "no at-rest choice: name the cipher, plaintext with its reason, or sealed",
+            ));
         }
         if c.max_batch_records == 0 {
             return Err(ConfigError("max_batch_records must be at least 1"));
@@ -318,8 +345,34 @@ mod tests {
             LogMode::Sealing,
             Arc::new(RecordingAlarms::new()),
         )
+        .plaintext("test fixture")
     }
 
+    /// A configuration names how its records are kept at rest; one that does not is refused,
+    /// never built as silent plaintext. Copies and the rules log are sealed by their nature.
+    #[test]
+    fn a_config_without_an_at_rest_choice_is_refused() {
+        let dir = std::path::Path::new("unused");
+        let log = kyubi_core::testing::sample_log();
+        let alarms = || Arc::new(kyubi_core::testing::RecordingAlarms::new());
+        let unchosen = WalConfig::builder(dir, log.clone(), LogMode::Sealing, alarms()).build();
+        assert!(
+            unchosen
+                .unwrap_err()
+                .to_string()
+                .contains("no at-rest choice")
+        );
+        let plain = WalConfig::builder(dir, log.clone(), LogMode::Sealing, alarms())
+            .plaintext("a test")
+            .build()
+            .unwrap();
+        assert_eq!(plain.at_rest(), Some(AtRest::Plaintext("a test")));
+        let copy = WalConfig::builder(dir, log, LogMode::Import, alarms())
+            .plaintext("test fixture")
+            .build()
+            .unwrap();
+        assert_eq!(copy.at_rest(), Some(AtRest::Sealed));
+    }
     #[test]
     fn defaults_follow_adr_0003() {
         let c = builder().build().unwrap();

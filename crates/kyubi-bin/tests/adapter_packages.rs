@@ -519,6 +519,7 @@ fn installed_source_candidate_commits_exact_revision_and_rejects_stale_or_change
                 kyubi_core::LogKind::Mapping,
                 policy.storage,
                 &Default::default(),
+                |b| b.plaintext("test fixture"),
             )
             .map(|value| {
                 value.map(

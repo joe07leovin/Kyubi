@@ -79,6 +79,7 @@ impl WalCopies {
                 LogMode::Import,
                 self.alarms.clone(),
             )
+            .sealed()
             .policy(self.settings.storage)
             .owners(self.owners.clone())
             .max_batch_bytes(self.settings.request_bytes.get())

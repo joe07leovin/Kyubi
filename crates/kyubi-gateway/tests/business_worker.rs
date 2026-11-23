@@ -189,6 +189,7 @@ async fn supervised_timeout_is_sealed_and_retains_ownership_after_wal_reopen() {
             LogMode::Sealing,
             Arc::new(RecordingAlarms::new()),
         )
+        .plaintext("test fixture")
         .build()
         .unwrap()
     };

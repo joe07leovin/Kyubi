@@ -91,12 +91,12 @@ pub fn read(config: &Path, page: Limit) -> Result<Vec<Envelope>> {
 /// A sealing log of `kind` in `folder`, for this box's edge.
 pub(crate) fn wal_at(config: &Path, folder: PathBuf, kind: LogKind) -> Result<WalConfig> {
     let edge = crate::channels::Channels::load(config)?.edge_id(None)?;
-    Ok(WalConfig::builder(
+    Ok(crate::at_rest::chosen(WalConfig::builder(
         folder,
         LogId { edge, kind },
         LogMode::Sealing,
         Arc::new(crate::log_view::NoAlarms),
-    )
+    ))
     .build()?)
 }
 

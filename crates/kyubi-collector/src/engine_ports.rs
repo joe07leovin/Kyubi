@@ -30,6 +30,8 @@ pub fn system_clock() -> Clock {
 /// The log as the engine takes it from outside: it opens the writer and the readers for a log,
 /// on the storage it holds (the disk in production, a faulty or in-memory storage in a test).
 pub trait LogOpener: Send + Sync {
+    /// `builder` with this opener's at-rest choice (a log is never opened without one).
+    fn at_rest(&self, builder: kyubi_wal::WalConfigBuilder) -> kyubi_wal::WalConfigBuilder;
     /// The storage the logs live on, for the configuration of a log about to be opened.
     fn storage(&self) -> Arc<dyn kyubi_wal::Storage>;
     /// Open a log for sealing.
@@ -55,6 +57,9 @@ pub trait LogOpener: Send + Sync {
 pub struct Wal(pub Arc<dyn kyubi_wal::Storage>);
 
 impl LogOpener for Wal {
+    fn at_rest(&self, builder: kyubi_wal::WalConfigBuilder) -> kyubi_wal::WalConfigBuilder {
+        crate::at_rest::chosen(builder)
+    }
     fn storage(&self) -> Arc<dyn kyubi_wal::Storage> {
         self.0.clone()
     }

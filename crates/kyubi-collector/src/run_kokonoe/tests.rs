@@ -238,6 +238,7 @@ async fn upgrade(root: &Path) {
         LogMode::Sealing,
         Arc::new(RecordingAlarms::default()),
     )
+    .plaintext("test fixture")
     .build()
     .unwrap();
     let mut wal = WalWriter::<Sealing>::open(config).await.unwrap();
@@ -337,6 +338,7 @@ async fn collector_delivery_follows_synced_appends_without_reopening_or_waiting_
     .acked_every_batches(u32::MAX)
     .acked_interval(Duration::from_secs(3600))
     .clock(Arc::new(|| kyubi_core::TimestampMs::new(1)))
+    .plaintext("test fixture")
     .build()
     .unwrap();
     let mut wal = WalWriter::<Sealing>::open(config).await.unwrap();

@@ -372,6 +372,7 @@ mod tests {
             Arc::new(RecordingAlarms::new()) as Arc<dyn AlarmSink>,
         )
         .storage(storage.clone())
+        .plaintext("test fixture")
         .build()
         .unwrap();
         let mut wal = WalWriter::<Sealing>::open(config.clone()).await.unwrap();
@@ -491,6 +492,7 @@ mod tests {
             LogMode::Sealing,
             Arc::new(RecordingAlarms::new()) as Arc<dyn AlarmSink>,
         )
+        .plaintext("test fixture")
         .build()
         .unwrap();
         let mut wal = WalWriter::<Sealing>::open(config.clone()).await.unwrap();

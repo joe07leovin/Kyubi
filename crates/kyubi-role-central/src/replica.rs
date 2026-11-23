@@ -54,6 +54,7 @@ fn acknowledged(
     );
     let reader = if replica {
         let config = WalConfig::builder(dir, manifest.log, LogMode::Import, Arc::new(ImportAlarms))
+            .sealed()
             .policy(policy.storage)
             .owners(owners.clone())
             .build()?;
@@ -110,6 +111,7 @@ pub(crate) async fn import(
     );
     let head = source.acked_head()?.context("source has no ACKED head")?;
     let config = WalConfig::builder(&destination, source.log().clone(), LogMode::Import, alarms)
+        .sealed()
         .policy(policy.storage)
         .owners(owners.clone())
         .max_batch_bytes(policy.runtime.telemetry_batch_bytes.get())
@@ -315,6 +317,7 @@ mod tests {
 
     async fn open_log(dir: &Path) -> WalWriter<Sealing> {
         let config = WalConfig::builder(dir, raw_log(), LogMode::Sealing, quiet())
+            .plaintext("test fixture")
             .build()
             .unwrap();
         WalWriter::<Sealing>::open(config).await.unwrap()
@@ -447,6 +450,7 @@ mod tests {
         );
         let mut imported = kyubi_wal::WalWriter::<kyubi_wal::Importing>::open(
             WalConfig::builder(replica.path(), raw_log(), LogMode::Import, quiet())
+                .plaintext("test fixture")
                 .build()
                 .unwrap(),
         )

@@ -321,24 +321,26 @@ pub async fn pipeline(
     std::fs::create_dir_all(&setup.log_dir)
         .with_context(|| format!("cannot create the log folder {}", setup.log_dir.display()))?;
     let raw_log = LogId::raw(setup.edge.clone());
-    let config = WalConfig::builder(
-        &setup.log_dir,
-        raw_log.clone(),
-        LogMode::Sealing,
-        sink.clone(),
-    )
-    .site(setup.site.clone())
-    .policy(setup.settings.storage)
-    .owners(setup.owners.clone())
-    .storage(setup.logs.storage())
-    .clock(crate::engine_ports::log_clock(&setup.clock))
-    .max_batch_bytes(if setup.business.is_some() {
-        runtime_policy.business_batch_bytes.get()
-    } else {
-        runtime_policy.telemetry_batch_bytes.get()
-    })
-    .build()
-    .map_err(|e| anyhow!("{e}"))?;
+    let config = setup
+        .logs
+        .at_rest(WalConfig::builder(
+            &setup.log_dir,
+            raw_log.clone(),
+            LogMode::Sealing,
+            sink.clone(),
+        ))
+        .site(setup.site.clone())
+        .policy(setup.settings.storage)
+        .owners(setup.owners.clone())
+        .storage(setup.logs.storage())
+        .clock(crate::engine_ports::log_clock(&setup.clock))
+        .max_batch_bytes(if setup.business.is_some() {
+            runtime_policy.business_batch_bytes.get()
+        } else {
+            runtime_policy.telemetry_batch_bytes.get()
+        })
+        .build()
+        .map_err(|e| anyhow!("{e}"))?;
     let policy = BatchPolicy::from(&config);
     let wal = setup
         .logs
@@ -1419,6 +1421,7 @@ mod tests {
         let sink: Arc<dyn AlarmSink> = Arc::new(NoAlarms);
         let config = WalConfig::builder(dir.path(), log, LogMode::Sealing, sink)
             .max_batch_bytes(512)
+            .plaintext("test fixture")
             .build()
             .unwrap();
         let policy = BatchPolicy::from(&config);
@@ -1506,6 +1509,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let log = raw_log();
         let config = WalConfig::builder(dir.path(), log.clone(), LogMode::Sealing, quiet())
+            .plaintext("test fixture")
             .build()
             .unwrap();
         let mut wal = WalWriter::<Sealing>::open(config).await.unwrap();

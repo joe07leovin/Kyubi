@@ -137,6 +137,7 @@ pub(crate) async fn run(
         LogMode::Sealing,
         Arc::new(Alarms),
     )
+    .plaintext("the gateway process holds no site cipher")
     .policy(settings.storage)
     .owners(owners.clone())
     .build()?;

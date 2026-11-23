@@ -960,6 +960,7 @@ mod tests {
             LogMode::Sealing,
             Arc::new(kyubi_collector::log_view::NoAlarms),
         )
+        .plaintext("test fixture")
         .build()
         .unwrap();
         let writer = WalWriter::<Sealing>::open(cfg).await.unwrap();
@@ -1237,6 +1238,7 @@ mod tests {
             LogMode::Sealing,
             Arc::new(kyubi_collector::log_view::NoAlarms),
         )
+        .plaintext("test fixture")
         .build()
         .unwrap();
         let mut action_writer = WalWriter::<Sealing>::open(write_config).await.unwrap();

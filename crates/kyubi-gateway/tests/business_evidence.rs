@@ -45,6 +45,7 @@ async fn exact_durable_source_is_required_instead_of_a_caller_supplied_payload()
             LogMode::Sealing,
             Arc::new(RecordingAlarms::new()),
         )
+        .plaintext("test fixture")
         .build()
         .unwrap()
     };
@@ -112,6 +113,7 @@ async fn damage_after_open_is_not_accepted_as_normal_source_evidence() {
             LogMode::Sealing,
             Arc::new(RecordingAlarms::new()),
         )
+        .plaintext("test fixture")
         .build()
         .unwrap()
     };

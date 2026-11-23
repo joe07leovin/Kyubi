@@ -263,6 +263,7 @@ fn inspection_policy_changes_actual_cli_opaque_preview_and_preserves_wal() {
             kyubi_wal::LogMode::Sealing,
             std::sync::Arc::new(Quiet),
         )
+        .plaintext("test fixture")
         .build()
         .unwrap();
         let mut writer = kyubi_wal::WalWriter::<kyubi_wal::Sealing>::open(cfg)

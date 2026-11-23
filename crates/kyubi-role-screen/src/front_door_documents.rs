@@ -137,12 +137,12 @@ impl DocumentSide {
             .enable_all()
             .build()
             .context("cannot start the document engine")?;
-        let wal = WalConfig::builder(
+        let wal = kyubi_collector::at_rest::chosen(WalConfig::builder(
             &log_dir,
             LogId::derived(edge),
             LogMode::Sealing,
             Arc::new(kyubi_collector::log_view::NoAlarms),
-        )
+        ))
         .policy(policy.storage)
         .owners(owners.clone())
         .build()

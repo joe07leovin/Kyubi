@@ -2526,10 +2526,9 @@ const PROCESS_STATICS: [&str; 23] = [
 ];
 
 /// Process-wide state in infrastructure crates: none may be added, and these go first.
-const INFRASTRUCTURE_STATICS: [&str; 3] = [
+const INFRASTRUCTURE_STATICS: [&str; 2] = [
     "kyubi-config/src/packages.rs VERIFIED",
     "kyubi-fs/src/lib.rs COUNTER",
-    "kyubi-wal/src/config.rs DEFAULT_CIPHER",
 ];
 
 /// The process-wide statics, as `"<file> <NAME>"`.
@@ -2798,5 +2797,38 @@ fn no_kpi_is_named_in_code() {
     assert!(
         found.is_empty(),
         "KPIs named in code (put them in a formula pack): {found:?}"
+    );
+}
+
+/// Every production log configuration names how its records are kept at rest: through the
+/// site's choice (`at_rest::chosen`, a log opener's `at_rest`), or by its own `.cipher(..)`,
+/// `.plaintext(why)` or `.sealed()`. kyubi-wal refuses to build one without (fails closed);
+/// this finds a missing choice before it runs.
+#[test]
+fn every_production_log_names_its_at_rest_choice() {
+    let mut missing = Vec::new();
+    for (path, text) in production_files() {
+        let mut from = 0;
+        while let Some(at) = text[from..].find("WalConfig::builder(") {
+            let start = from + at;
+            let before = &text[start.saturating_sub(48)..start];
+            let wrapped = before.contains("chosen(") || before.contains("at_rest(");
+            let end = text[start..]
+                .find(".build()")
+                .map_or(text.len(), |i| start + i);
+            let chain = &text[start..end];
+            let named = [".cipher(", ".plaintext(", ".sealed()"]
+                .iter()
+                .any(|c| chain.contains(c));
+            if !wrapped && !named {
+                let line = text[..start].matches('\n').count() + 1;
+                missing.push(format!("{path}:{line}"));
+            }
+            from = start + 1;
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "log configurations with no at-rest choice: {missing:?}"
     );
 }

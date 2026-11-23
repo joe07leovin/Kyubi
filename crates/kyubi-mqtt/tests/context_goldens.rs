@@ -186,6 +186,7 @@ async fn old_sealed_records_reopen_from_a_real_disposable_wal() {
         kyubi_wal::LogMode::Import,
         Arc::new(testing::RecordingAlarms::new()),
     )
+    .plaintext("test fixture")
     .build()
     .unwrap();
     let mut writer = kyubi_wal::WalWriter::<kyubi_wal::Importing>::open(config.clone())

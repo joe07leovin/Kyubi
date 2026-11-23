@@ -40,6 +40,7 @@ fn read_verified(
             kyubi_core::LogKind::Mapping,
             policy.storage,
             &Default::default(),
+            |b| b.plaintext("test fixture"),
         )
         .map(|value| {
             value.map(|(log, change)| MappingAudit {
@@ -70,6 +71,7 @@ async fn reviewed(root: &Path) -> (std::path::PathBuf, Vec<u8>, EdgeId) {
         LogMode::Sealing,
         Arc::new(NoAlarms),
     )
+    .plaintext("test fixture")
     .build()
     .unwrap();
     let mut writer = WalWriter::<Sealing>::open(config).await.unwrap();
@@ -188,6 +190,7 @@ async fn injected_audit_is_read_at_proof_boundary_and_pending_or_changed_capture
                 kyubi_core::LogKind::Mapping,
                 policy.storage,
                 &Default::default(),
+                |b| b.plaintext("test fixture"),
             )?;
             std::fs::write(&marker, b"concurrent import")?;
             Ok(audit.map(|(log, change)| MappingAudit {
@@ -221,7 +224,8 @@ async fn relocated_reader_rejects_damaged_history_without_mutating_bytes() {
             &history,
             kyubi_core::LogKind::Mapping,
             Default::default(),
-            &Default::default()
+            &Default::default(),
+            |b| b.plaintext("test fixture"),
         )
         .is_err()
     );
@@ -232,7 +236,8 @@ async fn relocated_reader_rejects_damaged_history_without_mutating_bytes() {
             &absent,
             kyubi_core::LogKind::Mapping,
             Default::default(),
-            &Default::default()
+            &Default::default(),
+            |b| b.plaintext("test fixture"),
         )
         .unwrap()
         .is_none()
@@ -245,7 +250,8 @@ async fn relocated_reader_rejects_damaged_history_without_mutating_bytes() {
             &history,
             kyubi_core::LogKind::Mapping,
             Default::default(),
-            &Default::default()
+            &Default::default(),
+            |b| b.plaintext("test fixture"),
         )
         .is_err()
     );

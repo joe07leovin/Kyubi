@@ -119,6 +119,7 @@ async fn typed_business_audit_survives_real_wal_close_and_reopen() {
             Arc::new(RecordingAlarms::new()),
         )
         .storage(Arc::new(storage.clone()))
+        .plaintext("test fixture")
         .build()
         .unwrap()
     };

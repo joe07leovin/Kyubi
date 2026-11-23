@@ -351,6 +351,7 @@ async fn broker_down_never_blocks_or_slows_ingest() {
         LogMode::Sealing,
         Arc::new(RecordingAlarms::default()),
     )
+    .plaintext("test fixture")
     .build()
     .unwrap();
     let mut writer = WalWriter::open(wal_cfg).await.unwrap();

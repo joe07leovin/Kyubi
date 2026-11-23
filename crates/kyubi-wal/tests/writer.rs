@@ -46,6 +46,7 @@ impl Env {
             LogMode::Sealing,
             Arc::new(self.alarms.clone()),
         )
+        .plaintext("test fixture")
         .storage(Arc::new(self.faults.clone()))
         .clock(Arc::new(|| TimestampMs::new(1_761_739_200_000)))
         // ACKED only when a test asks for it.
@@ -526,6 +527,7 @@ async fn a_writer_needs_a_sealing_log() {
         LogMode::Import,
         Arc::new(e.alarms.clone()),
     )
+    .plaintext("test fixture")
     .build()
     .unwrap();
     assert!(matches!(

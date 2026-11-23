@@ -44,6 +44,7 @@ impl Observations {
             manifest.mode,
             Arc::new(crate::Alarms),
         )
+        .plaintext("the gateway process holds no site cipher")
         .policy(storage)
         .owners(owners.clone())
         .build()?;
@@ -302,6 +303,7 @@ mod tests {
             LogMode::Sealing,
             Arc::new(crate::Alarms),
         )
+        .plaintext("test fixture")
         .build()
         .unwrap();
         let mut writer = WalWriter::<Sealing>::open(cfg).await.unwrap();
