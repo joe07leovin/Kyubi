@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { en } from '../strings/en';
 import { DismissButton } from './DismissButton';
 import { tone } from './State';
-export interface Fault { readonly id: string; readonly name: string; readonly reason: string; readonly since: number | null; readonly reaches: string; readonly action: { readonly label: string; readonly href: string } }
+export interface Fault { readonly id: string; readonly name: string; readonly reason: string; readonly since: number | null; readonly reaches: string; readonly affectedOutputs?: readonly string[]; readonly action: { readonly label: string; readonly href: string } }
 export type BannerState = { readonly kind: 'clear' } | { readonly kind: 'offline'; readonly lastAnswer: number | null } | { readonly kind: 'stale'; readonly at: number | null } | { readonly kind: 'faults'; readonly faults: readonly Fault[]; readonly warnings?: readonly Pick<Fault, 'id' | 'name' | 'reason'>[]; readonly impact?: string };
 export function FaultBanner({ state, now, onDismiss }: { readonly state: BannerState; readonly now: number; readonly onDismiss?: () => void }) {
   const [expanded, setExpanded] = useState(false);

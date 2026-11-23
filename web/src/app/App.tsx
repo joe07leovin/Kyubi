@@ -7,8 +7,9 @@ import { DropAnywhere, Upload } from '../components/Upload';
 import { useEngine } from './engine';
 import { AskRule } from '../features/rules/AskRule';
 import { AskData } from '../features/ask-data/AskData';
+import { NotificationsPanel } from '../components/NotificationsPanel';
 import { TopBar, type Crumb } from '../components/TopBar';
-import { Faults, useAttention } from './Faults';
+import { useAttention } from './Faults';
 import { PreferencesContext, usePreferences } from '../components/Preferences';
 import { useViewerPreferences } from './preferences';
 import { useLocationHash } from './url';
@@ -171,14 +172,15 @@ function Workspace() {
   const preferences = usePreferences();
   const { askOpen, setAskOpen } = preferences;
   const { client } = useEngine();
-  const askLeaving = useLeaving(askOpen);
+  const [noticesOpen, setNoticesOpen] = useState(false);
+  const showAsk = askOpen && !noticesOpen;
+  const askLeaving = useLeaving(showAsk && !noticesOpen);
   const hash = useLocationHash();
   const [site] = useSite();
   const entry = screenFor(hash);
   const waiting = useDecisionCount();
   const attention = useAttention();
-  const faultHere = attention.state.kind === 'faults' && entry.id !== 'home' && entry.id !== 'site';
-  const item = (s: (typeof screens)[number]): NavItem => ({ id: s.id, label: en.nav[s.id], href: s.route, icon: icon(s), state: s.Screen === null ? 'later' : 'ready', soon: en.site.soon, fault: s.id === 'site' && faultHere ? en.r2.faultTitle : undefined, countDescription: s.id === 'decisions' && waiting !== undefined ? en.shell.decisions(waiting) : undefined });
+  const item = (s: (typeof screens)[number]): NavItem => ({ id: s.id, label: en.nav[s.id], href: s.route, icon: icon(s), state: s.Screen === null ? 'later' : 'ready', soon: en.site.soon, countDescription: s.id === 'decisions' && waiting !== undefined ? en.shell.decisions(waiting) : undefined });
   const Screen = entry.Screen;
   const siteLabel = site.kind === 'ready' ? siteName(site.data) : null;
   const crumb: Crumb[] = entry.id === 'home' ? [{ label: en.r2.allSites }] : [
@@ -186,8 +188,11 @@ function Workspace() {
     { label: entry.id === 'site' ? (siteLabel ?? en.nav.site) : en.nav[entry.id] },
   ];
   return (
-    <div className={`shell shell-ask-${askOpen || askLeaving ? 'open' : 'closed'}`}>
-      <TopBar crumb={crumb} box={site.kind === 'ready' ? site.data.overview.collector : null} askOpen={askOpen} onAsk={() => { setAskOpen(!askOpen); }} />
+    <div className={`shell shell-ask-${showAsk || askLeaving || noticesOpen ? 'open' : 'closed'}`}>
+      <TopBar crumb={crumb} box={site.kind === 'ready' ? site.data.overview.collector : null} askOpen={showAsk} onAsk={() => { setNoticesOpen(false); setAskOpen(!showAsk); }}
+        noticesOpen={noticesOpen} onNotices={() => { setNoticesOpen(!noticesOpen); }}
+        hasFault={attention.state.kind === 'faults' || attention.state.kind === 'offline'}
+        hasWarning={attention.state.kind === 'stale'} />
       <Nav
         label={en.nav.label}
         current={entry.rail ?? entry.id}
@@ -196,11 +201,11 @@ function Workspace() {
       />
       <main id="view">
         <DropAnywhere client={client}>
-        <Faults />
         {Screen === null ? null : <Screen key={entry.route} />}
         </DropAnywhere>
       </main>
-      {!askOpen && !askLeaving ? null : <AskPanelOf leaving={askLeaving} upload={<Upload client={client} />} screen={en.nav[entry.id]} onClose={() => { setAskOpen(false); }}>{entry.id === 'rules' ? <AskRule /> : <AskData />}</AskPanelOf>}
+      {noticesOpen ? <NotificationsPanel state={attention.state} now={attention.now} waiting={waiting} onClose={() => { setNoticesOpen(false); }} /> : null}
+      {noticesOpen || (!showAsk && !askLeaving) ? null : <AskPanelOf leaving={askLeaving} upload={<Upload client={client} />} screen={en.nav[entry.id]} onClose={() => { setAskOpen(false); }}>{entry.id === 'rules' ? <AskRule /> : <AskData />}</AskPanelOf>}
     </div>
   );
 }
