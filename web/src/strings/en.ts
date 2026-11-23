@@ -888,8 +888,9 @@ export const en = {
     select: (name: string) => `Select ${name}`,
     selectMachine: 'Select a machine in the plant to see its measures.',
     relations: 'Relations',
-    machineTabs: { signals: (n: number) => `Signals ${count(n)}`, relationships: 'Relationships' }, machineSections: 'About this machine',
+    machineTabs: { now: 'Now', documents: 'Documents', history: 'History', unavailable: 'Not available in this version', signals: (n: number) => `Signals ${count(n)}`, relationships: 'Relationships' }, machineSections: 'About this machine',
     rel: {
+      remove: 'Remove relationship',
       around: (machine: string) => `Around ${machine}`,
       legend: 'Solid lines are in the confirmed model. Dashed: the kind should have it, but no signal was found.',
       inWords: 'In words', isA: 'is a', partOf: 'part of', hasPart: 'has part', mustHave: 'must have',

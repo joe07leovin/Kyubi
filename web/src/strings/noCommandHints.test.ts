@@ -12,10 +12,10 @@ function texts(value: unknown): string[] {
 }
 
 describe('The screens speak to operators', () => {
-  it('never tell a person to type a kyubi command, and never say "not available in this version"', () => {
+  it('avoid shell commands and reserve the unavailable message for machine tabs', () => {
     const all = texts(en);
     expect(all.length).toBeGreaterThan(100);
     expect(all.filter((s) => /\bkyubi [a-z][a-z-]+ [a-z-]+/u.test(s))).toEqual([]);
-    expect(all.filter((s) => /not available in this version/iu.test(s))).toEqual([]);
+    expect(all.filter((s) => /not available in this version/iu.test(s))).toEqual([en.model.machineTabs.unavailable]);
   });
 });

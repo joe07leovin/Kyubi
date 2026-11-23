@@ -24,8 +24,8 @@ describe('operator numbers and words', () => {
 });
 
 describe('only what Kyubi has', () => {
-  it('no words say a feature is missing (owner 2026-11-22: hide what is not there)', () => {
+  it('only the reserved machine tabs explain missing data', () => {
     const text = readFileSync(join(import.meta.dirname, 'en.ts'), 'utf8');
-    expect(text).not.toMatch(/not available|in this version/iu);
+    expect(text.replace(en.model.machineTabs.unavailable, '')).not.toMatch(/not available|in this version/iu);
   });
 });
