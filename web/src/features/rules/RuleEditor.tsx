@@ -35,7 +35,7 @@ export function RuleEditor({ primary, onClose }: { readonly primary: boolean; re
       </div>
       <p className="help">{c.ruleHelp}</p>
       <form onSubmit={(e) => { e.preventDefault(); save(); }}>
-        <CheckedText id="rule-text" label={c.ruleLabel} context="rule" value={sentence} placeholder={c.placeholder} onChange={setSentence} onChecked={setChecked} onEnter={save} />
+        <CheckedText id="rule-text" label={c.ruleLabel} context="rule" value={sentence} onChange={setSentence} onChecked={setChecked} onEnter={save} />
         <div className="rule-editor-foot">
           <p className="help" role="status">{sentence.trim() === '' ? null : checked.errors > 0 ? c.toFix(checked.errors) : checked.notes > 0 ? c.readyNotes : c.ready}</p>
           <button type="submit" className={primary ? 'btn' : 'btn-2 btn-blued'} data-primary={primary ? true : undefined} disabled={blocked}>{busy ? c.saving : c.save}</button>

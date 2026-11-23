@@ -34,7 +34,8 @@ describe('the engine contract', () => {
     expect(contract.setup_drafts.map((v) => d.decode(d.setupDraftView, v).draft.site_name)).toEqual([null, 'Cork packaging']);
     expect(d.decode(d.setupDraftView, contract.setup_drafts[1]).draft.changed?.by).toBe('engineer');
     expect(contract.progress.map((p) => d.decode(d.progress, p).state)).toEqual(['queued', 'running', 'complete', 'failed']);
-    expect(d.decode(d.rulesView, contract.rules).items.map((r) => r.state)).toEqual(['running', 'draft']);
+    expect(d.decode(d.rulesView, contract.rules).items.map((r) => r.state)).toEqual(['running', 'draft', 'waiting']);
+    expect(d.decode(d.rulesView, contract.rules).items[2]?.waiting_for).toEqual(['PT-205']);
     const rule = d.decode(d.ruleView, contract.rule);
     expect(rule.sites[0]?.box).toBe('edge-1');
     expect(rule.proposed?.after[0]?.was).toBe('temperature is above 80 °C');
@@ -101,7 +102,7 @@ describe('the engine contract', () => {
     expect((await client.viewer()).roles).toEqual(['operator', 'viewer']);
     expect((await client.setupChoices()).schemas[0]?.levels).toEqual(['Enterprise', 'Site']);
     expect((await client.schemaPreview('isa95', ['Enterprise', 'Site'], 'Cork packaging')).sample.topic).toBe('Group/Site A');
-    expect((await client.rules()).items).toHaveLength(2);
+    expect((await client.rules()).items).toHaveLength(3);
     expect((await client.rule('hot-tank')).versions[1]?.running).toBe(true);
     const edit = contract.edits[0];
     if (edit?.edit !== 'confirm' || edit.tag === undefined) {

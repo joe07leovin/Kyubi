@@ -3,6 +3,7 @@
 //! the plant's nodes) as the syntax engine's name port. Grammar packs come from `syntax/`
 //! beside the configuration when the site has its own, else the shipped ones.
 use super::*;
+use std::collections::BTreeSet;
 
 /// The model's names as the syntax engine reads them: the mapping's tags and the plant's nodes.
 struct ModelNames<'a>(&'a Prepared);
@@ -159,4 +160,47 @@ impl Ports {
             not_shown: checked.not_shown,
         })
     }
+
+    /// A rule's sentence checked as the screen checks it: the errors (a name the model does not
+    /// have, a name that is not valid) in plain words, and the valid names not in the model
+    /// yet (placeholders) it waits for.
+    pub(crate) fn rule_names(&self, sentence: &str) -> Result<RuleNames, api::Error> {
+        let checked = self.syntax_check(sentence, api::SyntaxContext::Rule, sentence.len())?;
+        let mut names = RuleNames::default();
+        for d in checked.diagnostics {
+            let text = sentence.get(d.start..d.end).unwrap_or_default().trim();
+            match d.severity {
+                api::SyntaxSeverity::Error => names.errors.push(if text.is_empty() {
+                    d.message
+                } else {
+                    format!("{text}: {}", d.message)
+                }),
+                api::SyntaxSeverity::Warning
+                    if !text.is_empty() && !names.waiting_for.iter().any(|n| n == text) =>
+                {
+                    names.waiting_for.push(text.to_owned());
+                }
+                _ => {}
+            }
+        }
+        Ok(names)
+    }
+
+    /// The model's names now: every tag and node the syntax engine reads.
+    pub(crate) fn model_names(&self) -> Result<BTreeSet<String>, api::Error> {
+        let p = self.prepared()?;
+        Ok(kyubi_syntax::Names::names(&ModelNames(&p))
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect())
+    }
+}
+
+/// What a rule's sentence names, checked.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(crate) struct RuleNames {
+    /// Each error, in plain words; a rule with any is not kept.
+    pub errors: Vec<String>,
+    /// Valid names the model does not have yet; the rule waits for them.
+    pub waiting_for: Vec<String>,
 }

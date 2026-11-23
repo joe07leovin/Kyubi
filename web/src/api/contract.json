@@ -898,7 +898,8 @@
       "since_ms": 10,
       "state": "running",
       "summary": "For each tank, flag when temperature is above 80 °C",
-      "waiting": true
+      "waiting": true,
+      "waiting_for": []
     },
     "site": "Cork packaging",
     "sites": [
@@ -999,7 +1000,8 @@
         "since_ms": 10,
         "state": "running",
         "summary": "For each tank, flag when temperature is above 80 °C",
-        "waiting": true
+        "waiting": true,
+        "waiting_for": []
       },
       {
         "cross_site": false,
@@ -1008,7 +1010,20 @@
         "since_ms": null,
         "state": "draft",
         "summary": "For each tank, flag when level is below 5 %",
-        "waiting": false
+        "waiting": false,
+        "waiting_for": []
+      },
+      {
+        "cross_site": false,
+        "id": "pt-205-high",
+        "name": "PT-205 high",
+        "since_ms": 1800000000000,
+        "state": "waiting",
+        "summary": "Flag PT-205 above 6 bar",
+        "waiting": false,
+        "waiting_for": [
+          "PT-205"
+        ]
       }
     ],
     "view": "abababababababababababababababababababababababababababababababab"
@@ -1161,6 +1176,7 @@
     "view": "abababababababababababababababababababababababababababababababab"
   },
   "screens": {
+    "card_values": 12,
     "change_wait_ms": 600000,
     "page_items": 100,
     "refresh_ms": 2000,

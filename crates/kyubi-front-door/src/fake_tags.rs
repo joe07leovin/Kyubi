@@ -285,6 +285,7 @@ mod tests {
             page_items: NonZeroUsize::new(100).unwrap(),
             stale_after_ms: NonZeroU64::new(60_000).unwrap(),
             change_wait_ms: NonZeroU64::new(1000).unwrap(),
+            card_values: NonZeroUsize::new(12).unwrap(),
             review_ms: NonZeroU64::new(60_000).unwrap(),
             unsure_tags: NonZeroUsize::new(8).unwrap(),
             jobs: NonZeroUsize::new(16).unwrap(),

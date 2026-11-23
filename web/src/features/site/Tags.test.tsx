@@ -138,6 +138,26 @@ describe('Site › Tags', () => {
     expect(screen.getByRole('link', { name: t.footBack }).getAttribute('href')).toBe('#/setup?step=sources');
   });
 
+  it('a card with more values than the setting shows the first ones, then Show all with a search inside the card', async () => {
+    window.location.hash = '#/site?tab=tags';
+    const areas = Array.from({ length: 20 }, (_, i) => ({ value: `A${String(i + 1).padStart(2, '0')}`, meaning: i === 17 ? 'Boiler house' : '', count: 20 - i, unit: null }));
+    const base = view();
+    const long = { ...base, positions: base.positions.map((p, i) => i === 1 ? { ...p, distinct: 20, values: areas } : p) };
+    const { node } = engineFor(engine({ 'look:tag_pattern': ok(long) }), <SiteScreen />);
+    render(node);
+    const card = (await screen.findByRole('group', { name: t.valuesOf(2) })).closest<HTMLElement>('.position-card');
+    if (card === null) { throw new Error('no card'); }
+    const inputs = () => within(card).queryAllByRole('textbox', { name: /^What A\d\d means$/ });
+    expect(inputs()).toHaveLength(12);
+    expect(within(card).queryByLabelText(t.findValue(2))).toBeNull();
+    await userEvent.click(within(card).getByRole('button', { name: t.showAll(20) }));
+    expect(inputs()).toHaveLength(20);
+    await userEvent.type(within(card).getByLabelText(t.findValue(2)), 'boiler');
+    expect(inputs().map((x) => x.getAttribute('aria-label'))).toEqual([t.meaningOf('A18')]);
+    await userEvent.click(within(card).getByRole('button', { name: t.showFewer(12) }));
+    expect(inputs()).toHaveLength(12);
+  });
+
   it('says plainly when no names have come yet', async () => {
     window.location.hash = '#/site?tab=tags';
     const { node } = engineFor(engine({ 'look:tag_pattern': ok(view({ total: 0, waiting: 0, fit: 0, misfit: 0, positions: [], rows: { items: [], next: null }, listed: 0 })) }), <SiteScreen />);

@@ -76,3 +76,13 @@ only for a build with no screens). Every page names its commit (`<meta name="kyu
 built.test.ts, linux_check, windows_check and package-release.ps1 refuse screens from another
 commit. CI's macOS package job now builds the web first. Proven: touching web/src/main.tsx fails
 `cargo check --release -p kyubi-front-door`; after `npm run build` it passes.
+
+Tags and Rules (owner review): a position card shows the first `card_values` (screens.toml, 12)
+values, then "Show all M" with a search inside the card. The engine refuses a rule whose sentence
+names a red tag (Ask start and keep, and approving a version; the plain reason is the draft's
+problem). A version approved with amber names (valid, not in the model yet) is held by Kyubi as
+"waiting for PT-205" (a sealed RuleRunState by kyubi, so it never evaluates) and starts on its own
+once the model has them (checked every `rule_wait_check_ms`, the start sealed too); a person's
+pause is never touched. The new-rule box opens empty, only from New rule. Tests: role-screen
+the_engine_refuses_red_names_and_holds…, the ask refusal test; role-rules kyubi_holds_a_rule…;
+web Tags and Rules tests.

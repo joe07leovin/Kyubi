@@ -201,6 +201,7 @@ fn samples() -> serde_json::Value {
         summary: "For each tank, flag when temperature is above 80 °C".into(),
         cross_site: false,
         waiting: true,
+        waiting_for: Vec::new(),
     };
     let card = |text: &str| RuleCard {
         text: text.into(),
@@ -291,6 +292,7 @@ fn samples() -> serde_json::Value {
             page_items: NonZeroUsize::new(100).unwrap(),
             stale_after_ms: std::num::NonZeroU64::new(15000).unwrap(),
             change_wait_ms: std::num::NonZeroU64::new(600000).unwrap(),
+            card_values: std::num::NonZeroUsize::new(12).unwrap(),
         },
         "sources": SourcesView {
             overview,
@@ -425,7 +427,7 @@ fn samples() -> serde_json::Value {
             SetupEdit::Remove { id: "press-1".into() },
             SetupEdit::Sign {},
         ],
-        "rules": RulesView { view: digest(), items: vec![summary, RuleSummary { id: "low-level".into(), name: "Low level".into(), state: RuleState::Draft, since_ms: None, summary: "For each tank, flag when level is below 5 %".into(), cross_site: false, waiting: false }] },
+        "rules": RulesView { view: digest(), items: vec![summary, RuleSummary { id: "low-level".into(), name: "Low level".into(), state: RuleState::Draft, since_ms: None, summary: "For each tank, flag when level is below 5 %".into(), cross_site: false, waiting: false, waiting_for: Vec::new() }, RuleSummary { id: "pt-205-high".into(), name: "PT-205 high".into(), state: RuleState::Waiting, since_ms: Some(1_800_000_000_000), summary: "Flag PT-205 above 6 bar".into(), cross_site: false, waiting: false, waiting_for: vec!["PT-205".into()] }] },
         "rule": rule,
         "rule_changes": [
             RuleChange::Pause {}, RuleChange::Resume {}, RuleChange::Send { version: 2 }, RuleChange::Discard { version: 2 }, RuleChange::Restore { version: 1 }, RuleChange::Offer { sites: vec!["Dublin bottling".into()] },

@@ -319,3 +319,49 @@ fn the_book_reads_rules_with_the_sites_own_expression_depth() {
     std::fs::write(config.with_file_name("rules-runtime.toml"), text).unwrap();
     assert_eq!(Book::read(&config).unwrap().limits.depth, 12);
 }
+
+/// Kyubi holds an approved rule until its tags exist (a sealed pause of its own, shown as
+/// waiting for them), starts it again on its own once they do (sealed too), and never lifts or
+/// overrides a person's pause.
+#[test]
+fn kyubi_holds_a_rule_for_its_tags_starts_it_once_they_exist_and_leaves_a_persons_pause() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config(dir.path());
+    Kept.propose(
+        &config,
+        "engineer",
+        "Flag PT-205 above 6 bar",
+        RULE.as_bytes(),
+        1,
+    )
+    .unwrap();
+    let send = change(&rule(&config).view, api::RuleChange::Send { version: 1 });
+    Kept.record(&config, "supervisor", &send, 2).unwrap();
+    // Not running a draft: only an approved rule is held.
+    let names = vec!["PT-205".to_owned()];
+    assert_eq!(Kept.hold(&config, "hot-tank", &names, 3), Ok(true));
+    let held = rule(&config);
+    assert_eq!(held.rule.state, api::RuleState::Waiting);
+    assert_eq!(held.rule.waiting_for, names);
+    assert_eq!(held.sites[0].state, "waiting for PT-205");
+    // The same hold is not sealed twice.
+    assert_eq!(Kept.hold(&config, "hot-tank", &names, 4), Ok(false));
+    // The tag exists: started on its own, a record of its own.
+    assert_eq!(Kept.hold(&config, "hot-tank", &[], 5), Ok(true));
+    let started = rule(&config);
+    assert_eq!(started.rule.state, api::RuleState::Running);
+    assert!(started.rule.waiting_for.is_empty());
+    assert_eq!(started.rule.since_ms, Some(5));
+    assert_eq!(Kept.hold(&config, "hot-tank", &[], 6), Ok(false));
+    // A person's pause stays theirs: not turned into a hold, not lifted by Kyubi.
+    let pause = change(&started.view, api::RuleChange::Pause {});
+    Kept.record(&config, "supervisor", &pause, 7).unwrap();
+    assert_eq!(Kept.hold(&config, "hot-tank", &names, 8), Ok(false));
+    assert_eq!(Kept.hold(&config, "hot-tank", &[], 9), Ok(false));
+    assert_eq!(rule(&config).rule.state, api::RuleState::Paused);
+    // Hostile names are refused before anything is written.
+    assert_eq!(
+        Kept.hold(&config, "hot-tank", &["a, b".to_owned()], 10),
+        Err(api::Error::InvalidRequest)
+    );
+}

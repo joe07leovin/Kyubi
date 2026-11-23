@@ -168,6 +168,8 @@ const shots = {
   'learning-model.built': (p) => open(p, '#/learning?pack=energy-per-machine'),
   'teach.built': (p) => open(p, '#/learning/teach'),
   'rules.built': (p) => open(p, '#/rules'),
+  'rules-new.built': async (p) => { await open(p, '#/rules'); await clickFirst(p, /^New rule$/u); },
+  'site-tags.built': (p) => open(p, '#/site?tab=tags'),
   'rule-edit.built': (p) => open(p, '#/rules?rule=hot-tank&tab=change'),
   'rule-history.built': (p) => open(p, '#/rules?rule=hot-tank&tab=history'),
   'rule-promote.built': (p) => open(p, '#/rules?rule=hot-tank&tab=sites'),

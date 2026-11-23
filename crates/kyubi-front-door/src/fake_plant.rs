@@ -19,6 +19,8 @@ pub(crate) struct PlantSettings {
     pub stale_after_ms: NonZeroU64,
     /// How long a page waits for one change's job before it says the change did not finish.
     pub change_wait_ms: NonZeroU64,
+    /// Values a name-position card shows before "Show all".
+    pub card_values: NonZeroUsize,
     pub review_ms: NonZeroU64,
     pub unsure_tags: NonZeroUsize,
     pub jobs: NonZeroUsize,
@@ -570,6 +572,7 @@ impl Plant {
                 page_items: self.settings.page_items.min(budget.items),
                 stale_after_ms: self.settings.stale_after_ms,
                 change_wait_ms: self.settings.change_wait_ms,
+                card_values: self.settings.card_values,
             })),
             LookQuery::Sources {} => Ok(LookReply::Sources(SourcesView {
                 overview: self.overview(&state),

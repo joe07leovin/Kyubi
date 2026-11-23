@@ -24,6 +24,8 @@ export interface ScreenSettings {
   readonly stale_after_ms: number;
   /** How long a page waits for one change's job before it says the change did not finish. */
   readonly change_wait_ms: number;
+  /** Values a name-position card shows before "Show all". */
+  readonly card_values: number;
 }
 
 export type SourceState = 'up' | 'stale' | 'retrying' | 'stopped' | 'unknown';
@@ -550,7 +552,7 @@ export interface MachinesView { readonly view: string; readonly total: number; r
 // `firing`, a card's `now` and `would_have_fired` come from what the rules runtime sealed.
 
 /** firing: its When and Only if hold now; draft: written by Ask, not running, not approved. */
-export type RuleState = 'firing' | 'running' | 'paused' | 'draft';
+export type RuleState = 'firing' | 'running' | 'paused' | 'waiting' | 'draft';
 
 export interface RuleSummary {
   readonly id: string;
@@ -563,6 +565,8 @@ export interface RuleSummary {
   readonly cross_site: boolean;
   /** A new version of it waits for approval in Decisions. */
   readonly waiting: boolean;
+  /** The tags it waits for before it runs (valid names the site does not have yet). */
+  readonly waiting_for: readonly string[];
 }
 
 export interface RulesView {

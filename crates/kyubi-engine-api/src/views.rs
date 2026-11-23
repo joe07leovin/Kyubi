@@ -20,6 +20,8 @@ pub struct ScreenSettings {
     pub stale_after_ms: NonZeroU64,
     /// How long a page waits for one change's job before it says the change did not finish.
     pub change_wait_ms: NonZeroU64,
+    /// Values a name-position card shows before "Show all".
+    pub card_values: NonZeroUsize,
 }
 
 /// What the engine knows about whether a source is reading.
@@ -2095,6 +2097,8 @@ pub enum RuleState {
     Running,
     /// Approved and paused.
     Paused,
+    /// Approved, held by Kyubi until the tags it names exist; it starts on its own then.
+    Waiting,
     /// Asked for, not approved, never run.
     Draft,
 }
@@ -2117,6 +2121,9 @@ pub struct RuleSummary {
     pub cross_site: bool,
     /// A new version of it waits for approval.
     pub waiting: bool,
+    /// The tags it waits for before it runs (valid names not in the model yet); empty when none.
+    #[serde(default)]
+    pub waiting_for: Vec<String>,
 }
 
 /// The site's rules, with the digest a change must be made on.

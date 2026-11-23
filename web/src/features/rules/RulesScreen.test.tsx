@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { RuleView } from '../../api/types';
@@ -112,10 +113,16 @@ describe('Rules', () => {
     expect(screen.queryByRole('region', { name: en.checking.editor })).toBeNull();
   });
 
-  it('where rules are not kept, shows the new-rule box only, never a dead line', async () => {
+  it('where rules are not kept, never a dead line; the new-rule box opens empty only from New rule', async () => {
     render(engineFor(engine(ruleDetail, { 'look:rules': refuse(400, 'unsupported') }), <RulesScreen />).node);
-    expect(await screen.findByRole('region', { name: en.checking.editor })).toBeTruthy();
-    expect(screen.getByRole('button', { name: en.checking.save }).hasAttribute('disabled')).toBe(true);
+    const open = await screen.findByRole('button', { name: en.checking.newRule });
+    expect(screen.queryByRole('region', { name: en.checking.editor })).toBeNull();
     expect(screen.queryByText(en.refused.unsupported)).toBeNull();
+    await userEvent.click(open);
+    expect(await screen.findByRole('region', { name: en.checking.editor })).toBeTruthy();
+    const box = screen.getByLabelText<HTMLTextAreaElement>(en.checking.ruleLabel);
+    expect(box.value).toBe('');
+    expect(box.getAttribute('placeholder') ?? '').toBe('');
+    expect(screen.getByRole('button', { name: en.checking.save }).hasAttribute('disabled')).toBe(true);
   });
 });

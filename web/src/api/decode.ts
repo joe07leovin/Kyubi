@@ -176,6 +176,7 @@ export const screenSettings = object<ScreenSettings>({
   page_items: count,
   stale_after_ms: count,
   change_wait_ms: count,
+  card_values: count,
 });
 
 const sourceStates: readonly SourceState[] = ['up', 'stale', 'retrying', 'stopped', 'unknown'];
@@ -582,7 +583,7 @@ export const machinesView = object<MachinesView>({ view: text, total: count, pla
 export const measuresView = object<MeasuresView>({ machine: nullable(machineView), view: text, node: plantNode, parent: nullable(plantNode), total: count, page: page(measureView) });
 
 // ---- Rules: the shapes the v27 Rules screen needs (not served by the front door yet).
-const ruleSummary = object<RuleSummary>({ id: text, name: text, state: oneOf(['firing', 'running', 'paused', 'draft'] as const), since_ms: nullable(count), summary: text, cross_site: flag, waiting: flag });
+const ruleSummary = object<RuleSummary>({ id: text, name: text, state: oneOf(['firing', 'running', 'paused', 'waiting', 'draft'] as const), since_ms: nullable(count), summary: text, cross_site: flag, waiting: flag, waiting_for: list(text) });
 export const rulesView = object<RulesView>({ view: text, items: list(ruleSummary) });
 const ruleCard = object<RuleCard>({ text, detail: nullable(text), now: nullable(text), state: oneOf(['met', 'not_met', 'done', 'waiting', 'alarm', 'idle'] as const) });
 const ruleVersion = object<RuleVersion>({ version: count, summary: text, asked_by: nullable(text), approved_by: nullable(text), commit: nullable(text), at_ms: count, running: flag, from_git: flag });

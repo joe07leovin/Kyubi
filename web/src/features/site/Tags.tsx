@@ -265,8 +265,17 @@ function PositionCard({ at, column, view, role, meanings, onRole, onMeaning }: {
   readonly onRole: (role: string) => void;
   readonly onMeaning: (value: string, meaning: string) => void;
 }) {
+  const { settings } = useEngine();
+  const [all, setAll] = useState(false);
+  const [find, setFind] = useState('');
   const n = at + 1;
   const units = column.values.some((v) => v.unit !== null);
+  const long = column.values.length > settings.card_values;
+  const wanted = find.trim().toLowerCase();
+  const matching = wanted === ''
+    ? column.values
+    : column.values.filter((v) => v.value.toLowerCase().includes(wanted) || (meanings[v.value] ?? v.meaning).toLowerCase().includes(wanted));
+  const shown = all ? matching : matching.slice(0, settings.card_values);
   return (
     <div className="position-card" {...tone(role === '' ? null : 'selected')}>
       <label className="sr-only" htmlFor={`position-${String(n)}`}>{t.positionIs(n)}</label>
@@ -275,8 +284,9 @@ function PositionCard({ at, column, view, role, meanings, onRole, onMeaning }: {
         <option value="">{t.ignore}</option>
       </select>
       <p className="help">{column.typed ? t.typed(n, column.distinct) : t.position(n, column.distinct)}</p>
+      {long && all ? <TextField id={`position-find-${String(n)}`} label={t.findValue(n)} value={find} onChange={setFind} /> : null}
       <div className="position-values" role="group" aria-label={t.valuesOf(n)}>
-        {column.values.map((v) => (
+        {shown.map((v) => (
           <div key={v.value} className="position-value">
             <span className="mono">{column.typed ? t.typedValue(v.value) : v.value}</span>
             <input className="input" aria-label={t.meaningOf(v.value)} value={meanings[v.value] ?? v.meaning} onChange={(e) => { onMeaning(v.value, e.target.value); }} />
@@ -284,6 +294,7 @@ function PositionCard({ at, column, view, role, meanings, onRole, onMeaning }: {
           </div>
         ))}
       </div>
+      {long ? <button type="button" className="linkish" aria-expanded={all} onClick={() => { setAll(!all); setFind(''); }}>{all ? t.showFewer(settings.card_values) : t.showAll(column.values.length)}</button> : null}
       {column.not_shown > 0 ? <p className="help">{t.more(column.not_shown)}</p> : null}
     </div>
   );

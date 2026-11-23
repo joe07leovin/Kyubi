@@ -40,6 +40,10 @@ pub(crate) struct Screens {
     pub stale_after_ms: NonZeroU64,
     /// How long a page waits for one change's job before it says the change did not finish.
     pub change_wait_ms: NonZeroU64,
+    /// Values a name-position card shows before "Show all".
+    pub card_values: NonZeroUsize,
+    /// How often the rules Kyubi holds for their tags are checked against the model.
+    pub rule_wait_check_ms: NonZeroU64,
     /// Points whose latest reading is kept; more are counted as not tracked.
     pub tracked_points: NonZeroUsize,
     /// Records read back from the log's head at start for latest readings.
@@ -952,6 +956,23 @@ impl Ports {
                 }
             })
             .context("cannot start the screens' mapping preparation")?;
+        // Rules held for tags the model does not have yet start on their own once it has them.
+        let watch = Arc::downgrade(&ports);
+        let every = Duration::from_millis(ports.screens.rule_wait_check_ms.get());
+        std::thread::Builder::new()
+            .name("screens-rule-waits".into())
+            .spawn(move || {
+                loop {
+                    std::thread::sleep(every);
+                    let Some(ports) = watch.upgrade() else {
+                        return;
+                    };
+                    if let Err(e) = ports.wake_waiting_rules() {
+                        tracing::debug!("rules held for their tags not checked: {e:?}");
+                    }
+                }
+            })
+            .context("cannot start the check of rules held for their tags")?;
         Ok(ports)
     }
 
@@ -1922,6 +1943,7 @@ impl Ports {
                 page_items: self.screens.page_items.min(budget.items),
                 stale_after_ms: self.screens.stale_after_ms,
                 change_wait_ms: self.screens.change_wait_ms,
+                card_values: self.screens.card_values,
             })),
             Q::Status {} => {
                 let policy = kyubi_collector::settings::effective(&self.config)
@@ -2775,6 +2797,7 @@ mod tests;
 mod hub;
 #[path = "front_door_syntax.rs"]
 mod syntax;
+pub(crate) use syntax::RuleNames;
 #[path = "front_door_tags.rs"]
 mod tags;
 #[path = "front_door_views.rs"]

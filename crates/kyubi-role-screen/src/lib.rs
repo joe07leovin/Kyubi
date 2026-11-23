@@ -96,10 +96,16 @@ impl Start for Prepared {
             }
             // Ask: rule drafts through the rules role's port, when this build carries it.
             let mut engine = ports.engine();
-            engine.ask = Some(Arc::new(front_door_ask::AskJobs::new(
-                self.config.clone(),
-                self.credentials.clone(),
-            )));
+            let checking = Arc::downgrade(&ports);
+            engine.ask = Some(Arc::new(
+                front_door_ask::AskJobs::new(self.config.clone(), self.credentials.clone())
+                    .with_names(Arc::new(move |sentence: &str| {
+                        checking
+                            .upgrade()
+                            .ok_or(kyubi_engine_api::Error::Unavailable)?
+                            .rule_names(sentence)
+                    })),
+            ));
             // Ask for a schema: a draft, checked against the model, saved only by a person.
             engine.ask_schemas = Some(Arc::new(front_door_schema_ask::SchemaAskJobs::new(
                 self.config.clone(),

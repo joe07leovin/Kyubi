@@ -42,6 +42,8 @@ pub struct FakeSettings {
     pub stale_after_ms: NonZeroU64,
     /// How long a page waits for one change's job before it says the change did not finish.
     pub change_wait_ms: NonZeroU64,
+    /// Values a name-position card shows before "Show all".
+    pub card_values: NonZeroUsize,
     /// How long a simulated mapping review stays valid.
     pub review_ms: NonZeroU64,
     /// Simulated tags in the mapping, all unsure at start.
@@ -175,6 +177,7 @@ impl FakeEngine {
             page_items: config.page_items,
             stale_after_ms: config.stale_after_ms,
             change_wait_ms: config.change_wait_ms,
+            card_values: config.card_values,
             review_ms: config.review_ms,
             unsure_tags: config.unsure_tags,
             jobs: config.jobs,
