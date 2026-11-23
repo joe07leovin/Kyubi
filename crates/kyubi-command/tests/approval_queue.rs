@@ -8,6 +8,7 @@ use kyubi_command_contract::command_execution::{
     CancelReason, CommandExecutionRecord, ExecutionEvent,
 };
 use kyubi_command_contract::testing as f;
+use kyubi_command_contract::write::*;
 use kyubi_core::testing::{InMemoryLogStore, RecordingAlarms};
 use kyubi_core::{ActorId, LogReplay, LogStore, SeqId, TimestampMs, verify};
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};

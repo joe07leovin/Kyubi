@@ -17,7 +17,9 @@
 
 pub mod package;
 
-use kyubi_command::{NativeStatus, NativeWrite, NotSentReason, WriteDriver, WriteOutcome};
+use kyubi_command_contract::write::{
+    NativeStatus, NativeWrite, NotSentReason, WriteDriver, WriteOutcome,
+};
 use kyubi_core::BoxFuture;
 use kyubi_protocol::{Credentials, TlsOptions};
 use kyubi_retry::{Backoff, Jitter};

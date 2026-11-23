@@ -5,8 +5,10 @@
 //! refused by the system (412) is `Rejected`.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use kyubi_adapter_contract::adapter_write::DriverOpen;
-use kyubi_command::{NativeWrite, NotSentReason, WriteDriver, WriteOutcome, WriteTimeout};
 use kyubi_command_contract::command::CommandId;
+use kyubi_command_contract::write::{
+    NativeWrite, NotSentReason, WriteDriver, WriteOutcome, WriteTimeout,
+};
 use kyubi_core::{ChannelAddress, PayloadEncoding, SourceChannel};
 use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};

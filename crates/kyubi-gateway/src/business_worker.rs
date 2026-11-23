@@ -1,7 +1,7 @@
 //! Per-instance business attempt supervision. Policy, authentication, durable
 //! intent and outcome persistence remain the application's responsibilities.
-use kyubi_command::NotSentReason;
 use kyubi_command::business::{BusinessWrite, BusinessWriteDriver, BusinessWriteOutcome};
+use kyubi_command_contract::write::NotSentReason;
 use kyubi_core::TimestampMs;
 use std::time::Duration;
 

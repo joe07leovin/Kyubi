@@ -7,7 +7,9 @@
 pub mod package;
 
 use futures_core::Stream;
-use kyubi_command::{NativeStatus, NativeWrite, NotSentReason, WriteDriver, WriteOutcome};
+use kyubi_command_contract::write::{
+    NativeStatus, NativeWrite, NotSentReason, WriteDriver, WriteOutcome,
+};
 use kyubi_core::{BoxFuture, SourceChannel};
 use kyubi_opcua_common::{
     Namespaces, NodeAddress, native_sdk::SdkLimits, write_settings::WriteSettings,
@@ -275,7 +277,7 @@ impl WriteDriver for OpcUaWriteDriver {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kyubi_command::WriteTimeout;
+    use kyubi_command_contract::write::WriteTimeout;
     mod f {
         pub fn target() -> kyubi_core::SourceChannel {
             let mut target = kyubi_command_contract::testing::target();

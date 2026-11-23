@@ -3,8 +3,8 @@
 use kyubi_adapter_contract::submission::{IdentityPart, Revision};
 use kyubi_business::business_action::BusinessTarget;
 use kyubi_command::business::*;
-use kyubi_command::{NotSentReason, WriteTimeout};
 use kyubi_command_contract::command::CommandId;
+use kyubi_command_contract::write::{NotSentReason, WriteTimeout};
 use kyubi_core::BoxFuture;
 use kyubi_core::TimestampMs;
 use kyubi_gateway::business_worker::BusinessWorker;
