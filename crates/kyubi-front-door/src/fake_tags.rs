@@ -110,7 +110,12 @@ pub(crate) fn items(at_ms: i64) -> Vec<Item> {
                     place: Vec::new(),
                     cells: Vec::new(),
                     why: String::new(),
-                    last: Some(format!("{value} {unit}")),
+                    // A state reads as its word (on, off); a measure with its unit.
+                    last: Some(if unit == "on/off" {
+                        value.to_owned()
+                    } else {
+                        format!("{value} {unit}")
+                    }),
                     at_ms: Some(at_ms),
                 });
                 made += 1;
@@ -163,6 +168,105 @@ pub(crate) fn suggested(pattern: &mut api::NamePattern) {
                 *meaning = (*word).to_owned();
             }
         }
+    }
+}
+
+/// The EXAMPLE site's instruments, as the syntax engine's names (with what each is).
+const INSTRUMENTS: [(&str, &str); 8] = [
+    ("PT-101", "Pressure, Pump 101 discharge · bar"),
+    ("PT-102", "Pressure, Pump 102 discharge · bar"),
+    ("FT-101", "Flow, Pump 101 · m³/h"),
+    ("TT-101", "Temperature, Pump 101 bearing · °C"),
+    ("LT-301", "Level, Tank 301 · %"),
+    ("P-101", "Pump 101, Packing 2"),
+    ("P-102", "Pump 102, Packing 2"),
+    ("V-201", "Valve 201, Packing 1"),
+];
+
+/// `syntax_check` on the simulator: the shipped grammar packs, the EXAMPLE instruments.
+pub(crate) fn syntax(
+    text: &str,
+    context: api::SyntaxContext,
+    cursor: usize,
+) -> Result<api::SyntaxView, api::Error> {
+    let settings = kyubi_syntax::Settings::shipped();
+    let place = match context {
+        api::SyntaxContext::Ask => "ask",
+        api::SyntaxContext::Rule => "rule",
+        api::SyntaxContext::Setup => "setup",
+    };
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../syntax/packs");
+    let load = |name: &str| {
+        kyubi_syntax::Grammar::named(&folder, name, &settings).map_err(|_| api::Error::Unavailable)
+    };
+    let grammar = load(
+        settings
+            .contexts
+            .get(place)
+            .ok_or(api::Error::Unsupported)?,
+    )?;
+    let model = kyubi_syntax::Model::from_names(&Instruments, &settings);
+    let checked = match (grammar.kind, grammar.tags.as_deref()) {
+        (kyubi_syntax::pack::Kind::Scan, Some(tags)) => {
+            kyubi_syntax::scan(&grammar, &load(tags)?, &model, &settings, text, cursor)
+        }
+        _ => kyubi_syntax::check(&grammar, &model, &settings, text, cursor),
+    };
+    Ok(api::SyntaxView {
+        grammar: grammar.name,
+        tokens: checked
+            .tokens
+            .into_iter()
+            .map(|t| api::SyntaxToken {
+                start: t.span.start,
+                end: t.span.end,
+                segment: t.segment,
+                meaning: t.meaning,
+            })
+            .collect(),
+        diagnostics: checked
+            .diagnostics
+            .into_iter()
+            .map(|d| api::SyntaxDiagnostic {
+                severity: match d.severity {
+                    kyubi_syntax::Severity::Error => api::SyntaxSeverity::Error,
+                    kyubi_syntax::Severity::Warning => api::SyntaxSeverity::Warning,
+                    kyubi_syntax::Severity::Info => api::SyntaxSeverity::Info,
+                },
+                start: d.span.start,
+                end: d.span.end,
+                message: d.message,
+                did_you_mean: d.did_you_mean,
+                fix: d.fix,
+            })
+            .collect(),
+        suggestions: checked
+            .suggestions
+            .into_iter()
+            .map(|s| api::SyntaxSuggestion {
+                offer: match s.offer {
+                    kyubi_syntax::Offer::Name => "name",
+                    kyubi_syntax::Offer::Separator => "separator",
+                    kyubi_syntax::Offer::Number => "number",
+                    kyubi_syntax::Offer::Token => "token",
+                }
+                .to_owned(),
+                insert: s.insert,
+                label: s.label,
+            })
+            .collect(),
+        not_shown: checked.not_shown,
+    })
+}
+
+struct Instruments;
+
+impl kyubi_syntax::Names for Instruments {
+    fn names(&self) -> Vec<(String, Option<String>)> {
+        INSTRUMENTS
+            .iter()
+            .map(|(n, l)| ((*n).to_owned(), Some((*l).to_owned())))
+            .collect()
     }
 }
 

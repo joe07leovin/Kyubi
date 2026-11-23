@@ -2,6 +2,10 @@
 // is sent as a bearer header and never stored beyond this browser tab.
 import * as d from './decode';
 import type {
+  TagPatternRequest,
+  TagPatternView,
+  SyntaxContext,
+  SyntaxView,
   SchemaPreview,
   SchemaChange,
   SchemaDraftView,
@@ -149,6 +153,16 @@ export class Client {
 
   unsure(page: PageRequest, signal: AbortSignal | null = null): Promise<UnsureView> {
     return this.look({ operation: 'unsure', ...page }, d.unsureView, signal);
+  }
+
+  /** Site › Tags: the naming pattern and a page of tags. */
+  tagPattern(request: TagPatternRequest, signal: AbortSignal | null = null): Promise<TagPatternView> {
+    return this.look({ operation: 'tag_pattern', ...request }, d.tagPatternView, signal);
+  }
+
+  /** A text checked against its place's grammar, with what may come next at the cursor. */
+  syntaxCheck(text: string, context: SyntaxContext, cursor: number, signal: AbortSignal | null = null): Promise<SyntaxView> {
+    return this.look({ operation: 'syntax_check', text, context, cursor }, d.syntaxView, signal);
   }
 
   unknownWords(page: PageRequest, signal: AbortSignal | null = null): Promise<Page<UnknownWord>> {

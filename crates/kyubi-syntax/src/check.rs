@@ -1023,7 +1023,7 @@ pub fn scan(
             say(
                 Severity::Error,
                 where_,
-                format!("not a name in the {} pattern", tags.name),
+                format!("not a tag name in this site's pattern ({})", tags.name),
                 near,
                 None,
             );

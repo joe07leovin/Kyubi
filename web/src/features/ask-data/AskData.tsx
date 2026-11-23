@@ -8,6 +8,7 @@ import type { DataAnswerView, DataValue } from '../../api/types';
 import { Table } from '../../components/Table';
 import { useEngine } from '../../app/engine';
 import { useUrlState } from '../../app/url';
+import { CheckedText } from '../../app/CheckedText';
 import { en } from '../../strings/en';
 
 const t = en.data;
@@ -93,8 +94,7 @@ export function AskData() {
         )}
       </div>
       <form className="ask-input" onSubmit={ask}>
-        <label htmlFor="ask-data-text" className="sr-only">{t.label}</label>
-        <input className="input" id="ask-data-text" value={sentence} placeholder={t.placeholder} onChange={(e) => { setSentence(e.target.value); }} />
+        <CheckedText id="ask-data-text" label={t.label} hideLabel rows={1} context="ask" value={sentence} placeholder={t.placeholder} onChange={setSentence} onEnter={() => { if (!busy && sentence.trim() !== '') { ask({ preventDefault: () => undefined }); } }} />
         <button type="submit" className="btn-2" disabled={busy || sentence.trim() === ''}>{t.ask}</button>
       </form>
     </>

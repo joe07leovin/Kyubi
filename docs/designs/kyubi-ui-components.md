@@ -51,6 +51,22 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
   grouped sections with a heading row and count, optional checkbox selection with a bulk
   action ("Sign selected", "0 selected"), mono cells. Used: Home (sites), Sources, Approvals,
   Outputs, Settings, Model (measures).
+- **DataTable selection** (Table `select`): a checkbox per row and one for all shown, for a bulk
+  bar under the table (n selected, its actions). Used: Site › Tags.
+- **CheckedText** (app/CheckedText.tsx, owner-approved docs/designs/name-checking.html): a text box
+  whose names are underlined by what the syntax engine found (red: not in this site or not a valid
+  name, amber: a valid new name kept as a placeholder, blue: style or units; the line's colour is
+  the status token), the findings under it, each tinted by its meaning with its one fix ("Use
+  PT-101", "Keep as placeholder"), and the site's real names offered for the word at the cursor
+  (arrow keys, Enter or Tab take one). Takes id, label, value, context (ask, rule, setup); says
+  how many red and other findings. Used: Rules (Ask for a rule; red blocks sending), Ask the data.
+- **PositionCard** (features/site/Tags.tsx, owner-approved docs/designs/site-tags.html): one
+  position of the tag names: what it is (a level of the schema, or Ignore) as its heading, then
+  each value with its editable meaning and its count or unit. Used: Site › Tags.
+- **FitSplit**: two halves side by side, tinted by meaning: what is ready (count, Ready, the
+  one primary action) and what needs a look (count, Need a look, Review). Used: Site › Tags.
+- **StepBand**: a set-up step opened as its own page carries one band (step n of m, the step's
+  name, the way on) and a foot (Back, Next). Used: Site › Tags from set-up step 4.
 - **NamingTable**: the DataTable for tags to name: one row per tag (tag, proposed name, why,
   confidence, Confirm / Correct / Reject), machine heading rows with "Confirm all sure" and
   "I am starting it now", one evidence select, details on demand. Takes the unsure view. Used:

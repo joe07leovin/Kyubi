@@ -24,7 +24,7 @@ pub struct Value {
     pub value: String,
     /// Tags that carry it.
     pub count: u64,
-    /// The unit most of those tags have, when they have one.
+    /// The unit every one of those tags has, when they share one.
     pub unit: Option<String>,
 }
 
@@ -176,10 +176,11 @@ pub fn read(names: &[Named<'_>], settings: &Settings) -> Option<Reading> {
             .map(|(value, (count, units))| Value {
                 value,
                 count,
-                unit: units
-                    .into_iter()
-                    .max_by_key(|(u, n)| (*n, std::cmp::Reverse(*u)))
-                    .map(|(u, _)| u.to_owned()),
+                // A value's unit only when every tag with it has the same one (SPD: rpm); an area's
+                // tags have many units, and none is the area's.
+                unit: (units.len() == 1 && units.values().sum::<u64>() == count)
+                    .then(|| units.into_keys().next().map(str::to_owned))
+                    .flatten(),
             })
             .collect();
         values.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.value.cmp(&b.value)));

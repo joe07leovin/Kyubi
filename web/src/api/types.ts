@@ -228,7 +228,11 @@ export type MappingEdit =
   | { readonly edit: 'reject'; readonly tag: TagRef; readonly reason: string }
   | { readonly edit: 'maintenance'; readonly machine: string }
   /** Every tag of one group exactly as the view showed it; with fix_past_from, outputs are corrected from then. */
-  | { readonly edit: 'confirm_group'; readonly key: string; readonly count: number; readonly digest: string; readonly evidence?: string; readonly fix_past_from?: number };
+  | { readonly edit: 'confirm_group'; readonly key: string; readonly count: number; readonly digest: string; readonly evidence?: string; readonly fix_past_from?: number }
+  /** Place tags by the naming pattern as one group: no tags = every waiting tag that fits (count and digest as shown); cells = one place for all. */
+  | { readonly edit: 'place'; readonly pattern: NamePattern; readonly tags: readonly TagRef[]; readonly count: number; readonly digest: string; readonly cells: Readonly<Record<string, string>>; readonly evidence?: string }
+  /** Undo a placing: the tags wait again. */
+  | { readonly edit: 'unplace'; readonly tags: readonly TagRef[] };
 
 export type GroupBy = 'sure' | 'pattern' | 'machine';
 
@@ -272,6 +276,8 @@ export type LookQuery =
   | ({ readonly operation: 'readings'; readonly source: string | null } & PageRequest)
   | ({ readonly operation: 'plant'; readonly parent: string | null } & PageRequest)
   | ({ readonly operation: 'unsure' } & PageRequest)
+  | ({ readonly operation: 'tag_pattern'; readonly pattern: NamePattern | null; readonly show: TagShow; readonly search: string | null } & PageRequest)
+  | { readonly operation: 'syntax_check'; readonly text: string; readonly context: SyntaxContext; readonly cursor: number }
   | { readonly operation: 'name_groups'; readonly limit: number }
   | ({ readonly operation: 'unknown_words' } & PageRequest)
   | { readonly operation: 'setup_draft' }
@@ -724,3 +730,38 @@ export interface UploadView {
   readonly by: string;
   readonly at_ms: number;
 }
+
+/** What a person says one position of the tag names is: a level (schema column) or '' to ignore, and what each value means. */
+export interface PatternPosition { readonly role: string; readonly typed: boolean; readonly meanings: Readonly<Record<string, string>> }
+export interface NamePattern { readonly separator: string; readonly positions: readonly PatternPosition[] }
+export type TagShow = 'all' | 'placed' | 'waiting' | 'fit' | 'misfit';
+export interface PatternValue { readonly value: string; readonly meaning: string; readonly count: number; readonly unit: string | null }
+export interface PatternColumn { readonly role: string; readonly typed: boolean; readonly distinct: number; readonly values: readonly PatternValue[]; readonly not_shown: number }
+export interface PatternRow { readonly tag: TagRef; readonly name: string; readonly placed: boolean; readonly fits: boolean; readonly place: readonly string[]; readonly why: string; readonly last: string | null; readonly at_ms: number | null }
+/** Site › Tags: the naming pattern read from the tag names and the tags with their places. */
+export interface TagPatternView {
+  readonly view: string;
+  readonly example: string;
+  readonly sources: readonly string[];
+  readonly levels: readonly ColumnView[];
+  readonly pattern: NamePattern;
+  readonly positions: readonly PatternColumn[];
+  readonly total: number;
+  readonly placed: number;
+  readonly waiting: number;
+  readonly fit: number;
+  readonly fit_digest: string;
+  readonly misfit: number;
+  readonly evidence: readonly EvidenceKind[];
+  readonly rows: Page<PatternRow>;
+  readonly listed: number;
+}
+export interface TagPatternRequest { readonly pattern: NamePattern | null; readonly show: TagShow; readonly search: string | null; readonly after: string | null; readonly limit: number }
+
+/** Where a text is typed; the syntax settings name each place's grammar. */
+export type SyntaxContext = 'ask' | 'rule' | 'setup';
+export type SyntaxSeverity = 'error' | 'warning' | 'info';
+export interface SyntaxToken { readonly start: number; readonly end: number; readonly segment: string; readonly meaning: string | null }
+export interface SyntaxDiagnostic { readonly severity: SyntaxSeverity; readonly start: number; readonly end: number; readonly message: string; readonly did_you_mean: readonly string[]; readonly fix: string | null }
+export interface SyntaxSuggestion { readonly offer: string; readonly insert: string; readonly label: string }
+export interface SyntaxView { readonly grammar: string; readonly tokens: readonly SyntaxToken[]; readonly diagnostics: readonly SyntaxDiagnostic[]; readonly suggestions: readonly SyntaxSuggestion[]; readonly not_shown: number }

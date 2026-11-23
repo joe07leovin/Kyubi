@@ -21,6 +21,15 @@ export interface TableProps<T> {
   readonly rowTone?: (row: T) => Tone;
   /** Rows under one heading row per group, in the order the groups first appear. */
   readonly group?: TableGroup<T>;
+  /** A checkbox per row (and one for all shown) for a bulk action below the table. */
+  readonly select?: TableSelect<T>;
+}
+
+export interface TableSelect<T> {
+  readonly selected: ReadonlySet<string>;
+  readonly onChange: (keys: ReadonlySet<string>) => void;
+  readonly label: (row: T) => string;
+  readonly allLabel: string;
 }
 
 export interface TableGroup<T> {
@@ -44,7 +53,17 @@ function grouped<T>(rows: readonly T[], of: (row: T) => string): readonly (reado
 }
 
 /** One row per item; each cell is rendered by its column. */
-export function Table<T>({ caption, columns, rows, rowKey, rowTone, details, group, density = 'standard' }: TableProps<T>) {
+export function Table<T>({ caption, columns: given, rows, rowKey, rowTone, details, group, select, density = 'standard' }: TableProps<T>) {
+  const columns: readonly Column<T>[] = select === undefined ? given : [{
+    key: 'select',
+    header: '',
+    cell: (row: T) => {
+      const key = rowKey(row);
+      const on = select.selected.has(key);
+      return <input type="checkbox" aria-label={select.label(row)} checked={on} onChange={() => { const next = new Set(select.selected); if (on) { next.delete(key); } else { next.add(key); } select.onChange(next); }} />;
+    },
+  }, ...given];
+  const allOn = select !== undefined && rows.length > 0 && rows.every((row) => select.selected.has(rowKey(row)));
   const body = (items: readonly T[]) => items.map((row) => { const detail = details?.(row); return (
     <Fragment key={rowKey(row)}><tr {...tone(rowTone?.(row) === 'ok' ? 'none' : rowTone?.(row))}>
       {columns.map((c) => (
@@ -63,7 +82,7 @@ export function Table<T>({ caption, columns, rows, rowKey, rowTone, details, gro
           <tr>
             {columns.map((c) => (
               <th key={c.key} scope="col" className={c.align === 'end' ? 'end' : undefined}>
-                {c.header}
+                {c.key === 'select' && select !== undefined ? <input type="checkbox" aria-label={select.allLabel} checked={allOn} onChange={() => { select.onChange(allOn ? new Set() : new Set(rows.map(rowKey))); }} /> : c.header}
               </th>
             ))}
           </tr>

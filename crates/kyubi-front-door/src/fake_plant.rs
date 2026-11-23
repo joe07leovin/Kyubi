@@ -1648,11 +1648,7 @@ impl Plant {
     }
 
     /// What a placing places: each tag with its place, checked as the engine checks it.
-    fn placing(
-        &self,
-        state: &State,
-        edit: &MappingEdit,
-    ) -> Result<Vec<Placing>, Error> {
+    fn placing(&self, state: &State, edit: &MappingEdit) -> Result<Vec<Placing>, Error> {
         let items = Self::named(state, self.settings.at_ms);
         match edit {
             MappingEdit::Place {

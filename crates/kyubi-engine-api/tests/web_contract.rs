@@ -13,6 +13,34 @@ fn name(text: &str) -> Name {
     Name::new(text).unwrap()
 }
 
+fn name_pattern() -> NamePattern {
+    NamePattern {
+        separator: "-".into(),
+        positions: vec![
+            PatternPosition {
+                role: String::new(),
+                typed: false,
+                meanings: BTreeMap::from([("DUB".to_owned(), "Dublin".to_owned())]),
+            },
+            PatternPosition {
+                role: "area".into(),
+                typed: false,
+                meanings: BTreeMap::from([("PK2".to_owned(), "Packing 2".to_owned())]),
+            },
+            PatternPosition {
+                role: "equipment".into(),
+                typed: true,
+                meanings: BTreeMap::from([("P".to_owned(), "Pump".to_owned())]),
+            },
+            PatternPosition {
+                role: "signal".into(),
+                typed: false,
+                meanings: BTreeMap::from([("SPD".to_owned(), "speed".to_owned())]),
+            },
+        ],
+    }
+}
+
 fn digest() -> Digest {
     serde_json::from_value(serde_json::json!("ab".repeat(32))).unwrap()
 }
@@ -97,6 +125,25 @@ fn samples() -> serde_json::Value {
         },
         MappingEdit::Maintenance {
             machine: "Press 1".into(),
+        },
+        MappingEdit::Place {
+            pattern: name_pattern(),
+            tags: vec![],
+            count: 1198,
+            digest: digest(),
+            cells: BTreeMap::new(),
+            evidence: String::new(),
+        },
+        MappingEdit::Place {
+            pattern: name_pattern(),
+            tags: vec![tag.clone()],
+            count: 1,
+            digest: digest(),
+            cells: BTreeMap::from([("area".to_owned(), "Utilities".to_owned())]),
+            evidence: "drawing".into(),
+        },
+        MappingEdit::Unplace {
+            tags: vec![tag.clone()],
         },
     ];
     let queries = [
@@ -304,6 +351,46 @@ fn samples() -> serde_json::Value {
         "queries": queries,
         "change": ContextChange { resource: ContextResource::Mapping, candidate: Artifact { id: name("mapping"), digest: digest() }, edit: Some(edits[0].clone()) },
         "edits": edits,
+        "tag_pattern": TagPatternView {
+            view: digest(),
+            example: "DUB-PK2-P101-SPD".into(),
+            sources: vec!["plc-packing".into()],
+            levels: vec![ColumnView { column: "area".into(), header: "Area".into() }, ColumnView { column: "equipment".into(), header: "Equipment".into() }],
+            pattern: name_pattern(),
+            positions: vec![
+                PatternColumn { role: "area".into(), typed: false, distinct: 1, values: vec![PatternValue { value: "PK2".into(), meaning: "Packing 2".into(), count: 298, unit: None }], not_shown: 0 },
+                PatternColumn { role: "equipment".into(), typed: true, distinct: 186, values: vec![PatternValue { value: "P".into(), meaning: "Pump".into(), count: 64, unit: None }], not_shown: 3 },
+                PatternColumn { role: "signal".into(), typed: false, distinct: 9, values: vec![PatternValue { value: "SPD".into(), meaning: "speed".into(), count: 120, unit: Some("rpm".into()) }], not_shown: 0 },
+            ],
+            total: 1240,
+            placed: 0,
+            waiting: 1240,
+            fit: 1198,
+            fit_digest: digest(),
+            misfit: 42,
+            evidence: vec![EvidenceView { id: "drawing".into(), label: "Matches a drawing".into(), needs_shift: false }],
+            rows: Page {
+                items: vec![
+                    PatternRow { tag: TagRef { device: "plc-packing".into(), address: "DB10.0".into() }, name: "DUB-PK2-P101-SPD".into(), placed: false, fits: true, place: vec!["Packing 2".into(), "Pump 101".into(), "speed".into()], why: "fits pattern".into(), last: Some("1,482 rpm".into()), at_ms: Some(1_800_000_000_000) },
+                    PatternRow { tag: TagRef { device: "plc-packing".into(), address: "DB90.0".into() }, name: "FLOW_TOTAL_1".into(), placed: false, fits: false, place: vec![], why: "1 parts, not the pattern's".into(), last: None, at_ms: None },
+                ],
+                next: Some(Name::new("2").unwrap()),
+            },
+            listed: 1240,
+        },
+        "tag_pattern_query": LookQuery::TagPattern { pattern: Some(name_pattern()), show: TagShow::Misfit, search: Some("flow".into()), after: None, limit: NonZeroUsize::new(50).unwrap() },
+        "syntax": SyntaxView {
+            grammar: "names-in-text".into(),
+            tokens: vec![SyntaxToken { start: 5, end: 11, segment: "name".into(), meaning: Some("Pressure, Pump 101 discharge · bar".into()) }],
+            diagnostics: vec![
+                SyntaxDiagnostic { severity: SyntaxSeverity::Error, start: 5, end: 11, message: "not in this site; did you mean PT-101?".into(), did_you_mean: vec!["PT-101".into()], fix: Some("PT-101".into()) },
+                SyntaxDiagnostic { severity: SyntaxSeverity::Warning, start: 30, end: 36, message: "a valid name, not in this site yet: kept as a placeholder".into(), did_you_mean: vec![], fix: None },
+                SyntaxDiagnostic { severity: SyntaxSeverity::Info, start: 24, end: 27, message: "the site writes this unit as kPa".into(), did_you_mean: vec![], fix: Some("kPa".into()) },
+            ],
+            suggestions: vec![SyntaxSuggestion { offer: "name".into(), insert: "PT-102".into(), label: "Pressure, Pump 102 discharge · bar".into() }],
+            not_shown: 0,
+        },
+        "syntax_query": LookQuery::SyntaxCheck { text: "When PT-10l is above 6 KPA".into(), context: SyntaxContext::Rule, cursor: 11 },
         "setup_drafts": [
             SetupDraftView { view: digest(), draft: SetupDraft::default() },
             SetupDraftView { view: digest(), draft: SetupDraft { site_name: Some("Cork packaging".into()), schema: Some("isa95".into()), template: Some("water-wastewater".into()), stack: vec!["historian".into()], sources: vec![connection.clone()], outputs: vec![DraftConnection { replaces: false, id: "uns".into(), adapter: "mqtt-json".into(), version: "1.0.0".into(), values: BTreeMap::new(), secrets: BTreeMap::new(), points: vec![], found: vec![], test: None }], parts: BTreeMap::from([("name".to_owned(), DraftChange { by: "engineer".into(), at_ms: 1 })]), signed: Some(DraftSign { by: "engineer".into(), at_ms: 4, ok: false, cause: Some("Workspace changed during testing; review again".into()) }), changed: Some(DraftChange { by: "engineer".into(), at_ms: 1 }) } },

@@ -22,6 +22,7 @@ import { en } from '../../strings/en';
 import { outputEnd, sideSummary, sourceEnd, tone } from './flow';
 import { Kept, Outbound, Inbound } from './SiteParts';
 import { Writes } from './Writes';
+import { Tags } from './Tags';
 
 const t = en.site;
 type TabId = keyof typeof t.tabs;
@@ -43,6 +44,7 @@ export function SiteScreen() {
         { id: 'overview', label: t.tabs.overview },
         { id: 'in', label: t.tabs.in, count: view === null ? undefined : view.sources.length + view.not_shown },
         { id: 'out', label: t.tabs.out, count: view === null ? undefined : view.overview.outputs.length + view.overview.outputs_not_shown },
+        { id: 'tags', label: t.tabs.tags },
         // Kept shows the sealed log's size: without a measurement there is nothing to show.
         ...(view !== null && view.overview.log_bytes === null ? [] : [{ id: 'kept' as const, label: t.tabs.kept }]),
         { id: 'writes', label: t.tabs.writes },
@@ -53,6 +55,7 @@ export function SiteScreen() {
         : tab === 'out' ? <Outbound view={data} at={at} />
         : tab === 'kept' ? <Kept view={data} at={at} />
         : tab === 'writes' ? <Writes />
+        : tab === 'tags' ? <Tags />
         : <Overview view={data} at={at} />}
     </Show>
   </>;

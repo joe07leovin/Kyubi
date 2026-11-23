@@ -8,7 +8,7 @@ export function login(path: string) {
   });
   cy.contains('button', en.login.submit).click();
   cy.get('nav[aria-label="Main"]').should('be.visible');
-  cy.get('.band-fault').should('be.visible');
+  cy.get('.band[data-tone="fault"]').should('be.visible');
 }
 
 export function reviewClock() {

@@ -4,7 +4,7 @@ import type { DraftConnection, SetupDraft, SetupDraftView } from '../../api/type
 import { en } from '../../strings/en';
 import { expectAccessible } from '../../test/a11y';
 import { engineFor, ok } from '../../test/fakeEngine';
-import { AT, tag, unsure as unsureView } from '../../test/samples';
+import { AT } from '../../test/samples';
 import { SetupScreen } from './SetupScreen';
 
 const t = en.setup;
@@ -193,8 +193,9 @@ describe('the sources step', () => {
       expect(go().hasAttribute('disabled')).toBe(false);
     });
     fireEvent.click(go());
+    // Step 4 is Site › Tags itself, opened with the set-up's step band.
     await waitFor(() => {
-      expect(document.querySelector('.step-title')?.textContent).toBe(t.position(4, 6, t.step.tags));
+      expect(window.location.hash.startsWith('#/site?tab=tags&from=setup')).toBe(true);
     });
   });
 });
@@ -217,14 +218,11 @@ describe('the outputs step', () => {
 describe('the tag names and sign steps', () => {
   const ready: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, preview: [] }, replaces: false };
   const out: DraftConnection = { ...ready, id: 'corporate-uns', adapter: 'sender', version: '2.0.0', points: [], found: [] };
-  const unsure = unsureView([tag('TT100_PV')]);
 
-  it('shows the same Names parts as Model on the tag names step', async () => {
+  it('opens Site › Tags with the step band at the tag names step', async () => {
     window.location.hash = '#/setup?step=tags';
-    render(engineFor({ ...stateful({ ...base, sources: [ready] }), 'look:unsure': ok(unsure), 'look:unknown_words': ok({ items: [], next: null }) }, <SetupScreen />).node);
-    expect(await screen.findByText('TT100_PV')).toBeTruthy();
-    expect(screen.getByText(t.tagsMissing)).toBeTruthy();
-    expect(go().hasAttribute('disabled')).toBe(false);
+    render(engineFor({ ...stateful({ ...base, sources: [ready] }) }, <SetupScreen />).node);
+    await waitFor(() => { expect(window.location.hash.startsWith('#/site?tab=tags&from=setup')).toBe(true); });
   });
 
   it('shows one group per step with who chose it and its Edit, signs, and sends people to the site', async () => {
