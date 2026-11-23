@@ -163,3 +163,42 @@ Existing ignored rehearsals were not run or counted as evidence. The focused rea
 gateway check also passed all 5 active cases after rebuilding its fixture in the same invocation.
 Tutorial: `docs/tutorials/045-health-guard.md`; simulated pipe proves publication before
 the device callback and refusal without resetting corrupt state. No production device writes.
+
+### N02 — independently verified site exclusion
+
+BUILT for the owner's selected refusal path: the ordinary installation refuses takeover until a site verifier
+is configured; no local counter, replica, timeout or operator name establishes exclusion.
+The optional injected verifier must bind durable site enforcement to the exact transition.
+The existing local lease serializes contenders on one disk only. Sealed handovers participate
+in generation selection after interrupted counter publication. Status no longer claims global
+ownership from a local number. Existing tests remain; the single-gate test is explicitly local.
+Proven cases: no-verifier refusal across separate disks/restarted CLI processes; unavailable
+and wrong-owner proof; exhausted number; pending/cancelled verification and local contention;
+verified fixture evidence sealed before counter publication. Production site exclusion and a
+two-live-gateway partition rehearsal remain unconfigured, not claimed as verified HA.
+The first affected run failed Windows Clippy on pre-existing `owner_reads` in the screen's
+first-run module: an unused no-op left after private publication moved to the shared save.
+Removed that no-op only; no permission checks or warning gates were suppressed. A fresh
+affected proof is required before this finding's commit. N01's hosted matrix also failed
+before any step ran (Actions run 45243260151); no job log exists, and the connector cannot
+read its annotations. Linux/macOS evidence remains blocked pending that failure reason.
+The CLI Parquet test correctly refused without its independent DuckDB runtime variable;
+the existing `.build-tools/duckdb-venv` provides the policy-pinned 2.0.0 oracle. The rerun
+sets that variable; the branch workflow now provisions the same existing fixture policy.
+The real restarted-CLI takeover regression passed; no test assertion was relaxed.
+The oracle's native DLL load was denied only under the sandbox; the exact Parquet test
+passed with normal native permissions. Two independent onboarding processes also exposed
+the existing five-second connection deadline: both admin requests closed at 5.015 s under
+CPU contention; a single complete setup and both unchanged tests run serially passed.
+Final proof uses native permissions and `RUST_TEST_THREADS=1` for independent fixtures;
+concurrent attempts inside the N02 test remain concurrent. No application/test deadline,
+password work factor or assertion changed. Parallel onboarding under contention is an
+unresolved limit, not claimed repaired by the fencing change.
+
+Final native proof: `target/audit-fixes-n02-native-proof.log`,
+`python tools/affected.py --base HEAD`, native permissions and `RUST_TEST_THREADS=1`:
+`== clippy: ok`; `== architecture: ok` (55 passed); `== tests: ok`;
+`AFFECTED RUN PASSED: base HEAD, 4 crates, head fd51e8b1`.
+All CLI cases passed (including restarted takeover refusal and independent Parquet readback),
+15 health, 49 rules and 74 screen tests passed. No ignored tests ran. The configured site
+verifier remains an integration capability, not a shipped or qualified HA mechanism.

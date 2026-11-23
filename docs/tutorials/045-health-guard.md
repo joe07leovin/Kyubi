@@ -69,15 +69,33 @@ kyubi standby status --copy standby/health-copy --fence-file standby/fence
 kyubi standby take-over --copy standby/health-copy --fence-file standby/fence --by "night shift"
 ```
 
-`status` says which box holds the site and with which number. `take-over` is a person's
-hand-over: it takes one number above any it has seen, seals it in this box's own health log,
-then writes it to the fence file. Point the write gateway at that file (`fence_file` in its
-settings) and restart it: every write then carries the number, and a write package keeps the
-highest number it has seen in its state folder and refuses a lower one, so the old primary, if
-it is still alive, can no longer write through it. A package from before fencing is sent
-nothing once the box holds a number: safer refused than written by two boxes.
+`status` shows the last recorded ownership claim and local number. It cannot prove who can
+write now. Two independent counter files are like two separate door locks: turning one does
+not lock the other door.
 
-Nothing takes over by itself in this version: a stale lease is something a person decides on.
+The ordinary installation has no site exclusion verifier. `take-over` exits unsuccessfully
+with `takeover refused: configure a site exclusion verifier`; the counter and ownership log
+remain unchanged. Naming a person, waiting longer or incrementing a number cannot bypass this.
+Try the command above only against disposable paths. The process-level check below repeats
+the refusal on two separate collector folders and after process restarts:
+
+```text
+cargo test -p kyubi-bin --test standby
+```
+
+A site integrator must supply the rules role's `SiteVerifier` capability at composition through
+`Rules::with_site_verifier`. It must verify target-side fencing, a shared execution boundary
+or externally confirmed isolation that excludes **all** former writers, including after restart.
+Its bounded, authenticated check returns evidence bound to the exact owner and generation.
+There is no TOML boolean or operator-confirmation substitute and no production verifier ships
+in this version. A site must qualify its real exclusion mechanism before enabling that capability.
+
+Only a matching verified result allows the handover to be sealed with its evidence reference,
+then published to the local counter. The generation advances past both the counter and the
+sealed handover, including interrupted publication. Keep site exclusion enforced while the
+new owner acts; the local package counter only rejects older attempts reaching **that disk**.
+An unavailable, ambiguous or mismatched verifier refuses without publishing ownership.
+Nothing takes over automatically.
 
 ```text
 cargo test -p kyubi-role-rules standby

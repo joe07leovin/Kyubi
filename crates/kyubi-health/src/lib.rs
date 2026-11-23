@@ -4,8 +4,8 @@
 //! - [`watch`]: one watch's level (`ok`, `attention`, `short`, or `not measured` with why),
 //!   which changes only after it has held for its hold time.
 //! - [`probe`]: memory, CPU and disk measured behind one port (tests use a fake).
-//! - [`fence`]: the warm standby's lease and fencing numbers, so a takeover never leaves two
-//!   writers.
+//! - [`fence`]: local lease decisions and fencing numbers; site exclusion needs independent
+//!   verification and is not provided by local counters.
 //!
 //! - [`guard`]: what the guard decides from the watches and the engines' states (one shed at a
 //!   time, in the settings' order; undone in reverse once every watch is back).

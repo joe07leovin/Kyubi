@@ -3,14 +3,64 @@
 //! rules language.
 
 mod book;
+mod fencing;
 mod rules_ask;
 mod runtime;
 
 use kyubi_base::role::{Behaviour, Commands, Context, Group, Role};
+use std::sync::Arc;
+
+pub use fencing::{ExclusionProof, ExclusionRequest, SiteVerifier};
 
 /// The rules role.
 #[derive(Debug, Default)]
 pub struct Rules;
+
+impl Rules {
+    /// Compose the rules role with the site's independently implemented exclusion verifier.
+    /// Without this capability the ordinary `Rules` role refuses every takeover.
+    pub fn with_site_verifier(verifier: Arc<dyn SiteVerifier>) -> impl Role {
+        VerifiedRules(verifier)
+    }
+}
+
+struct VerifiedRules(Arc<dyn SiteVerifier>);
+
+impl Role for VerifiedRules {
+    fn name(&self) -> &str {
+        Rules.name()
+    }
+    fn commands(&self) -> Vec<Box<dyn Commands>> {
+        vec![Box::new(VerifiedCommands(self.0.clone()))]
+    }
+    fn services(&self) -> Vec<Arc<dyn kyubi_base::role::Service>> {
+        Rules.services()
+    }
+    fn rule_book(&self) -> Option<Arc<dyn kyubi_base::role::RuleBook>> {
+        Rules.rule_book()
+    }
+    fn rule_ask(&self) -> Option<Arc<dyn kyubi_base::role::RuleAsk>> {
+        Rules.rule_ask()
+    }
+}
+
+struct VerifiedCommands(Arc<dyn SiteVerifier>);
+
+impl Commands for VerifiedCommands {
+    fn augment(&self, parent: clap::Command) -> clap::Command {
+        <Command as clap::Subcommand>::augment_subcommands(parent)
+    }
+    fn behaviour(&self, _name: &str) -> Behaviour {
+        Behaviour {
+            info_log: true,
+            ..Behaviour::default()
+        }
+    }
+    fn run(&self, context: &Context, matches: &clap::ArgMatches) -> anyhow::Result<()> {
+        let command = <Command as clap::FromArgMatches>::from_arg_matches(matches)?;
+        run_with_verifier(context, command, Some(self.0.as_ref()))
+    }
+}
 
 impl Role for Rules {
     fn name(&self) -> &str {
@@ -47,7 +97,7 @@ enum Command {
 /// The warm standby's commands (the copy is kept by `kyubi replica import`).
 #[derive(Debug, clap::Subcommand)]
 enum StandbyCommand {
-    /// Which fencing number holds the site, from the copy of the primary's health log.
+    /// Last recorded ownership claim in the primary's health-log copy, not current exclusion.
     Status {
         /// The copy of the primary's health log.
         #[arg(long)]
@@ -56,7 +106,7 @@ enum StandbyCommand {
         #[arg(long)]
         fence_file: std::path::PathBuf,
     },
-    /// Hand the site to this box: one fencing number above any seen, sealed, then in force.
+    /// Hand over only after a configured site verifier proves all former writers excluded.
     TakeOver {
         #[arg(long)]
         copy: std::path::PathBuf,
@@ -98,6 +148,14 @@ enum RulesCommand {
 }
 
 fn run(context: &Context, command: Command) -> anyhow::Result<()> {
+    run_with_verifier(context, command, None)
+}
+
+fn run_with_verifier(
+    context: &Context,
+    command: Command,
+    verifier: Option<&dyn SiteVerifier>,
+) -> anyhow::Result<()> {
     match command {
         Command::Rules(RulesCommand::Draft { sentence }) => {
             rules_ask::run(&context.config, &sentence, context.credentials.as_ref())
@@ -138,6 +196,7 @@ fn run(context: &Context, command: Command) -> anyhow::Result<()> {
             &fence_file,
             &by,
             &context.owners,
+            verifier,
         ),
     }
 }

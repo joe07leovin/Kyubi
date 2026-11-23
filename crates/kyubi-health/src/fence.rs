@@ -1,12 +1,13 @@
-//! One writer per site, through a takeover: leases and fencing numbers.
+//! Local lease decisions and monotonic admission, not distributed ownership authority.
 //!
 //! - The primary renews a lease (its fencing number) every `lease_ms`; the standby sees it over
 //!   the link. Ages are elapsed time on the box that judges them, never compared wall clocks.
-//! - The standby may take over only when the lease is older than `takeover_ms` *and* it can
-//!   fence the primary: it seals a takeover with a fencing number one higher than any it has
-//!   seen, and every package and write gateway takes commands only from the highest number it
-//!   has seen ([`Gate`]). If it cannot fence (no one confirmed the new number), it does not take
-//!   over: it alarms and waits for a person ([`Decision::CannotFence`]).
+//! - A stale lease is only a decision input. The caller must independently verify exclusion
+//!   at the site's actual shared authority before acting. A local [`Gate`] or replica cannot
+//!   establish that another machine has lost write access.
+//! - `fenced` is an already-verified precondition, never operator confirmation or a local
+//!   counter comparison. The actual takeover command requires an injected site verifier and
+//!   refuses without it. These pure helpers perform neither verification nor takeover.
 //! - A primary that comes back reads a higher number than its own and stays standby
 //!   ([`may_seal`]).
 
@@ -15,7 +16,7 @@
 pub enum Decision {
     /// The primary's lease is fresh (or no lease seen yet and not long enough): nothing.
     Wait,
-    /// The lease is stale and the new number was confirmed: take over with this number.
+    /// The lease is stale and the caller supplied verified exclusion for this generation.
     TakeOver {
         /// The fencing number to seal the takeover with.
         fence: u64,
@@ -61,25 +62,23 @@ impl Standby {
         self.seen.map_or(0, |(fence, _)| fence)
     }
 
-    /// What to do at `now_ms`; `fenced` says whether the next number (`highest() + 1`) was
-    /// confirmed by the gates (the sources and the write gateway) it must hold for.
+    /// What to do at `now_ms`; `fenced` means the caller independently verified persistent
+    /// site exclusion for the next generation. A local gate is insufficient evidence.
     pub fn decide(&self, now_ms: u64, fenced: bool) -> Decision {
         let since = self.seen.map_or(self.started_ms, |(_, at)| at);
         let stale_ms = now_ms.saturating_sub(since);
         if stale_ms <= self.takeover_ms {
             return Decision::Wait;
         }
-        if fenced {
-            Decision::TakeOver {
-                fence: self.highest().saturating_add(1),
-            }
+        if let Some(fence) = self.highest().checked_add(1).filter(|_| fenced) {
+            Decision::TakeOver { fence }
         } else {
             Decision::CannotFence { stale_ms }
         }
     }
 }
 
-/// A package's or the gateway's gate: commands only from the highest fencing number seen.
+/// One local in-memory gate. Independent gates do not provide cross-machine exclusion.
 #[derive(Debug, Clone, Default)]
 pub struct Gate {
     highest: u64,
@@ -101,8 +100,7 @@ impl Gate {
     }
 }
 
-/// Whether a box holding `own` may seal, having seen `highest` anywhere (its gates, the link):
-/// only the holder of the highest number writes.
+/// Local generation comparison only; the caller must separately establish site authority.
 pub fn may_seal(own: u64, highest: u64) -> bool {
     own >= highest
 }
@@ -140,9 +138,8 @@ mod tests {
     }
 
     #[test]
-    fn split_brain_cannot_write_twice() {
-        // The link is down, both boxes are alive. The standby can only take over by fencing:
-        // the gates move to number 2, after which the old primary (number 1) is refused.
+    fn one_shared_gate_rejects_a_lower_generation() {
+        // This is ONE shared gate, not proof for two machines with independent disks.
         let mut gateway = Gate::default();
         assert!(gateway.admit(1)); // the primary writes
         let mut standby = Standby::new(10_000, 0);
@@ -158,6 +155,20 @@ mod tests {
         // An old primary's late lease does not make the lease fresh again.
         standby.renewed(1, 25_000);
         assert_eq!(standby.highest(), 1);
+    }
+
+    #[test]
+    fn independent_gates_are_not_exclusion_and_exhausted_generation_cannot_take_over() {
+        let (mut a, mut b) = (Gate::default(), Gate::default());
+        assert!(a.admit(1));
+        assert!(b.admit(2));
+        assert!(a.admit(1)); // a new number on b has not excluded a
+        let mut standby = Standby::new(10, 0);
+        standby.renewed(u64::MAX, 0);
+        assert_eq!(
+            standby.decide(11, true),
+            Decision::CannotFence { stale_ms: 11 }
+        );
     }
 
     #[test]

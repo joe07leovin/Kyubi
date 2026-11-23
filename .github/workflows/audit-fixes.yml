@@ -20,6 +20,9 @@ jobs:
       CARGO_INCREMENTAL: '0'
       CARGO_BUILD_JOBS: '2'
       KYUBI_SKIP_DOCKER_TESTS: '1'
+      # Independent expensive fixtures share runner CPU; concurrency cases create their
+      # own simultaneous attempts and retain all assertions and application deadlines.
+      RUST_TEST_THREADS: '1'
     steps:
       - name: Preserve fixture bytes
         shell: bash
@@ -37,6 +40,15 @@ jobs:
           cache-on-failure: true
       - name: Gate driver regression
         run: python -m unittest tools.test_affected
+      - name: Independent Parquet oracle from the existing fixture policy
+        shell: python
+        run: |
+          import os, subprocess, sys, tomllib
+          with open('.github/checks.toml', 'rb') as policy:
+              version = tomllib.load(policy)['python_fixtures']['duckdb']
+          subprocess.check_call([sys.executable, '-m', 'pip', 'install', 'duckdb==' + version])
+          with open(os.environ['GITHUB_ENV'], 'a') as env:
+              env.write(f'KYUBI_PARQUET_DUCKDB_PYTHON={sys.executable}\n')
       - name: Exact finding delta, including all dependent consumers
         shell: python
         run: |

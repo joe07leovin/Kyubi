@@ -135,13 +135,6 @@ fn write_code_file(config: &Path, text: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-#[cfg(not(unix))]
-fn owner_reads(_: &Path) -> std::io::Result<()> {
-    // Windows: a new file takes the state folder's permissions (administrators, the system,
-    // the service's account), which the installer set.
-    Ok(())
-}
-
 /// A first-run file made by another account than the state folder's owner (an administrator
 /// at a prompt, an installer as root) is given back to the folder's owner, or the service
 /// could not read it. Unix: the folder's owner; Windows: the folder's permissions again

@@ -1,8 +1,9 @@
 //! The warm standby's watch over a copy of the primary's health log (kept current by the link):
 //! each new [`LeaseRenewed`] it finds counts as renewed when it is *seen here*, by this box's
 //! elapsed time, and [`Standby`] decides. A takeover is never taken by this code: it says
-//! `TakeOver` only when a person (or the fencing step) has confirmed that the gates hold the next
-//! number, and `CannotFence` otherwise (an alarm, a person decides).
+//! `TakeOver` only when its caller supplies independently verified site exclusion for the next
+//! generation, and `CannotFence` otherwise. This helper does not verify that precondition;
+//! the real takeover command requires a site verifier, never a person's confirmation alone.
 use crate::fence::{Decision, Standby};
 use crate::record::LeaseRenewed;
 use kyubi_core::{Limit, RowReader, SeqId};
