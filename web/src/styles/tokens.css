@@ -233,6 +233,7 @@
   /* Short set-up steps: list and form as one block, centred in the content (owner 2026-11-19). */
   --setup-block: 1100px;
   /* v27 Site: source and output boxes, the wire between them and Kyubi, the selected-box detail. */
+  --site-node-min: 224px;
   --site-hub: 290px;
   --site-wire: 76px;
   --site-detail: 300px;

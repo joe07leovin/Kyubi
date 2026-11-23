@@ -223,6 +223,7 @@ export const en = {
     model: 'Model', modelLine: (machines: number, named: number) => `${plural(machines, 'machine', 'machines')} · ${plural(named, 'signal', 'signals')} named`,
     uncertain: (n: number) => `${count(n)} uncertain`, rules: 'Rules',
     log: 'Sealed log', logHere: 'this box', vault: 'Sealed vault', vaultWhere: 'off-site, write-once',
+    shortAge: age, stopped: 'stopped',
     states: { flowing: 'flowing', stale: 'stale', down: 'down', off: 'not started', unknown: 'not known' },
     since: (at: string) => `since ${at}`, ago: (ms: number) => `${age(ms)} ago`, never: 'never read',
     machines: 'Machines', openModel: 'Open the model', machineColumns: { machine: 'Machine', kind: 'Kind', place: 'Place', from: 'From', last: 'Last reading', signals: 'Signals' }, lastValue: (value: string | null, unit: string | null, at: string) => `${value ?? 'gap'}${unit === null ? '' : ` ${unit}`} · ${at}`,

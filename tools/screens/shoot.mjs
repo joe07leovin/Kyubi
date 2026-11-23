@@ -216,6 +216,21 @@ async function oneMachine(page) {
 /** name → how to reach it (signed in, theme set). */
 const shots = {
   'site.built': (p) => open(p, '#/site'),
+  'site-overview-ask.built': async (p) => {
+    await open(p, '#/site', true);
+    await p.locator('.ask-panel').waitFor();
+    await p.locator('.site-flow').waitFor();
+    const fits = await p.locator('.site-flow').evaluate((diagram) => {
+      const frame = diagram.getBoundingClientRect();
+      return [...diagram.querySelectorAll('.flow-end')].every((card) => {
+        const box = card.getBoundingClientRect();
+        const name = card.querySelector('.flow-end-name > .truncate');
+        return name !== null && getComputedStyle(name).whiteSpace === 'nowrap'
+          && box.right <= frame.right && box.left >= frame.left;
+      });
+    });
+    if (!fits) { throw new Error('Overview nodes must retain one-line names and stay within the diagram'); }
+  },
   'site-in.built': (p) => open(p, '#/site?tab=in'),
   'site-readings.built': async (p) => { await readingsAt(p); await p.locator('.readings').scrollIntoViewIfNeeded(); await p.waitForTimeout(800); },
   'site-out.built': (p) => open(p, '#/site?tab=out'),
@@ -338,7 +353,7 @@ for (const theme of THEMES) {
       const beside = existsSync(join(ROOT, 'docs/designs', `${design}.html`)) ? join(ROOT, 'docs/designs') : V27;
       await page.screenshot({ path: join(beside, `${name}-${w}x${h}-${theme}.png`) });
       await checked(page, `${name}-${w}x${h}-${theme}`);
-      await page.unroute('**/v1/look').catch(() => {});
+      await page.unrouteAll({ behavior: 'wait' });
       await stub(page, { ask: true });
       made += 1;
     }
@@ -354,6 +369,7 @@ for (const theme of THEMES) {
       await checked(page, `polish-${name}-${w}x${h}-${theme}`);
       made += 1;
     }
+    await page.unrouteAll({ behavior: 'wait' });
     await context.close();
   }
 }
@@ -379,6 +395,7 @@ if ('ask-setup'.includes(only) || only.startsWith('ask-setup')) {
     await page.waitForTimeout(800);
     await page.screenshot({ path: join(LANE, `ask-attach-${theme}.png`) });
     made += 5;
+    await page.unrouteAll({ behavior: 'wait' });
     await context.close();
   }
 }
