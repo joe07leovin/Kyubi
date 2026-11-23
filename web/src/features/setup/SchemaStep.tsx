@@ -1,5 +1,5 @@
 import { useDeferredValue, useState } from 'react';
-import type { MachineTypeDraft, SchemaChoice, SetupDraftView, SetupEdit } from '../../api/types';
+import type { SchemaChoice, SetupDraftView, SetupEdit } from '../../api/types';
 import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { Catalogue } from '../../components/Catalogue';
@@ -36,21 +36,22 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
   const [choices, refreshChoices] = usePoll((client, signal) => client.setupChoices(signal), 'setup_choices');
   const [picked, setPicked] = useState<string | null>(null);
   const [levels, setLevels] = useState<Level[] | null>(null);
-  const [edited, setTypes] = useState<readonly MachineTypeDraft[] | null>(null);
   // Two tabs (owner 2026-11-22): set up the schema, then preview it full width. The choices are
   // held here, so switching tabs keeps them.
   const [tab, setTab] = useState<'setup' | 'preview'>('setup');
   const edit = useDraftEdit(view, reload);
   const offer = choices.kind === 'ready' ? choices.data : null;
   // Nothing chosen yet: the pack its own card recommends is chosen to start with (owner 2026-11-22).
-  const selected = picked ?? view.draft.schema ?? offer?.schemas.find((s) => s.recommended)?.id ?? null;
   const template = offer?.templates.find((x) => x.id === view.draft.template) ?? null;
+  // A chosen template's schema first (if this box has it), else the recommended one.
+  const fromTemplate = template?.schema != null && offer?.schemas.some((s) => s.id === template.schema) === true ? template.schema : null;
+  const selected = picked ?? view.draft.schema ?? fromTemplate ?? offer?.schemas.find((s) => s.recommended)?.id ?? null;
   const pack = offer?.schemas.find((s) => s.id === selected) ?? null;
   const shown = levels ?? levelsOf(pack);
-  // The pack's own machine types until the person changes them.
-  const types = edited ?? (pack?.machine_types ?? []).map((name) => ({ name, measures: [...(pack?.measures[name] ?? [])] }));
-  const shaped = !same(shown.map((l) => l.name), pack?.levels ?? []) || edited !== null;
-  const reset = () => { edit.clear(); setLevels(null); setTypes(null); };
+  // The pack's own machine types (edited under Model, not here: none is found before a source).
+  const types = (pack?.machine_types ?? []).map((name) => ({ name, measures: [...(pack?.measures[name] ?? [])] }));
+  const shaped = !same(shown.map((l) => l.name), pack?.levels ?? []);
+  const reset = () => { edit.clear(); setLevels(null); };
   const save = (event: { preventDefault: () => void }) => {
     event.preventDefault();
     if (selected === null) {
@@ -93,7 +94,7 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
             <div className="plates schema-preview">
               <Plate title={t.structure}>
                 <Show state={preview}>
-                  {(shownPreview) => <SchemaTree levels={shownPreview.tree.levels} types={edited === null ? shownPreview.tree.machine_types : types.map((m) => m.name)} />}
+                  {(shownPreview) => <SchemaTree levels={shownPreview.tree.levels} types={shownPreview.tree.machine_types} />}
                 </Show>
               </Plate>
               <Plate title={t.publishedAs}>
@@ -136,11 +137,6 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
                 {/* One form everywhere: the line reads as the published topic (the engine's preview). */}
                 <p className="help">{t.valueNamed} <span className="mono path">{preview.kind === 'ready' ? preview.data.sample.topic : pack.example}</span></p>
               </Plate>
-              {/* Collapsed to start with (owner 2026-11-23): one line says what it holds. */}
-              <details className="plate machine-types">
-                <summary><span className="plate-title">{t.machineTypesCount(types.length)}</span><span className="help">{t.machineTypesWhy}</span></summary>
-                <Types types={types} onChange={(next) => { edit.clear(); setTypes(next); }} />
-              </details>
             </>}
           </>
           )}
@@ -189,47 +185,6 @@ function Levels({ levels, onChange }: { readonly levels: readonly Level[]; reado
         <button type="button" className="chip chip-add" onClick={() => { const key = `new-${String(added)}`; setAdded(added + 1); onChange([...levels, { key, name: t.newLevel, was: null }]); setEditing(key); }}>{t.addLevel}</button>
       </li>
     </ol>
-  );
-}
-
-/** Machine types and what each measures: one row each, changed in place, one more at the foot. */
-function Types({ types, onChange }: { readonly types: readonly MachineTypeDraft[]; readonly onChange: (next: MachineTypeDraft[]) => void }) {
-  const [editing, setEditing] = useState<number | null>(null);
-  // What the person types in the measures field, kept as typed (commas, spaces) and split on Done.
-  const [measures, setMeasures] = useState('');
-  // A stable id per row: a removed row never hands its id (and its field state) to the next one.
-  const [ids, setIds] = useState<readonly number[]>(() => types.map((_, at) => at));
-  // Rows the draft gained elsewhere get ids no kept row holds (below zero).
-  const rowIds = types.map((_, at) => ids[at] ?? -1 - at);
-  const fresh = () => Math.max(0, ...rowIds) + 1;
-  const put = (at: number, next: MachineTypeDraft) => { onChange(types.map((m, i) => (i === at ? next : m))); };
-  const split = (text: string) => text.split(',').map((x) => x.trim()).filter((x) => x !== '');
-  const edit = (at: number) => { setMeasures((types[at]?.measures ?? []).join(', ')); setEditing(at); };
-  const done = (at: number, type: MachineTypeDraft) => { put(at, { ...type, measures: split(measures) }); setEditing(null); };
-  const remove = (at: number) => { setEditing(null); setIds(rowIds.filter((_, i) => i !== at)); onChange(types.filter((_, i) => i !== at)); };
-  const add = () => { setIds([...rowIds, fresh()]); onChange([...types, { name: '', measures: [] }]); setMeasures(''); setEditing(types.length); };
-  const rows = types.map((type, at) => ({ type, at, id: rowIds[at] ?? at }));
-  return (
-    <table className="types"><caption className="sr-only">{t.machineTypes}</caption>
-      <thead><tr><th>{t.typeColumns.type}</th><th>{t.typeColumns.measures}</th><th className="end"><span className="sr-only">{t.typeColumns.change}</span></th></tr></thead>
-      <tbody>
-        {rows.length === 0 ? <tr><td colSpan={3} className="help">{t.noTypes}</td></tr> : null}
-        {rows.map(({ type, at, id }) => editing === at ? (
-          <tr key={`type-${String(id)}`} className="types-edit">
-            <td><label className="sr-only" htmlFor={`type-name-${String(id)}`}>{t.typeName}</label><input id={`type-name-${String(id)}`} className="input" value={type.name} onChange={(e) => { put(at, { ...type, name: e.target.value }); }} /></td>
-            <td><label className="sr-only" htmlFor={`type-measures-${String(id)}`}>{t.typeMeasures}</label><input id={`type-measures-${String(id)}`} className="input" value={measures} onChange={(e) => { setMeasures(e.target.value); }} /></td>
-            <td className="end"><span className="acts"><button type="button" className="linkish" onClick={() => { done(at, type); }}>{t.typeDone}</button><button type="button" className="linkish" aria-label={t.removeType(type.name)} onClick={() => { remove(at); }}>{t.removeLabel}</button></span></td>
-          </tr>
-        ) : (
-          <tr key={`type-${String(id)}`}>
-            <td>{type.name}</td>
-            <td className="help">{type.measures.join(' · ')}</td>
-            <td className="end"><button type="button" className="linkish" aria-label={t.editType(type.name)} onClick={() => { edit(at); }}>{t.edit}</button></td>
-          </tr>
-        ))}
-        <tr className="types-add"><td colSpan={3}><button type="button" className="linkish" onClick={add}>{t.addType}</button></td></tr>
-      </tbody>
-    </table>
   );
 }
 

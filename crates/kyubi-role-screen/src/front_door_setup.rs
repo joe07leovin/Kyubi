@@ -105,9 +105,14 @@ impl Ports {
         let limit = kyubi_collector::settings::bootstrap()
             .runtime
             .runtime_input_max_bytes;
-        // The topic and the message carry the box's own site id (its configured edge id), never
-        // the site's display name: one source for both.
-        let site_id = channels.edge_id(None).ok().map(|id| id.to_string());
+        // The topic and the message carry the site new records are sealed under: the approved
+        // `[edge] site` when one is set, else the box's own edge id; never a display name the
+        // records would not carry. One source for both.
+        let site_id = channels
+            .site
+            .clone()
+            .map(|site| site.to_string())
+            .or_else(|| channels.edge_id(None).ok().map(|id| id.to_string()));
         let company = self.company_packs(limit)?;
         kyubi_schema_choices::preview(
             &directory,

@@ -87,26 +87,18 @@ describe('SetupScreen, the schema step', () => {
     });
     expect(fake.calls.some((c) => c.body.operation === 'schema_preview' && JSON.stringify(c.body.levels) === JSON.stringify(['Site', 'Process cell', 'Equipment']))).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: t.schemaTabs.setup }));
-    // A machine type and what it measures.
-    fireEvent.click(screen.getByRole('button', { name: t.addType }));
-    fireEvent.change(screen.getByLabelText(t.typeName), { target: { value: 'Press' } });
-    // Typed as it goes: the comma and the space stay in the field until Done.
-    fireEvent.change(screen.getByLabelText(t.typeMeasures), { target: { value: 'temperature, ' } });
-    expect(screen.getByLabelText(t.typeMeasures)).toHaveProperty('value', 'temperature, ');
-    fireEvent.change(screen.getByLabelText(t.typeMeasures), { target: { value: 'temperature, pressure' } });
-    fireEvent.click(screen.getByRole('button', { name: t.typeDone }));
-    expect(screen.getByText('temperature \u00b7 pressure')).toBeTruthy();
+    // No machine types on this step: none is found before a source is connected.
+    expect(screen.queryByRole('button', { name: t.addType })).toBeNull();
     expectAccessible(container);
     fireEvent.click(go());
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', t.shapeRefused);
-    expect(fake.calls.find((c) => c.path === '/v1/set-up/review')?.body.edit).toEqual({ edit: 'schema_shape', levels: ['Site', 'Process cell', 'Equipment'], machine_types: [{ name: 'Pump', measures: [] }, { name: 'Press', measures: ['temperature', 'pressure'] }] });
+    expect(fake.calls.find((c) => c.path === '/v1/set-up/review')?.body.edit).toEqual({ edit: 'schema_shape', levels: ['Site', 'Process cell', 'Equipment'], machine_types: [{ name: 'Pump', measures: [] }] });
     // Reset goes back to the pack as it is, and the step goes on.
     fireEvent.click(screen.getByRole('button', { name: t.reset }));
     expect(screen.getByRole('list', { name: t.levelsInOrder }).textContent).toContain('Enterprise');
-    // Back to the pack's own machine types.
+    // The pack's machine kinds stay as meanings in the preview's tree.
     fireEvent.click(screen.getByRole('button', { name: t.schemaTabs.preview }));
     expect(screen.getByRole('list', { name: t.structure }).textContent).toContain('Pump');
-    expect(screen.queryByText('Press')).toBeNull();
   });
 
 
@@ -139,11 +131,8 @@ describe('SetupScreen, the schema step', () => {
     expect(cards[1]?.textContent).toContain('Company');
     expect(within(group).getByText(t.inUse)).toBeTruthy();
     expect(screen.queryByRole('region', { name: en.catalogue.suggested })).toBeNull();
-    // Machine types start folded, with the line that says what they hold.
-    const types = container.querySelector('details.machine-types');
-    expect(types?.querySelector('summary .plate-title')?.textContent).toMatch(/^Machine types \(\d+\) ›$/u);
-    expect(types?.hasAttribute('open')).toBe(false);
-    expect(screen.getByText(t.machineTypesWhy)).toBeTruthy();
+    // No machine types list on the Schema step (owner 2026-11-23).
+    expect(container.querySelector('details.machine-types')).toBeNull();
     expect(screen.getByRole('button', { name: en.catalogue.count('Standards', 1) })).toBeTruthy();
     // Its structure as a tree with its machine types, and one sample signal as the engine
     // publishes it: its topic and its message, on the Preview tab.

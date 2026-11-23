@@ -287,6 +287,8 @@ export const en = {
     band: (step: number, of: number, title: string) => `Setting up this site · step ${count(step)} of ${count(of)}, ${title}`,
     footBack: 'Back: Sources', footNext: 'Next: Outputs',
     pattern: 'Your naming pattern',
+    kindsFound: 'Machine kinds found in the names',
+    kindFound: (kind: string, n: number) => `${kind} \u00b7 ${count(n)} found`,
     readFrom: (sources: string) => `Kyubi read this from the names ${sources} sent: `,
     positionsOf: (n: number, patterned: number, total: number) => ` has ${plural(n, 'position', 'positions')}; ${count(patterned)} of the ${count(total)} names have them. For each position, say what it is and what its values mean. Changes apply to every tag.`,
     positionIs: (n: number) => `Position ${count(n)} is`, valuesOf: (n: number) => `Values of position ${count(n)}`, ignore: 'Ignore',
