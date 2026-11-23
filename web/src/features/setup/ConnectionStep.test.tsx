@@ -107,6 +107,18 @@ afterEach(() => {
 });
 
 describe('the sources step', () => {
+  for (const template of [{ id: 'line', sources: ['meter'], outputs: ['sender'] }, { id: 'plant', sources: ['reader'], outputs: [] }]) {
+    it(`a chosen template (${template.id}) puts its typical sources first`, async () => {
+      const meter = { ...choices.adapters[0], id: 'meter', setup: { label: 'Energy meter', description: 'Reads the meter.', fields } };
+      const offer = { ...choices, adapters: [...choices.adapters, meter], templates: [{ id: template.id, label: template.id, description: '', card: null, schema: 'isa95', machine_kinds: [], sources: template.sources, outputs: template.outputs, rules: [], stack: [], samples: [] }] };
+      const { node } = engineFor({ ...stateful({ ...base, template: template.id }), 'look:setup_choices': ok(offer) }, <SetupScreen />);
+      render(node);
+      // Suggested first, from the template's own data.
+      const suggested = await screen.findByRole('region', { name: en.catalogue.suggested });
+      expect(within(suggested).getByText(template.sources[0] === 'meter' ? 'Energy meter' : 'Press reader')).toBeTruthy();
+    });
+  }
+
   it('uploads a certificate instead of a typed path, and refuses a file that is not PEM in plain words', async () => {
     const { fake, node } = engineFor(stateful(base), <SetupScreen />);
     render(node);

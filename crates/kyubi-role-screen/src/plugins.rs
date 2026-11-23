@@ -409,6 +409,45 @@ mod tests {
         assert!((1..=4).contains(&ticked), "{ticked}");
     }
 
+    /// Every site template names packages by the id the installer and set-up know them by (the
+    /// card's own id), so choosing a template suggests real cards in Sources and Outputs.
+    #[test]
+    fn every_template_names_shipped_packages_by_their_id() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut ids = std::collections::BTreeSet::new();
+        for entry in std::fs::read_dir(root.join("connectors")).unwrap() {
+            let Ok(text) = std::fs::read_to_string(entry.unwrap().path().join("card.toml")) else {
+                continue;
+            };
+            let card: toml::Table = toml::from_str(&text).unwrap();
+            for package in card
+                .get("packages")
+                .and_then(toml::Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                if let Some(id) = package.get("id").and_then(toml::Value::as_str) {
+                    ids.insert(id.to_owned());
+                }
+            }
+        }
+        for entry in std::fs::read_dir(root.join("context/templates")).unwrap() {
+            let path = entry.unwrap().path();
+            let template: toml::Table =
+                toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            for side in ["sources", "outputs"] {
+                for id in template[side].as_array().unwrap() {
+                    let id = id.as_str().unwrap();
+                    assert!(
+                        ids.contains(id),
+                        "{}: {side} names {id}, no shipped card has it",
+                        path.display()
+                    );
+                }
+            }
+        }
+    }
+
     /// The reviewer's choice on the Windows installer: five packages, the program-file (native)
     /// kind among them, plus one that is not offered; every one gets a result and the five are
     /// installed, one by one, through the same pinned path.
