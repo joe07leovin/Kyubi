@@ -140,11 +140,17 @@ pub async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
                     envelopes,
                     window,
                     old_layouts,
+                    opened_records,
                 } if opened => {
                     // The host adjusts the batch; the request bytes bound it.
-                    let decoded = kyubi_adapter_contract::adapter_sink::decode_delivery(
+                    let mut decoded = kyubi_adapter_contract::adapter_sink::decode_delivery(
                         &envelopes,
                         &old_layouts,
+                    )
+                    .map_err(|_| Error::Protocol)?;
+                    kyubi_adapter_contract::adapter_sink::attach_opened(
+                        &mut decoded,
+                        opened_records,
                     )
                     .map_err(|_| Error::Protocol)?;
                     let window = window.map(|window| backend.window(window));

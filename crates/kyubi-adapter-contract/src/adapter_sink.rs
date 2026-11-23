@@ -164,6 +164,9 @@ pub enum Operation {
         /// absent when there are none. A package that reads envelope bytes itself may ignore it.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         old_layouts: Vec<OldLayout>,
+        /// Opened record bytes supplied by the host, indexed within this batch.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        opened_records: Vec<(usize, Vec<u8>)>,
     },
     /// Maintain destination sessions and rebirth obligations while the sealed head is idle.
     Maintain {},
@@ -302,6 +305,29 @@ pub fn decode_delivery(
         })
         .collect();
     decode_chain(&wire)
+}
+
+/// Attach host-opened records after verifying the original sealed chain.
+///
+/// # Errors
+/// The opened records have invalid bytes, duplicate positions or positions outside the batch.
+pub fn attach_opened(
+    envelopes: &mut [Envelope],
+    opened: Vec<(usize, Vec<u8>)>,
+) -> Result<(), &'static str> {
+    let mut previous = None;
+    for (index, bytes) in opened {
+        if previous.is_some_and(|last| index <= last) {
+            return Err("opened records are out of order");
+        }
+        let envelope = envelopes
+            .get_mut(index)
+            .ok_or("invalid opened record index")?;
+        let record = kyubi_core::Record::from_bytes(&bytes).map_err(|_| "invalid opened record")?;
+        *envelope = envelope.opened(record);
+        previous = Some(index);
+    }
+    Ok(())
 }
 
 /// Decode one delivery batch whose size the host adjusts: any number of records, bounded
