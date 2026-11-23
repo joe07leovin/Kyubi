@@ -1,6 +1,6 @@
 // The one checked boundary: every byte from the engine is parsed here into the types in
 // types.ts or refused. Type assertions are allowed in this file only, and only after a check.
-import type {
+import type { DraftCertificate,
   NamePattern, PatternPosition, PatternValue, PatternColumn, PatternRow, TagPatternView, SyntaxToken, SyntaxDiagnostic, SyntaxSuggestion, SyntaxView,
   GroupBy,
   NameGroup,
@@ -535,6 +535,8 @@ const draftConnection = object<DraftConnection>({
   })),
   // Left out by the engine for a new connection.
   replaces: (value, path) => (value === undefined ? false : flag(value, path)),
+  // Left out by the engine when no file was uploaded.
+  certificates: (value, path) => (value === undefined ? {} : record(object<DraftCertificate>({ subject: text, not_after_ms: nullable(count), by: text, at_ms: count }))(value, path)),
 });
 
 export const setupDraftView = object<SetupDraftView>({

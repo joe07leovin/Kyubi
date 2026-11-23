@@ -5,8 +5,8 @@
 // Every change is one edit of the engine-held draft; a secret goes straight to the engine's
 // secret store and is never shown again.
 import { Button } from '../../components/Button';
-import { useEffect, useState } from 'react';
-import type { AdapterChoice, Direction, DraftConnection, FlowsView, FoundPoint, SetupDraftView, SetupField } from '../../api/types';
+import { useEffect, useRef, useState } from 'react';
+import type { AdapterChoice, Direction, DraftCertificate, DraftConnection, FlowsView, FoundPoint, SetupDraftView, SetupEdit, SetupField } from '../../api/types';
 import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { Catalogue } from '../../components/Catalogue';
@@ -79,7 +79,7 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
             ) : null}
             <section className="plate added" aria-labelledby={`site-${direction}`}>
               <h3 id={`site-${direction}`} className="plate-title">{t.thisSite(connections.length)}</h3>
-              {connections.length === 0 && newPack === null ? <p className="help">{direction === 'in' ? t.noneYet('in') : t.nothingLeaves}</p> : null}
+              {connections.length === 0 ? <p className="help">{direction === 'in' ? t.noneYet('in') : t.nothingLeaves}</p> : null}
               <ul className="plain added-list">
                 {connections.map((c) => {
                   const pack = packOf(c);
@@ -98,17 +98,6 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
                     </li>
                   );
                 })}
-                {newPack === null ? null : (
-                  <li>
-                    <div className="added-row" data-open="true">
-                      <AdapterIcon paths={newPack.presentation?.icon} />
-                      <span className="added-name"><strong>{newPack.setup.label}</strong><small>{t.isNew}</small></span>
-                      <span className="help">{t.settingUp}</span>
-                      <button type="button" className="linkish" onClick={() => { setAdding(null); }}>{t.removeLabel}</button>
-                    </div>
-                    <NewConnection direction={direction} pack={newPack} edit={edit} onAdded={(id) => { setAdding(null); setOpen(id); }} />
-                  </li>
-                )}
               </ul>
             </section>
             <section className="plate add-side" aria-labelledby={`add-${direction}`}>
@@ -126,7 +115,8 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
                   selected={null}
                   onPick={() => undefined}
                   // Each row adds one of this package; nothing is ticked here.
-                  action={{ label: () => en.catalogue.add, run: (id) => { edit.clear(); setOpen(null); setAdding(id); }, busy: edit.busy, running: adding }}
+                  action={{ label: () => en.catalogue.add, run: (id) => { edit.clear(); setOpen(null); setAdding(adding === id ? null : id); }, busy: edit.busy, running: adding,
+                    open: newPack === null ? null : { id: newPack.id, panel: <NewConnection key={newPack.id} direction={direction} pack={newPack} taken={connections.map((c) => c.id)} edit={edit} onAdded={() => { setAdding(null); setOpen(null); }} onCancel={() => { setAdding(null); }} /> } }}
                   items={packages.map((p) => ({
                     id: p.id, title: p.setup.label, line: p.setup.description, icon: p.presentation?.icon,
                     // The package's own first tag is its category (card data).
@@ -179,32 +169,211 @@ function TestState({ connection, direction }: { readonly connection: DraftConnec
 }
 
 /** A package picked from the cards, before it is part of the site: it needs a name first. */
-function NewConnection({ direction, pack, edit, onAdded }: {
+/** A free name for a new connection of this package: its short name and the next number. */
+export function freeName(pack: AdapterChoice, taken: readonly string[]): string {
+  const stem = pack.id.replace(/^(kyubi|native)-/u, '').replace(/-(native|in|out)$/u, '').replace(/[^a-z0-9-]/gu, '') || 'source';
+  let n = 1;
+  while (taken.includes(`${stem}-${String(n)}`)) { n += 1; }
+  return `${stem}-${String(n)}`;
+}
+
+/** The package's settings in groups a person reads (from the field kinds): how to reach it,
+ * then how to log in. */
+function groups(fields: readonly SetupField[]): readonly { readonly title: string; readonly fields: readonly SetupField[] }[] {
+  return [
+    { title: t.groupConnection, fields: fields.filter((f) => f.kind.type !== 'reference') },
+    { title: t.groupLogin, fields: fields.filter((f) => f.kind.type === 'reference') },
+  ].filter((g) => g.fields.length > 0);
+}
+
+/** Adding one: ONE panel at the card that was clicked, with the name (filled, changeable) and
+ * every setting the package declares; Test and Add to site at its foot. On success it closes
+ * into this site's row; nothing is left open. */
+function NewConnection({ direction, pack, taken, edit, onAdded, onCancel }: {
   readonly direction: Direction;
   readonly pack: AdapterChoice;
+  readonly taken: readonly string[];
   readonly edit: DraftEdit;
-  readonly onAdded: (id: string) => void;
+  readonly onAdded: () => void;
+  readonly onCancel: () => void;
 }) {
-  const [name, setName] = useState('');
+  const [name, setName] = useState(() => freeName(pack, taken));
+  const fields = pack.setup.fields;
+  const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(fields.filter((f) => f.kind.type !== 'reference' && !isFileField(f)).map((f) => [f.id, f.default ?? ''])));
+  const [secrets, setSecrets] = useState<Record<string, string>>({});
+  const [pems, setPems] = useState<Record<string, string>>({});
+  const first = useRef<HTMLDivElement>(null);
+  // Focus the first field where the panel opened; the page stays where it is.
+  useEffect(() => { first.current?.querySelector<HTMLInputElement>('input, select, textarea')?.focus({ preventScroll: true }); }, []);
   const id = name.trim();
-  const add = () => {
-    if (id === '') {
-      return;
+  const missing = fields.some((f) => f.required && f.kind.type !== 'reference' && (isFileField(f) ? (pems[f.id] ?? '') === '' : (values[f.id] ?? '').trim() === ''));
+  const edits = (test: boolean): SetupEdit[] => {
+    const set = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== ''));
+    const out: SetupEdit[] = [{ edit: 'add', direction, id, adapter: pack.id, version: pack.version }];
+    if (Object.keys(set).length > 0) { out.push({ edit: 'settings', id, values: set }); }
+    for (const [field, value] of Object.entries(secrets)) {
+      if (value !== '') { out.push({ edit: 'secret', id, field, value }); }
     }
-    edit.submit({ edit: 'add', direction, id, adapter: pack.id, version: pack.version }, () => { setName(''); onAdded(id); });
+    for (const [field, pem] of Object.entries(pems)) {
+      if (pem !== '') { out.push({ edit: 'certificate', id, field, pem }); }
+    }
+    if (test) { out.push({ edit: 'test', id }); }
+    return out;
+  };
+  const go = (test: boolean) => {
+    if (id === '' || missing) { return; }
+    edit.chain(edits(test), onAdded);
   };
   return (
-    <div className="cfgbox" aria-label={direction === 'in' ? t.newSource : t.newOutput} role="group">
+    <div className="cfgbox new-connection" aria-label={direction === 'in' ? t.newSource : t.newOutput} role="group" ref={first}>
       <div className="field-grid">
-        <TextField id={`new-${direction}`} label={t.connectionName(direction)} placeholder={t.connectionExample(direction)} value={name} onChange={(v) => { edit.clear(); setName(v); }} />
+        <TextField id={`new-${direction}`} label={t.connectionName(direction)} value={name} onChange={(v) => { edit.clear(); setName(v); }} required />
       </div>
-      <p className="help">{t.nameFirst}</p>
+      {groups(fields).map((g) => (
+        <fieldset key={g.title} className="field-group">
+          <legend className="caption">{g.title}</legend>
+          <div className="field-grid">
+            {g.fields.map((f) => (isFileField(f)
+              ? <CertificateField key={f.id} id={`new-${direction}-${f.id}`} field={f} kept={null} picked={(pems[f.id] ?? '') !== ''} busy={edit.busy} upload={(pem) => { edit.clear(); setPems({ ...pems, [f.id]: pem }); }} />
+              : f.kind.type === 'reference'
+              ? <div key={f.id} className="secret"><TextField id={`new-${direction}-${f.id}`} label={plainLabel(f.label)} type="password" autoComplete="new-password" value={secrets[f.id] ?? ''} onChange={(v) => { edit.clear(); setSecrets({ ...secrets, [f.id]: v }); }} /><p className="help">{t.secretNote}</p></div>
+              : <Field key={f.id} id={`new-${direction}-${f.id}`} field={f} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />))}
+          </div>
+        </fieldset>
+      ))}
       <div className="cfg-acts">
-        <span />
-        <Button className="btn-2 btn-blued" disabled={id === '' || edit.busy} busy={edit.running === 'add'} onClick={add}>{t.addToSite}</Button>
+        <button type="button" className="linkish" onClick={onCancel}>{t.cancel}</button>
+        <span className="acts">
+          <Button className="btn-2" disabled={id === '' || missing || edit.busy} busy={edit.running === 'test'} onClick={() => { go(true); }}>{direction === 'in' ? t.test : t.check}</Button>
+          <Button className="btn" data-primary disabled={id === '' || missing || edit.busy} busy={edit.busy && edit.running !== 'test'} onClick={() => { go(false); }}>{t.addToSite}</Button>
+        </span>
       </div>
+      {edit.problem === null ? null : <p className="field-problem" role="alert">{edit.problem}</p>}
     </div>
   );
+}
+
+/** A field whose package words say it holds a JSON array (topic filters, addresses): typed one
+ * per line here, sent as the package's JSON array. */
+export function isListField(field: SetupField): boolean {
+  return field.kind.type === 'text' && /^JSON array\b/u.test(field.help);
+}
+
+/** The lines a list value holds (its JSON array), or the text as one line when it is not one. */
+export function linesOf(value: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(value === '' ? '[]' : value);
+    return Array.isArray(parsed) ? parsed.map(String) : [value];
+  } catch {
+    return [value];
+  }
+}
+
+/** Why each line cannot be one entry, in plain words; empty when all are fine. */
+export function lineProblems(lines: readonly string[]): string[] {
+  const seen = new Set<string>();
+  return lines.flatMap((line, at) => {
+    const entry = line.trim();
+    const why = entry === '' ? t.lineEmpty : entry !== line ? t.lineSpaces : seen.has(entry) ? t.lineTwice : null;
+    seen.add(entry);
+    return why === null ? [] : [t.lineProblem(at + 1, why)];
+  });
+}
+
+function ListField({ id, field, value, onChange }: { readonly id: string; readonly field: SetupField; readonly value: string; readonly onChange: (v: string) => void }) {
+  const [text, setText] = useState(() => linesOf(value).join('\n'));
+  const lines = text.split('\n').filter((line, at, all) => !(line === '' && at === all.length - 1));
+  const problems = lineProblems(lines);
+  return (
+    <div className="field-with-help">
+      <label htmlFor={id}>{field.label}</label>
+      <textarea id={id} className="input" rows={Math.min(LIST_ROWS.most, Math.max(LIST_ROWS.least, lines.length + 1))} value={text} required={field.required}
+        onChange={(e) => { setText(e.target.value); const next = e.target.value.split('\n').map((l) => l.trim()).filter((l) => l !== ''); onChange(JSON.stringify(next)); }} />
+      <p className="help">{t.onePerLine} {field.help.replace(/^JSON array[;,.]?\s*/u, '')}</p>
+      {problems.map((why) => <p key={why} className="field-problem" role="alert">{why}</p>)}
+    </div>
+  );
+}
+
+/** Units a duration is typed in: the value is still sent in milliseconds, as declared. */
+const MS_PER_S = 1000;
+const S_PER_MIN = 60;
+const MIN_PER_H = 60;
+const DURATION_UNITS = [['ms', 1], ['s', MS_PER_S], ['min', MS_PER_S * S_PER_MIN], ['h', MS_PER_S * S_PER_MIN * MIN_PER_H]] as const;
+/** A list box grows with its lines, between these. */
+const LIST_ROWS = { least: 2, most: 8 } as const;
+
+/** A duration in words: "1 minute", "86,400,000 ms" reads "24 hours". */
+export function inWords(ms: number): string {
+  const unit = [...DURATION_UNITS].reverse().find(([, by]) => ms >= by && ms % by === 0) ?? DURATION_UNITS[0];
+  return t.duration(ms / unit[1], unit[0]);
+}
+
+function DurationField({ id, field, min, max, value, onChange }: { readonly id: string; readonly field: SetupField; readonly min: number; readonly max: number; readonly value: string; readonly onChange: (v: string) => void }) {
+  const ms = value === '' ? null : Number(value);
+  const start = ms === null || !Number.isFinite(ms) ? DURATION_UNITS[0] : ([...DURATION_UNITS].reverse().find(([, by]) => ms >= by && ms % by === 0) ?? DURATION_UNITS[0]);
+  const [unit, setUnit] = useState<string>(start[0]);
+  const by = DURATION_UNITS.find(([u]) => u === unit)?.[1] ?? 1;
+  const shown = ms === null || !Number.isFinite(ms) ? '' : String(ms / by);
+  return (
+    <div className="field-with-help">
+      <label htmlFor={id}>{field.label}</label>
+      <span className="duration">
+        <input id={id} className="input" inputMode="decimal" value={shown} required={field.required}
+          onChange={(e) => { const typed = e.target.value.trim(); onChange(typed === '' ? '' : String(Math.round(Number(typed) * by))); }} />
+        <select className="select" aria-label={t.unitOf(field.label)} value={unit} onChange={(e) => { setUnit(e.target.value); }}>
+          {DURATION_UNITS.map(([u]) => <option key={u} value={u}>{t.durationUnit(u)}</option>)}
+        </select>
+      </span>
+      <p className="help">{[field.help, t.durationRange(inWords(min), inWords(max))].filter((x) => x !== '').join(' ')}</p>
+    </div>
+  );
+}
+
+/** A field that takes a file the package reads (its own words say PEM): uploaded, never typed as a
+ * path the service could not read. */
+export function isFileField(field: SetupField): boolean {
+  return field.kind.type === 'text' && /\bPEM\b/u.test(`${field.label} ${field.help}`);
+}
+
+/** Upload a certificate (or key): the file is read here, sent to the engine, which keeps it where
+ * the service reads it; what it names and until when is shown once kept. */
+function CertificateField({ id, field, kept, picked = false, busy, upload }: {
+  readonly id: string;
+  readonly field: SetupField;
+  readonly kept: DraftCertificate | null;
+  readonly picked?: boolean;
+  readonly busy: boolean;
+  readonly upload: (pem: string) => void;
+}) {
+  const { now } = useEngine();
+  const [problem, setProblem] = useState<string | null>(null);
+  const read = (file: File | undefined) => {
+    if (file === undefined) { return; }
+    void file.text().then((text) => {
+      if (!text.trim().startsWith('-----BEGIN ')) { setProblem(t.notPem); return; }
+      setProblem(null);
+      upload(text);
+    });
+  };
+  return (
+    <div className="field certificate">
+      <span className="caption" id={`${id}-label`}>{field.label}</span>
+      <label className="btn-2 upload-file">
+        {t.uploadCertificate}
+        <input id={id} type="file" className="sr-only" accept=".pem,.crt,.cer,.key" aria-labelledby={`${id}-label`} disabled={busy} onChange={(e) => { read(e.target.files?.[0]); }} />
+      </label>
+      {kept === null ? (picked ? <p className="help">{t.certificatePicked}</p> : <p className="help">{field.help}</p>) : (
+        <p className="help">{kept.not_after_ms === null ? t.keyKept(kept.by, en.at24(kept.at_ms, now())) : t.certificateKept(kept.subject, en.at24(kept.not_after_ms, now()))}</p>
+      )}
+      {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}
+    </div>
+  );
+}
+
+/** A secret's label in plain words: "User name reference" reads "User name". */
+export function plainLabel(label: string): string {
+  return label.replace(/\s+reference$/iu, '');
 }
 
 function Connection({ connection, direction, pack, edit }: {
@@ -215,10 +384,11 @@ function Connection({ connection, direction, pack, edit }: {
 }) {
   const { now } = useEngine();
   const fields = pack?.setup.fields ?? [];
-  const plain = fields.filter((f) => f.kind.type !== 'reference');
+  const plain = fields.filter((f) => f.kind.type !== 'reference' && !isFileField(f));
   // What a person must fill is shown; optional settings wait behind More settings.
-  const asked = plain.filter((f) => f.required);
-  const more = plain.filter((f) => !f.required);
+  const files = fields.filter(isFileField);
+  const asked = [...plain.filter((f) => f.required), ...files.filter((f) => f.required)];
+  const more = [...plain.filter((f) => !f.required), ...files.filter((f) => !f.required)];
   const secret = fields.filter((f) => f.kind.type === 'reference');
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(plain.map((f) => [f.id, connection.values[f.id] ?? f.default ?? ''])));
   const changed = Object.fromEntries(Object.entries(values).filter(([k, v]) => (connection.values[k] ?? '') !== v));
@@ -236,14 +406,18 @@ function Connection({ connection, direction, pack, edit }: {
     <section className="cfgbox" aria-label={t.settingsOf(connection.id)}>
       {pack === null ? <p className="help">{t.noPackages(direction)}</p> : null}
       <div className="field-grid">
-        {asked.map((f) => <Field key={f.id} id={`${connection.id}-${f.id}`} field={f} connection={connection.id} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />)}
+        {asked.map((f) => (isFileField(f)
+          ? <CertificateField key={f.id} id={`${connection.id}-${f.id}`} field={f} kept={connection.certificates[f.id] ?? null} busy={edit.busy} upload={(pem) => { edit.submit({ edit: 'certificate', id: connection.id, field: f.id, pem }, () => undefined); }} />
+          : <Field key={f.id} id={`${connection.id}-${f.id}`} field={f} connection={connection.id} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />))}
         {secret.map((f) => <Secret key={f.id} connection={connection} field={f} edit={edit} />)}
       </div>
       {more.length === 0 ? null : (
         <details className="more-settings">
           <summary>{t.moreSettings(more.length)}</summary>
           <div className="field-grid">
-            {more.map((f) => <Field key={f.id} id={`${connection.id}-${f.id}`} field={f} connection={connection.id} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />)}
+            {more.map((f) => (isFileField(f)
+              ? <CertificateField key={f.id} id={`${connection.id}-${f.id}`} field={f} kept={connection.certificates[f.id] ?? null} busy={edit.busy} upload={(pem) => { edit.submit({ edit: 'certificate', id: connection.id, field: f.id, pem }, () => undefined); }} />
+              : <Field key={f.id} id={`${connection.id}-${f.id}`} field={f} connection={connection.id} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />))}
           </div>
         </details>
       )}
@@ -293,6 +467,12 @@ function Field({ id, field, value, onChange, connection }: { readonly id: string
       </div>
     );
   }
+  if (isListField(field)) {
+    return <ListField id={id} field={field} value={value} onChange={onChange} />;
+  }
+  if (kind.type === 'unsigned' && kind.unit === 'ms') {
+    return <DurationField id={id} field={field} min={kind.min} max={kind.max} value={value} onChange={onChange} />;
+  }
   return (
     <div className="field-with-help">
       <TextField id={id} label={field.label} value={value} onChange={onChange} required={field.required} />
@@ -319,7 +499,7 @@ function Secret({ connection, field, edit }: { readonly connection: DraftConnect
     <div className="secret">
       {changing ? (
         <>
-          <TextField id={id} label={field.label} type="password" autoComplete="new-password" value={typed} onChange={(v) => { edit.clear(); setTyped(v); }} />
+          <TextField id={id} label={plainLabel(field.label)} type="password" autoComplete="new-password" value={typed} onChange={(v) => { edit.clear(); setTyped(v); }} />
           <div className="acts">
             <button type="button" className="btn-2" disabled={typed === '' || edit.busy} onClick={() => { edit.submit({ edit: 'secret', id: connection.id, field: field.id, value: typed }, () => { setTyped(''); setChanging(false); }); }}>{t.keepSecret}</button>
           </div>

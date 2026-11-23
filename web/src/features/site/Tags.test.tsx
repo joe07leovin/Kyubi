@@ -79,6 +79,15 @@ describe('Site › Tags', () => {
     expectAccessible(container);
   });
 
+  it('shows the machine kinds found in the names once a source is connected', async () => {
+    window.location.hash = '#/site?tab=tags';
+    const { node } = engineFor(engine(), <SiteScreen />);
+    render(node);
+    expect(await screen.findByText(t.kindsFound)).toBeTruthy();
+    expect(screen.getByText(t.kindFound('Pump', 64))).toBeTruthy();
+    expect(screen.getByText(t.kindFound('Valve', 81))).toBeTruthy();
+  });
+
   it('re-reads the pattern as a meaning is changed, and places all that fit as one change with undo', async () => {
     window.location.hash = '#/site?tab=tags';
     const { node, fake } = engineFor(engine(), <SiteScreen />);

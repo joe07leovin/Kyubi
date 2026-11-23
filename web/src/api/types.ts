@@ -414,7 +414,12 @@ export interface DraftConnection {
   readonly test: DraftTest | null;
   /** A configured connection being changed: signing replaces it. */
   readonly replaces: boolean;
+  /** Uploaded certificate or key files, by field: what each certifies and until when. */
+  readonly certificates: Readonly<Record<string, DraftCertificate>>;
 }
+
+/** A certificate (or key: no subject, no end) a person uploaded; the engine keeps the file. */
+export interface DraftCertificate { readonly subject: string; readonly not_after_ms: number | null; readonly by: string; readonly at_ms: number }
 
 /** Who is asking, as the door identified them, and every role it knows. */
 export interface ViewerView {
@@ -465,6 +470,7 @@ export type SetupEdit =
   | { readonly edit: 'remove'; readonly id: string }
   | { readonly edit: 'settings'; readonly id: string; readonly values: Readonly<Record<string, string>> }
   | { readonly edit: 'secret'; readonly id: string; readonly field: string; readonly value: string | null }
+  | { readonly edit: 'certificate'; readonly id: string; readonly field: string; readonly pem: string }
   | { readonly edit: 'points'; readonly id: string; readonly points: readonly string[] }
   | { readonly edit: 'test'; readonly id: string }
   | { readonly edit: 'browse'; readonly id: string }

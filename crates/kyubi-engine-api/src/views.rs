@@ -1057,6 +1057,23 @@ pub struct DraftConnection {
     /// A configured connection being changed: signing replaces it instead of adding one.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub replaces: bool,
+    /// Certificate files uploaded for fields that take one: what each certifies and until when.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub certificates: BTreeMap<String, DraftCertificate>,
+}
+
+/// A certificate (or key) a person uploaded for a field; the file is kept by the engine.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DraftCertificate {
+    /// Whom the first certificate names (its subject); empty for a key.
+    pub subject: String,
+    /// Until when the first certificate is valid (ms); None for a key.
+    pub not_after_ms: Option<i64>,
+    /// Who uploaded it.
+    pub by: String,
+    /// When.
+    pub at_ms: i64,
 }
 
 /// A point a browse found.
@@ -1208,6 +1225,16 @@ pub enum SetupEdit {
         field: String,
         /// The value, or None to remove it.
         value: Option<SecretText>,
+    },
+    /// Upload a certificate or key (PEM text) for a field that takes a file: the engine keeps
+    /// the file where the service reads it and the field then names that file.
+    Certificate {
+        /// Connection name.
+        id: String,
+        /// Field identifier.
+        field: String,
+        /// The PEM text.
+        pem: SecretText,
     },
     /// Choose the points to read from what the last browse found.
     Points {
@@ -1437,6 +1464,51 @@ pub fn secret_reference(connection: &str, field: &str) -> String {
     format!("{SECRET_SCHEME}:{}__{}", clean(connection), clean(field))
 }
 
+/// The file name (under the engine's certificates folder) a connection's uploaded file keeps.
+pub fn certificate_file(connection: &str, field: &str) -> String {
+    let clean = |s: &str| -> String {
+        s.chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect()
+    };
+    format!("{}__{}.pem", clean(connection), clean(field))
+}
+
+/// Whether `text` is PEM: one or more `-----BEGIN …-----` / `-----END …-----` blocks.
+pub fn is_pem(text: &str) -> bool {
+    let body = text.trim();
+    body.starts_with("-----BEGIN ") && body.ends_with("-----") && body.contains("-----END ")
+}
+
+impl SetupDraft {
+    /// The draft after the engine kept an uploaded file: the field names the kept file and the
+    /// connection says what it certifies.
+    ///
+    /// # Errors
+    /// No such connection.
+    pub fn certified(
+        &self,
+        id: &str,
+        field: &str,
+        path: &str,
+        certificate: DraftCertificate,
+    ) -> Result<Self, crate::Error> {
+        let mut next = self.clone();
+        let connection = next.connection_mut(id)?;
+        connection.values.insert(field.to_owned(), path.to_owned());
+        connection
+            .certificates
+            .insert(field.to_owned(), certificate);
+        Ok(next)
+    }
+}
+
 fn plain_text(value: &str, max_bytes: usize) -> bool {
     value.len() <= max_bytes && !value.chars().any(char::is_control)
 }
@@ -1571,6 +1643,7 @@ impl SetupDraft {
                 }
                 let connection = DraftConnection {
                     replaces: false,
+                    certificates: BTreeMap::new(),
                     id: id.clone(),
                     adapter: adapter.clone(),
                     version: version.clone(),
@@ -1656,6 +1729,28 @@ impl SetupDraft {
                 }
                 connection.test = None;
             }
+            SetupEdit::Certificate { id, field, pem } => {
+                let connection = next.connection_mut(id)?;
+                let declared = package(&connection.adapter, &connection.version)?;
+                let field = declared
+                    .setup
+                    .fields
+                    .iter()
+                    .find(|f| &f.id == field)
+                    .ok_or(invalid)?;
+                // A file field (text), never a secret reference; the text must be PEM.
+                if !matches!(
+                    field.kind,
+                    kyubi_adapter_contract::connection_setup::SetupValueKind::Text
+                ) || !is_pem(&pem.0)
+                {
+                    return Err(invalid);
+                }
+                connection
+                    .values
+                    .insert(field.id.clone(), certificate_file(id, &field.id));
+                connection.test = None;
+            }
             SetupEdit::Points { id, points } => {
                 let connection = next.connection_mut(id)?;
                 if points
@@ -1703,6 +1798,7 @@ impl SetupDraft {
             SetupEdit::Remove { id }
             | SetupEdit::Settings { id, .. }
             | SetupEdit::Secret { id, .. }
+            | SetupEdit::Certificate { id, .. }
             | SetupEdit::Points { id, .. } => {
                 if self.outputs.iter().any(|c| &c.id == id) {
                     "outputs"
@@ -1763,6 +1859,7 @@ impl SetupDraft {
             Direction::In => {
                 next.sources.push(DraftConnection {
                     replaces: true,
+                    certificates: BTreeMap::new(),
                     ..connection
                 });
                 "sources"
@@ -1770,6 +1867,7 @@ impl SetupDraft {
             Direction::Out => {
                 next.outputs.push(DraftConnection {
                     replaces: true,
+                    certificates: BTreeMap::new(),
                     ..connection
                 });
                 "outputs"
@@ -1813,6 +1911,7 @@ mod setup_tests {
             found: vec![],
             test: None,
             replaces: false,
+            certificates: BTreeMap::new(),
         }
     }
 

@@ -20,6 +20,8 @@ export interface DraftEdit {
   readonly submit: (edit: SetupEdit, done: () => void) => void;
   /** Two edits in one action (save, then test): the second is reviewed on the draft the first left. */
   readonly then: (first: SetupEdit, second: SetupEdit, done: () => void) => void;
+  /** Several edits in order, each on the draft the one before left; stops at the first refused. */
+  readonly chain: (edits: readonly SetupEdit[], done: () => void) => void;
 }
 
 export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdit {
@@ -79,5 +81,5 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
       setProblem(outcome.code === 'conflict' ? t.conflict : outcome.code === 'invalid_request' ? t.badValue : en.refused[outcome.code]);
     });
   };
-  return { busy, running, problem, clear: () => { setProblem(null); }, submit: (edit, done) => { run([edit], done); }, then: (first, second, done) => { run([first, second], done); } };
+  return { busy, running, problem, clear: () => { setProblem(null); }, submit: (edit, done) => { run([edit], done); }, then: (first, second, done) => { run([first, second], done); }, chain: (edits, done) => { run(edits, done); } };
 }

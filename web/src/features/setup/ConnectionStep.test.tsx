@@ -12,6 +12,7 @@ const fields = [
   { id: 'host', label: 'Address', help: 'On the plant network.', required: true, max_bytes: 64, kind: { type: 'text' }, default: '127.0.0.1' },
   { id: 'port', label: 'Port', help: '', required: true, max_bytes: 5, kind: { type: 'unsigned', min: 1, max: 65535, unit: '' }, default: '5020' },
   { id: 'password', label: 'Password', help: '', required: false, max_bytes: 64, kind: { type: 'reference' } },
+  { id: 'ca_file', label: 'Broker CA file', help: 'PEM certificate(s) that sign the broker', required: false, max_bytes: 4096, kind: { type: 'text' }, default: '' },
   { id: 'query', label: 'Own SELECT', help: '', required: false, max_bytes: 256, kind: { type: 'text' }, draft: 'One read-only SELECT' },
 ];
 const choices = {
@@ -42,7 +43,7 @@ function stateful(start: SetupDraft) {
     const id = String(e.id);
     switch (e.edit) {
       case 'add': {
-        const c: DraftConnection = { id, adapter: String(e.adapter), version: String(e.version), values: { host: '127.0.0.1', port: '5020' }, secrets: {}, points: [], found: [], test: null, replaces: false };
+        const c: DraftConnection = { id, adapter: String(e.adapter), version: String(e.version), values: { host: '127.0.0.1', port: '5020' }, secrets: {}, points: [], found: [], test: null, replaces: false, certificates: {} };
         draft = e.direction === 'in' ? { ...draft, sources: [...draft.sources, c] } : { ...draft, outputs: [...draft.outputs, c] };
         break;
       }
@@ -62,7 +63,7 @@ function stateful(start: SetupDraft) {
         draft = one(id, (c) => ({ ...c, test: c.values.host === '127.0.0.1' ? { at_ms: AT, ok: true, cause: null, preview: [{ address: 'D:100', value: '1250', at_ms: AT }] } : { at_ms: AT, ok: false, cause: 'connect failed: connection refused', preview: [] } }));
         break;
       case 'open': {
-        const c: DraftConnection = { id, adapter: 'reader', version: '1.0.0', values: { host: '10.1.2.3', port: '5020' }, secrets: {}, points: ['D:100'], found: [point('D:100')], test: null, replaces: true };
+        const c: DraftConnection = { id, adapter: 'reader', version: '1.0.0', values: { host: '10.1.2.3', port: '5020' }, secrets: {}, points: ['D:100'], found: [point('D:100')], test: null, replaces: true, certificates: {} };
         draft = { ...draft, sources: [...draft.sources, c] };
         break;
       }
@@ -95,6 +96,8 @@ const addConnection = async (card: RegExp, direction: 'in' | 'out', name: string
   fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${en.catalogue.add} ${card.source}`, 'u') }));
   fireEvent.change(screen.getByLabelText(t.connectionName(direction)), { target: { value: name } });
   fireEvent.click(screen.getByRole('button', { name: t.addToSite }));
+  // The panel closes into this site's row; its Edit opens the same settings again.
+  fireEvent.click(await screen.findByRole('button', { name: t.editOf(name) }));
   return screen.findByRole('region', { name: t.settingsOf(name) });
 };
 const addSource = (name: string) => addConnection(/Press reader/, 'in', name);
@@ -104,6 +107,43 @@ afterEach(() => {
 });
 
 describe('the sources step', () => {
+  it('uploads a certificate instead of a typed path, and refuses a file that is not PEM in plain words', async () => {
+    const { fake, node } = engineFor(stateful(base), <SetupScreen />);
+    render(node);
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${en.catalogue.add} Press reader`, 'u') }));
+    const panel = screen.getByRole('group', { name: t.newSource });
+    // No path to type: a file is chosen.
+    expect(within(panel).queryByRole('textbox', { name: 'Broker CA file' })).toBeNull();
+    const input = within(panel).getByLabelText<HTMLInputElement>('Broker CA file');
+    expect(input.type).toBe('file');
+    fireEvent.change(input, { target: { files: [new File(['hello'], 'ca.txt')] } });
+    expect(await within(panel).findByRole('alert')).toHaveProperty('textContent', t.notPem);
+    const pem = '-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n';
+    fireEvent.change(input, { target: { files: [new File([pem], 'ca.pem')] } });
+    expect(await within(panel).findByText(t.certificatePicked)).toBeTruthy();
+    fireEvent.click(within(panel).getByRole('button', { name: t.addToSite }));
+    await waitFor(() => { expect(fake.calls.some((c) => JSON.stringify(c.body).includes('"edit":"certificate"'))).toBe(true); });
+  });
+
+  it('adds from one panel at the clicked card, with every setting, and leaves exactly one row and no open form', async () => {
+    const { node } = engineFor(stateful(base), <SetupScreen />);
+    render(node);
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${en.catalogue.add} Press reader`, 'u') }));
+    const panel = screen.getByRole('group', { name: t.newSource });
+    // The panel sits in the grid right after the card that was clicked, focus on its first field.
+    expect(panel.closest('li')?.classList.contains('pkg-open')).toBe(true);
+    expect(document.activeElement).toBe(within(panel).getByLabelText(t.connectionName('in')));
+    // The name is filled and changeable; every declared setting is there at once.
+    expect(within(panel).getByLabelText<HTMLInputElement>(t.connectionName('in')).value).toMatch(/-1$/u);
+    expect(within(panel).getByLabelText('Address')).toBeTruthy();
+    expect(within(panel).getByLabelText('Password').getAttribute('type')).toBe('password');
+    fireEvent.click(within(panel).getByRole('button', { name: t.addToSite }));
+    expect(await screen.findByText(t.thisSite(1))).toBeTruthy();
+    expect(screen.queryByRole('group', { name: t.newSource })).toBeNull();
+    expect(screen.queryByRole('region', { name: /settings/iu })).toBeNull();
+    expect(screen.getAllByRole('button', { name: /^Edit / })).toHaveLength(1);
+  });
+
   it('lists the packages that read, and adds a source drawn from its package', async () => {
     const { node } = engineFor(stateful(base), <SetupScreen />);
     const { container } = render(node);
@@ -140,7 +180,7 @@ describe('the sources step', () => {
   });
 
   it('shows this site\'s running sources with their live state: connected, rate and tags', async () => {
-    const running: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100', 'D:101', 'D:102', 'D:103', 'D:104', 'D:105', 'D:106'], found: [], test: null, replaces: false };
+    const running: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100', 'D:101', 'D:102', 'D:103', 'D:104', 'D:105', 'D:106'], found: [], test: null, replaces: false, certificates: {} };
     const flows = { at_ms: AT, sources: [{ source: 'press-1', window_readings: 780, window_s: 60, reconnects_24h: 0, gaps_24h: 0, missing_ms_24h: 0, connected_since_ms: AT - 1000, last_reading_ms: AT }], outputs: [], not_tracked: 0 };
     render(engineFor({ ...stateful({ ...base, sources: [running] }), 'look:flows': ok(flows) }, <SetupScreen />).node);
     expect(await screen.findByText(t.live.connected)).toBeTruthy();
@@ -203,7 +243,7 @@ describe('the sources step', () => {
 describe('the outputs step', () => {
   it('adds an output with a sending package, checks its settings, and says it sends once signed', async () => {
     window.location.hash = '#/setup?step=outputs';
-    const tested: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, preview: [] }, replaces: false };
+    const tested: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, preview: [] }, replaces: false, certificates: {} };
     const { container, } = render(engineFor(stateful({ ...base, sources: [tested] }), <SetupScreen />).node);
     expect(await screen.findByText(t.nothingLeaves)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Press reader/ })).toBeNull();
@@ -216,7 +256,7 @@ describe('the outputs step', () => {
 });
 
 describe('the tag names and sign steps', () => {
-  const ready: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, preview: [] }, replaces: false };
+  const ready: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, preview: [] }, replaces: false, certificates: {} };
   const out: DraftConnection = { ...ready, id: 'corporate-uns', adapter: 'sender', version: '2.0.0', points: [], found: [] };
 
   it('opens Site › Tags with the step band at the tag names step', async () => {

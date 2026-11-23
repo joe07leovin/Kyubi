@@ -177,6 +177,9 @@ function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch }: 
     </div>
     <section className="tags-panel" aria-labelledby="tags-pattern">
       <h2 id="tags-pattern">{t.pattern}</h2>
+      {/* The machine kinds found in the names (the typed position's values), once a source is
+          connected; the schema's dictionary only gives each its meaning. */}
+      {view.sources.length === 0 ? null : <KindsFound column={view.positions.find((c) => c.typed) ?? null} />}
       <p className="lead">{t.readFrom(sources)}<span className="mono">{view.example}</span>{t.positionsOf(view.positions.length, view.patterned, view.total)}</p>
       <div className="positions">
         {view.positions.map((column, at) => (
@@ -253,6 +256,19 @@ function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch }: 
       </ConfirmDialog>
     ) : null}
   </>;
+}
+
+/** The kinds of machine the names hold: each typed value's meaning and how many tags carry it. */
+function KindsFound({ column }: { readonly column: PatternColumn | null }) {
+  if (column === null || column.values.length === 0) {
+    return null;
+  }
+  return (
+    <div className="kinds-found">
+      <h3 className="caption">{t.kindsFound}</h3>
+      <ul className="plain chip-row">{column.values.map((v) => <li key={v.value} className="chip">{t.kindFound(v.meaning === '' ? v.value : v.meaning, v.count)}</li>)}</ul>
+    </div>
+  );
 }
 
 /** One position of the names: what it is (a level or ignored), each value with its meaning. */
