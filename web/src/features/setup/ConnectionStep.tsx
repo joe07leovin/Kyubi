@@ -6,7 +6,7 @@
 // secret store and is never shown again.
 import { Button } from '../../components/Button';
 import { useEffect, useRef, useState } from 'react';
-import type { AdapterChoice, Direction, DraftConnection, FlowsView, FoundPoint, SetupDraftView, SetupEdit, SetupField } from '../../api/types';
+import type { AdapterChoice, Direction, DraftCertificate, DraftConnection, FlowsView, FoundPoint, SetupDraftView, SetupEdit, SetupField } from '../../api/types';
 import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { Catalogue } from '../../components/Catalogue';
@@ -199,19 +199,23 @@ function NewConnection({ direction, pack, taken, edit, onAdded, onCancel }: {
 }) {
   const [name, setName] = useState(() => freeName(pack, taken));
   const fields = pack.setup.fields;
-  const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(fields.filter((f) => f.kind.type !== 'reference').map((f) => [f.id, f.default ?? ''])));
+  const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(fields.filter((f) => f.kind.type !== 'reference' && !isFileField(f)).map((f) => [f.id, f.default ?? ''])));
   const [secrets, setSecrets] = useState<Record<string, string>>({});
+  const [pems, setPems] = useState<Record<string, string>>({});
   const first = useRef<HTMLDivElement>(null);
   // Focus the first field where the panel opened; the page stays where it is.
   useEffect(() => { first.current?.querySelector<HTMLInputElement>('input, select, textarea')?.focus({ preventScroll: true }); }, []);
   const id = name.trim();
-  const missing = fields.some((f) => f.required && f.kind.type !== 'reference' && (values[f.id] ?? '').trim() === '');
+  const missing = fields.some((f) => f.required && f.kind.type !== 'reference' && (isFileField(f) ? (pems[f.id] ?? '') === '' : (values[f.id] ?? '').trim() === ''));
   const edits = (test: boolean): SetupEdit[] => {
     const set = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== ''));
     const out: SetupEdit[] = [{ edit: 'add', direction, id, adapter: pack.id, version: pack.version }];
     if (Object.keys(set).length > 0) { out.push({ edit: 'settings', id, values: set }); }
     for (const [field, value] of Object.entries(secrets)) {
       if (value !== '') { out.push({ edit: 'secret', id, field, value }); }
+    }
+    for (const [field, pem] of Object.entries(pems)) {
+      if (pem !== '') { out.push({ edit: 'certificate', id, field, pem }); }
     }
     if (test) { out.push({ edit: 'test', id }); }
     return out;
@@ -229,7 +233,9 @@ function NewConnection({ direction, pack, taken, edit, onAdded, onCancel }: {
         <fieldset key={g.title} className="field-group">
           <legend className="caption">{g.title}</legend>
           <div className="field-grid">
-            {g.fields.map((f) => (f.kind.type === 'reference'
+            {g.fields.map((f) => (isFileField(f)
+              ? <CertificateField key={f.id} id={`new-${direction}-${f.id}`} field={f} kept={null} picked={(pems[f.id] ?? '') !== ''} busy={edit.busy} upload={(pem) => { edit.clear(); setPems({ ...pems, [f.id]: pem }); }} />
+              : f.kind.type === 'reference'
               ? <div key={f.id} className="secret"><TextField id={`new-${direction}-${f.id}`} label={plainLabel(f.label)} type="password" autoComplete="new-password" value={secrets[f.id] ?? ''} onChange={(v) => { edit.clear(); setSecrets({ ...secrets, [f.id]: v }); }} /><p className="help">{t.secretNote}</p></div>
               : <Field key={f.id} id={`new-${direction}-${f.id}`} field={f} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />))}
           </div>
@@ -247,6 +253,47 @@ function NewConnection({ direction, pack, taken, edit, onAdded, onCancel }: {
   );
 }
 
+/** A field that takes a file the package reads (its own words say PEM): uploaded, never typed as a
+ * path the service could not read. */
+export function isFileField(field: SetupField): boolean {
+  return field.kind.type === 'text' && /\bPEM\b/u.test(`${field.label} ${field.help}`);
+}
+
+/** Upload a certificate (or key): the file is read here, sent to the engine, which keeps it where
+ * the service reads it; what it names and until when is shown once kept. */
+function CertificateField({ id, field, kept, picked = false, busy, upload }: {
+  readonly id: string;
+  readonly field: SetupField;
+  readonly kept: DraftCertificate | null;
+  readonly picked?: boolean;
+  readonly busy: boolean;
+  readonly upload: (pem: string) => void;
+}) {
+  const { now } = useEngine();
+  const [problem, setProblem] = useState<string | null>(null);
+  const read = (file: File | undefined) => {
+    if (file === undefined) { return; }
+    void file.text().then((text) => {
+      if (!text.trim().startsWith('-----BEGIN ')) { setProblem(t.notPem); return; }
+      setProblem(null);
+      upload(text);
+    });
+  };
+  return (
+    <div className="field certificate">
+      <span className="caption" id={`${id}-label`}>{field.label}</span>
+      <label className="btn-2 upload-file">
+        {t.uploadCertificate}
+        <input id={id} type="file" className="sr-only" accept=".pem,.crt,.cer,.key" aria-labelledby={`${id}-label`} disabled={busy} onChange={(e) => { read(e.target.files?.[0]); }} />
+      </label>
+      {kept === null ? (picked ? <p className="help">{t.certificatePicked}</p> : <p className="help">{field.help}</p>) : (
+        <p className="help">{kept.not_after_ms === null ? t.keyKept(kept.by, en.at24(kept.at_ms, now())) : t.certificateKept(kept.subject, en.at24(kept.not_after_ms, now()))}</p>
+      )}
+      {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}
+    </div>
+  );
+}
+
 /** A secret's label in plain words: "User name reference" reads "User name". */
 export function plainLabel(label: string): string {
   return label.replace(/\s+reference$/iu, '');
@@ -260,10 +307,11 @@ function Connection({ connection, direction, pack, edit }: {
 }) {
   const { now } = useEngine();
   const fields = pack?.setup.fields ?? [];
-  const plain = fields.filter((f) => f.kind.type !== 'reference');
+  const plain = fields.filter((f) => f.kind.type !== 'reference' && !isFileField(f));
   // What a person must fill is shown; optional settings wait behind More settings.
-  const asked = plain.filter((f) => f.required);
-  const more = plain.filter((f) => !f.required);
+  const files = fields.filter(isFileField);
+  const asked = [...plain.filter((f) => f.required), ...files.filter((f) => f.required)];
+  const more = [...plain.filter((f) => !f.required), ...files.filter((f) => !f.required)];
   const secret = fields.filter((f) => f.kind.type === 'reference');
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(plain.map((f) => [f.id, connection.values[f.id] ?? f.default ?? ''])));
   const changed = Object.fromEntries(Object.entries(values).filter(([k, v]) => (connection.values[k] ?? '') !== v));
@@ -281,14 +329,18 @@ function Connection({ connection, direction, pack, edit }: {
     <section className="cfgbox" aria-label={t.settingsOf(connection.id)}>
       {pack === null ? <p className="help">{t.noPackages(direction)}</p> : null}
       <div className="field-grid">
-        {asked.map((f) => <Field key={f.id} id={`${connection.id}-${f.id}`} field={f} connection={connection.id} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />)}
+        {asked.map((f) => (isFileField(f)
+          ? <CertificateField key={f.id} id={`${connection.id}-${f.id}`} field={f} kept={connection.certificates[f.id] ?? null} busy={edit.busy} upload={(pem) => { edit.submit({ edit: 'certificate', id: connection.id, field: f.id, pem }, () => undefined); }} />
+          : <Field key={f.id} id={`${connection.id}-${f.id}`} field={f} connection={connection.id} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />))}
         {secret.map((f) => <Secret key={f.id} connection={connection} field={f} edit={edit} />)}
       </div>
       {more.length === 0 ? null : (
         <details className="more-settings">
           <summary>{t.moreSettings(more.length)}</summary>
           <div className="field-grid">
-            {more.map((f) => <Field key={f.id} id={`${connection.id}-${f.id}`} field={f} connection={connection.id} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />)}
+            {more.map((f) => (isFileField(f)
+              ? <CertificateField key={f.id} id={`${connection.id}-${f.id}`} field={f} kept={connection.certificates[f.id] ?? null} busy={edit.busy} upload={(pem) => { edit.submit({ edit: 'certificate', id: connection.id, field: f.id, pem }, () => undefined); }} />
+              : <Field key={f.id} id={`${connection.id}-${f.id}`} field={f} connection={connection.id} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />))}
           </div>
         </details>
       )}
@@ -364,7 +416,7 @@ function Secret({ connection, field, edit }: { readonly connection: DraftConnect
     <div className="secret">
       {changing ? (
         <>
-          <TextField id={id} label={field.label} type="password" autoComplete="new-password" value={typed} onChange={(v) => { edit.clear(); setTyped(v); }} />
+          <TextField id={id} label={plainLabel(field.label)} type="password" autoComplete="new-password" value={typed} onChange={(v) => { edit.clear(); setTyped(v); }} />
           <div className="acts">
             <button type="button" className="btn-2" disabled={typed === '' || edit.busy} onClick={() => { edit.submit({ edit: 'secret', id: connection.id, field: field.id, value: typed }, () => { setTyped(''); setChanging(false); }); }}>{t.keepSecret}</button>
           </div>

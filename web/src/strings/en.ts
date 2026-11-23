@@ -592,7 +592,7 @@ export const en = {
     noMatch: 'No adapter matches.',
     pkgVersion: (v: string) => `v${v} · installed`,
     edit: 'Edit', editOf: (id: string) => `Edit ${id}`, settingUp: 'setting up', isNew: 'new',
-    addToSite: 'Add to site', groupConnection: 'Connection', groupLogin: 'Login', secretNote: 'Kept encrypted; never shown again.', cancel: 'Cancel', nameFirst: 'Name it first; this is how the log knows it.',
+    addToSite: 'Add to site', groupConnection: 'Connection', groupLogin: 'Login', secretNote: 'Kept encrypted; never shown again.', uploadCertificate: 'Upload certificate', notPem: 'This is not a PEM file: it should start with -----BEGIN.', certificatePicked: 'Chosen; kept when it is added.', certificateKept: (subject: string, until: string) => `For ${subject}, valid until ${until}`, keyKept: (by: string, at: string) => `Key kept by ${by} at ${at}; never shown again.`, cancel: 'Cancel', nameFirst: 'Name it first; this is how the log knows it.',
     keptInStore: 'Kept in the secret store',
     nothingLeaves: 'Nothing leaves this box yet; the sealed log keeps everything.',
     group: { site: 'Site', schema: 'Schema', tags: 'Tag names', starts: 'Starts', sources: (n: number) => `Sources · ${count(n)}`, outputs: (n: number) => `Outputs · ${count(n)}` },

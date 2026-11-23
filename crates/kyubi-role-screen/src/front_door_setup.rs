@@ -353,6 +353,7 @@ impl Ports {
                 .collect(),
             test: None,
             replaces: true,
+            certificates: std::collections::BTreeMap::new(),
         };
         draft.opened(direction, connection, person, now)
     }
@@ -813,12 +814,71 @@ impl Ports {
                             }
                         }
                     }
+                    api::SetupEdit::Certificate { id, field, pem } => {
+                        return self.keep_certificate(
+                            &next,
+                            id,
+                            field,
+                            &pem.0,
+                            person.as_str(),
+                            now,
+                        );
+                    }
                     _ => {}
                 }
                 next
             }
         };
         self.keep_draft(&next)
+    }
+
+    /// Keep an uploaded certificate or key where the service reads it (its own state folder; a
+    /// key private), then the draft that names it and says what it certifies.
+    fn keep_certificate(
+        &self,
+        next: &api::SetupDraft,
+        id: &str,
+        field: &str,
+        pem: &str,
+        by: &str,
+        now: i64,
+    ) -> Result<(), api::Error> {
+        let read = kyubi_security::pem_file::read(pem).map_err(|why| {
+            tracing::info!("certificate for {field} of {id} refused: {why}");
+            api::Error::InvalidRequest
+        })?;
+        let folder = kyubi_collector::state::dir(&self.config).join("certificates");
+        let path = folder.join(api::certificate_file(id, field));
+        let kept = std::fs::create_dir_all(&folder).and_then(|()| match read {
+            kyubi_security::pem_file::PemFile::Key => kyubi_fs::save_private(&path, pem.as_bytes()),
+            kyubi_security::pem_file::PemFile::Certificate { .. } => {
+                kyubi_fs::save(&path, pem.as_bytes())
+            }
+        });
+        kept.map_err(|e| {
+            tracing::warn!("the certificate for {field} of {id} was not kept: {e}");
+            api::Error::Unavailable
+        })?;
+        let (subject, not_after_ms) = match read {
+            kyubi_security::pem_file::PemFile::Certificate {
+                subject,
+                not_after_ms,
+            } => (subject, Some(not_after_ms)),
+            kyubi_security::pem_file::PemFile::Key => (String::new(), None),
+        };
+        tracing::info!("certificate for {field} of {id} uploaded by {by}");
+        let certified = next.certified(
+            id,
+            field,
+            &path.to_string_lossy(),
+            api::DraftCertificate {
+                subject,
+                not_after_ms,
+                by: by.to_owned(),
+                at_ms: now,
+            },
+        )?;
+        self.keep_draft(&certified)
     }
 
     /// Store the draft at rest (encrypted when the site encrypts).
