@@ -5,7 +5,7 @@ title = "MTConnect"
 icon = ["M8 5.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z", "M8 1.5v2", "M8 12.5v2", "M1.5 8h2", "M12.5 8h2", "M3.4 3.4l1.4 1.4", "M11.2 11.2l1.4 1.4", "M3.4 12.6l1.4-1.4"]
 tags = ["Plant", "Poll", "MTConnect"]
 # One line for the first run's "Choose what to connect".
-description = "Reads machine tools through an MTConnect agent."
+description = "Reads machine tools through their MTConnect agent."
 
 # How the release packages it (tools/package_adapters.py): one package per entry.
 

@@ -366,6 +366,17 @@ mod tests {
         )
         .unwrap();
         let known = profiles["profiles"].as_table().unwrap();
+        let screens: toml::Table =
+            toml::from_str(&std::fs::read_to_string(root.join("config/screens.toml")).unwrap())
+                .unwrap();
+        let words = &screens["cards"];
+        let longest = usize::try_from(words["one_line_chars"].as_integer().unwrap()).unwrap();
+        let banned: Vec<String> = words["banned_words"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|w| w.as_str().unwrap().to_lowercase())
+            .collect();
         let mut ticked = 0;
         for entry in std::fs::read_dir(root.join("connectors")).unwrap() {
             let card = entry.unwrap().path().join("card.toml");
@@ -376,6 +387,19 @@ mod tests {
                 .unwrap_or_else(|why| panic!("{}: {why}", card.display()));
             assert!(!offer.description.is_empty(), "{}", card.display());
             assert!(!offer.title.is_empty(), "{} has no title", card.display());
+            assert!(
+                offer.description.chars().count() <= longest,
+                "{}: one line longer than {longest}",
+                card.display()
+            );
+            for word in &banned {
+                let said = format!("{} {}", offer.title, offer.description).to_lowercase();
+                assert!(
+                    !said.contains(word.as_str()),
+                    "{}: says {word:?}",
+                    card.display()
+                );
+            }
             for profile in &offer.suggested_for {
                 assert!(known.contains_key(profile), "{}: {profile}", card.display());
             }

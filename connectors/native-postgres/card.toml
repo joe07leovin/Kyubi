@@ -5,7 +5,7 @@ title = "PostgreSQL"
 icon = ["M3 4.5c0-1.1 2.2-2 5-2s5 .9 5 2v7c0 1.1-2.2 2-5 2s-5-.9-5-2z", "M3 4.5c0 1.1 2.2 2 5 2s5-.9 5-2", "M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"]
 tags = ["Output", "SQL", "PostgreSQL"]
 # One line for the first run's "Choose what to connect".
-description = "Sends sealed readings to a PostgreSQL table."
+description = "Kyubi writes readings into a PostgreSQL table."
 
 # How the release packages it (tools/package_adapters.py): one package per entry.
 

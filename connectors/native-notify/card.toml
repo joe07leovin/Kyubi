@@ -4,7 +4,7 @@ title = "Notifications"
 icon = ["M2.5 4.5h11v7h-11z", "M2.5 4.5l5.5 4 5.5-4"]
 tags = ["Output", "Rules", "Notify"]
 # One line for the first run's "Choose what to connect".
-description = "Sends approved rule notifications by e-mail, Teams or Slack."
+description = "Sends approved rule alerts by e-mail, Teams or Slack."
 [[packages]]
 name = "native-notify"
 # Its own id (the manifest's): the one name installers and `adapters bundled --set` use.

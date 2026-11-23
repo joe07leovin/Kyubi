@@ -75,3 +75,10 @@ max_channels = 200000
 max_waiting = 100
 last_writes = 20
 max_known = 10000
+
+# How package cards (connectors/*/card.toml) are worded; checked on the shipped cards.
+[cards]
+# The longest one line a card may have, in characters.
+one_line_chars = 80
+# Words no card title or one line may use: internal jargon, not plant words.
+banned_words = ["admission", "sealed-through", "handoff", "bounded", "kokonoe", "payload", "idempotent", "contract", "envelope", "projection"]

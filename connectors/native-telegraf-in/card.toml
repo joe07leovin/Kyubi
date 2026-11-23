@@ -5,7 +5,7 @@ title = "Telegraf in"
 icon = ["M2.5 11a5.5 5.5 0 1 1 11 0", "M8 11l3-3.5", "M2.5 13.5h11"]
 tags = ["Plant", "Push", "Telegraf"]
 # One line for the first run's "Choose what to connect".
-description = "Takes metrics sent by Telegraf."
+description = "Telegraf sends its metrics to Kyubi."
 
 # How the release packages it (tools/package_adapters.py): one package per entry.
 

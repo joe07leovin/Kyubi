@@ -5,7 +5,7 @@ title = "BACnet"
 icon = ["M3 14V3h6v11", "M9 7h4v7", "M5 5h2", "M5 8h2", "M5 11h2", "M1.5 14h13"]
 tags = ["Plant", "Poll", "BACnet"]
 # One line for the first run's "Choose what to connect".
-description = "Reads BACnet/IP building and plant controllers."
+description = "Reads building and plant controllers on the network."
 
 # How the release packages it (tools/package_adapters.py): one package per entry.
 

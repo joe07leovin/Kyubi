@@ -1,11 +1,11 @@
 # What this package's card shows in the screens (its picture and tags); packed with the
 # package by tools/package_card.py and checked by the screens before they show it.
 # Its name as people say it; the cards show this, the id only in details.
-title = "IEC 60870-5-104"
+title = "IEC 104"
 icon = ["M9 1.5L3.5 9H8l-1 5.5L12.5 7H8z", "M1.5 14.5h13"]
 tags = ["Plant", "Push", "IEC 104"]
 # One line for the first run's "Choose what to connect".
-description = "Reads IEC 60870-5-104 stations."
+description = "Reads power and substation equipment (IEC 60870-5-104)."
 
 # How the release packages it (tools/package_adapters.py): one package per entry.
 

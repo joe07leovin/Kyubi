@@ -77,6 +77,9 @@ pub(crate) struct Screens {
     /// Longest sentence a person may give Ask for a rule, in bytes.
     #[serde(default = "sentence_bytes")]
     pub sentence_bytes: usize,
+    /// How package cards are worded: checked on the shipped cards (tests), not read at run time.
+    #[serde(default, rename = "cards")]
+    _cards: Option<serde::de::IgnoredAny>,
     /// Rule drafts kept at once; the oldest finished one makes room.
     #[serde(default = "drafts")]
     pub drafts: usize,
