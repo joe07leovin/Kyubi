@@ -51,6 +51,19 @@ describe('From drawings', () => {
     expect(fake.calls.some((c) => c.path === '/v1/context/apply')).toBe(true);
   });
 
+  it('never confirms findings that were not shown: Confirm waits and says why, Decline stays (UX-04)', async () => {
+    const more: DocumentsView = { ...view, documents: view.documents.map((d) => ({ ...d, not_shown: 3 })) };
+    const { node, fake } = engineFor({ 'look:documents': ok(more) }, <Drawings />, { settings: { ...settings, refresh_ms: 60_000 } });
+    render(node);
+    const doc = await screen.findByRole('region', { name: 'p101-datasheet.pdf' });
+    const confirm = within(doc).getByRole('button', { name: t.confirm(2) });
+    expect(confirm.hasAttribute('disabled')).toBe(true);
+    expect(within(doc).getByText(t.unseen(3))).toBeTruthy();
+    expect(within(doc).getByRole('button', { name: t.decline }).hasAttribute('disabled')).toBe(false);
+    fireEvent.click(confirm);
+    expect(fake.calls.some((c) => c.path === '/v1/context/review')).toBe(false);
+  });
+
   it('searches every page and names the page of each passage', async () => {
     const found = { ...view, passages: [{ name: 'p101-datasheet.pdf', version: VERSION, page: 2, text: 'High temperature alarm at 80 °C', score: 412 }] };
     const { node, fake } = engineFor({ 'look:documents': (body) => ({ status: 200, body: body.search === null ? view : found }) }, <Drawings />, { settings: { ...settings, refresh_ms: 60_000 } });

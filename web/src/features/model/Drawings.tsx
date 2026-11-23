@@ -115,7 +115,9 @@ function Document({ document: d, reload }: { readonly document: DocumentView; re
         <footer className="documents-actions">
           <span className="help">{t.unchanged}</span>
           <button type="button" className="btn-2" disabled={busy} onClick={() => { decide(false); }}>{t.decline}</button>
-          <Button className="btn" data-primary disabled={d.findings.length === 0} busy={busy} onClick={() => { decide(true); }}>{t.confirm(d.findings.length + d.not_shown)}</Button>
+          {/* Never confirm what was not seen (UX-04): only when every finding is on screen. */}
+          {d.not_shown > 0 ? <span className="help" id={`unseen-${d.version}`}>{t.unseen(d.not_shown)}</span> : null}
+          <Button className="btn" data-primary disabled={d.findings.length === 0 || d.not_shown > 0} aria-describedby={d.not_shown > 0 ? `unseen-${d.version}` : undefined} busy={busy} onClick={() => { decide(true); }}>{t.confirm(d.findings.length)}</Button>
         </footer>
       ) : (
         <StatusBadge tone={d.decision.confirmed ? 'ok' : 'none'} label={d.decision.confirmed ? t.confirmed(d.decision.by) : t.declined(d.decision.by)} />

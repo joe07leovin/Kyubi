@@ -262,6 +262,7 @@ export const en = {
     by: (reader: string) => `· ${reader}`,
     linked: (links: readonly string[]) => (links.length === 0 ? 'not linked to a machine or site yet' : `linked to ${links.join(', ')}`),
     adds: (n: number) => `This document adds · ${count(n)}`,
+    unseen: (n: number) => `${plural(n, 'finding is', 'findings are')} not shown here; confirming waits until every finding can be seen. Decline, or ask for the document again later.`,
     unchanged: 'Nothing changes until confirmed.',
     confirm: (n: number) => `Confirm ${count(n)} →`,
     decline: 'Decline',
