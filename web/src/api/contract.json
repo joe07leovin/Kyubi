@@ -1855,6 +1855,7 @@
       {
         "distinct": 1,
         "not_shown": 0,
+        "proposed": "the same in every name",
         "role": "area",
         "typed": false,
         "values": [
@@ -1869,6 +1870,7 @@
       {
         "distinct": 186,
         "not_shown": 3,
+        "proposed": null,
         "role": "equipment",
         "typed": true,
         "values": [
@@ -1883,6 +1885,7 @@
       {
         "distinct": 9,
         "not_shown": 0,
+        "proposed": null,
         "role": "signal",
         "typed": false,
         "values": [

@@ -1654,6 +1654,7 @@ impl Plant {
             after,
             limit,
             levels: &self.tag_levels,
+            profile: None,
             evidence: &self.tag_evidence,
             settings: &self.syntax,
             view: Self::view(state),

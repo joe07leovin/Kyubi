@@ -3147,6 +3147,10 @@ pub struct PatternValue {
 pub struct PatternColumn {
     /// The level it fills, or empty.
     pub role: String,
+    /// Why Kyubi proposes that level (`Sparkplug B: device`, `the same in every name`), while it
+    /// is only proposed; absent once the pattern is the person's own.
+    #[serde(default)]
+    pub proposed: Option<String>,
     /// Letters for the type, digits for which one.
     pub typed: bool,
     /// Distinct values (for a typed position: machines).

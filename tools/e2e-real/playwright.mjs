@@ -75,18 +75,24 @@ const page = await browser.newPage({ viewport: { width: 1366, height: 900 } });
 page.setDefaultTimeout(30000);
 const began = Date.now();
 let failed = null;
+// Expected-pending steps that failed: each is said, the walk goes on, and the run still fails.
+const pendingFailed = [];
 try {
   for (const [i, s] of WALK.entries()) {
     step(`${i + 1}/${WALK.length} ${s.say}${s.pending ? ' (expected-pending)' : ''}`);
     try {
       for (const a of s.act) await act(page, world, a);
+      if (s.pending) step(`  passed although expected-pending: drop its pending note`);
     } catch (e) {
+      if (!s.pending) throw e;
       // An expected-pending step still fails the run, said as such: never silently skipped.
-      if (s.pending) throw new Error(`EXPECTED-PENDING: ${s.pending}. ${e.message.split('\n')[0]}`);
-      throw e;
+      const said = `EXPECTED-PENDING ${i + 1}: ${s.pending}. ${e.message.split('\n')[0]}`;
+      step(said);
+      pendingFailed.push(said);
     }
   }
   step(`walked in ${Math.round((Date.now() - began) / 1000)} s`);
+  if (pendingFailed.length > 0) throw new Error(`${pendingFailed.length} expected-pending step(s) failed`);
   if (process.env.KYUBI_E2E_SHOTS) {
     mkdirSync(process.env.KYUBI_E2E_SHOTS, { recursive: true });
     await page.screenshot({ path: join(process.env.KYUBI_E2E_SHOTS, 'end.png'), fullPage: true });

@@ -302,6 +302,7 @@ function PositionCard({ at, column, view, role, meanings, onRole, onMeaning }: {
         {view.levels.map((l) => <option key={l.column} value={l.column}>{l.header}</option>)}
         <option value="">{t.ignore}</option>
       </select>
+      {column.proposed !== null && role === column.role && role !== '' ? <p className="help">{t.proposed(column.proposed)}</p> : null}
       <p className="help">{column.typed ? t.typed(n, column.distinct) : t.position(n, column.distinct)}</p>
       {long && all ? <TextField id={`position-find-${String(n)}`} label={t.findValue(n)} value={find} onChange={setFind} /> : null}
       <div className="position-values" role="group" aria-label={t.valuesOf(n)}>

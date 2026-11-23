@@ -1,0 +1,26 @@
+# How the MQTT and Sparkplug B package names a point read in Sparkplug B: <group>/<node>/<device>/
+# <metric> (spBv1.0 and the message type are not part of a point's name). Each position lists
+# the schema levels it is proposed to fill, first one the site's schema has; a person confirms.
+name = "Sparkplug B"
+adapters = ["native-mqtt-in"]
+# The package's wire language setting; Sparkplug B is its default.
+setting = "language"
+values = ["sparkplug-b.json"]
+when_absent = true
+separator = "/"
+
+[[positions]]
+kind = "group"
+levels = ["enterprise", "site"]
+
+[[positions]]
+kind = "node"
+levels = ["area", "unit"]
+
+[[positions]]
+kind = "device"
+levels = ["equipment"]
+
+[[positions]]
+kind = "metric"
+levels = ["signal"]

@@ -292,7 +292,7 @@ export const en = {
     kindFound: (kind: string, n: number) => `${kind} \u00b7 ${count(n)} found`,
     readFrom: (sources: string) => `Kyubi read this from the names ${sources} sent: `,
     positionsOf: (n: number, patterned: number, total: number) => ` has ${plural(n, 'position', 'positions')}; ${count(patterned)} of the ${count(total)} names have them. For each position, say what it is and what its values mean. Changes apply to every tag.`,
-    positionIs: (n: number) => `Position ${count(n)} is`, valuesOf: (n: number) => `Values of position ${count(n)}`, ignore: 'Ignore',
+    positionIs: (n: number) => `Position ${count(n)} is`, valuesOf: (n: number) => `Values of position ${count(n)}`, ignore: 'Ignore', proposed: (why: string) => `Proposed by Kyubi (${why}); placing the tags confirms it`,
     position: (n: number, values: number) => `Position ${count(n)} · ${plural(values, 'value', 'values')}`,
     typed: (n: number, machines: number) => `Position ${count(n)} · ${plural(machines, 'machine', 'machines')} · letter = type, number = which one`,
     more: (n: number) => `${count(n)} more values, each its own meaning`,

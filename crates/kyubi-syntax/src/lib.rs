@@ -6,6 +6,7 @@ pub mod check;
 pub mod infer;
 pub mod pack;
 pub mod pattern;
+pub mod roles;
 pub mod settings;
 pub mod trie;
 

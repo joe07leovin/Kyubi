@@ -750,7 +750,7 @@ export interface PatternPosition { readonly role: string; readonly typed: boolea
 export interface NamePattern { readonly separator: string; readonly positions: readonly PatternPosition[] }
 export type TagShow = 'all' | 'placed' | 'waiting' | 'fit' | 'misfit';
 export interface PatternValue { readonly value: string; readonly meaning: string; readonly count: number; readonly unit: string | null }
-export interface PatternColumn { readonly role: string; readonly typed: boolean; readonly distinct: number; readonly values: readonly PatternValue[]; readonly not_shown: number }
+export interface PatternColumn { readonly role: string; readonly proposed: string | null; readonly typed: boolean; readonly distinct: number; readonly values: readonly PatternValue[]; readonly not_shown: number }
 export interface PatternRow { readonly tag: TagRef; readonly name: string; readonly placed: boolean; readonly fits: boolean; readonly place: readonly string[]; readonly why: string; readonly last: string | null; readonly at_ms: number | null }
 /** Site › Tags: the naming pattern read from the tag names and the tags with their places. */
 export interface TagPatternView {

@@ -3182,11 +3182,23 @@ fn site_tags_reads_the_naming_pattern_places_all_that_fit_as_one_group_and_undoe
             .as_deref(),
         Some("rpm")
     );
-    // The person's meanings: what fits is placed where its name says.
+    // Kyubi proposes a level per position from its shape, marked as proposed; nothing is placed
+    // until a person places the tags (reviewed, applied, sealed).
+    let proposed: Vec<&str> = first
+        .pattern
+        .positions
+        .iter()
+        .map(|p| p.role.as_str())
+        .collect();
+    assert_eq!(proposed, ["site", "area", "", "equipment", "signal"]);
     assert!(
-        first.pattern.positions.iter().all(|p| p.role.is_empty()),
-        "only a person says which level"
+        first
+            .positions
+            .iter()
+            .all(|c| c.proposed.is_some() == !c.role.is_empty())
     );
+    assert_eq!((first.placed, first.waiting), (0, 18));
+    // The person's meanings: what fits is placed where its name says.
     let mut pattern = first.pattern.clone();
     for (position, level) in
         pattern

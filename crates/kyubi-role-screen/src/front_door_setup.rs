@@ -733,7 +733,12 @@ impl Ports {
             if applied.is_ok()
                 && let Err(e) = self.name_candidates(person.as_str())
             {
-                tracing::warn!("set-up signed, but the points to name were not added: {e:#}");
+                tracing::warn!(
+                    "set-up signed, but the points to name were not added yet (tried again): {e:#}"
+                );
+                if let Ok(mut pending) = self.naming_pending.lock() {
+                    *pending = Some(person.as_str().to_owned());
+                }
             }
             let _one = self
                 .setup_draft
