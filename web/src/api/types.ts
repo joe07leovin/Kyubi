@@ -513,14 +513,15 @@ export interface ModelTableView { readonly entity: string; readonly columns: rea
 export interface LinkKindView { readonly id: string; readonly forward: string; readonly back: string }
 /** Another machine at the end of a confirmed relation, with the words read from this one. */
 export interface LinkedNode { readonly relation: string; readonly word: string; readonly node: PlantNode }
-/** A relation a person proposed, waiting for a person. */
-export interface LinkProposalView { readonly id: string; readonly from: PlantNode; readonly relation: string; readonly word: string; readonly to: PlantNode; readonly why: string; readonly by: string; readonly at_ms: number }
+/** A relation a person proposed (or its removal), waiting for a person. */
+export interface LinkProposalView { readonly id: string; readonly from: PlantNode; readonly relation: string; readonly word: string; readonly to: PlantNode; readonly why: string; readonly by: string; readonly at_ms: number; readonly remove: boolean }
 export interface LinkProposalsView { readonly items: readonly LinkProposalView[]; readonly total: number; readonly digest: string }
 /** A sentence read as a relation: a draft a person checks and proposes. */
 export interface LinkDraftView { readonly from: PlantNode; readonly relation: string; readonly word: string; readonly to: PlantNode }
 /** A relation between two machines proposed or decided. */
 export type RelationshipChange =
   | { readonly operation: 'propose_relationship'; readonly from: string; readonly relation: string; readonly to: string; readonly why: string }
+  | { readonly operation: 'remove_relationship'; readonly from: string; readonly relation: string; readonly to: string; readonly why: string }
   | { readonly operation: 'decide_relationship'; readonly proposal: string; readonly approve: boolean };
 export interface RelationshipsView {
   readonly machine: PlantNode;

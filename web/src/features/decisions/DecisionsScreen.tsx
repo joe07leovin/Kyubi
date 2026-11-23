@@ -151,7 +151,7 @@ function LinksWaiting({ view, decide }: { readonly view: LinkProposalsView; read
       <tbody>
         <tr className="decision-group"><th colSpan={3} scope="colgroup"><span className="kind">{d.linkKind}</span><strong>{d.linksWaiting(view.total)}</strong></th></tr>
         {view.items.map((p) => {
-          const what = d.link(p.from.label, p.word, p.to.label);
+          const what = p.remove ? d.linkRemoval(p.from.label, p.word, p.to.label) : d.link(p.from.label, p.word, p.to.label);
           return (
             <tr key={p.id}>
               <td>{what}</td>

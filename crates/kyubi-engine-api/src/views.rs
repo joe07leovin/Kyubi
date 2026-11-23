@@ -600,6 +600,9 @@ pub struct LinkProposalView {
     pub by: String,
     /// When, ms since the epoch.
     pub at_ms: i64,
+    /// A removal of a confirmed relation, not an addition.
+    #[serde(default)]
+    pub remove: bool,
 }
 
 /// The relations waiting for a person, and the digest a proposal or decision is made on.

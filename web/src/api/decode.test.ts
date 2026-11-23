@@ -137,6 +137,8 @@ describe('the engine contract', () => {
     expect(fake.calls[contract.queries.length + 7]?.body).toEqual(linked);
     const decision: RelationshipChange = { operation: 'decide_relationship', proposal: 'l1', approve: true };
     expect(decision).toEqual(contract.link_decision);
+    const removal: RelationshipChange = { operation: 'remove_relationship', from: 'n1', relation: 'feeds', to: 'n5', why: 'the line was cut' };
+    expect(removal).toEqual(contract.link_removal);
     const changes: RuleChange[] = [{ change: 'pause' }, { change: 'resume' }, { change: 'send', version: 2 }, { change: 'discard', version: 2 }, { change: 'restore', version: 1 }, { change: 'offer', sites: ['Dublin bottling'] }];
     expect(changes).toEqual(contract.rule_changes);
   });

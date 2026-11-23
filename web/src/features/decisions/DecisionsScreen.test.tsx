@@ -154,4 +154,13 @@ describe('Decisions', () => {
     expect(screen.getByText(d.linkDone)).toBeTruthy();
     expectAccessible(container);
   });
+
+  it('names a waiting removal as a removal, so nobody approves it as an addition', async () => {
+    window.location.hash = '#/decisions?filter=relationships';
+    const removal = { ...contract.link_proposals, items: contract.link_proposals.items.map((p) => ({ ...p, remove: true })) };
+    const { node } = engineFor(engine({ 'look:link_proposals': ok(removal) }), <DecisionsScreen />);
+    render(node);
+    expect(await screen.findByRole('button', { name: d.approveOf(d.linkRemoval('P-101', 'feeds', 'Tank 2')) })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: d.approveOf(d.link('P-101', 'feeds', 'Tank 2')) })).toBeNull();
+  });
 });

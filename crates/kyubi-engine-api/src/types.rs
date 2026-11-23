@@ -834,7 +834,18 @@ pub enum RelationshipChange {
         /// Why, in the person's words.
         why: String,
     },
-    /// Approve or turn down a waiting proposal.
+    /// Propose removing a confirmed relation; it waits for a person like a proposal.
+    RemoveRelationship {
+        /// The first machine.
+        from: Name,
+        /// The pack's relation id.
+        relation: String,
+        /// The second machine.
+        to: Name,
+        /// Why, in the person's words.
+        why: String,
+    },
+    /// Approve or turn down a waiting proposal (an addition or a removal).
     DecideRelationship {
         /// The proposal.
         proposal: Name,

@@ -17,12 +17,24 @@ const BACK: &str = "fed by";
 /// What the simulated plant holds about relations.
 #[derive(Default)]
 pub(crate) struct Links {
-    /// Waiting: id, from, to, why, by, at.
-    waiting: Vec<(String, String, String, String, String, i64)>,
+    /// What waits for a person.
+    waiting: Vec<Waiting>,
     /// Confirmed: from, to.
     confirmed: Vec<(String, String)>,
     reviews: std::collections::BTreeMap<[u8; 32], (Caller, RelationshipChange)>,
     next: u64,
+}
+
+/// One relation waiting for a person: an addition, or the removal of a confirmed one.
+#[derive(Debug, Clone)]
+struct Waiting {
+    id: String,
+    from: String,
+    to: String,
+    why: String,
+    by: String,
+    at_ms: i64,
+    remove: bool,
 }
 
 fn node(id: &str) -> Result<PlantNode, Error> {
@@ -45,19 +57,17 @@ impl Links {
         ))
     }
 
-    fn view(
-        &self,
-        w: &(String, String, String, String, String, i64),
-    ) -> Result<LinkProposalView, Error> {
+    fn view(&self, w: &Waiting) -> Result<LinkProposalView, Error> {
         Ok(LinkProposalView {
-            id: Name::new(w.0.clone())?,
-            from: node(&w.1)?,
+            id: Name::new(w.id.clone())?,
+            from: node(&w.from)?,
             relation: RELATION.into(),
             word: FORWARD.into(),
-            to: node(&w.2)?,
-            why: w.3.clone(),
-            by: w.4.clone(),
-            at_ms: w.5,
+            to: node(&w.to)?,
+            why: w.why.clone(),
+            by: w.by.clone(),
+            at_ms: w.at_ms,
+            remove: w.remove,
         })
     }
 
@@ -87,7 +97,7 @@ impl Links {
         view.proposed = self
             .waiting
             .iter()
-            .filter(|w| w.1 == machine || w.2 == machine)
+            .filter(|w| w.from == machine || w.to == machine)
             .map(|w| self.view(w))
             .collect::<Result<_, _>>()?;
         Ok(())
@@ -170,13 +180,37 @@ impl Links {
                     || self
                         .waiting
                         .iter()
-                        .any(|w| w.1 == from.as_str() && w.2 == to.as_str())
+                        .any(|w| w.from == from.as_str() && w.to == to.as_str())
+                {
+                    return Err(Error::Conflict);
+                }
+            }
+            RelationshipChange::RemoveRelationship {
+                from,
+                relation,
+                to,
+                why,
+            } => {
+                if relation != RELATION || why.trim().is_empty() {
+                    return Err(Error::InvalidRequest);
+                }
+                if !self
+                    .confirmed
+                    .iter()
+                    .any(|c| c.0 == from.as_str() && c.1 == to.as_str())
+                {
+                    return Err(Error::NotFound);
+                }
+                if self
+                    .waiting
+                    .iter()
+                    .any(|w| w.from == from.as_str() && w.to == to.as_str())
                 {
                     return Err(Error::Conflict);
                 }
             }
             RelationshipChange::DecideRelationship { proposal, .. } => {
-                if !self.waiting.iter().any(|w| w.0 == proposal.as_str()) {
+                if !self.waiting.iter().any(|w| w.id == proposal.as_str()) {
                     return Err(Error::NotFound);
                 }
             }
@@ -203,24 +237,28 @@ impl Links {
             return None;
         }
         self.reviews.remove(key);
+        let remove = matches!(change, RelationshipChange::RemoveRelationship { .. });
         match change {
-            RelationshipChange::ProposeRelationship { from, to, why, .. } => {
+            RelationshipChange::ProposeRelationship { from, to, why, .. }
+            | RelationshipChange::RemoveRelationship { from, to, why, .. } => {
                 self.next += 1;
-                let by = owner.person.as_ref().map_or("", |p| p.as_str()).to_owned();
-                self.waiting.push((
-                    format!("proposal-{}", self.next),
-                    from.as_str().into(),
-                    to.as_str().into(),
-                    why.trim().into(),
-                    by,
+                self.waiting.push(Waiting {
+                    id: format!("proposal-{}", self.next),
+                    from: from.as_str().into(),
+                    to: to.as_str().into(),
+                    why: why.trim().into(),
+                    by: owner.person.as_ref().map_or("", |p| p.as_str()).to_owned(),
                     at_ms,
-                ));
+                    remove,
+                });
             }
             RelationshipChange::DecideRelationship { proposal, approve } => {
-                if let Some(at) = self.waiting.iter().position(|w| w.0 == proposal.as_str()) {
+                if let Some(at) = self.waiting.iter().position(|w| w.id == proposal.as_str()) {
                     let w = self.waiting.remove(at);
-                    if approve {
-                        self.confirmed.push((w.1, w.2));
+                    if approve && w.remove {
+                        self.confirmed.retain(|c| !(c.0 == w.from && c.1 == w.to));
+                    } else if approve {
+                        self.confirmed.push((w.from, w.to));
                     }
                 }
             }

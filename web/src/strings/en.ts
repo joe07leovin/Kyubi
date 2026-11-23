@@ -466,6 +466,7 @@ export const en = {
     learningDone: 'Recorded with your name and the time.',
     linkKind: 'Relationship', linksWaiting: (n: number) => `${count(n)} ${n === 1 ? 'relationship waits' : 'relationships wait'} for a person`,
     link: (from: string, word: string, to: string) => `${from} ${word} ${to}`,
+    linkRemoval: (from: string, word: string, to: string) => `Remove: ${from} ${word} ${to}`,
     proposedBy: (by: string) => `proposed by ${by}`,
     turnDown: 'Turn down', turnDownOf: (what: string) => `Turn down ${what}`,
     linkDone: 'Recorded with your name and the time. Approved relationships are in the model and every output.',

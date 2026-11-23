@@ -606,6 +606,7 @@
         },
         "id": "l1",
         "relation": "feeds",
+        "remove": false,
         "to": {
           "children": 0,
           "class": "tank",
@@ -619,6 +620,13 @@
       }
     ],
     "total": 1
+  },
+  "link_removal": {
+    "from": "n1",
+    "operation": "remove_relationship",
+    "relation": "feeds",
+    "to": "n5",
+    "why": "the line was cut"
   },
   "machines": {
     "page": {

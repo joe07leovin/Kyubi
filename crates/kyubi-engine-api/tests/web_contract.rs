@@ -337,13 +337,14 @@ fn samples() -> serde_json::Value {
         },
         "machines": MachinesView { view: digest(), total: 1, places: 1, page: Page { items: vec![MachineView { node: PlantNode { id: name("n1"), label: "Press 1".into(), level: Some("custom-owner".into()), class: Some("press".into()), children: 0, measures: 1 }, place: "Packaging".into(), schema: "company-schema".into(), kind: Some("press".into()), requirements: vec!["press must have temperature".into()], sources: vec!["press-1".into()], last: None }], next: None } },
         "link_proposals": LinkProposalsView {
-            items: vec![LinkProposalView { id: name("l1"), from: PlantNode { id: name("n1"), label: "P-101".into(), level: Some("equipment".into()), class: Some("pump".into()), children: 0, measures: 1 }, relation: "feeds".into(), word: "feeds".into(), to: PlantNode { id: name("n5"), label: "Tank 2".into(), level: Some("equipment".into()), class: Some("tank".into()), children: 0, measures: 1 }, why: "the drawing shows the line".into(), by: "operator".into(), at_ms: 1 }],
+            items: vec![LinkProposalView { id: name("l1"), from: PlantNode { id: name("n1"), label: "P-101".into(), level: Some("equipment".into()), class: Some("pump".into()), children: 0, measures: 1 }, relation: "feeds".into(), word: "feeds".into(), to: PlantNode { id: name("n5"), label: "Tank 2".into(), level: Some("equipment".into()), class: Some("tank".into()), children: 0, measures: 1 }, why: "the drawing shows the line".into(), by: "operator".into(), at_ms: 1, remove: false }],
             total: 1,
             digest: digest(),
         },
         "link_draft": LinkDraftView { from: PlantNode { id: name("n1"), label: "P-101".into(), level: Some("equipment".into()), class: Some("pump".into()), children: 0, measures: 1 }, relation: "feeds".into(), word: "feeds".into(), to: PlantNode { id: name("n5"), label: "Tank 2".into(), level: Some("equipment".into()), class: Some("tank".into()), children: 0, measures: 1 } },
         "link_change": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name("relationships"), digest: digest() }, edit: None, relationship: Some(RelationshipChange::ProposeRelationship { from: name("n1"), relation: "feeds".into(), to: name("n5"), why: "the drawing shows the line".into() }) },
         "link_decision": RelationshipChange::DecideRelationship { proposal: name("l1"), approve: true },
+        "link_removal": RelationshipChange::RemoveRelationship { from: name("n1"), relation: "feeds".into(), to: name("n5"), why: "the line was cut".into() },
         "relationships": RelationshipsView {
             machine: PlantNode { id: name("n1"), label: "P-101".into(), level: Some("equipment".into()), class: Some("centrifugal pump".into()), children: 0, measures: 1 },
             schema: "isa95-isa88".into(),

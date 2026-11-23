@@ -3630,4 +3630,86 @@ fn a_proposed_relation_waits_for_a_person_and_once_approved_is_in_the_graph_and_
         context.things.iter().filter(|t| t.entity == "flow").count(),
         1
     );
+    // Removing it goes the same way: proposed, waiting for a person, then approved.
+    let remove = |from: &api::Name, to: &api::Name| api::RelationshipChange::RemoveRelationship {
+        from: from.clone(),
+        relation: "feeds".to_owned(),
+        to: to.clone(),
+        why: "the line was cut at the last shutdown".to_owned(),
+    };
+    let before = link_proposals(&ports);
+    run(async {
+        // Only a confirmed relation can be removed.
+        assert_eq!(
+            review(
+                &ports,
+                &person("operator"),
+                link_change(before.digest, remove(&b.id, &a.id))
+            )
+            .await
+            .err(),
+            Some(api::Error::NotFound)
+        );
+        let reviewed = review(
+            &ports,
+            &person("operator"),
+            link_change(before.digest, remove(&a.id, &b.id)),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            apply(&ports, &person("operator"), reviewed).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
+    });
+    let waiting = link_proposals(&ports);
+    assert_eq!((waiting.total, waiting.items[0].remove), (1, true));
+    // While it waits the relation stands.
+    assert_eq!(relationships_of(&ports, &a.id).links_out.len(), 1);
+    run(async {
+        let reviewed = review(
+            &ports,
+            &person("engineer"),
+            link_change(
+                waiting.digest,
+                api::RelationshipChange::DecideRelationship {
+                    proposal: waiting.items[0].id.clone(),
+                    approve: true,
+                },
+            ),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            apply(&ports, &person("engineer"), reviewed).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
+    });
+    // Gone from the graph both ways and from the confirmed set; the hub keeps who removed it.
+    assert!(relationships_of(&ports, &a.id).links_out.is_empty());
+    assert!(relationships_of(&ports, &b.id).links_in.is_empty());
+    assert!(ports.confirmed_links().unwrap().is_empty());
+    assert_eq!(ports.hub_links().unwrap()[0].1, "removed");
+    let gone = kyubi_context::context_mapping::snapshot_with_links(
+        &p.context,
+        &p.configured,
+        &rows,
+        &ports.confirmed_links().unwrap(),
+        "v".into(),
+        1,
+    )
+    .unwrap();
+    assert_eq!(gone.things.iter().filter(|t| t.entity == "flow").count(), 0);
+    // And it can be proposed again.
+    run(async {
+        assert!(
+            review(
+                &ports,
+                &person("operator"),
+                link_change(link_proposals(&ports).digest, propose("feeds"))
+            )
+            .await
+            .is_ok()
+        );
+    });
 }
