@@ -1511,6 +1511,7 @@ log_dir={:?}
             LogMode::Sealing,
             Arc::new(crate::log_view::NoAlarms),
         )
+        .plaintext("test fixture")
         .build()
         .unwrap();
         let mut writer = WalWriter::<Sealing>::open(cfg).await.unwrap();
@@ -1564,6 +1565,7 @@ log_dir={:?}
             LogMode::Sealing,
             Arc::new(crate::log_view::NoAlarms),
         )
+        .plaintext("test fixture")
         .build()
         .unwrap();
         let mut writer = WalWriter::<Sealing>::open(cfg).await.unwrap();
@@ -1737,6 +1739,7 @@ log_dir={:?}
             LogMode::Sealing,
             Arc::new(crate::log_view::NoAlarms),
         )
+        .plaintext("test fixture")
         .build()
         .unwrap();
         let mut writer = WalWriter::<Sealing>::open(cfg).await.unwrap();
@@ -1803,6 +1806,7 @@ log_dir={:?}
             LogMode::Sealing,
             Arc::new(crate::log_view::NoAlarms),
         )
+        .plaintext("test fixture")
         .build()
         .unwrap();
         let mut writer = WalWriter::<Sealing>::open(cfg).await.unwrap();
@@ -1864,6 +1868,7 @@ log_dir={:?}
             LogMode::Sealing,
             Arc::new(crate::log_view::NoAlarms),
         )
+        .plaintext("test fixture")
         .build()
         .unwrap();
         let mut writer = WalWriter::<Sealing>::open(cfg).await.unwrap();

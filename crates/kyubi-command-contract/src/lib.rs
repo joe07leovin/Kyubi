@@ -11,6 +11,8 @@ pub mod command;
 pub mod command_execution;
 #[cfg(feature = "test-support")]
 pub mod testing;
+/// What a write driver is given and answers: the adapter-facing write contract.
+pub mod write;
 
 /// The owners of this crate's kinds, for a reader built by the composition root.
 pub fn owners() -> Vec<Box<dyn kyubi_core::KindOwner>> {

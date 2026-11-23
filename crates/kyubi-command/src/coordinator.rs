@@ -1,6 +1,8 @@
 use crate::journal::Journal;
 use crate::ledger::{Entry, Ledger};
-use crate::{CommandState, LedgerLimits, NativeWrite, WriteOutcome, WriteTimeout};
+use kyubi_command_contract::write::{NativeWrite, WriteOutcome, WriteTimeout};
+
+use crate::{CommandState, LedgerLimits};
 use kyubi_command_contract::command::{
     CommandAudit, CommandId, CommandPolicy, CommandRequest, CommandReview,
 };

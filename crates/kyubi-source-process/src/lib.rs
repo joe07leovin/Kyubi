@@ -7,6 +7,8 @@ pub use capabilities::{Factory, InvocationPurpose};
 pub use kyubi_process::data;
 #[cfg(feature = "test-support")]
 pub mod conformance;
+/// A native source package's manifest and its check at start.
+pub mod package;
 pub mod server;
 use kyubi_adapter_contract::{
     adapter::{InstalledAdapter, ReadCapability, ResourceKind},

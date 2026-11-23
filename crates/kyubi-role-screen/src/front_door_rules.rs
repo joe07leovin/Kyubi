@@ -114,11 +114,11 @@ impl api::Rules for Ports {
             if !names.errors.is_empty() {
                 return Err(api::Error::InvalidRequest);
             }
-            book.record(&me.config, &person, &change, (me.now)().get())?;
+            book.record(&me.definitions, &person, &change, (me.now)().get())?;
             // Approved with names the model does not have yet: Kyubi holds it until they exist.
             if !names.waiting_for.is_empty() {
                 book.hold(
-                    &me.config,
+                    &me.definitions,
                     change.candidate.id.as_str(),
                     &names.waiting_for,
                     (me.now)().get(),
@@ -166,7 +166,7 @@ impl Ports {
         let mut started = 0;
         for rule in waiting {
             if rule.waiting_for.iter().all(|n| names.contains(n))
-                && book.hold(&self.config, &rule.id, &[], (self.now)().get())?
+                && book.hold(&self.definitions, &rule.id, &[], (self.now)().get())?
             {
                 tracing::info!(rule = %rule.id, "a rule held for its tags starts: they are in the model");
                 started += 1;

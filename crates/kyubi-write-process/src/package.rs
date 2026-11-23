@@ -4,8 +4,8 @@ use kyubi_adapter_contract::adapter_write::{
     DriverOpen, DriverReply, DriverRequest, IntakeOpen, IntakeReply, IntakeRequest, WireNotSent,
     WireOutcome,
 };
-use kyubi_command::{NativeWrite, WriteDriver, WriteTimeout};
 use kyubi_command_contract::command::CommandId;
+use kyubi_command_contract::write::{NativeWrite, WriteDriver, WriteTimeout};
 use kyubi_core::{BoxFuture, ChannelAddress, DeviceId, PayloadEncoding, SourceChannel};
 use kyubi_process::framing::{FrameError, PrivateInput};
 use std::future::Future;

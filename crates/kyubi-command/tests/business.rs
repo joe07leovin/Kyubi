@@ -3,8 +3,8 @@
 use kyubi_adapter_contract::submission::{IdentityPart, MAX_PAYLOAD_BYTES, Revision};
 use kyubi_business::business_action::BusinessTarget;
 use kyubi_command::business::*;
-use kyubi_command::{NotSentReason, WriteTimeout};
 use kyubi_command_contract::command::CommandId;
+use kyubi_command_contract::write::{NotSentReason, WriteTimeout};
 use kyubi_core::BoxFuture;
 
 fn part(value: &str) -> IdentityPart {
@@ -119,6 +119,7 @@ async fn typed_business_audit_survives_real_wal_close_and_reopen() {
             Arc::new(RecordingAlarms::new()),
         )
         .storage(Arc::new(storage.clone()))
+        .plaintext("test fixture")
         .build()
         .unwrap()
     };

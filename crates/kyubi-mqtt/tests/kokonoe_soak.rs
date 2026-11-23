@@ -132,6 +132,7 @@ async fn run_soak(client_prefix: &str, check: SubscriberCheck) {
         LogMode::Sealing,
         Arc::new(RecordingAlarms::new()),
     )
+    .plaintext("test fixture")
     .build()
     .unwrap();
     let mut writer = WalWriter::open(cfg).await.unwrap();

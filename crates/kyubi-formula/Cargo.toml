@@ -11,6 +11,7 @@ publish.workspace = true
 engine = "library"
 
 [dependencies]
+kyubi-strict.workspace = true
 kyubi-core.workspace = true
 kyubi-fs.workspace = true
 kyubi-business.workspace = true

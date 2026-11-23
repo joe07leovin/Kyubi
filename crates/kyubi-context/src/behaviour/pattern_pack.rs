@@ -268,8 +268,7 @@ impl Patterns {
             .as_deref()
             .ok_or("pattern packs are selected without a folder")?;
         let mut catalog = BTreeMap::new();
-        for text in crate::pack_files::read(directory, budget, "pattern")? {
-            let pack: Pack = toml::from_str(&text).map_err(|_| "invalid pattern declaration")?;
+        for pack in crate::pack_files::load::<Pack>(directory, budget, "pattern")? {
             if pack.id.is_empty() || catalog.insert(pack.id.clone(), pack).is_some() {
                 return Err("empty or duplicate pattern identifier".into());
             }

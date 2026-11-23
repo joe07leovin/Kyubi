@@ -70,6 +70,7 @@ async fn shared_contract_works_with_memory_and_real_wal_without_adapter_changes(
             Arc::new(RecordingAlarms::new()),
         )
         .storage(Arc::new(faults.clone()))
+        .plaintext("test fixture")
         .build()
         .unwrap()
     };
@@ -197,6 +198,7 @@ async fn failed_approval_append_stops_writes_and_preserves_the_last_receipt() {
         Arc::new(RecordingAlarms::new()),
     )
     .storage(Arc::new(faults.clone()))
+    .plaintext("test fixture")
     .build()
     .unwrap();
     let store = WalWriter::<Sealing>::open(config).await.unwrap();

@@ -76,11 +76,29 @@ type Seal = (DocumentRecord, mpsc::SyncSender<bool>);
 /// The document engine's read side and its thread.
 pub(crate) struct DocumentSide {
     shared: RwLock<Shared>,
-    seal: mpsc::SyncSender<Seal>,
+    seal: Option<mpsc::SyncSender<Seal>>,
+    /// The engine's thread: joined when the side goes, so its log is closed before a next
+    /// engine of this process opens it.
+    thread: std::sync::Mutex<Option<std::thread::JoinHandle<()>>>,
     /// The folder uploads are put in (scanned like every document folder).
     folder: PathBuf,
     /// Largest document kept.
     document_bytes: usize,
+}
+
+impl Drop for DocumentSide {
+    fn drop(&mut self) {
+        // Closing the queue ends the engine's loop; it closes its log, then its thread ends.
+        drop(self.seal.take());
+        let thread = self.thread.get_mut().ok().and_then(Option::take);
+        // The engine's own thread can hold the last reference for a moment: it never joins
+        // itself (it is already on its way out).
+        if let Some(thread) = thread
+            && thread.thread().id() != std::thread::current().id()
+        {
+            let _ = thread.join();
+        }
+    }
 }
 
 /// The site's data keys, when it has them: documents are kept only encrypted.
@@ -119,12 +137,12 @@ impl DocumentSide {
             .enable_all()
             .build()
             .context("cannot start the document engine")?;
-        let wal = WalConfig::builder(
+        let wal = kyubi_collector::at_rest::chosen(WalConfig::builder(
             &log_dir,
             LogId::derived(edge),
             LogMode::Sealing,
             Arc::new(kyubi_collector::log_view::NoAlarms),
-        )
+        ))
         .policy(policy.storage)
         .owners(owners.clone())
         .build()
@@ -145,14 +163,15 @@ impl DocumentSide {
                 hints: std::collections::BTreeMap::new(),
                 proposed: settings.proposed,
             }),
-            seal,
+            seal: Some(seal),
+            thread: std::sync::Mutex::new(None),
             folder: folder.clone(),
             document_bytes: settings.document_bytes,
         });
         let worker = Arc::downgrade(&side);
         let config = config.to_owned();
         let (opened, ready) = mpsc::sync_channel(1);
-        std::thread::Builder::new()
+        let thread = std::thread::Builder::new()
             .name("kyubi-documents".into())
             .spawn(move || {
                 runtime.block_on(async move {
@@ -218,6 +237,9 @@ impl DocumentSide {
                 });
             })
             .context("cannot start the document engine")?;
+        if let Ok(mut slot) = side.thread.lock() {
+            *slot = Some(thread);
+        }
         ready
             .recv()
             .map_err(|_| anyhow!("the document engine did not start"))??;
@@ -473,6 +495,8 @@ impl DocumentSide {
         for record in std::iter::once(record).chain(links) {
             let (done, sealed) = mpsc::sync_channel(1);
             self.seal
+                .as_ref()
+                .ok_or(api::Error::TryLater)?
                 .try_send((record, done))
                 .map_err(|_| api::Error::TryLater)?;
             if !sealed.recv().unwrap_or(false) {
@@ -632,8 +656,8 @@ impl Rebuild {
         Ok((Some(wal), documents, index))
     }
 
-    /// The open writer, opened (and its folder made) on first use; an earlier engine of this
-    /// process may still be closing it, so it is tried for ten seconds.
+    /// The open writer, opened (and its folder made) on first use. An earlier engine of this
+    /// process has closed it: dropping its side joins its thread after the log is closed.
     async fn writer<'a>(
         &self,
         wal: &'a mut Option<WalWriter<Sealing>>,
@@ -642,17 +666,9 @@ impl Rebuild {
             if std::fs::create_dir_all(&self.log_dir).is_err() {
                 return None;
             }
-            for _ in 0..100 {
-                match WalWriter::<Sealing>::open(self.wal.clone()).await {
-                    Ok(opened) => {
-                        *wal = Some(opened);
-                        break;
-                    }
-                    Err(e) => {
-                        tracing::debug!("the documents log is not open yet: {e}");
-                        tokio::time::sleep(Duration::from_millis(100)).await;
-                    }
-                }
+            match WalWriter::<Sealing>::open(self.wal.clone()).await {
+                Ok(opened) => *wal = Some(opened),
+                Err(e) => tracing::warn!("the documents log cannot be opened: {e}"),
             }
         }
         wal.as_mut()

@@ -659,3 +659,41 @@ fn results_are_sealed_and_read_back_as_a_named_kind() {
     });
     assert!(Record::of(&bad).is_err());
 }
+
+#[test]
+fn every_shipped_formula_pack_reads_the_same_from_toml_and_from_strict_yaml() {
+    let limits = kyubi_strict::Limits::shipped();
+    let dir = repo("config/formulas");
+    let mut tomls = Vec::new();
+    let mut yamls = Vec::new();
+    let mut names: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    names.sort();
+    for path in names {
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let text = std::fs::read_to_string(&path).unwrap();
+        let yaml = kyubi_strict::to_yaml(
+            &kyubi_strict::parse(&text, kyubi_strict::Format::Toml, limits).unwrap(),
+        );
+        yamls.push((name.replace(".toml", ".yaml"), yaml));
+        tomls.push((name, text));
+    }
+    let from_toml = Catalogue::load(&tomls, &units(), &settings()).unwrap();
+    let from_yaml = Catalogue::load(&yamls, &units(), &settings()).unwrap();
+    // The same model: every formula, input and unit, in the same order.
+    assert_eq!(format!("{from_toml:?}"), format!("{from_yaml:?}"));
+    // A YAML pack with a key twice is refused at its line.
+    let twice = vec![(
+        "x.yaml".to_owned(),
+        "edition: \"1\"\nedition: \"2\"\n".to_owned(),
+    )];
+    let error = Catalogue::load(&twice, &units(), &settings())
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("line 2") && error.contains("written twice"),
+        "{error}"
+    );
+}

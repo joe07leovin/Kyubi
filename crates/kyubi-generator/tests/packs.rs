@@ -598,3 +598,34 @@ fn hostile_bytes_never_crash_the_import_reader() {
     })
     .unwrap();
 }
+
+#[test]
+fn every_shipped_pack_reads_the_same_from_toml_and_from_strict_yaml() {
+    let strict = kyubi_strict::Limits::shipped();
+    for name in PACKS {
+        let folder = root().join("generate/packs").join(name);
+        let copy = std::env::temp_dir().join(format!("kyubi-pack-{}-{name}", std::process::id()));
+        std::fs::create_dir_all(&copy).unwrap();
+        for file in std::fs::read_dir(&folder).unwrap() {
+            let path = file.unwrap().path();
+            if path.file_name().is_some_and(|n| n == "pack.toml") {
+                let text = std::fs::read_to_string(&path).unwrap();
+                let yaml = kyubi_strict::to_yaml(
+                    &kyubi_strict::parse(&text, kyubi_strict::Format::Toml, strict).unwrap(),
+                );
+                std::fs::write(copy.join("pack.yaml"), yaml).unwrap();
+            } else if path.is_file() {
+                std::fs::copy(&path, copy.join(path.file_name().unwrap())).unwrap();
+            }
+        }
+        // The same model: the same files, byte for byte, with the same digests.
+        let (set, files) = pack(name).generate(&demo(), 7, limits()).unwrap();
+        let (again, again_files) = Pack::load(&copy, limits())
+            .unwrap()
+            .generate(&demo(), 7, limits())
+            .unwrap();
+        assert!(set.same_files(&again), "{name}");
+        assert_eq!(files, again_files, "{name}");
+        std::fs::remove_dir_all(&copy).unwrap();
+    }
+}

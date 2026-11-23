@@ -485,6 +485,7 @@ impl Config {
                     kyubi_core::LogKind::Mapping,
                     policy.storage,
                     owners,
+                    |b| b.plaintext("the gateway process holds no site cipher"),
                 )
                 .map(|value| {
                     value.map(|(log, change)| kyubi_config::workspace_snapshot::MappingAudit {

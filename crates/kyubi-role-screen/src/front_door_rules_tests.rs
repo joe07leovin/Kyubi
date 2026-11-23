@@ -104,12 +104,12 @@ impl kyubi_base::role::RuleBook for Book {
     }
     fn record(
         &self,
-        config: &Path,
+        config: &kyubi_collector::definitions_log::Writing,
         person: &str,
         change: &api::RuleChangeRequest,
         _: i64,
     ) -> Result<(), api::Error> {
-        if self.check(config, person, change)? {
+        if self.check(config.config(), person, change)? {
             return Err(api::Error::ApprovalRequired);
         }
         self.recorded
@@ -120,7 +120,7 @@ impl kyubi_base::role::RuleBook for Book {
     }
     fn propose(
         &self,
-        _: &Path,
+        _: &kyubi_collector::definitions_log::Writing,
         _: &str,
         _: &str,
         _: &[u8],
@@ -130,7 +130,7 @@ impl kyubi_base::role::RuleBook for Book {
     }
     fn hold(
         &self,
-        _: &Path,
+        _: &kyubi_collector::definitions_log::Writing,
         rule: &str,
         waiting_for: &[String],
         _: i64,

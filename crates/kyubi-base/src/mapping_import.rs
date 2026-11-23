@@ -257,9 +257,12 @@ mod tests {
             out: Some(file.to_owned()),
             keep: None,
         };
-        crate::commands::mapping_export::run(&config_in(dir_of(file)), &args, |_, _| {
-            panic!("Demo export must not construct a package host")
-        })
+        crate::commands::mapping_export::run(
+            &crate::role::RolePorts::for_tests(),
+            &config_in(dir_of(file)),
+            &args,
+            |_, _| panic!("Demo export must not construct a package host"),
+        )
         .unwrap();
     }
 
@@ -280,6 +283,7 @@ mod tests {
         };
         let (mut out, mut problems) = (Vec::new(), Vec::new());
         let result = run_with(
+            &crate::role::RolePorts::for_tests(),
             &config_in(dir_of(file)),
             &args,
             &mut answer.as_bytes(),
@@ -435,7 +439,13 @@ mod tests {
             demo_plant: true,
         };
         let (mut out, mut problems) = (Vec::new(), Vec::new());
-        let result = check_with(&config_in(dir_of(file)), &args, &mut out, &mut problems);
+        let result = check_with(
+            &crate::role::RolePorts::for_tests(),
+            &config_in(dir_of(file)),
+            &args,
+            &mut out,
+            &mut problems,
+        );
         (
             result,
             String::from_utf8(out).unwrap(),
@@ -815,9 +825,12 @@ mod tests {
             out: Some(out_file.clone()),
             keep: None,
         };
-        crate::commands::mapping_export::run(&dir.path().join("channels.toml"), &args, |_, _| {
-            panic!("Demo export must not construct a package host")
-        })
+        crate::commands::mapping_export::run(
+            &crate::role::RolePorts::for_tests(),
+            &dir.path().join("channels.toml"),
+            &args,
+            |_, _| panic!("Demo export must not construct a package host"),
+        )
         .unwrap();
         let rows = read_mapping(
             &schema_fixture::schema(),
@@ -871,6 +884,7 @@ mod tests {
         };
         let mut warnings = Vec::new();
         let result = run_with(
+            &crate::role::RolePorts::for_tests(),
             &config_in(dir_of(file)),
             &args,
             &mut std::io::empty(),
@@ -895,8 +909,18 @@ mod tests {
             export_demo(&a, format);
             export_demo(&bb, format);
             let schema = schema_fixture::schema();
-            let mut ad = crate::commands::mapping_export::read_state_context(&schema, &a).unwrap();
-            let mut bd = crate::commands::mapping_export::read_state_context(&schema, &bb).unwrap();
+            let mut ad = crate::commands::mapping_export::read_state_context(
+                &crate::role::RolePorts::for_tests(),
+                &schema,
+                &a,
+            )
+            .unwrap();
+            let mut bd = crate::commands::mapping_export::read_state_context(
+                &crate::role::RolePorts::for_tests(),
+                &schema,
+                &bb,
+            )
+            .unwrap();
             assert_eq!(ad.export.as_ref().unwrap().base_digest, "none");
             assert!(!ad.export.as_ref().unwrap().captured_at.is_empty());
             for r in &mut ad.rows {
@@ -938,8 +962,12 @@ mod tests {
             // Export a fresh file from B's current mapping, preserving both tags.
             let fresh = dir.path().join(format!("fresh.{ext}"));
             export_demo(&fresh, format);
-            let mut data =
-                crate::commands::mapping_export::read_state_context(&schema, &fresh).unwrap();
+            let mut data = crate::commands::mapping_export::read_state_context(
+                &crate::role::RolePorts::for_tests(),
+                &schema,
+                &fresh,
+            )
+            .unwrap();
             assert_eq!(data.export.as_ref().unwrap().base_digest, head);
             for r in &mut data.rows {
                 if r.address.ends_with(FIVE[2]) {

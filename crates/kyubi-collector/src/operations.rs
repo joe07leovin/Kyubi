@@ -812,6 +812,7 @@ mod tests {
             kyubi_wal::LogMode::Sealing,
             Arc::new(crate::log_view::NoAlarms),
         )
+        .plaintext("test fixture")
         .build()
         .unwrap();
         let writer = kyubi_wal::WalWriter::<kyubi_wal::Sealing>::open_blocking(cfg).unwrap();

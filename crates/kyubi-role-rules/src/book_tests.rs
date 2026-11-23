@@ -1,5 +1,7 @@
 use super::*;
 use kyubi_base::role::RuleBook as _;
+use kyubi_core::LogStore as _;
+use kyubi_wal::{Sealing, WalWriter};
 
 const RULE: &str = "schema: kyubi.rule/v1\nid: hot-tank\nversion: 1\nabout: Hot tank\nowner: role:operator\nscope:\n  for_each:\n    kind: tank\n    where: this.name == \"TK-201\"\ninputs:\n  temp:\n    of: this\n    measure: temperature\n    unit: Cel\n    quality: good\n    hold_up_to: 10s\nwhen:\n- on_change:\n  - temp\nresult:\n  name: high temperature\n  kind: flag\n  condition: temp > 80\ntests: rules/hot-tank.test.yaml\n";
 
@@ -40,8 +42,14 @@ fn an_asked_rule_waits_is_approved_by_another_person_then_paused_and_restored() 
     assert!(Kept.rules(&config, 10).unwrap().items.is_empty());
     let asked = "Flag tank TK-201 above 80 degrees Celsius";
     assert_eq!(
-        Kept.propose(&config, "engineer", asked, RULE.as_bytes(), 5)
-            .unwrap(),
+        Kept.propose(
+            &kyubi_collector::definitions_log::Writing::definitions(&config),
+            "engineer",
+            asked,
+            RULE.as_bytes(),
+            5
+        )
+        .unwrap(),
         ("hot-tank".into(), 1)
     );
     let view = rule(&config);
@@ -60,12 +68,23 @@ fn an_asked_rule_waits_is_approved_by_another_person_then_paused_and_restored() 
     let send = change(&view.view, api::RuleChange::Send { version: 1 });
     assert_eq!(Kept.check(&config, "engineer", &send), Ok(true));
     assert_eq!(
-        Kept.record(&config, "engineer", &send, 6),
+        Kept.record(
+            &kyubi_collector::definitions_log::Writing::definitions(&config),
+            "engineer",
+            &send,
+            6
+        ),
         Err(api::Error::ApprovalRequired)
     );
     assert_eq!(rule(&config).view, view.view);
 
-    Kept.record(&config, "supervisor", &send, 7).unwrap();
+    Kept.record(
+        &kyubi_collector::definitions_log::Writing::definitions(&config),
+        "supervisor",
+        &send,
+        7,
+    )
+    .unwrap();
     let running = rule(&config);
     assert_eq!(running.rule.state, api::RuleState::Running);
     assert_eq!(running.approved_by.as_deref(), Some("supervisor"));
@@ -74,14 +93,19 @@ fn an_asked_rule_waits_is_approved_by_another_person_then_paused_and_restored() 
     // A change on the view before the approval is stale.
     let stale = change(&view.view, api::RuleChange::Pause {});
     assert_eq!(
-        Kept.record(&config, "supervisor", &stale, 8),
+        Kept.record(
+            &kyubi_collector::definitions_log::Writing::definitions(&config),
+            "supervisor",
+            &stale,
+            8
+        ),
         Err(api::Error::Conflict)
     );
 
     let higher = RULE.replace("temp > 80", "temp > 85");
     assert_eq!(
         Kept.propose(
-            &config,
+            &kyubi_collector::definitions_log::Writing::definitions(&config),
             "engineer",
             "Flag tank TK-201 above 85",
             higher.as_bytes(),
@@ -100,7 +124,7 @@ fn an_asked_rule_waits_is_approved_by_another_person_then_paused_and_restored() 
         Some("temperature is above 80")
     );
     Kept.record(
-        &config,
+        &kyubi_collector::definitions_log::Writing::definitions(&config),
         "supervisor",
         &change(&waiting.view, api::RuleChange::Send { version: 2 }),
         10,
@@ -109,7 +133,7 @@ fn an_asked_rule_waits_is_approved_by_another_person_then_paused_and_restored() 
 
     let two = rule(&config);
     Kept.record(
-        &config,
+        &kyubi_collector::definitions_log::Writing::definitions(&config),
         "supervisor",
         &change(&two.view, api::RuleChange::Pause {}),
         11,
@@ -127,7 +151,7 @@ fn an_asked_rule_waits_is_approved_by_another_person_then_paused_and_restored() 
         Err(api::Error::InvalidRequest)
     );
     Kept.record(
-        &config,
+        &kyubi_collector::definitions_log::Writing::definitions(&config),
         "supervisor",
         &change(&paused.view, api::RuleChange::Restore { version: 1 }),
         12,
@@ -145,7 +169,7 @@ fn an_asked_rule_waits_is_approved_by_another_person_then_paused_and_restored() 
         [(2, false), (1, true)]
     );
     Kept.record(
-        &config,
+        &kyubi_collector::definitions_log::Writing::definitions(&config),
         "operator",
         &change(&restored.view, api::RuleChange::Resume {}),
         13,
@@ -153,7 +177,7 @@ fn an_asked_rule_waits_is_approved_by_another_person_then_paused_and_restored() 
     .unwrap();
     let resumed = rule(&config);
     Kept.record(
-        &config,
+        &kyubi_collector::definitions_log::Writing::definitions(&config),
         "operator",
         &change(
             &resumed.view,
@@ -177,12 +201,24 @@ fn an_asked_rule_waits_is_approved_by_another_person_then_paused_and_restored() 
 fn hostile_ids_unknown_versions_and_bad_offers_are_refused_before_anything_is_written() {
     let dir = tempfile::tempdir().unwrap();
     let config = config(dir.path());
-    Kept.propose(&config, "engineer", "Hot tank", RULE.as_bytes(), 1)
-        .unwrap();
+    Kept.propose(
+        &kyubi_collector::definitions_log::Writing::definitions(&config),
+        "engineer",
+        "Hot tank",
+        RULE.as_bytes(),
+        1,
+    )
+    .unwrap();
     let view = rule(&config);
     let head = Book::read(&config).unwrap().view();
     let send = change(&view.view, api::RuleChange::Send { version: 1 });
-    Kept.record(&config, "supervisor", &send, 2).unwrap();
+    Kept.record(
+        &kyubi_collector::definitions_log::Writing::definitions(&config),
+        "supervisor",
+        &send,
+        2,
+    )
+    .unwrap();
     let view = rule(&config);
     let head_now = Book::read(&config).unwrap().view();
     assert_ne!(head, head_now);
@@ -193,7 +229,12 @@ fn hostile_ids_unknown_versions_and_bad_offers_are_refused_before_anything_is_wr
         let mut bad = change(&view.view, api::RuleChange::Pause {});
         bad.candidate.id = api::Name::new(id).unwrap();
         assert_eq!(
-            Kept.record(&config, "supervisor", &bad, 3),
+            Kept.record(
+                &kyubi_collector::definitions_log::Writing::definitions(&config),
+                "supervisor",
+                &bad,
+                3
+            ),
             Err(wanted),
             "{id}"
         );
@@ -204,7 +245,12 @@ fn hostile_ids_unknown_versions_and_bad_offers_are_refused_before_anything_is_wr
         api::RuleChange::Restore { version: 9 },
     ] {
         assert_eq!(
-            Kept.record(&config, "supervisor", &change(&view.view, refused), 3),
+            Kept.record(
+                &kyubi_collector::definitions_log::Writing::definitions(&config),
+                "supervisor",
+                &change(&view.view, refused),
+                3
+            ),
             Err(api::Error::NotFound)
         );
     }
@@ -217,7 +263,7 @@ fn hostile_ids_unknown_versions_and_bad_offers_are_refused_before_anything_is_wr
     ] {
         assert_eq!(
             Kept.record(
-                &config,
+                &kyubi_collector::definitions_log::Writing::definitions(&config),
                 "supervisor",
                 &change(
                     &view.view,
@@ -237,7 +283,12 @@ fn hostile_ids_unknown_versions_and_bad_offers_are_refused_before_anything_is_wr
         api::RuleChange::Discard { version: 1 },
     ] {
         assert_eq!(
-            Kept.record(&config, "operator", &change(&view.view, again), 3),
+            Kept.record(
+                &kyubi_collector::definitions_log::Writing::definitions(&config),
+                "operator",
+                &change(&view.view, again),
+                3
+            ),
             Err(api::Error::InvalidRequest)
         );
     }
@@ -248,12 +299,18 @@ fn hostile_ids_unknown_versions_and_bad_offers_are_refused_before_anything_is_wr
     );
     // Not a rule, or a sentence over its limit: nothing kept.
     assert_eq!(
-        Kept.propose(&config, "engineer", "x", b"id: ../../etc", 4),
+        Kept.propose(
+            &kyubi_collector::definitions_log::Writing::definitions(&config),
+            "engineer",
+            "x",
+            b"id: ../../etc",
+            4
+        ),
         Err(api::Error::InvalidRequest)
     );
     assert_eq!(
         Kept.propose(
-            &config,
+            &kyubi_collector::definitions_log::Writing::definitions(&config),
             "engineer",
             &"x".repeat(MAX_ASKED_BYTES + 1),
             RULE.as_bytes(),
@@ -270,8 +327,14 @@ fn the_book_rebuilt_from_the_same_records_is_the_same_and_the_list_stays_bounded
     let config = config(dir.path());
     for n in 0..30 {
         let text = RULE.replace("hot-tank", &format!("hot-tank-{n:02}"));
-        Kept.propose(&config, "engineer", "Hot tank", text.as_bytes(), n)
-            .unwrap();
+        Kept.propose(
+            &kyubi_collector::definitions_log::Writing::definitions(&config),
+            "engineer",
+            "Hot tank",
+            text.as_bytes(),
+            n,
+        )
+        .unwrap();
     }
     let first = Kept.rules(&config, 1000).unwrap();
     assert_eq!(first, Kept.rules(&config, 1000).unwrap());
@@ -328,7 +391,7 @@ fn kyubi_holds_a_rule_for_its_tags_starts_it_once_they_exist_and_leaves_a_person
     let dir = tempfile::tempdir().unwrap();
     let config = config(dir.path());
     Kept.propose(
-        &config,
+        &kyubi_collector::definitions_log::Writing::definitions(&config),
         "engineer",
         "Flag PT-205 above 6 bar",
         RULE.as_bytes(),
@@ -336,32 +399,97 @@ fn kyubi_holds_a_rule_for_its_tags_starts_it_once_they_exist_and_leaves_a_person
     )
     .unwrap();
     let send = change(&rule(&config).view, api::RuleChange::Send { version: 1 });
-    Kept.record(&config, "supervisor", &send, 2).unwrap();
+    Kept.record(
+        &kyubi_collector::definitions_log::Writing::definitions(&config),
+        "supervisor",
+        &send,
+        2,
+    )
+    .unwrap();
     // Not running a draft: only an approved rule is held.
     let names = vec!["PT-205".to_owned()];
-    assert_eq!(Kept.hold(&config, "hot-tank", &names, 3), Ok(true));
+    assert_eq!(
+        Kept.hold(
+            &kyubi_collector::definitions_log::Writing::definitions(&config),
+            "hot-tank",
+            &names,
+            3
+        ),
+        Ok(true)
+    );
     let held = rule(&config);
     assert_eq!(held.rule.state, api::RuleState::Waiting);
     assert_eq!(held.rule.waiting_for, names);
     assert_eq!(held.sites[0].state, "waiting for PT-205");
     // The same hold is not sealed twice.
-    assert_eq!(Kept.hold(&config, "hot-tank", &names, 4), Ok(false));
+    assert_eq!(
+        Kept.hold(
+            &kyubi_collector::definitions_log::Writing::definitions(&config),
+            "hot-tank",
+            &names,
+            4
+        ),
+        Ok(false)
+    );
     // The tag exists: started on its own, a record of its own.
-    assert_eq!(Kept.hold(&config, "hot-tank", &[], 5), Ok(true));
+    assert_eq!(
+        Kept.hold(
+            &kyubi_collector::definitions_log::Writing::definitions(&config),
+            "hot-tank",
+            &[],
+            5
+        ),
+        Ok(true)
+    );
     let started = rule(&config);
     assert_eq!(started.rule.state, api::RuleState::Running);
     assert!(started.rule.waiting_for.is_empty());
     assert_eq!(started.rule.since_ms, Some(5));
-    assert_eq!(Kept.hold(&config, "hot-tank", &[], 6), Ok(false));
+    assert_eq!(
+        Kept.hold(
+            &kyubi_collector::definitions_log::Writing::definitions(&config),
+            "hot-tank",
+            &[],
+            6
+        ),
+        Ok(false)
+    );
     // A person's pause stays theirs: not turned into a hold, not lifted by Kyubi.
     let pause = change(&started.view, api::RuleChange::Pause {});
-    Kept.record(&config, "supervisor", &pause, 7).unwrap();
-    assert_eq!(Kept.hold(&config, "hot-tank", &names, 8), Ok(false));
-    assert_eq!(Kept.hold(&config, "hot-tank", &[], 9), Ok(false));
+    Kept.record(
+        &kyubi_collector::definitions_log::Writing::definitions(&config),
+        "supervisor",
+        &pause,
+        7,
+    )
+    .unwrap();
+    assert_eq!(
+        Kept.hold(
+            &kyubi_collector::definitions_log::Writing::definitions(&config),
+            "hot-tank",
+            &names,
+            8
+        ),
+        Ok(false)
+    );
+    assert_eq!(
+        Kept.hold(
+            &kyubi_collector::definitions_log::Writing::definitions(&config),
+            "hot-tank",
+            &[],
+            9
+        ),
+        Ok(false)
+    );
     assert_eq!(rule(&config).rule.state, api::RuleState::Paused);
     // Hostile names are refused before anything is written.
     assert_eq!(
-        Kept.hold(&config, "hot-tank", &["a, b".to_owned()], 10),
+        Kept.hold(
+            &kyubi_collector::definitions_log::Writing::definitions(&config),
+            "hot-tank",
+            &["a, b".to_owned()],
+            10
+        ),
         Err(api::Error::InvalidRequest)
     );
 }

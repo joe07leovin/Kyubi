@@ -40,6 +40,7 @@ async fn coordinator(path: &std::path::Path) -> (Shared, kyubi_wal::WalReader) {
         Arc::new(RecordingAlarms::new()),
     )
     .storage(Arc::new(storage))
+    .plaintext("test fixture")
     .build()
     .unwrap();
     let store = WalWriter::<Sealing>::open(config).await.unwrap();

@@ -121,6 +121,18 @@ impl Grammar {
     /// # Errors
     /// Too large, not TOML, an unknown key, or a contradiction (named in the error).
     pub fn parse(text: &str, settings: &Settings) -> Result<Self, Refused> {
+        Self::parse_as(text, kyubi_strict::Format::Toml, settings)
+    }
+
+    /// A pack from its text in either form a person writes (strict YAML or TOML), checked whole.
+    ///
+    /// # Errors
+    /// Too large, not that form, an unknown key, or a contradiction (named in the error).
+    pub fn parse_as(
+        text: &str,
+        format: kyubi_strict::Format,
+        settings: &Settings,
+    ) -> Result<Self, Refused> {
         if text.len() > settings.pack_bytes {
             return Err(Refused(format!(
                 "grammar pack is {} bytes, more than {}",
@@ -128,8 +140,8 @@ impl Grammar {
                 settings.pack_bytes
             )));
         }
-        let grammar: Self =
-            toml::from_str(text).map_err(|e| Refused(format!("grammar pack: {e}")))?;
+        let grammar: Self = kyubi_strict::load(text, format, kyubi_strict::Limits::shipped())
+            .map_err(|e| Refused(format!("grammar pack: {e}")))?;
         grammar.check(settings)?;
         Ok(grammar)
     }
@@ -139,9 +151,16 @@ impl Grammar {
     /// # Errors
     /// It cannot be read or is refused.
     pub fn load(path: &Path, settings: &Settings) -> Result<Self, Refused> {
+        let format = kyubi_strict::Format::of(path).ok_or_else(|| {
+            Refused(format!(
+                "{}: a grammar pack is .yaml or .toml",
+                path.display()
+            ))
+        })?;
         let text = std::fs::read_to_string(path)
             .map_err(|e| Refused(format!("{}: {e}", path.display())))?;
-        Self::parse(&text, settings).map_err(|e| Refused(format!("{}: {e}", path.display())))
+        Self::parse_as(&text, format, settings)
+            .map_err(|e| Refused(format!("{}: {e}", path.display())))
     }
 
     /// The pack named `name` in `folder` (`<name>.toml`), its name matching.
@@ -157,10 +176,17 @@ impl Grammar {
         {
             return Err(Refused(format!("grammar {name:?} is not a pack name")));
         }
-        let grammar = Self::load(&folder.join(format!("{name}.toml")), settings)?;
+        let yaml = folder.join(format!("{name}.yaml"));
+        let path = if yaml.is_file() {
+            yaml
+        } else {
+            folder.join(format!("{name}.toml"))
+        };
+        let grammar = Self::load(&path, settings)?;
         if grammar.name != name {
             return Err(Refused(format!(
-                "pack file {name}.toml calls itself {}",
+                "pack file {} calls itself {}",
+                path.display(),
                 grammar.name
             )));
         }

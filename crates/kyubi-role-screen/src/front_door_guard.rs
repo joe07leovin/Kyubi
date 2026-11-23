@@ -27,7 +27,7 @@ pub(crate) fn view(
     let edge: EdgeId = kyubi_collector::workspace::load(config)
         .and_then(|c| c.edge_id(None))
         .map_err(|_| api::Error::Unavailable)?;
-    let wal = kyubi_wal::WalConfig::builder(
+    let wal = kyubi_collector::at_rest::chosen(kyubi_wal::WalConfig::builder(
         &dir,
         LogId {
             edge,
@@ -35,7 +35,7 @@ pub(crate) fn view(
         },
         kyubi_wal::LogMode::Sealing,
         std::sync::Arc::new(kyubi_collector::log_view::NoAlarms),
-    )
+    ))
     .owners(owners.clone())
     .build()
     .map_err(|_| api::Error::Unavailable)?;
@@ -130,6 +130,7 @@ mod tests {
             std::sync::Arc::new(kyubi_collector::log_view::NoAlarms),
         )
         .owners(owners())
+        .plaintext("test fixture")
         .build()
         .unwrap();
         let mut writer = kyubi_wal::WalWriter::<kyubi_wal::Sealing>::open(wal)

@@ -23,6 +23,7 @@ use std::path::{Path, PathBuf};
 
 /// Runs the command.
 pub fn run(
+    ports: &crate::role::RolePorts,
     config: &Path,
     args: &MappingExportArgs,
     build: impl FnOnce(
@@ -34,7 +35,7 @@ pub fn run(
     let format = resolve_format(args)?;
     if format == MappingFormat::Xlsx {
         // Before a browse that can take minutes, not after it.
-        crate::role::format("xlsx")?;
+        ports.format("xlsx")?;
     }
     // Held from before the kept rows are read until the new file is in place.
     let _lock = args.out.as_deref().map(lock_destination).transpose()?;
@@ -49,7 +50,7 @@ pub fn run(
     let schema = channels.context.mapping_schema()?;
     let (mut existing, mut rule_lines) = match &kept {
         Some(path) => {
-            let data = read_state_context(&schema, path)?;
+            let data = read_state_context(ports, &schema, path)?;
             if let Some(export) = &data.export {
                 let csv = write_mapping(&schema, &data.rows)?;
                 kyubi_collector::mapping_commit::check_base(
@@ -188,7 +189,8 @@ pub fn run(
         MappingFormat::Xlsx => {
             let mut lines = rule_lines;
             lines.extend(proposals.iter().map(RuleLine::proposed));
-            crate::role::format("xlsx")?
+            ports
+                .format("xlsx")?
                 .write(
                     &schema,
                     &WorkbookData {
@@ -305,18 +307,20 @@ pub(crate) fn kept_file(config: &Path, args: &MappingExportArgs) -> Option<PathB
 /// its rows, and the pattern rules of a workbook (a CSV has none).
 #[cfg(test)]
 pub(crate) fn read_state(
+    ports: &crate::role::RolePorts,
     schema: &MappingSchema,
     path: &Path,
 ) -> anyhow::Result<(
     Vec<kyubi_context::mapping_rules::RawMappingRow>,
     Vec<RuleLine>,
 )> {
-    read_state_and_answers(schema, path).map(|(rows, rules, _)| (rows, rules))
+    read_state_and_answers(ports, schema, path).map(|(rows, rules, _)| (rows, rules))
 }
 
 /// [`read_state`], and what the workbook's Equipment summary answered (nothing for a CSV).
 #[cfg(test)]
 pub(crate) fn read_state_and_answers(
+    ports: &crate::role::RolePorts,
     schema: &MappingSchema,
     path: &Path,
 ) -> anyhow::Result<(
@@ -324,20 +328,22 @@ pub(crate) fn read_state_and_answers(
     Vec<RuleLine>,
     kyubi_context::mapping_workbook::EquipmentAnswers,
 )> {
-    read_state_context(schema, path).map(|data| (data.rows, data.rules, data.bulk))
+    read_state_context(ports, schema, path).map(|data| (data.rows, data.rules, data.bulk))
 }
 
 /// Rows and provenance parsed from one consistent file snapshot.
 pub(crate) fn read_state_context(
+    ports: &crate::role::RolePorts,
     schema: &MappingSchema,
     path: &Path,
 ) -> anyhow::Result<WorkbookData> {
     let bytes = std::fs::read(path).with_context(|| format!("cannot read {}", path.display()))?;
-    read_state_context_bytes(schema, path, &bytes)
+    read_state_context_bytes(ports, schema, path, &bytes)
 }
 
 /// As [`read_state_context`], for bytes already read (and scanned) from `path`.
 pub(crate) fn read_state_context_bytes(
+    ports: &crate::role::RolePorts,
     schema: &MappingSchema,
     path: &Path,
     bytes: &[u8],
@@ -346,7 +352,8 @@ pub(crate) fn read_state_context_bytes(
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("xlsx"))
     {
-        crate::role::format("xlsx")?
+        ports
+            .format("xlsx")?
             .read(schema, bytes)
             .map_err(anyhow::Error::from_boxed)
     } else {

@@ -51,6 +51,7 @@ fn builder(dir: &Path, storage: FaultyStorage) -> WalConfigBuilder {
         LogMode::Sealing,
         Arc::new(RecordingAlarms::new()),
     )
+    .plaintext("test fixture")
     .storage(Arc::new(storage))
     .max_batch_bytes(batch + 64)
     .max_segment_bytes((81 + 2 * batch + 64) as u64)

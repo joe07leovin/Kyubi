@@ -106,12 +106,12 @@ pub fn append(dir: &Path, edge: &EdgeId, change: MappingChange) -> anyhow::Resul
 pub fn append_records(dir: &Path, edge: &EdgeId, records: Vec<Record>) -> anyhow::Result<()> {
     std::fs::create_dir_all(dir)
         .with_context(|| format!("cannot create the mapping history folder {}", dir.display()))?;
-    let config = WalConfig::builder(
+    let config = crate::at_rest::chosen(WalConfig::builder(
         dir,
         LogId::mapping(edge.clone()),
         LogMode::Sealing,
         Arc::new(NoAlarms),
-    )
+    ))
     .build()
     .map_err(|e| anyhow!("{e}"))?;
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -143,6 +143,7 @@ pub fn last(dir: &Path) -> anyhow::Result<Option<MappingChange>> {
             Default::default(),
             &kyubi_core::KindOwners::default(),
             n,
+            crate::at_rest::chosen,
         )
     };
     match within(1) {
@@ -156,6 +157,7 @@ pub fn last(dir: &Path) -> anyhow::Result<Option<MappingChange>> {
                 Default::default(),
                 &kyubi_core::KindOwners::default(),
                 1,
+                crate::at_rest::chosen,
             )
             .map_err(|_| refused)?;
             // A crash part-way and a retry can leave more parts than one confirmation has:

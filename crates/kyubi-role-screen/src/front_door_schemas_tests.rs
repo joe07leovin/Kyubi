@@ -21,7 +21,9 @@ fn site(dir: &Path) -> PathBuf {
         at_ms: 1,
     })
     .unwrap();
-    kyubi_collector::definitions_log::seal(&config, vec![record]).unwrap();
+    kyubi_collector::definitions_log::Writing::definitions(&config)
+        .seal(vec![record])
+        .unwrap();
     config
 }
 

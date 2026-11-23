@@ -8,8 +8,64 @@ use kyubi_wal::{LogMode, Sealing, WalConfig, WalReader, WalWriter};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-/// One change is sealed at a time in this process, so a check and its record see one log.
-pub static WRITING: Mutex<()> = Mutex::new(());
+/// A log beside the state store that one change at a time is sealed into: the handle owns the
+/// lock, so a check and its records see one log. Built once per log and passed to its writers.
+pub struct Writing {
+    config: PathBuf,
+    folder: PathBuf,
+    kind: LogKind,
+    lock: Mutex<()>,
+}
+
+impl Writing {
+    /// The site's definitions log for the configuration `config`.
+    pub fn definitions(config: &Path) -> Self {
+        Self::at(config, dir(config), LogKind::Definitions)
+    }
+
+    pub(crate) fn at(config: &Path, folder: PathBuf, kind: LogKind) -> Self {
+        Self {
+            config: config.to_owned(),
+            folder,
+            kind,
+            lock: Mutex::new(()),
+        }
+    }
+
+    /// The configuration the log belongs to.
+    pub fn config(&self) -> &Path {
+        &self.config
+    }
+
+    /// Run `change` (its check and the records it makes) while no other change of this log
+    /// runs, and seal the records it returns; `unavailable` says a log that cannot be written.
+    ///
+    /// # Errors
+    /// What `change` refuses, or `unavailable` when the log cannot be written.
+    pub fn seal_if<T, E>(
+        &self,
+        change: impl FnOnce() -> std::result::Result<(Vec<Record>, T), E>,
+        unavailable: impl FnOnce(anyhow::Error) -> E,
+    ) -> std::result::Result<T, E> {
+        let Ok(_held) = self.lock.lock() else {
+            return Err(unavailable(anyhow::anyhow!(
+                "the {} log's writer failed",
+                self.kind.as_str()
+            )));
+        };
+        let (records, value) = change()?;
+        seal_at(&self.config, self.folder.clone(), self.kind, records).map_err(unavailable)?;
+        Ok(value)
+    }
+
+    /// Seal `records` with no check (a log's first records, a test's).
+    ///
+    /// # Errors
+    /// The log cannot be written.
+    pub fn seal(&self, records: Vec<Record>) -> Result<()> {
+        self.seal_if(|| Ok((records, ())), |e| e)
+    }
+}
 
 /// The log's folder.
 pub fn dir(config: &Path) -> PathBuf {
@@ -32,24 +88,15 @@ pub fn read(config: &Path, page: Limit) -> Result<Vec<Envelope>> {
     read_at(config, dir(config), LogKind::Definitions, page)
 }
 
-/// Append `records` and return once they are durable. The caller holds [`WRITING`] across its
-/// check and this call.
-///
-/// # Errors
-/// The log cannot be opened or written.
-pub fn seal(config: &Path, records: Vec<Record>) -> Result<()> {
-    seal_at(config, dir(config), LogKind::Definitions, records)
-}
-
 /// A sealing log of `kind` in `folder`, for this box's edge.
 pub(crate) fn wal_at(config: &Path, folder: PathBuf, kind: LogKind) -> Result<WalConfig> {
     let edge = crate::channels::Channels::load(config)?.edge_id(None)?;
-    Ok(WalConfig::builder(
+    Ok(crate::at_rest::chosen(WalConfig::builder(
         folder,
         LogId { edge, kind },
         LogMode::Sealing,
         Arc::new(crate::log_view::NoAlarms),
-    )
+    ))
     .build()?)
 }
 

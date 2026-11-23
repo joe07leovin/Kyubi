@@ -49,8 +49,7 @@ impl Units {
             .as_deref()
             .ok_or("unit packs are selected without a folder")?;
         let mut catalog = BTreeMap::new();
-        for text in crate::pack_files::read(directory, budget, "unit")? {
-            let pack: Pack = toml::from_str(&text).map_err(|_| "invalid unit declaration")?;
+        for pack in crate::pack_files::load::<Pack>(directory, budget, "unit")? {
             if pack.id.is_empty() || catalog.insert(pack.id.clone(), pack).is_some() {
                 return Err("empty or duplicate unit identifier".into());
             }

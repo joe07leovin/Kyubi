@@ -48,6 +48,7 @@ async fn rules_and_definitions_roundtrip_beside_unchanged_raw()
             LogMode::Sealing,
             Arc::new(RecordingAlarms::new()),
         )
+        .plaintext("test fixture")
         .build()?;
         let mut writer = WalWriter::<Sealing>::open(config.clone()).await?;
         let sealed = writer.append(vec![record]).await?;
@@ -77,6 +78,7 @@ async fn rules_and_definitions_roundtrip_beside_unchanged_raw()
         LogMode::Sealing,
         Arc::new(RecordingAlarms::new()),
     )
+    .plaintext("test fixture")
     .build()?;
     let reader = WalReader::open_detached(config)?;
     let rows = reader.rows_since(None, Limit::new(10)?).await?;

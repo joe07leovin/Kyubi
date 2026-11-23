@@ -169,12 +169,12 @@ impl kyubi_engine::EngineLog for RulesLog {
 }
 
 fn wal(dir: &Path, log: LogId, owners: &kyubi_core::KindOwners) -> anyhow::Result<WalConfig> {
-    Ok(WalConfig::builder(
+    Ok(kyubi_collector::at_rest::chosen(WalConfig::builder(
         dir,
         log,
         LogMode::Sealing,
         Arc::new(kyubi_collector::log_view::NoAlarms),
-    )
+    ))
     .owners(owners.clone())
     .build()?)
 }

@@ -93,34 +93,38 @@ impl Ports {
         self.learning_check(change)?;
         let now = (self.now)().get();
         let id = change.candidate.id.as_str();
-        let _writing = kyubi_collector::learning_log::WRITING
-            .lock()
-            .map_err(|_| api::Error::Unavailable)?;
-        let records = self
-            .reads
-            .with_learning(|learning| {
-                match change.change {
-                    api::LearningChange::Train {} => learning.engine.train(id, now).map(|_| ()),
-                    api::LearningChange::Approve {} => {
-                        learning.engine.decide(id, true, person, now)
-                    }
-                    api::LearningChange::Refuse {} => {
-                        learning.engine.decide(id, false, person, now)
-                    }
-                }
-                .map_err(refused)?;
-                Ok::<_, api::Error>(learning.engine.take())
-            })
-            .ok_or(api::Error::Unavailable)??;
-        let sealed = records
-            .iter()
-            .map(kyubi_core::Record::of)
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|_| api::Error::Unavailable)?;
-        kyubi_collector::learning_log::seal(&self.config, sealed).map_err(|e| {
-            tracing::warn!("learning: the learning log: {e:#}");
-            api::Error::Unavailable
-        })
+        self.learning.seal_if(
+            || {
+                let records = self
+                    .reads
+                    .with_learning(|learning| {
+                        match change.change {
+                            api::LearningChange::Train {} => {
+                                learning.engine.train(id, now).map(|_| ())
+                            }
+                            api::LearningChange::Approve {} => {
+                                learning.engine.decide(id, true, person, now)
+                            }
+                            api::LearningChange::Refuse {} => {
+                                learning.engine.decide(id, false, person, now)
+                            }
+                        }
+                        .map_err(refused)?;
+                        Ok::<_, api::Error>(learning.engine.take())
+                    })
+                    .ok_or(api::Error::Unavailable)??;
+                let sealed = records
+                    .iter()
+                    .map(kyubi_core::Record::of)
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(|_| api::Error::Unavailable)?;
+                Ok((sealed, ()))
+            },
+            |e| {
+                tracing::warn!("learning: the learning log: {e:#}");
+                api::Error::Unavailable
+            },
+        )
     }
 }
 

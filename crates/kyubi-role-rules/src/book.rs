@@ -7,7 +7,7 @@
 //! cards' `now`, `firing` and `would_have_fired` stay empty until the rules runtime reports
 //! them, and Git stays empty until Git sync exists.
 
-use kyubi_core::{Hash32, LogId, LogKind, LogStore, Record};
+use kyubi_core::{Hash32, LogId, LogKind, Record};
 use kyubi_engine_api as api;
 use kyubi_rules_contract::rules::{
     BindingDefinition, Bytes, MAX_ASKED_BYTES, RuleDecision, RuleDefinition, RuleId, RuleOffer,
@@ -17,7 +17,7 @@ use kyubi_rules_lang::{
     document::{Document, Kind, Limits},
     pack::Pack,
 };
-use kyubi_wal::{LogMode, Sealing, WalConfig, WalReader, WalWriter};
+use kyubi_wal::{LogMode, WalConfig, WalReader};
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
 use std::{
@@ -44,7 +44,7 @@ fn log(config: &Path) -> Result<(PathBuf, WalConfig), api::Error> {
         .and_then(|c| c.edge_id(None))
         .map_err(unavailable)?;
     let dir = dir(config);
-    let wal = WalConfig::builder(
+    let wal = kyubi_collector::at_rest::chosen(WalConfig::builder(
         &dir,
         LogId {
             edge,
@@ -52,7 +52,7 @@ fn log(config: &Path) -> Result<(PathBuf, WalConfig), api::Error> {
         },
         LogMode::Sealing,
         Arc::new(kyubi_collector::log_view::NoAlarms),
-    )
+    ))
     .build()
     .map_err(unavailable)?;
     Ok((dir, wal))
@@ -787,23 +787,12 @@ fn diff(before: &Cards, after: &Cards) -> (Vec<api::RuleDiffLine>, Vec<api::Rule
     (old, new)
 }
 
-fn seal(config: &Path, records: Vec<RulesRecord>) -> Result<(), api::Error> {
-    let records = records
+/// The records as the log takes them.
+fn records(records: Vec<RulesRecord>) -> Result<Vec<Record>, api::Error> {
+    records
         .into_iter()
         .map(|r| r.into_record().map_err(|_| api::Error::InvalidRequest))
-        .collect::<Result<Vec<Record>, _>>()?;
-    let (dir, wal) = log(config)?;
-    std::fs::create_dir_all(&dir).map_err(unavailable)?;
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .build()
-        .map_err(unavailable)?;
-    runtime.block_on(async {
-        let mut writer = WalWriter::<Sealing>::open(wal).await.map_err(unavailable)?;
-        let sealed = writer.append(records).await;
-        let closed = writer.close().await;
-        sealed.map_err(unavailable)?;
-        closed.map_err(unavailable)
-    })
+        .collect()
 }
 
 /// The rules role's rule book port.
@@ -829,24 +818,26 @@ impl kyubi_base::role::RuleBook for Kept {
 
     fn record(
         &self,
-        config: &Path,
+        log: &kyubi_collector::definitions_log::Writing,
         person: &str,
         change: &api::RuleChangeRequest,
         at_ms: i64,
     ) -> Result<(), api::Error> {
-        let _writing = kyubi_collector::definitions_log::WRITING
-            .lock()
-            .map_err(|_| api::Error::Unavailable)?;
-        let book = Book::read(config)?;
-        if book.check(person, change)? {
-            return Err(api::Error::ApprovalRequired);
-        }
-        seal(config, book.records(person, change, at_ms)?)
+        log.seal_if(
+            || {
+                let book = Book::read(log.config())?;
+                if book.check(person, change)? {
+                    return Err(api::Error::ApprovalRequired);
+                }
+                Ok((records(book.records(person, change, at_ms)?)?, ()))
+            },
+            unavailable,
+        )
     }
 
     fn hold(
         &self,
-        config: &Path,
+        log: &kyubi_collector::definitions_log::Writing,
         rule: &str,
         waiting_for: &[String],
         at_ms: i64,
@@ -858,47 +849,57 @@ impl kyubi_base::role::RuleBook for Kept {
         {
             return Err(api::Error::InvalidRequest);
         }
-        let _writing = kyubi_collector::definitions_log::WRITING
-            .lock()
-            .map_err(|_| api::Error::Unavailable)?;
-        let book = Book::read(config)?;
-        let entry = book.rules.get(rule).ok_or(api::Error::NotFound)?;
-        let running = entry.running.ok_or(api::Error::InvalidRequest)?;
-        let held = !entry.held_for.is_empty();
-        let state = if waiting_for.is_empty() {
-            // Only Kyubi's own hold is lifted here; a person's pause stays theirs.
-            if !held {
-                return Ok(false);
-            }
-            RuleRunState {
-                rule_id,
-                running,
-                paused: false,
-                by: HELD_BY.into(),
-                reason: format!("started: {} now in the model", entry.held_for.join(", ")),
-                at_ms,
-            }
-        } else {
-            // A person's pause is not turned into a hold; the same hold is not sealed twice.
-            if (entry.paused && !held) || entry.held_for == waiting_for {
-                return Ok(false);
-            }
-            RuleRunState {
-                rule_id,
-                running,
-                paused: true,
-                by: HELD_BY.into(),
-                reason: format!("{WAITING_FOR}{}", waiting_for.join(", ")),
-                at_ms,
-            }
-        };
-        seal(config, vec![RulesRecord::RuleRunState(state)])?;
-        Ok(true)
+        // `None`: nothing to seal (no change); `Some`: refused.
+        let sealed = log.seal_if(
+            || {
+                let book = Book::read(log.config()).map_err(Some)?;
+                let entry = book.rules.get(rule).ok_or(Some(api::Error::NotFound))?;
+                let running = entry.running.ok_or(Some(api::Error::InvalidRequest))?;
+                let held = !entry.held_for.is_empty();
+                let state = if waiting_for.is_empty() {
+                    // Only Kyubi's own hold is lifted here; a person's pause stays theirs.
+                    if !held {
+                        return Err(None);
+                    }
+                    RuleRunState {
+                        rule_id,
+                        running,
+                        paused: false,
+                        by: HELD_BY.into(),
+                        reason: format!("started: {} now in the model", entry.held_for.join(", ")),
+                        at_ms,
+                    }
+                } else {
+                    // A person's pause is not turned into a hold; the same hold is not sealed twice.
+                    if (entry.paused && !held) || entry.held_for == waiting_for {
+                        return Err(None);
+                    }
+                    RuleRunState {
+                        rule_id,
+                        running,
+                        paused: true,
+                        by: HELD_BY.into(),
+                        reason: format!("{WAITING_FOR}{}", waiting_for.join(", ")),
+                        at_ms,
+                    }
+                };
+                Ok((
+                    records(vec![RulesRecord::RuleRunState(state)]).map_err(Some)?,
+                    (),
+                ))
+            },
+            |e| Some(unavailable(e)),
+        );
+        match sealed {
+            Ok(()) => Ok(true),
+            Err(None) => Ok(false),
+            Err(Some(e)) => Err(e),
+        }
     }
 
     fn propose(
         &self,
-        config: &Path,
+        log: &kyubi_collector::definitions_log::Writing,
         person: &str,
         sentence: &str,
         file: &[u8],
@@ -908,48 +909,48 @@ impl kyubi_base::role::RuleBook for Kept {
             return Err(api::Error::InvalidRequest);
         }
         let text = std::str::from_utf8(file).map_err(|_| api::Error::InvalidRequest)?;
-        let document = Document::parse(Kind::Rule, text, limits(config), &pack()?)
+        let document = Document::parse(Kind::Rule, text, limits(log.config()), &pack()?)
             .map_err(|_| api::Error::InvalidRequest)?;
         let id = document.value()["id"]
             .as_str()
             .ok_or(api::Error::InvalidRequest)?
             .to_owned();
         let rule_id = RuleId::new(id.as_str()).map_err(|_| api::Error::InvalidRequest)?;
-        let _writing = kyubi_collector::definitions_log::WRITING
-            .lock()
-            .map_err(|_| api::Error::Unavailable)?;
-        let book = Book::read(config)?;
-        let version = book
-            .rules
-            .get(&id)
-            .and_then(|e| e.versions.keys().next_back().copied())
-            .unwrap_or(0)
-            .checked_add(1)
-            .ok_or(api::Error::InvalidRequest)?;
-        // The document carries the book's version, so the engine's definition and the book
-        // agree on it.
-        let mut value = document.value().clone();
-        value["version"] = serde_json::json!(version);
-        let canonical = serde_json::to_string(&value)
-            .ok()
-            .and_then(|json| {
-                Document::from_json(Kind::Rule, &json, book.limits, &pack().ok()?).ok()
-            })
-            .and_then(|d| d.canonical_yaml().ok())
-            .ok_or(api::Error::InvalidRequest)?;
-        seal(
-            config,
-            vec![RulesRecord::RuleProposal(RuleProposal {
-                rule_id,
-                version,
-                def_hash: definition_hash(&canonical),
-                canonical: Bytes(canonical),
-                asked: sentence.into(),
-                asked_by: person.into(),
-                at_ms,
-            })],
-        )?;
-        Ok((id, version))
+        log.seal_if(
+            || {
+                let book = Book::read(log.config())?;
+                let version = book
+                    .rules
+                    .get(&id)
+                    .and_then(|e| e.versions.keys().next_back().copied())
+                    .unwrap_or(0)
+                    .checked_add(1)
+                    .ok_or(api::Error::InvalidRequest)?;
+                // The document carries the book's version, so the engine's definition and the book
+                // agree on it.
+                let mut value = document.value().clone();
+                value["version"] = serde_json::json!(version);
+                let canonical = serde_json::to_string(&value)
+                    .ok()
+                    .and_then(|json| {
+                        Document::from_json(Kind::Rule, &json, limits(log.config()), &pack().ok()?)
+                            .ok()
+                    })
+                    .and_then(|d| d.canonical_yaml().ok())
+                    .ok_or(api::Error::InvalidRequest)?;
+                let proposal = records(vec![RulesRecord::RuleProposal(RuleProposal {
+                    rule_id,
+                    version,
+                    def_hash: definition_hash(&canonical),
+                    canonical: Bytes(canonical),
+                    asked: sentence.into(),
+                    asked_by: person.into(),
+                    at_ms,
+                })])?;
+                Ok((proposal, (id, version)))
+            },
+            unavailable,
+        )
     }
 }
 

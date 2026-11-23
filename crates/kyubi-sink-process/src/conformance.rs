@@ -323,6 +323,7 @@ fn config_for(path: &Path, log: kyubi_core::LogId, mode: LogMode) -> WalConfig {
     // per two records. The log and its format are the shipped ones.
     WalConfig::builder(path, log, mode, Arc::new(RecordingAlarms::default()))
         .index_stride(16)
+        .plaintext("test fixture")
         .build()
         .unwrap()
 }

@@ -4,6 +4,7 @@ use kyubi_command::*;
 use kyubi_command_contract::command::{CommandRefusal, CommandRequest};
 use kyubi_command_contract::command_execution::ExecutionEvent;
 use kyubi_command_contract::testing as f;
+use kyubi_command_contract::write::*;
 use kyubi_core::testing::{InMemoryLogStore, RecordingAlarms};
 use kyubi_core::{ActorId, LogReplay, SeqId, TimestampMs, verify};
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
@@ -101,6 +102,7 @@ async fn orphan_confirmation_remains_replayable_after_a_second_wal_restart() {
             LogMode::Sealing,
             Arc::new(RecordingAlarms::new()),
         )
+        .plaintext("test fixture")
         .build()
         .unwrap()
     };
@@ -174,6 +176,7 @@ async fn in_flight_claim_survives_real_wal_restart_and_never_reexecutes() {
             LogMode::Sealing,
             Arc::new(RecordingAlarms::new()),
         )
+        .plaintext("test fixture")
         .build()
         .unwrap()
     };
@@ -541,6 +544,7 @@ async fn timed_release_survives_real_wal_restart_without_redispatch() {
             LogMode::Sealing,
             Arc::new(RecordingAlarms::new()),
         )
+        .plaintext("test fixture")
         .build()
         .unwrap()
     };
@@ -596,6 +600,7 @@ async fn uncertainty_child() {
         LogMode::Sealing,
         Arc::new(RecordingAlarms::new()),
     )
+    .plaintext("test fixture")
     .build()
     .unwrap();
     let writer = match WalWriter::<Sealing>::open(config).await {
@@ -676,6 +681,7 @@ async fn kill_and_restart_mid_write_does_not_resend_and_releases_only_after_time
                 LogMode::Sealing,
                 Arc::new(RecordingAlarms::new()),
             )
+            .plaintext("test fixture")
             .build()
             .unwrap()
         };

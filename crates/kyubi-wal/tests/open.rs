@@ -63,6 +63,7 @@ impl Env {
             LogMode::Sealing,
             Arc::new(self.alarms.clone()),
         )
+        .plaintext("test fixture")
         .storage(self.storage.clone())
         .clock(Arc::new(|| TimestampMs::new(NOW)))
         .index_stride(2)
@@ -291,6 +292,7 @@ fn the_real_file_system_is_probed_and_reported() {
         Arc::new(RecordingAlarms::new()),
     )
     .allow_unsafe_storage(true)
+    .plaintext("test fixture")
     .build()
     .unwrap();
     let wal = open(config).unwrap();
@@ -692,6 +694,7 @@ fn the_wrong_log_or_mode_is_refused_without_an_alarm() {
         Arc::new(e.alarms.clone()),
     )
     .storage(e.storage.clone())
+    .plaintext("test fixture")
     .build()
     .unwrap();
     assert!(matches!(
@@ -705,6 +708,7 @@ fn the_wrong_log_or_mode_is_refused_without_an_alarm() {
         Arc::new(e.alarms.clone()),
     )
     .storage(e.storage.clone())
+    .plaintext("test fixture")
     .build()
     .unwrap();
     assert!(matches!(

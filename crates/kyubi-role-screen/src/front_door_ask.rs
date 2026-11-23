@@ -29,6 +29,8 @@ pub(crate) struct AskJobs {
     port: Option<Arc<dyn kyubi_base::role::RuleAsk>>,
     /// The rule book a kept draft is proposed to; the installed rules role's when not given.
     book: Option<Arc<dyn kyubi_base::role::RuleBook>>,
+    /// The definitions log the book seals proposals into.
+    definitions: Arc<kyubi_collector::definitions_log::Writing>,
     /// The wall clock, in milliseconds since 1970.
     now: fn() -> kyubi_core::TimestampMs,
     /// The rule sentence's names checked as the screen checks them; a draft with an error is
@@ -44,14 +46,17 @@ impl AskJobs {
     pub(crate) fn new(
         config: PathBuf,
         credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
+        roles: &kyubi_base::role::RolePorts,
+        definitions: Arc<kyubi_collector::definitions_log::Writing>,
     ) -> Self {
         Self {
+            definitions,
             config,
             credentials,
             drafts: Arc::default(),
             next: AtomicU64::new(1),
-            port: None,
-            book: None,
+            port: roles.rule_ask().ok(),
+            book: roles.rule_book().ok(),
             now: kyubi_collector::log_view::now,
             names: None,
         }
@@ -116,7 +121,7 @@ impl AskJobs {
     fn book(&self) -> Result<Arc<dyn kyubi_base::role::RuleBook>, api::Error> {
         match &self.book {
             Some(book) => Ok(book.clone()),
-            None => kyubi_base::role::rule_book().map_err(|_| api::Error::Unsupported),
+            None => Err(api::Error::Unsupported),
         }
     }
 }
@@ -198,7 +203,7 @@ impl api::AskRules for AskJobs {
         }
         let asking = match &self.port {
             Some(port) => port.clone(),
-            None => kyubi_base::role::rule_ask().map_err(|_| api::Error::Unsupported)?,
+            None => return Err(api::Error::Unsupported),
         };
         let documents = self.documents(sentence.attachments).await?;
         let id = format!("ask-{}", self.next.fetch_add(1, Ordering::Relaxed));
@@ -346,9 +351,9 @@ impl api::AskRules for AskJobs {
             return Err(api::Error::InvalidRequest);
         }
         let book = self.book()?;
-        let (config, at_ms) = (self.config.clone(), (self.now)().get());
+        let (log, at_ms) = (self.definitions.clone(), (self.now)().get());
         let (proposed, _version) = tokio::task::spawn_blocking(move || {
-            book.propose(&config, &person, &sentence, &file, at_ms)
+            book.propose(&log, &person, &sentence, &file, at_ms)
         })
         .await
         .map_err(|_| api::Error::Unavailable)??;
@@ -471,7 +476,7 @@ mod tests {
         }
         fn record(
             &self,
-            _: &std::path::Path,
+            _: &kyubi_collector::definitions_log::Writing,
             _: &str,
             _: &api::RuleChangeRequest,
             _: i64,
@@ -480,7 +485,7 @@ mod tests {
         }
         fn propose(
             &self,
-            _: &std::path::Path,
+            _: &kyubi_collector::definitions_log::Writing,
             person: &str,
             sentence: &str,
             file: &[u8],
@@ -531,13 +536,20 @@ mod tests {
         .unwrap();
         let go = Arc::new(tokio::sync::Notify::new());
         let book = Arc::new(Book::default());
-        let jobs = AskJobs::new(config, Arc::new(NoKeys))
-            .with_port(Arc::new(Scripted {
-                go: go.clone(),
-                id: "hot-pump",
-                fail: false,
-            }))
-            .with_book(book.clone());
+        let jobs = AskJobs::new(
+            config.clone(),
+            Arc::new(NoKeys),
+            &kyubi_base::role::RolePorts::default(),
+            Arc::new(kyubi_collector::definitions_log::Writing::definitions(
+                &config,
+            )),
+        )
+        .with_port(Arc::new(Scripted {
+            go: go.clone(),
+            id: "hot-pump",
+            fail: false,
+        }))
+        .with_book(book.clone());
         let anna = caller("anna");
         let job = jobs
             .start(&anna, sentence("Flag a hot pump"))
@@ -621,14 +633,21 @@ mod tests {
         .unwrap();
         let go = Arc::new(tokio::sync::Notify::new());
         let book = Arc::new(Book::default());
-        let jobs = AskJobs::new(config, Arc::new(NoKeys))
-            .with_port(Arc::new(Scripted {
-                go: go.clone(),
-                id: "hot-pump",
-                fail: false,
-            }))
-            .with_book(book.clone())
-            .with_names(names_check(&RED));
+        let jobs = AskJobs::new(
+            config.clone(),
+            Arc::new(NoKeys),
+            &kyubi_base::role::RolePorts::default(),
+            Arc::new(kyubi_collector::definitions_log::Writing::definitions(
+                &config,
+            )),
+        )
+        .with_port(Arc::new(Scripted {
+            go: go.clone(),
+            id: "hot-pump",
+            fail: false,
+        }))
+        .with_book(book.clone())
+        .with_names(names_check(&RED));
         let anna = caller("anna");
         // Red at the start: no drafting, a failed draft saying why.
         let refused = jobs
@@ -672,13 +691,19 @@ mod tests {
     async fn a_failed_draft_says_why_and_cannot_be_kept() {
         let dir = tempfile::tempdir().unwrap();
         let go = Arc::new(tokio::sync::Notify::new());
-        let jobs = AskJobs::new(dir.path().join("kyubi.toml"), Arc::new(NoKeys)).with_port(
-            Arc::new(Scripted {
-                go: go.clone(),
-                id: "x",
-                fail: true,
-            }),
-        );
+        let jobs = AskJobs::new(
+            dir.path().join("kyubi.toml").clone(),
+            Arc::new(NoKeys),
+            &kyubi_base::role::RolePorts::default(),
+            Arc::new(kyubi_collector::definitions_log::Writing::definitions(
+                &dir.path().join("kyubi.toml"),
+            )),
+        )
+        .with_port(Arc::new(Scripted {
+            go: go.clone(),
+            id: "x",
+            fail: true,
+        }));
         let anna = caller("anna");
         let job = jobs
             .start(&anna, sentence("Flag a hot conveyor"))
@@ -703,13 +728,19 @@ mod tests {
     async fn hostile_sentences_and_ids_are_refused() {
         let dir = tempfile::tempdir().unwrap();
         let go = Arc::new(tokio::sync::Notify::new());
-        let jobs = AskJobs::new(dir.path().join("kyubi.toml"), Arc::new(NoKeys)).with_port(
-            Arc::new(Scripted {
-                go: go.clone(),
-                id: "../../escape",
-                fail: false,
-            }),
-        );
+        let jobs = AskJobs::new(
+            dir.path().join("kyubi.toml").clone(),
+            Arc::new(NoKeys),
+            &kyubi_base::role::RolePorts::default(),
+            Arc::new(kyubi_collector::definitions_log::Writing::definitions(
+                &dir.path().join("kyubi.toml"),
+            )),
+        )
+        .with_port(Arc::new(Scripted {
+            go: go.clone(),
+            id: "../../escape",
+            fail: false,
+        }));
         let anna = caller("anna");
         for bad in ["", "   ", "tab\there", &"x".repeat(1024 + 1)] {
             assert_eq!(
@@ -735,7 +766,14 @@ mod tests {
     #[tokio::test]
     async fn without_a_rules_role_asking_is_unsupported() {
         let dir = tempfile::tempdir().unwrap();
-        let jobs = AskJobs::new(dir.path().join("kyubi.toml"), Arc::new(NoKeys));
+        let jobs = AskJobs::new(
+            dir.path().join("kyubi.toml").clone(),
+            Arc::new(NoKeys),
+            &kyubi_base::role::RolePorts::default(),
+            Arc::new(kyubi_collector::definitions_log::Writing::definitions(
+                &dir.path().join("kyubi.toml"),
+            )),
+        );
         assert_eq!(
             jobs.start(&caller("anna"), sentence("Flag a hot pump"))
                 .await
@@ -770,7 +808,15 @@ mod tests {
         )
         .unwrap();
         let port = Arc::new(Reading::default());
-        let jobs = AskJobs::new(config, Arc::new(NoKeys)).with_port(port.clone());
+        let jobs = AskJobs::new(
+            config.clone(),
+            Arc::new(NoKeys),
+            &kyubi_base::role::RolePorts::default(),
+            Arc::new(kyubi_collector::definitions_log::Writing::definitions(
+                &config,
+            )),
+        )
+        .with_port(port.clone());
         let anna = caller("anna");
         let with = |attachments: Vec<api::Digest>| api::AskSentence {
             sentence: "Flag a hot pump".into(),

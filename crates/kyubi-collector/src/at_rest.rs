@@ -165,6 +165,16 @@ impl RecordCipher for Live {
 
 static LIVE: std::sync::OnceLock<std::sync::Arc<Live>> = std::sync::OnceLock::new();
 
+/// A log configuration with this process's at-rest choice: the site's cipher when the program
+/// installed it (encrypting when the site encrypts), else plaintext named as such. Every log the
+/// engine and the roles open names its choice through this (kyubi-wal refuses one without).
+pub fn chosen(builder: kyubi_wal::WalConfigBuilder) -> kyubi_wal::WalConfigBuilder {
+    match LIVE.get() {
+        Some(live) => builder.cipher(live.clone()),
+        None => builder.plaintext("this process installed no site cipher"),
+    }
+}
+
 /// Install the site's cipher for this process, before any log is opened.
 ///
 /// # Errors
@@ -175,7 +185,7 @@ pub fn install(config: &std::path::Path, now_ms: i64) -> anyhow::Result<()> {
     if let Ok(mut slot) = live.0.write() {
         *slot = cipher.map(std::sync::Arc::new);
     }
-    kyubi_wal::config::install_cipher(live.clone());
+    let _ = live;
     Ok(())
 }
 

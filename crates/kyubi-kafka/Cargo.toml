@@ -14,6 +14,7 @@ name = "kyubi-kafka-adapter"
 path = "src/main.rs"
 
 [dependencies]
+kyubi-package.workspace = true
 kyubi-credentials.workspace = true
 kyubi-adapter-contract.workspace = true
 kyubi-context-contract.workspace = true

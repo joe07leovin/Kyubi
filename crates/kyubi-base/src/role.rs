@@ -12,7 +12,7 @@ use std::future::Future;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 
 use kyubi_context::ports::WorkbookFormat;
 use kyubi_credentials::CredentialProvider;
@@ -23,6 +23,7 @@ use tokio_util::sync::CancellationToken;
 pub type BoxFuture<T> = Pin<Box<dyn Future<Output = anyhow::Result<T>> + Send>>;
 
 /// What a role command is given: the global options, resolved, and the shared credentials.
+#[derive(Clone)]
 pub struct Context {
     /// The channel configuration (`--config`, or the selected workspace's).
     pub config: PathBuf,
@@ -32,6 +33,12 @@ pub struct Context {
     pub credentials: Arc<dyn CredentialProvider>,
     /// The owners of record kinds the core does not open, built once by the program.
     pub owners: kyubi_core::KindOwners,
+    /// What the installed roles brought (formats, terminal, rule book, rule drafting).
+    pub ports: Arc<RolePorts>,
+    /// The site's definitions log, one writer at a time.
+    pub definitions: Arc<kyubi_collector::definitions_log::Writing>,
+    /// The site's learning log, one writer at a time.
+    pub learning: Arc<kyubi_collector::definitions_log::Writing>,
 }
 
 /// How the base prepares the process before a command runs.
@@ -206,7 +213,7 @@ pub trait RuleBook: Send + Sync {
     /// As `check`, plus `ApprovalRequired` and a log that cannot be written (`Unavailable`).
     fn record(
         &self,
-        config: &Path,
+        log: &kyubi_collector::definitions_log::Writing,
         person: &str,
         change: &kyubi_engine_api::RuleChangeRequest,
         at_ms: i64,
@@ -218,7 +225,7 @@ pub trait RuleBook: Send + Sync {
     /// The file is not a rule (`InvalidRequest`); the log cannot be written (`Unavailable`).
     fn propose(
         &self,
-        config: &Path,
+        log: &kyubi_collector::definitions_log::Writing,
         person: &str,
         sentence: &str,
         file: &[u8],
@@ -233,12 +240,12 @@ pub trait RuleBook: Send + Sync {
     /// be written (`Unavailable`); a book without holds (`Unsupported`).
     fn hold(
         &self,
-        config: &Path,
+        log: &kyubi_collector::definitions_log::Writing,
         rule: &str,
         waiting_for: &[String],
         at_ms: i64,
     ) -> Result<bool, kyubi_engine_api::Error> {
-        let _ = (config, rule, waiting_for, at_ms);
+        let _ = (log, rule, waiting_for, at_ms);
         Err(kyubi_engine_api::Error::Unsupported)
     }
 }
@@ -448,9 +455,15 @@ pub struct Registry {
     services: Vec<(String, Arc<dyn Service>)>,
     installed: BTreeSet<String>,
     failed: BTreeMap<String, String>,
+    ports: Arc<RolePorts>,
 }
 
 impl Registry {
+    /// What the installed roles brought, to carry in each [`Context`].
+    pub fn ports(&self) -> Arc<RolePorts> {
+        self.ports.clone()
+    }
+
     /// Register every role; one that panics while registering is recorded and left out.
     ///
     /// # Errors
@@ -476,6 +489,7 @@ impl Registry {
             profile = chosen;
         }
         let mut registry = Self {
+            ports: Arc::default(),
             profile,
             catalog,
             commands: Vec::new(),
@@ -531,7 +545,7 @@ impl Registry {
             .flat_map(|(role, entry)| entry.provides.iter().map(move |p| (p, role)))
             .map(|(provided, role)| (provided.clone(), registry.needs(role)))
             .collect();
-        install(Ports {
+        registry.ports = Arc::new(RolePorts {
             formats,
             terminal,
             rule_book,
@@ -726,8 +740,10 @@ fn panic_text(panic: &(dyn std::any::Any + Send)) -> String {
         .replace(['\r', '\n'], " ")
 }
 
-/// What base commands can ask of the installed roles.
-struct Ports {
+/// What base commands and the roles can ask of the installed roles: built once by the registry
+/// and carried in [`Context`] (never a process-wide value).
+#[derive(Default)]
+pub struct RolePorts {
     formats: Vec<Arc<dyn WorkbookFormat>>,
     terminal: Option<Arc<dyn Terminal>>,
     rule_book: Option<Arc<dyn RuleBook>>,
@@ -736,79 +752,75 @@ struct Ports {
     hints: BTreeMap<String, String>,
 }
 
-static PORTS: OnceLock<Ports> = OnceLock::new();
-
-/// Install what the roles brought; the first call in a process wins.
-fn install(ports: Ports) {
-    let _ = PORTS.set(ports);
-}
-
-fn ports() -> Option<&'static Ports> {
-    // The base's own tests read and write workbooks as the everything profile does.
+impl RolePorts {
+    /// The ports the base's own tests read and write workbooks with (as the everything
+    /// profile does).
     #[cfg(test)]
-    let _ = PORTS.get_or_init(|| Ports {
-        formats: vec![Arc::new(kyubi_mapping_xlsx::ExcelWorkbook)],
-        terminal: None,
-        rule_book: None,
-        rule_ask: None,
-        hints: BTreeMap::new(),
-    });
-    PORTS.get()
-}
+    pub(crate) fn for_tests() -> Self {
+        Self::with_formats(vec![Arc::new(kyubi_mapping_xlsx::ExcelWorkbook)])
+    }
 
-fn hint(provided: &str) -> String {
-    ports()
-        .and_then(|p| p.hints.get(provided))
-        .cloned()
-        .unwrap_or_else(|| "a role this build does not carry".to_owned())
-}
+    /// Ports with only these workbook formats (tests, and a program with no roles).
+    pub fn with_formats(formats: Vec<Arc<dyn WorkbookFormat>>) -> Self {
+        Self {
+            formats,
+            ..Self::default()
+        }
+    }
 
-/// The format for a file extension (`xlsx`), if a role brought one.
-///
-/// # Errors
-/// No installed role reads such files; the message names the role and profiles that do.
-pub fn format(extension: &str) -> anyhow::Result<Arc<dyn WorkbookFormat>> {
-    ports()
-        .into_iter()
-        .flat_map(|p| p.formats.iter())
-        .find(|f| f.extension().eq_ignore_ascii_case(extension))
-        .cloned()
-        .ok_or_else(|| {
-            anyhow::anyhow!(
-                "a .{extension} file needs {}; use a .csv file instead",
-                hint(&extension.to_ascii_lowercase())
-            )
-        })
-}
+    fn hint(&self, provided: &str) -> String {
+        self.hints
+            .get(provided)
+            .cloned()
+            .unwrap_or_else(|| "a role this build does not carry".to_owned())
+    }
 
-/// The terminal screen, if a role brought one.
-///
-/// # Errors
-/// No installed role draws one; the message names the role and profiles that do.
-pub fn terminal() -> anyhow::Result<Arc<dyn Terminal>> {
-    ports()
-        .and_then(|p| p.terminal.clone())
-        .ok_or_else(|| anyhow::anyhow!("the terminal screen needs {}", hint("terminal")))
-}
+    /// The format for a file extension (`xlsx`), if a role brought one.
+    ///
+    /// # Errors
+    /// No installed role reads such files; the message names the role and profiles that do.
+    pub fn format(&self, extension: &str) -> anyhow::Result<Arc<dyn WorkbookFormat>> {
+        self.formats
+            .iter()
+            .find(|f| f.extension().eq_ignore_ascii_case(extension))
+            .cloned()
+            .ok_or_else(|| {
+                anyhow::anyhow!(
+                    "a .{extension} file needs {}; use a .csv file instead",
+                    self.hint(&extension.to_ascii_lowercase())
+                )
+            })
+    }
 
-/// The site's rule book, if a role brought it.
-///
-/// # Errors
-/// No installed role keeps rules; the message names the role and profiles that do.
-pub fn rule_book() -> anyhow::Result<Arc<dyn RuleBook>> {
-    ports()
-        .and_then(|p| p.rule_book.clone())
-        .ok_or_else(|| anyhow::anyhow!("the rule book needs {}", hint("rule-book")))
-}
+    /// The terminal screen, if a role brought one.
+    ///
+    /// # Errors
+    /// No installed role draws one; the message names the role and profiles that do.
+    pub fn terminal(&self) -> anyhow::Result<Arc<dyn Terminal>> {
+        self.terminal
+            .clone()
+            .ok_or_else(|| anyhow::anyhow!("the terminal screen needs {}", self.hint("terminal")))
+    }
 
-/// Drafting a rule from a sentence, if a role brought it.
-///
-/// # Errors
-/// No installed role drafts rules; the message names the role and profiles that do.
-pub fn rule_ask() -> anyhow::Result<Arc<dyn RuleAsk>> {
-    ports()
-        .and_then(|p| p.rule_ask.clone())
-        .ok_or_else(|| anyhow::anyhow!("drafting a rule needs {}", hint("rule-ask")))
+    /// The site's rule book, if a role brought it.
+    ///
+    /// # Errors
+    /// No installed role keeps rules; the message names the role and profiles that do.
+    pub fn rule_book(&self) -> anyhow::Result<Arc<dyn RuleBook>> {
+        self.rule_book
+            .clone()
+            .ok_or_else(|| anyhow::anyhow!("the rule book needs {}", self.hint("rule-book")))
+    }
+
+    /// Drafting a rule from a sentence, if a role brought it.
+    ///
+    /// # Errors
+    /// No installed role drafts rules; the message names the role and profiles that do.
+    pub fn rule_ask(&self) -> anyhow::Result<Arc<dyn RuleAsk>> {
+        self.rule_ask
+            .clone()
+            .ok_or_else(|| anyhow::anyhow!("drafting a rule needs {}", self.hint("rule-ask")))
+    }
 }
 
 /// Where `run` records a role service that stopped, for `status` to show.
@@ -852,8 +864,14 @@ pub fn stopped(state: &Path) -> BTreeMap<String, String> {
 
 /// Start one prepared service on the current runtime. A start that fails or panics, or a
 /// service that later fails or panics, is said once, recorded for `status`, and stops only that
-/// service: collection carries on.
-pub async fn start(name: String, service: Box<dyn Start>, stop: CancellationToken, state: PathBuf) {
+/// service: collection carries on. The serving service's task is returned: the caller joins it
+/// once `stop` is cancelled, so no service outlives the run.
+pub async fn start(
+    name: String,
+    service: Box<dyn Start>,
+    stop: CancellationToken,
+    state: PathBuf,
+) -> Option<tokio::task::JoinHandle<()>> {
     let fail = move |reason: String| {
         eprintln!("{name} stopped: {reason}; collection continues");
         record_stopped(&state, &name, &reason);
@@ -861,16 +879,22 @@ pub async fn start(name: String, service: Box<dyn Start>, stop: CancellationToke
     let started = tokio::spawn(service.start(stop)).await;
     let serving = match started {
         Ok(Ok(serving)) => serving,
-        Ok(Err(error)) => return fail(format!("{error:#}")),
-        Err(error) => return fail(join_text(error)),
+        Ok(Err(error)) => {
+            fail(format!("{error:#}"));
+            return None;
+        }
+        Err(error) => {
+            fail(join_text(error));
+            return None;
+        }
     };
-    tokio::spawn(async move {
+    Some(tokio::spawn(async move {
         match tokio::spawn(serving).await {
             Ok(Ok(())) => {}
             Ok(Err(error)) => fail(format!("{error:#}")),
             Err(error) => fail(join_text(error)),
         }
-    });
+    }))
 }
 
 fn join_text(error: tokio::task::JoinError) -> String {

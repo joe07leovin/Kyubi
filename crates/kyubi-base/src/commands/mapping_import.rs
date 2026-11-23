@@ -19,12 +19,24 @@ use std::path::Path;
 
 /// Runs `mapping check` on the terminal: every import check and the change list, nothing written.
 /// Fails (exit status 1) if the file cannot be imported.
-pub fn check(config: &Path, args: &MappingCheckArgs) -> anyhow::Result<()> {
-    check_with(config, args, &mut std::io::stdout(), &mut std::io::stderr()).map(|_| ())
+pub fn check(
+    ports: &crate::role::RolePorts,
+    config: &Path,
+    args: &MappingCheckArgs,
+) -> anyhow::Result<()> {
+    check_with(
+        ports,
+        config,
+        args,
+        &mut std::io::stdout(),
+        &mut std::io::stderr(),
+    )
+    .map(|_| ())
 }
 
 /// `mapping check` with its outputs given.
 pub fn check_with(
+    ports: &crate::role::RolePorts,
     config: &Path,
     args: &MappingCheckArgs,
     out: &mut dyn Write,
@@ -40,6 +52,7 @@ pub fn check_with(
         edge: None,
     };
     process(
+        ports,
         config,
         &args,
         Mode::Check,
@@ -51,9 +64,14 @@ pub fn check_with(
 }
 
 /// Runs the command on the terminal.
-pub fn run(config: &Path, args: &MappingImportArgs) -> anyhow::Result<()> {
+pub fn run(
+    ports: &crate::role::RolePorts,
+    config: &Path,
+    args: &MappingImportArgs,
+) -> anyhow::Result<()> {
     let stdin = std::io::stdin();
     run_with(
+        ports,
         config,
         args,
         &mut stdin.lock(),
@@ -66,6 +84,7 @@ pub fn run(config: &Path, args: &MappingImportArgs) -> anyhow::Result<()> {
 /// Runs the command with its input and outputs given: `out` gets the change list and the answer,
 /// `problems` the warnings and the problem report.
 pub fn run_with(
+    ports: &crate::role::RolePorts,
     config: &Path,
     args: &MappingImportArgs,
     input: &mut dyn BufRead,
@@ -73,6 +92,7 @@ pub fn run_with(
     problems: &mut dyn Write,
 ) -> anyhow::Result<Outcome> {
     process(
+        ports,
         config,
         args,
         Mode::Import,
@@ -92,11 +112,21 @@ pub(crate) fn run_with_at(
     problems: &mut dyn Write,
     at: kyubi_core::TimestampMs,
 ) -> anyhow::Result<Outcome> {
-    process(config, args, Mode::Import, input, out, problems, || at)
+    process(
+        &crate::role::RolePorts::for_tests(),
+        config,
+        args,
+        Mode::Import,
+        input,
+        out,
+        problems,
+        || at,
+    )
 }
 
 /// The same import with the engine's injected clock, for callers that are not a terminal.
 pub fn run_with_clock(
+    ports: &crate::role::RolePorts,
     config: &Path,
     args: &MappingImportArgs,
     input: &mut dyn BufRead,
@@ -104,10 +134,13 @@ pub fn run_with_clock(
     problems: &mut dyn Write,
     now: fn() -> kyubi_core::TimestampMs,
 ) -> anyhow::Result<Outcome> {
-    process(config, args, Mode::Import, input, out, problems, now)
+    process(ports, config, args, Mode::Import, input, out, problems, now)
 }
 
+// The roles' ports join the existing seven: the check reads workbooks through them.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn process(
+    ports: &crate::role::RolePorts,
     config: &Path,
     args: &MappingImportArgs,
     mode: Mode,
@@ -157,7 +190,9 @@ pub(crate) fn process(
     );
     // A file from outside: held and scanned before it is parsed (scan.rs).
     let read = crate::scan::outside_file(config, &args.file).and_then(|bytes| {
-        crate::commands::mapping_export::read_state_context_bytes(&schema, &args.file, &bytes)
+        crate::commands::mapping_export::read_state_context_bytes(
+            ports, &schema, &args.file, &bytes,
+        )
     });
     reading.finish_and_clear();
     let data = read?;

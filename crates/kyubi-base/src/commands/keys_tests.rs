@@ -12,7 +12,8 @@ fn config(dir: &std::path::Path, cipher: Option<Arc<AtRest>>) -> WalConfig {
         kyubi_core::testing::sample_log(),
         LogMode::Sealing,
         Arc::new(kyubi_collector::log_view::NoAlarms),
-    );
+    )
+    .plaintext("test fixture");
     let builder = match cipher {
         Some(cipher) => builder.cipher(cipher),
         None => builder,

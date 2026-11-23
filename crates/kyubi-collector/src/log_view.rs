@@ -189,10 +189,15 @@ fn config_for(
     manifest: &Manifest,
     owners: &kyubi_core::KindOwners,
 ) -> anyhow::Result<WalConfig> {
-    WalConfig::builder(dir, manifest.log.clone(), manifest.mode, Arc::new(NoAlarms))
-        .owners(owners.clone())
-        .build()
-        .map_err(|e| anyhow!("{e}"))
+    crate::at_rest::chosen(WalConfig::builder(
+        dir,
+        manifest.log.clone(),
+        manifest.mode,
+        Arc::new(NoAlarms),
+    ))
+    .owners(owners.clone())
+    .build()
+    .map_err(|e| anyhow!("{e}"))
 }
 
 /// Opens the log in `dir` for reading, with the owners the composition root passed.
@@ -216,7 +221,13 @@ pub fn open_on(
     logs: &crate::engine_ports::Logs,
 ) -> anyhow::Result<WalReader> {
     let manifest = manifest_of(dir)?;
-    let config = WalConfig::builder(dir, manifest.log, manifest.mode, Arc::new(NoAlarms))
+    let config = logs
+        .at_rest(WalConfig::builder(
+            dir,
+            manifest.log,
+            manifest.mode,
+            Arc::new(NoAlarms),
+        ))
         .policy(policy)
         .owners(owners.clone())
         .storage(logs.storage())
@@ -1395,6 +1406,7 @@ mod tests {
         let log = LogId::raw(EdgeId::new("edge-test").unwrap());
         let config =
             WalConfig::builder(dir, log, LogMode::Sealing, Arc::new(RecordingAlarms::new()))
+                .plaintext("test fixture")
                 .build()
                 .unwrap();
         runtime.block_on(async {
@@ -1445,6 +1457,9 @@ mod tests {
         opened: std::sync::atomic::AtomicUsize,
     }
     impl crate::engine_ports::LogOpener for Opener {
+        fn at_rest(&self, builder: kyubi_wal::WalConfigBuilder) -> kyubi_wal::WalConfigBuilder {
+            builder.plaintext("test fixture")
+        }
         fn storage(&self) -> Arc<dyn kyubi_wal::Storage> {
             Arc::new(kyubi_wal::OsStorage)
         }
@@ -1505,6 +1520,7 @@ mod tests {
         let log = LogId::raw(EdgeId::new("live-read").unwrap());
         let config =
             WalConfig::builder(directory.path(), log, LogMode::Sealing, Arc::new(NoAlarms))
+                .plaintext("test fixture")
                 .build()
                 .unwrap();
         let mut writer = runtime

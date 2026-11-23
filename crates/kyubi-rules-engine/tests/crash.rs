@@ -27,6 +27,7 @@ fn config(path: &Path, storage: FaultyStorage) -> Result<WalConfig, Failure> {
         Arc::new(RecordingAlarms::new()),
     )
     .storage(Arc::new(storage))
+    .plaintext("test fixture")
     .build()?)
 }
 fn fixture() -> (Vec<Envelope>, Vec<Tick>, Vec<Envelope>) {

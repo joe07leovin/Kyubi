@@ -287,11 +287,9 @@ impl Catalog {
     /// Discover every regular TOML file under a total byte budget, without executing code.
     pub fn load(directory: &FsPath, limit: NonZeroUsize) -> Result<Self, ContextError> {
         let mut packs = BTreeMap::new();
-        for text in crate::pack_files::read(directory, limit, "schema")
-            .map_err(|reason| invalid("directory", reason))?
+        for pack in crate::pack_files::load::<SchemaPack>(directory, limit, "schema")
+            .map_err(|reason| invalid("pack", reason))?
         {
-            let pack: SchemaPack =
-                toml::from_str(&text).map_err(|_| invalid("pack", "invalid schema declaration"))?;
             if pack.id.is_empty() || packs.insert(pack.id.clone(), pack).is_some() {
                 return Err(invalid("pack", "empty or repeated pack identifier"));
             }

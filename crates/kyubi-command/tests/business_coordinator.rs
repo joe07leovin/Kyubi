@@ -144,6 +144,7 @@ async fn business_receipts_and_review_survive_memory_and_real_wal_replay() {
             Arc::new(RecordingAlarms::new()),
         )
         .storage(Arc::new(storage.clone()))
+        .plaintext("test fixture")
         .build()
         .unwrap()
     };
@@ -260,6 +261,7 @@ async fn failed_review_sync_stops_new_actions_and_preserves_pending_receipt() {
         Arc::new(RecordingAlarms::new()),
     )
     .storage(Arc::new(storage.clone()))
+    .plaintext("test fixture")
     .build()
     .unwrap();
     let mut coordinator =
@@ -370,8 +372,8 @@ async fn inconsistent_durable_head_cannot_create_a_receipt_in_either_coordinator
     ));
 }
 
-fn timeout() -> kyubi_command::WriteTimeout {
-    kyubi_command::WriteTimeout::from_millis(500).unwrap()
+fn timeout() -> kyubi_command_contract::write::WriteTimeout {
+    kyubi_command_contract::write::WriteTimeout::from_millis(500).unwrap()
 }
 fn now() -> TimestampMs {
     TimestampMs::new(f::ISSUED + 30)
@@ -600,6 +602,7 @@ async fn orphan_attempt_reconciles_and_replays_again_without_dispatch() {
             Arc::new(RecordingAlarms::new()),
         )
         .storage(Arc::new(storage.clone()))
+        .plaintext("test fixture")
         .build()
         .unwrap()
     };
@@ -622,7 +625,7 @@ async fn definite_refusal_releases_and_uncertainty_keeps_ownership() {
     use kyubi_command::business::BusinessWriteOutcome as Outcome;
     for (outcome, expected) in [
         (
-            Outcome::NotSent(kyubi_command::NotSentReason::NotConnected),
+            Outcome::NotSent(kyubi_command_contract::write::NotSentReason::NotConnected),
             CommandState::Failed,
         ),
         (Outcome::PreconditionFailed, CommandState::Failed),
@@ -767,6 +770,7 @@ async fn physical_wal_reopen_preserves_orphan_ownership_and_reconciled_confirmat
             Arc::new(RecordingAlarms::new()),
         )
         .storage(Arc::new(storage.clone()))
+        .plaintext("test fixture")
         .build()
         .unwrap()
     };
@@ -1044,7 +1048,7 @@ async fn uncertain_business_timeout_releases_once_and_never_redispatches_on_repl
             Some(&policy()),
             &state(),
             gateway(),
-            kyubi_command::WriteTimeout::from_millis(50).unwrap()
+            kyubi_command_contract::write::WriteTimeout::from_millis(50).unwrap()
         )
         .await
         .unwrap()
@@ -1058,7 +1062,7 @@ async fn uncertain_business_timeout_releases_once_and_never_redispatches_on_repl
             Some(&policy()),
             &state(),
             gateway(),
-            kyubi_command::WriteTimeout::from_millis(50).unwrap()
+            kyubi_command_contract::write::WriteTimeout::from_millis(50).unwrap()
         )
         .await
         .unwrap()

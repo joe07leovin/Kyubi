@@ -60,7 +60,7 @@ impl Service for Door {
                 settings,
                 config: context.config.clone(),
                 credentials: context.credentials.clone(),
-                owners: context.owners.clone(),
+                context: context.clone(),
             }) as Box<dyn Start>
         }))
     }
@@ -70,17 +70,14 @@ struct Prepared {
     settings: kyubi_front_door::settings::Settings,
     config: PathBuf,
     credentials: Arc<dyn CredentialProvider>,
-    owners: kyubi_core::KindOwners,
+    /// The role context: the roles' ports and the site's log handles.
+    context: Context,
 }
 
 impl Start for Prepared {
     fn start(self: Box<Self>, stop: CancellationToken) -> BoxFuture<BoxFuture<()>> {
         Box::pin(async move {
-            let ports = front_door::Ports::start(
-                &self.config,
-                kyubi_collector::log_view::now,
-                &self.owners,
-            )?;
+            let ports = front_door::Ports::start(&self.context, kyubi_collector::log_view::now)?;
             // The first-run wizard and password sign-in, when the settings name an admin role.
             let wizard = self
                 .settings
@@ -98,13 +95,18 @@ impl Start for Prepared {
             let mut engine = ports.engine();
             let checking = Arc::downgrade(&ports);
             engine.ask = Some(Arc::new(
-                front_door_ask::AskJobs::new(self.config.clone(), self.credentials.clone())
-                    .with_names(Arc::new(move |sentence: &str| {
-                        checking
-                            .upgrade()
-                            .ok_or(kyubi_engine_api::Error::Unavailable)?
-                            .rule_names(sentence)
-                    })),
+                front_door_ask::AskJobs::new(
+                    self.config.clone(),
+                    self.credentials.clone(),
+                    &self.context.ports,
+                    self.context.definitions.clone(),
+                )
+                .with_names(Arc::new(move |sentence: &str| {
+                    checking
+                        .upgrade()
+                        .ok_or(kyubi_engine_api::Error::Unavailable)?
+                        .rule_names(sentence)
+                })),
             ));
             // Ask for a schema: a draft, checked against the model, saved only by a person.
             engine.ask_schemas = Some(Arc::new(front_door_schema_ask::SchemaAskJobs::new(

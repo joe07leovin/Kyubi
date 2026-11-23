@@ -118,9 +118,11 @@ const STILL_NAMED: &[(&str, &str)] = &[
     ("envelope.rs", "backfill"),
 ];
 
-/// Lines of Rust in kyubi-core/src, sub-folders included. Set in 3e just above the contract
-/// (7,958 lines then); it may only go down. Over it needs a brief.
-const CORE_LINES_CAP: usize = 8_000;
+/// Lines of Rust in kyubi-core/src, sub-folders included, without the test support kit
+/// (`testing.rs`, `testing/`: fixtures other crates' tests use, not the contract). Set just
+/// above the contract (6,093 lines on 2026-11-22; it was 8,000 with the kit counted); it may only
+/// go down. Over it needs a brief.
+const CORE_LINES_CAP: usize = 6_100;
 const BIN: &str = "kyubi-bin";
 /// The base program every profile carries; optional roles join it through its role port.
 const BASE: &str = "kyubi-base";
@@ -175,10 +177,11 @@ const GENERIC: [&str; 19] = [
 ];
 /// What the protocol layer and the codec crates may build on.
 const INFRASTRUCTURE: [&str; 4] = [CORE, FS, SECURITY, PROCESS];
-const NEW: [&str; 26] = [
+const NEW: [&str; 27] = [
     // The published message's one home (MQTT output, schema preview).
     "kyubi-payload",
     "kyubi-schema-choices",
+    "kyubi-strict",
     "kyubi-context-hub",
     "kyubi-syntax",
     "kyubi-formula",
@@ -421,6 +424,7 @@ fn workspace_has_the_expected_crates() {
             &COLLECTOR,
             &PLANT_SOURCE,
             &PUSH_SOURCE,
+            &PACKAGE,
             &PROTOCOL,
             &WRITE_PROCESS,
         ])
@@ -466,9 +470,15 @@ fn process_lifecycle_utility_has_no_domain_or_adapter_dependency() {
         normal_workspace_deps(workspace[PROCESS], &workspace),
         BTreeSet::from([FS.to_owned()])
     );
+    // The strict loader for files a person edits is a leaf: it depends on no workspace crate,
+    // so the context crate taking it adds no domain or adapter dependency.
+    assert_eq!(
+        normal_workspace_deps(workspace["kyubi-strict"], &workspace),
+        BTreeSet::new()
+    );
     assert_eq!(
         normal_workspace_deps(workspace[CONTEXT], &workspace),
-        BTreeSet::from([CORE.to_owned(), FS.to_owned()])
+        BTreeSet::from([CORE.to_owned(), FS.to_owned(), "kyubi-strict".to_owned()])
     );
     assert_eq!(
         normal_workspace_deps(workspace[NAMES], &workspace),
@@ -494,6 +504,8 @@ fn adapters_depend_only_on_core_and_the_leaf_filesystem_utility() {
         let mut allowed = BTreeSet::from([CORE.to_string(), CLR.to_string()]);
         // The two named protocol tiers: the shared layer, and its own family's codecs.
         allowed.extend(protocol_tiers(ws[adapter], &ws));
+        // The shared package runtime (start-up, manifest output, exit): a leaf with no feature.
+        allowed.insert(PACKAGE.into());
         if matches!(adapter, "kyubi-wal" | "kyubi-mqtt") {
             allowed.insert(FS.to_string());
         }
@@ -575,8 +587,11 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
             SINK_CONTEXT,
             PLANT_SOURCE,
             PUSH_SOURCE,
-            // The gateway's write port and package pipe, for write and intake packages.
-            COMMAND,
+            // The shared package runtime: start-up, manifest output, exit (leaf, no feature).
+            PACKAGE,
+            // The gateway's package pipe, for write and intake packages; the write port they
+            // implement is the command contract's.
+            "kyubi-command-contract",
             WRITE_PROCESS,
         ]
         .map(str::to_owned),
@@ -981,7 +996,7 @@ fn new_adapters_are_separate_and_address_types_are_a_leaf() {
     );
     assert_eq!(
         normal_workspace_deps(ws["kyubi-command-mqtt"], &ws),
-        BTreeSet::from([CORE.into(), WRITE_PROCESS.into()])
+        BTreeSet::from([CORE.into(), WRITE_PROCESS.into(), PACKAGE.into()])
     );
     // The template language stands alone: no Kyubi crate, no file or network access.
     assert_eq!(
@@ -995,15 +1010,15 @@ fn new_adapters_are_separate_and_address_types_are_a_leaf() {
     );
     assert_eq!(
         normal_workspace_deps(ws["kyubi-command-inbox"], &ws),
-        BTreeSet::from([CORE.into(), WRITE_PROCESS.into()])
+        BTreeSet::from([CORE.into(), WRITE_PROCESS.into(), PACKAGE.into()])
     );
     assert_eq!(
         normal_workspace_deps(ws["kyubi-opcua-write"], &ws),
         BTreeSet::from([
             CORE.into(),
-            COMMAND.into(),
             "kyubi-opcua-common".into(),
-            WRITE_PROCESS.into()
+            WRITE_PROCESS.into(),
+            PACKAGE.into()
         ])
     );
     for name in ADAPTERS.iter().copied().chain([BIN]) {
@@ -1220,6 +1235,10 @@ fn core_stays_under_its_size_cap() {
     rust_files(&core_src(&meta), &mut files);
     let lines: usize = files
         .iter()
+        .filter(|f| {
+            !f.components()
+                .any(|c| c.as_os_str() == "testing" || c.as_os_str() == "testing.rs")
+        })
         .map(|f| std::fs::read_to_string(f).unwrap().lines().count())
         .sum();
     assert!(
@@ -1612,6 +1631,9 @@ const SPOKEN_CONTRACTS: &[(&str, &str)] = &[
     ("kyubi-connectors", "kyubi-history-contract"),
     // A write package executes commands: the command contract is its input.
     ("kyubi-opcua-write", "kyubi-command-contract"),
+    ("kyubi-sparkplug-write", "kyubi-command-contract"),
+    ("native-modbus-write", "kyubi-command-contract"),
+    ("native-http-json-write", "kyubi-command-contract"),
     // The mapping screens show resolved context.
     ("kyubi-tui", "kyubi-context-contract"),
     // The notify output sends a rule's sealed action requests: the rules records are its input.
@@ -1639,6 +1661,8 @@ fn feature_crates() -> BTreeSet<&'static str> {
         .iter()
         .filter(|(_, tier)| *tier == Tier::Feature)
         .map(|(name, _)| *name)
+        // The command runtime is a feature too: adapters speak its contract, never the runtime.
+        .chain([COMMAND])
         .collect()
 }
 
@@ -1705,20 +1729,52 @@ const ENGINE_MODULES: [&str; 12] = [
 ];
 
 /// Text of a source file without its trailing `#[cfg(test)] mod`.
-fn without_test_module(text: &str) -> &str {
+fn without_test_module(text: &str) -> std::borrow::Cow<'_, str> {
+    // An inline `#[cfg(test)] mod name { .. }` is removed; a `#[cfg(test)] mod name;`
+    // declaration (its file is read as test code by name) is left alone, and the rest of the
+    // file after it is still production code.
+    let mut out = String::new();
     let mut from = 0;
-    while let Some(at) = text[from..].find("#[cfg(test)]") {
-        let start = from + at;
+    let mut scan = 0;
+    while let Some(at) = text[scan..].find("#[cfg(test)]") {
+        let start = scan + at;
         let mut rest = text[start + "#[cfg(test)]".len()..].trim_start();
         while rest.starts_with("#[") {
             rest = rest[rest.find(']').map_or(rest.len(), |i| i + 1)..].trim_start();
         }
-        if rest.starts_with("mod ") {
-            return &text[..start];
+        let item = rest.strip_prefix("pub(crate) ").unwrap_or(rest);
+        if let Some(name_on) = item.strip_prefix("mod ") {
+            let head_end = name_on.find(['{', ';']).unwrap_or(name_on.len());
+            if name_on[head_end..].starts_with('{') {
+                let open = text.len() - name_on.len() + head_end;
+                let mut depth = 0usize;
+                let mut end = text.len();
+                for (i, c) in text[open..].char_indices() {
+                    match c {
+                        '{' => depth += 1,
+                        '}' => {
+                            depth -= 1;
+                            if depth == 0 {
+                                end = open + i + 1;
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                out.push_str(&text[from..start]);
+                from = end;
+                scan = end;
+                continue;
+            }
         }
-        from = start + 1;
+        scan = start + 1;
     }
-    text
+    if from == 0 {
+        return std::borrow::Cow::Borrowed(text);
+    }
+    out.push_str(&text[from..]);
+    std::borrow::Cow::Owned(out)
 }
 
 /// Top-level modules of a crate: `src/<name>.rs` files and `src/<name>/` folders.
@@ -1862,7 +1918,7 @@ fn the_engine_opens_its_logs_on_the_storage_it_is_given() {
                     faults.push(format!("{module}: {opener}"));
                 }
             }
-            let mut rest = code;
+            let mut rest: &str = &code;
             while let Some(at) = rest.find("WalConfig::builder(") {
                 let built = &rest[at..];
                 let end = built.find(".build()").unwrap_or(built.len());
@@ -1942,7 +1998,7 @@ fn module_code(src: &cargo_metadata::camino::Utf8Path, module: &str) -> Vec<Stri
         {
             continue;
         }
-        let text = without_test_module(&std::fs::read_to_string(&file).unwrap()).to_owned();
+        let text = without_test_module(&std::fs::read_to_string(&file).unwrap()).into_owned();
         // A file the module includes by `#[path]` is part of the module.
         let mut rest = text.as_str();
         while let Some(at) = rest.find("#[path = \"") {
@@ -2162,6 +2218,53 @@ fn only_the_clr_forms_the_sealed_reading() {
     assert!(
         found.is_empty(),
         "crates forming the sealed reading themselves (use kyubi_clr::seal): {found:?}"
+    );
+}
+
+// ---- R3: one shared package runtime (tasks/lanes/refactor-r3.md) ----
+
+/// The shared package runtime.
+const PACKAGE: &str = "kyubi-package";
+
+/// Packages whose `main.rs` still builds its own runtime or reads `--package-manifest` itself.
+/// May only shrink: a package that moves onto the shared package runtime leaves the list in
+/// the same commit, and no new package joins it.
+const OWN_START_UP: [&str; 6] = [
+    "kyubi-mqtt",
+    "native-http-json",
+    "native-mqtt-in",
+    "native-sql-in",
+    "sealed-link",
+    "template-business",
+];
+
+/// A package's start-up (the manifest flag, its runtime, its exit) is the shared runtime's;
+/// the packages that still copy it are listed and only shrink.
+#[test]
+fn packages_start_through_the_shared_runtime() {
+    let meta = metadata();
+    let mut copying = BTreeSet::new();
+    for package in meta.workspace_packages() {
+        let main = package.manifest_path.parent().unwrap().join("src/main.rs");
+        let Ok(text) = std::fs::read_to_string(&main) else {
+            continue;
+        };
+        if [
+            "new_multi_thread",
+            "new_current_thread",
+            "\"--package-manifest\"",
+        ]
+        .iter()
+        .any(|own| text.contains(own))
+        {
+            copying.insert(package.name.to_string());
+        }
+    }
+    let listed = BTreeSet::from(OWN_START_UP.map(str::to_owned));
+    assert_eq!(
+        copying, listed,
+        "package start-up copied in main.rs: use the shared package runtime; a package that \
+         moves onto it leaves OWN_START_UP in the same commit"
     );
 }
 
@@ -2429,6 +2532,281 @@ fn numeric_consts_are_units_formats_or_accepted() {
     );
 }
 
+// ---- Rust audit (reviewer 2026-11-22): globals, sleep loops, copies, detached tasks ----
+
+/// Production source files of the workspace: (path from `crates/`, text without test modules).
+fn production_files() -> Vec<(String, String)> {
+    let meta = metadata();
+    let mut out = Vec::new();
+    for package in meta.workspace_packages() {
+        let root = package.manifest_path.parent().unwrap();
+        let src = root.join("src");
+        if !src.exists() {
+            continue;
+        }
+        let mut files = Vec::new();
+        rust_files(src.as_std_path(), &mut files);
+        for file in files {
+            let name = file
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or_default();
+            if name.contains("test") || name == "testing.rs" {
+                continue;
+            }
+            let text = std::fs::read_to_string(&file).unwrap();
+            let path = file
+                .strip_prefix(root.parent().unwrap().as_std_path())
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
+            out.push((path, without_test_module(&text).into_owned()));
+        }
+    }
+    out.sort();
+    out
+}
+
+/// Process-wide state: `static`s holding a lock, a once-cell or an atomic. May only shrink;
+/// state is built at the composition root and passed in.
+const PROCESS_STATICS: [&str; 23] = [
+    // Hidden from the first count by the test-module scan (fixed with it); the fail-closed
+    // cipher step removes it.
+    "kyubi-collector/src/at_rest.rs LIVE",
+    "kyubi-base/src/role.rs HEALTH_LOCK",
+    "kyubi-base/src/style.rs ENABLED",
+    "kyubi-collector/src/state.rs OVERRIDE",
+    "kyubi-connectors/src/opcua/source_setup.rs DECLARATION",
+    "kyubi-connectors/src/opcua/certificate_subject.rs SCHEMA",
+    "kyubi-documents/src/logbook.rs DATED",
+    "kyubi-documents/src/datasheet.rs RANGE",
+    "kyubi-documents/src/datasheet.rs ALARM",
+    "kyubi-documents/src/datasheet.rs TYPE",
+    "kyubi-documents/src/datasheet.rs TAG",
+    "kyubi-fins/src/profile.rs PROFILE",
+    "kyubi-host/src/service/windows.rs PLAN",
+    "kyubi-iec104/src/profile.rs PROFILE",
+    "kyubi-ingest-json/src/server_settings.rs SCHEMA",
+    "kyubi-mqtt/src/settings.rs SCHEMA",
+    "kyubi-opcua-common/src/native_sdk.rs SCHEMA",
+    "kyubi-opcua-common/src/write_settings.rs SCHEMA",
+    "kyubi-role-deploy/src/limits.rs LIMITS",
+    "kyubi-role-rules/src/runtime/live.rs REMEMBERED",
+    "kyubi-role-screen/src/front_door_writes.rs LEAVING",
+    "kyubi-tui/src/theme.rs ASSET",
+    "native-mqtt-in/src/package.rs COUNTER",
+];
+
+/// Process-wide state in infrastructure crates: none may be added, and these go first.
+const INFRASTRUCTURE_STATICS: [&str; 2] = [
+    "kyubi-config/src/packages.rs VERIFIED",
+    "kyubi-fs/src/lib.rs COUNTER",
+];
+
+/// The process-wide statics, as `"<file> <NAME>"`.
+fn process_statics() -> BTreeSet<String> {
+    let kinds = [
+        "Mutex", "OnceLock", "LazyLock", "Lazy<", "Atomic", "RwLock", "OnceCell",
+    ];
+    let mut found = BTreeSet::new();
+    for (path, text) in production_files() {
+        for line in text.lines() {
+            let line = line.trim_start();
+            let line = line
+                .strip_prefix("pub(crate) ")
+                .or_else(|| line.strip_prefix("pub(super) "))
+                .or_else(|| line.strip_prefix("pub "))
+                .unwrap_or(line);
+            let Some(rest) = line.strip_prefix("static ") else {
+                continue;
+            };
+            // `NAME: Type` (the first colon not part of a `::` path).
+            let Some((name, ty)) = rest.split_once(": ") else {
+                continue;
+            };
+            if kinds.iter().any(|k| ty.contains(k)) {
+                found.insert(format!("{path} {}", name.trim()));
+            }
+        }
+    }
+    found
+}
+
+/// Statics holding process-wide state only shrink, and infrastructure gains none.
+#[test]
+fn process_wide_state_only_shrinks() {
+    let found = process_statics();
+    let listed: BTreeSet<String> = PROCESS_STATICS
+        .iter()
+        .chain(INFRASTRUCTURE_STATICS.iter())
+        .map(|s| (*s).to_owned())
+        .collect();
+    assert_eq!(
+        found, listed,
+        "process-wide statics: build the state at the composition root and pass it in; one that \
+         goes leaves PROCESS_STATICS (or INFRASTRUCTURE_STATICS) in the same commit"
+    );
+}
+
+/// Files with a `for _ in 0..N` loop that sleeps (a retry by waiting). May only shrink: wait on
+/// the event itself (a join, a channel, a notify), never a count of sleeps.
+const SLEEP_LOOPS: [&str; 0] = [];
+
+/// No retry by counted sleeps beyond the shrinking list.
+#[test]
+fn no_retry_by_counted_sleeps() {
+    let mut found = BTreeSet::new();
+    for (path, text) in production_files() {
+        let mut rest = text.as_str();
+        while let Some(at) = rest.find("for _") {
+            rest = &rest[at..];
+            let head = &rest[..rest.find('{').unwrap_or(rest.len())];
+            if head.contains(" in 0..") {
+                let body = &rest[head.len()..];
+                let mut depth = 0usize;
+                let mut end = body.len();
+                for (i, c) in body.char_indices() {
+                    match c {
+                        '{' => depth += 1,
+                        '}' => {
+                            depth -= 1;
+                            if depth == 0 {
+                                end = i;
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                if body[..end].contains("sleep") {
+                    found.insert(path.clone());
+                }
+            }
+            rest = &rest[1..];
+        }
+    }
+    let listed = BTreeSet::from(SLEEP_LOOPS.map(str::to_owned));
+    assert_eq!(
+        found, listed,
+        "retry by counted sleeps: wait on the event; a file that stops leaves SLEEP_LOOPS"
+    );
+}
+
+/// Pairs of production files sharing more than half of their lines (at least 30 shared lines
+/// of 20 characters or more). May only shrink: one copy, used by both.
+const COPIED_FILES: [(&str, &str); 4] = [
+    (
+        "kyubi-collector/src/run_recovery.rs",
+        "kyubi-connectors/src/opcua/backfill.rs",
+    ),
+    ("kyubi-fins/src/package.rs", "kyubi-iec104/src/package.rs"),
+    (
+        "native-http-json/src/main.rs",
+        "template-business/src/main.rs",
+    ),
+    ("native-influxdb/src/lib.rs", "native-webhook/src/lib.rs"),
+];
+
+/// No two production files are mostly copies of each other beyond the shrinking list.
+#[test]
+fn no_file_is_mostly_a_copy_of_another() {
+    let files: Vec<(String, BTreeSet<String>)> = production_files()
+        .into_iter()
+        .map(|(path, text)| {
+            let lines = text
+                .lines()
+                .map(str::trim)
+                .filter(|l| l.len() >= 20 && !l.starts_with("//"))
+                .map(str::to_owned)
+                .collect();
+            (path, lines)
+        })
+        .collect();
+    let mut found = BTreeSet::new();
+    for (i, (a, left)) in files.iter().enumerate() {
+        for (b, right) in &files[i + 1..] {
+            let shared = left.intersection(right).count();
+            let smaller = left.len().min(right.len());
+            if shared >= 30 && shared * 2 > smaller {
+                found.insert((a.clone(), b.clone()));
+            }
+        }
+    }
+    let listed: BTreeSet<(String, String)> = COPIED_FILES
+        .iter()
+        .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
+        .collect();
+    assert_eq!(
+        found, listed,
+        "files that are mostly copies: keep one, used by both; a pair that stops leaves \
+         COPIED_FILES"
+    );
+}
+
+/// Detached tasks and threads in the roles, the engine and the base: a spawn whose handle is
+/// dropped (nobody joins it, so it can outlive its owner). Per file, may only shrink.
+const DETACHED_SPAWNS: [(&str, usize); 8] = [
+    ("kyubi-base/src/commands/workspace_ui.rs", 2),
+    ("kyubi-collector/src/operations/storage.rs", 1),
+    ("kyubi-collector/src/run.rs", 1),
+    ("kyubi-role-screen/src/ask_drafts.rs", 1),
+    ("kyubi-role-screen/src/front_door.rs", 3),
+    ("kyubi-role-screen/src/front_door_ask.rs", 1),
+    ("kyubi-role-screen/src/front_door_reads.rs", 1),
+    ("kyubi-role-screen/src/front_door_trend.rs", 1),
+];
+
+/// Spawns in roles, the engine and the base keep their handle beyond the shrinking list.
+#[test]
+fn no_detached_tasks_in_roles_engine_or_base() {
+    let starts = [
+        "tokio::spawn(",
+        "tokio::task::spawn(",
+        "std::thread::spawn(",
+        "thread::spawn(",
+        "std::thread::Builder::new()",
+    ];
+    let mut found: BTreeMap<String, usize> = BTreeMap::new();
+    for (path, text) in production_files() {
+        let owner = path.split('/').next().unwrap_or_default();
+        if !(owner.starts_with("kyubi-role-")
+            || matches!(owner, "kyubi-base" | COLLECTOR | ENGINE_CORE))
+        {
+            continue;
+        }
+        let lines: Vec<&str> = text.lines().collect();
+        for (i, line) in lines.iter().enumerate() {
+            let line = line.trim();
+            let statement = line
+                .strip_prefix("let _ = ")
+                .map(|s| (s, true))
+                .unwrap_or((line, false));
+            if !starts.iter().any(|s| statement.0.starts_with(s)) {
+                continue;
+            }
+            let previous = lines[..i]
+                .iter()
+                .rev()
+                .map(|l| l.trim())
+                .find(|l| !l.is_empty() && !l.starts_with("//"))
+                .unwrap_or("");
+            // A statement of its own (not a value returned, bound or passed): its handle drops.
+            if statement.1 || previous.ends_with([';', '{', '}']) {
+                *found.entry(path.clone()).or_default() += 1;
+            }
+        }
+    }
+    let listed: BTreeMap<String, usize> = DETACHED_SPAWNS
+        .iter()
+        .map(|(p, n)| ((*p).to_owned(), *n))
+        .collect();
+    assert_eq!(
+        found, listed,
+        "detached tasks: keep the handle and join it (or hand it to the bus); a file with fewer \
+         lowers DETACHED_SPAWNS"
+    );
+}
+
 /// Every crate takes lints: the workspace's (`[lints] workspace = true`) or its own tables
 /// (`[lints.rust]`, `[lints.clippy]`, for the few crates allowed an isolated `unsafe`).
 #[test]
@@ -2491,5 +2869,179 @@ fn no_kpi_is_named_in_code() {
     assert!(
         found.is_empty(),
         "KPIs named in code (put them in a formula pack): {found:?}"
+    );
+}
+
+/// Every production log configuration names how its records are kept at rest: through the
+/// site's choice (`at_rest::chosen`, a log opener's `at_rest`), or by its own `.cipher(..)`,
+/// `.plaintext(why)` or `.sealed()`. kyubi-wal refuses to build one without (fails closed);
+/// this finds a missing choice before it runs.
+#[test]
+fn every_production_log_names_its_at_rest_choice() {
+    let mut missing = Vec::new();
+    for (path, text) in production_files() {
+        let mut from = 0;
+        while let Some(at) = text[from..].find("WalConfig::builder(") {
+            let start = from + at;
+            let before = &text[start.saturating_sub(48)..start];
+            let wrapped = before.contains("chosen(") || before.contains("at_rest(");
+            let end = text[start..]
+                .find(".build()")
+                .map_or(text.len(), |i| start + i);
+            let chain = &text[start..end];
+            let named = [".cipher(", ".plaintext(", ".sealed()"]
+                .iter()
+                .any(|c| chain.contains(c));
+            if !wrapped && !named {
+                let line = text[..start].matches('\n').count() + 1;
+                missing.push(format!("{path}:{line}"));
+            }
+            from = start + 1;
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "log configurations with no at-rest choice: {missing:?}"
+    );
+}
+
+// ---- R6: one command tree (tasks/lanes/refactor-r6.md) ----
+
+/// The base's top-level commands (variants of `cli::Command`). May only shrink, to the six
+/// groups of the front door (look, run, setup, context, act, data).
+const TOP_LEVEL_COMMANDS: [&str; 23] = [
+    "Names",
+    "Kokonoe",
+    "Connections",
+    "Adapters",
+    "Settings",
+    "AdapterSettings",
+    "Status",
+    "Open",
+    "Export",
+    "Import",
+    "Check",
+    "Workspace",
+    "Browse",
+    "Cert",
+    "Run",
+    "Read",
+    "Verify",
+    "Mapping",
+    "Ontology",
+    "State",
+    "Keys",
+    "Demo",
+    "Model",
+];
+
+/// Command modules that reach the engine library directly (`kyubi_collector::` paths in
+/// production code), with how often. May only shrink: a command moves onto the engine API.
+/// `launch.rs` composes the engine for `kyubi run` and is not counted.
+const COMMANDS_REACHING_THE_ENGINE: [(&str, usize); 38] = [
+    ("adapters.rs", 6),
+    ("browse.rs", 2),
+    ("business_preview.rs", 8),
+    ("cert.rs", 12),
+    ("cli.rs", 1),
+    ("commands/adapter_settings.rs", 2),
+    ("commands/keys.rs", 3),
+    ("commands/kokonoe.rs", 8),
+    ("commands/log_view.rs", 5),
+    ("commands/mapping_export.rs", 19),
+    ("commands/mapping_import.rs", 21),
+    ("commands/mapping_review.rs", 5),
+    ("commands/names.rs", 9),
+    ("commands/ontology_proposals.rs", 3),
+    ("commands/settings.rs", 1),
+    ("commands/workspace.rs", 25),
+    ("commands/workspace_discovery.rs", 6),
+    ("commands/workspace_package_new.rs", 9),
+    ("commands/workspace_package_setup.rs", 10),
+    ("commands/workspace_ui.rs", 43),
+    ("connections.rs", 40),
+    ("demo_reset.rs", 2),
+    ("equipment_templates.rs", 2),
+    ("inspect.rs", 12),
+    ("lib.rs", 12),
+    ("mapping_export.rs", 3),
+    ("mapping_import.rs", 2),
+    ("mapping_review.rs", 3),
+    ("mapping_view.rs", 3),
+    ("model_show.rs", 3),
+    ("ontology_proposals.rs", 1),
+    ("ontology_show.rs", 6),
+    ("role.rs", 7),
+    ("scan.rs", 5),
+    ("secrets.rs", 4),
+    ("status.rs", 9),
+    ("style.rs", 3),
+    ("workspace_context.rs", 10),
+];
+
+/// The command tree only shrinks to its six groups.
+#[test]
+fn the_command_tree_only_shrinks() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let cli = ws[BASE].manifest_path.parent().unwrap().join("src/cli.rs");
+    let text = std::fs::read_to_string(cli).unwrap();
+    let start = text.find("pub enum Command {").unwrap();
+    let body = &text[start..start + text[start..].find("\n}").unwrap()];
+    let found: BTreeSet<String> = body
+        .lines()
+        .filter(|l| l.starts_with("    ") && !l.starts_with("     "))
+        .filter_map(|l| {
+            let name: String = l
+                .trim_start()
+                .chars()
+                .take_while(char::is_ascii_alphanumeric)
+                .collect();
+            name.starts_with(|c: char| c.is_ascii_uppercase())
+                .then_some(name)
+        })
+        .collect();
+    let listed = BTreeSet::from(TOP_LEVEL_COMMANDS.map(str::to_owned));
+    assert_eq!(
+        found, listed,
+        "top-level commands: a new one goes inside one of the six groups; one that leaves \
+         leaves TOP_LEVEL_COMMANDS in the same commit"
+    );
+}
+
+/// Commands reach the engine through the engine API; direct reach only shrinks.
+#[test]
+fn commands_reach_the_engine_only_as_listed() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let src = ws[BASE].manifest_path.parent().unwrap().join("src");
+    let mut files = Vec::new();
+    rust_files(src.as_std_path(), &mut files);
+    let mut found = BTreeMap::new();
+    for file in files {
+        let name = file
+            .strip_prefix(src.as_std_path())
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
+        if name.contains("test") || name == "launch.rs" {
+            continue;
+        }
+        let text = std::fs::read_to_string(&file).unwrap();
+        let count = without_test_module(&text)
+            .matches("kyubi_collector::")
+            .count();
+        if count > 0 {
+            found.insert(name, count);
+        }
+    }
+    let listed: BTreeMap<String, usize> = COMMANDS_REACHING_THE_ENGINE
+        .iter()
+        .map(|(m, n)| ((*m).to_owned(), *n))
+        .collect();
+    assert_eq!(
+        found, listed,
+        "commands reaching the engine library directly: go through the engine API; a module \
+         that reaches less lowers COMMANDS_REACHING_THE_ENGINE in the same commit"
     );
 }

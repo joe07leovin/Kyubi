@@ -39,7 +39,7 @@ pub mod writer;
 
 pub use acked::{AckedHead, write_acked_head};
 pub use batcher::{BatchPolicy, Batcher, OversizedRecord, framed_len};
-pub use config::{Clock, ConfigError, WalConfig, WalConfigBuilder, system_clock};
+pub use config::{AtRest, Clock, ConfigError, WalConfig, WalConfigBuilder, system_clock};
 pub use error::{IoOp, SegmentError, WalError};
 pub use format::FormatError;
 pub use frame::{FrameRead, encode_frame, read_frame, read_frame_with};

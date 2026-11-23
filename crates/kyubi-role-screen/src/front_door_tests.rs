@@ -54,6 +54,7 @@ fn stored_prefill(dir: &Path) -> PathBuf {
     let config = config_in(dir);
     let file = dir.join("first.csv");
     kyubi_base::commands::mapping_export::run(
+        &kyubi_base::role::RolePorts::default(),
         &config,
         &MappingExportArgs {
             device: None,
@@ -72,6 +73,7 @@ fn stored_prefill(dir: &Path) -> PathBuf {
 
 fn import(config: &Path, file: &Path, by: &str) {
     kyubi_base::commands::mapping_import::run_with_clock(
+        &kyubi_base::role::RolePorts::default(),
         config,
         &MappingImportArgs {
             allow_unprotected: false,
@@ -90,8 +92,23 @@ fn import(config: &Path, file: &Path, by: &str) {
     .unwrap();
 }
 
+/// The role context a test's ports start from: no other role's ports, the site's log handles.
+fn context(config: &Path) -> kyubi_base::role::Context {
+    kyubi_base::role::Context {
+        config: config.to_owned(),
+        state: None,
+        credentials: Arc::new(crate::credential_tests::provider()),
+        owners: Default::default(),
+        ports: Arc::default(),
+        definitions: Arc::new(kyubi_collector::definitions_log::Writing::definitions(
+            config,
+        )),
+        learning: Arc::new(kyubi_collector::learning_log::writing(config)),
+    }
+}
+
 fn ports(config: &Path) -> Arc<Ports> {
-    Ports::start_with(config, pinned, true, &Default::default()).unwrap()
+    Ports::start_with(&context(config), pinned, true).unwrap()
 }
 
 fn unsure(ports: &Ports) -> api::UnsureView {
@@ -629,6 +646,7 @@ async fn seal(config: &Path, records: Vec<Record>) {
         LogMode::Sealing,
         Arc::new(kyubi_collector::log_view::NoAlarms),
     )
+    .plaintext("test fixture")
     .build()
     .unwrap();
     let mut wal = WalWriter::<Sealing>::open(cfg).await.unwrap();
@@ -1730,7 +1748,7 @@ fn a_taken_port_stops_only_the_door_says_why_once_and_status_shows_it() {
         settings,
         config: config.clone(),
         credentials: std::sync::Arc::new(crate::credential_tests::provider()),
-        owners: Default::default(),
+        context: context(&config),
     });
     let state = dir.path().join("role-state");
     std::fs::create_dir_all(&state).unwrap();
@@ -1820,6 +1838,7 @@ fn writes_are_answered_from_the_gateway_settings_and_its_write_log_read_only() {
             LogMode::Sealing,
             Arc::new(kyubi_collector::log_view::NoAlarms),
         )
+        .plaintext("test fixture")
         .build()
         .unwrap();
         let mut wal = WalWriter::<Sealing>::open(cfg).await.unwrap();
@@ -2456,7 +2475,7 @@ fn a_model_is_trained_approved_through_review_and_apply_and_used_only_then_and_k
         drop(ports);
         // Started again: the version and its decision come back from the learning log.
         tokio::time::sleep(Duration::from_millis(200)).await;
-        let again = super::Ports::start_with(&config, pinned, true, &Default::default()).unwrap();
+        let again = super::Ports::start_with(&context(&config), pinned, true).unwrap();
         let _ = again.prepared();
         again.reads.bind(bindings());
         let view = wait_for(&again, &|v| {
@@ -2859,7 +2878,11 @@ fn syntax_check_reads_a_tag_against_the_places_grammar_and_completes_real_names(
 /// A front door that can seal the context hub's kinds, as the program's composition root does.
 fn hub_ports(config: &Path) -> Arc<Ports> {
     let owners: kyubi_core::KindOwners = Arc::new(kyubi_context_contract::owners());
-    Ports::start_with(config, pinned, true, &owners).unwrap()
+    let context = kyubi_base::role::Context {
+        owners,
+        ..context(config)
+    };
+    Ports::start_with(&context, pinned, true).unwrap()
 }
 
 fn why(ports: &Ports, tag: &api::TagRef) -> api::WhyView {

@@ -9,8 +9,7 @@ use super::{
 use crate::Clock as _;
 use async_trait::async_trait;
 use kyubi_adapter_contract::adapter::{
-    AdapterManifest, CREDENTIAL_PACKAGE_VERSION, EntryPoint, MANIFEST_FILE, PackageFile,
-    ReadCapability, ResourceKind, package_path,
+    AdapterManifest, CREDENTIAL_PACKAGE_VERSION, MANIFEST_FILE, ReadCapability, ResourceKind,
 };
 use kyubi_adapter_contract::adapter_capabilities::{Browse as _, History as _, SetupContext};
 use kyubi_adapter_contract::adapter_source::*;
@@ -46,36 +45,11 @@ fn capabilities() -> Vec<ReadCapability> {
 /// Produce exact installation metadata after the release tool fingerprints the
 /// artifact. This function neither installs code nor creates an identity.
 pub fn manifest(artifact: String, sha256: String, bytes: u64) -> Result<AdapterManifest, String> {
-    if !package_path(&artifact)
-        || artifact.contains('/')
-        || sha256.parse::<Hash32>().is_err()
-        || sha256 != sha256.to_ascii_lowercase()
-        || bytes == 0
-    {
-        return Err("Invalid package inventory".into());
-    }
-    Ok(AdapterManifest {
-        position_bytes: None,
-        sections: Default::default(),
-        data: Default::default(),
-        implementation_version: None,
+    let source = kyubi_source_process::package::NativeSource {
+        version: env!("CARGO_PKG_VERSION"),
+        contract: "source-v4",
+        protocol: "opcua",
         compatibility: compatibility()?,
-        outage_heartbeat_ms: None,
-        format_version: CREDENTIAL_PACKAGE_VERSION,
-        id: ID.into(),
-        version: env!("CARGO_PKG_VERSION").into(),
-        publisher: "Kyubi local build; publisher claim requires independent verification".into(),
-        contract: "source-v4".into(),
-        protocols: vec!["opcua".into()],
-        platforms: vec![format!(
-            "{}-{}",
-            std::env::consts::OS,
-            std::env::consts::ARCH
-        )],
-        resources: ResourceKind::Signals,
-        sink: None,
-        command: None,
-        capabilities: capabilities(),
         performance: Some(
             kyubi_source_process::data::toml(
                 "rating.toml",
@@ -84,25 +58,24 @@ pub fn manifest(artifact: String, sha256: String, bytes: u64) -> Result<AdapterM
             .map_err(|_| "Invalid bundled reference rating")?,
         ),
         setup: package_settings::declaration(ID)?,
-        channel_setup: Some(package_settings::channel_declaration(ID)?),
-        credentials: package_settings::credential_declarations(ID)?,
-        entry: EntryPoint::Native {
-            artifact: artifact.clone(),
-            arguments: vec![
-                "--request-bytes".into(),
-                "{request_bytes}".into(),
-                "--reply-bytes".into(),
-                "{response_bytes}".into(),
-                "--json-depth".into(),
-                "{json_depth}".into(),
-            ],
-        },
-        files: vec![PackageFile {
-            path: artifact,
-            sha256,
-            bytes,
-        }],
-    })
+        channel_setup: package_settings::channel_declaration(ID)?,
+        capabilities: capabilities(),
+        arguments: vec![
+            "--request-bytes".into(),
+            "{request_bytes}".into(),
+            "--reply-bytes".into(),
+            "{response_bytes}".into(),
+            "--json-depth".into(),
+            "{json_depth}".into(),
+        ],
+    };
+    // Its own word for a bad inventory, as before (the host shows the cause only in a log).
+    let mut manifest = kyubi_source_process::package::manifest(source, artifact, sha256, bytes)
+        .map_err(|_| "Invalid package inventory".to_owned())?;
+    // It takes credentials: the format that carries their declarations.
+    manifest.format_version = CREDENTIAL_PACKAGE_VERSION;
+    manifest.credentials = package_settings::credential_declarations(ID)?;
+    Ok(manifest)
 }
 
 enum Active {

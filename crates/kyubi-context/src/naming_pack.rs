@@ -156,8 +156,7 @@ impl Naming {
     /// Discover bounded regular files and select explicitly; unknown IDs fail closed.
     pub fn load(directory: &Path, ids: &[String], budget: NonZeroUsize) -> Result<Self, String> {
         let mut catalog = BTreeMap::new();
-        for text in crate::pack_files::read(directory, budget, "naming")? {
-            let pack: Pack = toml::from_str(&text).map_err(|_| "invalid naming declaration")?;
+        for pack in crate::pack_files::load::<Pack>(directory, budget, "naming")? {
             if pack.id.is_empty() || catalog.insert(pack.id.clone(), pack).is_some() {
                 return Err("empty or duplicate naming identifier".into());
             }

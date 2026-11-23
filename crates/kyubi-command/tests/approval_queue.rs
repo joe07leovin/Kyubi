@@ -8,6 +8,7 @@ use kyubi_command_contract::command_execution::{
     CancelReason, CommandExecutionRecord, ExecutionEvent,
 };
 use kyubi_command_contract::testing as f;
+use kyubi_command_contract::write::*;
 use kyubi_core::testing::{InMemoryLogStore, RecordingAlarms};
 use kyubi_core::{ActorId, LogReplay, LogStore, SeqId, TimestampMs, verify};
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
@@ -310,6 +311,7 @@ async fn after_a_restart_an_unsent_approval_is_cancelled_and_nothing_is_sent_twi
             LogMode::Sealing,
             Arc::new(RecordingAlarms::new()),
         )
+        .plaintext("test fixture")
         .build()
         .unwrap()
     };

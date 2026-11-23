@@ -11,7 +11,8 @@ fn config(dir: &std::path::Path, cipher: Option<Arc<AtRest>>) -> WalConfig {
         kyubi_core::testing::sample_log(),
         LogMode::Sealing,
         Arc::new(crate::log_view::NoAlarms),
-    );
+    )
+    .plaintext("test fixture");
     let builder = match cipher {
         Some(cipher) => builder.cipher(cipher),
         None => builder,
@@ -335,7 +336,8 @@ async fn the_wizard_makes_one_ring_shows_its_real_key_and_turns_encryption_on() 
             log.clone(),
             LogMode::Sealing,
             Arc::new(crate::log_view::NoAlarms),
-        );
+        )
+        .plaintext("test fixture");
         match c {
             Some(c) => b.cipher(c),
             None => b,
@@ -404,6 +406,7 @@ fn config_plain(dir: &std::path::Path) -> WalConfig {
         LogMode::Sealing,
         Arc::new(crate::log_view::NoAlarms),
     )
+    .plaintext("test fixture")
     .build()
     .unwrap()
 }

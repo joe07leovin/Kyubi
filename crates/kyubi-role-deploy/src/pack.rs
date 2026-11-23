@@ -78,19 +78,35 @@ pub struct KyubiOutput {
     pub settings: BTreeMap<String, String>,
 }
 
+/// A pack's own file, `name.yaml` (strict YAML) when there is one, else `name.toml`: the same
+/// model through the one strict loader.
+fn read_pack_file<T: for<'de> Deserialize<'de>>(folder: &Path, name: &str) -> anyhow::Result<T> {
+    let yaml = folder.join(format!("{name}.yaml"));
+    read_toml(&if yaml.is_file() {
+        yaml
+    } else {
+        folder.join(format!("{name}.toml"))
+    })
+}
+
 fn read_toml<T: for<'de> Deserialize<'de>>(path: &Path) -> anyhow::Result<T> {
     let bytes = kyubi_fs::read_bounded(
         path,
         std::num::NonZeroUsize::new(crate::limits::get().file_bytes).context("a literal cap")?,
     )
     .with_context(|| format!("cannot read {}", path.display()))?;
-    toml::from_str(std::str::from_utf8(&bytes)?)
-        .with_context(|| format!("{} is not valid", path.display()))
+    let format = kyubi_strict::Format::of(path).unwrap_or(kyubi_strict::Format::Toml);
+    kyubi_strict::load(
+        std::str::from_utf8(&bytes)?,
+        format,
+        kyubi_strict::Limits::shipped(),
+    )
+    .map_err(|e| anyhow::anyhow!("{} is not valid: {e}", path.display()))
 }
 
 impl Pack {
     pub fn load(folder: &Path) -> anyhow::Result<Self> {
-        let pack: Self = read_toml(&folder.join("pack.toml"))?;
+        let pack: Self = read_pack_file(folder, "pack")?;
         ensure!(
             is_identifier(&pack.name),
             "pack name {:?} is not an identifier",
@@ -108,7 +124,7 @@ impl Pack {
 
 impl Starter {
     pub fn load(folder: &Path) -> anyhow::Result<Self> {
-        let s: Self = read_toml(&folder.join("starter.toml"))?;
+        let s: Self = read_pack_file(folder, "starter")?;
         ensure!(
             is_identifier(&s.name),
             "starter name {:?} is not an identifier",
@@ -370,4 +386,69 @@ pub fn secret_shaped(text: &str) -> Option<&'static str> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod strict_tests {
+    #![allow(clippy::unwrap_used, reason = "a test fails loudly")]
+    use super::*;
+
+    fn as_yaml(from: &Path, name: &str, into: &Path) {
+        std::fs::create_dir_all(into).unwrap();
+        for entry in std::fs::read_dir(from).unwrap() {
+            let path = entry.unwrap().path();
+            if path
+                .file_name()
+                .is_some_and(|n| n == std::ffi::OsStr::new(&format!("{name}.toml")))
+            {
+                let text = std::fs::read_to_string(&path).unwrap();
+                let node = kyubi_strict::parse(
+                    &text,
+                    kyubi_strict::Format::Toml,
+                    kyubi_strict::Limits::shipped(),
+                )
+                .unwrap();
+                std::fs::write(
+                    into.join(format!("{name}.yaml")),
+                    kyubi_strict::to_yaml(&node),
+                )
+                .unwrap();
+            } else if path.is_file() {
+                std::fs::copy(&path, into.join(path.file_name().unwrap())).unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn every_shipped_pack_and_starter_reads_the_same_from_toml_and_from_strict_yaml() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy");
+        let scratch =
+            std::env::temp_dir().join(format!("kyubi-deploy-strict-{}", std::process::id()));
+        for entry in std::fs::read_dir(root.join("packs")).unwrap() {
+            let folder = entry.unwrap().path();
+            let copy = scratch.join(folder.file_name().unwrap());
+            as_yaml(&folder, "pack", &copy);
+            assert_eq!(
+                format!("{:?}", Pack::load(&folder).unwrap()),
+                format!("{:?}", Pack::load(&copy).unwrap()),
+                "{}",
+                folder.display()
+            );
+        }
+        for entry in std::fs::read_dir(root.join("starters")).unwrap() {
+            let folder = entry.unwrap().path();
+            let copy = scratch.join(format!(
+                "starter-{}",
+                folder.file_name().unwrap().to_string_lossy()
+            ));
+            as_yaml(&folder, "starter", &copy);
+            assert_eq!(
+                format!("{:?}", Starter::load(&folder).unwrap()),
+                format!("{:?}", Starter::load(&copy).unwrap()),
+                "{}",
+                folder.display()
+            );
+        }
+        std::fs::remove_dir_all(&scratch).unwrap();
+    }
 }
