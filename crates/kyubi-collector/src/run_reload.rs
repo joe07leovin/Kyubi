@@ -171,6 +171,7 @@ impl Probe {
             Some(held.rules),
             collection,
             Some(crate::mapping_bundle::marker_path(store)),
+            Some(crate::context_links::path(store)),
         ];
         let files = paths
             .into_iter()
@@ -237,6 +238,7 @@ impl Snapshot {
             read(&held.rules, maximum)?,
             collection.clone(),
             bundle.as_ref().map(|n| n.as_bytes().to_vec()),
+            read(&crate::context_links::path(store), maximum)?,
         ];
         if let Some(policy) = policy {
             parts.push(Some(policy.as_bytes().to_vec()));
@@ -736,11 +738,28 @@ fn capture_context_with(
         .unwrap_or_else(|| crate::workspace::sources(channels));
     // Fix the past too: the names this change confirmed take effect from the time asked.
     let corrected = corrected_from(&reader, reference.seq)?.filter(|from| *from < change.at.get());
-    let context = kyubi_context::context_mapping::snapshot(
+    let maximum = crate::settings::existing(&watch.config)?.map_or_else(
+        || crate::settings::bootstrap().runtime,
+        |s| s.policy.runtime,
+    );
+    let links = crate::context_links::read(&watch.store, maximum.runtime_input_max_bytes.get())?;
+    // A version per confirmed set: the same mapping with other links is another context.
+    let version = if links.is_empty() {
+        provenance.digest.to_string()
+    } else {
+        let digest = hash(&serde_json::to_vec(&links)?).to_string();
+        format!(
+            "{}+{}",
+            provenance.digest,
+            digest.get(..16).unwrap_or(&digest)
+        )
+    };
+    let context = kyubi_context::context_mapping::snapshot_with_links(
         &channels.context,
         &configured,
         &rows,
-        provenance.digest.to_string(),
+        &links,
+        version,
         corrected.unwrap_or(change.at.get()),
     )
     .map_err(anyhow::Error::msg)?;
@@ -1645,6 +1664,25 @@ log_dir={:?}
             .collect();
         assert_eq!(points.len(), 1);
         assert!(points[0].fields["measure"].is_none());
+        // A relation a person confirmed is another context: the set-up reads as changed, and
+        // the context it seals has a version of its own.
+        crate::context_links::write(
+            &watch.store,
+            &[kyubi_context::context_mapping::ConfirmedLink {
+                relation: "feeds".into(),
+                from: vec![("equipment".into(), "a".into())],
+                to: vec![("equipment".into(), "b".into())],
+            }],
+        )
+        .unwrap();
+        let linked =
+            Snapshot::capture(&watch.config, &watch.store, &watch.owners, &watch.logs).unwrap();
+        assert_ne!(linked.digest, snapshot.digest, "a links change reloads");
+        let relinked = capture_context(&watch, &linked, &watch.active)
+            .unwrap()
+            .unwrap();
+        assert!(relinked.version.starts_with(&format!("{digest}+")));
+        crate::context_links::write(&watch.store, &[]).unwrap();
         mapping(&watch, "pressure");
         let repeated = capture_context(&watch, &snapshot, &watch.active)
             .unwrap()

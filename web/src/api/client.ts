@@ -57,6 +57,9 @@ import type {
   RulesView,
   RuleView,
   RelationshipsView,
+  LinkProposalsView,
+  LinkDraftView,
+  RelationshipChange,
 } from './types';
 
 /** The engine did not answer at all: Kyubi is stopped or the network is down. */
@@ -192,6 +195,25 @@ export class Client {
   /** The one upload flow: the file goes into the document store; filing is proposed on it. */
   uploadDocument(upload: DocumentUpload): Promise<DocumentUploaded> {
     return this.call('/v1/documents/upload', upload, (v) => d.decode(d.documentUploaded, v));
+  }
+
+  /** The relations between machines waiting for a person. */
+  linkProposals(signal: AbortSignal | null = null): Promise<LinkProposalsView> {
+    return this.look({ operation: 'link_proposals' }, d.linkProposalsView, signal);
+  }
+
+  /** A sentence read as a relation between two machines, with the packs' words. */
+  linkDraft(sentence: string, signal: AbortSignal | null = null): Promise<LinkDraftView> {
+    return this.look({ operation: 'link_draft', sentence }, d.linkDraftView, signal);
+  }
+
+  /** Propose or decide a relation, made on the proposals with digest `view`. */
+  reviewRelationship(view: string, change: RelationshipChange): Promise<Review> {
+    return this.call(
+      '/v1/context/review',
+      { resource: 'model', candidate: { id: 'relationships', digest: view }, relationship: change },
+      (v) => d.decode(d.reviewResult, v),
+    );
   }
 
   reviewDocument(view: string, version: string, confirmed: boolean): Promise<Review> {

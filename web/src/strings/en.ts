@@ -41,6 +41,14 @@ const FINDING_KINDS: Readonly<Record<string, string>> = { machine: 'machine', in
 const DOCUMENT_READERS: Readonly<Record<string, string>> = { dexpi: 'stated by the DEXPI model', rules: 'read from the text', ask: 'read by Ask, quote checked on the page', logbook: 'a dated logbook line', pid: 'a label on the drawing', annotation: 'a note a person added to the page' };
 const SURE_WORDS: Readonly<Record<string, string>> = { high: 'high', medium: 'medium', low: 'low' };
 
+/** Why a relationship was not proposed, by the engine's refusal word. */
+const PROPOSE_REFUSED: Readonly<Partial<Record<string, string>>> = {
+  invalid_request: 'Kyubi did not read a relationship in that. Name two machines and one of the words below.',
+  not_found: 'No machine has that name in the confirmed model.',
+  conflict: 'Two machines have that name, or this relationship is already proposed or confirmed.',
+  budget: 'Too many relationships wait already. Decide some on Decisions first.',
+};
+
 /** What the first-run wizard and sign-in say for each refusal word of the front door. */
 const FIRST_RUN_REFUSALS: Readonly<Record<string, string>> = {
   wrong_code: 'That code is not right. Check the code the installer printed.',
@@ -449,13 +457,18 @@ export const en = {
     noPacks: 'No learning pack on this box. Put one in config/learning beside your settings.',
   },
   decisions: {
-    filters: 'What to decide', all: 'All', kinds: { names: 'Names', rules: 'Rules', ontology: 'Ontology', writes: 'Writes', learning: 'Learning' },
+    filters: 'What to decide', all: 'All', kinds: { names: 'Names', rules: 'Rules', relationships: 'Relationships', ontology: 'Ontology', writes: 'Writes', learning: 'Learning' },
     columns: { what: 'What', proposes: 'Kyubi proposes', sure: 'Sure', action: 'Your answer' },
     names: 'Names', noMachine: 'No machine yet', notSure: 'not sure',
     learningKind: 'Learning', learningWaiting: (n: number) => `${plural(n, 'model version', 'model versions')} waiting for approval`,
     version: (label: string, version: string) => `${label} · ${version}`, approve: 'Approve', refuse: 'Refuse',
     approveOf: (what: string) => `Approve ${what}`, refuseOf: (what: string) => `Refuse ${what}`,
     learningDone: 'Recorded with your name and the time.',
+    linkKind: 'Relationship', linksWaiting: (n: number) => `${count(n)} ${n === 1 ? 'relationship waits' : 'relationships wait'} for a person`,
+    link: (from: string, word: string, to: string) => `${from} ${word} ${to}`,
+    proposedBy: (by: string) => `proposed by ${by}`,
+    turnDown: 'Turn down', turnDownOf: (what: string) => `Turn down ${what}`,
+    linkDone: 'Recorded with your name and the time. Approved relationships are in the model and every output.',
     sureWord: (confidence: string) => confidence.toLowerCase(),
     change: 'Change', answer: 'Answer', changeOf: (tag: string) => `Change ${tag}`, answerOf: (tag: string) => `Answer ${tag}`,
     waiting: (n: number) => `${count(n)} waiting`, confirm: (n: number) => `Confirm ${count(n)}`,
@@ -869,7 +882,13 @@ export const en = {
     rel: {
       around: (machine: string) => `Around ${machine}`,
       legend: 'Solid lines are in the confirmed model. Dashed: the kind should have it, but no signal was found.',
-      inWords: 'In words', isA: 'is a', partOf: 'part of', hasPart: 'has part', feeds: 'feeds', fedBy: 'fed by', mustHave: 'must have',
+      inWords: 'In words', isA: 'is a', partOf: 'part of', hasPart: 'has part', mustHave: 'must have',
+      change: 'Change a relationship', say: 'Say a relationship', propose: 'Propose',
+      example: (machine: string, word: string) => `${machine} ${word} …`,
+      changeHelp: (words: readonly string[]) => `Say it with ${words.map((w) => `“${w}”`).join(' or ')}. Goes to Decisions for a person to confirm; every change is versioned.`,
+      proposedDone: 'Proposed. It waits on Decisions for a person to confirm.',
+      proposeRefused: PROPOSE_REFUSED,
+      waiting: 'Waiting for a person', waitsBy: (by: string) => `waits on Decisions · proposed by ${by}`,
       isAShort: (kind: string) => `is a ${kind}`, chain: ' › ', and: ', ', or: ' or ',
       fromSchema: (schema: string) => `(${schema} schema)`,
       more: (n: number) => ` and ${count(n)} more`,
@@ -878,6 +897,7 @@ export const en = {
       marks: { found: '✓', missing: '!', optional: '○', none: '✕', present: '✕' },
       found: 'found', optional: 'optional', noneGood: 'none, good', present: 'present: check it',
       noSignal: (machine: string) => `no signal found for ${machine}`, findIt: 'Find it',
+      exception: (machine: string, measure: string) => `${machine} must have ${measure}, and no signal of it was found.`,
       notFound: (measure: string) => `${measure} (not found)`,
       openMachine: (relation: string, machine: string) => `${relation}: ${machine}`,
       database: 'In the database',

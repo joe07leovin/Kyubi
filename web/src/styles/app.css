@@ -1381,7 +1381,12 @@ main#view > .drop-anywhere { display: flex; flex-direction: column; gap: var(--s
 .relationships { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: start; }
 /* Beside the machine list the tab is one column: the drawing full width, then the words. */
 .rel-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--rel-side-min)), 1fr)); gap: var(--space-4); }
-.rel-words dd { text-align: start; }
+.rel-words dd { text-align: start; min-width: 0; }
+.rel-words dd > span { display: inline-flex; max-width: 100%; white-space: pre; }
+.rel-words dd button { max-width: 100%; }
+.rel-waiting { display: flex; flex-direction: column; min-width: 0; }
+.panel-title { min-width: 0; }
+.rel-tables { overflow-wrap: anywhere; }
 .rel-graph { position: relative; height: var(--rel-graph); }
 .rel-lines { position: absolute; inset: 0; width: 100%; height: 100%; }
 .rel-line { stroke: var(--edge-3); stroke-width: 1; vector-effect: non-scaling-stroke; }
@@ -1395,10 +1400,21 @@ button.rel-box:focus-visible { outline: var(--focus) solid var(--blued); outline
 .rel-self { background: var(--sel-bg); color: var(--sel-fg); border-color: var(--sel-bg); font-weight: var(--weight-strong); }
 .rel-self small { color: var(--sel-fg); }
 .rel-missing { color: var(--text-primary); }
-.rel-line-label { font: var(--type-caption); color: var(--text-secondary); background: var(--layer-panel); padding: 0 var(--space-1); }
+.rel-line-label { font: var(--type-caption); color: var(--text-secondary); background: var(--bg-1); padding: 0 var(--space-1); }
 .rel-line-label.rel-line-missing { color: var(--gilt); }
 .rel-words dd button { padding: 0; }
-.rel-rule { display: grid; grid-template-columns: var(--space-4) minmax(0, 1fr) auto; gap: var(--space-2); align-items: center; padding: var(--space-2) var(--row-pad-inline); border-radius: var(--radius-sm); background: var(--bg-1); }
+.rel-ask { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.rel-ask input { flex: 1 1 var(--rel-ask-min); min-width: 0; }
+.rel-rule { display: grid; grid-template-columns: var(--space-4) minmax(0, 1fr) auto; gap: var(--space-2); align-items: center; padding: var(--space-2) 0; border-bottom: var(--border); }
+.rel-rule[data-state='missing'] .rel-mark { color: var(--gilt); }
+.rel-rule[data-state='present'] .rel-mark { color: var(--signal); }
+/* Flat canvas (design standard 2026-11-23): sections apart by whitespace and one fine rule. */
+.rel-section { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; padding-top: var(--space-4); border-top: var(--border); }
+.rel-around { border-top: 0; padding-top: 0; }
+.rel-exception { display: flex; align-items: center; gap: var(--space-2); margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); }
+.rel-exception .rel-mark { color: var(--gilt); }
+.rel-exception-text { flex: 1 1 auto; min-width: 0; }
+.rel-db summary { cursor: pointer; color: var(--blued); }
 .rel-rule-text { display: flex; flex-direction: column; min-width: 0; }
 .rel-rule-text small { color: var(--text-secondary); font: var(--type-caption); }
 .rel-mark { text-align: center; color: var(--text-secondary); }

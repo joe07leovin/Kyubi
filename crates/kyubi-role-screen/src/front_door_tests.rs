@@ -156,6 +156,7 @@ fn change(view: api::Digest, edit: api::MappingEdit) -> api::ContextChange {
             digest: view,
         },
         edit: Some(edit),
+        relationship: None,
     }
 }
 
@@ -2168,6 +2169,7 @@ fn documents_in_the_folder_are_kept_encrypted_searched_and_confirmed_through_the
                 digest,
             },
             edit: None,
+            relationship: None,
         };
         run(async {
             let reviewed = review(&ports, &who, change(sheet.digest)).await.unwrap();
@@ -2303,6 +2305,7 @@ fn one_upload_flow_files_a_document_where_it_belongs_and_takes_over_ask_attachme
             digest: document.digest,
         },
         edit: None,
+        relationship: None,
     };
     run(async {
         let reviewed = review(&ports, &who, change).await.unwrap();
@@ -3360,8 +3363,13 @@ fn a_confirmed_machine_shows_where_it_sits_what_it_is_and_which_rules_its_signal
     );
     // How a SQL output lays the model out: entities with their references.
     assert!(seen.tables.iter().any(|t| !t.references.is_empty()));
-    // Flows are not in the model yet.
-    assert!(seen.feeds.is_empty() && seen.fed_by.is_empty());
+    // No relation between machines is confirmed yet; the packs declare "feeds".
+    assert!(seen.links_out.is_empty() && seen.links_in.is_empty());
+    assert!(
+        seen.link_kinds
+            .iter()
+            .any(|k| k.forward == "feeds" && k.back == "fed by")
+    );
     // An unknown machine is not found.
     assert_eq!(
         ports
@@ -3373,5 +3381,253 @@ fn a_confirmed_machine_shows_where_it_sits_what_it_is_and_which_rules_its_signal
             )
             .err(),
         Some(api::Error::NotFound)
+    );
+}
+
+fn link_proposals(ports: &Ports) -> api::LinkProposalsView {
+    match ports
+        .look_now(api::LookQuery::LinkProposals {}, budget())
+        .unwrap()
+    {
+        api::LookReply::LinkProposals(view) => view,
+        _ => panic!("proposals answer proposals"),
+    }
+}
+
+fn relationships_of(ports: &Ports, machine: &api::Name) -> api::RelationshipsView {
+    match ports
+        .look_now(
+            api::LookQuery::Relationships {
+                machine: machine.clone(),
+            },
+            budget(),
+        )
+        .unwrap()
+    {
+        api::LookReply::Relationships(view) => *view,
+        _ => panic!("relationships answer relationships"),
+    }
+}
+
+fn link_change(digest: api::Digest, change: api::RelationshipChange) -> api::ContextChange {
+    api::ContextChange {
+        resource: api::ContextResource::Model,
+        candidate: api::Artifact {
+            id: api::Name::new("relationships").unwrap(),
+            digest,
+        },
+        edit: None,
+        relationship: Some(change),
+    }
+}
+
+#[test]
+fn a_proposed_relation_waits_for_a_person_and_once_approved_is_in_the_graph_and_the_context() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    let ports = ports(&config);
+    // Two machines in the confirmed model: confirm clean tags until two machines hold one.
+    let view = unsure(&ports);
+    let clean: Vec<api::TagRef> = view
+        .page
+        .items
+        .iter()
+        .filter(|item| item.problems.is_empty())
+        .map(|item| item.tag.clone())
+        .collect();
+    for tag in clean {
+        if ports.prepared().unwrap().machines.len() >= 2 {
+            break;
+        }
+        let now = unsure(&ports);
+        // Its place confirmed as shown (a guessed place is not in the sealed context).
+        let p = ports.prepared().unwrap();
+        let row = p
+            .rows
+            .iter()
+            .find(|r| r.device == tag.device && r.address == tag.address)
+            .unwrap();
+        let mut cells: BTreeMap<String, String> = p
+            .context
+            .pack
+            .levels
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .map(|l| l.field.clone().unwrap_or_else(|| l.id.clone()))
+            .filter(|f| !row.cell(f).is_empty())
+            .map(|f| (f.clone(), row.cell(&f).to_owned()))
+            .collect();
+        cells.insert("equipment_class".to_owned(), "tank".to_owned());
+        run(async {
+            if let Ok(digest) = review(
+                &ports,
+                &person("operator"),
+                change(
+                    now.view,
+                    api::MappingEdit::Correct {
+                        tag,
+                        cells,
+                        evidence: String::new(),
+                    },
+                ),
+            )
+            .await
+            {
+                apply(&ports, &person("operator"), digest).await.unwrap();
+            }
+        });
+    }
+    let machines = ports.prepared().unwrap().machines.clone();
+    assert!(machines.len() >= 2, "two machines confirmed");
+    let (a, b) = (machines[0].node.clone(), machines[1].node.clone());
+    // Ask's draft from a sentence, with the packs' words, either way round.
+    let draft = ports
+        .link_draft(&format!("{} feeds {}", a.label, b.label))
+        .unwrap();
+    assert_eq!(
+        (
+            draft.from.id.clone(),
+            draft.relation.as_str(),
+            draft.to.id.clone()
+        ),
+        (a.id.clone(), "feeds", b.id.clone())
+    );
+    let back = ports
+        .link_draft(&format!("The {} is fed by {}.", b.label, a.label))
+        .unwrap();
+    assert_eq!((back.from.id, back.to.id), (a.id.clone(), b.id.clone()));
+    assert_eq!(
+        ports
+            .link_draft(&format!("{} pours into {}", a.label, b.label))
+            .err(),
+        Some(api::Error::InvalidRequest),
+        "words the packs do not declare draft nothing"
+    );
+    let start = link_proposals(&ports);
+    assert_eq!(start.total, 0);
+    let propose = |relation: &str| api::RelationshipChange::ProposeRelationship {
+        from: a.id.clone(),
+        relation: relation.to_owned(),
+        to: b.id.clone(),
+        why: "the drawing shows the line".to_owned(),
+    };
+    run(async {
+        // A relation the packs do not declare is refused at review.
+        assert_eq!(
+            review(
+                &ports,
+                &person("operator"),
+                link_change(start.digest, propose("pours into"))
+            )
+            .await
+            .err(),
+            Some(api::Error::InvalidRequest)
+        );
+        let reviewed = review(
+            &ports,
+            &person("operator"),
+            link_change(start.digest, propose("feeds")),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            apply(&ports, &person("operator"), reviewed).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
+    });
+    // It waits: a decision for a person; nothing is confirmed yet.
+    let waiting = link_proposals(&ports);
+    assert_eq!(waiting.total, 1);
+    let proposal = waiting.items[0].clone();
+    assert_eq!(
+        (proposal.word.as_str(), proposal.by.as_str()),
+        ("feeds", "operator")
+    );
+    assert_eq!(relationships_of(&ports, &a.id).proposed.len(), 1);
+    assert!(relationships_of(&ports, &a.id).links_out.is_empty());
+    run(async {
+        // The same again is refused while it waits; a change on an older list too.
+        assert_eq!(
+            review(
+                &ports,
+                &person("operator"),
+                link_change(waiting.digest, propose("feeds"))
+            )
+            .await
+            .err(),
+            Some(api::Error::Conflict)
+        );
+        assert_eq!(
+            review(
+                &ports,
+                &person("engineer"),
+                link_change(
+                    start.digest,
+                    api::RelationshipChange::DecideRelationship {
+                        proposal: proposal.id.clone(),
+                        approve: true,
+                    },
+                ),
+            )
+            .await
+            .err(),
+            Some(api::Error::Conflict)
+        );
+        let reviewed = review(
+            &ports,
+            &person("engineer"),
+            link_change(
+                waiting.digest,
+                api::RelationshipChange::DecideRelationship {
+                    proposal: proposal.id.clone(),
+                    approve: true,
+                },
+            ),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            apply(&ports, &person("engineer"), reviewed).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
+    });
+    assert_eq!(link_proposals(&ports).total, 0);
+    // The graph: a feeds b, b is fed by a, in the packs' words.
+    let out = relationships_of(&ports, &a.id).links_out;
+    assert_eq!(
+        (out.len(), out[0].word.as_str(), out[0].node.id.clone()),
+        (1, "feeds", b.id.clone())
+    );
+    let into = relationships_of(&ports, &b.id).links_in;
+    assert_eq!(
+        (into.len(), into[0].word.as_str(), into[0].node.id.clone()),
+        (1, "fed by", a.id.clone())
+    );
+    // Sealed in the context hub as a person's confirmation, with who and why.
+    let links = ports.confirmed_links().unwrap();
+    assert_eq!(links.len(), 1);
+    let held = ports.hub_links().unwrap();
+    assert_eq!(held.len(), 1);
+    // The context the collector seals holds it: a row of the pack's flow shape.
+    // (The fixture's rows keep the pre-fill's guess marks; read as certain here, since what is
+    // checked is the relation, not how the places were confirmed.)
+    let p = ports.prepared().unwrap();
+    let mut rows = p.rows.clone();
+    for row in &mut rows {
+        row.guessed.clear();
+    }
+    let context = kyubi_context::context_mapping::snapshot_with_links(
+        &p.context,
+        &p.configured,
+        &rows,
+        &links,
+        "v".into(),
+        1,
+    )
+    .unwrap();
+    assert_eq!(
+        context.things.iter().filter(|t| t.entity == "flow").count(),
+        1
     );
 }

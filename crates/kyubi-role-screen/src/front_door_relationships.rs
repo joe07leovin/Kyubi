@@ -15,7 +15,9 @@ impl Ports {
         let p = self.prepared()?;
         let channels =
             kyubi_collector::workspace::load(&self.config).map_err(|_| api::Error::Unavailable)?;
-        relationships(&p, &channels.context, machine, page)
+        let mut view = relationships(&p, &channels.context, machine, page)?;
+        self.links_of(&p, machine, &mut view)?;
+        Ok(view)
     }
 }
 
@@ -144,8 +146,10 @@ pub(super) fn relationships(
         part_of,
         has_part,
         has_part_not_shown,
-        feeds: Vec::new(),
-        fed_by: Vec::new(),
+        links_out: Vec::new(),
+        links_in: Vec::new(),
+        link_kinds: Vec::new(),
+        proposed: Vec::new(),
         rules,
         tables,
     })

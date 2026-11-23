@@ -27,12 +27,62 @@ a missing must-have drawn tinted with "(not found)"), In words (the graph's text
 ○ optional, ✕ none, good), In the database. The disposable engine answers for its simulated press.
 Pictures: docs/designs/relationships.built-{1280x720,1366x768}-{light,dark}.png; layout check clean.
 
+## Relationship proposals (reviewer 2026-11-23: "unblock it yourself")
+
+- Pack data, never a list in code: `[links.<id>]` in a schema pack names a relation shape (two
+  endpoints of one kind) and its words both ways. common.toml declares `[shape.flow]` (from, to →
+  asset) and `[links.feeds]` (forward "feeds", back "fed by"); a link to a shape without two such
+  endpoints is refused at pack load.
+- Change op on the context port: `ContextChange { resource: model, candidate: relationships@digest,
+  relationship: propose_relationship {from, relation, to, why} | decide_relationship {proposal,
+  approve} }`. Refused at review: a relation the packs do not declare, an unknown machine, the same
+  machine twice, an empty or over-long why, one already waiting or confirmed, a full queue
+  (`link_proposals` in screens.toml), a change on an older list (digest of the model, the waiting
+  and the confirmed).
+- A proposal waits as a decision (state `link-proposals.json`). Approving seals a person's Relation
+  claim in the context hub (subject kind `link`, with who, why and who proposed) and rewrites
+  `context-links.json` beside the stored mapping from the hub's confirmed links. The collector
+  watches that file: a change reseals the context with a version of its own (`<mapping>+<links>`),
+  and `snapshot_with_links` adds one row of the link's shape per confirmed link whose two machines
+  are in the context, so a SQL output's derived `flow` table holds it.
+- Ask drafts it: look op `link_draft {sentence}` reads "<machine> <words> <machine>" with the packs'
+  words, either way round ("the tank is fed by the pump"); a draft is never applied by itself.
+- Look op `link_proposals`; the Relationships view carries `links_out`/`links_in` (with the pack's
+  words), `link_kinds` and what waits on the machine.
+- Screens: Relationships › Change a relationship (the mockup's sentence + Propose; the sentence is
+  the why; refusals in plain words; what waits listed); Decisions › Relationships (Approve / Turn
+  down, counted in All and the rail); the graph and In words draw confirmed links with the pack's words.
+- Tests: role-screen `a_proposed_relation_waits_for_a_person_and_once_approved_is_in_the_graph_and_the_context`
+  (draft both ways, undeclared kind refused at draft and review, duplicate and stale refused, approve
+  by another person, graph both ways, hub and links file, snapshot flow row); sql-sink
+  `context_links` (flow table row with both endpoints, undeclared link left out); collector
+  `context_uses_the_sealed_approval_time…` (a links change reloads and versions the context);
+  collector `context_links` (file round trip, bounded); web Relationships and Decisions tests.
+
+## Design standard 2026-11-23 (reviewer: apply to Relationships now)
+
+- Flat canvas: no plates. The diagram leads ("Around <machine>"), with the one exception a person can
+  act on above it (the first must-have no signal answers: "press-1 must have pressure, and no signal
+  of it was found." · Find it), the only tinted notice. In words, What a <kind> should have and Change
+  a relationship are sections on the canvas, apart by whitespace and one fine rule; rule rows are
+  flat rows with a mark (✓ ! ○ ✕) and neutral text, no tinted rows; the missing must-have node is
+  neutral with its dashed line and "(not found)". In the database (implementation detail) sits
+  behind a labelled disclosure.
+- Long text: the screen is at 0 (Panel titles, the machine list, "Around …", In words links and the
+  rule lines are one line with an ellipsis and the whole text on hover).
+- Receipts: a proposal's and a decision's receipt shows as soon as the engine answers; the views
+  refresh after (a decision on the last waiting relationship keeps its receipt).
+- Journey on a served build (fake front door, embedded web): proposed on the machine, waiting on
+  Decisions › Relationships, approved there, drawn as "feeds"/"fed by". Pictures:
+  docs/designs/relationships.built-*, docs/designs/v27/{relationships-proposed,decisions-relationships,
+  relationships-confirmed}.built-*; layout check and long-text check clean.
+
 ## Not here, and why
 
-- Feeds / fed by: no confirmed machine-to-machine flow exists in the model (no dictionary verb, no
-  schema relation, no snapshot row); the lists are empty and hidden until the model holds flows.
-- Change a relationship (sentence → Ask drafts → Decisions): needs an Ask relationship draft and a
-  relationship proposal change in the engine; hidden until they exist.
+- Removing a confirmed relationship: no op yet (the hub keeps a person's claim; a removal needs its
+  own audited claim). Proposed next.
+- The Ask panel (Claude) does not draft relationships: the draft is the engine's own reading with the
+  packs' words, so it works without a provider.
 - Per-kind SQL tables (pumps(id, line_id → lines.id)) and real FOREIGN KEY constraints: the SQL output
-  writes per entity (assets, parts, points) with logical references; the panel names those.
+  writes per entity (assets, parts, points, flow) with logical references; the panel names those.
 - Now / Documents / History machine tabs: not built (hidden).

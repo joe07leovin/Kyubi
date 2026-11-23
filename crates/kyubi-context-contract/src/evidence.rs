@@ -12,6 +12,8 @@ pub enum SubjectKind {
     Tag,
     /// One asset of the model (its path).
     Asset,
+    /// A relation between two machines (`first<TAB>second`, each its model path).
+    Link,
 }
 
 /// The subject of a claim.
@@ -178,6 +180,7 @@ fn subject_kind(code: u8) -> Result<SubjectKind, DecodeError> {
     match code {
         0 => Ok(SubjectKind::Tag),
         1 => Ok(SubjectKind::Asset),
+        2 => Ok(SubjectKind::Link),
         _ => Err(unknown("subject kind", code)),
     }
 }
@@ -200,6 +203,7 @@ fn encode_subject(subject: &Subject, enc: &mut Encoder) {
     enc.u8(match subject.kind {
         SubjectKind::Tag => 0,
         SubjectKind::Asset => 1,
+        SubjectKind::Link => 2,
     })
     .text(&subject.id);
 }

@@ -556,6 +556,79 @@ pub struct ModelTableView {
     pub references: Vec<(String, String)>,
 }
 
+/// A relation the packs declare between two machines, with its words both ways.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LinkKindView {
+    /// The pack's id, which a proposal names.
+    pub id: String,
+    /// From the first machine: "feeds".
+    pub forward: String,
+    /// From the second: "fed by".
+    pub back: String,
+}
+
+/// Another machine at the end of a confirmed relation, with the words read from this one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LinkedNode {
+    /// The pack's relation id.
+    pub relation: String,
+    /// Its words read from this machine ("feeds" or "fed by").
+    pub word: String,
+    /// The other machine.
+    pub node: PlantNode,
+}
+
+/// A relation a person proposed, waiting for a person to approve or turn it down.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LinkProposalView {
+    /// Its id, which a decision names.
+    pub id: Name,
+    /// The first machine.
+    pub from: PlantNode,
+    /// The pack's relation id.
+    pub relation: String,
+    /// Its words: "feeds".
+    pub word: String,
+    /// The second machine.
+    pub to: PlantNode,
+    /// Why, as the person wrote it.
+    pub why: String,
+    /// Who proposed it.
+    pub by: String,
+    /// When, ms since the epoch.
+    pub at_ms: i64,
+}
+
+/// The relations waiting for a person, and the digest a proposal or decision is made on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LinkProposalsView {
+    /// The proposals, oldest first, at most the screen's page.
+    pub items: Vec<LinkProposalView>,
+    /// How many wait in all.
+    pub total: u64,
+    /// What a change is made on: a proposal or decision on an older list is refused.
+    pub digest: Digest,
+}
+
+/// A sentence read as a relation between two machines ("Pump 1 feeds Tank 2"): a draft a
+/// person checks and proposes, never applied by itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LinkDraftView {
+    /// The first machine.
+    pub from: PlantNode,
+    /// The pack's relation id.
+    pub relation: String,
+    /// Its words: "feeds".
+    pub word: String,
+    /// The second machine.
+    pub to: PlantNode,
+}
+
 /// One machine's neighbourhood in the confirmed model, its kind's rules checked live, and how
 /// a SQL output lays the model out. Vocabulary comes from the packs only.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -573,10 +646,14 @@ pub struct RelationshipsView {
     pub has_part: Vec<PlantNode>,
     /// Parts past that page.
     pub has_part_not_shown: u64,
-    /// "feeds": confirmed flows to other machines (none until the model holds flows).
-    pub feeds: Vec<PlantNode>,
-    /// "fed by": confirmed flows from other machines.
-    pub fed_by: Vec<PlantNode>,
+    /// Relations people confirmed from this machine to another ("feeds"), the pack's words.
+    pub links_out: Vec<LinkedNode>,
+    /// Relations people confirmed from another machine to this one ("fed by").
+    pub links_in: Vec<LinkedNode>,
+    /// The relations a person may propose, as the packs declare them.
+    pub link_kinds: Vec<LinkKindView>,
+    /// Proposals waiting for a person that name this machine.
+    pub proposed: Vec<LinkProposalView>,
     /// Its kind's rules, each with the signals that answer it.
     pub rules: Vec<KindRuleView>,
     /// The model's entities as a SQL output lays them out.

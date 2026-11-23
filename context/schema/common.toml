@@ -65,6 +65,14 @@ attributes = {parent="short_text", child="short_text"}
 references = {parent="asset", child="asset"}
 endpoints = ["parent", "child"]
 acyclic = true
+[shape.flow]
+attributes = {from="short_text", to="short_text"}
+references = {from="asset", to="asset"}
+endpoints = ["from", "to"]
+[links.feeds]
+shape = "flow"
+forward = "feeds"
+back = "fed by"
 [shape.point]
 attributes = {asset="short_text", label="text", measure="text", unit="text", sort="text"}
 references = {asset="asset"}

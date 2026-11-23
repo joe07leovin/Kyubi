@@ -171,6 +171,19 @@ pub struct PackCard {
     pub role: String,
 }
 
+/// A relation a person may propose between two machines: the relation shape its rows are kept
+/// as, and the words for it read both ways.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LinkKind {
+    /// The declared relation shape (two endpoints, both machines).
+    pub shape: String,
+    /// The words from the first machine: "feeds".
+    pub forward: String,
+    /// The words from the second: "fed by".
+    pub back: String,
+}
+
 /// Schema pack as stored. Parent composition is resolved before any consumer sees it.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -183,6 +196,10 @@ pub struct SchemaPack {
     /// Projection selections from confirmed mapping inputs.
     #[serde(default)]
     pub projection: BTreeMap<String, crate::shape::ProjectionRule>,
+    /// Relations a person may propose between two machines ("feeds"), each kept as a row of
+    /// a declared relation shape. Data, never a list in code.
+    #[serde(default)]
+    pub links: BTreeMap<String, LinkKind>,
     /// Optional site-owned evidence choices, inherited with this pack.
     pub evidence: Option<crate::mapping_evidence::EvidencePolicy>,
     /// Typed record slot to physical mapping column name.
@@ -519,6 +536,7 @@ impl Catalog {
                         }
                     }
                     merged.slots.extend(next.slots.clone());
+                    merged.links.extend(next.links.clone());
                     if next.evidence.is_some() {
                         merged.evidence = next.evidence.clone();
                     }
@@ -623,6 +641,25 @@ impl Engine {
         limit: NonZeroUsize,
     ) -> Result<Self, ContextError> {
         crate::shape::validate(&pack.shape, &pack.projection).map_err(|e| invalid("shape", e))?;
+        for (id, link) in &pack.links {
+            let ok = pack.shape.get(&link.shape).is_some_and(|d| {
+                let [a, b] = d.endpoints.as_slice() else {
+                    return false;
+                };
+                let (ta, tb) = (d.references.get(a), d.references.get(b));
+                ta.is_some() && ta == tb
+            });
+            if !ok
+                || [id, &link.forward, &link.back]
+                    .iter()
+                    .any(|w| w.trim().is_empty())
+            {
+                return Err(invalid(
+                    id,
+                    "a link names a relation shape with two endpoints of one kind, and its words",
+                ));
+            }
+        }
         if let Some(policy) = &pack.evidence {
             policy.validate().map_err(|e| invalid("evidence", &e))?;
         }
@@ -820,6 +857,14 @@ impl Engine {
         crate::shape::validate(&self.pack.shape, &self.pack.projection)?;
         self.dictionary = dictionary;
         Ok(self)
+    }
+    /// The relations a person may propose between machines; none without an active pack.
+    pub fn links(&self) -> BTreeMap<String, LinkKind> {
+        if self.active.is_empty() {
+            BTreeMap::new()
+        } else {
+            self.pack.links.clone()
+        }
     }
     /// Captured defaults; no level has privileged treatment.
     pub fn defaults(&self) -> &BTreeMap<String, String> {

@@ -12,6 +12,7 @@ import { CursorControls } from '../../components/CursorControls';
 import { Panel } from '../../components/Panel';
 import { Upload } from '../../components/Upload';
 import { Table } from '../../components/Table';
+import { Truncate } from '../../components/Truncate';
 import { en } from '../../strings/en';
 import { TabPanel } from '../../components/TabPanel';
 import { Relationships } from './Relationships';
@@ -67,5 +68,5 @@ export function Plant() {
 function MachineGroups({ machines, selected, select }: { readonly machines: readonly MachineView[]; readonly selected: string; readonly select: (id: string) => void }) {
   const places = new Map<string, MachineView[]>();
   for (const machine of machines) { const list = places.get(machine.place); if (list === undefined) { places.set(machine.place, [machine]); } else { list.push(machine); } }
-  return <ul className="machine-list">{[...places].map(([place, members]) => <li key={place}><h3 className="group-heading">{place || en.r3.noPlace}</h3><ul className="plain">{members.map((machine) => <li key={machine.node.id}><button type="button" className="machine-select" aria-current={selected === machine.node.id ? 'true' : undefined} aria-label={m.select(machine.node.label)} onClick={() => { select(machine.node.id); }}><span>{machine.node.label}</span><small>{en.r2.measures(machine.node.measures)}</small></button></li>)}</ul></li>)}</ul>;
+  return <ul className="machine-list">{[...places].map(([place, members]) => <li key={place}><h3 className="group-heading">{place || en.r3.noPlace}</h3><ul className="plain">{members.map((machine) => <li key={machine.node.id}><button type="button" className="machine-select" aria-current={selected === machine.node.id ? 'true' : undefined} aria-label={m.select(machine.node.label)} onClick={() => { select(machine.node.id); }}><Truncate text={machine.node.label} /><small>{en.r2.measures(machine.node.measures)}</small></button></li>)}</ul></li>)}</ul>;
 }

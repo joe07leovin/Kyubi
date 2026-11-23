@@ -248,6 +248,7 @@
   --rel-box: 160px;
   --rel-box-min: 112px;
   --rel-side-min: 320px;
+  --rel-ask-min: 240px;
   /* Site › In latest readings: the list's window, a row, a group header, the columns. */
   --readings-window: 600px;
   --readings-row: 36px;

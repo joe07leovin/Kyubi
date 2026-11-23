@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import contract from '../../api/contract.json';
 import { en } from '../../strings/en';
 import { expectAccessible } from '../../test/a11y';
 import { engineFor, ok, refuse } from '../../test/fakeEngine';
@@ -125,6 +126,32 @@ describe('Decisions', () => {
       expect(fake.calls.find((c) => c.path === '/v1/learning/review')?.body).toEqual({ resource: 'model', candidate: { id: 'energy-per-machine-v2-aa', digest: 'learning-1' }, change: { change: 'approve' } });
     });
     expect(await screen.findByText(d.learningDone)).toBeTruthy();
+    expectAccessible(container);
+  });
+
+  it('approves a relationship proposed on Model through a reviewed change, counted with the rest', async () => {
+    window.location.hash = '#/decisions?filter=relationships';
+    // The list empties once decided: the receipt stays.
+    let decided = false;
+    const { fake, node } = engineFor(engine({
+      'look:link_proposals': () => ({ status: 200, body: decided ? { ...contract.link_proposals, items: [], total: 0 } : contract.link_proposals }),
+      '/v1/context/apply': () => { decided = true; return { status: 200, body: { id: 'change-1' } }; },
+    }), <DecisionsScreen />);
+    const { container } = render(node);
+    const what = d.link('P-101', 'feeds', 'Tank 2');
+    const approve = await screen.findByRole('button', { name: d.approveOf(what) });
+    expect(screen.getByRole('button', { name: d.turnDownOf(what) })).toBeTruthy();
+    expect(screen.getByText(/the drawing shows the line/u)).toBeTruthy();
+    expect(screen.queryByRole('table', { name: d.names })).toBeNull();
+    const filters = screen.getByRole('group', { name: d.filters });
+    expect(within(filters).getByRole('button', { name: `${d.kinds.relationships}1` })).toBeTruthy();
+    fireEvent.click(approve);
+    await waitFor(() => {
+      expect(fake.calls.find((c) => c.path === '/v1/context/review')?.body).toEqual({ resource: 'model', candidate: { id: 'relationships', digest: contract.link_proposals.digest }, relationship: { operation: 'decide_relationship', proposal: 'l1', approve: true } });
+    });
+    expect(await screen.findByText(d.linkDone)).toBeTruthy();
+    await waitFor(() => { expect(screen.queryByRole('button', { name: d.approveOf(what) })).toBeNull(); });
+    expect(screen.getByText(d.linkDone)).toBeTruthy();
     expectAccessible(container);
   });
 });

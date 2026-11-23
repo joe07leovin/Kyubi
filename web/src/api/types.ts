@@ -278,6 +278,8 @@ export type LookQuery =
   | ({ readonly operation: 'machines' } & PageRequest)
   | ({ readonly operation: 'measures'; readonly parent: string } & PageRequest)
   | { readonly operation: 'relationships'; readonly machine: string }
+  | { readonly operation: 'link_proposals' }
+  | { readonly operation: 'link_draft'; readonly sentence: string }
   | ({ readonly operation: 'readings'; readonly source: string | null } & PageRequest)
   | ({ readonly operation: 'plant'; readonly parent: string | null } & PageRequest)
   | ({ readonly operation: 'unsure' } & PageRequest)
@@ -507,6 +509,19 @@ export type KindRuleEffect = 'must' | 'usual' | 'can' | 'must_not';
 export interface RuleSignal { readonly tag: TagRef; readonly name: string; readonly unit: string | null }
 export interface KindRuleView { readonly effect: KindRuleEffect; readonly measures: readonly string[]; readonly sentence: string; readonly kind: string; readonly found: readonly RuleSignal[] }
 export interface ModelTableView { readonly entity: string; readonly columns: readonly string[]; readonly references: readonly (readonly [string, string])[] }
+/** A relation the packs declare between two machines, with its words both ways. */
+export interface LinkKindView { readonly id: string; readonly forward: string; readonly back: string }
+/** Another machine at the end of a confirmed relation, with the words read from this one. */
+export interface LinkedNode { readonly relation: string; readonly word: string; readonly node: PlantNode }
+/** A relation a person proposed, waiting for a person. */
+export interface LinkProposalView { readonly id: string; readonly from: PlantNode; readonly relation: string; readonly word: string; readonly to: PlantNode; readonly why: string; readonly by: string; readonly at_ms: number }
+export interface LinkProposalsView { readonly items: readonly LinkProposalView[]; readonly total: number; readonly digest: string }
+/** A sentence read as a relation: a draft a person checks and proposes. */
+export interface LinkDraftView { readonly from: PlantNode; readonly relation: string; readonly word: string; readonly to: PlantNode }
+/** A relation between two machines proposed or decided. */
+export type RelationshipChange =
+  | { readonly operation: 'propose_relationship'; readonly from: string; readonly relation: string; readonly to: string; readonly why: string }
+  | { readonly operation: 'decide_relationship'; readonly proposal: string; readonly approve: boolean };
 export interface RelationshipsView {
   readonly machine: PlantNode;
   readonly schema: string;
@@ -514,8 +529,10 @@ export interface RelationshipsView {
   readonly part_of: readonly PlantNode[];
   readonly has_part: readonly PlantNode[];
   readonly has_part_not_shown: number;
-  readonly feeds: readonly PlantNode[];
-  readonly fed_by: readonly PlantNode[];
+  readonly links_out: readonly LinkedNode[];
+  readonly links_in: readonly LinkedNode[];
+  readonly link_kinds: readonly LinkKindView[];
+  readonly proposed: readonly LinkProposalView[];
   readonly rules: readonly KindRuleView[];
   readonly tables: readonly ModelTableView[];
 }

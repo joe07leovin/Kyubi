@@ -1,0 +1,415 @@
+//! Relations between machines ("Pump 1 feeds Tank 2"): a person proposes one of the relations
+//! the packs declare (`[links]` in a schema pack, never a list in code), it waits on Decisions,
+//! and a person approves it (sealed in the context hub as a confirmed relation, with who, when
+//! and why) or turns it down. The confirmed set is kept beside the stored mapping for the
+//! collector, which seals it into the context every output reads (a SQL output's flow table).
+//! A sentence is read as a draft with the packs' own words; a draft is never applied by itself.
+use super::{Ports, Prepared, Work, sha};
+use kyubi_context::context_mapping::ConfirmedLink;
+use kyubi_context_contract::evidence::{ClaimKind, Evidence, Source, Subject, SubjectKind};
+use kyubi_engine_api as api;
+use sha2::{Digest as _, Sha256};
+use std::num::NonZeroUsize;
+use std::path::PathBuf;
+
+/// One proposal as it waits.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Proposal {
+    id: String,
+    relation: String,
+    from: Vec<(String, String)>,
+    to: Vec<(String, String)>,
+    why: String,
+    by: String,
+    at_ms: i64,
+}
+
+/// A machine's path as the hub names it: `level=segment` joined with `/`.
+fn key(path: &[(String, String)]) -> String {
+    path.iter()
+        .map(|(l, s)| format!("{l}={s}"))
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+fn unkey(text: &str) -> Option<Vec<(String, String)>> {
+    text.split('/')
+        .map(|part| {
+            part.split_once('=')
+                .map(|(l, s)| (l.to_owned(), s.to_owned()))
+        })
+        .collect()
+}
+
+/// The hub's subject for a relation between two machines.
+fn subject(from: &[(String, String)], to: &[(String, String)]) -> Subject {
+    Subject {
+        kind: SubjectKind::Link,
+        id: format!("{}\t{}", key(from), key(to)),
+    }
+}
+
+impl Ports {
+    fn proposals_file(&self) -> PathBuf {
+        kyubi_collector::state::dir(&self.config).join("link-proposals.json")
+    }
+
+    fn links_store(&self) -> PathBuf {
+        kyubi_collector::state::store(&self.config)
+    }
+
+    fn read_limit(&self) -> usize {
+        kyubi_collector::settings::effective(&self.config)
+            .map(|s| s.runtime.runtime_input_max_bytes.get())
+            .unwrap_or(usize::MAX)
+    }
+
+    /// The waiting proposals and the bytes they were read from.
+    fn proposals(&self) -> Result<(Vec<Proposal>, Vec<u8>), api::Error> {
+        let bytes = kyubi_collector::run_reload::read(&self.proposals_file(), self.read_limit())
+            .map_err(|_| api::Error::Unavailable)?
+            .unwrap_or_default();
+        let held = if bytes.is_empty() {
+            Vec::new()
+        } else {
+            serde_json::from_slice(&bytes).map_err(|_| api::Error::Unavailable)?
+        };
+        Ok((held, bytes))
+    }
+
+    /// The confirmed relations, as the collector reads them.
+    pub(super) fn confirmed_links(&self) -> Result<Vec<ConfirmedLink>, api::Error> {
+        kyubi_collector::context_links::read(&self.links_store(), self.read_limit())
+            .map_err(|_| api::Error::Unavailable)
+    }
+
+    /// What a relationship change is made on: the model, the waiting and the confirmed.
+    fn links_digest(&self, p: &Prepared, proposals: &[u8]) -> Result<api::Digest, api::Error> {
+        let confirmed =
+            serde_json::to_vec(&self.confirmed_links()?).map_err(|_| api::Error::Unavailable)?;
+        let mut all = p.view.0.as_bytes().to_vec();
+        for part in [proposals, confirmed.as_slice()] {
+            all.extend((part.len() as u64).to_be_bytes());
+            all.extend(part);
+        }
+        Ok(sha(&all))
+    }
+
+    /// The machines of the model (nodes at the schema's owner level), by id.
+    fn machine<'a>(&self, p: &'a Prepared, id: &api::Name) -> Option<&'a api::PlantNode> {
+        let (node, _) = p.nodes.get(id)?;
+        let owner = p.context.pack.owner_level.as_deref();
+        (node.level.is_some() && (owner.is_none() || node.level.as_deref() == owner))
+            .then_some(node)
+    }
+
+    fn node_at(&self, p: &Prepared, path: &[(String, String)]) -> Option<api::PlantNode> {
+        p.paths
+            .iter()
+            .find(|(_, at)| at.as_slice() == path)
+            .and_then(|(id, _)| p.nodes.get(id))
+            .map(|(node, _)| node.clone())
+    }
+
+    fn proposal_view(&self, p: &Prepared, proposal: &Proposal) -> Option<api::LinkProposalView> {
+        let kinds = p.context.links();
+        Some(api::LinkProposalView {
+            id: api::Name::new(proposal.id.clone()).ok()?,
+            from: self.node_at(p, &proposal.from)?,
+            word: kinds.get(&proposal.relation)?.forward.clone(),
+            relation: proposal.relation.clone(),
+            to: self.node_at(p, &proposal.to)?,
+            why: proposal.why.clone(),
+            by: proposal.by.clone(),
+            at_ms: proposal.at_ms,
+        })
+    }
+
+    pub(super) fn link_proposals(
+        &self,
+        page: NonZeroUsize,
+    ) -> Result<api::LinkProposalsView, api::Error> {
+        let p = self.prepared()?;
+        let (held, bytes) = self.proposals()?;
+        let shown: Vec<_> = held
+            .iter()
+            .filter_map(|proposal| self.proposal_view(&p, proposal))
+            .collect();
+        Ok(api::LinkProposalsView {
+            total: shown.len() as u64,
+            items: shown
+                .into_iter()
+                .take(page.get().min(self.screens.page_items.get()))
+                .collect(),
+            digest: self.links_digest(&p, &bytes)?,
+        })
+    }
+
+    /// The machine's confirmed relations both ways, the declared kinds and what waits on it.
+    pub(super) fn links_of(
+        &self,
+        p: &Prepared,
+        machine: &api::Name,
+        view: &mut api::RelationshipsView,
+    ) -> Result<(), api::Error> {
+        let kinds = p.context.links();
+        let here = p.paths.get(machine).ok_or(api::Error::NotFound)?;
+        for link in self.confirmed_links()? {
+            let Some(kind) = kinds.get(&link.relation) else {
+                continue;
+            };
+            if &link.from == here
+                && let Some(node) = self.node_at(p, &link.to)
+            {
+                view.links_out.push(api::LinkedNode {
+                    relation: link.relation.clone(),
+                    word: kind.forward.clone(),
+                    node,
+                });
+            }
+            if &link.to == here
+                && let Some(node) = self.node_at(p, &link.from)
+            {
+                view.links_in.push(api::LinkedNode {
+                    relation: link.relation.clone(),
+                    word: kind.back.clone(),
+                    node,
+                });
+            }
+        }
+        view.link_kinds = kinds
+            .iter()
+            .map(|(id, k)| api::LinkKindView {
+                id: id.clone(),
+                forward: k.forward.clone(),
+                back: k.back.clone(),
+            })
+            .collect();
+        view.proposed = self
+            .proposals()?
+            .0
+            .iter()
+            .filter(|proposal| &proposal.from == here || &proposal.to == here)
+            .filter_map(|proposal| self.proposal_view(p, proposal))
+            .collect();
+        Ok(())
+    }
+
+    /// A sentence read with the packs' words: "<machine> <words> <machine>", either way round.
+    pub(super) fn link_draft(&self, sentence: &str) -> Result<api::LinkDraftView, api::Error> {
+        if sentence.len() > self.screens.sentence_bytes || sentence.chars().any(char::is_control) {
+            return Err(api::Error::InvalidRequest);
+        }
+        let p = self.prepared()?;
+        let text = format!(" {} ", sentence.trim().trim_end_matches('.').to_lowercase());
+        let machine = |name: &str| -> Result<api::PlantNode, api::Error> {
+            let name = name.trim();
+            let name = name.strip_suffix(" is").unwrap_or(name);
+            let name = name.strip_prefix("the ").unwrap_or(name).trim();
+            let mut found = p
+                .nodes
+                .keys()
+                .filter_map(|id| self.machine(&p, id))
+                .filter(|node| node.label.eq_ignore_ascii_case(name));
+            let first = found.next().ok_or(api::Error::NotFound)?;
+            if found.next().is_some() {
+                return Err(api::Error::Conflict);
+            }
+            Ok(first.clone())
+        };
+        let mut words: Vec<(String, &str, bool)> = Vec::new();
+        let kinds = p.context.links();
+        for (id, kind) in &kinds {
+            words.push((kind.forward.to_lowercase(), id, false));
+            words.push((kind.back.to_lowercase(), id, true));
+        }
+        // The longest words first: "is fed by" before "fed by".
+        words.sort_by_key(|(w, _, _)| std::cmp::Reverse(w.len()));
+        for (word, id, back) in words {
+            let Some((left, right)) = text.split_once(&format!(" {word} ")) else {
+                continue;
+            };
+            let (first, second) = (machine(left)?, machine(right)?);
+            let (from, to) = if back {
+                (second, first)
+            } else {
+                (first, second)
+            };
+            if from.id == to.id {
+                return Err(api::Error::InvalidRequest);
+            }
+            return Ok(api::LinkDraftView {
+                from,
+                relation: id.to_owned(),
+                word: kinds[id].forward.clone(),
+                to,
+            });
+        }
+        Err(api::Error::InvalidRequest)
+    }
+
+    /// Check a relationship change on the proposals it was made on; nothing is kept yet.
+    pub(super) fn review_link(
+        &self,
+        caller: &api::Caller,
+        digest: &api::Digest,
+        change: &api::RelationshipChange,
+    ) -> Result<api::ReviewResult, api::Error> {
+        let person = caller.person.as_ref().ok_or(api::Error::Unauthorized)?;
+        let p = self.prepared()?;
+        let (held, bytes) = self.proposals()?;
+        if &self.links_digest(&p, &bytes)? != digest {
+            return Err(api::Error::Conflict);
+        }
+        match change {
+            api::RelationshipChange::ProposeRelationship {
+                from,
+                relation,
+                to,
+                why,
+            } => {
+                // Only the relations the packs declare: an undeclared kind is refused.
+                if !p.context.links().contains_key(relation) {
+                    return Err(api::Error::InvalidRequest);
+                }
+                let bounds = kyubi_context_hub::Settings::for_config(&self.config)
+                    .map_err(|_| api::Error::Unavailable)?
+                    .bounds;
+                let why = why.trim();
+                if why.is_empty()
+                    || why.len() > bounds.reason_bytes
+                    || why.chars().any(char::is_control)
+                {
+                    return Err(api::Error::InvalidRequest);
+                }
+                let (Some(_), Some(_)) = (self.machine(&p, from), self.machine(&p, to)) else {
+                    return Err(api::Error::NotFound);
+                };
+                if from == to {
+                    return Err(api::Error::InvalidRequest);
+                }
+                let (a, b) = (&p.paths[from], &p.paths[to]);
+                let waiting = held
+                    .iter()
+                    .any(|x| &x.relation == relation && &x.from == a && &x.to == b);
+                let confirmed = self
+                    .confirmed_links()?
+                    .iter()
+                    .any(|x| &x.relation == relation && &x.from == a && &x.to == b);
+                if waiting || confirmed {
+                    return Err(api::Error::Conflict);
+                }
+                if held.len() >= self.screens.link_proposals {
+                    return Err(api::Error::Budget);
+                }
+            }
+            api::RelationshipChange::DecideRelationship { proposal, .. } => {
+                if !held.iter().any(|x| x.id == proposal.as_str()) {
+                    return Err(api::Error::NotFound);
+                }
+            }
+        }
+        let mut hasher = Sha256::new();
+        hasher.update(digest.0.as_bytes());
+        hasher.update(person.as_str().as_bytes());
+        hasher.update(serde_json::to_vec(change).map_err(|_| api::Error::InvalidRequest)?);
+        hasher.update((self.now)().get().to_be_bytes());
+        let key: [u8; 32] = hasher.finalize().into();
+        self.pend(
+            key,
+            caller,
+            api::Group::Context,
+            Work::Link {
+                change: change.clone(),
+                digest: *digest,
+            },
+        )
+    }
+
+    /// Keep a reviewed relationship change: a proposal waits; an approval is sealed in the hub
+    /// and joins the confirmed set; a turn-down leaves nothing but its access record.
+    pub(super) fn apply_link(
+        &self,
+        change: &api::RelationshipChange,
+        digest: &api::Digest,
+        by: &str,
+    ) -> Result<(), api::Error> {
+        let p = self.prepared()?;
+        let (mut held, bytes) = self.proposals()?;
+        if &self.links_digest(&p, &bytes)? != digest {
+            return Err(api::Error::Conflict);
+        }
+        let now = (self.now)().get();
+        match change {
+            api::RelationshipChange::ProposeRelationship {
+                from,
+                relation,
+                to,
+                why,
+            } => {
+                let (from, to) = (
+                    p.paths.get(from).ok_or(api::Error::NotFound)?.clone(),
+                    p.paths.get(to).ok_or(api::Error::NotFound)?.clone(),
+                );
+                let id = kyubi_fs::hex::encode(
+                    &Sha256::digest(format!(
+                        "{relation}\t{}\t{}\t{by}\t{now}",
+                        key(&from),
+                        key(&to)
+                    ))[..12],
+                );
+                held.push(Proposal {
+                    id: format!("l{id}"),
+                    relation: relation.clone(),
+                    from,
+                    to,
+                    why: why.trim().to_owned(),
+                    by: by.to_owned(),
+                    at_ms: now,
+                });
+            }
+            api::RelationshipChange::DecideRelationship { proposal, approve } => {
+                let at = held
+                    .iter()
+                    .position(|x| x.id == proposal.as_str())
+                    .ok_or(api::Error::NotFound)?;
+                let decided = held.remove(at);
+                if *approve {
+                    self.hub_submit_all(vec![Evidence {
+                        subject: subject(&decided.from, &decided.to),
+                        claim: ClaimKind::Relation,
+                        value: decided.relation.clone(),
+                        source: Source::Person,
+                        weight: 1.0,
+                        reasons: vec![decided.why.clone(), format!("proposed by {}", decided.by)],
+                        at_ms: now,
+                        by: Some(by.to_owned()),
+                    }])?;
+                    let confirmed: Vec<ConfirmedLink> = self
+                        .hub_links()?
+                        .into_iter()
+                        .filter_map(|(id, relation)| {
+                            let (a, b) = id.split_once('\t')?;
+                            Some(ConfirmedLink {
+                                relation,
+                                from: unkey(a)?,
+                                to: unkey(b)?,
+                            })
+                        })
+                        .collect();
+                    kyubi_collector::context_links::write(&self.links_store(), &confirmed)
+                        .map_err(|e| {
+                            tracing::warn!("the confirmed relations could not be kept: {e:#}");
+                            api::Error::Unavailable
+                        })?;
+                }
+            }
+        }
+        let text = serde_json::to_vec_pretty(&held).map_err(|_| api::Error::Unavailable)?;
+        kyubi_collector::files::save(&self.proposals_file(), &text).map_err(|e| {
+            tracing::warn!("the waiting relations could not be kept: {e:#}");
+            api::Error::Unavailable
+        })
+    }
+}

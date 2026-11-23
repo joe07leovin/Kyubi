@@ -220,6 +220,26 @@ pub fn check(
     }
 }
 
+/// A relation between two machines a person confirmed ("feeds"): the pack's link id and each
+/// machine by its path in the model, as (level, segment) pairs from the outermost level.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ConfirmedLink {
+    /// The pack's link id.
+    pub relation: String,
+    /// The first machine.
+    pub from: Vec<(String, String)>,
+    /// The second machine.
+    pub to: Vec<(String, String)>,
+}
+
+/// The identity a node of the model has in a snapshot (an asset's id), from its path.
+pub fn node_identity(levels: &[(String, String)]) -> String {
+    kyubi_context_contract::context_rows::identity(
+        levels.iter().flat_map(|(l, s)| [l.as_str(), s.as_str()]),
+    )
+}
+
 /// Project only approved meanings, retaining absent/guessed assertions as unknown.
 /// The mapping checker and injected resolver remain the sole owners of schema semantics.
 pub fn snapshot(
@@ -229,7 +249,21 @@ pub fn snapshot(
     version: String,
     valid_from: i64,
 ) -> Result<kyubi_context_contract::context_rows::Snapshot, String> {
-    use kyubi_context_contract::context_rows::Snapshot;
+    snapshot_with_links(engine, configured, rows, &[], version, valid_from)
+}
+
+/// The same, with the relations people confirmed between machines, each a row of its link's
+/// relation shape. A link whose kind the packs no longer declare, or whose machine has no
+/// confirmed signal in this snapshot, is left out (it comes back with them).
+pub fn snapshot_with_links(
+    engine: &Engine,
+    configured: &[SourceChannel],
+    rows: &[RawMappingRow],
+    links: &[ConfirmedLink],
+    version: String,
+    valid_from: i64,
+) -> Result<kyubi_context_contract::context_rows::Snapshot, String> {
+    use kyubi_context_contract::context_rows::{Snapshot, Thing, identity};
     let confirmed: Vec<_> = rows
         .iter()
         .filter(|r| {
@@ -307,6 +341,52 @@ pub fn snapshot(
             unit,
             &confirmed_fields,
         )?;
+    }
+    let declared = engine.links();
+    for link in links {
+        let Some(kind) = declared.get(&link.relation) else {
+            continue;
+        };
+        let Some(definition) = snapshot.schema.get(&kind.shape).cloned() else {
+            continue;
+        };
+        let [first, second] = definition.endpoints.as_slice() else {
+            continue;
+        };
+        let Some(target) = definition.references.get(first) else {
+            continue;
+        };
+        let (from, to) = (node_identity(&link.from), node_identity(&link.to));
+        let present = |id: &str| {
+            snapshot
+                .things
+                .iter()
+                .any(|t| &t.entity == target && t.id == id)
+        };
+        if from == to || !present(&from) || !present(&to) {
+            continue;
+        }
+        let mut fields: BTreeMap<String, Option<String>> = definition
+            .attributes
+            .keys()
+            .map(|k| (k.clone(), None))
+            .collect();
+        fields.insert(first.clone(), Some(from.clone()));
+        fields.insert(second.clone(), Some(to.clone()));
+        let id = identity([link.relation.as_str(), from.as_str(), to.as_str()]);
+        if let Err(at) = snapshot
+            .things
+            .binary_search_by(|t| (&t.entity, &t.id).cmp(&(&kind.shape, &id)))
+        {
+            snapshot.things.insert(
+                at,
+                Thing {
+                    entity: kind.shape.clone(),
+                    id,
+                    fields,
+                },
+            );
+        }
     }
     snapshot.validate().map_err(|error| error.to_string())?;
     Ok(snapshot)

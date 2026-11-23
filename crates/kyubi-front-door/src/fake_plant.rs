@@ -95,6 +95,8 @@ struct State {
     write_reviews: BTreeMap<[u8; 32], (Caller, WriteChangeRequest)>,
     /// Site › Tags: the EXAMPLE tags placed so far, by (source, address), with their place.
     placed: BTreeMap<(String, String), Vec<String>>,
+    /// Relations between the simulated machines.
+    links: crate::fake_links::Links,
 }
 
 /// One tag a placing places: (source, address) and its place, level by level.
@@ -384,6 +386,7 @@ impl Plant {
                 writes: Self::writes(settings.at_ms),
                 write_reviews: BTreeMap::new(),
                 placed: BTreeMap::new(),
+                links: crate::fake_links::Links::default(),
             }),
             settings,
         }
@@ -894,7 +897,7 @@ impl Plant {
                         vec![]
                     },
                 };
-                Ok(LookReply::Relationships(Box::new(RelationshipsView {
+                let mut view = RelationshipsView {
                     machine: node("machine", "press-1", "machine", Some("press"))?,
                     schema: "simulator-schema".into(),
                     is_a: vec!["press".into(), "machine".into()],
@@ -906,8 +909,10 @@ impl Plant {
                         Some("hydraulic unit"),
                     )?],
                     has_part_not_shown: 0,
-                    feeds: vec![],
-                    fed_by: vec![],
+                    links_out: Vec::new(),
+                    links_in: Vec::new(),
+                    link_kinds: Vec::new(),
+                    proposed: Vec::new(),
                     rules: vec![
                         rule(KindRuleEffect::Must, "temperature", true),
                         rule(KindRuleEffect::Must, "pressure", false),
@@ -938,9 +943,25 @@ impl Plant {
                             ],
                             references: vec![("asset".into(), "asset".into())],
                         },
+                        ModelTableView {
+                            entity: "flow".into(),
+                            columns: vec!["from".into(), "to".into()],
+                            references: vec![
+                                ("from".into(), "asset".into()),
+                                ("to".into(), "asset".into()),
+                            ],
+                        },
                     ],
-                })))
+                };
+                state.links.fill(machine.as_str(), &mut view)?;
+                Ok(LookReply::Relationships(Box::new(view)))
             }
+            LookQuery::LinkProposals {} => Ok(LookReply::LinkProposals(
+                state.links.proposals(budget.items.get())?,
+            )),
+            LookQuery::LinkDraft { sentence } => Ok(LookReply::LinkDraft(Box::new(
+                crate::fake_links::Links::draft(sentence)?,
+            ))),
             LookQuery::Measures {
                 parent,
                 after,
@@ -1980,6 +2001,17 @@ impl Plant {
         change: &ContextChange,
     ) -> Result<ReviewResult, Error> {
         caller.person.as_ref().ok_or(Error::Unauthorized)?;
+        if let Some(relationship) = &change.relationship {
+            let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
+            let key = state.links.review(caller, change, relationship)?;
+            return Ok(ReviewResult::Ready(Review {
+                digest: Digest(kyubi_core::Hash32::from_bytes(key)),
+                expires_at_ms: self.settings.at_ms.saturating_add(
+                    i64::try_from(self.settings.review_ms.get()).unwrap_or(i64::MAX),
+                ),
+                approval_required: false,
+            }));
+        }
         if let Some((version, confirmed)) = change.document_decision() {
             return self.review_document(caller, change, version, confirmed);
         }
@@ -2019,6 +2051,15 @@ impl Plant {
     pub(crate) fn apply(&self, caller: &Caller, reviewed: &Apply) -> Result<JobHandle, Error> {
         let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
         let key = *reviewed.digest.0.as_bytes();
+        let at_ms = self.settings.at_ms;
+        if reviewed.approvals.is_empty()
+            && let Some(progress) = state.links.apply(caller, &key, at_ms)
+        {
+            let id = Name::new(format!("simulated-change-{}", state.next_job))?;
+            state.next_job += 1;
+            state.jobs.insert(id.clone(), (caller.clone(), progress));
+            return Ok(JobHandle { id });
+        }
         if let Some((owner, version, confirmed, view)) = state.document_reviews.get(&key).cloned() {
             if &owner != caller || !reviewed.approvals.is_empty() {
                 return Err(Error::UnknownReview);

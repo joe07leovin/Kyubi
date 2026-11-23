@@ -17,6 +17,13 @@ pub(super) struct HubHost {
     hub: Hub,
     dir: PathBuf,
     edge: kyubi_core::EdgeId,
+    bounds: kyubi_context_contract::evidence::Bounds,
+}
+
+impl HubHost {
+    fn hub_bounds(&self) -> kyubi_context_contract::evidence::Bounds {
+        self.bounds
+    }
 }
 
 /// A tag as the hub names it.
@@ -308,11 +315,17 @@ impl Ports {
                     records.extend(rows.iter().map(|e| e.record().clone()));
                 }
             }
+            let bounds = settings.bounds;
             let hub = Hub::replay(settings, &records).map_err(|e| {
                 tracing::warn!("the context hub cannot replay its log: {e}");
                 api::Error::Unavailable
             })?;
-            *held = Some(HubHost { hub, dir, edge });
+            *held = Some(HubHost {
+                hub,
+                dir,
+                edge,
+                bounds,
+            });
         }
         Ok(held)
     }
@@ -329,6 +342,43 @@ impl Ports {
             }
         }
         seal(&host.dir, &host.edge, &self.owners, records)
+    }
+
+    /// Fold a person's `evidence` and seal it, or refuse it whole: nothing is sealed when the
+    /// hub refuses any of it.
+    pub(super) fn hub_submit_all(&self, evidence: Vec<Evidence>) -> Result<(), api::Error> {
+        let mut held = self.hub()?;
+        let host = held.as_mut().ok_or(api::Error::Unavailable)?;
+        for item in &evidence {
+            item.check_within(host.hub_bounds()).map_err(|refused| {
+                tracing::info!("evidence refused by the context hub: {refused}");
+                api::Error::InvalidRequest
+            })?;
+        }
+        let mut records = Vec::new();
+        for item in evidence {
+            records.extend(host.hub.submit(item).map_err(|refused| {
+                tracing::info!("evidence refused by the context hub: {refused}");
+                api::Error::InvalidRequest
+            })?);
+        }
+        seal(&host.dir, &host.edge, &self.owners, records)
+    }
+
+    /// The relations between machines a person confirmed: each subject id and the relation.
+    pub(super) fn hub_links(&self) -> Result<Vec<(String, String)>, api::Error> {
+        let held = self.hub()?;
+        let host = held.as_ref().ok_or(api::Error::Unavailable)?;
+        Ok(host
+            .hub
+            .decisions()
+            .filter(|d| {
+                d.subject.kind == SubjectKind::Link
+                    && d.claim == ClaimKind::Relation
+                    && d.standing == Standing::Confirmed
+            })
+            .map(|d| (d.subject.id.clone(), d.value.clone()))
+            .collect())
     }
 
     /// The producers' current evidence, through their adapters: the naming pattern's guesses,
@@ -492,6 +542,7 @@ impl Ports {
                     kind: match d.subject.kind {
                         SubjectKind::Tag => "tag",
                         SubjectKind::Asset => "asset",
+                        SubjectKind::Link => "link",
                     }
                     .to_owned(),
                     id: d.subject.id.clone(),

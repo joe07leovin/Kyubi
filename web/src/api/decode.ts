@@ -75,6 +75,11 @@ import type { DraftCertificate,
   KindRuleView,
   ModelTableView,
   RelationshipsView,
+  LinkKindView,
+  LinkedNode,
+  LinkProposalView,
+  LinkProposalsView,
+  LinkDraftView,
   RuleSummary,
   RuleVersion,
   RuleView,
@@ -597,9 +602,15 @@ const pairOfText: Decoder<readonly [string, string]> = (value, path) => {
 const ruleSignal = object<RuleSignal>({ tag: tagRef, name: text, unit: nullable(text) });
 const kindRuleView = object<KindRuleView>({ effect: oneOf(['must', 'usual', 'can', 'must_not'] as const), measures: list(text), sentence: text, kind: text, found: list(ruleSignal) });
 const modelTableView = object<ModelTableView>({ entity: text, columns: list(text), references: list(pairOfText) });
+const linkKindView = object<LinkKindView>({ id: text, forward: text, back: text });
+const linkedNode = object<LinkedNode>({ relation: text, word: text, node: plantNode });
+const linkProposalView = object<LinkProposalView>({ id: text, from: plantNode, relation: text, word: text, to: plantNode, why: text, by: text, at_ms: count });
+export const linkProposalsView = object<LinkProposalsView>({ items: list(linkProposalView), total: count, digest: text });
+export const linkDraftView = object<LinkDraftView>({ from: plantNode, relation: text, word: text, to: plantNode });
 export const relationshipsView = object<RelationshipsView>({
   machine: plantNode, schema: text, is_a: list(text), part_of: list(plantNode), has_part: list(plantNode), has_part_not_shown: count,
-  feeds: list(plantNode), fed_by: list(plantNode), rules: list(kindRuleView), tables: list(modelTableView),
+  links_out: list(linkedNode), links_in: list(linkedNode), link_kinds: list(linkKindView), proposed: list(linkProposalView),
+  rules: list(kindRuleView), tables: list(modelTableView),
 });
 export const measuresView = object<MeasuresView>({ machine: nullable(machineView), view: text, node: plantNode, parent: nullable(plantNode), total: count, page: page(measureView) });
 

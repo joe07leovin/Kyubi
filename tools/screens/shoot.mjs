@@ -224,6 +224,35 @@ const shots = {
   'site-kept-log.built': async (p) => { await open(p, '#/site?tab=kept'); await p.locator('#kept-chain').scrollIntoViewIfNeeded(); await p.waitForTimeout(500); },
   'drawings.built': (p) => open(p, '#/model?tab=drawings'),
   'relationships.built': async (p) => { await oneMachine(p); await open(p, '#/model?tab=plant&node=machine&machine=relationships'); },
+  // The operator journey of a relationship: said on the machine, waiting on Decisions, approved
+  // there, then drawn on the machine (the fake engine keeps what it was told).
+  // Each size and theme runs the journey again on the same engine: a relation not yet said is
+  // chosen each time (the four that name press-1).
+  'relationships-proposed.built': async (p) => {
+    await oneMachine(p);
+    await open(p, '#/model?tab=plant&node=machine&machine=relationships');
+    const say = p.getByLabel('Say a relationship');
+    await say.waitFor();
+    if (await p.getByText('waits on Decisions', { exact: false }).count() > 0) { return; }
+    for (const sentence of ['feed-pump feeds press-1', 'press-1 feeds oil-tank', 'press-1 feeds feed-pump', 'oil-tank feeds press-1']) {
+      await say.fill(sentence);
+      await p.getByRole('button', { name: 'Propose' }).click();
+      const said = p.locator('[role="status"], [role="alert"]').filter({ hasText: /waits on Decisions|Kyubi|machine|already/u });
+      await said.first().waitFor();
+      if (await p.getByText('It waits on Decisions', { exact: false }).count() > 0) { return; }
+    }
+  },
+  'decisions-relationships.built': (p) => open(p, '#/decisions?filter=relationships'),
+  'relationships-confirmed.built': async (p) => {
+    await open(p, '#/decisions?filter=relationships');
+    const approve = p.getByRole('button', { name: /^Approve .* feeds /u });
+    if (await approve.count() > 0) {
+      await approve.first().click();
+      await p.getByText('Approved relationships are in the model', { exact: false }).waitFor();
+    }
+    await open(p, '#/model?tab=plant&node=machine&machine=relationships');
+    await p.getByRole('button', { name: /^(feeds|fed by): /u }).first().waitFor();
+  },
   'decisions.built': (p) => open(p, '#/decisions'),
   'decisions-learning.built': (p) => open(p, '#/decisions?filter=learning'),
   'learning.built': (p) => open(p, '#/learning'),
