@@ -10,6 +10,7 @@ Design principles that bind every screen (and say how to read the designs below)
 
 | File | What it is | Made | Status |
 |---|---|---|---|
+| notifications.html | No fault banner: a bell in the top bar with a dot (red fault, amber warning, none when well; never a number) opens the same right panel as Ask with Now / Waiting for you / Earlier, each item with its action; a new fault shows a 4 s toast under the bell, then lives in the panel | 2026-11-23 | Owner approved (supersedes "fault banner on Home and Site") |
 | ask-panel.html | Ask as a 400px panel beside the page (never covers it): conversation thread, tags used as chips, "Open the draft", example questions when empty, growing input with Attach + one primary Ask. Behaviour: slides in/out 200ms transform while the page narrows in step, focus to input, Esc/✕ close, stays open across screens keeping the thread, resizable by its left edge (remembered), Ask in top bar + Ctrl+K, no motion when reduced-motion | 2026-11-23 | Owner approved |
 | rule-history.html | Rules › a rule › History: versions with who changed, who approved and why; compare any two in plain words (was → now), what it means in firings, exact line diff folded; going back makes a new version | 2026-11-23 | Owner approved |
 | rule-tests.html | Rules › a rule › Tests tab: each test in plain words with example-reading graphs and what must happen; failing test explains itself and blocks Save; add a test by saying it, from a real moment, or by copying; versioned and approved | 2026-11-23 | Owner approved |
