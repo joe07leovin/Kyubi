@@ -31,6 +31,9 @@ pub struct Derivation {
     /// Explicitly excluded types; exclusion never removes remote data.
     #[serde(default)]
     pub exclude: Vec<String>,
+    /// Current tables with real foreign keys, and per-kind views, when wanted.
+    #[serde(default)]
+    pub current: Option<crate::current::Policy>,
 }
 impl Layout {
     /// Derive each declared type; optional layout entries rename or select its columns.
@@ -138,6 +141,16 @@ impl Layout {
                 denormalization,
             });
         }
+        output.current = match &policy.current {
+            Some(current) => crate::current::project(
+                current,
+                &policy.metadata,
+                &policy.types,
+                schema,
+                &policy.exclude,
+            )?,
+            None => Vec::new(),
+        };
         crate::context_layout::validate(&output)?;
         Ok(output)
     }

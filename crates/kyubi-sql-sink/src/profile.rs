@@ -48,6 +48,16 @@ pub struct SqlPlan {
     pub prepare: Vec<String>,
     /// Dialect-owned idempotent creation template for layout-selected context tables.
     pub context_prepare: Option<String>,
+    /// Creation template for a current table (one row per identity) over `{current_table}`,
+    /// `{current_definitions}`, `{current_keys}` and `{current_references}`; absent: none.
+    #[serde(default)]
+    pub context_current_prepare: Option<String>,
+    /// One FOREIGN KEY clause over `{columns}`, `{target}` and `{target_columns}`.
+    #[serde(default)]
+    pub context_reference: Option<String>,
+    /// A per-kind view over `{view}`, `{current_table}`, `{column}` and `{kind}` (a literal).
+    #[serde(default)]
+    pub context_kind_view: Option<String>,
     /// Transaction begin, or absent for acknowledged individual statements.
     pub begin: Option<String>,
     /// Transaction commit; must accompany begin and rollback.
@@ -477,6 +487,10 @@ impl<D: Database> Database for Planned<D> {
             let layout = self.layout.project(&snapshot.schema)?;
             crate::existing::validate(&mut self.driver, &self.plan, &layout, &self.table).await?;
             for sql in crate::context_layout::prepare(&layout, &self.table, &self.plan)? {
+                self.driver.statement(&sql).await?;
+            }
+            // Views name kinds a snapshot brings; DDL stays outside the transaction.
+            for sql in crate::current::views(&layout, &self.table, &self.plan, snapshot)? {
                 self.driver.statement(&sql).await?;
             }
         }

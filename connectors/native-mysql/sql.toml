@@ -12,6 +12,10 @@ catalog_widening = { varchar=["text","mediumtext","longtext"], text=["mediumtext
 evidence_columns = {log_id="identity_log",position="position",evidence="text"}
 version_query = "SELECT VERSION()"
 context_prepare = "CREATE TABLE IF NOT EXISTS {context_table} ({context_definitions}, PRIMARY KEY({context_keys})) ENGINE=InnoDB"
+# Current tables (one row per identity, real FOREIGN KEYs) and per-kind views.
+context_current_prepare = "CREATE TABLE IF NOT EXISTS {current_table} ({current_definitions}, PRIMARY KEY({current_keys}){current_references}) ENGINE=InnoDB"
+context_reference = ", FOREIGN KEY ({columns}) REFERENCES {target} ({target_columns})"
+context_kind_view = "CREATE OR REPLACE VIEW {view} AS SELECT * FROM {current_table} WHERE {column}={kind}"
 prepare = ["SET SESSION sql_mode=CONCAT(@@sql_mode,',NO_BACKSLASH_ESCAPES')", "CREATE TABLE IF NOT EXISTS {table} (log_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, position VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, evidence LONGTEXT CHARACTER SET ascii COLLATE ascii_bin NOT NULL, PRIMARY KEY(log_id,position)) ENGINE=InnoDB", "CREATE TABLE IF NOT EXISTS {readings} ({definitions}, PRIMARY KEY({keys})) ENGINE=InnoDB"]
 put = ["INSERT INTO {table} (log_id,position,evidence) VALUES ({log},{position},{evidence}) ON DUPLICATE KEY UPDATE log_id=log_id", "INSERT INTO {readings} ({columns}) VALUES ({values}) ON DUPLICATE KEY UPDATE {identity_log}={identity_log}"]
 begin = "START TRANSACTION"

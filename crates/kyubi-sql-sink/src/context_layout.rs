@@ -363,6 +363,7 @@ pub fn prepare(layout: &Layout, base: &str, plan: &SqlPlan) -> Result<Vec<String
             ]),
         )?);
     }
+    statements.extend(crate::current::prepare(layout, base, plan)?);
     Ok(statements)
 }
 /// Close changed/removed members and open new meanings inside the evidence transaction.
@@ -521,6 +522,7 @@ pub fn statements(
             statements.push((format!("INSERT INTO {name} ({names}) SELECT {literals} WHERE NOT EXISTS (SELECT 1 FROM {name} WHERE {filter})"),b.params));
         }
     }
+    statements.extend(crate::current::statements(layout, base, plan, row)?);
     Ok(statements)
 }
 

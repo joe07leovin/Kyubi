@@ -199,3 +199,9 @@ metadata = {log="log",id="id",version="version",edition="edition",valid_from="va
 types = {log="identity_log",id="identity_log",version="identity_log",edition="short_text",valid_from="clock",valid_to="clock",signature="short_text"}
 keys = ["log","id","version"]
 relation_keys = ["log","version"]
+
+# Beside the history tables: one current table per entity (one row per identity) with real
+# FOREIGN KEY constraints, and one view per kind over the current assets ("…_kind_pump").
+[derive.current]
+table = "{table}_current_{entity}"
+kinds = {entity="asset", attribute="kind", view="{table}_kind_{kind}"}
