@@ -2132,7 +2132,7 @@ impl Plant {
             .collect()
     }
 
-    /// Fixture setup fields: an address, a port and a password reference.
+    /// Fixture setup fields: an address, a port, topic filters (a list) and a password reference.
     #[allow(clippy::expect_used, reason = "fixed fixture data")]
     fn fixture_setup(
         id: &str,
@@ -2144,6 +2144,7 @@ impl Plant {
             "fields": [
                 {"id": "host", "label": "Address", "help": "The device's address on the plant network.", "required": true, "max_bytes": 64, "kind": {"type": "text"}, "default": "127.0.0.1"},
                 {"id": "port", "label": "Port", "help": "", "required": true, "max_bytes": 5, "kind": {"type": "unsigned", "min": 1, "max": 65535, "unit": ""}, "default": "5020"},
+                {"id": "topics", "label": "Topic filters", "help": "JSON array; never # or $SYS", "required": false, "max_bytes": 512, "kind": {"type": "text"}, "default": "[\"plant/#\"]"},
                 {"id": "password", "label": "Password", "help": "Kept in Kyubi's secret store; never shown again.", "required": false, "max_bytes": 128, "kind": {"type": "reference"}}
             ]
         }))

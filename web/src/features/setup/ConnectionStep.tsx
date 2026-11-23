@@ -208,7 +208,7 @@ function NewConnection({ direction, pack, taken, edit, onAdded, onCancel }: {
   const id = name.trim();
   const missing = fields.some((f) => f.required && f.kind.type !== 'reference' && (isFileField(f) ? (pems[f.id] ?? '') === '' : (values[f.id] ?? '').trim() === ''));
   const edits = (test: boolean): SetupEdit[] => {
-    const set = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== ''));
+    const set = Object.fromEntries(Object.entries(sendable(fields, values)).filter(([, v]) => v !== ''));
     const out: SetupEdit[] = [{ edit: 'add', direction, id, adapter: pack.id, version: pack.version }];
     if (Object.keys(set).length > 0) { out.push({ edit: 'settings', id, values: set }); }
     for (const [field, value] of Object.entries(secrets)) {
@@ -256,7 +256,35 @@ function NewConnection({ direction, pack, taken, edit, onAdded, onCancel }: {
 /** A field whose package words say it holds a JSON array (topic filters, addresses): typed one
  * per line here, sent as the package's JSON array. */
 export function isListField(field: SetupField): boolean {
-  return field.kind.type === 'text' && /^JSON array\b/u.test(field.help);
+  if (field.kind.type !== 'text' || !/^JSON array\b/u.test(field.help)) {
+    return false;
+  }
+  // Lines are words: an array of objects (telegraf's measurement, tags and field) stays as written.
+  try {
+    const parsed: unknown = JSON.parse(field.default ?? '[]');
+    return Array.isArray(parsed) && parsed.every((x) => typeof x === 'string');
+  } catch {
+    return false;
+  }
+}
+
+/** A list field's value as its package takes it: a JSON array of the entries, each trimmed,
+ * empty ones dropped, whether the value came as that array or as lines typed or drafted. */
+export function asList(value: string): string {
+  let entries: string[];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    entries = Array.isArray(parsed) ? parsed.map(String) : value.split(/\r?\n/u);
+  } catch {
+    entries = value.split(/\r?\n/u);
+  }
+  return JSON.stringify(entries.map((e) => e.trim()).filter((e) => e !== ''));
+}
+
+/** The values to send: every list field as its package's JSON array; the rest as typed. */
+export function sendable(fields: readonly SetupField[], values: Readonly<Record<string, string>>): Record<string, string> {
+  const lists = new Set(fields.filter(isListField).map((f) => f.id));
+  return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, lists.has(k) && v !== '' ? asList(v) : v]));
 }
 
 /** The lines a list value holds (its JSON array), or the text as one line when it is not one. */
@@ -280,15 +308,28 @@ export function lineProblems(lines: readonly string[]): string[] {
   });
 }
 
+/** The entries typed in a list box: one per line (Windows line ends too), or, when the whole
+ * text is a JSON array (pasted from a package's own settings), its entries. */
+export function typedLines(text: string): string[] {
+  const whole = text.trim();
+  if (whole.startsWith('[')) {
+    try {
+      const parsed: unknown = JSON.parse(whole);
+      if (Array.isArray(parsed)) { return parsed.map(String); }
+    } catch { /* not an array: read as lines */ }
+  }
+  return text.split(/\r?\n/u).filter((line, at, all) => !(line === '' && at === all.length - 1));
+}
+
 function ListField({ id, field, value, onChange }: { readonly id: string; readonly field: SetupField; readonly value: string; readonly onChange: (v: string) => void }) {
   const [text, setText] = useState(() => linesOf(value).join('\n'));
-  const lines = text.split('\n').filter((line, at, all) => !(line === '' && at === all.length - 1));
+  const lines = typedLines(text);
   const problems = lineProblems(lines);
   return (
     <div className="field-with-help">
       <label htmlFor={id}>{field.label}</label>
       <textarea id={id} className="input" rows={Math.min(LIST_ROWS.most, Math.max(LIST_ROWS.least, lines.length + 1))} value={text} required={field.required}
-        onChange={(e) => { setText(e.target.value); const next = e.target.value.split('\n').map((l) => l.trim()).filter((l) => l !== ''); onChange(JSON.stringify(next)); }} />
+        onChange={(e) => { setText(e.target.value); onChange(asList(JSON.stringify(typedLines(e.target.value)))); }} />
       <p className="help">{t.onePerLine} {field.help.replace(/^JSON array[;,.]?\s*/u, '')}</p>
       {problems.map((why) => <p key={why} className="field-problem" role="alert">{why}</p>)}
     </div>
@@ -391,7 +432,7 @@ function Connection({ connection, direction, pack, edit }: {
   const more = [...plain.filter((f) => !f.required), ...files.filter((f) => !f.required)];
   const secret = fields.filter((f) => f.kind.type === 'reference');
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(plain.map((f) => [f.id, connection.values[f.id] ?? f.default ?? ''])));
-  const changed = Object.fromEntries(Object.entries(values).filter(([k, v]) => (connection.values[k] ?? '') !== v));
+  const changed = Object.fromEntries(Object.entries(sendable(plain, values)).filter(([k, v]) => (connection.values[k] ?? '') !== v));
   const dirty = Object.keys(changed).length > 0;
   const test = connection.test;
   const save = () => { edit.submit({ edit: 'settings', id: connection.id, values: changed }, () => undefined); };

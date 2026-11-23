@@ -48,6 +48,20 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
       next.done();
     }
   }, [view.view]);
+  /** The cause the engine recorded for the connection these edits tested, if it refused. */
+  const testCause = async (edits: readonly SetupEdit[]): Promise<string | null> => {
+    const tested = edits.find((e) => e.edit === 'test' || e.edit === 'browse');
+    if (tested === undefined || !('id' in tested)) {
+      return null;
+    }
+    try {
+      const draft = await client.setupDraft();
+      const test = [...draft.draft.sources, ...draft.draft.outputs].find((c) => c.id === tested.id)?.test ?? null;
+      return test === null || test.ok || test.cause === null || test.cause === '' ? null : test.cause;
+    } catch {
+      return null;
+    }
+  };
   const run = (edits: readonly SetupEdit[], done: () => void) => {
     const first = edits[0];
     if (busy || first === undefined) {
@@ -91,7 +105,10 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
       if (outcome.code === 'conflict') {
         reload();
       }
-      setProblem(outcome.code === 'conflict' ? t.conflict : outcome.code === 'invalid_request' ? t.badValue : en.refused[outcome.code]);
+      // A refused test leaves its cause in the draft ("settings refused: ..."): that is the
+      // reason to show, not the general line.
+      const cause = outcome.code === 'invalid_request' ? await testCause(edits) : null;
+      setProblem(outcome.code === 'conflict' ? t.conflict : cause !== null ? t.testRefused(cause) : outcome.code === 'invalid_request' ? t.badValue : en.refused[outcome.code]);
     });
   };
   return { busy, running, progress, problem, clear: () => { setProblem(null); }, submit: (edit, done) => { run([edit], done); }, then: (first, second, done) => { run([first, second], done); }, chain: (edits, done) => { run(edits, done); } };

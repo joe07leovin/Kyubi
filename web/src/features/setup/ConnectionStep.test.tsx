@@ -137,6 +137,25 @@ describe('the sources step', () => {
     await waitFor(() => { expect(fake.calls.some((c) => JSON.stringify(c.body).includes('"edit":"certificate"'))).toBe(true); });
   });
 
+  it('says why a test was refused, in the engine\'s own words, not the general line', async () => {
+    const engine = stateful(base);
+    let last: Record<string, unknown> = {};
+    const review = engine['/v1/set-up/review'];
+    const apply = engine['/v1/set-up/apply'];
+    const { node } = engineFor({
+      ...engine,
+      '/v1/set-up/review': (body: Record<string, unknown>) => { last = typeof body.edit === 'object' && body.edit !== null ? { ...body.edit } : {}; return review(body); },
+      // The engine keeps the refused test's cause in the draft and refuses the edit.
+      '/v1/set-up/apply': () => { const answer = apply(); return last.edit === 'test' ? { status: 400, body: { error: 'invalid_request', message: '' } } : answer; },
+    }, <SetupScreen />);
+    render(node);
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${en.catalogue.add} Press reader`, 'u') }));
+    const panel = screen.getByRole('group', { name: t.newSource });
+    fireEvent.change(within(panel).getByLabelText('Address'), { target: { value: '10.9.9.9' } });
+    fireEvent.click(within(panel).getByRole('button', { name: t.test }));
+    expect(await within(panel).findByRole('alert')).toHaveProperty('textContent', t.testRefused('connect failed: connection refused'));
+  });
+
   it('adds from one panel at the clicked card, with every setting, and leaves exactly one row and no open form', async () => {
     const { node } = engineFor(stateful(base), <SetupScreen />);
     render(node);
