@@ -21,6 +21,7 @@ pub use wire::look_json;
 /// Explicit simulator/test support, with no real engine wiring.
 #[cfg(any(test, feature = "test-support"))]
 pub mod fake;
+#[cfg(any(test, feature = "test-support"))]
 mod fake_ask;
 #[cfg(any(test, feature = "test-support"))]
 mod fake_data;
