@@ -10,6 +10,7 @@ Design principles that bind every screen (and say how to read the designs below)
 
 | File | What it is | Made | Status |
 |---|---|---|---|
+| ask-panel.html | Ask as a 400px panel beside the page (never covers it): conversation thread, tags used as chips, "Open the draft", example questions when empty, growing input with Attach + one primary Ask. Behaviour: slides in/out 200ms transform while the page narrows in step, focus to input, Esc/✕ close, stays open across screens keeping the thread, resizable by its left edge (remembered), Ask in top bar + Ctrl+K, no motion when reduced-motion | 2026-11-23 | Owner approved |
 | rule-history.html | Rules › a rule › History: versions with who changed, who approved and why; compare any two in plain words (was → now), what it means in firings, exact line diff folded; going back makes a new version | 2026-11-23 | Owner approved |
 | rule-tests.html | Rules › a rule › Tests tab: each test in plain words with example-reading graphs and what must happen; failing test explains itself and blocks Save; add a test by saying it, from a real moment, or by copying; versioned and approved | 2026-11-23 | Owner approved |
 | name-checking.html | Name checking while typing in Rules and Ask: red (not in site, did-you-mean), amber (valid, placeholder), blue (units/style), autocomplete from the real tags; Save blocked while red | 2026-11-23 | Owner approved |
