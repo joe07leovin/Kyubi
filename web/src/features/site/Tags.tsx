@@ -8,7 +8,6 @@ import { useEffect, useState } from 'react';
 import type { NamePattern, PatternColumn, PatternRow, TagPatternView, TagRef, TagShow } from '../../api/types';
 import { queryKeys } from '../../api/queryKeys';
 import { operation, useEngineChange, type Outcome } from '../../app/change';
-import { useAttention } from '../../app/Faults';
 import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { useUrlState } from '../../app/url';
@@ -150,8 +149,6 @@ function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch }: 
   readonly onSearch: (search: string) => void;
 }) {
   const placing = usePlacing();
-  // One primary action per screen: a fault's own action comes first while its banner shows.
-  const attention = useAttention();
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
   const [changing, setChanging] = useState(false);
@@ -198,7 +195,7 @@ function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch }: 
         <div className="fit-half" {...tone(view.fit > 0 ? 'ok' : null)}>
           <p className="fit-line"><span><strong className="figure">{t.fit(view.fit)}</strong></span><Chip>{t.ready}</Chip></p>
           <p className="help">{named ? t.fitLead : t.noLevel}</p>
-          <button type="button" className={attention.visible ? 'btn-2 btn-blued' : 'btn'} disabled={placing.busy || view.fit === 0 || !named} onClick={() => { placing.place(view, pattern, null, {}); }}>{t.placeAll(view.fit)}</button>
+          <button type="button" className="btn" disabled={placing.busy || view.fit === 0 || !named} onClick={() => { placing.place(view, pattern, null, {}); }}>{t.placeAll(view.fit)}</button>
         </div>
         <div className="fit-half" {...tone(view.misfit > 0 ? 'warn' : null)}>
           <p className="fit-line"><span><strong className="figure">{t.misfit(view.misfit)}</strong></span><Chip>{t.needLook}</Chip></p>

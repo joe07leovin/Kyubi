@@ -101,6 +101,10 @@ export const en = {
   },
   notifications: {
     newFault: 'New fault', dismissToast: 'Dismiss fault notification',
+    resize: 'Resize side panel', attach: 'Attach a file',
+    openDraft: 'Open the draft', ruleExample: 'Alarm when tank 301 level drops below 20 %',
+    examples: ['What was the pressure on line 2 last shift?', 'Which pumps ran longest this week?'],
+    description: (name: string, reason: string) => `${name} · ${reason}`,
     title: 'Notifications', close: 'Close notifications', now: 'Now', waiting: 'Waiting for you',
     earlier: 'Earlier', clear: 'No current faults or warnings.', review: 'Review decisions',
     cannotConnect: (name: string, cause: string) => `${name} can’t connect (${cause})`,

@@ -299,6 +299,15 @@ const shots = {
     await p.locator('#starting-title').waitFor();
   },
   'site.built': (p) => open(p, '#/site'),
+  'site-shared-panel.built-ask': async (p) => {
+    await open(p, '#/site', true);
+    await p.getByRole('complementary', { name: 'Ask' }).waitFor();
+  },
+  'site-shared-panel.built-notifications': async (p) => {
+    await open(p, '#/site');
+    await p.getByRole('button', { name: 'Notifications' }).click();
+    await p.getByRole('complementary', { name: 'Notifications' }).waitFor();
+  },
   'site-overview-ask.built': async (p) => {
     await open(p, '#/site', true);
     await p.locator('.ask-panel').waitFor();

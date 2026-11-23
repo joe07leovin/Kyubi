@@ -1466,3 +1466,18 @@ button.rel-box:focus-visible { outline: var(--focus) solid var(--blued); outline
 
 .pkg-open .field-group { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
 .pkg-open .field-group legend { padding: 0; margin-block-end: var(--space-2); }
+.shell.shell-ask-closed, .shell.shell-ask-open {
+  grid-template-columns: var(--nav-rail) minmax(0, 1fr) var(--panel-track, 0%);
+  overflow-x: clip;
+  /* stylelint-disable-next-line kyubi/motion -- The approved panel narrows the page during the slide. */
+  transition: grid-template-columns var(--panel-motion) var(--ease-ui);
+}
+.shell.shell-ask-open { --panel-track: min(var(--panel-preferred, var(--ask-width)), 50vw); }
+.ask-panel { grid-column: 3; grid-row: 2; background: var(--layer-panel); border-color: var(--edge-panel); animation-duration: var(--panel-motion); }
+.ask-panel-leaving { transform: translateX(var(--panel-slide)); transition-duration: var(--panel-motion); }
+.ask-panel[hidden], .right-panel-content [hidden], .right-panel-content[hidden] { display: none; }
+.right-panel-content, .right-panel-content > div:not([hidden]) { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.right-panel-grip { position: absolute; inset-block: 0; inset-inline-start: 0; width: var(--space-2); border: 0; background: transparent; cursor: ew-resize; touch-action: none; }
+.ask-submit { display: flex; justify-content: space-between; gap: var(--space-2); align-items: start; }
+.ask-submit .upload { margin: 0; }
+.ask-input textarea { field-sizing: content; }

@@ -20,10 +20,12 @@ const seconds = (ms: number) => `${(ms / MS_PER_SECOND).toFixed(1)} s`;
 const shown = (value: DataValue) => (value === null ? t.none : String(value));
 
 /** The Ask panel's part on every screen but Rules: ask, see the query, run it. */
-export function AskData() {
+export function AskData({ attach }: { readonly attach?: React.ReactNode }) {
   const { client } = useEngine();
-  const [draftJob, setDraftJob] = useUrlState('data-ask');
-  const [runJob, setRunJob] = useUrlState('data-run');
+  const [lastDraft, rememberDraft] = useState('');
+  const [lastRun, rememberRun] = useState('');
+  const [draftJob, setDraftJob] = useUrlState('data-ask', lastDraft);
+  const [runJob, setRunJob] = useUrlState('data-run', lastRun);
   const [sentence, setSentence] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -50,7 +52,7 @@ export function AskData() {
     setProblem(null);
     client
       .askDataStart(sentence.trim())
-      .then((handle) => { setDraftJob(handle.id); setRunJob(''); setSentence(''); })
+      .then((handle) => { rememberDraft(handle.id); rememberRun(''); setDraftJob(handle.id); setRunJob(''); setSentence(''); })
       .catch(() => { setProblem(t.askFailed); })
       .finally(() => { setBusy(false); });
   };
@@ -59,7 +61,7 @@ export function AskData() {
     setProblem(null);
     client
       .dataRun(sql)
-      .then((handle) => { setRunJob(handle.id); })
+      .then((handle) => { rememberRun(handle.id); setRunJob(handle.id); })
       .catch(() => { setProblem(t.runFailed); })
       .finally(() => { setBusy(false); });
   };
@@ -70,7 +72,8 @@ export function AskData() {
   return (
     <>
       <div className="ask-body">
-        {current === null ? <p>{t.intro}</p> : (
+        {current === null ? <><p>{t.intro}</p><div className="ask-suggestions">{en.notifications.examples.map((question) =>
+          <button key={question} type="button" className="btn-2" onClick={() => { setSentence(question); }}>{question}</button>)}</div></> : (
           <>
             <blockquote className="asked"><p>{current.sentence}</p></blockquote>
             {current.state === 'drafting' ? <p role="status">{t.drafting(seconds(current.elapsed_ms))}</p> : null}
@@ -95,7 +98,7 @@ export function AskData() {
       </div>
       <form className="ask-input" onSubmit={ask}>
         <CheckedText id="ask-data-text" label={t.label} hideLabel context="ask" value={sentence} placeholder={t.placeholder} onChange={setSentence} onEnter={() => { if (!busy && sentence.trim() !== '') { ask({ preventDefault: () => undefined }); } }} />
-        <button type="submit" className="btn-2" disabled={busy || sentence.trim() === ''}>{t.ask}</button>
+        <div className="ask-submit">{attach}<button type="submit" className="btn" data-primary disabled={busy || sentence.trim() === ''}>{t.ask}</button></div>
       </form>
     </>
   );

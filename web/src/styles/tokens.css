@@ -223,7 +223,10 @@
   --dialog-width: 560px;
   --login-width: 416px;
   --wizard-wide-width: 880px;
-  --ask-width: 320px;
+  --ask-width: 400px;
+  --panel-min: 240px;
+  --panel-motion: 200ms;
+  --panel-slide: 100%;
   --link-dash: 4 4;
   --flow-gap: var(--space-6);
   --sr-size: 1px;
@@ -300,6 +303,7 @@
   :root {
     --dur-fast: 0ms;
     --dur-base: 0ms;
+    --panel-motion: 0ms;
     --dur-slow: 0ms;
     --press-scale: 1;
     --dur-sweep: 0ms;

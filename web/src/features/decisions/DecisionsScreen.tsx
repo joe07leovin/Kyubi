@@ -9,7 +9,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { EvidenceKind, LinkProposalsView, MappingEdit, UnsureTag, UnsureView } from '../../api/types';
 import { sequence, useEngineChange, type Outcome } from '../../app/change';
-import { useAttention } from '../../app/Faults';
 import { useDecisionCount } from '../../app/decisions';
 import { useUnsure } from '../../app/Naming';
 import { useEngine, usePoll } from '../../app/engine';
@@ -40,7 +39,6 @@ export function DecisionsScreen() {
   const { state, reload, pages } = useUnsure();
   const [rules] = usePoll((client, signal) => client.rules(signal), 'rules');
   const [filter, setFilter] = useUrlState('filter', 'all');
-  const attention = useAttention();
   const { settings } = useEngine();
   const decide = useDecide(() => { pages.first(); reload(); });
   const [pending, setPending] = useState<Pending | null>(null);
@@ -86,7 +84,7 @@ export function DecisionsScreen() {
             {ready.length === 0 ? null : (
               <div className="step-foot">
                 <span className="help">{d.waiting(view.total)}</span>
-                <button type="button" className={attention.visible ? 'btn-2' : 'btn'} data-primary={attention.visible ? undefined : true} disabled={decide.busy} onClick={() => { setPending(confirmAll(view, ready)); }}>{d.confirm(ready.length)}</button>
+                <button type="button" className="btn" data-primary disabled={decide.busy} onClick={() => { setPending(confirmAll(view, ready)); }}>{d.confirm(ready.length)}</button>
               </div>
             )}
           </>;
