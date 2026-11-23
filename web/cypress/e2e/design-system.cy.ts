@@ -172,9 +172,9 @@ describe('design-system gate', () => {
         cy.reload();
         cy.get('html').should('have.attr', 'data-theme', theme);
         logo(theme);
+        cy.get('.trend-add select').select(1);
         cy.get('[data-visualiser="trend"]').should('have.attr', 'data-state', 'ready');
         cy.get('[data-visualiser="table"]').should('have.attr', 'data-state', 'ready');
-        cy.get('select').select(1);
         cy.get('iframe[title="Trend"]').should('be.visible');
         cy.wait(1500);
         cy.scrollTo('top', { ensureScrollable: false });

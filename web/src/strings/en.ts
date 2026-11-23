@@ -264,6 +264,7 @@ export const en = {
       sends: 'Each message', sendsTo: (label: string) => label, sentPerSecond: 'Records per second', perSecond: (n: number) => `${count(n)} /s`, confirmed: 'Confirmed up to', record: (n: number) => `record ${count(n)}`, batch: 'Per batch', records: (n: number) => plural(n, 'record', 'records'), order: 'Order', sealOrder: 'as sealed, one after another' },
     missing: 'Not found among this site’s sources.', back: 'Back to the site',
     trends: {
+      empty: 'Choose a signal to see its trend and latest value.',
       title: 'Trends of kept readings', range: 'Range', signals: 'Signals in this view',
       ranges: (ms: number) => ms >= DAY_MS ? `${String(Math.round(ms / DAY_MS))} d` : `${String(Math.round(ms / HOUR_MS))} h`,
       removeMark: '×',

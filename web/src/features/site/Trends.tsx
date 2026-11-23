@@ -40,18 +40,19 @@ export function Trends() {
   const labels: SignalLabel[] = useMemo(() => saved.signals.map((s) => {
     const reading = known.find((r) => r.source === s.source && r.address === s.address);
     if (reading === undefined) { return remembered.get(key(s)) ?? { ...s, label: `${s.source} ${s.address}`, unit: null }; }
-    return { ...s, label: reading.meaning ?? reading.point ?? `${s.source} ${s.address}`, unit: reading.unit };
+    return { ...s, label: reading.meaning ?? reading.point, unit: reading.unit };
   }), [saved.signals, known, remembered]);
   // The range ends at the next whole minute, so a view stays the same between refreshes.
   const to = Math.ceil(engine.now() / MINUTE) * MINUTE;
   const view: View = useMemo(() => ({ signals: labels, from_ms: to - saved.range_ms, to_ms: to, points: POINTS }), [labels, to, saved.range_ms]);
   const choosable = known.map(refOf).filter((r): r is SignalRef => r !== null && !saved.signals.some((s) => key(s) === key(r)));
+  const hasSignals = saved.signals.length > 0;
   const main = installed.filter((m) => m.takes.includes('time_series'));
   const side = installed.filter((m) => !m.takes.includes('time_series'));
   return (
     <section className="trends" aria-label={t.title}>
       <div className="trend-tools">
-        <ViewTabs label={t.range} selected={String(saved.range_ms)} onSelect={(id) => { change((old) => ({ ...old, range_ms: Number(id) })); }} tabs={RANGES.map((r) => ({ id: String(r), label: t.ranges(r) }))} />
+        {hasSignals ? <ViewTabs label={t.range} selected={String(saved.range_ms)} onSelect={(id) => { change((old) => ({ ...old, range_ms: Number(id) })); }} tabs={RANGES.map((r) => ({ id: String(r), label: t.ranges(r) }))} /> : null}
         <ul className="trend-signals" aria-label={t.signals}>
           {labels.map((s) => (
             <li key={key(s)}>
@@ -64,7 +65,7 @@ export function Trends() {
         {saved.signals.length < MAX_SIGNALS && choosable.length > 0 ? (
           <label className="trend-add">
             <span className="caption">{t.add}</span>
-            <select value="" onChange={(event) => {
+            <select className="select" value="" onChange={(event) => {
               const picked = choosable.find((r) => key(r) === event.target.value);
               if (picked !== undefined) {
                 const reading = known.find((item) => item.source === picked.source && item.address === picked.address);
@@ -89,15 +90,15 @@ export function Trends() {
           next={readings.kind !== 'ready' || readings.data.page.next === null ? null : () => {
             if (readings.data.page.next !== null) { pages.next(readings.data.page.next); }
           }} />
-        <span className="caption trend-saved">{t.saved}</span>
+        {hasSignals ? <span className="caption trend-saved">{t.saved}</span> : null}
       </div>
-      {installed.length === 0 ? <p className="caption">{t.none}</p> : (
+      {!hasSignals ? <p className="help">{t.empty}</p> : installed.length === 0 ? <p className="caption">{t.none}</p> : (
         <div className="trend-slots">
           <div className="trend-main">{main.map((m) => <Slot key={m.id} manifest={m} view={view} label={m.title} unavailable={t.notStarted(m.title)} />)}</div>
           {side.length === 0 ? null : <div className="trend-side">{side.map((m) => <Slot key={m.id} manifest={m} view={view} label={m.title} unavailable={t.notStarted(m.title)} />)}</div>}
         </div>
       )}
-      <p className="caption trend-note">{t.packages}</p>
+      {hasSignals && installed.length > 0 ? <p className="caption trend-note">{t.packages}</p> : null}
     </section>
   );
 }
