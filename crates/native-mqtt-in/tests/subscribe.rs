@@ -1915,6 +1915,10 @@ async fn sparkplug_readings_seal_as_typed_values_with_and_without_births() {
             sample.channel.address,
             sample.quality.map_or("-".to_owned(), |q| q.to_string())
         ));
+        assert!(
+            sample.status.is_none() || sample.quality.is_some(),
+            "status bits only beside a quality: the host refuses them alone"
+        );
         let r = sample_reading::read(&sample.payload).expect("a typed reading");
         assert_eq!(r.key, sample.channel.address, "point = the raw address");
         assert_eq!(r.time_ms, Some(1_700_000_000_000));
@@ -2054,6 +2058,10 @@ async fn ddata_without_any_birth_seals_typed_readings_by_metric_name() {
             sample.channel.address,
             sample.quality.map_or("-".to_owned(), |q| q.to_string())
         ));
+        assert!(
+            sample.status.is_none() || sample.quality.is_some(),
+            "status bits only beside a quality: the host refuses them alone"
+        );
         let r = sample_reading::read(&sample.payload).expect("a typed reading");
         assert_eq!(r.key, sample.channel.address);
         assert_eq!(r.time_ms, Some(1_700_000_000_000));

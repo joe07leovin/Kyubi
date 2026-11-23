@@ -648,7 +648,9 @@ impl Native {
                             payload,
                             point.model.time_ms,
                             quality,
-                            (point.status != 0).then_some(point.status),
+                            // Status bits travel only beside a quality (the host's rule); the
+                            // status words are in the sample document either way.
+                            (point.status != 0 && quality.is_some()).then_some(point.status),
                         ),
                     });
                 }
