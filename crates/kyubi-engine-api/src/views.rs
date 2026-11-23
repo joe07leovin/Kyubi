@@ -1356,6 +1356,29 @@ pub struct SetupDraftView {
     pub view: Digest,
     /// The draft.
     pub draft: SetupDraft,
+    /// Current connection settings for the affected connections, with secret values omitted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active: Option<SetupActive>,
+}
+
+/// The active collection revision compared in the setup review.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetupActive {
+    /// Collection head at export.
+    pub revision: String,
+    /// Comparison rows for edited connections whose setting definitions are installed.
+    pub connections: BTreeMap<String, SetupActiveConnection>,
+}
+
+/// Values safe to display and selected points from a running connection.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetupActiveConnection {
+    /// Package settings except secret references.
+    pub values: BTreeMap<String, String>,
+    /// Active point addresses.
+    pub points: Vec<String>,
 }
 
 /// One edit a person makes to the set-up draft.

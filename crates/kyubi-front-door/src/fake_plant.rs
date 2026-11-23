@@ -1166,6 +1166,7 @@ impl Plant {
                 points,
             } => Self::trend(&state, signals, *from_ms, *to_ms, *points),
             LookQuery::SetupDraft {} => Ok(LookReply::SetupDraft(SetupDraftView {
+                active: None,
                 view: Self::setup_view(&state)?,
                 draft: state.setup.clone(),
             })),

@@ -359,6 +359,7 @@ describe('the tag names and sign steps', () => {
     window.location.hash = '#/setup?step=sign';
     await screen.findByRole('region', { name: t.group.site });
     expect(container.querySelectorAll('[data-primary]')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('checkbox', { name: t.reviewAcknowledgement }));
     fireEvent.click(screen.getByRole('button', { name: t.sign }));
     expect(await screen.findByText(t.signedOk('engineer', en.at24(AT, AT + 4_000)))).toBeTruthy();
     expect(screen.getByRole('link', { name: t.toSite }).getAttribute('href')).toBe('#/site');

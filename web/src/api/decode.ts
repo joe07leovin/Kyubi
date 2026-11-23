@@ -565,6 +565,7 @@ const draftConnection = object<DraftConnection>({
 export const setupDraftView = object<SetupDraftView>({
   view: text,
   draft: object({ site_name: nullable(text), schema: nullable(text), template: nullable(text), stack: list(text), sources: list(draftConnection), outputs: list(draftConnection), parts: record(draftChange), signed: nullable(object({ by: text, at_ms: count, ok: flag, cause: nullable(text) })), changed: nullable(draftChange) }),
+  active: nullable(object({ revision: text, connections: record(object({ values: record(text), points: list(text) })) })),
 });
 
 export const progress: Decoder<Progress> = (value, path) => {
