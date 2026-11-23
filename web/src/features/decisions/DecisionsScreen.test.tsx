@@ -180,3 +180,20 @@ describe('Decisions', () => {
     expect(screen.queryByRole('button', { name: d.approveOf(d.link('P-101', 'feeds', 'Tank 2')) })).toBeNull();
   });
 });
+it.each([true, false])('shows a waiting write only to an eligible approver (%s)', async (approver) => {
+  const { node, fake } = engineFor(engine({
+    'look:unsure': ok(unsure([])),
+    'look:rules': ok({ ...ruleList, items: [] }),
+    'look:writes': ok({ ...contract.writes, you_request: !approver, you_approve: approver }),
+  }), <DecisionsScreen />);
+  render(node);
+  await waitFor(() => { expect(fake.calls.some((call) => call.path === '/v1/look')).toBe(true); });
+  if (approver) {
+    const table = await screen.findByRole('table', { name: d.writeWaiting });
+    const link = within(table).getAllByRole('link', { name: d.reviewWrite })[0];
+    expect(link?.getAttribute('href')).toMatch(/^#\/site\?tab=writes&write=/u);
+    expect(screen.queryByText(d.empty)).toBeNull();
+  } else {
+    expect(screen.queryByRole('table', { name: d.writeWaiting })).toBeNull();
+  }
+});

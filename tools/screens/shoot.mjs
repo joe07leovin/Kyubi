@@ -428,6 +428,16 @@ const shots = {
     await open(p, '#/model?tab=plant&node=machine&machine=relationships');
     await p.getByRole('button', { name: /^(feeds|fed by): /u }).first().waitFor();
   },
+  'write-inbox.built': async (p) => {
+    await p.route('**/v1/look', async (route) => {
+      if (route.request().postDataJSON()?.operation !== 'writes') { return route.fallback(); }
+      const response = await route.fetch();
+      if (!response.ok()) { return route.fulfill({ response }); }
+      return route.fulfill({ json: { ...await response.json(), you_approve: true } });
+    });
+    await open(p, '#/decisions?filter=writes');
+    await p.getByRole('table', { name: 'Writes waiting for approval' }).waitFor();
+  },
   'decisions.built': (p) => open(p, '#/decisions'),
   'decisions-learning.built': (p) => open(p, '#/decisions?filter=learning'),
   'learning.built': (p) => open(p, '#/learning'),

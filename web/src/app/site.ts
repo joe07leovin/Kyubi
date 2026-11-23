@@ -34,3 +34,6 @@ export function siteFlow(view: SourcesView, variant: 'sources' | 'sites', now: n
     ...outputs.map((output) => ({ id: output.id, from: edge.id, to: output.id, state: output.state === 'stopped' ? 'broken' : output.state === 'testing' ? 'testing' : 'ok' } satisfies FlowLink)),
   ] };
 }
+
+/** Opens the existing gateway detail for one decision. */
+export const writeReceiptHref = (id: string) => `#/site?tab=writes&write=${encodeURIComponent(id)}`;
