@@ -872,7 +872,7 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .flow-side, .flow-hub { position: relative; z-index: 1; }
 /* In and Out sit straight on the flow plate (owner 2026-11-23 correction): a header line, 8px,
    then the rows; only the rows and the Kyubi hub are boxed. */
-.flow-side { background: transparent; border: 0; padding: 0; gap: var(--space-2); }
+.flow-side { background: var(--layer-panel); border: 0; padding: 0; gap: var(--space-2); } /* the plate's own ground: no box, and the wires never run under the words */
 
 /* Boxes grow with their words (review 2026-11-20): every part of a box wraps, nothing is cut. */
 .flow-end { padding: var(--space-2) var(--row-pad-inline); align-items: start; }
