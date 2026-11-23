@@ -631,8 +631,8 @@ export const en = {
       stored: 'I have stored it somewhere safe, away from this box',
       fileName: 'kyubi-recovery-key.txt',
       sheet: (key: string, box: string) => `Kyubi recovery key\n\nBox: ${box}\nKey: ${key}\n\nThis key opens the box's data on a new box. Keep it away from the box.\n`,
-      loading: 'Making the key…',
-      make: 'Show the recovery key',
+      loading: 'Reading the key…',
+      copy: 'Copy', copied: 'Copied',
       once: 'It stays the same until set-up ends. Store it before going on.',
     },
     site: {

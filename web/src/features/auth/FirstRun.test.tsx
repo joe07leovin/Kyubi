@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { App } from '../../app/App';
+import { asCode } from './FirstRun';
 import { en } from '../../strings/en';
 import { expectAccessible } from '../../test/a11y';
 import type { SetupDraftView } from '../../api/types';
@@ -28,7 +29,6 @@ async function toStepThree() {
   type(en.password.name, 'Anna');
   type(en.password.password, 'correct horse battery');
   fireEvent.click(screen.getByRole('button', { name: en.password.submit }));
-  fireEvent.click(await screen.findByRole('button', { name: t.recovery.make }));
   await screen.findByText(KEY);
   fireEvent.click(screen.getByLabelText(t.recovery.stored));
   fireEvent.click(screen.getByRole('button', { name: t.next }));
@@ -49,6 +49,18 @@ beforeEach(() => {
   window.sessionStorage.clear();
   window.localStorage.clear();
   window.location.hash = '#/';
+});
+
+describe('the one-time code as typed', () => {
+  it('takes the digits, with or without the dash, and shows the printed form', () => {
+    expect(asCode('12345678', 8)).toBe('1234-5678');
+    expect(asCode('1234-5678', 8)).toBe('1234-5678');
+    expect(asCode(' 1234 5678 9', 8)).toBe('1234-5678');
+    expect(asCode('1234', 8)).toBe('1234');
+    expect(asCode('12345', 8)).toBe('1234-5');
+    expect(asCode('123456', 6)).toBe('123-456');
+    expect(asCode('12-34', null)).toBe('12-34');
+  });
 });
 
 describe('First run', () => {
@@ -92,7 +104,6 @@ describe('First run', () => {
     type(t.admin.code, '4821-7736');
     fireEvent.click(next());
     expect(await screen.findByRole('heading', { name: t.recovery.title })).toBeTruthy();
-    fireEvent.click(await screen.findByRole('button', { name: t.recovery.make }));
     expect(await screen.findByText(KEY)).toBeTruthy();
     expect(tries).toBe(2);
     expectAccessible(container);
@@ -181,17 +192,17 @@ describe('First run', () => {
     type(en.password.name, 'Anna');
     type(en.password.password, 'correct horse battery');
     fireEvent.click(screen.getByRole('button', { name: en.password.submit }));
-    fireEvent.click(await screen.findByRole('button', { name: t.recovery.make }));
     expect(await screen.findByText(KEY)).toBeTruthy();
   });
 
-  it('issues the recovery key only on a click, once, and a remount keeps the key shown', async () => {
-    let issued = 0;
+  it('shows the recovery key at once, read (never made again) as the step opens, and a remount shows the same key', async () => {
+    const reads: string[] = [];
     const fake = fakeEngine({
       'look:screens': ok(settings), 'look:sources': ok(sources),
       '/v1/first-run': ok({ step: 'recovery', code_required: true }),
       '/v1/login': ok({ token: TOKEN, name: 'Anna' }),
-      '/v1/first-run/recovery': () => { issued += 1; return { status: 200, body: { key: `${KEY}-${String(issued)}` } }; },
+      // The engine gives the same key on every read until set-up ends.
+      '/v1/first-run/recovery': () => { reads.push(KEY); return { status: 200, body: { key: KEY } }; },
     });
     // StrictMode mounts, unmounts and mounts every component again: a remount.
     render(<StrictMode><App fetcher={fake.fetcher} now={() => NOW} /></StrictMode>);
@@ -199,14 +210,16 @@ describe('First run', () => {
     type(en.password.name, 'Anna');
     type(en.password.password, 'correct horse battery');
     fireEvent.click(screen.getByRole('button', { name: en.password.submit }));
-    const make = await screen.findByRole('button', { name: t.recovery.make });
-    expect(issued).toBe(0);
-    fireEvent.click(make);
-    expect(await screen.findByText(`${KEY}-1`)).toBeTruthy();
-    await new Promise((settle) => { setTimeout(settle, 50); });
-    expect(issued).toBe(1);
-    expect(screen.queryByRole('button', { name: t.recovery.make })).toBeNull();
-    expect(screen.getByText(`${KEY}-1`)).toBeTruthy();
+    expect(await screen.findByText(KEY)).toBeTruthy();
+    // No Show button: the key is there, with Copy and Save as file.
+    expect(screen.queryByRole('button', { name: /show the recovery key/iu })).toBeNull();
+    expect(screen.getByRole('button', { name: t.recovery.copy })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t.recovery.save })).toBeTruthy();
+    // Read with GET only, never asked to make a key.
+    const asks = fake.calls.filter((c) => c.path === '/v1/first-run/recovery');
+    expect(asks.length).toBeGreaterThan(0);
+    expect(asks.every((c) => c.method === 'GET')).toBe(true);
+    expect(screen.getAllByText(KEY)).toHaveLength(1);
   });
 
   it('a box set up in the browser signs in with name and password, a token still works', async () => {

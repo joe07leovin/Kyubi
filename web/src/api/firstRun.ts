@@ -57,8 +57,8 @@ function field(value: unknown, key: string): string {
   throw new FirstRunRefused('unavailable');
 }
 
-async function ok(fetcher: Fetch, path: string, body: unknown, token: string | null): Promise<unknown> {
-  const answer = await send(fetcher, 'POST', path, body, token);
+async function ok(fetcher: Fetch, path: string, body: unknown, token: string | null, method: 'GET' | 'POST' = 'POST'): Promise<unknown> {
+  const answer = await send(fetcher, method, path, body, token);
   if (answer.status !== OK) {
     let word = 'unavailable';
     try {
@@ -98,8 +98,23 @@ export async function createAdmin(code: string, name: string, password: string, 
   return { token: field(value, 'token'), name: field(value, 'name') };
 }
 
-export async function recoveryKey(token: string, fetcher: Fetch = defaultFetch): Promise<string> {
-  return field(await ok(fetcher, '/v1/first-run/recovery', null, token), 'key');
+/** The recovery key, read: the engine gives the same key on every read until set-up ends. */
+export async function readRecoveryKey(token: string, fetcher: Fetch = defaultFetch): Promise<string> {
+  return field(await ok(fetcher, '/v1/first-run/recovery', null, token, 'GET'), 'key');
+}
+
+/** How many digits the one-time code has (the first run's settings); null when not told. */
+export async function codeDigits(fetcher: Fetch = defaultFetch): Promise<number | null> {
+  try {
+    const answer = await send(fetcher, 'GET', '/v1/first-run', null, null);
+    if (answer.status !== OK || typeof answer.value !== 'object' || answer.value === null) {
+      return null;
+    }
+    const digits: unknown = Reflect.get(answer.value, 'code_digits');
+    return typeof digits === 'number' && Number.isInteger(digits) && digits > 0 ? digits : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function finishFirstRun(token: string, fetcher: Fetch = defaultFetch): Promise<void> {

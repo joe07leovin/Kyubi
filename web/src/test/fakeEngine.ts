@@ -14,7 +14,7 @@ export type Handler = (body: Record<string, unknown>) => { status: number; body:
 
 export interface Fake {
   readonly fetcher: Fetch;
-  readonly calls: { path: string; body: Record<string, unknown>; token: string | null }[];
+  readonly calls: { path: string; method: string; body: Record<string, unknown>; token: string | null }[];
 }
 
 export function fakeEngine(routes: Record<string, Handler>): Fake {
@@ -23,7 +23,7 @@ export function fakeEngine(routes: Record<string, Handler>): Fake {
     const parsed: unknown = JSON.parse(typeof init.body === 'string' ? init.body : '{}');
     const body: Record<string, unknown> = typeof parsed === 'object' && parsed !== null ? { ...parsed } : {};
     const headers = new Headers(init.headers);
-    calls.push({ path, body, token: headers.get('Authorization') });
+    calls.push({ path, method: init.method ?? 'GET', body, token: headers.get('Authorization') });
     const key = path === '/v1/look' ? `look:${String(body.operation)}` : path;
     const handler = routes[key] ?? (() => ({ status: 501, body: { error: 'unsupported', message: '' } }));
     const reply = handler(body);

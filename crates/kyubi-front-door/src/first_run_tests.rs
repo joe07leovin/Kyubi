@@ -124,6 +124,11 @@ async fn the_wizard_runs_once_and_then_answers_gone() {
     let b = a_box(Some("operator"));
     let (status, body) = call(&b.app, "GET", "/v1/first-run", None, "").await;
     assert_eq!((status, body["step"].as_str()), (200, Some("admin")));
+    // The page formats the code as typed with the digit count of the first run's settings.
+    assert_eq!(
+        body["code_digits"].as_u64(),
+        Some(u64::from(b.run.code_digits()))
+    );
     let code = b.run.new_code(now()).unwrap();
     // A wrong code is refused and counted.
     let (status, body) = call(
@@ -188,6 +193,9 @@ async fn the_wizard_runs_once_and_then_answers_gone() {
     // Asked again, from this session or another of the same admin (a reloaded page signs in
     // again): the same key until set-up finishes.
     let (status, body) = call(&b.app, "POST", "/v1/first-run/recovery", Some(&token), "").await;
+    assert_eq!((status, body["key"].as_str()), (200, Some(key.as_str())));
+    // A page reads it when its step opens: GET gives the same key, never a new one.
+    let (status, body) = call(&b.app, "GET", "/v1/first-run/recovery", Some(&token), "").await;
     assert_eq!((status, body["key"].as_str()), (200, Some(key.as_str())));
     let (status, body) = call(
         &b.app,

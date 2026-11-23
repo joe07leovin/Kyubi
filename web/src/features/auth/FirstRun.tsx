@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Button } from '../../components/Button';
 import { Client, Unreachable, type Fetch } from '../../api/client';
-import { createAdmin, finishFirstRun, FirstRunRefused, recoveryKey, signIn, type Signed } from '../../api/firstRun';
+import { codeDigits, createAdmin, finishFirstRun, FirstRunRefused, readRecoveryKey, signIn, type Signed } from '../../api/firstRun';
 import type { DraftConnection } from '../../api/types';
 import { Brand } from '../../components/Brand';
 import { ChoiceCards } from '../../components/ChoiceCards';
@@ -77,8 +77,29 @@ function Page({ step, title, explain, children, wide = false }: { readonly step:
   );
 }
 
+/** The printed code is two groups. */
+const HALVES = 2;
+
+/** The one-time code as printed: its digits, a dash after the first half (`1234-5678`). Without
+ * the digit count (an older engine) the text stays as typed. */
+export function asCode(typed: string, digits: number | null): string {
+  if (digits === null) {
+    return typed;
+  }
+  const only = typed.replace(/\D/gu, '').slice(0, digits);
+  const half = Math.ceil(digits / HALVES);
+  return only.length > half ? `${only.slice(0, half)}-${only.slice(half)}` : only;
+}
+
 function AdminStep({ fetcher, onSigned }: { readonly fetcher?: Fetch | undefined; readonly onSigned: (signed: Signed) => void }) {
   const [code, setCode] = useState('');
+  // The digit count of the first run's settings (a read, so the field can format as typed).
+  const [digits, setDigits] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    void codeDigits(fetcher).then((n) => { if (live) { setDigits(n); } });
+    return () => { live = false; };
+  }, [fetcher]);
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -100,7 +121,7 @@ function AdminStep({ fetcher, onSigned }: { readonly fetcher?: Fetch | undefined
   return (
     <Page step={1} title={t.admin.title} explain={t.admin.explain}>
       <form onSubmit={submit}>
-        <TextField id="first-run-code" label={t.admin.code} type="text" placeholder={t.admin.codeFormat} value={code} onChange={setCode} autoComplete="one-time-code" required />
+        <TextField id="first-run-code" label={t.admin.code} type="text" inputMode="numeric" placeholder={t.admin.codeFormat} value={code} onChange={(v) => { setCode(asCode(v, digits)); }} autoComplete="one-time-code" required />
         <p className="help">{t.admin.codeHelp}</p>
         <TextField id="first-run-name" label={t.admin.name} value={name} onChange={setName} autoComplete="username" required />
         <TextField id="first-run-password" label={t.admin.password} type="password" value={password} onChange={setPassword} autoComplete="new-password" error={short ? t.admin.passwordHelp : null} required />
@@ -165,17 +186,23 @@ function RecoveryStep({ signed, recoveryKey: key, onKey, fetcher, onStored }: {
   readonly onStored: () => void;
 }) {
   const [stored, setStored] = useState(false);
-  const [making, setMaking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  // Asked for on a click (no change is sent from an effect); the engine hands out the same key
-  // until set-up ends, so a reloaded page shows the key already given.
-  const make = () => {
-    setMaking(true);
-    setProblem(null);
-    recoveryKey(signed.token, fetcher)
-      .then(onKey)
-      .catch((error: unknown) => { setProblem(said(error)); })
-      .finally(() => { setMaking(false); });
+  const [copied, setCopied] = useState(false);
+  // Read when the step opens: the engine hands out the same key until set-up ends, so a remount
+  // or a reload shows the key already given, never a new one.
+  useEffect(() => {
+    if (key !== null) {
+      return;
+    }
+    let live = true;
+    readRecoveryKey(signed.token, fetcher)
+      .then((k) => { if (live) { onKey(k); } })
+      .catch((error: unknown) => { if (live) { setProblem(said(error)); } });
+    return () => { live = false; };
+  }, [key, signed.token, fetcher, onKey]);
+  const copy = () => {
+    if (key === null) { return; }
+    void navigator.clipboard.writeText(key).then(() => { setCopied(true); }, () => { setCopied(false); });
   };
   const missing = key === null ? [t.why.key] : stored ? [] : [t.why.stored];
   const sheet = key === null ? '' : t.recovery.sheet(key, window.location.host);
@@ -201,10 +228,10 @@ function RecoveryStep({ signed, recoveryKey: key, onKey, fetcher, onStored }: {
       <form onSubmit={finish}>
         <p className="caption" id="recovery-key-label">{t.recovery.key}</p>
         {key === null
-          ? <p className="help"><button type="button" className="btn-2" disabled={making} onClick={make}>{making ? t.recovery.loading : t.recovery.make}</button> {t.recovery.once}</p>
+          ? <p className="help" role="status">{t.recovery.loading}</p>
           : <p className="recovery-key mono" aria-labelledby="recovery-key-label">{key}</p>}
         <div className="acts">
-          <button type="button" className="btn-2" disabled={key === null} onClick={() => { window.print(); }}>{t.recovery.print}</button>
+          <button type="button" className="btn-2" disabled={key === null} onClick={copy}>{copied ? t.recovery.copied : t.recovery.copy}</button>
           <button type="button" className="btn-2" disabled={key === null} onClick={save}>{t.recovery.save}</button>
         </div>
         <label className="stored-check">
@@ -214,7 +241,7 @@ function RecoveryStep({ signed, recoveryKey: key, onKey, fetcher, onStored }: {
         {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}
         <div className="step-foot">
           <Why id="recovery-why" missing={missing} />
-          <button type="submit" className="btn" data-primary aria-describedby={missing.length === 0 ? undefined : 'recovery-why'} disabled={missing.length > 0 || ending}>{ending ? t.checking : t.next}</button>
+          <Button type="submit" className="btn" data-primary aria-describedby={missing.length === 0 ? undefined : 'recovery-why'} disabled={missing.length > 0} busy={ending}>{t.next}</Button>
         </div>
       </form>
     </Page>

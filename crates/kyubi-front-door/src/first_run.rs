@@ -3,7 +3,8 @@
 //!
 //! - `GET /v1/first-run`: where set-up is (`admin` or `recovery`); 410 once finished.
 //! - `POST /v1/first-run/admin` `{code, name, password}`: the first admin; returns a session.
-//! - `POST /v1/first-run/recovery` (the admin's session): a recovery key, shown once.
+//! - `GET /v1/first-run/recovery` (the admin's session): the recovery key, the same one on every
+//!   read until finish (`POST` reads it too).
 //! - `POST /v1/first-run/finish` (the admin's session) `{stored}`: the end; after it every
 //!   first-run route answers 410.
 //! - `POST /v1/login` `{name, password}`: a session for the admin.
@@ -257,7 +258,7 @@ pub(crate) async fn handle(shared: Arc<Shared>, request: Request) -> Response {
             (Method::GET, "/v1/first-run") => match run.step().map_err(Refused::Step)? {
                 Step::Done => Err(Refused::Step(FirstRunError::Finished)),
                 step => Ok(json(
-                    serde_json::json!({"step": step, "code_required": true}),
+                    serde_json::json!({"step": step, "code_required": true, "code_digits": run.code_digits()}),
                 )),
             },
             (Method::POST, "/v1/first-run/admin") => {
@@ -268,7 +269,9 @@ pub(crate) async fn handle(shared: Arc<Shared>, request: Request) -> Response {
                 let token = door.open(admin(&name, &role)?, now, most, last_ms)?;
                 Ok(json(serde_json::json!({"token": token, "name": name})))
             }
-            (Method::POST, "/v1/first-run/recovery") => {
+            // The same key until finish, so reading it again (a reload, a second browser) is safe:
+            // the page reads it when its step opens, and nothing new is made per read.
+            (Method::GET | Method::POST, "/v1/first-run/recovery") => {
                 if run.step().map_err(Refused::Step)? == Step::Done {
                     return Err(Refused::Step(FirstRunError::Finished));
                 }

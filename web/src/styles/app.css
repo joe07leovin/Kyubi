@@ -474,7 +474,7 @@ tr[data-tone] td {
 .first-run-wide .pkgs { --pkg-columns: 3; }
 .step-why { margin: 0; align-self: center; }
 .stored-check input { accent-color: var(--accent-primary); }
-.recovery-key { font: var(--type-h2); font-family: var(--font-data); letter-spacing: 0.06em; margin: 0; overflow-wrap: anywhere; }
+.recovery-key { font: var(--type-h2); font-family: var(--font-data); letter-spacing: 0.06em; margin: 0; overflow-wrap: anywhere; padding: var(--space-3) var(--space-4); background: var(--layer-inset); border: var(--rule) solid var(--edge-inset); border-radius: var(--radius-md); }
 .stored-check { display: flex; align-items: flex-start; gap: var(--space-2); min-height: var(--control); }
 @media print {
   .first-run .acts, .first-run .step-foot, .first-run .stored-check, .first-run .help { display: none; }
@@ -671,7 +671,7 @@ button.step-item:hover .t { color: var(--accent-primary); }
 .fixed-value { display: flex; align-items: center; min-height: var(--control); }
 .field-with-help { display: flex; flex-direction: column; gap: var(--space-1); }
 .field-with-help .help, .field .help { margin: 0; }
-.field-problem { margin: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--tint-error); color: var(--text-primary); font: var(--type-body-sm); }
+.field-problem { margin: var(--space-2) 0 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--tint-error); color: var(--text-primary); font: var(--type-body-sm); }
 .more-settings summary { cursor: pointer; color: var(--accent-primary); font: var(--type-body-sm); margin: var(--space-2) 0; }
 /* Tiles and package cards: interactive, compared side by side, so boxed in the sub-dial tone. */
 .tiles, .choice-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); margin: 0; padding: 0; border: 0; min-width: 0; }
