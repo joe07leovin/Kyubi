@@ -636,12 +636,9 @@ impl Native {
                         });
                         continue;
                     };
-                    // A value before any birth is uncertain: the source has not described it.
-                    let quality = if point.status & STATUS_NO_BIRTH != 0 {
-                        Some(point.model.quality.unwrap_or(2).max(2))
-                    } else {
-                        point.model.quality
-                    };
+                    // A value before any birth keeps the quality its metric gives: "no birth
+                    // seen" is said beside it (status), never as a lower quality.
+                    let quality = point.model.quality;
                     active.last_seen.insert(point.model.key.clone(), now);
                     status.readings += 1;
                     events.push(WireEvent::Reading {

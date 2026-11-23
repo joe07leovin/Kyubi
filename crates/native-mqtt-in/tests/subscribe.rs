@@ -1810,7 +1810,7 @@ async fn subscribed(b: &Broker, filter: &str) {
 }
 
 /// A recorded Sparkplug stream (EXAMPLE names) read live: data named by metric before any
-/// birth is read at once (quality at most uncertain, said as before the birth); data naming
+/// birth is read at once (its own quality; "no birth seen" said beside it); data naming
 /// its values only by alias waits raw, said in the status, and is read once the birth arrives.
 /// Every sealed reading reads back as a typed value with its unit, quality and source time
 /// (`kyubi_adapter_contract::sample_reading`, what outputs and trends read). The sealed
@@ -1910,7 +1910,11 @@ async fn sparkplug_readings_seal_as_typed_values_with_and_without_births() {
             continue;
         };
         let text = std::str::from_utf8(&sample.payload).unwrap();
-        recording.push_str(&format!("{}\t{text}\n", sample.channel.address));
+        recording.push_str(&format!(
+            "{}\t{}\t{text}\n",
+            sample.channel.address,
+            sample.quality.map_or("-".to_owned(), |q| q.to_string())
+        ));
         let r = sample_reading::read(&sample.payload).expect("a typed reading");
         assert_eq!(r.key, sample.channel.address, "point = the raw address");
         assert_eq!(r.time_ms, Some(1_700_000_000_000));
@@ -1931,7 +1935,7 @@ async fn sparkplug_readings_seal_as_typed_values_with_and_without_births() {
                 Value::Scalar(ScalarValue::Float64(21.5)),
                 None,
                 true,
-                Some(2)
+                None
             ),
             (
                 a("Temp"),
@@ -1967,6 +1971,121 @@ async fn sparkplug_readings_seal_as_typed_values_with_and_without_births() {
     kyubi_clr::proof::golden(
         &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures/sparkplug_typed.txt"),
+        &recording,
+    )
+    .unwrap();
+    s.call(SourceOperation::Close {}).await;
+}
+
+/// Kyubi joins a running edge node: DDATA only, never a birth (EXAMPLE names). Each metric is
+/// read by its name with the datatype and time the DDATA itself carries: typed values, the
+/// metric's own quality (unknown when it gives none, never lowered), "no birth seen" said
+/// beside it. The sealed payloads are `tests/fixtures/sparkplug_ddata_only.txt`, which the
+/// webhook test delivers.
+#[tokio::test(flavor = "multi_thread")]
+async fn ddata_without_any_birth_seals_typed_readings_by_metric_name() {
+    use kyubi_adapter_contract::sample_reading::{self, Value};
+    use kyubi_core::ScalarValue;
+    let b = broker(plain()).await;
+    let mut s = Session::new();
+    let a = |k: &str| format!("EXAMPLE/Edge2/Mixer/Area1/Tank1/{k}");
+    s.open(
+        settings(b.address(), "sparkplug-b.json", &["spBv1.0/EXAMPLE/#"]),
+        ["Level", "Speed", "Running", "Mode"]
+            .iter()
+            .map(|k| channel(&a(k)))
+            .collect(),
+    )
+    .await;
+    s.cycle(16).await;
+    let mut good = sp_metric(Some("Area1/Tank1/Speed"), None, 4, Some(V::LongValue(1450)));
+    good.properties = props(&[("Quality", P::IntValue(192))]);
+    send(
+        b.address(),
+        &[
+            (
+                "spBv1.0/EXAMPLE/DDATA/Edge2/Mixer".into(),
+                sp(
+                    Some(7),
+                    vec![
+                        sp_metric(
+                            Some("Area1/Tank1/Level"),
+                            None,
+                            10,
+                            Some(V::DoubleValue(3.9568)),
+                        ),
+                        good,
+                    ],
+                ),
+            ),
+            (
+                "spBv1.0/EXAMPLE/DDATA/Edge2/Mixer".into(),
+                sp(
+                    Some(8),
+                    vec![
+                        sp_metric(
+                            Some("Area1/Tank1/Running"),
+                            None,
+                            11,
+                            Some(V::BooleanValue(true)),
+                        ),
+                        sp_metric(
+                            Some("Area1/Tank1/Mode"),
+                            None,
+                            12,
+                            Some(V::StringValue("auto".into())),
+                        ),
+                    ],
+                ),
+            ),
+        ],
+    )
+    .await;
+    let events = collect(&mut s, 4, Duration::from_secs(10)).await;
+    let mut recording = String::new();
+    let mut typed = Vec::new();
+    for e in &events {
+        let WireEvent::Reading { sample, .. } = e else {
+            continue;
+        };
+        let text = std::str::from_utf8(&sample.payload).unwrap();
+        recording.push_str(&format!(
+            "{}\t{}\t{text}\n",
+            sample.channel.address,
+            sample.quality.map_or("-".to_owned(), |q| q.to_string())
+        ));
+        let r = sample_reading::read(&sample.payload).expect("a typed reading");
+        assert_eq!(r.key, sample.channel.address);
+        assert_eq!(r.time_ms, Some(1_700_000_000_000));
+        assert_eq!(sample.source_time_ms, Some(1_700_000_000_000));
+        assert!(r.before_description());
+        typed.push((r.key.clone(), r.value.clone(), sample.quality));
+    }
+    assert_eq!(
+        typed,
+        [
+            (
+                a("Level"),
+                Value::Scalar(ScalarValue::Float64(3.9568)),
+                None
+            ),
+            (
+                a("Speed"),
+                Value::Scalar(ScalarValue::Signed(1450)),
+                Some(1)
+            ),
+            (
+                a("Running"),
+                Value::Scalar(ScalarValue::Boolean(true)),
+                None
+            ),
+            (a("Mode"), Value::Text("auto".into()), None),
+        ],
+        "{recording}"
+    );
+    kyubi_clr::proof::golden(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/sparkplug_ddata_only.txt"),
         &recording,
     )
     .unwrap();
