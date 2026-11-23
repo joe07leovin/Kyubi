@@ -592,7 +592,7 @@ export const en = {
     noMatch: 'No adapter matches.',
     pkgVersion: (v: string) => `v${v} · installed`,
     edit: 'Edit', editOf: (id: string) => `Edit ${id}`, settingUp: 'setting up', isNew: 'new',
-    addToSite: 'Add to site', nameFirst: 'Name it first; this is how the log knows it.',
+    addToSite: 'Add to site', groupConnection: 'Connection', groupLogin: 'Login', secretNote: 'Kept encrypted; never shown again.', cancel: 'Cancel', nameFirst: 'Name it first; this is how the log knows it.',
     keptInStore: 'Kept in the secret store',
     nothingLeaves: 'Nothing leaves this box yet; the sealed log keeps everything.',
     group: { site: 'Site', schema: 'Schema', tags: 'Tag names', starts: 'Starts', sources: (n: number) => `Sources · ${count(n)}`, outputs: (n: number) => `Outputs · ${count(n)}` },

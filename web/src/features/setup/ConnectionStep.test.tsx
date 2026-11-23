@@ -95,6 +95,8 @@ const addConnection = async (card: RegExp, direction: 'in' | 'out', name: string
   fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${en.catalogue.add} ${card.source}`, 'u') }));
   fireEvent.change(screen.getByLabelText(t.connectionName(direction)), { target: { value: name } });
   fireEvent.click(screen.getByRole('button', { name: t.addToSite }));
+  // The panel closes into this site's row; its Edit opens the same settings again.
+  fireEvent.click(await screen.findByRole('button', { name: t.editOf(name) }));
   return screen.findByRole('region', { name: t.settingsOf(name) });
 };
 const addSource = (name: string) => addConnection(/Press reader/, 'in', name);
@@ -104,6 +106,25 @@ afterEach(() => {
 });
 
 describe('the sources step', () => {
+  it('adds from one panel at the clicked card, with every setting, and leaves exactly one row and no open form', async () => {
+    const { node } = engineFor(stateful(base), <SetupScreen />);
+    render(node);
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${en.catalogue.add} Press reader`, 'u') }));
+    const panel = screen.getByRole('group', { name: t.newSource });
+    // The panel sits in the grid right after the card that was clicked, focus on its first field.
+    expect(panel.closest('li')?.classList.contains('pkg-open')).toBe(true);
+    expect(document.activeElement).toBe(within(panel).getByLabelText(t.connectionName('in')));
+    // The name is filled and changeable; every declared setting is there at once.
+    expect(within(panel).getByLabelText<HTMLInputElement>(t.connectionName('in')).value).toMatch(/-1$/u);
+    expect(within(panel).getByLabelText('Address')).toBeTruthy();
+    expect(within(panel).getByLabelText('Password').getAttribute('type')).toBe('password');
+    fireEvent.click(within(panel).getByRole('button', { name: t.addToSite }));
+    expect(await screen.findByText(t.thisSite(1))).toBeTruthy();
+    expect(screen.queryByRole('group', { name: t.newSource })).toBeNull();
+    expect(screen.queryByRole('region', { name: /settings/iu })).toBeNull();
+    expect(screen.getAllByRole('button', { name: /^Edit / })).toHaveLength(1);
+  });
+
   it('lists the packages that read, and adds a source drawn from its package', async () => {
     const { node } = engineFor(stateful(base), <SetupScreen />);
     const { container } = render(node);

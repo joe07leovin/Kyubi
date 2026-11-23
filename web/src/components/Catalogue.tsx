@@ -42,6 +42,9 @@ export interface CatalogueAction {
   readonly busy?: boolean | undefined;
   /** The row whose action runs now: its button shows it is busy. */
   readonly running?: string | null | undefined;
+  /** The card whose action opened a panel, and that panel: drawn right after the card, across
+   * the grid's width, so the form opens where the person clicked. */
+  readonly open?: { readonly id: string; readonly panel: ReactNode } | null | undefined;
 }
 
 export function Catalogue({ id, label, items, size, selected, chosen, onPick, detail, action, below, last, grid = false }: {
@@ -260,15 +263,16 @@ function ActionRows({ label, items, size, action }: {
   return (
     <div className="catalogue-rows">
       <ul className="pkgs adapter-grid" aria-label={label} onWheel={wheel}>
-        {items.slice(start, end).map((item) => (
+        {items.slice(start, end).flatMap((item) => [
           <li key={item.id} className="pkg pkg-act">
             <span className="pkg-icon"><AdapterIcon paths={item.icon} /></span>
             <span className="pkg-top"><span className="pkg-title">{item.title}</span>{item.badge === undefined || item.badge === '' ? null : <small>{item.badge}</small>}</span>
             <span className="pkg-text">{item.line}</span>
             <Tags words={item.words} />
-            <Button className="btn-2" busy={action.busy === true && action.running === item.id} disabled={action.busy === true} aria-label={`${action.label(item)} ${item.title}`} onClick={() => { action.run(item.id); }}>{action.label(item)}</Button>
-          </li>
-        ))}
+            <Button className="btn-2" busy={action.busy === true && action.running === item.id} disabled={action.busy === true} aria-expanded={action.open?.id === item.id} aria-label={`${action.label(item)} ${item.title}`} onClick={() => { action.run(item.id); }}>{action.label(item)}</Button>
+          </li>,
+          action.open?.id === item.id ? <li key={`${item.id}-open`} className="pkg-open">{action.open.panel}</li> : null,
+        ])}
       </ul>
       {items.length > rows ? (
         <p className="caption catalogue-window" role="status">

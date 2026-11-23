@@ -1269,3 +1269,4 @@ th.narrow, td.narrow { width: var(--check-col); }
 
 .kinds-found { display: flex; flex-direction: column; gap: var(--space-1); margin: 0 0 var(--space-3); }
 .chip-row { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.adapter-grid > .pkg-open { grid-column: 1 / -1; }
