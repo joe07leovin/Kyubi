@@ -258,7 +258,10 @@ fn an_approved_rule_runs_on_the_sealed_readings_until_it_is_paused() {
     .unwrap();
     let compared = book.compare(&config, "warm-tank", 1, 2).unwrap();
     let fired = compared.fired.expect("both replayed");
-    assert_eq!((fired.days, fired.from, fired.to), (1, vec![T0 + 1_000], vec![]));
+    assert_eq!(
+        (fired.days, fired.from, fired.to),
+        (1, vec![T0 + 1_000], vec![])
+    );
     assert_eq!(results(&config), first, "the comparison wrote nothing live");
 
     // Paused: a new hot reading gives no new result. A restart recovers, sealing nothing twice.
