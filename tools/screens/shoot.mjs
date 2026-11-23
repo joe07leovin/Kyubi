@@ -215,6 +215,26 @@ async function oneMachine(page) {
 
 /** name → how to reach it (signed in, theme set). */
 const shots = {
+  'duration-editor.built': async (p) => {
+    await p.route('**/v1/look', async (route) => {
+      if (route.request().postDataJSON()?.operation !== 'setup_choices') { return route.fallback(); }
+      const response = await route.fetch();
+      if (!response.ok()) { return route.fulfill({ response }); }
+      const choices = await response.json();
+      const delay = { id: 'poll-delay', label: 'Poll delay', help: '', required: true, max_bytes: 64,
+        default: '1000', draft: null, kind: { type: 'unsigned', unit: 'ms', min: 1, max: 5000 } };
+      const adapters = choices.adapters.map((item) => item.direction === 'in'
+        ? { ...item, setup: { ...item.setup, fields: [delay, ...item.setup.fields] } } : item);
+      return route.fulfill({ json: { ...choices, adapters } });
+    });
+    await setupAt(p, 'Sources');
+    await p.locator('.adapter-grid .pkg-act button').first().click();
+    const editor = p.locator('.pkg-open .duration').first();
+    await editor.locator('select').selectOption('s');
+    await editor.locator('input').fill('1.5');
+    await editor.scrollIntoViewIfNeeded();
+    await p.getByText(/Effective duration:/u).waitFor();
+  },
   'setup-unsaved.built': async (p) => {
     await open(p, '#/setup?step=name');
     await p.getByLabel('Site name').fill('Temporary workshop');

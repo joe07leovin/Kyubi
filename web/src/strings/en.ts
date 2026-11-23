@@ -648,6 +648,8 @@ export const en = {
     addToSite: 'Add to site', groupConnection: 'Connection', groupLogin: 'Login', secretNote: 'Kept encrypted; never shown again.', uploadCertificate: 'Upload certificate', onePerLine: 'One per line.', lineEmpty: 'it is empty', lineSpaces: 'it starts or ends with a space', lineTwice: 'it is there twice', lineProblem: (n: number, why: string) => `Line ${String(n)}: ${why}.`,
     unitOf: (label: string) => `Unit of ${label}`, durationUnit: (u: string) => ({ ms: 'milliseconds', s: 'seconds', min: 'minutes', h: 'hours' })[u] ?? u,
     duration: (n: number, u: string) => { const words: Record<string, [string, string]> = { ms: ['millisecond', 'milliseconds'], s: ['second', 'seconds'], min: ['minute', 'minutes'], h: ['hour', 'hours'] }; const [one, many] = words[u] ?? [u, u]; return `${n.toLocaleString('en')} ${n === 1 ? one : many}`; },
+    invalidDuration: 'Enter a duration in the allowed range.',
+    effectiveDuration: (value: string) => `Effective duration: ${value}.`,
     durationRange: (low: string, high: string) => `From ${low} to ${high}.`, notPem: 'This is not a PEM file: it should start with -----BEGIN.', certificateChosen: (name: string | null) => (name === null ? 'Chosen; what it certifies shows once it is added.' : `${name} chosen; what it certifies shows once it is added.`), replace: 'Replace', keepFile: 'Keep this file', certificateKept: (subject: string, until: string) => `For ${subject}, valid until ${until}`, keyKept: (by: string, at: string) => `Key kept by ${by} at ${at}; never shown again.`, cancel: 'Cancel', nameFirst: 'Name it first; this is how the log knows it.',
     keptInStore: 'Kept in the secret store',
     nothingLeaves: 'Nothing leaves this box yet; the sealed log keeps everything.',
