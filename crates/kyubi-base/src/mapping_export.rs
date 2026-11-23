@@ -31,10 +31,7 @@ use kyubi_mapping_csv::read_mapping;
 use kyubi_mapping_csv::{StoredRule, read_site_rules, write_site_rules};
 
 /// Reads the stored pattern rules at `path`; none if there is no such file.
-pub fn read_stored_rules(
-    schema: &MappingSchema,
-    path: &Path,
-) -> anyhow::Result<Vec<RuleLine>> {
+pub fn read_stored_rules(schema: &MappingSchema, path: &Path) -> anyhow::Result<Vec<RuleLine>> {
     if !path.is_file() {
         return Ok(Vec::new());
     }
