@@ -299,6 +299,11 @@ const shots = {
     await p.locator('#starting-title').waitFor();
   },
   'site.built': (p) => open(p, '#/site'),
+  'ask-transport-error.built': async (p) => {
+    await p.route('**/v1/data/ask/draft', (route) => route.fulfill({ status: 503, json: { error: 'unavailable' } }));
+    await open(p, '#/site?data-ask=sample-draft', true);
+    await p.getByText('The draft stopped updating.', { exact: true }).waitFor();
+  },
   'site-shared-panel.built-ask': async (p) => {
     await open(p, '#/site', true);
     await p.getByRole('complementary', { name: 'Ask' }).waitFor();
