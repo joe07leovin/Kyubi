@@ -795,6 +795,9 @@ export const en = {
     noValue: 'no value',
   },
   data: {
+    draftStopped: 'The draft stopped updating.', resultStopped: 'The result stopped updating.',
+    job: (id: string) => `Job ${id}.`, noUpdate: 'No update was received.',
+    lastUpdate: (at: string) => `Last update ${at}.`, retryRead: 'Retry reading this job',
     intro: 'Ask a question about the data. Kyubi writes one read-only query over the read sides, shows it, and runs it when you choose.',
     label: 'Ask a question about the data', placeholder: 'Which sources are not reading?', ask: 'Ask',
     askFailed: 'Could not start. Ask may not be set up here.', runFailed: 'Could not run the query.',
