@@ -130,3 +130,10 @@ Open for the next owner of this screen:
 - Test: role-screen `a_proposed_relation_waits_for_a_person_and_once_approved…` now also removes it
   (not-confirmed refused, waits, stands while waiting, approved, gone from graph, set and context,
   hub says removed, proposable again); web Decisions removal label.
+- Fixed: the flow shape's endpoints were named `from` and `to`, SQL words: a SQL output creating the
+  derived flow table would fail. Now `upstream` / `downstream`; a test refuses a SQL word as any
+  shipped pack's column (sql-sink `no_shipped_schema_pack_names_a_column_with_a_sql_word`).
+- Proof: affected run at a9801159 (base origin/main-work/test, 113 crates): fmt, clippy,
+  architecture, web ok; tests fail only on the known collector test and on
+  kyubi-source-process `a_package_that_stops_before_answering…` (passes alone: load). The rename
+  commit re-ran kyubi-context, kyubi-sql-sink context_links and the role-screen relationship tests.

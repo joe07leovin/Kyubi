@@ -945,10 +945,10 @@ impl Plant {
                         },
                         ModelTableView {
                             entity: "flow".into(),
-                            columns: vec!["from".into(), "to".into()],
+                            columns: vec!["downstream".into(), "upstream".into()],
                             references: vec![
-                                ("from".into(), "asset".into()),
-                                ("to".into(), "asset".into()),
+                                ("downstream".into(), "asset".into()),
+                                ("upstream".into(), "asset".into()),
                             ],
                         },
                     ],
