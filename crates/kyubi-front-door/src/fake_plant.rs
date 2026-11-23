@@ -1829,6 +1829,7 @@ impl Plant {
                 &Self::schema_dir(),
                 company,
                 &[],
+                None,
                 &std::collections::BTreeMap::new(),
                 // A pack file is read up to 1 MiB; every shipped pack is offered.
                 std::num::NonZeroUsize::new(1 << 20).unwrap_or(std::num::NonZeroUsize::MIN),

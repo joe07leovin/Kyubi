@@ -40,11 +40,14 @@ pub fn choices(
     directory: &Path,
     company: &[String],
     in_use: &[String],
+    site: Option<&str>,
     defaults: &BTreeMap<String, String>,
     limit: NonZeroUsize,
     items: usize,
 ) -> Result<Vec<SchemaChoice>, String> {
     let catalog = Catalog::load_with(directory, company, limit).map_err(|e| e.to_string())?;
+    // Each card's "a value is named" line reads as the published topic: the same site id.
+    let site_id = site_id(site)?;
     let mut out = Vec::new();
     for id in catalog.selectable() {
         if out.len() >= items {
@@ -66,7 +69,14 @@ pub fn choices(
         {
             continue;
         }
-        let mut card = choice(&engine, id.clone(), in_use.contains(&id), defaults, limit);
+        let mut card = choice(
+            &engine,
+            id.clone(),
+            in_use.contains(&id),
+            &site_id,
+            defaults,
+            limit,
+        );
         // A pack a person uploaded is the company's own, unless its card names a category.
         if catalog.is_company(&id) && card.category.is_empty() {
             card.category = COMPANY.to_owned();
@@ -82,6 +92,7 @@ fn choice(
     engine: &Engine,
     id: String,
     in_use: bool,
+    site_id: &str,
     defaults: &BTreeMap<String, String>,
     limit: NonZeroUsize,
 ) -> SchemaChoice {
@@ -107,7 +118,10 @@ fn choice(
         })
         .collect();
     let card = pack.card.clone().unwrap_or_default();
-    let fields = example_fields(engine, defaults, &card.example);
+    let mut fields = example_fields(engine, defaults, &card.example);
+    if !card.site_field.is_empty() {
+        fields.insert(card.site_field.clone(), site_id.to_owned());
+    }
     let example = pack
         .topic_template
         .as_deref()
@@ -202,18 +216,18 @@ pub fn preview(
             defaults: defaults.clone(),
         })
         .map_err(|e| e.to_string())?;
-    let shown = choice(&engine, pack_id.to_owned(), false, defaults, limit);
+    let sample = sample()?;
+    let site_id = site_id(site)?;
+    let shown = choice(
+        &engine,
+        pack_id.to_owned(),
+        false,
+        &site_id,
+        defaults,
+        limit,
+    );
     let card = engine.pack.card.clone().unwrap_or_default();
     let mut fields = example_fields(&engine, defaults, &card.example);
-    let sample: Sample = toml::from_str(include_str!("../../../config/schema-preview.toml"))
-        .map_err(|e| e.to_string())?;
-    // One site id for the topic and the message alike: the box's configured site id, else the
-    // sample's own; the field the pack says names the site takes it (card data).
-    let site_id = site
-        .map(str::trim)
-        .filter(|s| kyubi_core::EdgeId::new(*s).is_ok())
-        .unwrap_or(&sample.edge)
-        .to_owned();
     if !card.site_field.is_empty() {
         fields.insert(card.site_field.clone(), site_id.clone());
     }
@@ -351,3 +365,19 @@ fn encode(
 
 #[cfg(test)]
 mod tests;
+
+/// The preview's sample reading (config/schema-preview.toml).
+fn sample() -> Result<Sample, String> {
+    toml::from_str(include_str!("../../../config/schema-preview.toml")).map_err(|e| e.to_string())
+}
+
+/// One site id for the topic, the message and the "a value is named" line alike: the box's
+/// configured site id, else the sample's own; the field the pack says names the site takes it.
+fn site_id(site: Option<&str>) -> Result<String, String> {
+    let sample = sample()?;
+    Ok(site
+        .map(str::trim)
+        .filter(|s| kyubi_core::EdgeId::new(*s).is_ok())
+        .unwrap_or(&sample.edge)
+        .to_owned())
+}

@@ -8,7 +8,7 @@ fn shipped() -> std::path::PathBuf {
 const LIMIT: NonZeroUsize = NonZeroUsize::new(1 << 20).unwrap();
 
 fn offered() -> Vec<SchemaChoice> {
-    choices(&shipped(), &[], &[], &BTreeMap::new(), LIMIT, 50).unwrap()
+    choices(&shipped(), &[], &[], None, &BTreeMap::new(), LIMIT, 50).unwrap()
 }
 
 #[test]
@@ -38,7 +38,7 @@ fn every_pack_is_offered_with_its_own_card_and_the_recommended_one_first() {
 fn the_example_reads_in_the_chosen_schema() {
     let all = offered();
     let isa95 = all.iter().find(|c| c.id == "isa95").unwrap();
-    assert_eq!(isa95.example, "Group/Site A/Pumping/Line 1/P-101/speed");
+    assert_eq!(isa95.example, "Group/site-a/Pumping/Line 1/P-101/speed");
     let isa88 = all.iter().find(|c| c.id == "isa88").unwrap();
     assert_eq!(isa88.example, "Reactor 1/Agitator/speed");
 }
@@ -202,5 +202,27 @@ fn the_site_id_is_the_same_in_the_topic_and_the_message_and_measures_come_from_t
             isa95.measures.get(kind).is_some_and(|m| !m.is_empty()),
             "{kind}"
         );
+    }
+}
+
+/// The "a value is named" line and the published topic are one form: the same site id, the same
+/// levels, for every pack offered, with the box's site id and without one.
+#[test]
+fn the_named_line_and_the_published_topic_agree() {
+    for site in [None, Some("cork-packaging")] {
+        let cards = choices(&shipped(), &[], &[], site, &BTreeMap::new(), LIMIT, 50).unwrap();
+        for card in cards.iter().filter(|c| !c.example.is_empty()) {
+            let shown = preview(
+                &shipped(),
+                &[],
+                &card.id,
+                None,
+                site,
+                &BTreeMap::new(),
+                LIMIT,
+            )
+            .unwrap();
+            assert_eq!(card.example, shown.sample.topic, "{} {site:?}", card.id);
+        }
     }
 }

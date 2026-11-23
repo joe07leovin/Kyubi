@@ -133,7 +133,8 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
                   measures: shown, changed in place (v27), never hidden behind a disclosure. */}
               <Plate title={t.levelsInOrder} action={shaped ? <button type="button" className="linkish" onClick={reset}>{t.reset}</button> : undefined}>
                 <Levels levels={shown} onChange={(next) => { edit.clear(); setLevels(next); }} />
-                <p className="help">{t.valueNamed} <span className="mono path">{same(shown.map((l) => l.name), pack.levels) ? pack.example : shown.map((l) => l.name).join(t.levelJoin)}</span></p>
+                {/* One form everywhere: the line reads as the published topic (the engine's preview). */}
+                <p className="help">{t.valueNamed} <span className="mono path">{preview.kind === 'ready' ? preview.data.sample.topic : pack.example}</span></p>
               </Plate>
               {/* Collapsed to start with (owner 2026-11-23): one line says what it holds. */}
               <details className="plate machine-types">

@@ -159,6 +159,11 @@ impl Ports {
             &directory,
             &company,
             &selection.packs,
+            channels
+                .edge_id(None)
+                .ok()
+                .map(|id| id.to_string())
+                .as_deref(),
             &selection.defaults,
             limit,
             budget.items.get(),
