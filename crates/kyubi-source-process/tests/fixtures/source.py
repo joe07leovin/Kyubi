@@ -14,6 +14,12 @@ loss_reads = 0
 purpose = "collect"
 offered = None
 
+# A package that cannot start: it says why on its error output and stops before answering.
+if mode == "exit-early":
+    sys.stderr.write("the CA file /missing/ca.pem cannot be read\n")
+    sys.stderr.flush()
+    sys.exit(3)
+
 if delay := os.environ.get("KYUBI_TEST_STARTUP_DELAY_MS"):
     time.sleep(int(delay) / 1000)
 

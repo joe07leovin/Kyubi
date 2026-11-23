@@ -503,6 +503,8 @@ export const en = {
     testFailed: (at: string, cause: string) => `No sample at ${at}: ${cause}`,
     browse: 'Choose points', browsing: 'Browsing…', browseHelp: 'Asks the source what it has. Reads only.',
     noneFound: 'Browse found no points yet.',
+    connecting: 'Starting the adapter and connecting…',
+    listening: (n: number) => `Listening… ${plural(n, 'point', 'points')} so far`,
     pointsCaption: (id: string, found: number, chosen: number) => `Points of ${id}: ${plural(found, 'point', 'points')} found, ${count(chosen)} chosen`,
     pointColumns: { use: 'Read', address: 'Address', name: 'Name in the source', group: 'Group', place: 'Found under', latest: 'Newest value', encoding: 'Type' },
     usePoints: 'Use the chosen points', choosePoint: (address: string) => `Read ${address}`,

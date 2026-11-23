@@ -347,6 +347,7 @@ function Connection({ connection, direction, pack, edit }: {
       <div className="cfg-acts">
         <span className="acts">
           <Button className="btn-2" disabled={edit.busy} busy={edit.running === 'test'} onClick={() => { run('test'); }}>{direction === 'in' ? t.test : t.check}</Button>
+          {edit.running === 'test' || edit.running === 'browse' ? <span className="help" role="status">{edit.progress === null || edit.progress === 0 ? t.connecting : t.listening(edit.progress)}</span> : null}
           {test === null ? <span className="help">{direction === 'in' ? t.testHelp : t.checkHelp}</span> : (
             <span className={test.ok ? 'state state-ok' : 'field-problem'} role="status">
               {test.ok ? (direction === 'in' ? t.testOk(en.at24(test.at_ms, now())) : t.checkOk(en.at24(test.at_ms, now()))) : t.testFailed(en.at24(test.at_ms, now()), test.cause ?? '')}
