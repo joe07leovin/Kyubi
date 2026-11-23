@@ -253,6 +253,83 @@ function NewConnection({ direction, pack, taken, edit, onAdded, onCancel }: {
   );
 }
 
+/** A field whose package words say it holds a JSON array (topic filters, addresses): typed one
+ * per line here, sent as the package's JSON array. */
+export function isListField(field: SetupField): boolean {
+  return field.kind.type === 'text' && /^JSON array\b/u.test(field.help);
+}
+
+/** The lines a list value holds (its JSON array), or the text as one line when it is not one. */
+export function linesOf(value: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(value === '' ? '[]' : value);
+    return Array.isArray(parsed) ? parsed.map(String) : [value];
+  } catch {
+    return [value];
+  }
+}
+
+/** Why each line cannot be one entry, in plain words; empty when all are fine. */
+export function lineProblems(lines: readonly string[]): string[] {
+  const seen = new Set<string>();
+  return lines.flatMap((line, at) => {
+    const entry = line.trim();
+    const why = entry === '' ? t.lineEmpty : entry !== line ? t.lineSpaces : seen.has(entry) ? t.lineTwice : null;
+    seen.add(entry);
+    return why === null ? [] : [t.lineProblem(at + 1, why)];
+  });
+}
+
+function ListField({ id, field, value, onChange }: { readonly id: string; readonly field: SetupField; readonly value: string; readonly onChange: (v: string) => void }) {
+  const [text, setText] = useState(() => linesOf(value).join('\n'));
+  const lines = text.split('\n').filter((line, at, all) => !(line === '' && at === all.length - 1));
+  const problems = lineProblems(lines);
+  return (
+    <div className="field-with-help">
+      <label htmlFor={id}>{field.label}</label>
+      <textarea id={id} className="input" rows={Math.min(LIST_ROWS.most, Math.max(LIST_ROWS.least, lines.length + 1))} value={text} required={field.required}
+        onChange={(e) => { setText(e.target.value); const next = e.target.value.split('\n').map((l) => l.trim()).filter((l) => l !== ''); onChange(JSON.stringify(next)); }} />
+      <p className="help">{t.onePerLine} {field.help.replace(/^JSON array[;,.]?\s*/u, '')}</p>
+      {problems.map((why) => <p key={why} className="field-problem" role="alert">{why}</p>)}
+    </div>
+  );
+}
+
+/** Units a duration is typed in: the value is still sent in milliseconds, as declared. */
+const MS_PER_S = 1000;
+const S_PER_MIN = 60;
+const MIN_PER_H = 60;
+const DURATION_UNITS = [['ms', 1], ['s', MS_PER_S], ['min', MS_PER_S * S_PER_MIN], ['h', MS_PER_S * S_PER_MIN * MIN_PER_H]] as const;
+/** A list box grows with its lines, between these. */
+const LIST_ROWS = { least: 2, most: 8 } as const;
+
+/** A duration in words: "1 minute", "86,400,000 ms" reads "24 hours". */
+export function inWords(ms: number): string {
+  const unit = [...DURATION_UNITS].reverse().find(([, by]) => ms >= by && ms % by === 0) ?? DURATION_UNITS[0];
+  return t.duration(ms / unit[1], unit[0]);
+}
+
+function DurationField({ id, field, min, max, value, onChange }: { readonly id: string; readonly field: SetupField; readonly min: number; readonly max: number; readonly value: string; readonly onChange: (v: string) => void }) {
+  const ms = value === '' ? null : Number(value);
+  const start = ms === null || !Number.isFinite(ms) ? DURATION_UNITS[0] : ([...DURATION_UNITS].reverse().find(([, by]) => ms >= by && ms % by === 0) ?? DURATION_UNITS[0]);
+  const [unit, setUnit] = useState<string>(start[0]);
+  const by = DURATION_UNITS.find(([u]) => u === unit)?.[1] ?? 1;
+  const shown = ms === null || !Number.isFinite(ms) ? '' : String(ms / by);
+  return (
+    <div className="field-with-help">
+      <label htmlFor={id}>{field.label}</label>
+      <span className="duration">
+        <input id={id} className="input" inputMode="decimal" value={shown} required={field.required}
+          onChange={(e) => { const typed = e.target.value.trim(); onChange(typed === '' ? '' : String(Math.round(Number(typed) * by))); }} />
+        <select className="select" aria-label={t.unitOf(field.label)} value={unit} onChange={(e) => { setUnit(e.target.value); }}>
+          {DURATION_UNITS.map(([u]) => <option key={u} value={u}>{t.durationUnit(u)}</option>)}
+        </select>
+      </span>
+      <p className="help">{[field.help, t.durationRange(inWords(min), inWords(max))].filter((x) => x !== '').join(' ')}</p>
+    </div>
+  );
+}
+
 /** A field that takes a file the package reads (its own words say PEM): uploaded, never typed as a
  * path the service could not read. */
 export function isFileField(field: SetupField): boolean {
@@ -390,6 +467,12 @@ function Field({ id, field, value, onChange, connection }: { readonly id: string
         {help === '' ? null : <p className="help">{help}</p>}
       </div>
     );
+  }
+  if (isListField(field)) {
+    return <ListField id={id} field={field} value={value} onChange={onChange} />;
+  }
+  if (kind.type === 'unsigned' && kind.unit === 'ms') {
+    return <DurationField id={id} field={field} min={kind.min} max={kind.max} value={value} onChange={onChange} />;
   }
   return (
     <div className="field-with-help">

@@ -1270,3 +1270,8 @@ th.narrow, td.narrow { width: var(--check-col); }
 .kinds-found { display: flex; flex-direction: column; gap: var(--space-1); margin: 0 0 var(--space-3); }
 .chip-row { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 .adapter-grid > .pkg-open { grid-column: 1 / -1; }
+/* Focus on a field (owner 2026-11-23): a 2px blue outline 2px off the field, and 8px between a
+   field and the button under it, so the ring never meets the next control. */
+:where(input, select, textarea):focus-visible { outline: var(--focus) solid var(--blued); outline-offset: var(--focus); }
+.secret, .field-with-help, .field, .certificate { gap: var(--space-2); }
+.duration { display: flex; gap: var(--space-2); align-items: center; } .duration .input { flex: 1 1 auto; min-width: 0; }
