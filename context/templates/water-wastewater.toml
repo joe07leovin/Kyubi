@@ -6,8 +6,8 @@ description = "ISA-95 with the process pack: pumping stations, mains, tanks and 
 schema = "isa95"
 naming = "industrial"
 ontology = "ONT-001"
-sources = ["native-mqtt-in", "native-opcua", "native-dnp3"]
-outputs = ["native-postgres", "native-mqtt"]
+sources = ["native-mqtt-in", "kyubi-opcua-native", "native-dnp3"]
+outputs = ["native-postgres", "kyubi-mqtt-json"]
 stack = ["historian", "dashboards"]
 samples = ["Water utility/Plant North/Pumping station 1/Pump P-101/flow", "Water utility/Plant North/Clear water tank T-2/level"]
 

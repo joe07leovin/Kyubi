@@ -1,0 +1,7 @@
+# How the program hosts every source package, whatever its kind. Sizes: bytes.
+# A site replaces this file with its own copy in the state folder (source-host.toml).
+
+# The last bytes of a source package's error output kept and shown, with its exit and with
+# resolved credentials removed, beside a failure (a test, a browse, a stopped source).
+# Without it a package that stops leaves only "connection closed".
+kept_output_bytes = 4096

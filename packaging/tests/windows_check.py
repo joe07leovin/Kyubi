@@ -317,11 +317,94 @@ def adapters(machine, installer):
     until(lambda: machine.state() == "MISSING" and not KYUBI.exists(), "the service and program to go", 120)
 
 
+def setup_edit(door, token, edit):
+    """One set-up draft edit as the screens make it: review on the draft, apply, wait for its job.
+    Returns the job's last progress."""
+    status, current = door_call(door, "POST", "/v1/look", {"operation": "setup_draft"}, token)
+    assert status == 200, (status, current)
+    status, review = door_call(door, "POST", "/v1/set-up/review",
+                               {"resource": "draft", "candidate": {"id": "setup-draft", "digest": current["view"]},
+                                "edit": edit}, token)
+    assert status == 200, (status, review)
+    digest = review.get("digest") or review.get("review", {}).get("digest")
+    status, job = door_call(door, "POST", "/v1/set-up/apply", {"digest": digest, "approvals": []}, token)
+    assert status == 200, (status, job)
+    progress = {}
+    def ended():
+        nonlocal progress
+        progress = door_call(door, "POST", "/v1/jobs/progress", job, token)[1]
+        return progress.get("state") in ("complete", "failed")
+    until(ended, f"the set-up edit {edit['edit']}", 180)
+    return progress
+
+
+@step("an MQTT TLS source in set-up (service account): Choose points lists what the broker has")
+def mqtt_tls_browse(machine, installer, mosquitto, tls):
+    """The owner's case: the service, a set-up draft only (nothing applied), an MQTT source over
+    TLS with its CA under the settings folder and its login in the secret store. Choose points
+    starts the adapter as the service's account and lists the points a publisher sends."""
+    mosquitto, tls = Path(mosquitto), Path(tls)
+    for needed in [mosquitto / "mosquitto.exe", mosquitto / "mosquitto_pub.exe",
+                   tls / "ca.pem", tls / "server.pem", tls / "server.key"]:
+        assert needed.is_file(), f"missing {needed}"
+    work = Path(tempfile.mkdtemp(prefix="kyubi-mqtt-tls-"))
+    (work / "mosquitto.conf").write_text(
+        "listener 8883 127.0.0.1\n"
+        f"cafile {tls / 'ca.pem'}\ncertfile {tls / 'server.pem'}\nkeyfile {tls / 'server.key'}\n"
+        "allow_anonymous true\n", encoding="utf-8")
+    broker = subprocess.Popen([str(mosquitto / "mosquitto.exe"), "-c", str(work / "mosquitto.conf")])
+    publisher = None
+    try:
+        run([installer, "/S", "/ROLE=everything"], timeout=600)
+        until(lambda: KYUBI.is_file(), "the program", 60)
+        door = tomllib.loads((SETTINGS / "front-door.toml").read_text())["bind"]
+        text = (DATA / "first-run-code.txt").read_text(encoding="utf-8")
+        code = re.search(r"^One-time code: (\d{4}-\d{4})\s*$", text, re.M).group(1)
+        status, body = first_run_post(door, "/v1/first-run/admin", {"code": code, "name": "check", "password": "check-password-" + "x" * 8})
+        assert status == 200, (status, body)
+        token = json.loads(body)["token"]
+        # The CA where the owner put it: the settings folder, readable by the service.
+        ca = SETTINGS / "broker-ca.pem"
+        ca.write_bytes((tls / "ca.pem").read_bytes())
+        status, choices = door_call(door, "POST", "/v1/look", {"operation": "setup_choices"}, token)
+        mqtt = next(a for a in choices["adapters"] if a["id"] == "native-mqtt-in")
+        assert setup_edit(door, token, {"edit": "add", "direction": "in", "id": "broker-1",
+                                        "adapter": mqtt["id"], "version": mqtt["version"]})["state"] == "complete"
+        assert setup_edit(door, token, {"edit": "settings", "id": "broker-1", "values": {
+            "host": "localhost", "port": "8883", "tls": "true", "ca_file": str(ca),
+            "language": "topic-value.json", "topics": '["plant/#"]', "client_id_prefix": "kyubi-check-"}})["state"] == "complete"
+        publisher = subprocess.Popen(
+            ["cmd", "/c", f"for /L %i in (1,1,200) do @\"{mosquitto / 'mosquitto_pub.exe'}\" -h localhost -p 8883 "
+             f"--cafile \"{tls / 'ca.pem'}\" -t plant/line1/pump3/speed -m %i & timeout /t 1 >nul"])
+        assert setup_edit(door, token, {"edit": "browse", "id": "broker-1"})["state"] == "complete"
+        status, current = door_call(door, "POST", "/v1/look", {"operation": "setup_draft"}, token)
+        source = next(c for c in current["draft"]["sources"] if c["id"] == "broker-1")
+        found = [p["channel"]["address"] for p in source["found"]]
+        cause = (source.get("test") or {}).get("cause")
+        assert "plant/line1/pump3/speed" in found, f"browse found {found}; said {cause!r}"
+        # Nothing was applied: the source lives only in the draft.
+        status, flows = door_call(door, "POST", "/v1/look", {"operation": "sources"}, token)
+        assert "broker-1" not in json.dumps(flows), "the browse applied the source"
+        # Never silent: the browse and its outcome are in the program's log.
+        logged = host_log()
+        assert "Browse of source broker-1" in logged, "the browse left nothing in the log"
+        assert "\u00e2\u20ac" not in logged, "the log holds double-encoded text"
+        print(f"    TLS browse as the service found {len(found)} point(s) before anything was applied")
+    finally:
+        if publisher:
+            publisher.kill()
+        broker.kill()
+        run([str(PROGRAM / "Uninstall.exe"), "/S", "/DELETEDATA"], check=False, timeout=600)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--installer", required=True)
     parser.add_argument("--role", default=PACKAGE["role_default"],
                         help="a role this installer offers, for the last step")
+    parser.add_argument("--mosquitto", help="a folder with mosquitto.exe and mosquitto_pub.exe: "
+                        "adds the MQTT TLS browse step (with --tls)")
+    parser.add_argument("--tls", help="a folder with ca.pem, server.pem and server.key for that broker")
     parser.add_argument("--wizard", action="store_true",
                         help="walk the first run (uses the code): admin, and the set-up lists the "
                              "adapters the installer ticked for the role")
@@ -342,6 +425,8 @@ def main():
         role(machine, str(Path(args.installer).resolve()), args.role, args.wizard)
         reset(machine, str(Path(args.installer).resolve()), args.role)
         adapters(machine, str(Path(args.installer).resolve()))
+        if args.mosquitto and args.tls:
+            mqtt_tls_browse(machine, str(Path(args.installer).resolve()), args.mosquitto, args.tls)
     finally:
         if producer:
             producer.kill()

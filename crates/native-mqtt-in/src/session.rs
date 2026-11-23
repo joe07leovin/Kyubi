@@ -145,7 +145,10 @@ impl Subscription {
             options.set_credentials(login.username(), login.password());
         }
         if let Some(tls) = &endpoint.tls {
-            let config = tls.client_config().map_err(|_| Failure::Tls)?;
+            let config = tls.client_config().map_err(|cause| {
+                eprintln!("TLS settings refused: {cause}");
+                Failure::Tls
+            })?;
             options.set_transport(Transport::Tls(TlsConfiguration::Rustls(config)));
         }
         // Room for one acknowledgement per delivery in flight, plus the subscription.
@@ -162,12 +165,26 @@ impl Subscription {
         let mut connected = false;
         loop {
             match timeout_at(deadline, events.poll()).await {
-                Err(_) => return Err(Failure::Unreachable),
+                Err(_) => {
+                    eprintln!(
+                        "no answer from the broker {}:{} within {} ms",
+                        endpoint.host,
+                        endpoint.port,
+                        endpoint.connect_timeout.as_millis()
+                    );
+                    return Err(Failure::Unreachable);
+                }
                 Ok(Err(error)) if connected => {
-                    let _ = error;
+                    eprintln!("the broker closed the subscription: {error}");
                     return Err(Failure::SubscriptionClosed);
                 }
-                Ok(Err(error)) => return Err(classify(&error)),
+                Ok(Err(error)) => {
+                    eprintln!(
+                        "cannot connect to the broker {}:{}: {error}",
+                        endpoint.host, endpoint.port
+                    );
+                    return Err(classify(&error));
+                }
                 Ok(Ok(Event::Incoming(Packet::ConnAck(_)))) => connected = true,
                 Ok(Ok(Event::Incoming(Packet::SubAck(ack)))) => {
                     if ack.return_codes.len() != filters.len() {

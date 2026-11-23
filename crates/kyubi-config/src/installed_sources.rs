@@ -14,6 +14,25 @@ use std::{
 
 /// Source-owner seed for candidate generation only, never a live fallback.
 pub const DEFAULTS: &str = include_str!("../../../config/source-process-defaults.toml");
+/// Shipped hosting of every source package (`config/source-host.toml`).
+pub const SOURCE_HOST: &str = include_str!("../../../config/source-host.toml");
+/// File name a site uses, in the state folder, to replace [`SOURCE_HOST`].
+pub const SOURCE_HOST_FILE: &str = "source-host.toml";
+
+/// How the program hosts every source package.
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SourceHost {
+    /// The last bytes of a package's error output kept and shown beside a failure.
+    pub kept_output_bytes: std::num::NonZeroUsize,
+}
+
+/// The site's source hosting (`site`, the text of its own file) or the shipped one.
+/// # Errors
+/// The text is not valid source-host settings.
+pub fn source_host(site: Option<&str>) -> Result<SourceHost, crate::input::TomlInputError> {
+    crate::input::parse_toml(site.unwrap_or(SOURCE_HOST))
+}
 
 /// One verified process launch; composition converts it into process infrastructure's spec.
 pub struct Launch {
@@ -420,6 +439,20 @@ pub fn selected_document(
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shipped_and_site_source_hosting_load() {
+        assert_eq!(source_host(None).unwrap().kept_output_bytes.get(), 4096);
+        assert_eq!(
+            source_host(Some("kept_output_bytes = 64\n"))
+                .unwrap()
+                .kept_output_bytes
+                .get(),
+            64
+        );
+        assert!(source_host(Some("kept_output_bytes = 0\n")).is_err());
+        assert!(source_host(Some("other = 1\n")).is_err());
+    }
 
     #[test]
     fn package_environment_uses_explicit_private_storage_without_ambient_variables() {
