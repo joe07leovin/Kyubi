@@ -582,3 +582,29 @@ fn a_rule_offered_by_central_waits_for_the_site_and_keeps_its_binding() {
     assert_eq!(entry.running, Some(1));
     assert!(entry.bound, "the site's binding is sealed here");
 }
+
+/// Promotion's bounds come from the rules runtime settings; a site file from before them takes
+/// the shipped ones.
+#[test]
+fn promotion_bounds_are_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config(dir.path());
+    assert_eq!(
+        crate::runtime::promotion(&config)
+            .waiting_from_central
+            .get(),
+        100
+    );
+    let shipped = include_str!("../rules-runtime.toml");
+    let start = shipped.find("[promotion]").unwrap();
+    let end = start + shipped[start..].find("\n[").unwrap();
+    let older = format!("{}{}", &shipped[..start], &shipped[end + 1..]);
+    std::fs::write(config.with_file_name("rules-runtime.toml"), older).unwrap();
+    assert!(
+        crate::runtime::Settings::load(&config)
+            .unwrap()
+            .promotion
+            .is_none()
+    );
+    assert_eq!(crate::runtime::promotion(&config).files.get(), 10_000);
+}

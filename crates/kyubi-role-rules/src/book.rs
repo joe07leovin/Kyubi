@@ -810,9 +810,10 @@ pub(crate) fn export(config: &Path, tree: &Path) -> anyhow::Result<()> {
         .join("export-key");
     let key = kyubi_promotion::key::load_or_make(&key_path)?;
     let public = kyubi_promotion::key::public_of(&key.pkcs8)?;
+    let bounds = crate::runtime::promotion(config);
     let budget = kyubi_promotion::export::Budget {
-        files: 10_000,
-        bytes: 64 << 20,
+        files: bounds.files.get(),
+        bytes: bounds.bytes.get(),
     };
     let done = kyubi_promotion::export::export(
         tree,
@@ -909,7 +910,9 @@ pub(crate) fn promote_check(config: &Path, from: &Path, to: &Path) -> anyhow::Re
         &trust,
         strict,
         &words,
-        kyubi_promotion::check::Budget { files: 10_000 },
+        kyubi_promotion::check::Budget {
+            files: crate::runtime::promotion(config).files.get(),
+        },
     )?;
     for change in &report.changes {
         let (now, was) = change.versions;
@@ -961,7 +964,7 @@ pub(crate) fn drift(config: &Path, tree: &Path) -> anyhow::Result<()> {
         tree,
         &trust,
         strict,
-        10_000,
+        crate::runtime::promotion(config).files.get(),
     )?;
     for item in &found {
         let mark = if item.needs_a_decision() {
@@ -975,9 +978,6 @@ pub(crate) fn drift(config: &Path, tree: &Path) -> anyhow::Result<()> {
     anyhow::ensure!(decide == 0, "{decide} rules need a decision");
     Ok(())
 }
-
-/// How many versions offered by central may wait on one site before it refuses more.
-const MAX_WAITING_FROM_CENTRAL: usize = 100;
 
 /// Who a version offered by central was asked by, in the book.
 const CENTRAL: &str = "central";
@@ -1000,7 +1000,12 @@ pub(crate) enum Received {
 /// The trust list or the file cannot be read, the file is refused, or the site already holds as
 /// many waiting offers as it may.
 pub(crate) fn receive(config: &Path, file: &Path, at_ms: i64) -> anyhow::Result<Received> {
-    receive_within(config, file, at_ms, MAX_WAITING_FROM_CENTRAL)
+    receive_within(
+        config,
+        file,
+        at_ms,
+        crate::runtime::promotion(config).waiting_from_central.get(),
+    )
 }
 
 fn receive_within(config: &Path, file: &Path, at_ms: i64, most: usize) -> anyhow::Result<Received> {

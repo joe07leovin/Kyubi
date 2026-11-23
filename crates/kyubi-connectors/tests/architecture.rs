@@ -3039,3 +3039,87 @@ fn commands_reach_the_engine_only_as_listed() {
          that reaches less lowers COMMANDS_REACHING_THE_ENGINE in the same commit"
     );
 }
+
+// ---- Promotion (tasks/lanes/promotion.md) ----
+
+/// The files outside kyubi-promotion that read a definition file from a repo. May only shrink.
+const READS_DEFINITION_FILES: [&str; 1] = ["kyubi-role-rules/src/book.rs"];
+
+/// Git is the exchange, never the source of truth: kyubi-promotion reaches no log (it depends on
+/// the strict loader and the file utility only), and a function that reads a repo file as a
+/// definition seals nothing itself; it may only propose a waiting version, which runs once a
+/// person on the site approves it through the rule book.
+#[test]
+fn nothing_runs_from_a_repo_file_without_a_local_approval() {
+    let meta = metadata();
+    let workspace = workspace_packages(&meta);
+    let promotion = workspace["kyubi-promotion"];
+    let deps: BTreeSet<String> = promotion
+        .dependencies
+        .iter()
+        .filter(|d| d.kind == cargo_metadata::DependencyKind::Normal)
+        .filter(|d| workspace.contains_key(&d.name))
+        .map(|d| d.name.clone())
+        .collect();
+    let allowed: BTreeSet<String> = ["kyubi-strict", "kyubi-fs"]
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect();
+    assert!(
+        deps.is_subset(&allowed),
+        "kyubi-promotion reaches beyond the loader and the file utility: {deps:?}"
+    );
+    let mut readers = BTreeSet::new();
+    let mut sealing = Vec::new();
+    for (path, text) in production_files() {
+        if path.starts_with("kyubi-promotion/") {
+            continue;
+        }
+        let mut chunks: Vec<String> = vec![String::new()];
+        for line in text.lines() {
+            let t = line.trim_start();
+            if t.starts_with("fn ") || t.starts_with("pub fn ") || t.starts_with("pub(crate) fn ") {
+                chunks.push(String::new());
+            }
+            let last = chunks.last_mut().expect("one chunk");
+            last.push_str(line);
+            last.push('\n');
+        }
+        for chunk in chunks {
+            if !chunk.contains("kyubi_promotion::file::read(") {
+                continue;
+            }
+            readers.insert(path.clone());
+            let seals = [
+                "seal(",
+                "seal_if(",
+                "RuleDefinition",
+                "BindingDefinition",
+                "RuleDecision",
+            ]
+            .iter()
+            .any(|w| chunk.contains(w));
+            if seals {
+                let name = chunk.lines().next().unwrap_or("").trim().to_owned();
+                sealing.push(format!("{path}: {name}"));
+            }
+        }
+    }
+    assert!(
+        sealing.is_empty(),
+        "functions that read a repo file and seal it themselves: {sealing:?}"
+    );
+    let listed: BTreeSet<String> = READS_DEFINITION_FILES
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect();
+    assert!(
+        readers.is_subset(&listed),
+        "new readers of repo definition files (may only shrink): {:?}",
+        readers.difference(&listed).collect::<Vec<_>>()
+    );
+    assert_eq!(
+        readers, listed,
+        "a reader left: shrink READS_DEFINITION_FILES"
+    );
+}
