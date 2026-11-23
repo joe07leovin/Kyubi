@@ -82,3 +82,4 @@ protocol code of any package; R6 (commands).
 | tests | | command, contract, gateway, the write and intake packages: 117 passed; architecture 35; runtime_documents ok |
 | affected (base origin/main, 94 crates, head df90b2d3) | | fmt, clippy, architecture ok; 2,615 passed, 1 failed: the storage refusal |
 | main merged again | | origin/main afa846c3: its new native-clamav-scan (a one-shot scanner) starts through the shared runtime's new blocking entry (`main_blocking`: manifest flag, serve in place, stop line; a cause with no words says nothing, so a closed output still fails silently); the list stays at 6 |
+| affected (base origin/main, 110 crates, head 95e563d1) | | main merged; its new native-http-json-write moves onto the shared runtime and the write contract; fmt, clippy, architecture ok; 2,842 passed, 1 failed: the storage refusal |
