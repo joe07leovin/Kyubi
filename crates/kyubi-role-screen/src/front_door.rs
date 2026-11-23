@@ -2018,6 +2018,9 @@ impl Ports {
             } => self
                 .measures(&parent, after.as_ref(), limit)
                 .map(R::Measures),
+            Q::Relationships { machine } => self
+                .relationships(&machine, budget.items)
+                .map(|view| R::Relationships(Box::new(view))),
             Q::Plant {
                 parent,
                 after,
@@ -2850,6 +2853,8 @@ mod hub;
 #[path = "front_door_syntax.rs"]
 mod syntax;
 pub(crate) use syntax::RuleNames;
+#[path = "front_door_relationships.rs"]
+mod relationships;
 #[path = "front_door_tags.rs"]
 mod tags;
 #[path = "front_door_views.rs"]

@@ -332,6 +332,11 @@ pub enum LookQuery {
         /// The rule's identity.
         id: Name,
     },
+    /// One machine's relationships and its kind's rules.
+    Relationships {
+        /// The machine, by its plant node id.
+        machine: Name,
+    },
     /// Downsampled history of named signals over a range, from the trend read side.
     Trend {
         /// The signals, by exact source identity and address.
@@ -442,7 +447,8 @@ impl LookQuery {
             | Self::SignalNames { .. }
             | Self::Rules {}
             | Self::Learning {}
-            | Self::Rule { .. } => None,
+            | Self::Rule { .. }
+            | Self::Relationships { .. } => None,
         }
     }
 }
@@ -552,6 +558,8 @@ pub enum LookReply {
     Learning(crate::views::LearningView),
     /// One rule.
     Rule(Box<RuleView>),
+    /// One machine's relationships.
+    Relationships(Box<crate::views::RelationshipsView>),
     /// Downsampled history.
     Trend(crate::views::TrendView),
     /// The site's schemas.
@@ -610,6 +618,7 @@ impl LookReply {
                 | (LookQuery::Rules {}, Self::Rules(_))
                 | (LookQuery::Learning {}, Self::Learning(_))
                 | (LookQuery::Rule { .. }, Self::Rule(_))
+                | (LookQuery::Relationships { .. }, Self::Relationships(_))
                 | (LookQuery::Trend { .. }, Self::Trend(_))
                 | (LookQuery::Flows {}, Self::Flows(_))
                 | (LookQuery::Schemas {}, Self::Schemas(_))
@@ -650,6 +659,7 @@ impl LookReply {
             Self::Rules(v) => v.items.len(),
             Self::Learning(v) => v.packs.len(),
             Self::Rule(v) => v.versions.len().max(v.sites.len()),
+            Self::Relationships(v) => v.has_part.len().max(v.rules.len()),
             Self::Trend(v) => v.series.len(),
             Self::Flows(v) => v.sources.len().max(v.outputs.len()),
             Self::Schemas(v) => v.items.len(),

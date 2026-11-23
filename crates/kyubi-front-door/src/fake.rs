@@ -429,6 +429,7 @@ impl Look for FakeEngine {
             | LookQuery::Viewer {}
             | LookQuery::Rules {}
             | LookQuery::Rule { .. }
+            | LookQuery::Relationships { .. }
             | LookQuery::Schemas {}
             | LookQuery::Schema { .. }
             | LookQuery::SignalNames { .. } => Err(Error::Unsupported),

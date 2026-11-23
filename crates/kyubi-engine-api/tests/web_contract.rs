@@ -172,6 +172,9 @@ fn samples() -> serde_json::Value {
             after: None,
             limit: NonZeroUsize::MIN,
         },
+        LookQuery::Relationships {
+            machine: name("n1"),
+        },
         LookQuery::Unsure {
             after: None,
             limit: NonZeroUsize::MIN,
@@ -329,6 +332,25 @@ fn samples() -> serde_json::Value {
             page: Page { items: vec![PlantNode { measures: 1, id: name("n1"), level: Some("site".into()), label: "Plant".into(), class: None, children: 1 }], next: None },
         },
         "machines": MachinesView { view: digest(), total: 1, places: 1, page: Page { items: vec![MachineView { node: PlantNode { id: name("n1"), label: "Press 1".into(), level: Some("custom-owner".into()), class: Some("press".into()), children: 0, measures: 1 }, place: "Packaging".into(), schema: "company-schema".into(), kind: Some("press".into()), requirements: vec!["press must have temperature".into()], sources: vec!["press-1".into()], last: None }], next: None } },
+        "relationships": RelationshipsView {
+            machine: PlantNode { id: name("n1"), label: "P-101".into(), level: Some("equipment".into()), class: Some("centrifugal pump".into()), children: 0, measures: 1 },
+            schema: "isa95-isa88".into(),
+            is_a: vec!["centrifugal pump".into(), "pump".into()],
+            part_of: vec![PlantNode { id: name("n2"), label: "Line 1".into(), level: Some("unit".into()), class: None, children: 0, measures: 1 }, PlantNode { id: name("n3"), label: "Packing 2".into(), level: Some("area".into()), class: None, children: 0, measures: 1 }],
+            has_part: vec![PlantNode { id: name("n4"), label: "Seal S-101".into(), level: Some("equipment".into()), class: Some("seal".into()), children: 0, measures: 1 }],
+            has_part_not_shown: 0,
+            feeds: vec![],
+            fed_by: vec![],
+            rules: vec![
+                KindRuleView { effect: KindRuleEffect::Must, measures: vec!["pressure".into()], sentence: "pump must have pressure".into(), kind: "pump".into(), found: vec![RuleSignal { tag: tag.clone(), name: "PT-101".into(), unit: Some("bar".into()) }] },
+                KindRuleView { effect: KindRuleEffect::Must, measures: vec!["flow".into()], sentence: "pump must have flow".into(), kind: "pump".into(), found: vec![] },
+                KindRuleView { effect: KindRuleEffect::MustNot, measures: vec!["level".into()], sentence: "pump must not have level".into(), kind: "pump".into(), found: vec![] },
+            ],
+            tables: vec![
+                ModelTableView { entity: "asset".into(), columns: vec!["kind".into(), "label".into(), "level".into()], references: vec![] },
+                ModelTableView { entity: "part".into(), columns: vec!["child".into(), "parent".into()], references: vec![("child".into(), "asset".into()), ("parent".into(), "asset".into())] },
+            ],
+        },
         "measures": MeasuresView { machine: None, view: digest(), node: PlantNode { id: name("n1"), label: "Press 1".into(), level: None, class: None, children: 0, measures: 1 }, parent: None, total: 1, page: Page { items: vec![MeasureView { tag: tag.clone(), measure: "oil temperature".into(), kind: Some("reading".into()), unit: Some("degC".into()), reading: Some(ReadingView { source: Some("press-1".into()), address: Some("D:100".into()), point: "press-1 D:100".into(), meaning: None, value: Some("41".into()), unit: Some("degC".into()), quality: Some("good".into()), at_ms: Some(1), gap: None, unconfirmed: false, parts: vec![] }) }], next: None } },
         "name_groups": NameGroupsView {
             view: digest(),

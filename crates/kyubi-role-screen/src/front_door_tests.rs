@@ -3273,3 +3273,105 @@ fn site_tags_reads_the_naming_pattern_places_all_that_fit_as_one_group_and_undoe
         assert_eq!((undone.placed, undone.waiting), (0, 18));
     });
 }
+
+#[test]
+fn a_confirmed_machine_shows_where_it_sits_what_it_is_and_which_rules_its_signals_answer() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    let ports = ports(&config);
+    let view = unsure(&ports);
+    let stored = ports.prepared().unwrap();
+    let tag = view
+        .page
+        .items
+        .iter()
+        .find(|item| {
+            item.problems.is_empty()
+                && stored.rows.iter().any(|row| {
+                    row.device == item.tag.device
+                        && row.address == item.tag.address
+                        && row.uom == "degC"
+                })
+        })
+        .unwrap()
+        .tag
+        .clone();
+    run(async {
+        let digest = review(
+            &ports,
+            &person("operator"),
+            // A tank's temperature: "tank can have temperature", "tank is a vessel" (ONT-001).
+            change(
+                view.view,
+                api::MappingEdit::Correct {
+                    tag: tag.clone(),
+                    cells: BTreeMap::from([
+                        ("equipment_class".to_owned(), "tank".to_owned()),
+                        ("signal_property".to_owned(), "temperature".to_owned()),
+                    ]),
+                    evidence: String::new(),
+                },
+            ),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            apply(&ports, &person("operator"), digest).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
+    });
+    let prepared = ports.prepared().unwrap();
+    let owner = prepared.machines[0].clone();
+    // The machine carries its rows' kind (it used to sit only on the signal's node).
+    assert_eq!(owner.kind.as_deref(), Some("tank"));
+    let api::LookReply::Relationships(seen) = ports
+        .look_now(
+            api::LookQuery::Relationships {
+                machine: owner.node.id.clone(),
+            },
+            budget(),
+        )
+        .unwrap()
+    else {
+        panic!("relationships answers relationships");
+    };
+    assert_eq!(seen.machine.id, owner.node.id);
+    // "part of": its place first, up to the top of the plant tree.
+    assert_eq!(
+        seen.part_of.first().map(|n| n.label.as_str()),
+        Some(owner.place.as_str())
+    );
+    assert!(seen.part_of.iter().all(|n| n.level.is_some()));
+    // "is a": its own kind first, then what the packs say it is a kind of.
+    assert_eq!(seen.is_a, ["tank", "vessel"]);
+    // The kind's rules from the packs; the confirmed signal answers one of them.
+    assert!(!seen.rules.is_empty());
+    assert!(
+        seen.rules
+            .iter()
+            .all(|r| !r.sentence.is_empty() && !r.measures.is_empty())
+    );
+    assert!(
+        seen.rules
+            .iter()
+            .any(|r| r.found.iter().any(|f| f.tag == tag)),
+        "{:#?}",
+        seen.rules
+    );
+    // How a SQL output lays the model out: entities with their references.
+    assert!(seen.tables.iter().any(|t| !t.references.is_empty()));
+    // Flows are not in the model yet.
+    assert!(seen.feeds.is_empty() && seen.fed_by.is_empty());
+    // An unknown machine is not found.
+    assert_eq!(
+        ports
+            .look_now(
+                api::LookQuery::Relationships {
+                    machine: api::Name::new("n000").unwrap(),
+                },
+                budget(),
+            )
+            .err(),
+        Some(api::Error::NotFound)
+    );
+}

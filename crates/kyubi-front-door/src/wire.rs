@@ -71,6 +71,7 @@ impl Serialize for Look<'_> {
             LookReply::Rules(value) => value.serialize(s),
             LookReply::Learning(value) => value.serialize(s),
             LookReply::Rule(value) => value.serialize(s),
+            LookReply::Relationships(value) => value.serialize(s),
             LookReply::Trend(value) => value.serialize(s),
             LookReply::Schemas(value) => value.serialize(s),
             LookReply::AskSetup(value) => value.serialize(s),

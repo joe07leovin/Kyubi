@@ -502,6 +502,87 @@ pub struct PlantNode {
     pub children: u64,
 }
 
+/// What a machine's kind should have, from the packs, checked on its own signals.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KindRuleEffect {
+    /// "must have".
+    Must,
+    /// "usually has".
+    Usual,
+    /// "can have".
+    Can,
+    /// "must not have".
+    MustNot,
+}
+
+/// One signal of the machine that answers a rule.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleSignal {
+    /// The tag, by its source identity.
+    pub tag: TagRef,
+    /// Its name at the source.
+    pub name: String,
+    /// Its unit, when the mapping knows it.
+    pub unit: Option<String>,
+}
+
+/// One rule of the machine's kind and the signals that answer it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KindRuleView {
+    /// How strong the rule is.
+    pub effect: KindRuleEffect,
+    /// The measures that would answer it (any one), as the pack words them.
+    pub measures: Vec<String>,
+    /// The pack's own sentence.
+    pub sentence: String,
+    /// The kind that declares it (the machine's own, or one it is a kind of).
+    pub kind: String,
+    /// This machine's signals that answer it; empty when none does.
+    pub found: Vec<RuleSignal>,
+}
+
+/// One entity of the model as a SQL output lays it out: its columns and what they refer to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModelTableView {
+    /// The entity (assets, parts, points), as the schema pack names it.
+    pub entity: String,
+    /// Its columns, in the pack's order.
+    pub columns: Vec<String>,
+    /// Columns that refer to another entity: (column, entity).
+    pub references: Vec<(String, String)>,
+}
+
+/// One machine's neighbourhood in the confirmed model, its kind's rules checked live, and how
+/// a SQL output lays the model out. Vocabulary comes from the packs only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RelationshipsView {
+    /// The machine.
+    pub machine: PlantNode,
+    /// The schema pack it is read with.
+    pub schema: String,
+    /// "is a": its kind, then what that is a kind of, nearest first.
+    pub is_a: Vec<String>,
+    /// "part of": what holds it, nearest first.
+    pub part_of: Vec<PlantNode>,
+    /// "has part": what it holds, at most the screen's page.
+    pub has_part: Vec<PlantNode>,
+    /// Parts past that page.
+    pub has_part_not_shown: u64,
+    /// "feeds": confirmed flows to other machines (none until the model holds flows).
+    pub feeds: Vec<PlantNode>,
+    /// "fed by": confirmed flows from other machines.
+    pub fed_by: Vec<PlantNode>,
+    /// Its kind's rules, each with the signals that answer it.
+    pub rules: Vec<KindRuleView>,
+    /// The model's entities as a SQL output lays them out.
+    pub tables: Vec<ModelTableView>,
+}
+
 /// Tags the plant tree does not hold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

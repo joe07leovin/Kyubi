@@ -122,6 +122,13 @@ impl Model {
                     });
                 node.bindings
                     .push((row.device.clone(), row.address.clone()));
+                // The machine (the schema's owner level) is what the row's kind names: "is a".
+                if engine.pack.owner_level.as_deref() == Some(level.id.as_str())
+                    && !row.equipment_class.is_empty()
+                {
+                    node.class
+                        .get_or_insert_with(|| row.equipment_class.clone());
+                }
                 if at + 1 == levels.len() {
                     node.detail_bindings
                         .push((row.device.clone(), row.address.clone()));
