@@ -486,7 +486,32 @@ fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
 
 /// Seals every access decision in the `<edge>/access` log, in order, on its own thread.
 struct AccessLog {
-    queue: mpsc::SyncSender<(AccessAudit, Option<tokio::sync::oneshot::Sender<bool>>)>,
+    queue: Option<mpsc::SyncSender<AccessEntry>>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+/// An access decision on its way to the access log, with who waits for it to be sealed.
+type AccessEntry = (AccessAudit, Option<tokio::sync::oneshot::Sender<bool>>);
+
+impl AccessLog {
+    fn send(&self, entry: AccessEntry) -> Result<(), api::Error> {
+        self.queue
+            .as_ref()
+            .ok_or(api::Error::AuditUnavailable)?
+            .try_send(entry)
+            .map_err(|_| api::Error::AuditUnavailable)
+    }
+}
+
+/// When the access log goes, its thread seals what is queued and closes the log before the
+/// drop returns: no decision is left half way and no thread outlives its owner.
+impl Drop for AccessLog {
+    fn drop(&mut self) {
+        drop(self.queue.take());
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
 }
 
 impl AccessLog {
@@ -506,7 +531,7 @@ impl AccessLog {
             Option<tokio::sync::oneshot::Sender<bool>>,
         )>(capacity);
         let (opened, ready) = mpsc::sync_channel(1);
-        std::thread::Builder::new()
+        let thread = std::thread::Builder::new()
             .name("kyubi-access-log".into())
             .spawn(move || {
                 let runtime = match tokio::runtime::Builder::new_current_thread().build() {
@@ -543,7 +568,10 @@ impl AccessLog {
         ready
             .recv()
             .map_err(|_| anyhow!("the access log did not start"))??;
-        Ok(Self { queue })
+        Ok(Self {
+            queue: Some(queue),
+            thread: Some(thread),
+        })
     }
 
     fn entry(now: TimestampMs, audit: &api::Audit) -> AccessAudit {
@@ -2395,10 +2423,7 @@ impl Ports {
             },
         );
         outcome.clone_into(&mut entry.outcome);
-        self.access
-            .queue
-            .try_send((entry, Some(done)))
-            .map_err(|_| api::Error::AuditUnavailable)?;
+        self.access.send((entry, Some(done)))?;
         if sealed.await.unwrap_or(false) {
             Ok(())
         } else {
@@ -2423,10 +2448,7 @@ impl Ports {
                 decision: api::AuditDecision::ChangeRequested,
             },
         );
-        self.access
-            .queue
-            .try_send((entry, Some(done)))
-            .map_err(|_| api::Error::AuditUnavailable)?;
+        self.access.send((entry, Some(done)))?;
         if sealed.await.unwrap_or(false) {
             Ok(())
         } else {
@@ -2546,10 +2568,7 @@ impl Ports {
 impl api::AuditSink for Ports {
     fn record(&self, event: api::Audit) -> Result<(), api::Error> {
         let entry = AccessLog::entry((self.now)(), &event);
-        self.access
-            .queue
-            .try_send((entry, None))
-            .map_err(|_| api::Error::AuditUnavailable)
+        self.access.send((entry, None))
     }
 }
 
