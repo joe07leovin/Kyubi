@@ -240,3 +240,156 @@ fn the_export_key_is_made_once_kept_and_signs_what_its_public_half_verifies() {
     std::fs::write(&path, b"not a key").unwrap();
     assert!(crate::key::load_or_make(&path).is_err());
 }
+
+mod check {
+    use super::*;
+    use crate::check::{Budget, Explain, Stopped, check};
+    use crate::export::{Budget as Room, Entry, export};
+
+    /// Says a change as the lines that differ; refuses a text with `BROKEN` in it.
+    struct Lines;
+    impl Explain for Lines {
+        fn explain(
+            &self,
+            _: Kind,
+            before: Option<&str>,
+            after: &str,
+        ) -> Result<Vec<String>, String> {
+            if after.contains("BROKEN") {
+                return Err("line 1: not a rule".into());
+            }
+            Ok(match before {
+                None => vec!["new".into()],
+                Some(b) => after
+                    .lines()
+                    .filter(|l| !b.lines().any(|x| x == *l))
+                    .map(|l| format!("now: {l}"))
+                    .collect(),
+            })
+        }
+    }
+
+    fn tree(signing: &SigningKey, rules: &[(&str, u32, &str)]) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        export(
+            dir.path(),
+            rules.iter().map(|(id, version, text)| Entry {
+                kind: Kind::Rule,
+                id: (*id).into(),
+                version: *version,
+                canonical: (*text).into(),
+                sealed: sealed(),
+            }),
+            signing,
+            Room {
+                files: 100,
+                bytes: 1 << 20,
+            },
+        )
+        .unwrap();
+        dir
+    }
+
+    const ROOM: Budget = Budget { files: 100 };
+
+    #[test]
+    fn new_changed_and_removed_definitions_are_said_in_plain_words() {
+        let (signing, trust) = key("site-a");
+        let test = tree(
+            &signing,
+            &[
+                ("hot-tank", 2, "when: temp > 90\n"),
+                ("new-rule", 1, "when: x\n"),
+                ("same", 1, "a\n"),
+            ],
+        );
+        let prod = tree(
+            &signing,
+            &[
+                ("hot-tank", 1, "when: temp > 80\n"),
+                ("same", 1, "a\n"),
+                ("old", 1, "b\n"),
+            ],
+        );
+        let report = check(test.path(), prod.path(), &trust, limits(), &Lines, ROOM).unwrap();
+        assert!(report.passes(), "{report:?}");
+        let said: Vec<_> = report
+            .changes
+            .iter()
+            .map(|c| (c.path.as_str(), c.versions, c.words.join("; ")))
+            .collect();
+        assert_eq!(
+            said,
+            [
+                (
+                    "rule/hot-tank.yaml",
+                    (Some(2), Some(1)),
+                    "now: when: temp > 90".into()
+                ),
+                ("rule/new-rule.yaml", (Some(1), None), "new".into()),
+                (
+                    "rule/old.yaml",
+                    (None, None),
+                    "removed in the environment promoted from".into()
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_forged_misplaced_or_unparsable_definition_fails_the_check() {
+        let (signing, trust) = key("site-a");
+        let (stranger, _) = key("site-z");
+        let test = tree(&signing, &[("good", 1, "a\n"), ("broken", 1, "BROKEN\n")]);
+        let prod = tempfile::tempdir().unwrap();
+        // A file signed by a key this environment does not trust.
+        let foreign = tree(&stranger, &[("foreign", 1, "a\n")]);
+        std::fs::copy(
+            foreign.path().join("rule/foreign.yaml"),
+            test.path().join("rule/foreign.yaml"),
+        )
+        .unwrap();
+        // A good file under another definition's name.
+        std::fs::copy(
+            test.path().join("rule/good.yaml"),
+            test.path().join("rule/elsewhere.yaml"),
+        )
+        .unwrap();
+        let report = check(test.path(), prod.path(), &trust, limits(), &Lines, ROOM).unwrap();
+        assert!(!report.passes());
+        let refused: Vec<_> = report.refused.iter().map(|(p, _)| p.as_str()).collect();
+        assert_eq!(refused, ["rule/elsewhere.yaml", "rule/foreign.yaml"]);
+        let broken = report
+            .changes
+            .iter()
+            .find(|c| c.path == "rule/broken.yaml")
+            .unwrap();
+        assert!(!broken.passes && broken.words[0].starts_with("does not parse"));
+    }
+
+    #[test]
+    fn a_missing_tree_or_one_over_budget_stops_with_its_cause() {
+        let (signing, trust) = key("site-a");
+        let prod = tempfile::tempdir().unwrap();
+        let gone = prod.path().join("no-such-tree");
+        assert!(matches!(
+            check(&gone, prod.path(), &trust, limits(), &Lines, ROOM),
+            Err(Stopped::Tree(..))
+        ));
+        let test = tree(
+            &signing,
+            &[("a", 1, "a\n"), ("b", 1, "b\n"), ("c", 1, "c\n")],
+        );
+        assert!(matches!(
+            check(
+                test.path(),
+                prod.path(),
+                &trust,
+                limits(),
+                &Lines,
+                Budget { files: 2 }
+            ),
+            Err(Stopped::Budget(_, 2))
+        ));
+    }
+}
