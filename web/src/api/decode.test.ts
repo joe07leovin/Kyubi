@@ -81,6 +81,7 @@ describe('the engine contract', () => {
       'look:schema_preview': ok(contract.schema_preview),
       'look:rules': ok(contract.rules),
       'look:rule': ok(contract.rule),
+      'look:rule_compare': ok(contract.rule_compare),
       '/v1/rules/review': ok(contract.review),
       '/v1/rules/apply': ok(contract.job),
       '/v1/context/review': ok(contract.review),
@@ -104,6 +105,7 @@ describe('the engine contract', () => {
     expect((await client.schemaPreview('isa95', ['Enterprise', 'Site'], 'Cork packaging')).sample.topic).toBe('Group/Site A');
     expect((await client.rules()).items).toHaveLength(3);
     expect((await client.rule('hot-tank')).versions[1]?.running).toBe(true);
+    expect((await client.ruleCompare('hot-tank', 1, 2)).changes[0]?.was).toBe('temperature is above 80 °C');
     const edit = contract.edits[0];
     if (edit?.edit !== 'confirm' || edit.tag === undefined) {
       throw new Error('the first sample edit is a confirm');
@@ -126,7 +128,7 @@ describe('the engine contract', () => {
     const decided = contract.document_change;
     await client.reviewDocument(decided.candidate.digest, 'ab'.repeat(32), true);
     expect(fake.calls[contract.queries.length + 6]?.body).toEqual(decided);
-    const changes: RuleChange[] = [{ change: 'pause' }, { change: 'resume' }, { change: 'send', version: 2 }, { change: 'discard', version: 2 }, { change: 'restore', version: 1 }, { change: 'offer', sites: ['Dublin bottling'] }];
+    const changes: RuleChange[] = [{ change: 'pause' }, { change: 'resume' }, { change: 'send', version: 2 }, { change: 'discard', version: 2 }, { change: 'restore', version: 1, why: '85 misses the early warning' }, { change: 'offer', sites: ['Dublin bottling'] }];
     expect(changes).toEqual(contract.rule_changes);
   });
   it('sends every mapping edit exactly as the engine reads it', async () => {

@@ -332,6 +332,15 @@ pub enum LookQuery {
         /// The rule's identity.
         id: Name,
     },
+    /// Two versions of one rule compared.
+    RuleCompare {
+        /// The rule's identity.
+        id: Name,
+        /// The older version.
+        from: u32,
+        /// The newer version.
+        to: u32,
+    },
     /// Downsampled history of named signals over a range, from the trend read side.
     Trend {
         /// The signals, by exact source identity and address.
@@ -442,7 +451,8 @@ impl LookQuery {
             | Self::SignalNames { .. }
             | Self::Rules {}
             | Self::Learning {}
-            | Self::Rule { .. } => None,
+            | Self::Rule { .. }
+            | Self::RuleCompare { .. } => None,
         }
     }
 }
@@ -552,6 +562,8 @@ pub enum LookReply {
     Learning(crate::views::LearningView),
     /// One rule.
     Rule(Box<RuleView>),
+    /// Two versions of one rule compared.
+    RuleCompare(Box<crate::views::RuleCompareView>),
     /// Downsampled history.
     Trend(crate::views::TrendView),
     /// The site's schemas.
@@ -610,6 +622,7 @@ impl LookReply {
                 | (LookQuery::Rules {}, Self::Rules(_))
                 | (LookQuery::Learning {}, Self::Learning(_))
                 | (LookQuery::Rule { .. }, Self::Rule(_))
+                | (LookQuery::RuleCompare { .. }, Self::RuleCompare(_))
                 | (LookQuery::Trend { .. }, Self::Trend(_))
                 | (LookQuery::Flows {}, Self::Flows(_))
                 | (LookQuery::Schemas {}, Self::Schemas(_))
@@ -650,6 +663,7 @@ impl LookReply {
             Self::Rules(v) => v.items.len(),
             Self::Learning(v) => v.packs.len(),
             Self::Rule(v) => v.versions.len().max(v.sites.len()),
+            Self::RuleCompare(v) => v.lines.len().max(v.changes.len()),
             Self::Trend(v) => v.series.len(),
             Self::Flows(v) => v.sources.len().max(v.outputs.len()),
             Self::Schemas(v) => v.items.len(),

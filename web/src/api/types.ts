@@ -294,6 +294,7 @@ export type LookQuery =
   | ({ readonly operation: 'trend' } & TrendQuery)
   | { readonly operation: 'rules' }
   | { readonly operation: 'rule'; readonly id: string }
+  | { readonly operation: 'rule_compare'; readonly id: string; readonly from: number; readonly to: number }
   | { readonly operation: 'schemas' }
   | ({ readonly operation: 'schema'; readonly id: string } & PageRequest)
   | { readonly operation: 'signal_names'; readonly signal: SignalRef }
@@ -602,6 +603,21 @@ export interface RuleVersion {
   readonly running: boolean;
   /** Made in Git, not by asking: it waits in Decisions. */
   readonly from_git: boolean;
+  /** Why it was made, in the asking person's words; null for a rule file. */
+  readonly why: string | null;
+}
+
+/** Two versions of one rule compared, computed from the sealed rule records. */
+export interface RuleCompareView {
+  readonly id: string;
+  readonly from: number;
+  readonly to: number;
+  /** What changed, card by card: was, now. */
+  readonly changes: readonly RuleDiffLine[];
+  /** The rule files line by line. */
+  readonly lines: readonly { readonly change: 'same' | 'added' | 'removed'; readonly text: string }[];
+  /** Both replayed on the same sealed readings; null when there are none. */
+  readonly fired: { readonly days: number; readonly from: readonly number[]; readonly to: readonly number[] } | null;
 }
 
 export interface RuleDiffLine {
@@ -649,7 +665,7 @@ export type RuleChange =
   | { readonly change: 'resume' }
   | { readonly change: 'send'; readonly version: number }
   | { readonly change: 'discard'; readonly version: number }
-  | { readonly change: 'restore'; readonly version: number }
+  | { readonly change: 'restore'; readonly version: number; readonly why: string }
   | { readonly change: 'offer'; readonly sites: readonly string[] };
 
 // ---- Custom schemas (v27 schemas.html): one model, many ways to name it.

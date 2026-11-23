@@ -71,6 +71,7 @@ import type { DraftCertificate,
   RuleCard,
   RuleDiffLine,
   RuleSiteFit,
+  RuleCompareView,
   RuleSummary,
   RuleVersion,
   RuleView,
@@ -588,8 +589,13 @@ export const measuresView = object<MeasuresView>({ machine: nullable(machineView
 const ruleSummary = object<RuleSummary>({ id: text, name: text, state: oneOf(['firing', 'running', 'paused', 'waiting', 'draft'] as const), since_ms: nullable(count), summary: text, cross_site: flag, waiting: flag, waiting_for: list(text) });
 export const rulesView = object<RulesView>({ view: text, items: list(ruleSummary) });
 const ruleCard = object<RuleCard>({ text, detail: nullable(text), now: nullable(text), state: oneOf(['met', 'not_met', 'done', 'waiting', 'alarm', 'idle'] as const) });
-const ruleVersion = object<RuleVersion>({ version: count, summary: text, asked_by: nullable(text), approved_by: nullable(text), commit: nullable(text), at_ms: count, running: flag, from_git: flag });
+const ruleVersion = object<RuleVersion>({ version: count, summary: text, asked_by: nullable(text), approved_by: nullable(text), commit: nullable(text), at_ms: count, running: flag, from_git: flag, why: nullable(text) });
 const diffLine = object<RuleDiffLine>({ change: oneOf(['same', 'added', 'removed', 'changed'] as const), text, detail: nullable(text), was: nullable(text) });
+const fileLine = object({ change: oneOf(['same', 'added', 'removed'] as const), text });
+export const ruleCompareView = object<RuleCompareView>({
+  id: text, from: count, to: count, changes: list(diffLine), lines: list(fileLine),
+  fired: nullable(object({ days: count, from: list(count), to: list(count) })),
+});
 const siteFit = object<RuleSiteFit>({ site: text, box: text, this_site: flag, fits: flag, note: text, state: text });
 export const ruleView = object<RuleView>({
   view: text,

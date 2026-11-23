@@ -56,6 +56,7 @@ import type {
   RuleChange,
   RulesView,
   RuleView,
+  RuleCompareView,
 } from './types';
 
 /** The engine did not answer at all: Kyubi is stopped or the network is down. */
@@ -244,6 +245,11 @@ export class Client {
 
   rule(id: string, signal: AbortSignal | null = null): Promise<RuleView> {
     return this.look({ operation: 'rule', id }, d.ruleView, signal);
+  }
+
+  /** Versions `from` and `to` of a rule compared, from the sealed rule records. */
+  ruleCompare(id: string, from: number, to: number, signal: AbortSignal | null = null): Promise<RuleCompareView> {
+    return this.look({ operation: 'rule_compare', id, from, to }, d.ruleCompareView, signal);
   }
 
   schemas(signal: AbortSignal | null = null): Promise<SchemasView> {

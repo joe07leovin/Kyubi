@@ -958,6 +958,32 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .version-row[aria-current='true'] strong { color: var(--blued); }
 .version-row small { display: block; font: var(--type-caption); color: var(--text-secondary); }
 .rule-file { margin: 0; padding: var(--space-3); border: var(--rule) solid var(--edge-2); border-radius: var(--radius-sm); background: var(--bg-2); font: var(--type-body-sm); font-family: var(--font-data); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Rule › History (v27 rule-history.html): versions picked to go back or compare; the compared
+   pair in the file's place. */
+button.version-row { display: grid; grid-template-columns: var(--space-6) minmax(0, 1fr) max-content; gap: 0 var(--space-3); align-items: start; width: 100%; padding: var(--space-2) var(--space-1); background: transparent; border: 0; border-bottom: var(--rule) solid var(--border-subtle); border-radius: 0; color: var(--text-primary); text-align: start; font: inherit; cursor: pointer; }
+button.version-row > :nth-child(4) { grid-column: 3; text-align: end; }
+button.version-row > :nth-child(3) { text-align: end; }
+.rule-compare .rule-git { align-items: baseline; }
+button.version-row:hover { background: var(--layer-inset); }
+button.version-row[aria-pressed='true'] { background: var(--sel-bg); color: var(--sel-fg); }
+button.version-row[aria-pressed='true'] :is(small, .help, strong, .version-why) { color: var(--sel-fg); }
+.version-why { display: block; font: var(--type-body-sm); color: var(--text-secondary); }
+.go-back { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-3); border-top: var(--rule) solid var(--border-subtle); }
+.go-back .acts { justify-content: flex-end; }
+.rule-compare { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.compare-changes { display: flex; flex-direction: column; gap: var(--space-1); }
+.compare-changes li { padding: var(--space-1) 0; border-bottom: var(--rule) solid var(--border-subtle); }
+.compare-changes .was { color: var(--text-secondary); text-decoration: line-through; }
+.fired-lanes { display: flex; flex-direction: column; gap: var(--space-1); }
+.fired-lane { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-3); align-items: center; font: var(--type-body-sm); font-variant-numeric: tabular-nums; }
+.fired-lane svg { width: 100%; height: var(--space-5); }
+.fired-lane .base { stroke: var(--border-subtle); stroke-width: 1; }
+.fired-lane .tick { stroke: var(--text-primary); stroke-width: 1.5; }
+.compare-lines summary { cursor: pointer; color: var(--action-tertiary); font: var(--type-body-sm); }
+.compare-lines .rule-file { white-space: pre; overflow-x: auto; overflow-wrap: normal; }
+.compare-lines .line { display: block; }
+.compare-lines .line[data-change='added'] { color: var(--text-primary); font-weight: var(--weight-strong); }
+.compare-lines .line[data-change='removed'], .compare-lines .line[data-change='same'] { color: var(--text-secondary); }
 .rule-sites { display: flex; flex-direction: column; gap: var(--space-2); }
 .site-fit { display: grid; grid-template-columns: var(--space-4) minmax(0, var(--fit-name)) minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; padding: var(--space-2) var(--space-3); border: var(--rule) solid var(--edge-2); border-radius: var(--radius-sm); background: var(--bg-2); }
 .site-fit small { display: block; font: var(--type-caption); color: var(--text-secondary); }

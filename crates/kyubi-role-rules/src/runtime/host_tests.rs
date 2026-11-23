@@ -247,6 +247,19 @@ fn an_approved_rule_runs_on_the_sealed_readings_until_it_is_paused() {
     let back = draft.would_have_fired.expect("a replay over the raw log");
     assert_eq!((back.days, back.at_ms), (1, vec![T0 + 1_000]));
     assert_eq!(results(&config), first, "the replay wrote nothing live");
+    // Two versions compared: both replayed on the same sealed readings.
+    book.propose(
+        &kyubi_collector::definitions_log::Writing::definitions(&config),
+        "engineer",
+        "Flag tank TK-201 above 90",
+        warm.replace("temp > 50", "temp > 90").as_bytes(),
+        T0,
+    )
+    .unwrap();
+    let compared = book.compare(&config, "warm-tank", 1, 2).unwrap();
+    let fired = compared.fired.expect("both replayed");
+    assert_eq!((fired.days, fired.from, fired.to), (1, vec![T0 + 1_000], vec![]));
+    assert_eq!(results(&config), first, "the comparison wrote nothing live");
 
     // Paused: a new hot reading gives no new result. A restart recovers, sealing nothing twice.
     let view = book.rule(&config, "hot-tank").unwrap().view;

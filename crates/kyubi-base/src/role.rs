@@ -195,6 +195,22 @@ pub trait RuleBook: Send + Sync {
         config: &Path,
         id: &str,
     ) -> Result<kyubi_engine_api::RuleView, kyubi_engine_api::Error>;
+    /// Versions `from` and `to` of rule `id` compared: changes in plain words, the files line
+    /// by line, both replayed on the same sealed readings.
+    ///
+    /// # Errors
+    /// An unknown rule or version (`NotFound`); one version twice (`InvalidRequest`); a book
+    /// without versions (`Unsupported`).
+    fn compare(
+        &self,
+        config: &Path,
+        id: &str,
+        from: u32,
+        to: u32,
+    ) -> Result<kyubi_engine_api::RuleCompareView, kyubi_engine_api::Error> {
+        let _ = (config, id, from, to);
+        Err(kyubi_engine_api::Error::Unsupported)
+    }
     /// Check `change` by `person` on the view it was made on, writing nothing. True when it
     /// needs another person's approval (the person sends a version they asked for).
     ///

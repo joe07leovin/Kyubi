@@ -20,12 +20,16 @@ import { ViewTabs, type Tab } from '../../components/ViewTabs';
 import { en } from '../../strings/en';
 import { AskDraftReview, useAskDraft } from './AskRule';
 import { queryKeys } from '../../api/queryKeys';
+import { FiredLanes } from '../../components/FiredLanes';
 
 const t = en.rules;
 type Filter = 'all' | 'firing' | 'running' | 'paused' | 'cross';
 type RuleTab = 'now' | 'change' | 'history' | 'sites';
 const marks = { firing: 'fault', running: 'ok', paused: 'none', waiting: 'warn', draft: 'none' } as const;
 const cardMarks = { met: 'ok', not_met: 'none', done: 'ok', waiting: 'none', alarm: 'fault', idle: 'none' } as const;
+
+/** Versions compared at once. */
+const PAIR = 2;
 
 const fits = (rule: RuleSummary, filter: Filter) => filter === 'all' || (filter === 'cross' ? rule.cross_site : rule.state === filter);
 
@@ -43,7 +47,8 @@ export function RulesScreen() {
   const [opened, setOpened] = useUrlState('new');
   const editing = asking.draft === null && opened === '1';
   // One primary: the box's Save while it is open, else New rule, while nothing else claims it.
-  const free = !attention.visible && tab !== 'change' && tab !== 'sites' && asking.draft === null;
+  const [back] = useUrlState('back');
+  const free = !attention.visible && tab !== 'change' && tab !== 'sites' && !(tab === 'history' && back !== '') && asking.draft === null;
   // The draft shows whether or not the site's rules are listed yet.
   const alone = asking.draft !== null && (state.kind !== 'ready' || state.data.items.length === 0);
   return <>
@@ -259,33 +264,136 @@ function Change({ view, decide }: { readonly view: RuleView; readonly decide: De
 
 function History({ view, decide }: { readonly view: RuleView; readonly decide: Decide }) {
   const { now } = useEngine();
-  const restorable = view.versions.filter((v) => !v.running && !v.from_git);
+  const versions = view.versions.filter((v) => !v.from_git);
+  const running = versions.find((v) => v.running) ?? versions[0] ?? null;
+  // Picked versions (at most two), in the address; by default the one before the running one,
+  // so the actions read "Go back to v2" and "Compare v2 and v3" as in the design.
+  const [pickedText, setPicked] = useUrlState('versions');
+  const [backText, setBack] = useUrlState('back');
+  const [compareText, setCompare] = useUrlState('compare');
+  const known = (n: number) => versions.some((v) => v.version === n);
+  const fromUrl = pickedText.split(',').map(Number).filter((n) => Number.isInteger(n) && known(n));
+  const older = versions.find((v) => running !== null && v.version < running.version && v.approved_by !== null);
+  const picked: readonly number[] = pickedText === '' ? (older === undefined ? [] : [older.version]) : fromUrl.slice(-PAIR);
+  const pick = (n: number) => {
+    const next = picked.includes(n) ? picked.filter((x) => x !== n) : [...picked, n].slice(-PAIR);
+    setPicked(next.length === 0 ? '-' : next.join(','));
+    setBack('');
+  };
+  const pair = picked.length === PAIR ? [...picked].sort((a, b) => a - b)
+    : picked.length === 1 && running !== null && picked[0] !== running.version ? [picked[0] ?? 0, running.version].sort((a, b) => a - b) : null;
+  const target = picked.length === 1 ? versions.find((v) => v.version === picked[0]) : undefined;
+  const backable = target !== undefined && !target.running && target.approved_by !== null && view.proposed === null;
+  const [first, second, ...rest] = compareText.split('-').map(Number);
+  const showing = first !== undefined && second !== undefined && rest.length === 0 && known(first) && known(second) && first !== second
+    ? { from: Math.min(first, second), to: Math.max(first, second) } : null;
   return (
     <div className="rule-history">
       <section aria-label={t.versions}>
         {view.git === null ? null : <p className="rule-git"><span>{t.gitSync(view.git.repo, view.git.branch)}</span><span>{view.git.in_sync ? t.inSync(en.at24(view.git.at_ms, now())) : t.outOfSync}</span></p>}
         <ul className="plain">
           {view.versions.map((v) => (
-            <li key={`${String(v.version)}:${v.commit ?? ''}`} className="version-row" aria-current={v.running ? 'true' : undefined}>
-              <strong>{v.from_git ? t.fromGit : `v${String(v.version)}`}</strong>
-              <span>{v.summary}<small>{v.from_git ? t.waitsInDecisions : t.versionRow(v.asked_by, v.approved_by)}</small></span>
-              {v.commit === null ? <span /> : <span className="mono help">{t.commit(v.commit)}</span>}
-              <span className="help">{v.from_git ? <a href="#/decisions?filter=rules">{t.review}</a> : v.running ? `${en.at24(v.at_ms, now())} · ${t.runningNow}` : en.at24(v.at_ms, now())}</span>
+            <li key={`${String(v.version)}:${v.commit ?? ''}`}>
+              {v.from_git ? (
+                <div className="version-row">
+                  <strong>{t.fromGit}</strong>
+                  <span>{v.summary}<small>{t.waitsInDecisions}</small></span>
+                  {v.commit === null ? <span /> : <span className="mono help">{t.commit(v.commit)}</span>}
+                  <span className="help"><a href="#/decisions?filter=rules">{t.review}</a></span>
+                </div>
+              ) : (
+                <button type="button" className="version-row" aria-pressed={picked.includes(v.version)} aria-current={v.running ? 'true' : undefined} aria-label={t.pickVersion(v.version)} onClick={() => { pick(v.version); }}>
+                  <strong>{t.version(v.version)}</strong>
+                  <span>{v.summary}
+                    {v.why === null ? null : <q className="version-why">{v.why}</q>}
+                    <small>{v.approved_by === null && !v.running ? t.versionWaits(v.asked_by) : t.versionRow(v.asked_by, v.approved_by)}</small>
+                  </span>
+                  {v.commit === null ? <span /> : <span className="mono help">{t.commit(v.commit)}</span>}
+                  <span className="help">{v.running ? `${en.at24(v.at_ms, now())} · ${t.runningNow}` : en.at24(v.at_ms, now())}</span>
+                </button>
+              )}
             </li>
           ))}
         </ul>
-        {restorable.length === 0 ? null : (
-          <div className="acts">{restorable.slice(0, 1).map((v) => <button key={v.version} type="button" className="btn-2" disabled={decide.busy} onClick={() => { decide.run(view, { change: 'restore', version: v.version }); }}>{t.restore(v.version)}</button>)}</div>
-        )}
+        <p className="help">{t.pickHint}</p>
+        <div className="acts">
+          {backable ? <button type="button" className="btn-2" disabled={decide.busy} aria-expanded={backText !== ''} onClick={() => { setBack(String(target.version)); }}>{t.goBack(target.version)}</button> : null}
+          {pair === null ? null : <button type="button" className="btn-2" aria-pressed={showing !== null && showing.from === pair[0] && showing.to === pair[1]} onClick={() => { setCompare(pair.join('-')); }}>{t.compare(pair[0] ?? 0, pair[1] ?? 0)}</button>}
+        </div>
+        {backable && backText === String(target.version) ? <GoBack view={view} version={target.version} decide={decide} onClose={() => { setBack(''); }} /> : null}
       </section>
-      {view.file === null ? null : (
-        <section aria-label={view.file.path}>
-          <p className="rule-git"><span>{t.asFile(view.version, view.file.path)}</span></p>
-          <pre className="rule-file">{view.file.text}</pre>
-        </section>
-      )}
+      {showing !== null ? <Compare id={view.rule.id} from={showing.from} to={showing.to} onClose={() => { setCompare(''); }} />
+        : view.file === null ? null : (
+          <section aria-label={view.file.path}>
+            <p className="rule-git"><span>{t.asFile(view.version, view.file.path)}</span></p>
+            <pre className="rule-file">{view.file.text}</pre>
+          </section>
+        )}
     </div>
   );
+}
+
+/** Going back is a new version that waits for approval; the person says why. */
+function GoBack({ view, version, decide, onClose }: { readonly view: RuleView; readonly version: number; readonly decide: Decide; readonly onClose: () => void }) {
+  const [why, setWhy] = useState('');
+  const next = Math.max(...view.versions.map((v) => v.version)) + 1;
+  return (
+    <form className="go-back" onSubmit={(e) => { e.preventDefault(); if (why.trim() !== '') { decide.run(view, { change: 'restore', version, why: why.trim() }); onClose(); } }}>
+      <label className="field">
+        <span>{t.why}</span>
+        <textarea rows={2} required value={why} onChange={(e) => { setWhy(e.target.value); }} placeholder={t.whyPlaceholder} />
+      </label>
+      <p className="help">{t.goBackWaits(version, next, view.version)}</p>
+      <div className="acts">
+        <button type="button" className="linkish" onClick={onClose}>{t.cancel}</button>
+        <button type="submit" className="btn" data-primary disabled={decide.busy || why.trim() === ''}>{t.send}</button>
+      </div>
+    </form>
+  );
+}
+
+/** Two versions side by side: what changed in plain words, what it means on the sealed
+ *  readings, and the exact lines folded. */
+function Compare({ id, from, to, onClose }: { readonly id: string; readonly from: number; readonly to: number; readonly onClose: () => void }) {
+  const { now } = useEngine();
+  const [state] = usePoll((client, signal) => client.ruleCompare(id, from, to, signal), `rule-compare:${id}:${String(from)}-${String(to)}`);
+  return (
+    <section aria-label={t.compared(from, to)} className="rule-compare">
+      <p className="rule-git"><span>{t.compared(from, to)}</span><button type="button" className="linkish" onClick={onClose}>{t.showFile}</button></p>
+      <Show state={state}>
+        {(c) => {
+          const changed = c.lines.filter((l) => l.change !== 'same').length;
+          return <>
+            <h3 className="caption">{t.whatChanged}</h3>
+            {c.changes.length === 0 ? <p className="help">{t.sameCards}</p> : (
+              <ul className="plain compare-changes">
+                {keyed(c.changes).map(({ key, item: line }) => (
+                  <li key={key}>
+                    {line.change === 'changed' && line.was !== null ? <><span className="was">{line.was}</span><span aria-hidden="true">{t.to}</span><span>{line.text}</span></>
+                      : line.change === 'added' ? t.added(line.text) : t.removed(line.text)}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <h3 className="caption">{t.means}</h3>
+            {c.fired === null ? <p className="help">{t.noReplay}</p> : <>
+              <p>{t.meansText(c.fired.days, from, c.fired.from.length, to, c.fired.to.length)}</p>
+              <FiredLanes now={now()} days={c.fired.days} lanes={[{ label: t.firedTimes(from, c.fired.from.length), name: t.version(from), at: c.fired.from }, { label: t.firedTimes(to, c.fired.to.length), name: t.version(to), at: c.fired.to }]} />
+            </>}
+            <details className="compare-lines">
+              <summary>{t.exactLines(changed)}</summary>
+              <pre className="rule-file">{keyed(c.lines).map(({ key, item: l }) => <span key={key} className="line" data-change={l.change}>{t.fileLine(l.change, l.text)}</span>)}</pre>
+            </details>
+          </>;
+        }}
+      </Show>
+    </section>
+  );
+}
+
+/** Items with a key that stays with each one (lines repeat; their place does not). */
+function keyed<T>(items: readonly T[]): readonly { readonly key: string; readonly item: T }[] {
+  return items.map((item, place) => ({ key: String(place), item }));
 }
 
 function Sites({ view, decide }: { readonly view: RuleView; readonly decide: Decide }) {

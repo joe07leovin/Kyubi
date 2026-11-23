@@ -425,7 +425,7 @@ impl Book {
             only_if: shown_cards.only_if,
             then: shown_cards.then,
             would_have_fired: (entry.state() == api::RuleState::Draft)
-                .then(|| crate::runtime::live::would_have_fired(config, id, &shown.canonical))
+                .then(|| crate::runtime::live::would_have_fired(config, id, id, &shown.canonical))
                 .flatten()
                 .map(|(days, at_ms)| api::WouldHaveFired { days, at_ms }),
             proposed,
@@ -444,6 +444,7 @@ impl Book {
                     at_ms: v.at_ms,
                     running: entry.running == Some(*n),
                     from_git: false,
+                    why: v.asked.as_ref().map(|a| a.sentence.clone()),
                 })
                 .collect(),
             git: None,
@@ -452,6 +453,61 @@ impl Book {
                 text: String::from_utf8_lossy(&shown.canonical).into_owned(),
             }),
             sites,
+        })
+    }
+
+    /// Versions `from` and `to` of rule `id` side by side, computed from the sealed records.
+    pub(crate) fn compare(
+        &self,
+        config: &Path,
+        id: &str,
+        from: u32,
+        to: u32,
+    ) -> Result<api::RuleCompareView, api::Error> {
+        let entry = self.rules.get(id).ok_or(api::Error::NotFound)?;
+        if from == to {
+            return Err(api::Error::InvalidRequest);
+        }
+        let (from, to) = (from.min(to), from.max(to));
+        let older = entry.versions.get(&from).ok_or(api::Error::NotFound)?;
+        let newer = entry.versions.get(&to).ok_or(api::Error::NotFound)?;
+        let pack = pack()?;
+        let shown = |v: &Version| {
+            read(&v.canonical, &pack, self.limits)
+                .map(|r| cards(&r, self.limits.depth))
+                .unwrap_or_default()
+        };
+        let (before, after) = diff(&shown(older), &shown(newer));
+        let mut changes: Vec<api::RuleDiffLine> = after
+            .into_iter()
+            .filter(|l| l.change != api::DiffChange::Same)
+            .collect();
+        changes.extend(
+            before
+                .into_iter()
+                .filter(|l| l.change == api::DiffChange::Removed),
+        );
+        let fired = |n: u32, v: &Version| {
+            crate::runtime::live::would_have_fired(config, &format!("{id}@{n}"), id, &v.canonical)
+        };
+        let fired = match (fired(from, older), fired(to, newer)) {
+            (Some((days, old)), Some((_, new))) => Some(api::RuleFired {
+                days,
+                from: old,
+                to: new,
+            }),
+            _ => None,
+        };
+        Ok(api::RuleCompareView {
+            id: id.to_owned(),
+            from,
+            to,
+            changes,
+            lines: line_diff(
+                &String::from_utf8_lossy(&older.canonical),
+                &String::from_utf8_lossy(&newer.canonical),
+            ),
+            fired,
         })
     }
 
@@ -500,8 +556,19 @@ impl Book {
                     Err(api::Error::InvalidRequest)
                 }
             }
-            api::RuleChange::Restore { version: n } => {
-                if version(n)?.approved_by.is_some() && entry.running != Some(*n) {
+            api::RuleChange::Restore { version: n, why } => {
+                let why = why.trim();
+                if why.is_empty()
+                    || why.len() > MAX_ASKED_BYTES
+                    || why.chars().any(char::is_control)
+                {
+                    return Err(api::Error::InvalidRequest);
+                }
+                // Going back waits like any new version: nothing waits for approval already.
+                if version(n)?.approved_by.is_some()
+                    && entry.running != Some(*n)
+                    && entry.waiting().is_none()
+                {
                     Ok(false)
                 } else {
                     Err(api::Error::InvalidRequest)
@@ -603,10 +670,26 @@ impl Book {
                 out
             }
             api::RuleChange::Discard { version } => vec![decide(*version, false, "discarded")?],
-            api::RuleChange::Restore { version } => {
-                let mut out = define(*version, "restore")?;
-                out.push(run(*version, entry.paused, "restore")?);
-                out
+            api::RuleChange::Restore { version, why } => {
+                let old = entry.versions.get(version).ok_or(api::Error::NotFound)?;
+                let next = entry
+                    .versions
+                    .keys()
+                    .next_back()
+                    .copied()
+                    .unwrap_or(0)
+                    .checked_add(1)
+                    .ok_or(api::Error::InvalidRequest)?;
+                let canonical = renumbered(&old.canonical, next, self.limits)?;
+                vec![RulesRecord::RuleProposal(RuleProposal {
+                    rule_id: rule_id()?,
+                    version: next,
+                    def_hash: definition_hash(&canonical),
+                    canonical: Bytes(canonical),
+                    asked: format!("Go back to v{version}: {}", why.trim()),
+                    asked_by: person.into(),
+                    at_ms,
+                })]
             }
             api::RuleChange::Offer { sites } => {
                 let mut sites = sites
@@ -787,6 +870,55 @@ fn diff(before: &Cards, after: &Cards) -> (Vec<api::RuleDiffLine>, Vec<api::Rule
     (old, new)
 }
 
+/// `canonical` as version `version` of the same rule, canonical again.
+fn renumbered(canonical: &[u8], version: u32, limits: Limits) -> Result<Vec<u8>, api::Error> {
+    let pack = pack()?;
+    let text = std::str::from_utf8(canonical).map_err(|_| api::Error::InvalidRequest)?;
+    let document =
+        Document::parse(Kind::Rule, text, limits, &pack).map_err(|_| api::Error::InvalidRequest)?;
+    let mut value = document.value().clone();
+    value["version"] = serde_json::json!(version);
+    let json = serde_json::to_string(&value).map_err(|_| api::Error::InvalidRequest)?;
+    Document::from_json(Kind::Rule, &json, limits, &pack)
+        .and_then(|d| d.canonical_yaml())
+        .map_err(|_| api::Error::InvalidRequest)
+}
+
+/// The lines of `old` and `new`, in order, each same, removed (only in `old`) or added (only in
+/// `new`): the longest common run of lines kept, as a person reads a change.
+fn line_diff(old: &str, new: &str) -> Vec<api::RuleFileLine> {
+    let (a, b): (Vec<&str>, Vec<&str>) = (old.lines().collect(), new.lines().collect());
+    // Longest common subsequence lengths from the end; rule files are bounded by the pack.
+    let mut lcs = vec![vec![0_u32; b.len() + 1]; a.len() + 1];
+    for i in (0..a.len()).rev() {
+        for j in (0..b.len()).rev() {
+            lcs[i][j] = if a[i] == b[j] {
+                lcs[i + 1][j + 1] + 1
+            } else {
+                lcs[i + 1][j].max(lcs[i][j + 1])
+            };
+        }
+    }
+    let line = |change, text: &str| api::RuleFileLine {
+        change,
+        text: text.to_owned(),
+    };
+    let (mut i, mut j, mut out) = (0, 0, Vec::new());
+    while i < a.len() || j < b.len() {
+        if i < a.len() && j < b.len() && a[i] == b[j] {
+            out.push(line(api::DiffChange::Same, a[i]));
+            (i, j) = (i + 1, j + 1);
+        } else if j < b.len() && (i == a.len() || lcs[i][j + 1] >= lcs[i + 1][j]) {
+            out.push(line(api::DiffChange::Added, b[j]));
+            j += 1;
+        } else {
+            out.push(line(api::DiffChange::Removed, a[i]));
+            i += 1;
+        }
+    }
+    out
+}
+
 /// The records as the log takes them.
 fn records(records: Vec<RulesRecord>) -> Result<Vec<Record>, api::Error> {
     records
@@ -805,6 +937,16 @@ impl kyubi_base::role::RuleBook for Kept {
 
     fn rule(&self, config: &Path, id: &str) -> Result<api::RuleView, api::Error> {
         Book::read(config)?.rule(config, id)
+    }
+
+    fn compare(
+        &self,
+        config: &Path,
+        id: &str,
+        from: u32,
+        to: u32,
+    ) -> Result<api::RuleCompareView, api::Error> {
+        Book::read(config)?.compare(config, id, from, to)
     }
 
     fn check(

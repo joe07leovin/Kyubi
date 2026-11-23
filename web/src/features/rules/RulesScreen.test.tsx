@@ -86,6 +86,65 @@ describe('Rules', () => {
     });
   });
 
+  it('compares two versions in plain words, with both replayed on the same readings and the exact lines folded', async () => {
+    window.location.hash = '#/rules?rule=oil-hot-press-busy&tab=history';
+    const compare = ok({
+      id: 'oil-hot-press-busy', from: 2, to: 3,
+      changes: [{ change: 'changed', text: 'above 60 °C for 2 min', detail: null, was: 'above 60 °C' }, { change: 'added', text: 'notify the shift lead after 10 min', detail: null, was: null }],
+      lines: [{ change: 'same', text: 'rule: oil-hot-press-busy' }, { change: 'removed', text: 'version: 2' }, { change: 'added', text: 'version: 3' }],
+      fired: { days: 7, from: [AT - 86_400_000, AT - 2 * 86_400_000], to: [AT - 86_400_000] },
+    });
+    const { fake, node } = engineFor(engine({ ...ruleDetail, proposed: null }, { 'look:rule_compare': compare }), <RulesScreen />);
+    const { container } = render(node);
+    // Each version says why it was made; the one before the running one is picked.
+    expect(await screen.findByText('Not while a work order is open')).toBeTruthy();
+    expect(screen.getByRole('button', { name: t.pickVersion(2) }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: t.goBack(2) })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: t.compare(2, 3) }));
+    const compared = await screen.findByRole('region', { name: t.compared(2, 3) });
+    await within(compared).findByText(t.meansText(7, 2, 2, 3, 1));
+    expect(fake.calls.find((c) => c.body.operation === 'rule_compare')?.body).toEqual({ operation: 'rule_compare', id: 'oil-hot-press-busy', from: 2, to: 3 });
+    expect(within(compared).getByText('above 60 °C').className).toBe('was');
+    expect(within(compared).getByText(t.added('notify the shift lead after 10 min'))).toBeTruthy();
+    // The exact lines are folded until asked for.
+    const lines = compared.querySelector('details');
+    expect(lines?.open).toBe(false);
+    expect(within(compared).getByText(t.exactLines(2))).toBeTruthy();
+    // The file comes back in its place.
+    fireEvent.click(within(compared).getByRole('button', { name: t.showFile }));
+    expect(await screen.findByText(/version: 3/)).toBeTruthy();
+    expect(container.querySelectorAll('[data-primary]')).toHaveLength(1);
+    expectAccessible(container);
+  });
+
+  it('goes back to an older version only with a why, as a new version that waits for approval', async () => {
+    window.location.hash = '#/rules?rule=oil-hot-press-busy&tab=history';
+    const { fake, node } = engineFor(engine({ ...ruleDetail, proposed: null }), <RulesScreen />);
+    const { container } = render(node);
+    fireEvent.click(await screen.findByRole('button', { name: t.goBack(2) }));
+    // The form's Send is the one primary while it is open.
+    const send = screen.getByRole('button', { name: t.send });
+    expect(send.hasAttribute('disabled')).toBe(true);
+    expect(container.querySelectorAll('[data-primary]')).toHaveLength(1);
+    expect(screen.getByText(t.goBackWaits(2, 4, 3))).toBeTruthy();
+    await userEvent.type(screen.getByLabelText(t.why), 'Notifying after 10 min woke the shift lead for nothing');
+    fireEvent.click(send);
+    await waitFor(() => {
+      expect(fake.calls.find((c) => c.path === '/v1/rules/review')?.body.change).toEqual({ change: 'restore', version: 2, why: 'Notifying after 10 min woke the shift lead for nothing' });
+    });
+  });
+
+  it('compares any two versions picked, and offers no going back while a version waits', async () => {
+    window.location.hash = '#/rules?rule=oil-hot-press-busy&tab=history&versions=3,2';
+    render(engineFor(engine(), <RulesScreen />).node);
+    expect(await screen.findByRole('button', { name: t.compare(2, 3) })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: t.goBack(2) })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: t.pickVersion(3) }));
+    // One left (the older): compared with the running one; no going back while v4 waits.
+    expect(screen.getByRole('button', { name: t.compare(2, 3) })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: t.goBack(2) })).toBeNull();
+  });
+
   it('shows a draft by Ask with what it would have done, and Discard or Send for approval', async () => {
     const draft: RuleView = { ...ruleDetail, rule: { ...ruleDetail.rule, state: 'draft', name: 'Press hot while idle' }, proposed: null, versions: [], file: null, sites: [], would_have_fired: { days: 30, at_ms: [AT - 86_400_000, AT - 2 * 86_400_000] } };
     render(engineFor(engine(draft), <RulesScreen />).node);

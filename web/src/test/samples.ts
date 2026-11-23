@@ -126,8 +126,8 @@ export const ruleDetail: import('../api/types').RuleView = {
     ],
   },
   versions: [
-    { version: 3, summary: 'Notify the shift lead after 10 min', asked_by: 'operator', approved_by: 'engineer', commit: '4e1a9c2', at_ms: AT - 3 * 86_400_000, running: true, from_git: false },
-    { version: 2, summary: 'Added: no open work order', asked_by: 'operator', approved_by: 'engineer', commit: 'b77d013', at_ms: AT - 8 * 86_400_000, running: false, from_git: false },
+    { version: 3, summary: 'Notify the shift lead after 10 min', asked_by: 'operator', approved_by: 'engineer', commit: '4e1a9c2', at_ms: AT - 3 * 86_400_000, running: true, from_git: false, why: 'Tell the shift lead when it lasts 10 min' },
+    { version: 2, summary: 'Added: no open work order', asked_by: 'operator', approved_by: 'engineer', commit: 'b77d013', at_ms: AT - 8 * 86_400_000, running: false, from_git: false, why: 'Not while a work order is open' },
   ],
   git: { repo: 'plant-rules', branch: 'main', in_sync: true, at_ms: AT - 60_000 },
   file: { path: 'rules/oil-hot-press-busy.yaml', text: 'rule: oil-hot-press-busy\nversion: 3\nwhen:\n  signal: press-1/oil-temperature\n  above: { value: 60, unit: degC }\n  for: 2m\n' },
@@ -160,4 +160,22 @@ export const learningSample: import('../api/types').LearningView = {
       ],
       last_run: { started_ms: AT - 400, finished_ms: AT, samples: 5_000, epochs: 200, first_loss: 1, last_loss: 0.03 } },
   ],
+};
+
+/** v2 and v3 of the EXAMPLE rule compared, as the rule book answers. */
+export const ruleCompare: import('../api/types').RuleCompareView = {
+  id: 'oil-hot-press-busy', from: 2, to: 3,
+  changes: [{ change: 'added', text: 'notify the shift lead after 10 min', detail: null, was: null }],
+  lines: [
+    { change: 'same', text: 'rule: oil-hot-press-busy' },
+    { change: 'removed', text: 'version: 2' },
+    { change: 'added', text: 'version: 3' },
+    { change: 'same', text: 'when:' },
+    { change: 'same', text: '  signal: press-1/oil-temperature' },
+    { change: 'same', text: '  above: { value: 60, unit: degC }' },
+    { change: 'same', text: '  for: 2m' },
+    { change: 'added', text: 'do:' },
+    { change: 'added', text: '  - { after: 10m, notify: role/shift-lead }' },
+  ],
+  fired: { days: 7, from: [AT - 6 * 86_400_000, AT - 4 * 86_400_000, AT - 86_400_000], to: [AT - 4 * 86_400_000, AT - 86_400_000] },
 };

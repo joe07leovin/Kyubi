@@ -2287,6 +2287,8 @@ pub struct RuleVersion {
     pub running: bool,
     /// Made in Git, not by asking.
     pub from_git: bool,
+    /// Why it was made, in the words of the person who asked; None for a rule file.
+    pub why: Option<String>,
 }
 
 /// How a line differs between the running and the proposed version.
@@ -2315,6 +2317,46 @@ pub struct RuleDiffLine {
     pub detail: Option<String>,
     /// For a changed line, what it said before.
     pub was: Option<String>,
+}
+
+/// One line of a rule file in a comparison of two versions.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleFileLine {
+    /// Same, added (only in the newer) or removed (only in the older).
+    pub change: DiffChange,
+    /// The line.
+    pub text: String,
+}
+
+/// Both versions replayed on the same sealed readings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleFired {
+    /// Days of readings replayed.
+    pub days: u32,
+    /// When the older version would have fired.
+    pub from: Vec<i64>,
+    /// When the newer version would have fired.
+    pub to: Vec<i64>,
+}
+
+/// Two versions of one rule side by side: a read side of the sealed rule records.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleCompareView {
+    /// The rule.
+    pub id: String,
+    /// The older version.
+    pub from: u32,
+    /// The newer version.
+    pub to: u32,
+    /// What changed, card by card, in plain words (was, now); unchanged cards left out.
+    pub changes: Vec<RuleDiffLine>,
+    /// The rule files line by line.
+    pub lines: Vec<RuleFileLine>,
+    /// Both replayed on the same readings; None when there are no readings to replay.
+    pub fired: Option<RuleFired>,
 }
 
 /// Whether a rule fits a site.
@@ -2464,10 +2506,12 @@ pub enum RuleChange {
         /// The waiting version.
         version: u32,
     },
-    /// Run an older approved version again.
+    /// Go back to an older approved version: kept as a new version that waits for approval.
     Restore {
         /// The older version.
         version: u32,
+        /// Why, in the person's words (required).
+        why: String,
     },
     /// Offer the rule to other sites.
     Offer {

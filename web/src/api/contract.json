@@ -805,6 +805,12 @@
     {
       "id": "hot-tank",
       "operation": "rule"
+    },
+    {
+      "from": 1,
+      "id": "hot-tank",
+      "operation": "rule_compare",
+      "to": 2
     }
   ],
   "readings": {
@@ -930,7 +936,8 @@
         "from_git": false,
         "running": false,
         "summary": "above 85 °C",
-        "version": 2
+        "version": 2,
+        "why": "Flag tank TK-201 above 85 degrees Celsius"
       },
       {
         "approved_by": "supervisor",
@@ -940,7 +947,8 @@
         "from_git": false,
         "running": true,
         "summary": "above 80 °C",
-        "version": 1
+        "version": 1,
+        "why": "Flag tank TK-201 above 80 degrees Celsius"
       }
     ],
     "view": "abababababababababababababababababababababababababababababababab",
@@ -982,7 +990,8 @@
     },
     {
       "change": "restore",
-      "version": 1
+      "version": 1,
+      "why": "85 misses the early warning"
     },
     {
       "change": "offer",
@@ -991,6 +1000,43 @@
       ]
     }
   ],
+  "rule_compare": {
+    "changes": [
+      {
+        "change": "changed",
+        "detail": null,
+        "text": "temperature is above 85 °C",
+        "was": "temperature is above 80 °C"
+      }
+    ],
+    "fired": {
+      "days": 7,
+      "from": [
+        1800000000000,
+        1800000600000
+      ],
+      "to": [
+        1800000600000
+      ]
+    },
+    "from": 1,
+    "id": "hot-tank",
+    "lines": [
+      {
+        "change": "same",
+        "text": "id: hot-tank"
+      },
+      {
+        "change": "removed",
+        "text": "condition: temp > 80"
+      },
+      {
+        "change": "added",
+        "text": "condition: temp > 85"
+      }
+    ],
+    "to": 2
+  },
   "rules": {
     "items": [
       {

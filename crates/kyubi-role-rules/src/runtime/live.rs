@@ -160,8 +160,10 @@ static REMEMBERED: Mutex<BTreeMap<String, Remembered>> = Mutex::new(BTreeMap::ne
 /// When the draft `canonical` of rule `id` would have become true over the site's recent raw
 /// readings: the days covered and the times. None when it cannot be worked out (no raw log or
 /// context yet, a rule that does not check here, a time-only trigger the replay cannot place).
+/// `key` names what is remembered (the rule, or one version of it when two are compared).
 pub(crate) fn would_have_fired(
     config: &Path,
+    key: &str,
     id: &str,
     canonical: &[u8],
 ) -> Option<(u32, Vec<i64>)> {
@@ -176,12 +178,13 @@ pub(crate) fn would_have_fired(
         raw.clone(),
     )?;
     let head = reader.durable_head().ok().flatten()?.id().get();
+    let remembered_key = key;
     let key = (
         kyubi_rules_contract::rules::definition_hash(canonical),
         head,
     );
     if let Ok(remembered) = REMEMBERED.lock()
-        && let Some(Some((at, answer))) = remembered.get(id)
+        && let Some(Some((at, answer))) = remembered.get(remembered_key)
         && *at == key
     {
         return answer.clone();
@@ -193,7 +196,12 @@ pub(crate) fn would_have_fired(
         .or(super::Settings::shipped().reads.replays_kept)
         .map_or(0, std::num::NonZeroUsize::get);
     if let Ok(mut remembered) = REMEMBERED.lock() {
-        remember(&mut remembered, kept, id, Some((key, answer.clone())));
+        remember(
+            &mut remembered,
+            kept,
+            remembered_key,
+            Some((key, answer.clone())),
+        );
     }
     answer
 }

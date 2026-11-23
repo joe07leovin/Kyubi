@@ -192,6 +192,11 @@ fn samples() -> serde_json::Value {
         LookQuery::Rule {
             id: name("hot-tank"),
         },
+        LookQuery::RuleCompare {
+            id: name("hot-tank"),
+            from: 1,
+            to: 2,
+        },
     ];
     let summary = RuleSummary {
         id: "hot-tank".into(),
@@ -259,6 +264,7 @@ fn samples() -> serde_json::Value {
                 at_ms: 7,
                 running: false,
                 from_git: false,
+                why: Some("Flag tank TK-201 above 85 degrees Celsius".into()),
             },
             RuleVersion {
                 version: 1,
@@ -269,6 +275,7 @@ fn samples() -> serde_json::Value {
                 at_ms: 5,
                 running: true,
                 from_git: false,
+                why: Some("Flag tank TK-201 above 80 degrees Celsius".into()),
             },
         ],
         git: None,
@@ -429,8 +436,20 @@ fn samples() -> serde_json::Value {
         ],
         "rules": RulesView { view: digest(), items: vec![summary, RuleSummary { id: "low-level".into(), name: "Low level".into(), state: RuleState::Draft, since_ms: None, summary: "For each tank, flag when level is below 5 %".into(), cross_site: false, waiting: false, waiting_for: Vec::new() }, RuleSummary { id: "pt-205-high".into(), name: "PT-205 high".into(), state: RuleState::Waiting, since_ms: Some(1_800_000_000_000), summary: "Flag PT-205 above 6 bar".into(), cross_site: false, waiting: false, waiting_for: vec!["PT-205".into()] }] },
         "rule": rule,
+        "rule_compare": RuleCompareView {
+            id: "hot-tank".into(),
+            from: 1,
+            to: 2,
+            changes: vec![RuleDiffLine { change: DiffChange::Changed, text: "temperature is above 85 °C".into(), detail: None, was: Some("temperature is above 80 °C".into()) }],
+            lines: vec![
+                RuleFileLine { change: DiffChange::Same, text: "id: hot-tank".into() },
+                RuleFileLine { change: DiffChange::Removed, text: "condition: temp > 80".into() },
+                RuleFileLine { change: DiffChange::Added, text: "condition: temp > 85".into() },
+            ],
+            fired: Some(RuleFired { days: 7, from: vec![1_800_000_000_000, 1_800_000_600_000], to: vec![1_800_000_600_000] }),
+        },
         "rule_changes": [
-            RuleChange::Pause {}, RuleChange::Resume {}, RuleChange::Send { version: 2 }, RuleChange::Discard { version: 2 }, RuleChange::Restore { version: 1 }, RuleChange::Offer { sites: vec!["Dublin bottling".into()] },
+            RuleChange::Pause {}, RuleChange::Resume {}, RuleChange::Send { version: 2 }, RuleChange::Discard { version: 2 }, RuleChange::Restore { version: 1, why: "85 misses the early warning".into() }, RuleChange::Offer { sites: vec!["Dublin bottling".into()] },
         ],
         "rule_change": RuleChangeRequest { resource: RuleResource::Rule, candidate: Artifact { id: name("hot-tank"), digest: digest() }, change: RuleChange::Send { version: 2 } },
         "trend": TrendView { series: vec![TrendSeries { signal: SignalRef { source: "press-1".into(), address: "D:100".into() }, width_ms: 60_000, buckets: vec![TrendBucket(1_800_000_000_000, -1.5, 41.25, 20.5, 40.0, 6), TrendBucket(1_800_000_120_000, 2.0, 3.0, 2.5, 3.0, 2)] }] },

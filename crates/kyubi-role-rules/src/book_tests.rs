@@ -141,41 +141,113 @@ fn an_asked_rule_waits_is_approved_by_another_person_then_paused_and_restored() 
     .unwrap();
     let paused = rule(&config);
     assert_eq!(paused.rule.state, api::RuleState::Paused);
-    // Restoring the running version is refused; an older approved one is not.
+    // Two versions compared from the sealed records: plain words, the files line by line.
+    let compared = Kept.compare(&config, "hot-tank", 2, 1).unwrap();
+    assert_eq!((compared.from, compared.to), (1, 2));
+    assert_eq!(compared.changes[0].change, api::DiffChange::Changed);
+    assert_eq!(
+        compared.changes[0].was.as_deref(),
+        Some("temperature is above 80")
+    );
+    assert_eq!(compared.changes.len(), 1, "unchanged cards are left out");
+    let changed: Vec<_> = compared
+        .lines
+        .iter()
+        .filter(|l| l.change != api::DiffChange::Same)
+        .map(|l| {
+            (
+                l.change,
+                l.text.contains("85") || l.text.contains("80") || l.text.contains("version"),
+            )
+        })
+        .collect();
+    assert!(
+        changed.iter().all(|(_, about)| *about),
+        "{:?}",
+        compared.lines
+    );
+    assert!(changed.iter().any(|(c, _)| *c == api::DiffChange::Added));
+    assert!(changed.iter().any(|(c, _)| *c == api::DiffChange::Removed));
+    assert_eq!(
+        Kept.compare(&config, "hot-tank", 2, 2),
+        Err(api::Error::InvalidRequest)
+    );
+    assert_eq!(
+        Kept.compare(&config, "hot-tank", 1, 9),
+        Err(api::Error::NotFound)
+    );
+    // Going back to the running version is refused, and so is going back without a why.
+    let back = |version, why: &str| api::RuleChange::Restore {
+        version,
+        why: why.into(),
+    };
     assert_eq!(
         Kept.check(
             &config,
             "supervisor",
-            &change(&paused.view, api::RuleChange::Restore { version: 2 })
+            &change(&paused.view, back(2, "too many alarms"))
         ),
         Err(api::Error::InvalidRequest)
     );
+    assert_eq!(
+        Kept.check(&config, "supervisor", &change(&paused.view, back(1, "  "))),
+        Err(api::Error::InvalidRequest)
+    );
+    // Going back to v1 is a new version, v3, that waits for approval; v2 keeps running.
     Kept.record(
         &kyubi_collector::definitions_log::Writing::definitions(&config),
         "supervisor",
-        &change(&paused.view, api::RuleChange::Restore { version: 1 }),
+        &change(&paused.view, back(1, "85 misses the early warning")),
         12,
     )
     .unwrap();
+    let back_waits = rule(&config);
+    assert_eq!(back_waits.version, 2);
+    assert_eq!(back_waits.proposed.as_ref().unwrap().version, 3);
+    assert_eq!(
+        back_waits.versions[0].why.as_deref(),
+        Some("Go back to v1: 85 misses the early warning")
+    );
+    // Only one version waits at a time.
+    assert_eq!(
+        Kept.check(
+            &config,
+            "operator",
+            &change(&back_waits.view, back(1, "again"))
+        ),
+        Err(api::Error::InvalidRequest)
+    );
+    // The person who asked cannot approve it; another person can.
+    assert_eq!(
+        Kept.record(
+            &kyubi_collector::definitions_log::Writing::definitions(&config),
+            "supervisor",
+            &change(&back_waits.view, api::RuleChange::Send { version: 3 }),
+            13,
+        ),
+        Err(api::Error::ApprovalRequired)
+    );
+    Kept.record(
+        &kyubi_collector::definitions_log::Writing::definitions(&config),
+        "engineer",
+        &change(&back_waits.view, api::RuleChange::Send { version: 3 }),
+        13,
+    )
+    .unwrap();
     let restored = rule(&config);
-    assert_eq!(restored.version, 1);
-    assert_eq!(restored.rule.state, api::RuleState::Paused);
+    assert_eq!(restored.version, 3);
+    assert_eq!(restored.when[0].text, "temperature is above 80");
     assert_eq!(
         restored
             .versions
             .iter()
             .map(|v| (v.version, v.running))
             .collect::<Vec<_>>(),
-        [(2, false), (1, true)]
+        [(3, true), (2, false), (1, false)]
     );
-    Kept.record(
-        &kyubi_collector::definitions_log::Writing::definitions(&config),
-        "operator",
-        &change(&restored.view, api::RuleChange::Resume {}),
-        13,
-    )
-    .unwrap();
-    let resumed = rule(&config);
+    // Approving it runs it, as any approved version.
+    assert_eq!(restored.rule.state, api::RuleState::Running);
+    let resumed = restored;
     Kept.record(
         &kyubi_collector::definitions_log::Writing::definitions(&config),
         "operator",
@@ -242,7 +314,10 @@ fn hostile_ids_unknown_versions_and_bad_offers_are_refused_before_anything_is_wr
     for refused in [
         api::RuleChange::Send { version: 9 },
         api::RuleChange::Discard { version: 9 },
-        api::RuleChange::Restore { version: 9 },
+        api::RuleChange::Restore {
+            version: 9,
+            why: "an older one".into(),
+        },
     ] {
         assert_eq!(
             Kept.record(

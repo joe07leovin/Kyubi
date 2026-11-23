@@ -92,9 +92,17 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
 - **RelationChart**: one learned relation, x against y: the mean of each band of x as a dot and
   the fitted line through them, one thin rule as the axis, the extremes written under it as
   numbers (no grid, no legend). Takes the bins, the fitted function and the words. Used: Learning.
+- **FiredLanes** (components/FiredLanes.tsx, rule-history): when each of two versions would have
+  fired over the same sealed readings, one lane each: a thin baseline, a tick per firing, the
+  count beside it. Ink only; the times are in the label. Used: Rules › History compare.
+- **LineDiff**: a rule file line by line between two versions, folded under one "Exact lines"
+  summary: `+` added in strong ink, `−` removed and unchanged lines quiet; no colour. Used: Rules
+  › History compare.
 - **NumberedList**: numbered impact lines (Affected now 1-4). Used: Home.
 - **BigNumber**: one large count with its sentence and link (Not sent yet 302). Used: Outputs.
-- **VersionList**: versions with state (v5 in use, v6 waiting) and a note. Used: Outputs.
+- **VersionList**: versions with state (v5 in use, v6 waiting) and a note. Used: Outputs; Rules ›
+  History, where each row says why (the asking person's words) and is picked (at most two) to go
+  back to or compare.
 
 ## Pictures and cards
 - **FlowMap**: columns of nodes, links with state (ok, broken red with x, late, testing
