@@ -10,6 +10,7 @@ import type { AdapterChoice, Direction, DraftCertificate, DraftConnection, Flows
 import { useEngine, usePoll } from '../../app/engine';
 import { DraftCanLeave, useMarkDraft } from '../../app/dirtyDraft';
 import { Show } from '../../app/Polled';
+import { CursorControls } from '../../components/CursorControls';
 import { Catalogue } from '../../components/Catalogue';
 import { AdapterIcon } from '../../components/AdapterIcon';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -653,11 +654,27 @@ function GroupTitle({ name, rows }: { readonly name: string; readonly rows: read
 }
 
 /** What a browse found, grouped as the source groups it; the chosen ones are read. */
+export function matchesPoint(point: FoundPoint, search: string): boolean {
+  const wanted = search.trim().toLocaleLowerCase();
+  return [point.channel.address, point.name ?? '', point.group ?? '', ...point.path].some((part) =>
+    part.toLocaleLowerCase().includes(wanted));
+}
+
 function Points({ connection, edit, onBrowse }: { readonly connection: DraftConnection; readonly edit: DraftEdit; readonly onBrowse: () => void }) {
+  const { settings } = useEngine();
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(0);
+  const size = settings.page_items;
+  const found = connection.found.filter((point) => matchesPoint(point, search));
+  const pageIndex = Math.min(page, Math.max(0, Math.ceil(found.length / size) - 1));
+  const offset = pageIndex * size;
+  const visible = found.slice(offset, offset + size);
+  const groupOf = (point: FoundPoint) => point.path[0] ?? point.group ?? '';
   const [chosen, setChosen] = useState<readonly string[]>(connection.points);
   useMarkDraft('connection-points', chosen.length !== connection.points.length || chosen.some((point) => !connection.points.includes(point)));
+  const selected = new Set(chosen);
   const same = chosen.length === connection.points.length && chosen.every((p) => connection.points.includes(p));
-  const toggle = (address: string) => { setChosen(chosen.includes(address) ? chosen.filter((p) => p !== address) : [...chosen, address]); };
+  const toggle = (address: string) => { setChosen(selected.has(address) ? chosen.filter((p) => p !== address) : [...chosen, address]); };
   return (
     <div className="points">
       <div className="acts">
@@ -666,18 +683,20 @@ function Points({ connection, edit, onBrowse }: { readonly connection: DraftConn
       </div>
       {connection.found.length === 0 ? <p className="help">{t.noneFound}</p> : (
         <>
-          <Table
+          <TextField id="found-point-search" type="search" label={en.catalogue.searchPoints} value={search}
+            onChange={(value) => { setSearch(value); setPage(0); }} />
+          {visible.length === 0 ? <p className="help">{en.catalogue.noPointMatches}</p> : <Table
             density="compact"
             caption={t.pointsCaption(connection.id, connection.found.length, chosen.length)}
-            rows={connection.found}
+            rows={visible}
             rowKey={(p) => p.channel.address}
             group={{
               // The outermost folder (a database's table, a controller's area) groups the points;
               // what every point of it shares is said once, in its heading.
-              of: (p) => p.path[0] ?? p.group ?? '',
+              of: groupOf,
               title: (key, rows) => <GroupTitle name={key} rows={rows} />,
-              actions: (key, rows) => {
-                const addresses = rows.map((p) => p.channel.address);
+              actions: (key) => {
+                const addresses = found.filter((point) => groupOf(point) === key).map((p) => p.channel.address);
                 return (
                   <span className="acts">
                     <button type="button" className="btn-3" aria-label={t.chooseAll(key)} onClick={() => { setChosen([...new Set([...chosen, ...addresses])]); }}>{t.allLabel}</button>
@@ -687,14 +706,17 @@ function Points({ connection, edit, onBrowse }: { readonly connection: DraftConn
               },
             }}
             columns={[
-              { key: 'use', header: t.pointColumns.use, cell: (p) => <input type="checkbox" aria-label={t.choosePoint(p.channel.address)} checked={chosen.includes(p.channel.address)} onChange={() => { toggle(p.channel.address); }} /> },
-              { key: 'name', header: t.pointColumns.name, cell: (p) => p.name ?? '' },
-              { key: 'place', header: t.pointColumns.place, cell: (p) => p.path.slice(1).join(' / ') },
+              { key: 'use', header: t.pointColumns.use, cell: (p) => <input type="checkbox" aria-label={t.choosePoint(p.channel.address)} checked={selected.has(p.channel.address)} onChange={() => { toggle(p.channel.address); }} /> },
+              { key: 'name', header: t.pointColumns.name, cell: (p) => <Truncate text={p.name ?? ''} /> },
+              { key: 'place', header: t.pointColumns.place, cell: (p) => <Truncate text={p.path.slice(1).join(' / ')} /> },
               { key: 'latest', header: t.pointColumns.latest, align: 'end', cell: (p) => <span className="mono">{p.details.latest ?? ''}</span> },
-              { key: 'address', header: t.pointColumns.address, cell: (p) => <span className="mono">{p.channel.address}</span> },
+              { key: 'address', header: t.pointColumns.address, cell: (p) => <Truncate text={p.channel.address} mono /> },
               { key: 'encoding', header: t.pointColumns.encoding, cell: (p) => <span className="mono">{p.channel.encoding}</span> },
             ]}
-          />
+          />}
+          <CursorControls label={en.catalogue.searchPoints}
+            previous={pageIndex === 0 ? null : () => { setPage(pageIndex - 1); }}
+            next={offset + size >= found.length ? null : () => { setPage(pageIndex + 1); }} />
           <div className="acts">
             <button type="button" className="btn-2" disabled={same || edit.busy} onClick={() => { edit.submit({ edit: 'points', id: connection.id, points: chosen }, () => undefined); }}>{t.usePoints}</button>
           </div>

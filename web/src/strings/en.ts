@@ -114,6 +114,9 @@ export const en = {
   },
   /** The packages that came with Kyubi as cards: the first run, Settings and set-up share them. */
   catalogue: {
+    searchPoints: 'Search discovered points', noPointMatches: 'No points match this search.',
+    searchMachine: 'Search machines', noMachineMatches: 'No machines match this search.',
+    trendPages: 'Available signal pages',
     idAndVersion: (id: string, version: string) => (version === '' ? id : `${id} · ${version}`),
     suggested: 'Suggested',
     search: 'Search',

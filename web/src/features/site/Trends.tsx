@@ -1,9 +1,10 @@
 // Kept: the trend of chosen signals and their latest values, each drawn by an installed
 // visualiser in its own sandbox. The range and the signals are the person's, saved for them.
-import { useMemo } from 'react';
-import { usePoll, useEngine } from '../../app/engine';
+import { useMemo, useState } from 'react';
+import { usePoll, useEngine, usePages } from '../../app/engine';
 import { MAX_SIGNALS, useKeptView } from '../../app/views';
 import type { ReadingView, SignalRef } from '../../api/types';
+import { CursorControls } from '../../components/CursorControls';
 import { Chip } from '../../components/Chip';
 import { Truncate } from '../../components/Truncate';
 import { ViewTabs } from '../../components/ViewTabs';
@@ -31,12 +32,16 @@ export function Trends() {
   const engine = useEngine();
   const installed = useCatalogue();
   const [saved, change] = useKeptView({ signals: [], range_ms: EIGHT_HOURS });
-  const [readings] = usePoll((client, signal) => client.readings({ after: null, limit: engine.settings.page_items }, signal), 'kept-readings');
+  const pages = usePages('trend-signals');
+  const [remembered, remember] = useState<ReadonlyMap<string, SignalLabel>>(() => new Map());
+  const [readings] = usePoll((client, signal) => client.readings({ after: pages.after, limit: engine.settings.page_items }, signal),
+    JSON.stringify(['kept-readings', pages.after]));
   const known = useMemo(() => readings.kind === 'ready' ? readings.data.page.items : [], [readings]);
   const labels: SignalLabel[] = useMemo(() => saved.signals.map((s) => {
     const reading = known.find((r) => r.source === s.source && r.address === s.address);
-    return { ...s, label: reading?.meaning ?? reading?.point ?? `${s.source} ${s.address}`, unit: reading?.unit ?? null };
-  }), [saved.signals, known]);
+    if (reading === undefined) { return remembered.get(key(s)) ?? { ...s, label: `${s.source} ${s.address}`, unit: null }; }
+    return { ...s, label: reading.meaning ?? reading.point ?? `${s.source} ${s.address}`, unit: reading.unit };
+  }), [saved.signals, known, remembered]);
   // The range ends at the next whole minute, so a view stays the same between refreshes.
   const to = Math.ceil(engine.now() / MINUTE) * MINUTE;
   const view: View = useMemo(() => ({ signals: labels, from_ms: to - saved.range_ms, to_ms: to, points: POINTS }), [labels, to, saved.range_ms]);
@@ -61,7 +66,15 @@ export function Trends() {
             <span className="caption">{t.add}</span>
             <select value="" onChange={(event) => {
               const picked = choosable.find((r) => key(r) === event.target.value);
-              if (picked !== undefined) { change((old) => ({ ...old, signals: [...old.signals, picked].slice(0, MAX_SIGNALS) })); }
+              if (picked !== undefined) {
+                const reading = known.find((item) => item.source === picked.source && item.address === picked.address);
+                remember((old) => {
+                  const next = new Map([...old].filter(([id]) => saved.signals.some((item) => key(item) === id)));
+                  next.set(key(picked), { ...picked, label: reading?.meaning ?? reading?.point ?? `${picked.source} ${picked.address}`, unit: reading?.unit ?? null });
+                  return next;
+                });
+                change((old) => ({ ...old, signals: [...old.signals, picked].slice(0, MAX_SIGNALS) }));
+              }
             }}>
               <option value="">{t.choose}</option>
               {choosable.map((r) => {
@@ -71,6 +84,11 @@ export function Trends() {
             </select>
           </label>
         ) : null}
+        <CursorControls label={en.catalogue.trendPages}
+          previous={pages.index === 0 ? null : pages.previous}
+          next={readings.kind !== 'ready' || readings.data.page.next === null ? null : () => {
+            if (readings.data.page.next !== null) { pages.next(readings.data.page.next); }
+          }} />
         <span className="caption trend-saved">{t.saved}</span>
       </div>
       {installed.length === 0 ? <p className="caption">{t.none}</p> : (
