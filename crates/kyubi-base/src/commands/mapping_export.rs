@@ -5,7 +5,7 @@ use crate::style::{self, Stream, Tone};
 use anyhow::{Context as _, anyhow};
 use kyubi_adapter_contract::adapter_capabilities::BrowseFactory;
 use kyubi_collector::discovery::discovery_snapshot;
-use kyubi_collector::files::{lock_destination, write_atomically};
+use kyubi_collector::files::{lock_destination, save};
 use kyubi_collector::log_view::utc_text;
 
 use kyubi_context::mapping_evidence::{RuleAnswer, check_equipment_rules};
@@ -219,7 +219,7 @@ pub fn run(
         ));
     }
     match &args.out {
-        Some(path) => write_atomically(path, &bytes)?,
+        Some(path) => save(path, &bytes)?,
         None => std::io::stdout()
             .write_all(&bytes)
             .context("cannot write to standard output")?,

@@ -5,8 +5,8 @@ use kyubi_core::{
     MonoNs, PayloadEncoding, QualityClass, RawReading, Record, RecordRef, RunId, SourceChannel,
     SourceQuality, TimestampMs,
 };
+use kyubi_expr::history::History;
 use kyubi_rules_contract::rules::{Quality, TimeSource, Value};
-use kyubi_rules_engine::history::History;
 fn raw(origin: Option<i64>, wall: i64) -> Record {
     Record::RawPayload(RawReading {
         channel: SourceChannel {

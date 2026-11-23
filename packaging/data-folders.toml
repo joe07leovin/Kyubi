@@ -22,3 +22,11 @@ path = "connectors"
 why = "the Ask provider files a site copies into its settings (tutorial 030)"
 # Only the provider files: adapter packages ship built, in adapters/.
 only = ["ask-*"]
+
+[[folders]]
+path = "generate"
+why = "generator packs and limits: kyubi generate set, generate import"
+
+[[folders]]
+path = "syntax"
+why = "grammar packs: the syntax engine's tag and sentence grammars (syntax_check)"

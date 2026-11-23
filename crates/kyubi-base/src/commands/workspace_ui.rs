@@ -442,7 +442,7 @@ impl Backend {
             bytes.len() <= self.policy.runtime.runtime_input_max_bytes.get(),
             "Retained workspace exceeds runtime.runtime_input_max_bytes; previous draft unchanged"
         );
-        kyubi_collector::files::write_atomically(&self.path, &bytes)?;
+        kyubi_collector::files::save(&self.path, &bytes)?;
         self.fingerprint = Some(mapping_commit::digest_of(&bytes));
         Ok(())
     }
@@ -1535,7 +1535,7 @@ pub(crate) fn export_book(
         )
         .map_err(anyhow::Error::from_boxed)?;
     let _lock = kyubi_collector::files::lock_destination(out)?;
-    kyubi_collector::files::write_atomically(out, &bytes)?;
+    kyubi_collector::files::save(out, &bytes)?;
     println!(
         "Workspace workbook written. Edit mapping answers and independent Collection choices; close the TUI before importing."
     );

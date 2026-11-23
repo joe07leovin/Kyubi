@@ -1,0 +1,44 @@
+# The formula engine's limits. KPIs, their units and windows are packs in config/formulas/;
+# these numbers only bound what a pack and a site may ask for.
+
+# Packs: largest file, files at most, formulas and inputs across all of them.
+pack_bytes = 65536
+max_packs = 64
+max_formulas = 512
+max_inputs = 1024
+
+# One formula: longest and deepest expression, work to check it once and to evaluate it once
+# for one instance and one window (each sample and boundary counts).
+expression_bytes = 2048
+expression_depth = 32
+check_cost = 10000
+evaluation_cost = 1000000
+
+# Names, titles and the reason sealed with a gap.
+name_chars = 64
+title_chars = 160
+reason_chars = 240
+
+# Instances (machines, lines, sites ...), members of one instance, input bindings in all.
+max_instances = 10000
+max_members = 1000
+max_bindings = 100000
+
+# Readings and gaps kept per bound input. Keep it above the readings one input gets over
+# windows_kept + 1 windows: a window whose input overflowed is sealed as a gap, never guessed.
+samples_per_input = 100000
+
+# Closed windows a late reading or a backfill may still correct (a changed result is sealed
+# again as a new revision); event time past a window's end before it is sealed.
+windows_kept = 3
+settle_ms = 60000
+
+# A reading holds its value this long unless the pack's input says otherwise (states usually
+# hold until they change; give them a hold as long as the longest window).
+hold_ms = 86400000
+
+# Origin times further than this from the receive time are not trusted as event time.
+source_skew_ms = 300000
+
+# Results waiting to be sealed; beyond it a window stays pending and is retried.
+max_pending = 10000

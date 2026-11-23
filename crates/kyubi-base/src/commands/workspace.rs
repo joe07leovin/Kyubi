@@ -306,7 +306,7 @@ pub(crate) fn export(config: &std::path::Path, out: &std::path::Path) -> anyhow:
     kyubi_collector::mapping_commit::verify_active(&store)?;
     let bytes = serde_json::to_vec_pretty(&kyubi_collector::workspace::capture(config, &store)?)?;
     let _out_lock = kyubi_collector::files::lock_destination(out)?;
-    kyubi_collector::files::write_atomically(out, &bytes)?;
+    kyubi_collector::files::save(out, &bytes)?;
     println!(
         "Mapping base: {}\nCollection base: {}",
         kyubi_collector::mapping_commit::head_digest(&store)?,

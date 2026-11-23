@@ -99,7 +99,7 @@ pub(crate) fn store(path: &Path, pattern: EquipmentTemplate) -> anyhow::Result<(
                 .collect(),
         })
         .collect();
-    kyubi_collector::files::write_atomically(
+    kyubi_collector::files::save(
         path,
         &serde_json::to_vec_pretty(&Store {
             version: STORE_VERSION,

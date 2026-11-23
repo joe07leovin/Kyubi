@@ -79,7 +79,7 @@ pub fn native_candidate_with_data(
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        std::fs::write(path, text).map_err(|e| e.to_string())?;
+        kyubi_fs::save(&path, text.as_bytes()).map_err(|e| e.to_string())?;
         manifest.data.insert((*key).into(), (*key).into());
         manifest
             .files
@@ -89,10 +89,12 @@ pub fn native_candidate_with_data(
                 bytes: text.len() as u64,
             });
     }
-    std::fs::write(candidate.join(name), bytes).map_err(|error| error.to_string())?;
-    std::fs::write(
-        candidate.join(kyubi_adapter_contract::adapter::MANIFEST_FILE),
-        toml::to_string(&manifest).map_err(|error| error.to_string())?,
+    kyubi_fs::save(&candidate.join(name), &bytes).map_err(|error| error.to_string())?;
+    kyubi_fs::save(
+        &candidate.join(kyubi_adapter_contract::adapter::MANIFEST_FILE),
+        toml::to_string(&manifest)
+            .map_err(|error| error.to_string())?
+            .as_bytes(),
     )
     .map_err(|error| error.to_string())?;
     Ok(())

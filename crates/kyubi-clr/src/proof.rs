@@ -315,7 +315,7 @@ pub fn golden(path: &std::path::Path, actual: &str) -> Result<(), Error> {
             if error.kind() == std::io::ErrorKind::NotFound
                 && std::env::var_os("KYUBI_GOLDEN_RECORD").is_some() =>
         {
-            std::fs::write(path, actual).map_err(Error::Pin)
+            kyubi_fs::save(path, actual.as_bytes()).map_err(Error::Pin)
         }
         Err(error) => Err(Error::Pin(error)),
     }

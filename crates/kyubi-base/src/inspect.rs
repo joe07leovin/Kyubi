@@ -553,15 +553,12 @@ fn preview_with_policy(
                     ),
                 ),
                 ("Payload length", r.payload.as_bytes().len().to_string()),
-                (
-                    payload_label.as_str(),
-                    r.payload
-                        .as_bytes()
-                        .iter()
-                        .take(policy.payload_hex_preview_bytes.get())
-                        .map(|b| format!("{b:02x}"))
-                        .collect::<String>(),
-                ),
+                (payload_label.as_str(), {
+                    let bytes = r.payload.as_bytes();
+                    kyubi_fs::hex::encode(
+                        &bytes[..bytes.len().min(policy.payload_hex_preview_bytes.get())],
+                    )
+                }),
                 ("Local time ms", r.t_wall.get().to_string()),
                 (
                     "Source time ms",
@@ -685,11 +682,10 @@ fn preview_with_policy(
                     ("Payload length", r.payload.len().to_string()),
                     (
                         payload_label.as_str(),
-                        r.payload
-                            .iter()
-                            .take(policy.payload_hex_preview_bytes.get())
-                            .map(|b| format!("{b:02x}"))
-                            .collect(),
+                        kyubi_fs::hex::encode(
+                            &r.payload
+                                [..r.payload.len().min(policy.payload_hex_preview_bytes.get())],
+                        ),
                     ),
                 ]);
             } else if let Some(Ok(r)) = row.open::<kyubi_command_contract::command::CommandAudit>()
@@ -714,6 +710,19 @@ fn preview_with_policy(
                     | ExecutionEvent::NotReached { id, previous } => {
                         e.command = Some(id.as_str().into());
                         e.links.push(previous.clone());
+                    }
+                    ExecutionEvent::Sending { id, approval } => {
+                        e.command = Some(id.as_str().to_owned());
+                        e.links.push(approval.clone());
+                    }
+                    ExecutionEvent::Found {
+                        id,
+                        previous,
+                        record,
+                        ..
+                    } => {
+                        e.command = Some(id.as_str().to_owned());
+                        e.links.extend([previous.clone(), record.clone()]);
                     }
                     ExecutionEvent::Attempt {
                         id,

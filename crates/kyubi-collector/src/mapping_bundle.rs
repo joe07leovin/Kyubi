@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, anyhow};
 
-use crate::files::write_atomically;
+use crate::files::save;
 
 /// The file in the bundles folder that names the current bundle.
 const CURRENT: &str = "current";
@@ -72,7 +72,7 @@ pub(crate) fn marker_path(store: &Path) -> PathBuf {
 pub(crate) fn write_marker(store: &Path, bytes: &[u8]) -> anyhow::Result<()> {
     let dir = bundles_dir(store);
     create_dir_durable(&dir)?;
-    write_atomically(&marker_path(store), bytes)?;
+    save(&marker_path(store), bytes)?;
     sync_dir(&dir)
 }
 
@@ -183,12 +183,12 @@ pub(crate) fn stage_revision(
     let name = format!("{:04}", highest(&dir)? + 1);
     let folder = dir.join(&name);
     std::fs::create_dir(&folder).with_context(|| format!("cannot create {}", folder.display()))?;
-    write_atomically(&folder.join(MAPPING), mapping)?;
+    save(&folder.join(MAPPING), mapping)?;
     if let Some(rules) = rules.or(kept_rules.as_deref()) {
-        write_atomically(&folder.join(RULES), rules)?;
+        save(&folder.join(RULES), rules)?;
     }
     if let Some(bytes) = collection.or(kept_collection.as_deref()) {
-        write_atomically(&folder.join("collection.json"), bytes)?;
+        save(&folder.join("collection.json"), bytes)?;
     }
     // The files first, then the folder's own entry in the bundles directory: both durable before
     // anything names this bundle.
@@ -201,7 +201,7 @@ pub(crate) fn stage_revision(
 /// survives a crash.
 pub(crate) fn switch(store: &Path, name: &str) -> anyhow::Result<()> {
     let dir = bundles_dir(store);
-    write_atomically(&dir.join(CURRENT), name.as_bytes())?;
+    save(&dir.join(CURRENT), name.as_bytes())?;
     sync_dir(&dir)
 }
 

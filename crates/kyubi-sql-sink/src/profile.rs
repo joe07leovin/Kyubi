@@ -741,11 +741,13 @@ impl Profile {
         std::fs::create_dir(directory).map_err(|_| "Package directory must be new")?;
         std::fs::copy(executable, directory.join(name))
             .map_err(|_| "Cannot copy generic executable")?;
-        std::fs::write(directory.join("profile.toml"), &self.raw)
+        kyubi_fs::save(&directory.join("profile.toml"), &self.raw)
             .map_err(|_| "Cannot copy profile")?;
-        std::fs::write(
-            directory.join("adapter.toml"),
-            toml::to_string(&manifest).map_err(|_| "Cannot encode profile manifest")?,
+        kyubi_fs::save(
+            &directory.join("adapter.toml"),
+            toml::to_string(&manifest)
+                .map_err(|_| "Cannot encode profile manifest")?
+                .as_bytes(),
         )
         .map_err(|_| "Cannot write profile manifest".to_owned())
     }

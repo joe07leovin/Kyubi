@@ -1,0 +1,265 @@
+//! The model views templates read: a small, versioned, read-only picture of a site. Built by
+//! the caller (the composition root reads the model from the log); this crate never reads the
+//! log itself. A field added to a view keeps its version; a field renamed or removed is a new
+//! version, and packs say which they read.
+use crate::{Error, Limits, fail};
+use serde::Serialize;
+use serde_json::Value;
+use std::collections::BTreeMap;
+
+/// Each view and its version.
+pub const VERSIONS: &[(&str, u32)] = &[
+    ("site", 1),
+    ("machines", 1),
+    ("signals", 1),
+    ("schemas", 1),
+    ("relations", 1),
+    ("diagram", 1),
+    ("devices", 1),
+];
+
+/// The site.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Site {
+    /// Its id (the edge's).
+    pub id: String,
+    /// What people call it.
+    pub name: String,
+}
+
+/// One signal: a channel with its confirmed meaning.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Signal {
+    /// Its full name (the confirmed path, segments joined with `/`), or its address when unnamed.
+    pub name: String,
+    /// The machine it belongs to: the path above its last segment (empty when unnamed).
+    pub machine: String,
+    /// Its own name: the path's last segment.
+    pub leaf: String,
+    /// The source device.
+    pub device: String,
+    /// Its address there.
+    pub address: String,
+    /// What it holds: Kyubi's encoding name (`f32be`, `i16be`, `bool`…), when known.
+    pub encoding: Option<String>,
+    /// Its unit, free text.
+    pub unit: Option<String>,
+    /// Its UCUM unit code.
+    pub ucum: Option<String>,
+    /// The engineering range.
+    pub low: Option<f64>,
+    /// The engineering range.
+    pub high: Option<f64>,
+    /// The confirmed measure from the dictionary.
+    pub measure: Option<String>,
+    /// Whether both ends of the engineering range are known.
+    pub range: bool,
+    /// An identifier unique in the set (`S1`, `S2`… in name order), for formats that need IDs.
+    pub xid: String,
+    /// The same, lower case (`s1`), to build an id inside a template's text (`{{id s.key}}`).
+    pub key: String,
+}
+
+/// A source device: the signals read from it, for targets that group tags by connection.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Device {
+    /// Its id (the source device's).
+    pub id: String,
+    /// An identifier unique in the set (`D1`, `D2`… in id order), for formats that need IDs.
+    pub xid: String,
+    /// The same, lower case (`d1`), to build an id inside a template's text.
+    pub key: String,
+    /// Its signals, by name.
+    pub signals: Vec<Signal>,
+}
+
+/// A machine: a path with signals under it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Machine {
+    /// Its path.
+    pub id: String,
+    /// Its own name: the path's last segment.
+    pub name: String,
+    /// The path's segments, top first.
+    pub levels: Vec<String>,
+    /// The segments joined with `_`, for targets whose names cannot hold `/`.
+    pub flat: String,
+    /// An identifier unique in the set (`M1`, `M2`… in path order), for formats that need IDs.
+    pub xid: String,
+    /// Its kind in the model, when confirmed.
+    pub kind: Option<String>,
+    /// Its signals, by name.
+    pub signals: Vec<Signal>,
+}
+
+/// One schema field.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Field {
+    /// Its name.
+    pub name: String,
+    /// Its logical type, or the type it refers to.
+    pub kind: String,
+    /// Whether it refers to another type.
+    pub reference: bool,
+}
+
+/// One declared schema type (a thing or a relation).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Schema {
+    /// Its name.
+    pub name: String,
+    /// Its fields, by name.
+    pub fields: Vec<Field>,
+}
+
+/// A relation between two machines (a pipe, a feed, a conveyor), as the model holds it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Relation {
+    /// From this machine's path.
+    pub from: String,
+    /// To this machine's path.
+    pub to: String,
+    /// What the relation is.
+    pub kind: String,
+    /// The `from` machine's `xid`.
+    pub from_xid: String,
+    /// The `to` machine's `xid`.
+    pub to_xid: String,
+}
+
+/// Every view of one site, as one model position.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Views {
+    /// The site.
+    pub site: Site,
+    /// Its machines, by path.
+    pub machines: Vec<Machine>,
+    /// Its signals, by name.
+    pub signals: Vec<Signal>,
+    /// Its schemas, by name.
+    pub schemas: Vec<Schema>,
+    /// Relations between its machines, by `from`, `to`, `kind`.
+    pub relations: Vec<Relation>,
+    /// Its source devices, by id, each with its signals.
+    pub devices: Vec<Device>,
+}
+
+impl Views {
+    /// The views of `site` from its signals and schemas; machines are the signals' paths.
+    pub fn new(site: Site, mut signals: Vec<Signal>, mut schemas: Vec<Schema>) -> Self {
+        signals.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.device.cmp(&b.device)));
+        schemas.sort_by(|a, b| a.name.cmp(&b.name));
+        for (at, signal) in signals.iter_mut().enumerate() {
+            signal.range = signal.low.is_some() && signal.high.is_some();
+            signal.xid = format!("S{}", at + 1);
+            signal.key = signal.xid.to_lowercase();
+        }
+        for schema in &mut schemas {
+            schema.fields.sort_by(|a, b| a.name.cmp(&b.name));
+        }
+        let mut machines: BTreeMap<String, Vec<Signal>> = BTreeMap::new();
+        for signal in signals.iter().filter(|s| !s.machine.is_empty()) {
+            machines
+                .entry(signal.machine.clone())
+                .or_default()
+                .push(signal.clone());
+        }
+        let machines = machines
+            .into_iter()
+            .map(|(id, signals)| {
+                let levels: Vec<String> = id.split('/').map(str::to_owned).collect();
+                Machine {
+                    name: levels.last().cloned().unwrap_or_default(),
+                    flat: levels.join("_"),
+                    xid: String::new(),
+                    kind: None,
+                    id,
+                    levels,
+                    signals,
+                }
+            })
+            .collect::<Vec<Machine>>();
+        let mut devices: BTreeMap<String, Vec<Signal>> = BTreeMap::new();
+        for signal in &signals {
+            devices
+                .entry(signal.device.clone())
+                .or_default()
+                .push(signal.clone());
+        }
+        let devices = devices
+            .into_iter()
+            .enumerate()
+            .map(|(at, (id, signals))| Device {
+                id,
+                xid: format!("D{}", at + 1),
+                key: format!("d{}", at + 1),
+                signals,
+            })
+            .collect();
+        let mut views = Self {
+            site,
+            machines,
+            signals,
+            schemas,
+            relations: Vec::new(),
+            devices,
+        };
+        for (at, machine) in views.machines.iter_mut().enumerate() {
+            machine.xid = format!("M{}", at + 1);
+        }
+        views
+    }
+
+    /// The machines' confirmed kinds, by path (a path with no machine is ignored).
+    #[must_use]
+    pub fn with_kinds(mut self, kinds: &BTreeMap<String, String>) -> Self {
+        for machine in &mut self.machines {
+            machine.kind = kinds.get(&machine.id).cloned();
+        }
+        self
+    }
+
+    /// Relations between machines, as (from path, to path, kind); one naming a path that is not
+    /// a machine is left out (a relation to a machine with no signals is not drawn).
+    #[must_use]
+    pub fn with_relations(mut self, relations: Vec<(String, String, String)>) -> Self {
+        let xid = |path: &str| {
+            self.machines
+                .iter()
+                .find(|m| m.id == path)
+                .map(|m| m.xid.clone())
+        };
+        let mut found: Vec<Relation> = relations
+            .into_iter()
+            .filter_map(|(from, to, kind)| {
+                Some(Relation {
+                    from_xid: xid(&from)?,
+                    to_xid: xid(&to)?,
+                    from,
+                    to,
+                    kind,
+                })
+            })
+            .collect();
+        found.sort_by(|a, b| (&a.from, &a.to, &a.kind).cmp(&(&b.from, &b.to, &b.kind)));
+        found.dedup();
+        self.relations = found;
+        self
+    }
+
+    /// The views as the template context's values.
+    pub(crate) fn to_value(&self) -> Value {
+        serde_json::to_value(self).unwrap_or(Value::Null)
+    }
+
+    /// Within the limits.
+    pub(crate) fn check(&self, limits: Limits) -> Result<(), Error> {
+        if self.signals.len() > limits.items || self.machines.len() > limits.items {
+            return Err(fail!(
+                "the model holds more than {} machines or signals",
+                limits.items
+            ));
+        }
+        Ok(())
+    }
+}

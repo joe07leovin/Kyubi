@@ -97,7 +97,7 @@ pub fn write(path: &Path, bytes: &[u8], policy: ConfigurationPolicy) -> Result<(
         projected <= policy.runtime.runtime_input_max_bytes.get() as u64,
         "Names evidence and review drafts exceed runtime_input_max_bytes; retained files are not removed"
     );
-    crate::files::write_atomically(path, bytes)
+    crate::files::save(path, bytes)
 }
 /// The names source definition of one reader.
 pub fn definition(

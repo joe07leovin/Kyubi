@@ -218,6 +218,7 @@ impl<L: LogStore> BusinessCoordinator<L> {
                     NotSentReason::UnsupportedTarget => "unsupported-target",
                     NotSentReason::InvalidValue => "invalid-value",
                     NotSentReason::DeadlineExpired => "deadline-expired",
+                    NotSentReason::Fenced => "fenced",
                 })
                 .map_err(|_| kyubi_core::ValueError::InvalidBusiness)?,
             ),

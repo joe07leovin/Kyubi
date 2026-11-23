@@ -12,6 +12,8 @@ page_records = 4096
 live_tail_records = 20000
 # The raw log's most recent records a draft is replayed over, at most.
 replay_records = 100000
+# Drafts whose replay is remembered (the Rules screen's "would have fired"), at most.
+replays_kept = 256
 
 # The rules engine's bounds (kyubi-rules-engine Policy).
 [policy]

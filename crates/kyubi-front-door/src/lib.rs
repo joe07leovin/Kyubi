@@ -16,6 +16,7 @@ mod wire;
 pub use first_run::{Outcome, PluginCard, PluginResult, Plugins};
 pub use limiter::Clock;
 pub use server::{Application, Engine, Server, Usage};
+pub use wire::look_json;
 
 /// Explicit simulator/test support, with no real engine wiring.
 #[cfg(any(test, feature = "test-support"))]
@@ -23,10 +24,14 @@ pub mod fake;
 #[cfg(any(test, feature = "test-support"))]
 mod fake_ask;
 #[cfg(any(test, feature = "test-support"))]
+mod fake_data;
+#[cfg(any(test, feature = "test-support"))]
 mod fake_plant;
 
 #[cfg(test)]
 mod ask_tests;
+#[cfg(test)]
+mod data_tests;
 #[cfg(test)]
 mod first_run_tests;
 #[cfg(test)]

@@ -177,7 +177,15 @@ const GENERIC: [&str; 19] = [
 ];
 /// What the protocol layer and the codec crates may build on.
 const INFRASTRUCTURE: [&str; 4] = [CORE, FS, SECURITY, PROCESS];
-const NEW: [&str; 16] = [
+const NEW: [&str; 24] = [
+    "kyubi-context-hub",
+    "kyubi-syntax",
+    "kyubi-formula",
+    "kyubi-expr",
+    "kyubi-data-sql",
+    "kyubi-templates",
+    "kyubi-generator",
+    "kyubi-health",
     "kyubi-profiler",
     "kyubi-trend",
     "kyubi-documents",
@@ -969,6 +977,11 @@ fn new_adapters_are_separate_and_address_types_are_a_leaf() {
     assert_eq!(
         normal_workspace_deps(ws["kyubi-command-mqtt"], &ws),
         BTreeSet::from([CORE.into(), WRITE_PROCESS.into()])
+    );
+    // The template language stands alone: no Kyubi crate, no file or network access.
+    assert_eq!(
+        normal_workspace_deps(ws["kyubi-templates"], &ws),
+        BTreeSet::new()
     );
     // The sandbox is infrastructure: it parses nothing itself and knows no document format.
     assert_eq!(
@@ -2090,6 +2103,34 @@ fn engines_talk_only_through_the_bus() {
         .collect();
     assert!(known.is_empty(), "{ENGINE_CORE} names engines {known:?}");
 }
+/// Any engine crate, on the bus or not yet (`engine = "library"`, a library the composition
+/// drives): marked in its own manifest.
+fn engine_crate(package: &Package) -> bool {
+    engine_package(package) || package.metadata["kyubi"]["engine"].as_str() == Some("library")
+}
+
+/// No engine crate depends on another engine crate, on the bus or not (normal, dev or build
+/// dependencies): what two engines share lives in a library both depend on (kyubi-expr).
+#[test]
+fn no_engine_crate_depends_on_another() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let engines: BTreeSet<&str> = ws
+        .iter()
+        .filter(|(_, p)| engine_crate(p))
+        .map(|(name, _)| name.as_str())
+        .collect();
+    assert!(engines.contains("kyubi-formula") && engines.contains("kyubi-rules-engine"));
+    let mut found = Vec::new();
+    for name in &engines {
+        for dep in &ws[*name].dependencies {
+            if dep.name != **name && engines.contains(dep.name.as_str()) {
+                found.push(format!("{name} -> {}", dep.name));
+            }
+        }
+    }
+    assert!(found.is_empty(), "engines depend on engines: {found:?}");
+}
 // ---- Typed readings (tasks/lanes/clr-typed.md) ----
 
 /// Production source text of a crate: `src/` without test modules, test files or fixtures.
@@ -2174,6 +2215,21 @@ fn file_saves_dates_and_hex_have_one_home() {
         "kyubi-config/src/appearance.rs",
         "kyubi-config/src/packages.rs",
     ];
+    // Files that still write a file plainly, with why; the list may only shrink.
+    const PLAIN_WRITES: [&str; 7] = [
+        // a download streamed to its own new file, checked before it is moved into place
+        "kyubi-host/src/update/fetch.rs",
+        // the OPC UA client's lock file (created, never holding data)
+        "kyubi-connectors/src/opcua/insecure.rs",
+        // the conformance harnesses' control files for the process they drive
+        "kyubi-sink-process/src/conformance.rs",
+        "kyubi-sql-sink/src/lib.rs",
+        // the context bench (never shipped) writes its generated worlds
+        "kyubi-context-bench/src/generate.rs",
+        "kyubi-context-bench/src/main.rs",
+        "kyubi-context-bench/src/source_files.rs",
+    ];
+    let mut plain_writers = BTreeSet::new();
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut found = Vec::new();
     let mut stack = vec![root.clone()];
@@ -2230,6 +2286,29 @@ fn file_saves_dates_and_hex_have_one_home() {
             {
                 found.push(format!("{relative}: a hex helper outside kyubi_fs::hex"));
             }
+            // Hex text of bytes: kyubi_fs::hex only (kyubi-core's Hash32 display, below the
+            // file crate, is the one exception).
+            if !relative.starts_with("kyubi-fs/")
+                && relative != "kyubi-core/src/id.rs"
+                && code.contains(":02x}")
+            {
+                found.push(format!(
+                    "{relative}: hex text written by hand (use kyubi_fs::hex)"
+                ));
+            }
+            // A plain file write: kyubi_fs::save; the list of files still doing it may only shrink.
+            if !relative.starts_with("kyubi-fs/")
+                && !relative.starts_with("kyubi-wal/")
+                && (code.contains("fs::write(") || code.contains("File::create("))
+            {
+                if PLAIN_WRITES.contains(&relative.as_str()) {
+                    plain_writers.insert(relative.clone());
+                } else {
+                    found.push(format!(
+                        "{relative}: a plain file write (use kyubi_fs::save, or kyubi_fs::replace for a rebuilt file)"
+                    ));
+                }
+            }
             let renames_a_file = code.contains("rename(")
                 && (code.contains("sync_all")
                     || code.contains(".tmp")
@@ -2243,6 +2322,11 @@ fn file_saves_dates_and_hex_have_one_home() {
                 ));
             }
         }
+    }
+    for gone in PLAIN_WRITES.iter().filter(|f| !plain_writers.contains(**f)) {
+        found.push(format!(
+            "{gone}: writes no file plainly any more; take it off PLAIN_WRITES"
+        ));
     }
     found.sort();
     assert!(
@@ -2413,7 +2497,7 @@ fn production_files() -> Vec<(String, String)> {
 
 /// Process-wide state: `static`s holding a lock, a once-cell or an atomic. May only shrink;
 /// state is built at the composition root and passed in.
-const PROCESS_STATICS: [&str; 24] = [
+const PROCESS_STATICS: [&str; 23] = [
     // Hidden from the first count by the test-module scan (fixed with it); the fail-closed
     // cipher step removes it.
     "kyubi-collector/src/at_rest.rs LIVE",
@@ -2435,9 +2519,8 @@ const PROCESS_STATICS: [&str; 24] = [
     "kyubi-opcua-common/src/native_sdk.rs SCHEMA",
     "kyubi-opcua-common/src/write_settings.rs SCHEMA",
     "kyubi-role-deploy/src/limits.rs LIMITS",
-    "kyubi-role-rules/src/book.rs DEPTH",
     "kyubi-role-rules/src/runtime/live.rs REMEMBERED",
-    "kyubi-role-screen/src/front_door_writes.rs LAST",
+    "kyubi-role-screen/src/front_door_writes.rs LEAVING",
     "kyubi-tui/src/theme.rs ASSET",
     "native-mqtt-in/src/package.rs COUNTER",
 ];
@@ -2596,7 +2679,7 @@ const DETACHED_SPAWNS: [(&str, usize); 8] = [
     ("kyubi-collector/src/operations/storage.rs", 1),
     ("kyubi-collector/src/run.rs", 1),
     ("kyubi-role-screen/src/ask_drafts.rs", 1),
-    ("kyubi-role-screen/src/front_door.rs", 3),
+    ("kyubi-role-screen/src/front_door.rs", 2),
     ("kyubi-role-screen/src/front_door_ask.rs", 1),
     ("kyubi-role-screen/src/front_door_reads.rs", 1),
     ("kyubi-role-screen/src/front_door_trend.rs", 1),
@@ -2650,5 +2733,70 @@ fn no_detached_tasks_in_roles_engine_or_base() {
         found, listed,
         "detached tasks: keep the handle and join it (or hand it to the bus); a file with fewer \
          lowers DETACHED_SPAWNS"
+    );
+}
+
+/// Every crate takes lints: the workspace's (`[lints] workspace = true`) or its own tables
+/// (`[lints.rust]`, `[lints.clippy]`, for the few crates allowed an isolated `unsafe`).
+#[test]
+fn every_crate_has_lints() {
+    let meta = metadata();
+    let mut missing = Vec::new();
+    for package in meta.workspace_packages() {
+        let text = std::fs::read_to_string(package.manifest_path.as_std_path()).unwrap();
+        let manifest: toml::Table = toml::from_str(&text).unwrap();
+        let lints = manifest.get("lints").and_then(toml::Value::as_table);
+        let has = lints.is_some_and(|l| {
+            l.get("workspace").and_then(toml::Value::as_bool) == Some(true)
+                || (l.contains_key("rust") && l.contains_key("clippy"))
+        });
+        if !has {
+            missing.push(package.name.to_string());
+        }
+    }
+    missing.sort();
+    assert!(missing.is_empty(), "crates without lints: {missing:?}");
+}
+
+// ---- Formula engine (tasks/lanes/formula-engine.md) ----
+
+/// Every KPI is a formula in a pack: no crate's production code names one of the shipped
+/// formulas (as an identifier or a word, in any case), so a new KPI never needs code.
+#[test]
+fn no_kpi_is_named_in_code() {
+    let meta = metadata();
+    let folder = meta.workspace_root.join("config/formulas");
+    let mut ids = BTreeSet::new();
+    for entry in std::fs::read_dir(&folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|e| e != "toml") {
+            continue;
+        }
+        let pack: toml::Table = toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        for formula in pack
+            .get("formula")
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            ids.insert(formula["id"].as_str().unwrap().to_ascii_lowercase());
+        }
+    }
+    assert!(ids.len() >= 4, "the shipped packs hold the example KPIs");
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut found = BTreeSet::new();
+    for (name, package) in workspace_packages(&meta) {
+        for text in production_text(package) {
+            let lower = text.to_ascii_lowercase();
+            for token in lower.split(|c: char| !word(c)) {
+                if ids.contains(token) {
+                    found.insert(format!("{name}: {token}"));
+                }
+            }
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "KPIs named in code (put them in a formula pack): {found:?}"
     );
 }

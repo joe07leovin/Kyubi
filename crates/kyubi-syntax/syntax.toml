@@ -1,0 +1,31 @@
+# The syntax engine's limits (rules.md 13: every number a setting). A site may put its own
+# syntax.toml beside its configuration; a file with a zero or a contradiction is refused whole.
+
+# Longest text checked, bytes; longer is refused with one diagnostic, nothing parsed.
+text_bytes = 4096
+# Most tokens one text may hold; past it the parse stops with a diagnostic.
+tokens = 256
+# Most suggestions and did-you-mean names returned.
+suggestions = 20
+# Largest edit distance a did-you-mean name may be from what was typed.
+distance = 2
+# Most trie nodes one completion or one did-you-mean search may visit.
+search_nodes = 20000
+# Most model names held for completion and checking.
+names = 200000
+# Longest model name kept, characters.
+name_chars = 256
+# Fewest example names grammar inference needs before it proposes a pattern.
+infer_examples = 5
+# Largest grammar pack, bytes.
+pack_bytes = 262144
+# Most segments one grammar may have.
+segments = 32
+# Most entries one table may have.
+table_entries = 1024
+
+# Which grammar each place checks against (pack names under syntax/packs).
+[contexts]
+setup = "isa-5.1-tags"
+rule = "rule-sentence"
+ask = "rule-sentence"

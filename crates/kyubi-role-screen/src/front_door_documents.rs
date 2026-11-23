@@ -329,7 +329,10 @@ impl DocumentSide {
         let uploads = state.join("uploads");
         if let Ok(entries) = std::fs::read_dir(&uploads) {
             let names: std::collections::BTreeMap<String, String> =
-                std::fs::read_to_string(uploads.join("index.jsonl"))
+                // Read within the same bound as a document; a larger index is not read at all.
+                std::num::NonZeroUsize::new(settings.document_bytes)
+                    .and_then(|limit| kyubi_fs::read_bounded(&uploads.join("index.jsonl"), limit).ok())
+                    .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
                     .unwrap_or_default()
                     .lines()
                     .filter_map(|line| serde_json::from_str::<Attached>(line).ok())

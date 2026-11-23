@@ -1,0 +1,63 @@
+# A rule as a person says it to Ask: "when <signal> is above <number> <unit>". The words are
+# this pack's; a site adds its own (another language, other comparisons) in a pack of its own.
+name = "rule-sentence"
+version = "1.0.0"
+licence = "Apache-2.0"
+cites = ["Kyubi rules language (tasks/lanes/rules-language.md): a condition on one signal against a limit"]
+kind = "sentence"
+
+[tables.start]
+when = "start of the condition"
+if = "start of the condition"
+
+[tables.is]
+is = "the signal's value"
+stays = "the signal's value, held"
+
+[tables.comparison]
+above = "greater than"
+below = "less than"
+over = "greater than"
+under = "less than"
+at = "equal to"
+
+[tables.units]
+"°C" = "degree Celsius"
+"K" = "kelvin"
+"bar" = "bar"
+"kPa" = "kilopascal"
+"%" = "percent"
+"rpm" = "revolutions per minute"
+"m3/h" = "cubic metre per hour"
+"A" = "ampere"
+"V" = "volt"
+"kW" = "kilowatt"
+
+[[segment]]
+name = "start"
+class = "word"
+from = "start"
+
+[[segment]]
+name = "signal"
+class = "name"
+
+[[segment]]
+name = "verb"
+class = "word"
+from = "is"
+
+[[segment]]
+name = "comparison"
+class = "word"
+from = "comparison"
+
+[[segment]]
+name = "limit"
+class = "number"
+
+[[segment]]
+name = "unit"
+class = "unit"
+from = "units"
+optional = true

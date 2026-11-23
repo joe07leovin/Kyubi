@@ -1,0 +1,12 @@
+name = "data-dictionary"
+version = "1.0.0"
+licence = "Apache-2.0"
+description = "The data dictionary in Markdown: each schema type with its fields and what they refer to."
+
+[views]
+site = 1
+schemas = 1
+
+[[file]]
+template = "dictionary.md"
+out = "data-dictionary.md"

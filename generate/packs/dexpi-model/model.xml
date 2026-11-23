@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PlantModel>
+  <PlantInformation SchemaVersion="4.1.1" OriginatingSystem="Kyubi" Discipline="PID" Is3D="no" Units="mm"/>
+  <Drawing Name="{{ xml site.id }}" Title="{{ xml site.name }}"/>
+{{#each machines as m}}  <Equipment ID="{{ xml m.xid }}" ComponentClass="{{ xml m.dexpi_class }}" TagName="{{ xml m.name }}">
+    <Description>{{ xml m.id }}</Description>
+    <Nozzle ID="{{ xml m.xid }}-N" ComponentClass="Nozzle"/>
+  </Equipment>
+{{/each}}{{#each machines as m}}{{#each m.signals as s}}  <ProcessInstrumentationFunction ID="{{ xml s.xid }}" ComponentClass="ProcessInstrumentationFunction" TagName="{{ xml s.leaf }}">
+    <Association Type="is located in" ItemID="{{ xml m.xid }}"/>
+  </ProcessInstrumentationFunction>
+{{/each}}{{/each}}{{#each relations as r}}  <PipingNetworkSystem ID="{{ xml r.from_xid }}-{{ xml r.to_xid }}" ComponentClass="PipingNetworkSystem">
+    <PipingNetworkSegment ID="{{ xml r.from_xid }}-{{ xml r.to_xid }}-S" ComponentClass="PipingNetworkSegment">
+      <Connection FromID="{{ xml r.from_xid }}-N" ToID="{{ xml r.to_xid }}-N"/>
+    </PipingNetworkSegment>
+  </PipingNetworkSystem>
+{{/each}}</PlantModel>

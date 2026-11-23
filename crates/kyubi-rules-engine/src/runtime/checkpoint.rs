@@ -155,7 +155,7 @@ struct State {
     input_heads: Vec<(String, String)>,
     retained: Vec<(String, u64, String, i64)>,
     group: Vec<String>,
-    external_names: Vec<BTreeMap<String, crate::evaluate::Type>>,
+    external_names: Vec<BTreeMap<String, kyubi_expr::evaluate::Type>>,
     slots: Vec<SlotState>,
     chained: Vec<(String, String, String, Vec<u8>)>,
     definitions: Vec<(Vec<u8>, Vec<u8>)>,

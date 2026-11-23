@@ -1,0 +1,31 @@
+[package]
+name = "kyubi-formula"
+description = "The formula engine: KPIs as data formulas over sealed readings and business records, per instance and per window, built on Kyubi core contracts and the rules language's bounded evaluator (kyubi-expr), sample history and unit catalogue. No formula or KPI name in code: every KPI comes from a pack."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[package.metadata.kyubi]
+# An engine, not on the bus yet (a library the composition drives): it depends on no other engine.
+engine = "library"
+
+[dependencies]
+kyubi-core.workspace = true
+kyubi-fs.workspace = true
+kyubi-business.workspace = true
+kyubi-adapter-contract.workspace = true
+kyubi-profiler.workspace = true
+kyubi-rules-contract.workspace = true
+kyubi-rules-lang = { path = "../kyubi-rules-lang" }
+kyubi-expr = { path = "../kyubi-expr" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+kyubi-core = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

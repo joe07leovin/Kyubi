@@ -474,9 +474,10 @@ export interface FlowsView { readonly at_ms: number; readonly sources: readonly 
 
 /** Writes on this box: the write gateway's points and its sealed write log; asking, approving
  * and refusing go through `WriteChange`, which the gateway checks and seals. */
-export interface WritablePoint { readonly alias: string; readonly source: string; readonly address: string; readonly minimum: number; readonly maximum: number; readonly max_step: number; readonly ttl_ms: number }
-export interface WaitingWrite { readonly id: string; readonly source: string; readonly address: string; readonly value: number; readonly by: string; readonly at_ms: number; readonly expires_ms: number; readonly reason: string }
-export type WriteOutcome = 'rejected' | 'sent' | 'refused' | 'not_sent' | 'uncertain' | 'confirmed' | 'manual_check' | 'approved' | 'cancelled' | 'reached' | 'not_reached';
+export interface WritablePoint { readonly alias: string; readonly source: string; readonly address: string; readonly minimum: number; readonly maximum: number; readonly max_step: number; readonly ttl_ms: number; readonly business: boolean }
+export interface WriteField { readonly name: string; readonly value: string }
+export interface WaitingWrite { readonly id: string; readonly source: string; readonly address: string; readonly value: number; readonly by: string; readonly at_ms: number; readonly expires_ms: number; readonly reason: string; readonly fields: readonly WriteField[] }
+export type WriteOutcome = 'rejected' | 'sent' | 'refused' | 'not_sent' | 'uncertain' | 'confirmed' | 'manual_check' | 'approved' | 'cancelled' | 'reached' | 'not_reached' | 'created';
 export interface LastWrite { readonly id: string; readonly source: string | null; readonly address: string | null; readonly value: number | null; readonly outcome: WriteOutcome; readonly at_ms: number }
 export interface WritesView { readonly points: readonly WritablePoint[]; readonly approvers: number; readonly waiting: readonly WaitingWrite[]; readonly last: readonly LastWrite[]; readonly not_kept: number; readonly policy: string | null; readonly you_request: boolean; readonly you_approve: boolean }
 /** What a person does on the Writes screen; `candidate` is the point (a request) or the request's id. */
@@ -632,6 +633,26 @@ export interface SignalNamesView { readonly signal: SignalRef; readonly names: r
 export type SchemaChange = { readonly change: 'put'; readonly text: string } | { readonly change: 'remove' };
 export interface SchemaDraftView { readonly sentence: string; readonly state: AskState; readonly text: string | null; readonly provider: string | null; readonly elapsed_ms: number; readonly problem: string | null }
 
+/** Ask the data: a value of an answer (a number, text or nothing). */
+export type DataValue = number | string | null;
+export interface DataColumnView { readonly name: string; readonly type: string; readonly description: string }
+export interface DataTableView { readonly name: string; readonly description: string; readonly columns: readonly DataColumnView[] }
+/** The views a query may read and how far one may go. */
+export interface DataViewsView { readonly views: readonly DataTableView[]; readonly answer_rows: number; readonly answer_bytes: number; readonly time_ms: number; readonly view_rows: number }
+export type DataQueryState = 'running' | 'ready' | 'refused';
+export interface DataFilledView { readonly view: string; readonly rows: number; readonly complete: boolean }
+/** A query and its answer as it stands. */
+export interface DataAnswerView {
+  readonly sql: string;
+  readonly digest: string;
+  readonly state: DataQueryState;
+  readonly refused: string | null;
+  readonly columns: readonly string[];
+  readonly rows: readonly (readonly DataValue[])[];
+  readonly truncated: string | null;
+  readonly views: readonly DataFilledView[];
+  readonly elapsed_ms: number;
+}
 /** The provider Ask uses; `other` was set up by hand in site.toml and is shown, not changed here. */
 export type AskProvider = 'off' | 'claude' | 'local' | 'other';
 /** Ask's setup: the provider, whether Ask can be asked and why not, and the upload bounds. */

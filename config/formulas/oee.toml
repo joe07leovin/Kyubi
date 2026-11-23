@@ -1,0 +1,43 @@
+# Example KPI pack: overall equipment effectiveness per machine and per line, per 8-hour shift
+# starting 06:00 UTC. Change the windows, states or expressions here; no code knows them.
+edition = "oee-example-1"
+
+[[formula]]
+id = "oee_availability"
+title = "Availability: running time over planned time"
+unit = "1"
+window = "8h"
+offset = "6h"
+expression = "time_in(state, 'running', window) / (window_length - time_in(state, 'planned_stop', window))"
+
+[[formula]]
+id = "oee_performance"
+title = "Performance: ideal time of the parts made over running time"
+unit = "1"
+window = "8h"
+offset = "6h"
+expression = "ideal_cycle * delta(total, window) / time_in(state, 'running', window)"
+
+[[formula]]
+id = "oee_quality"
+title = "Quality: good parts over parts made"
+unit = "1"
+window = "8h"
+offset = "6h"
+expression = "delta(good, window) / delta(total, window)"
+
+[[formula]]
+id = "oee"
+title = "Overall equipment effectiveness"
+unit = "%"
+window = "8h"
+offset = "6h"
+expression = "oee_availability * oee_performance * oee_quality"
+
+[[formula]]
+id = "line_oee"
+title = "Line OEE: the mean of its machines' OEE"
+unit = "%"
+window = "8h"
+offset = "6h"
+expression = "mean(over: things, of: oee)"

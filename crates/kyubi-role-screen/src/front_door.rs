@@ -341,12 +341,7 @@ fn is_unsure(row: &RawMappingRow) -> bool {
 
 fn node_id(path: &str) -> Result<api::Name, api::Error> {
     let hash = Sha256::digest(path.as_bytes());
-    let mut text = String::from("n");
-    for byte in hash.iter().take(12) {
-        use std::fmt::Write as _;
-        let _ = write!(text, "{byte:02x}");
-    }
-    api::Name::new(text)
+    api::Name::new(format!("n{}", kyubi_fs::hex::encode(&hash[..12])))
 }
 
 fn flatten(
@@ -491,7 +486,32 @@ fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
 
 /// Seals every access decision in the `<edge>/access` log, in order, on its own thread.
 struct AccessLog {
-    queue: mpsc::SyncSender<(AccessAudit, Option<tokio::sync::oneshot::Sender<bool>>)>,
+    queue: Option<mpsc::SyncSender<AccessEntry>>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+/// An access decision on its way to the access log, with who waits for it to be sealed.
+type AccessEntry = (AccessAudit, Option<tokio::sync::oneshot::Sender<bool>>);
+
+impl AccessLog {
+    fn send(&self, entry: AccessEntry) -> Result<(), api::Error> {
+        self.queue
+            .as_ref()
+            .ok_or(api::Error::AuditUnavailable)?
+            .try_send(entry)
+            .map_err(|_| api::Error::AuditUnavailable)
+    }
+}
+
+/// When the access log goes, its thread seals what is queued and closes the log before the
+/// drop returns: no decision is left half way and no thread outlives its owner.
+impl Drop for AccessLog {
+    fn drop(&mut self) {
+        drop(self.queue.take());
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
 }
 
 impl AccessLog {
@@ -511,7 +531,7 @@ impl AccessLog {
             Option<tokio::sync::oneshot::Sender<bool>>,
         )>(capacity);
         let (opened, ready) = mpsc::sync_channel(1);
-        std::thread::Builder::new()
+        let thread = std::thread::Builder::new()
             .name("kyubi-access-log".into())
             .spawn(move || {
                 let runtime = match tokio::runtime::Builder::new_current_thread().build() {
@@ -548,7 +568,10 @@ impl AccessLog {
         ready
             .recv()
             .map_err(|_| anyhow!("the access log did not start"))??;
-        Ok(Self { queue })
+        Ok(Self {
+            queue: Some(queue),
+            thread: Some(thread),
+        })
     }
 
     fn entry(now: TimestampMs, audit: &api::Audit) -> AccessAudit {
@@ -791,6 +814,13 @@ pub(crate) struct Ports {
     _trend_stop: mpsc::SyncSender<()>,
     access: AccessLog,
     prepared: Mutex<Option<Arc<Prepared>>>,
+    /// The context hub, rebuilt from its sealed log when first asked for.
+    hub: Mutex<Option<hub::HubHost>>,
+    /// The model's names for the syntax engine, by the mapping view they were built from.
+    syntax: Mutex<Option<(api::Digest, Arc<kyubi_syntax::Model>)>>,
+    /// Items the looks have visited (points, mapping rows): the work they did, counted so a
+    /// test bounds it by the site's size, never by this machine's speed.
+    visited: AtomicU64,
     reviews: Mutex<BTreeMap<[u8; 32], Pending>>,
     jobs: Mutex<BTreeMap<String, (api::Caller, api::Progress)>>,
     next_job: AtomicU64,
@@ -896,6 +926,9 @@ impl Ports {
             _trend_stop: trend_stop,
             access,
             prepared: Mutex::new(None),
+            hub: Mutex::new(None),
+            syntax: Mutex::new(None),
+            visited: AtomicU64::new(0),
             reviews: Mutex::new(BTreeMap::new()),
             jobs: Mutex::new(BTreeMap::new()),
             owners: owners.clone(),
@@ -939,6 +972,8 @@ impl Ports {
             ask_uploads: Some(self.clone()),
             ask_schemas: None,
             ask_field: None,
+            data: None,
+            ask_data: None,
             uploads: Some(self.clone()),
             rules: Some(self.clone()),
             learning: Some(self.clone()),
@@ -988,11 +1023,24 @@ impl Ports {
             tracing::warn!("screens cannot read the mapping: {e:#}");
             api::Error::Unavailable
         })?);
+        self.visit(fresh.rows.len());
         *cached = Some(fresh.clone());
         // The learning engine reads signals by the words of the mapping just read.
         self.reads
             .bind(crate::front_door_learning::bindings(&fresh.rows));
         Ok(fresh)
+    }
+
+    /// Count `items` visited by a look.
+    pub(crate) fn visit(&self, items: usize) {
+        self.visited
+            .fetch_add(u64::try_from(items).unwrap_or(u64::MAX), Ordering::Relaxed);
+    }
+
+    /// Items the looks have visited so far.
+    #[cfg(test)]
+    pub(crate) fn visited(&self) -> u64 {
+        self.visited.load(Ordering::Relaxed)
     }
 
     /// Writable points from the gateway's settings, waiting requests and last writes from its
@@ -1018,6 +1066,7 @@ impl Ports {
                             maximum: p.maximum.into(),
                             max_step: p.max_step.into(),
                             ttl_ms: u64::from(p.ttl_ms),
+                            business: p.datatype == "json",
                         })
                         .collect()
                 })
@@ -1034,6 +1083,11 @@ impl Ports {
                     at_ms: w.at_ms,
                     expires_ms: w.expires_ms,
                     reason: w.reason,
+                    fields: w
+                        .fields
+                        .into_iter()
+                        .map(|(name, value)| api::WriteField { name, value })
+                        .collect(),
                 })
                 .collect(),
             last: last
@@ -1059,6 +1113,7 @@ impl Ports {
                             O::ManualCheck => api::WriteOutcome::ManualCheck,
                             O::Approved => api::WriteOutcome::Approved,
                             O::Cancelled => api::WriteOutcome::Cancelled,
+                            O::Created => api::WriteOutcome::Created,
                             O::Reached => api::WriteOutcome::Reached,
                             O::NotReached => api::WriteOutcome::NotReached,
                         },
@@ -1341,6 +1396,7 @@ impl Ports {
             .points
             .read()
             .map_err(|_| api::Error::Unavailable)?;
+        self.visit(points.len());
         let scoped: Vec<_> = points
             .values()
             .filter(|envelope| {
@@ -1688,6 +1744,7 @@ impl Ports {
         let start = offset(after, listed.len())?;
         let end = start.saturating_add(limit.get()).min(listed.len());
         let wanted = &listed[start..end];
+        self.visit(listed.len() + wanted.len());
         let tagged =
             self.behaviour
                 .tagged(&p.rows, wanted, &p.naming, &p.weights, (self.now)().get());
@@ -1783,6 +1840,22 @@ impl Ports {
             return Err(api::Error::Budget);
         }
         match query {
+            Q::SyntaxCheck {
+                text,
+                context,
+                cursor,
+            } => self.syntax_check(&text, context, cursor).map(R::Syntax),
+            Q::Why { subject } => self.why(&subject).map(R::Why),
+            Q::EvidenceConflicts { after, limit } => self
+                .evidence_conflicts(after.as_ref(), limit)
+                .map(R::EvidenceConflicts),
+            Q::Guard {} => crate::front_door_guard::view(
+                &self.config,
+                &self.owners,
+                self.screens.scan_records.get(),
+                self.screens.page_items.get(),
+            )
+            .map(R::Guard),
             Q::Trend {
                 signals,
                 from_ms,
@@ -2135,17 +2208,13 @@ impl Ports {
             ),
         };
         let bytes = kyubi_mapping_csv::write_mapping_with_metadata(&schema, rows, Some(&metadata))?;
-        let mut folder = String::new();
-        for byte in key {
-            use std::fmt::Write as _;
-            let _ = write!(folder, "{byte:02x}");
-        }
+        let folder = kyubi_fs::hex::encode(key.as_ref());
         let dir = kyubi_collector::state::dir(&self.config)
             .join("front-door-drafts")
             .join(folder);
         std::fs::create_dir_all(&dir)?;
         let path = dir.join(&self.screens.change_file);
-        kyubi_collector::files::write_atomically(&path, &bytes)?;
+        kyubi_collector::files::save(&path, &bytes)?;
         Ok(path)
     }
 
@@ -2352,6 +2421,37 @@ impl Ports {
         Ok(pending)
     }
 
+    /// Seal a read's own access record (who, the look group, `outcome`) and wait until it is
+    /// sealed: a read that must be on record (a query over the data) runs only after it.
+    pub(crate) async fn seal_read(
+        &self,
+        caller: &api::Caller,
+        outcome: &str,
+    ) -> Result<(), api::Error> {
+        let (done, sealed) = tokio::sync::oneshot::channel();
+        let mut entry = AccessLog::entry(
+            (self.now)(),
+            &api::Audit {
+                caller: caller.clone(),
+                group: Some(api::Group::Look),
+                phase: api::Phase::Read,
+                decision: api::AuditDecision::ChangeRequested,
+            },
+        );
+        outcome.clone_into(&mut entry.outcome);
+        self.access.send((entry, Some(done)))?;
+        if sealed.await.unwrap_or(false) {
+            Ok(())
+        } else {
+            Err(api::Error::AuditUnavailable)
+        }
+    }
+
+    /// The front door's config file this engine reads.
+    pub(crate) fn config(&self) -> &Path {
+        &self.config
+    }
+
     /// Seal a change's own access record (who, which group, when) and wait until it is sealed.
     async fn seal(&self, caller: &api::Caller, group: api::Group) -> Result<(), api::Error> {
         let (done, sealed) = tokio::sync::oneshot::channel();
@@ -2364,10 +2464,7 @@ impl Ports {
                 decision: api::AuditDecision::ChangeRequested,
             },
         );
-        self.access
-            .queue
-            .try_send((entry, Some(done)))
-            .map_err(|_| api::Error::AuditUnavailable)?;
+        self.access.send((entry, Some(done)))?;
         if sealed.await.unwrap_or(false) {
             Ok(())
         } else {
@@ -2415,10 +2512,7 @@ impl Ports {
         };
         let by = caller.person.as_ref().ok_or(api::Error::Unauthorized)?;
         let bytes = std::fs::read(draft).map_err(|e| fail(e.into()))?;
-        let mapping: String = Sha256::digest(&bytes)
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
+        let mapping: String = kyubi_fs::hex::encode(&Sha256::digest(&bytes));
         let records = kyubi_context::names_confirmed::NamesConfirmed::parts(
             by.as_str(),
             (self.now)().get(),
@@ -2491,10 +2585,7 @@ impl Ports {
 impl api::AuditSink for Ports {
     fn record(&self, event: api::Audit) -> Result<(), api::Error> {
         let entry = AccessLog::entry((self.now)(), &event);
-        self.access
-            .queue
-            .try_send((entry, None))
-            .map_err(|_| api::Error::AuditUnavailable)
+        self.access.send((entry, None))
     }
 }
 
@@ -2596,7 +2687,15 @@ impl api::Context for Ports {
             if let Some(confirmed) = &confirmed {
                 me.seal_confirmed(&owner, &draft, confirmed)?;
             }
-            me.store(&owner, &draft)
+            let before = me.prepared()?;
+            me.store(&owner, &draft)?;
+            // The person's confirmations go to the context hub, which seals them with who.
+            if let Some(by) = owner.person.as_ref()
+                && let Err(error) = me.hub_confirmed(&before, by.as_str())
+            {
+                tracing::warn!("the context hub did not take a confirmation: {error:?}");
+            }
+            Ok(())
         })
         .await
     }
@@ -2621,6 +2720,10 @@ impl api::Jobs for Ports {
 #[path = "front_door_tests.rs"]
 mod tests;
 
+#[path = "front_door_hub.rs"]
+mod hub;
+#[path = "front_door_syntax.rs"]
+mod syntax;
 #[path = "front_door_views.rs"]
 mod views;
 

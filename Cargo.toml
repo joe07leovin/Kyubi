@@ -27,8 +27,15 @@ kyubi-opcua-common = { path = "crates/kyubi-opcua-common" }
 kyubi-opcua-write = { path = "crates/kyubi-opcua-write" }
 kyubi-command-mqtt = { path = "crates/kyubi-command-mqtt" }
 kyubi-sandbox = { path = "crates/kyubi-sandbox" }
+kyubi-templates = { path = "crates/kyubi-templates" }
+kyubi-generator = { path = "crates/kyubi-generator" }
+kyubi-role-generate = { path = "crates/kyubi-role-generate" }
+kyubi-health = { path = "crates/kyubi-health" }
+kyubi-syntax = { path = "crates/kyubi-syntax" }
+kyubi-context-hub = { path = "crates/kyubi-context-hub" }
 kyubi-command-inbox = { path = "crates/kyubi-command-inbox" }
 native-modbus-write = { path = "crates/native-modbus-write" }
+native-http-json-write = { path = "crates/native-http-json-write" }
 kyubi-gateway = { path = "crates/kyubi-gateway" }
 kyubi-business = { path = "crates/kyubi-business" }
 kyubi-command = { path = "crates/kyubi-command" }
@@ -45,6 +52,7 @@ kyubi-core = { path = "crates/kyubi-core" }
 kyubi-context = { path = "crates/kyubi-context" }
 kyubi-profiler = { path = "crates/kyubi-profiler" }
 kyubi-trend = { path = "crates/kyubi-trend" }
+kyubi-data-sql = { path = "crates/kyubi-data-sql" }
 kyubi-ask = { path = "crates/kyubi-ask" }
 kyubi-documents = { path = "crates/kyubi-documents" }
 kyubi-learning = { path = "crates/kyubi-learning" }
