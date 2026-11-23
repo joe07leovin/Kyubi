@@ -1154,6 +1154,55 @@ impl Ports {
                         Some((s, a, v)) => (Some(s), Some(a), Some(v.into())),
                         None => (None, None, None),
                     };
+                    let step = |at_ms, actor, sequence| api::WriteReceiptStep {
+                        at_ms,
+                        actor,
+                        value: None,
+                        evidence: format!("write #{sequence}"),
+                    };
+                    let observation =
+                        |seen: &kyubi_command_contract::command::CommandObservation| {
+                            api::WriteReceiptStep {
+                                at_ms: seen.at.get(),
+                                actor: None,
+                                value: l
+                                    .receipt
+                                    .encoding
+                                    .and_then(|encoding| {
+                                        kyubi_command_contract::command::value::number(
+                                            encoding, seen.value,
+                                        )
+                                    })
+                                    .map(Into::into),
+                                evidence: format!("{} #{}", seen.record.log, seen.record.seq),
+                            }
+                        };
+                    let before = l
+                        .receipt
+                        .attempted
+                        .as_ref()
+                        .and_then(|(_, _, baseline)| baseline.as_ref().map(observation));
+                    let readback = l.receipt.readback.as_ref().map(observation);
+                    let expires_ms = l
+                        .receipt
+                        .requested
+                        .as_ref()
+                        .map(|(_, _, expiry, _)| *expiry);
+                    let receipt = api::WriteReceipt {
+                        requested: l
+                            .receipt
+                            .requested
+                            .map(|(at, actor, _, seq)| step(at, Some(actor), seq)),
+                        expires_ms,
+                        approved: l
+                            .receipt
+                            .approved
+                            .map(|(at, actor, seq)| step(at, Some(actor), seq)),
+                        attempted: l.receipt.attempted.map(|(at, seq, _)| step(at, None, seq)),
+                        before,
+                        readback,
+                        evidence: format!("write #{}", l.sequence),
+                    };
                     api::LastWrite {
                         id: l.id,
                         source,
@@ -1174,6 +1223,7 @@ impl Ports {
                             O::NotReached => api::WriteOutcome::NotReached,
                         },
                         at_ms: l.at_ms,
+                        receipt: Some(receipt),
                     }
                 })
                 .collect(),
@@ -2539,6 +2589,7 @@ impl Ports {
             digest: api::Digest(kyubi_core::Hash32::from_bytes(key)),
             expires_at_ms: expires,
             approval_required: false,
+            command_id: None,
         }))
     }
 
