@@ -9,6 +9,8 @@ import { AskRule } from '../features/rules/AskRule';
 import { AskData } from '../features/ask-data/AskData';
 import { NotificationsPanel } from '../components/NotificationsPanel';
 import { TopBar, type Crumb } from '../components/TopBar';
+import { FaultToast } from '../components/FaultToast';
+import { useFaultToast } from './faultToast';
 import { useAttention } from './Faults';
 import { PreferencesContext, usePreferences } from '../components/Preferences';
 import { useViewerPreferences } from './preferences';
@@ -180,6 +182,7 @@ function Workspace() {
   const entry = screenFor(hash);
   const waiting = useDecisionCount();
   const attention = useAttention();
+  const toast = useFaultToast(attention.state.kind === 'faults' ? attention.state.faults : [], attention.ready, showAsk || askLeaving || noticesOpen);
   const item = (s: (typeof screens)[number]): NavItem => ({ id: s.id, label: en.nav[s.id], href: s.route, icon: icon(s), state: s.Screen === null ? 'later' : 'ready', soon: en.site.soon, countDescription: s.id === 'decisions' && waiting !== undefined ? en.shell.decisions(waiting) : undefined });
   const Screen = entry.Screen;
   const siteLabel = site.kind === 'ready' ? siteName(site.data) : null;
@@ -192,7 +195,8 @@ function Workspace() {
       <TopBar crumb={crumb} box={site.kind === 'ready' ? site.data.overview.collector : null} askOpen={showAsk} onAsk={() => { setNoticesOpen(false); setAskOpen(!showAsk); }}
         noticesOpen={noticesOpen} onNotices={() => { setNoticesOpen(!noticesOpen); }}
         hasFault={attention.state.kind === 'faults' || attention.state.kind === 'offline'}
-        hasWarning={attention.state.kind === 'stale'} />
+        hasWarning={attention.state.kind === 'stale'}
+        toast={toast.fault === null ? null : <FaultToast fault={toast.fault} onDismiss={toast.dismiss} />} />
       <Nav
         label={en.nav.label}
         current={entry.rail ?? entry.id}

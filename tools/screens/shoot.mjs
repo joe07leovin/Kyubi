@@ -236,6 +236,23 @@ const shots = {
     await p.getByRole('button', { name: 'Notifications' }).click();
     await p.getByRole('complementary', { name: 'Notifications' }).waitFor();
   },
+  'site-fault-toast.built': async (p) => {
+    let failed = false;
+    await p.route('**/v1/look', async (route) => {
+      const body = route.request().postDataJSON();
+      if (body?.operation !== 'sources') { return route.fallback(); }
+      const response = await route.fetch();
+      if (!response.ok()) { return route.fulfill({ response }); }
+      const site = await response.json();
+      const sources = failed ? site.sources : site.sources.filter((source) => source.state !== 'stopped' && source.state !== 'retrying');
+      const sample = { ...site, sources };
+      return route.fulfill({ json: longText ? lengthened(sample) : sample });
+    });
+    await open(p, '#/site');
+    await p.locator('.site-flow').waitFor();
+    failed = true;
+    await p.locator('.notification-toast').waitFor();
+  },
   'site-in.built': (p) => open(p, '#/site?tab=in'),
   'site-readings.built': async (p) => { await readingsAt(p); await p.locator('.readings').scrollIntoViewIfNeeded(); await p.waitForTimeout(800); },
   'site-out.built': (p) => open(p, '#/site?tab=out'),

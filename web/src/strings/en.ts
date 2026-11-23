@@ -95,6 +95,7 @@ const DAY_MS = 86_400_000;
 
 export const en = {
   notifications: {
+    newFault: 'New fault', dismissToast: 'Dismiss fault notification',
     title: 'Notifications', close: 'Close notifications', now: 'Now', waiting: 'Waiting for you',
     earlier: 'Earlier', clear: 'No current faults or warnings.', review: 'Review decisions',
     cannotConnect: (name: string, cause: string) => `${name} can’t connect (${cause})`,
