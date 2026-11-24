@@ -4,6 +4,7 @@ description = "Read-only loopback record system; snapshot, not complete history"
 actions = []
 [[fields]]
 id = "endpoint"
+essential = true
 label = "Endpoint"
 help = "Fixed numeric-loopback HTTP simulator origin"
 required = true

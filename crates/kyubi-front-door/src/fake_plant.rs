@@ -2184,7 +2184,7 @@ impl Plant {
                 direction,
                 id: id.into(),
                 version: "1.0.0".into(),
-                setup: Self::fixture_setup(id, label, description),
+                setup: Self::fixture_setup(id, label, description).with_essentials(),
                 presentation: Some(Self::presentation(direction == Direction::In)),
             })
             .collect(),
@@ -2412,6 +2412,8 @@ impl Plant {
                             at_ms: self.settings.at_ms,
                             ok,
                             cause: (!ok).then(|| "connect failed: connection refused".into()),
+                            // The simulated refusal is about the address.
+                            field: (!ok).then(|| "host".into()),
                             settings: Self::setup_view(&state)?,
                             preview: if ok {
                                 ["D:100", "D:101"]

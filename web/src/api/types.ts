@@ -353,6 +353,9 @@ export interface SetupField {
   readonly default: string | null;
   /** Kyubi may draft this value from a sentence: what the value is. */
   readonly draft: string | null;
+  /** Shown first where a person sets the connection up; the rest fold under Advanced. Settled by
+   * the engine (the package's mark, else required with no default). */
+  readonly essential: boolean | null;
 }
 
 /** A package's own picture (path data on a 16 grid, checked by the engine) and its tags. */
@@ -402,6 +405,8 @@ export interface DraftTest {
   readonly at_ms: number;
   readonly ok: boolean;
   readonly cause: string | null;
+  /** The field the cause is about, when known. */
+  readonly field: string | null;
   /** The newest readings the test saw, newest first; never collected. */
   readonly preview: readonly SeenReading[];
 }

@@ -54,7 +54,7 @@ fn samples() -> serde_json::Value {
         secrets: BTreeMap::from([("password".to_owned(), DraftChange { by: "engineer".into(), at_ms: 2 })]),
         points: vec!["D:100".into()],
         found: vec![FoundPoint { channel: serde_json::from_value(serde_json::json!({"protocol": {"namespace": "fixture"}, "address": "D:100", "encoding": "u16be"})).unwrap(), name: Some("TT100".into()), group: Some("Words".into()), path: vec!["Words".into()], details: [("latest".to_owned(), "1250".to_owned()), ("table rows".to_owned(), "about 30".to_owned())].into() }],
-        test: Some(DraftTest { at_ms: 3, ok: false, cause: Some("connect failed".into()), settings: digest(), preview: vec![kyubi_engine_api::SeenReading { address: "readings/1/temperature".into(), value: "21.5".into(), at_ms: 3 }] }),
+        test: Some(DraftTest { at_ms: 3, ok: false, cause: Some("connect failed".into()), field: Some("endpoint".into()), settings: digest(), preview: vec![kyubi_engine_api::SeenReading { address: "readings/1/temperature".into(), value: "21.5".into(), at_ms: 3 }] }),
     };
     let page = |items: serde_json::Value| serde_json::json!({ "items": items, "next": "10" });
     let tag = TagRef {

@@ -1271,6 +1271,10 @@ pub struct DraftTest {
     pub ok: bool,
     /// The package's or host's own reason when it was not; never a credential.
     pub cause: Option<String>,
+    /// The field the reason is about, when it is known (a value the package's declaration
+    /// refuses is found before the package starts).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
     /// The settings it was tested with; a later change makes the test old.
     pub settings: Digest,
     /// The newest readings the test saw, newest first: a preview, never collected.

@@ -483,6 +483,7 @@ fn install_reader_with(config: &Path, dir: &Path, presentation: Option<&str>) {
         &artifact,
         |path, sha256, bytes| {
             let field = |id: &str, kind: SetupValueKind, default: Option<&str>| SetupField {
+                essential: None,
                 draft: None,
                 id: id.into(),
                 label: id.into(),
@@ -777,6 +778,71 @@ fn a_test_or_browse_that_cannot_reach_the_device_says_why_and_changes_nothing_el
     assert_eq!(std::fs::read(&config).unwrap(), running);
 }
 
+#[test]
+fn a_value_the_package_refuses_is_named_at_its_field_and_the_package_is_not_started() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    install_reader(&config, dir.path());
+    let ports = ports(&config);
+    let alice = person("alice");
+    run(async {
+        step(
+            &ports,
+            &alice,
+            api::SetupEdit::Add {
+                direction: api::Direction::In,
+                id: "press-1".into(),
+                adapter: "fixture-reader".into(),
+                version: "1.0.0".into(),
+            },
+        )
+        .await
+        .unwrap();
+    });
+    // The address a person must give, still empty when they press Connect (a typed value is
+    // checked as it is typed; an empty required field is only found here).
+    let mut empty = draft(&ports).draft;
+    empty.sources[0].values.insert("host".into(), String::new());
+    std::fs::write(
+        kyubi_collector::state::dir(&config).join("setup-draft.json"),
+        serde_json::to_vec(&empty).unwrap(),
+    )
+    .unwrap();
+    run(async {
+        step(
+            &ports,
+            &alice,
+            api::SetupEdit::Test {
+                id: "press-1".into(),
+            },
+        )
+        .await
+        .unwrap();
+        let tested = draft(&ports).draft.sources[0].test.clone().unwrap();
+        assert!(!tested.ok);
+        assert_eq!(tested.field.as_deref(), Some("host"), "{tested:?}");
+        // In the package's own words for the field; the package was never asked (its own
+        // answer would be about choosing points).
+        let cause = tested.cause.unwrap_or_default();
+        assert!(cause.starts_with("host: A value is required"), "{cause}");
+        // The screens receive each field settled as shown first or under Advanced.
+        let choices = ports.setup_choices(budget()).unwrap();
+        let reader = choices
+            .adapters
+            .iter()
+            .find(|a| a.id == "fixture-reader")
+            .unwrap();
+        let shown: Vec<_> = reader
+            .setup
+            .fields
+            .iter()
+            .map(|f| (f.id.as_str(), f.essential))
+            .collect();
+        // host: required, but it has a default; password: optional.
+        assert_eq!(shown, [("host", Some(false)), ("password", Some(false))]);
+    });
+}
+
 /// The plain files under `state` that hold `needle`, read as bytes, and the sealed logs there
 /// (folders with a MANIFEST), which are left to their own reader: their writer holds the open
 /// segment while it runs, and Windows will not let another reader read past that lock.
@@ -896,6 +962,7 @@ fn signing_is_refused_until_every_part_is_there_and_a_failed_apply_is_kept_with_
         at_ms: AT,
         ok: true,
         cause: None,
+        field: None,
         settings: api::Digest(kyubi_core::Hash32::from_bytes([0; 32])),
         preview: vec![],
     });

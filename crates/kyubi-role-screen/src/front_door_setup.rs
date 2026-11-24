@@ -381,7 +381,7 @@ impl Ports {
                     id: p.manifest.id.clone(),
                     version: p.manifest.version.clone(),
                     presentation: shown.get(&p.digest).cloned(),
-                    setup: p.manifest.setup,
+                    setup: p.manifest.setup.with_essentials(),
                 })
             })
             .collect())
@@ -494,6 +494,31 @@ impl Ports {
     /// Test or browse one draft connection through the same steps as `connections template`,
     /// `review`, `test` and `discover`, on a candidate that is never stored. Ok(Err(cause)) is
     /// the package's or host's own refusal; the found points are bounded by `limit`.
+    /// The first field of connection `id` whose value its package's declaration refuses: the
+    /// reason in the declaration's words, and the field. None when every value is accepted (or
+    /// the package is not installed here, which the attempt itself reports).
+    fn field_problem(
+        &self,
+        draft: &api::SetupDraft,
+        id: &str,
+    ) -> Result<Option<(String, String)>, api::Error> {
+        let connection = draft.connection(id).ok_or(api::Error::NotFound)?;
+        let Some(package) = self
+            .packages()?
+            .into_iter()
+            .find(|p| p.id == connection.adapter && p.version == connection.version)
+        else {
+            return Ok(None);
+        };
+        Ok(package.setup.fields.iter().find_map(|field| {
+            let value = connection.values.get(&field.id).map_or("", String::as_str);
+            field
+                .validate_value(value)
+                .err()
+                .map(|reason| (format!("{}: {reason}", field.label), field.id.clone()))
+        }))
+    }
+
     fn try_connection(
         &self,
         draft: &api::SetupDraft,
@@ -761,12 +786,22 @@ impl Ports {
                 let browse = matches!(edit, api::SetupEdit::Browse { .. });
                 let settings = sha(&serde_json::to_vec(&draft.connection(id))
                     .map_err(|_| api::Error::Unavailable)?);
-                Some((
-                    id,
-                    browse,
-                    settings,
-                    self.try_connection(&draft, id, browse, self.screens.page_items.get(), report)?,
-                ))
+                // A value the package's own declaration refuses is named at its field, and the
+                // package is not started for it.
+                let (outcome, field) = match self.field_problem(&draft, id)? {
+                    Some((cause, field)) => (Err(cause), Some(field)),
+                    None => (
+                        self.try_connection(
+                            &draft,
+                            id,
+                            browse,
+                            self.screens.page_items.get(),
+                            report,
+                        )?,
+                        None,
+                    ),
+                };
+                Some((id, browse, settings, outcome, field))
             }
             _ => None,
         };
@@ -784,8 +819,8 @@ impl Ports {
             return self.keep_draft(&next);
         }
         let next = match worked {
-            Some((id, true, _, Ok((found, _)))) => draft.browsed(id, found)?,
-            Some((id, browse, settings, outcome)) => {
+            Some((id, true, _, Ok((found, _)), _)) => draft.browsed(id, found)?,
+            Some((id, browse, settings, outcome, field)) => {
                 let cause = outcome.as_ref().err().cloned();
                 let preview = outcome.map(|(_, seen)| seen).unwrap_or_default();
                 draft.tested(
@@ -794,6 +829,7 @@ impl Ports {
                         at_ms: now,
                         ok: cause.is_none() && !browse,
                         cause,
+                        field,
                         settings,
                         preview,
                     },

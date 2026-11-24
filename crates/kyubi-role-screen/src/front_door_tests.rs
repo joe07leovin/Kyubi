@@ -967,6 +967,7 @@ fn reviewed_profiles_expose_declared_addresses_and_versions_but_no_settings_or_c
                 actions: vec![],
                 fields: vec![
                     SetupField {
+                        essential: None,
                         draft: None,
                         id: "endpoint".into(),
                         label: "Endpoint".into(),
@@ -978,6 +979,7 @@ fn reviewed_profiles_expose_declared_addresses_and_versions_but_no_settings_or_c
                         apply: None,
                     },
                     SetupField {
+                        essential: None,
                         draft: None,
                         id: "credential".into(),
                         label: "Credential".into(),

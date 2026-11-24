@@ -1686,6 +1686,7 @@
             "test": {
               "at_ms": 3,
               "cause": "connect failed",
+              "field": "endpoint",
               "ok": false,
               "preview": [
                 {

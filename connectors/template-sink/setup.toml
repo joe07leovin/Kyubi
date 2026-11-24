@@ -5,6 +5,7 @@ description = "Loopback fixture, not a production device protocol"
 actions = []
 [[fields]]
 id = "endpoint"
+essential = true
 label = "Endpoint"
 help = "Loopback simulator host:port"
 required = true

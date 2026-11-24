@@ -420,7 +420,7 @@ const fieldKind: Decoder<FieldKind> = (value, path) => {
   }
 };
 
-const setupField = object<SetupField>({ id: text, label: text, help: text, required: flag, max_bytes: count, kind: fieldKind, default: nullable(text), draft: nullable(text) });
+const setupField = object<SetupField>({ id: text, label: text, help: text, required: flag, max_bytes: count, kind: fieldKind, default: nullable(text), draft: nullable(text), essential: nullable(flag) });
 
 export const flowsView = object<FlowsView>({
   at_ms: count,
@@ -540,7 +540,7 @@ const draftConnection = object<DraftConnection>({
     details: (value, path) => (value === undefined ? {} : record(text)(value, path)),
   })),
   test: nullable(object<DraftTest>({
-    at_ms: count, ok: flag, cause: nullable(text),
+    at_ms: count, ok: flag, cause: nullable(text), field: nullable(text),
     // Left out by the engine when the test saw nothing.
     preview: (value, path) => (value === undefined ? [] : list(object<SeenReading>({ address: text, value: text, at_ms: count }))(value, path)),
   })),
