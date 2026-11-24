@@ -12,13 +12,13 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 /// A program folder with an installed program, and a separate data folder holding a file.
-struct Box_ {
-    _dir: tempfile::TempDir,
-    places: Places,
-    data: std::path::PathBuf,
+pub(super) struct Box_ {
+    pub(super) _dir: tempfile::TempDir,
+    pub(super) places: Places,
+    pub(super) data: std::path::PathBuf,
 }
 
-fn installed() -> Box_ {
+pub(super) fn installed() -> Box_ {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("program");
     let data = dir.path().join("data");
@@ -51,7 +51,7 @@ fn release_of(version: &str, bytes: &[u8]) -> (tempfile::TempDir, release::Check
     (dir, release::Checked { manifest, program })
 }
 
-fn data_hash(dir: &Path) -> String {
+pub(super) fn data_hash(dir: &Path) -> String {
     let mut files: Vec<_> = walk(dir);
     files.sort();
     let mut hasher = Sha256::new();

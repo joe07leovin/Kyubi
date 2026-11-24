@@ -37,6 +37,9 @@ pub struct Settings {
     pub keys: Vec<String>,
     pub manifest_bytes: u64,
     pub program_bytes: u64,
+    pub fetch_connect_ms: std::num::NonZeroU64,
+    pub fetch_idle_ms: std::num::NonZeroU64,
+    pub fetch_total_ms: std::num::NonZeroU64,
     pub health_seconds: u64,
     pub probe_every_seconds: u64,
     pub probe_output_bytes: NonZeroUsize,
@@ -81,17 +84,28 @@ impl Settings {
         // Existing installed settings inherit only this newly introduced policy from
         // the shipped data. Unknown fields and missing older required fields still refuse.
         let mut table: toml::Table = toml::from_str(text)?;
-        if !table.contains_key("probe_output_bytes") {
-            let shipped: toml::Table = toml::from_str(include_str!("../../update.toml"))?;
-            table.insert(
-                "probe_output_bytes".into(),
-                shipped
-                    .get("probe_output_bytes")
-                    .cloned()
-                    .ok_or_else(|| anyhow::anyhow!("shipped probe_output_bytes is missing"))?,
-            );
+        let shipped: toml::Table = toml::from_str(include_str!("../../update.toml"))?;
+        for name in [
+            "probe_output_bytes",
+            "fetch_connect_ms",
+            "fetch_idle_ms",
+            "fetch_total_ms",
+        ] {
+            if !table.contains_key(name) {
+                table.insert(
+                    name.into(),
+                    shipped
+                        .get(name)
+                        .cloned()
+                        .ok_or_else(|| anyhow::anyhow!("shipped {name} is missing"))?,
+                );
+            }
         }
         let s: Self = toml::Value::Table(table).try_into()?;
+        anyhow::ensure!(
+            s.fetch_connect_ms <= s.fetch_total_ms && s.fetch_idle_ms <= s.fetch_total_ms,
+            "fetch_connect_ms and fetch_idle_ms must fit within fetch_total_ms"
+        );
         anyhow::ensure!(
             s.probe_output_bytes.checked_add(1).is_some(),
             "probe_output_bytes cannot represent an overflow sentinel"

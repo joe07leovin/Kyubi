@@ -20,6 +20,15 @@ byte budget or fails, Kyubi stops and reaps that child before returning failure.
 Existing settings without the new byte setting inherit its shipped value; an explicit
 zero or unrepresentable value refuses rather than turning off the bound.
 
+HTTPS acquisition has separate `fetch_connect_ms`, `fetch_idle_ms` and `fetch_total_ms`
+budgets. The total covers the signed manifest, signature and program together; a server
+cannot keep the transfer alive indefinitely by dripping a byte before each idle deadline.
+Disk writes run outside the async worker, with one owned operation at a time. A timed-out
+or cancelled transfer keeps its local storage lease until outstanding disk work and cleanup
+finish. A retry while that owner is still busy refuses; it cannot race late writes. Operating
+systems cannot forcibly interrupt every filesystem syscall, so cleanup can remain pending
+on an unresponsive disk. Neither that condition nor a failed transfer switches the active version.
+
 ## Try it (Linux, a scratch folder; stand-in versions are tiny scripts)
 Build Kyubi (`cargo build --locked --bin kyubi`), then in an empty folder:
 
@@ -90,6 +99,10 @@ roll themselves).
 - A stalled probe says `the probe did not answer in time`; one exceeding its captured
   limit says `probe output exceeds its configured byte budget`. Its output is not echoed
   into the error. These failures do not count as a healthy update.
+- A stalled HTTPS source refuses at its idle or total fetch deadline. Incomplete owned
+  downloads are discarded; cleanup trouble is reported as `incomplete download cleanup`.
+  Restore storage access and retry after the owner releases its lease. Watched/mounted
+  release folders supplied by `--file` are never cleaned by this mechanism.
 
 To see byte refusal in the scratch installation, set `probe_output_bytes = 4096`, sign the
 same padded stand-in as `9.2.0`, then apply that release. Expected: an alarm containing

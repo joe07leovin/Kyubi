@@ -19,6 +19,11 @@ keys = []
 # The largest manifest and program read, in bytes.
 manifest_bytes = 65536
 program_bytes = 536870912
+# HTTPS release acquisition: connection establishment, a period with no incoming
+# bytes, and the entire signed manifest/signature/program transaction (milliseconds).
+fetch_connect_ms = 5000
+fetch_idle_ms = 10000
+fetch_total_ms = 120000
 
 # How long a new version has to answer healthy through its own probe, and how often it is asked.
 health_seconds = 120

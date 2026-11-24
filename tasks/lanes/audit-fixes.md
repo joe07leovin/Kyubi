@@ -435,3 +435,51 @@ process-library edge; no external package or engine dependency changed. Storage/
 service managers were untouched. A bounded read-only Docker version check again timed out
 after 10 seconds; Linux/macOS and the literal Linux tutorial remain unverified. No service
 restart is claimed as a pipe regression test. Continue directly with N14.
+
+### N14 — captured update-fetch deadlines and owned cleanup
+
+BUILT. N13 is committed and pushed as `20cb5fd5`. Capture positive connect, idle and
+whole-fetch budgets from update.toml; old settings inherit only these new fields. Cover
+manifest, signature, program and storage under the same total deadline, with one leased
+download owner through verification/staging. Move disk work off the async executor; an
+outstanding syscall retains the lease after cancellation until its owned cleanup ends.
+Only the fixed owned download directory is reconciled, without recursive deletion or links;
+mounted/operator release folders and active versions/data stay untouched. Retain signature
+verification before requesting the program, HTTPS and certificate verification.
+Acceptance: real loopback TLS stalls at handshake/headers/body, a legal drip exceeding total
+budget, excessive size, bad signature with no program request, cancellation/cleanup, and a
+valid signed transfer kept through verification. No service/cloud operation is required.
+Tutorial: docs/tutorials/self-update.md; applied-tree native gate pending.
+First native gate FAILED: two architecture cases required an encoded-format constant name
+and removal of the now-obsolete plain-write exemption. Only that exception is removed, as
+the existing guard's "list may only shrink" rule requires; its predicates/assertions and
+dependency rules are unchanged, and create_new refusal is retained. No exemption is added.
+The drip case also exposed simultaneous outer/client timer readiness: a body-timeout result
+could conceal expiration of the same total deadline. Total expiration now takes precedence,
+including refusing success at/after it; no deadline, clock margin or assertion is widened.
+All other host cases passed. The cleanup diagnostic occurred during panic teardown before
+the fixture could await its owned cleanup; recheck that the corrected case finishes cleanly.
+The focused command initially resolved the main checkout and Cargo refused before running
+any test; corrected commands name the audit manifest explicitly. Compilation then required
+an explicit async-result error type after the deadline branch; no assertion was changed.
+Source review also found that a blocking worker could return an open file after dropping its
+last lease owner. Returned file handles now carry that owner and close before it; a regression
+checks the independent lease stays busy until the handle closes, then cleanup finishes with
+active program/data unchanged. This bounds cleanup across cancellation, not just the syscall.
+Focused native proof `target/audit-fixes-n14-fetch-regressions.log` passed all eight fetch
+cases with original budgets/assertions, including drip expiry and returned-handle ownership;
+cleanup completed without the prior teardown diagnostic. The obsolete-exception removal
+touches the connectors' test inventory, so metadata selects 15 consumers for final proof;
+no architecture predicate, assertion, permitted dependency or exception was broadened.
+
+Final native proof `target/audit-fixes-n14-final-proof.log` exited 0:
+`== clippy: ok`, `== architecture: ok`, `== tests: ok`,
+`AFFECTED RUN PASSED: base HEAD, 15 crates, head 20cb5fd5`.
+1,032 passing case executions include the 55 architecture cases executed twice and all 41
+host cases; 31 existing ignored cases remained ignored. No full-workspace gate ran.
+The applied-tree TLS failures, signature-before-program ledger, oversize, expiry, cancellation,
+lease/cleanup and valid signed transfer all passed; no fixture budget/assertion was widened.
+The production installation/service and existing data were untouched. Native Windows only:
+Docker's client timed out, so no Linux container or macOS run is claimed. Latest hosted jobs
+for N13 (`45334061029`) failed on all three platforms before any steps; these are not platform
+proof. Literal Linux tutorial and production HTTPS deployment remain unverified.

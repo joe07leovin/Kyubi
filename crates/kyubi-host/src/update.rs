@@ -252,7 +252,7 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
         } => {
             refuse_container(&settings)?;
             let folder = match file {
-                Some(file) => file,
+                Some(file) => fetch::fetch(&fetch::Source::Folder(file), &places, &settings)?,
                 None => fetch::fetch(&fetch::source_of(&settings)?, &places, &settings)?,
             };
             update(&places, &settings, &folder, allow_downgrade, &config)
