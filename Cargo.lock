@@ -3315,6 +3315,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-register-map"
+version = "0.1.0"
+dependencies = [
+ "kyubi-strict",
+ "serde",
+ "thiserror",
+]
+
+[[package]]
 name = "kyubi-retry"
 version = "0.1.0"
 

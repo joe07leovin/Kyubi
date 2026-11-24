@@ -1,0 +1,15 @@
+[package]
+name = "kyubi-register-map"
+description = "Modbus register maps as data: points with address, type, order, scale, offset, unit, name and value meanings; device-profile packs; identity matching; physics rule packs."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kyubi-strict.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

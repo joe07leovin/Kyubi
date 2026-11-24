@@ -1,0 +1,76 @@
+[pack]
+name = "EXAMPLE three-phase energy meter"
+maker = "EXAMPLE"
+model = "EXAMPLE-EM3"
+source = "Written for Kyubi as an example of a common three-phase meter layout"
+licence = "Apache-2.0 OR MIT"
+
+[pack.identity]
+vendor = "EXAMPLE"
+product_code = "EXAMPLE-EM3"
+model_register = { address = "holding/28/uint16", value = 4242.0 }
+
+[[point]]
+name = "Voltage L1-N"
+address = "input/0/float32/CDAB"
+unit = "V"
+quantity = "voltage"
+phase = "L1"
+
+[[point]]
+name = "Voltage L2-N"
+address = "input/2/float32/CDAB"
+unit = "V"
+quantity = "voltage"
+phase = "L2"
+
+[[point]]
+name = "Voltage L3-N"
+address = "input/4/float32/CDAB"
+unit = "V"
+quantity = "voltage"
+phase = "L3"
+
+[[point]]
+name = "Current L1"
+address = "input/6/float32/CDAB"
+unit = "A"
+quantity = "current"
+phase = "L1"
+
+[[point]]
+name = "Current L2"
+address = "input/8/float32/CDAB"
+unit = "A"
+quantity = "current"
+phase = "L2"
+
+[[point]]
+name = "Current L3"
+address = "input/10/float32/CDAB"
+unit = "A"
+quantity = "current"
+phase = "L3"
+
+[[point]]
+name = "Total active power"
+address = "input/12/float32/CDAB"
+unit = "W"
+quantity = "power"
+
+[[point]]
+name = "Power factor"
+address = "input/14/float32/CDAB"
+quantity = "power_factor"
+
+[[point]]
+name = "Frequency"
+address = "input/16/float32/CDAB"
+unit = "Hz"
+quantity = "frequency"
+
+[[point]]
+name = "Active energy import"
+address = "input/18/float32/CDAB"
+unit = "kWh"
+quantity = "energy"

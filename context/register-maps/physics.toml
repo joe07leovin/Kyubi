@@ -1,0 +1,35 @@
+# Physics checks for a proposed register map (crates/kyubi-register-map, physics). Each check
+# names the quantities it needs; with them observed, it gives evidence for or against the
+# points' claimed meanings. Tolerances are fractions. Data, never code.
+
+[[check]]
+id = "power-is-volts-times-amps"
+words = "Total active power is the sum over phases of voltage times current times power factor"
+kind = "power_product"
+tolerance = 0.10
+
+[[check]]
+id = "energy-integrates-power"
+words = "Energy grows by the power over time (kWh from W)"
+kind = "energy_integral"
+tolerance = 0.15
+
+[[check]]
+id = "frequency-near-nominal"
+words = "Frequency sits near a nominal grid frequency"
+kind = "near_nominal"
+nominal = [50.0, 60.0]
+tolerance = 0.05
+
+[[check]]
+id = "phase-voltages-balanced"
+words = "Phase voltages are close to one another"
+kind = "phases_balanced"
+quantity = "voltage"
+tolerance = 0.10
+
+[[check]]
+id = "current-rises-when-running"
+words = "Motor current is higher while the drive runs than while it is stopped"
+kind = "rises_with_state"
+tolerance = 0.0
