@@ -23,6 +23,11 @@ pub fn guess_kind(name: &str, bytes: &[u8]) -> Option<Kind> {
             .any(|word| lower.contains(word));
         return Some(if drawing { Kind::Pid } else { Kind::Datasheet });
     }
+    if [".xlsx", ".xls", ".ods"].iter().any(|e| lower.ends_with(e))
+        && crate::workbook::is_workbook(bytes)
+    {
+        return Some(Kind::Registers);
+    }
     if let Ok(t) = std::str::from_utf8(bytes)
         && [".csv", ".txt", ".tsv"].iter().any(|e| lower.ends_with(e))
         && crate::registers::is_map(t)

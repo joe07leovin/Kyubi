@@ -31,6 +31,59 @@ const FOLDERS: [(&str, Kind); 6] = [
     ("scada", Kind::Scada),
 ];
 
+/// Read one document: a workbook in a confined child of this program (no network, bounded
+/// memory, time and answer), every other kind here.
+fn read_document(
+    kind: Kind,
+    bytes: &[u8],
+    settings: &Settings,
+) -> Result<kyubi_documents::Read, kyubi_documents::Refused> {
+    if kind != Kind::Registers || !kyubi_documents::workbook::is_workbook(bytes) {
+        return kyubi_documents::read(kind, bytes, settings);
+    }
+    if bytes.len() > settings.document_bytes {
+        return Err(kyubi_documents::Refused(
+            "the document is larger than document_bytes".into(),
+        ));
+    }
+    let failed = |e: &dyn std::fmt::Display| kyubi_documents::Refused(e.to_string());
+    let program = std::env::current_exe().map_err(|e| failed(&e))?;
+    let limits = kyubi_sandbox::Limits::shipped().map_err(|e| failed(&e))?;
+    let answer = kyubi_sandbox::run(
+        &program,
+        kyubi_documents::workbook::CONFINED_TASK,
+        &kyubi_documents::workbook::confined_input(settings, bytes),
+        limits,
+    )
+    .map_err(|e| failed(&e))?;
+    kyubi_documents::Read::of(
+        1,
+        kyubi_documents::workbook::confined_findings(&answer)?,
+        settings,
+    )
+}
+
+/// The confined child's side: when this program was started to read a workbook of the
+/// document engine, do it and return the exit code; `None` when started for anything else.
+pub fn confined_child(args: &[std::ffi::OsString]) -> Option<i32> {
+    if args.get(1).and_then(|a| a.to_str()) != Some(kyubi_sandbox::CHILD_ARGUMENT)
+        || args.get(2).and_then(|a| a.to_str()) != Some(kyubi_documents::workbook::CONFINED_TASK)
+    {
+        return None;
+    }
+    let limits = match kyubi_sandbox::Limits::shipped() {
+        Ok(limits) => limits,
+        Err(e) => {
+            eprintln!("{e}");
+            return Some(3);
+        }
+    };
+    Some(kyubi_sandbox::child(
+        limits,
+        kyubi_documents::workbook::confined_read,
+    ))
+}
+
 /// What the thread holds and the Look reads.
 struct Shared {
     documents: Documents,
@@ -278,7 +331,7 @@ impl DocumentSide {
             };
             let read = self.shared.read().map(|s| {
                 s.documents
-                    .keep(&name, kind, &bytes, settings, at_ms)
+                    .keep_with(&name, kind, &bytes, settings, at_ms, read_document)
                     .and_then(|records| passages(kind, &bytes, settings).map(|p| (records, p)))
             });
             match read {

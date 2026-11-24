@@ -99,11 +99,27 @@ impl Documents {
         settings: &Settings,
         at_ms: i64,
     ) -> Result<Vec<DocumentRecord>, Refused> {
+        self.keep_with(name, kind, bytes, settings, at_ms, read)
+    }
+
+    /// [`Documents::keep`] with the reader given: a workbook is read in a confined child.
+    ///
+    /// # Errors
+    /// The document is refused by its reader.
+    pub fn keep_with(
+        &self,
+        name: &str,
+        kind: Kind,
+        bytes: &[u8],
+        settings: &Settings,
+        at_ms: i64,
+        reader: impl FnOnce(Kind, &[u8], &Settings) -> Result<crate::Read, Refused>,
+    ) -> Result<Vec<DocumentRecord>, Refused> {
         let version = crate::version(bytes);
         if self.has(&version) {
             return Ok(vec![]);
         }
-        let read = read(kind, bytes, settings)?;
+        let read = reader(kind, bytes, settings)?;
         let mut records = vec![DocumentRecord::DocumentKept {
             name: name.to_owned(),
             kind,
