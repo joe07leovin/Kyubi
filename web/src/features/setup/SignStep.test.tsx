@@ -54,6 +54,8 @@ it('allows an acknowledged draft to be signed when the active settings cannot be
     outputs: [{ ...connection, id: 'archive', replaces: false }], parts: {}, signed: null, changed: null,
   } }} reload={() => undefined} back={() => undefined} onChange={() => undefined} />);
   render(node);
+  expect(screen.getByText(en.setup.reading).parentElement?.textContent).toMatch(/^Read a sample · Tested /u);
+  expect(screen.getByText(en.setup.checked).parentElement?.textContent).toMatch(/^Settings checked · Tested /u);
   expect(screen.getByText(en.setup.signWithoutComparison, { exact: false })).toBeTruthy();
   const user = userEvent.setup();
   await user.click(screen.getByRole('checkbox', { name: en.setup.reviewAcknowledgement }));

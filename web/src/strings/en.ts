@@ -523,7 +523,7 @@ export const en = {
     savedRevision: 'Saved draft revision', activeRevision: 'Active collection revision',
     noPriorConnection: 'No active connection is being replaced.',
     priorUnavailable: 'Comparison not available. Kyubi could not read the active settings.',
-    reviewTest: (at: string) => `Tested ${at}`, reviewDetails: 'Settings and point changes',
+    reviewTest: (at: string) => ` · Tested ${at}`, reviewDetails: 'Settings and point changes',
     reviewReplaces: (adapter: string) => `Replaces the active ${adapter} connection.`,
     reviewAdds: (adapter: string) => `Starts a new ${adapter} connection.`,
     reviewSecretChanged: 'Secret reference changed', reviewSecretKept: 'Secret value hidden',

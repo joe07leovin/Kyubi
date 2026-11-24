@@ -9,6 +9,7 @@ import { Age } from '../../components/Age';
 import { DetailList } from '../../components/DetailList';
 import { EndList, type FlowEnd } from '../../components/SiteFlow';
 import { StatusBadge } from '../../components/StatusBadge';
+import { Truncate } from '../../components/Truncate';
 import { en } from '../../strings/en';
 import { outputEnd, sourceEnd, tone } from './flow';
 import { ReadingList } from './ReadingList';
@@ -98,7 +99,7 @@ function Source({ source, end, at }: { readonly source: SourceView; readonly end
         <h3 id="source-plant" className="caption">{s.plant}</h3>
         <DetailList rows={[
           { label: f.protocol, value: p?.protocol ?? null },
-          { label: f.address, value: p?.address == null ? null : <span className="mono">{p.address}</span> },
+          { label: f.address, value: p?.address == null ? null : <Truncate text={p.address} mono /> },
           { label: f.tags, value: <span className="figure">{en.count(p?.tags ?? 0)}</span> },
           { label: f.access, value: f.readOnly },
         ]} />

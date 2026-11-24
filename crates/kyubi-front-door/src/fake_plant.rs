@@ -983,7 +983,9 @@ impl Plant {
                     .enumerate()
                     .find(|(index, _)| selected == format!("signal-{index}"))
                     .map(|(_, tag)| *tag);
-                if !matches!(selected, "site" | "machine") && leaf.is_none() {
+                if (selected == "machine" && confirmed.is_empty())
+                    || (!matches!(selected, "site" | "machine") && leaf.is_none())
+                {
                     return Err(Error::NotFound);
                 }
                 let chosen: Vec<_> = leaf.map_or_else(|| confirmed.clone(), |tag| vec![tag]);

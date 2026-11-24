@@ -890,6 +890,11 @@ async fn the_fake_plant_serves_every_slice_view_and_a_confirm_changes_them() {
     let app = Application::new(settings(), engine.ports(), &Secrets::new()).unwrap();
     let look =
         |operation: &str| serde_json::json!({"operation": operation, "after": null, "limit": 50});
+    let measures = serde_json::json!({"operation": "measures", "parent": "machine", "after": null, "limit": 50});
+    let (_, machines) = json(&app, "/v1/look", ALICE, look("machines")).await;
+    assert_eq!(machines["total"], 0);
+    let (status, _) = json(&app, "/v1/look", ALICE, measures.clone()).await;
+    assert_eq!(status, 404);
     let (status, screens) = json(
         &app,
         "/v1/look",
@@ -1029,6 +1034,14 @@ async fn the_fake_plant_serves_every_slice_view_and_a_confirm_changes_them() {
     .await;
     let (_, progress) = json(&app, "/v1/jobs/progress", ALICE, job).await;
     assert_eq!(progress["state"], "complete");
+    let (_, machines) = json(&app, "/v1/look", ALICE, look("machines")).await;
+    let (status, detail) = json(&app, "/v1/look", ALICE, measures).await;
+    assert_eq!(status, 200);
+    assert_eq!(machines["total"], 1);
+    let listed = &machines["page"]["items"][0]["node"];
+    assert_eq!(detail["node"]["id"], listed["id"]);
+    assert_eq!(detail["node"]["label"], listed["label"]);
+    assert_eq!(detail["total"], listed["measures"]);
     let (_, after) = json(&app, "/v1/look", ALICE, look("unsure")).await;
     assert_eq!(after["total"].as_u64().unwrap(), 1);
     assert!(total > 1);
