@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ReadingView } from '../../src/api/types';
 
-const row = (point: string, value: string | null, at: number): ReadingView => ({ source: 's', address: point, point, meaning: null, value, unit: null, quality: 'good', at_ms: at, gap: null, unconfirmed: false });
+const row = (point: string, value: string | null, at: number): ReadingView => ({ source: 's', address: point, point, meaning: null, value, unit: null, quality: 'good', at_ms: at, gap: null, unconfirmed: false, parts: [] });
 
 describe('the latest table', () => {
   it('sorts by signal, value (numbers, not text; gaps last) and age', async () => {

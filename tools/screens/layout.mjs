@@ -83,9 +83,15 @@ export async function layoutProblems(page) {
         let near = holder;
         while (near !== box && near !== null && !boxed(near)) { near = near.parentElement; }
         if (near !== box) { continue; }
+        // Text a scrolling window clips (rows scrolled out of a list) is not on screen.
+        let clip = null;
+        for (let up = holder; up !== null && up !== box; up = up.parentElement) {
+          if (['auto', 'scroll'].includes(getComputedStyle(up).overflowY)) { clip = up.getBoundingClientRect(); break; }
+        }
         const range = document.createRange();
         range.selectNodeContents(node);
         for (const t of range.getClientRects()) {
+          if (clip !== null && (t.bottom <= clip.top || t.top >= clip.bottom)) { continue; }
           const room = Math.min(t.left - r.left, r.right - t.right, t.top - r.top, r.bottom - t.bottom);
           if (room < TEXT_ROOM - 0.5) {
             problems.push(`text "${(node.textContent ?? '').trim().slice(0, 30)}" is ${Math.round(room)}px from the border of ${name(box)}`);

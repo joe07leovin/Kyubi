@@ -72,6 +72,8 @@ export interface ReadingView {
   readonly gap: GapView | null;
   /** The tag's name is not confirmed now; its readings are kept all the same. */
   readonly unconfirmed: boolean;
+  /** The source's own name in parts, split where the engine says its names split. */
+  readonly parts: readonly string[];
 }
 
 /** One signal a trend asks for, by exact source identity and address. */
