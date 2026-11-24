@@ -170,7 +170,7 @@ fn shipped_packs_load_in_dependency_order() {
     let at = |id: &str| order.iter().position(|o| *o == id).unwrap();
     assert!(at("oee_availability") < at("oee") && at("oee_performance") < at("oee"));
     assert!(at("oee_quality") < at("oee") && at("oee") < at("line_oee"));
-    assert_eq!(order.len(), 8);
+    assert_eq!(order.len(), 15);
     let oee = catalogue.formula("oee").unwrap();
     assert_eq!(oee.window_start(SHIFT + 3 * HOUR_MS), SHIFT);
     assert_eq!(oee.window_start(SHIFT - 1), SHIFT - 8 * HOUR_MS);
@@ -205,7 +205,7 @@ fn hostile_or_wrong_packs_are_refused_with_the_reason() {
     let cases = [
         (one("a", "1", "8h", "nobody / 2"), "unknown name nobody"),
         (one("a", "1", "8h", "delta(energy, window) + window_length"), "bad.toml: a:"),
-        (one("a", "%", "8h", "time_in(state, 'running', window) > window_length"), "a formula gives a number"),
+        (one("a", "%", "8h", "time_in(state, 'running', window) > window_length"), "a yes/no formula has the unit 1"),
         (one("a", "1", "8h", "a * 2"), "a formula cannot read itself"),
         (one("a", "kWh", "8h", "time_in(state, 'running', window)"), "does not convert to kWh"),
         (one("a", "1", "8h", "system('rm -rf /')"), "invalid expression function"),
@@ -696,4 +696,365 @@ fn every_shipped_formula_pack_reads_the_same_from_toml_and_from_strict_yaml() {
         error.contains("line 2") && error.contains("written twice"),
         "{error}"
     );
+}
+
+/// Statistics of state inputs whose meanings come from the site's model (the shipped example
+/// pack for hourly pump figures).
+mod statistics {
+    use super::*;
+
+    const HOUR: i64 = DAY + 10 * HOUR_MS;
+
+    fn meanings(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+        pairs
+            .iter()
+            .map(|(r, m)| ((*r).to_owned(), (*m).to_owned()))
+            .collect()
+    }
+
+    /// The model of most sites: 0 stopped, 1 running, 2 fault; run feedback 1 or 0.
+    const STATUS: [(&str, &str); 3] = [("0", "stopped"), ("1", "running"), ("2", "fault")];
+    const CONFIRM: [(&str, &str); 2] = [("1", "confirmed"), ("0", "not_confirmed")];
+
+    fn bind(plant: &mut Plant, name: &str, status: &[(&str, &str)], confirm: bool) {
+        let mut inputs = vec![(
+            "status".to_owned(),
+            Source::Meanings {
+                channel: channel(name, "status").id(),
+                meanings: meanings(status),
+            },
+        )];
+        if confirm {
+            inputs.push((
+                "run_confirm".to_owned(),
+                Source::Meanings {
+                    channel: channel(name, "confirm").id(),
+                    meanings: meanings(&CONFIRM),
+                },
+            ));
+            inputs.push(("confirm_tolerance".to_owned(), Source::Fixed(60.0)));
+        }
+        plant
+            .engine
+            .bind(Instance {
+                name: name.into(),
+                inputs: inputs.into_iter().collect(),
+                members: Vec::new(),
+            })
+            .unwrap();
+    }
+
+    /// One hour: stopped, running from :10, a fault :20-:25, stopped, running again from :30.
+    /// `codes` are this site's raw values for stopped, running and fault.
+    fn hour(plant: &mut Plant, name: &str, codes: [f64; 3]) -> Vec<u64> {
+        let [stopped, running, fault] = codes;
+        [
+            (0, stopped),
+            (10, running),
+            (20, fault),
+            (25, stopped),
+            (30, running),
+        ]
+        .iter()
+        .map(|(m, v)| plant.read(name, "status", HOUR + m * MINUTE_MS, *v))
+        .collect()
+    }
+
+    fn confirm(plant: &mut Plant, name: &str, on: &[(i64, f64)]) {
+        for (m, v) in on {
+            plant.read(name, "confirm", HOUR + m * MINUTE_MS, *v);
+        }
+    }
+
+    /// Event time past the hour's end and the settle time.
+    fn close_hour(plant: &mut Plant, name: &str, running: f64) {
+        plant.read(name, "status", HOUR + 65 * MINUTE_MS, running);
+    }
+
+    #[test]
+    fn hourly_figures_per_pump_with_meanings_from_the_model() {
+        let mut plant = Plant::new(settings());
+        bind(&mut plant, "p1", &STATUS, true);
+        hour(&mut plant, "p1", [0.0, 1.0, 2.0]);
+        confirm(
+            &mut plant,
+            "p1",
+            &[(0, 0.0), (10, 1.0), (20, 0.0), (30, 1.0)],
+        );
+        close_hour(&mut plant, "p1", 1.0);
+        assert_eq!(plant.value("pump_starts", "p1"), 2.0);
+        close(plant.value("pump_run_time", "p1"), 40.0);
+        close(plant.value("pump_fault_time", "p1"), 5.0);
+        close(plant.value("pump_duty_cycle", "p1"), 40.0 / 60.0 * 100.0);
+        assert_eq!(plant.value("pump_faults", "p1"), 1.0);
+        assert_eq!(plant.value("pump_run_mismatch", "p1"), 0.0);
+        assert!(plant.results.iter().all(|r| r.from_ms == HOUR));
+        // Another site's controller writes 3 stopped, 7 running, 4 fault: only its model says
+        // so, and the figures are the same.
+        bind(
+            &mut plant,
+            "p2",
+            &[("3", "stopped"), ("7", "running"), ("4", "fault")],
+            true,
+        );
+        hour(&mut plant, "p2", [3.0, 7.0, 4.0]);
+        // Its run feedback says running for 15 minutes only: beyond the minute of tolerance.
+        confirm(&mut plant, "p2", &[(0, 0.0), (10, 1.0), (25, 0.0)]);
+        close_hour(&mut plant, "p2", 7.0);
+        assert_eq!(plant.value("pump_starts", "p2"), 2.0);
+        close(plant.value("pump_run_time", "p2"), 40.0);
+        assert_eq!(plant.value("pump_run_mismatch", "p2"), 1.0);
+    }
+
+    #[test]
+    fn a_pump_without_run_feedback_has_no_cross_check_and_says_why() {
+        let mut plant = Plant::new(settings());
+        bind(&mut plant, "p1", &STATUS, false);
+        hour(&mut plant, "p1", [0.0, 1.0, 2.0]);
+        close_hour(&mut plant, "p1", 1.0);
+        close(plant.value("pump_run_time", "p1"), 40.0);
+        let why = plant.gap("pump_run_mismatch", "p1");
+        assert!(why.contains("is not bound"), "{why}");
+    }
+
+    #[test]
+    fn a_group_duty_cycle_is_its_run_time_over_its_hours_never_a_mean_of_percentages() {
+        let mut plant = Plant::new(settings());
+        bind(&mut plant, "p1", &STATUS, false);
+        bind(&mut plant, "p2", &STATUS, false);
+        plant
+            .engine
+            .bind(Instance {
+                name: "station".into(),
+                inputs: BTreeMap::new(),
+                members: vec!["p1".into(), "p2".into()],
+            })
+            .unwrap();
+        hour(&mut plant, "p1", [0.0, 1.0, 2.0]);
+        // p2 runs 20 minutes: from :40.
+        plant.read("p2", "status", HOUR, 0.0);
+        plant.read("p2", "status", HOUR + 40 * MINUTE_MS, 1.0);
+        close_hour(&mut plant, "p1", 1.0);
+        close_hour(&mut plant, "p2", 1.0);
+        close(
+            plant.value("pumps_duty_cycle", "station"),
+            60.0 / 120.0 * 100.0,
+        );
+    }
+
+    #[test]
+    fn gaps_and_values_without_a_meaning_are_gaps_with_their_reason() {
+        let mut plant = Plant::new(settings());
+        bind(&mut plant, "gapped", &STATUS, false);
+        hour(&mut plant, "gapped", [0.0, 1.0, 2.0]);
+        plant.seal(Record::DataGap(DataGap {
+            channel: channel("gapped", "status").id(),
+            cause: GapCause::Disconnected,
+            last_seen: TimestampMs::new(HOUR + 35 * MINUTE_MS),
+            detected_at: TimestampMs::new(HOUR + 36 * MINUTE_MS),
+        }));
+        plant.read("gapped", "status", HOUR + 45 * MINUTE_MS, 1.0);
+        close_hour(&mut plant, "gapped", 1.0);
+        let why = plant.gap("pump_run_time", "gapped");
+        assert!(why.contains("status has a sealed gap"), "{why}");
+        // A value the model gives no meaning: named with its record.
+        bind(&mut plant, "odd", &STATUS, false);
+        plant.read("odd", "status", HOUR, 0.0);
+        let odd = plant.read("odd", "status", HOUR + 5 * MINUTE_MS, 9.0);
+        close_hour(&mut plant, "odd", 1.0);
+        let why = plant.gap("pump_starts", "odd");
+        assert!(
+            why.contains("status reads 9") && why.contains(&odd.to_string()),
+            "{why}"
+        );
+    }
+
+    #[test]
+    fn late_and_out_of_order_readings_recompute_only_their_hour() {
+        // Out of order before the hour closes: the same figures as in order.
+        let mut ordered = Plant::new(settings());
+        bind(&mut ordered, "p1", &STATUS, false);
+        hour(&mut ordered, "p1", [0.0, 1.0, 2.0]);
+        close_hour(&mut ordered, "p1", 1.0);
+        let mut shuffled = Plant::new(settings());
+        bind(&mut shuffled, "p1", &STATUS, false);
+        for (m, v) in [(30, 1.0), (0, 0.0), (25, 0.0), (10, 1.0), (20, 2.0)] {
+            shuffled.read("p1", "status", HOUR + m * MINUTE_MS, v);
+        }
+        close_hour(&mut shuffled, "p1", 1.0);
+        for f in [
+            "pump_starts",
+            "pump_run_time",
+            "pump_fault_time",
+            "pump_faults",
+        ] {
+            close(shuffled.value(f, "p1"), ordered.value(f, "p1"));
+        }
+        // A fault from :59, received at 1:03:30 (within the trusted skew), arrives after the
+        // hour was sealed: a new revision of what it changes, nothing else.
+        let before = ordered.results.len();
+        ordered.late(
+            "p1",
+            "status",
+            HOUR + 59 * MINUTE_MS,
+            HOUR + 63 * MINUTE_MS + 30_000,
+            2.0,
+        );
+        let new = &ordered.results[before..];
+        assert!(!new.is_empty() && new.iter().all(|r| r.revision == 1 && r.from_ms == HOUR));
+        assert!(new.iter().all(|r| r.formula != "pump_starts"), "{new:?}");
+        close(ordered.value("pump_run_time", "p1"), 39.0);
+        close(ordered.value("pump_fault_time", "p1"), 6.0);
+        assert_eq!(ordered.value("pump_faults", "p1"), 2.0);
+    }
+
+    #[test]
+    fn after_a_restart_nothing_already_sealed_is_sealed_again() {
+        let mut first = Plant::new(settings());
+        bind(&mut first, "p1", &STATUS, true);
+        hour(&mut first, "p1", [0.0, 1.0, 2.0]);
+        confirm(
+            &mut first,
+            "p1",
+            &[(0, 0.0), (10, 1.0), (20, 0.0), (30, 1.0)],
+        );
+        close_hour(&mut first, "p1", 1.0);
+        let sealed = first.results.clone();
+        assert!(sealed.len() >= 6);
+        // A restart: a new engine reads back what was sealed, then the log again from the start.
+        let mut again = Formulas::new(Arc::new(shipped()), settings(), log());
+        for r in &sealed {
+            again.remember(r);
+        }
+        let mut replay = Plant::new(settings());
+        replay.engine = again;
+        bind(&mut replay, "p1", &STATUS, true);
+        hour(&mut replay, "p1", [0.0, 1.0, 2.0]);
+        confirm(
+            &mut replay,
+            "p1",
+            &[(0, 0.0), (10, 1.0), (20, 0.0), (30, 1.0)],
+        );
+        close_hour(&mut replay, "p1", 1.0);
+        assert!(
+            replay.results.is_empty(),
+            "sealed twice: {:?}",
+            replay.results
+        );
+        // A result of another version of the formula is not trusted.
+        let mut other = Formulas::new(Arc::new(shipped()), settings(), log());
+        let mut changed = sealed[0].clone();
+        changed.digest = Hash32::from_bytes([9; 32]);
+        other.remember(&changed);
+        let mut fresh = Plant::new(settings());
+        fresh.engine = other;
+        bind(&mut fresh, "p1", &STATUS, false);
+        hour(&mut fresh, "p1", [0.0, 1.0, 2.0]);
+        close_hour(&mut fresh, "p1", 1.0);
+        assert!(!fresh.results.is_empty());
+    }
+
+    #[test]
+    fn hostile_meanings_are_refused_with_the_reason() {
+        let input = |body: &str| format!("edition = \"t\"\n[inputs.s]\ntitle = \"t\"\n{body}\n");
+        for (pack, why) in [
+            (input("meanings = [\"a\", \"a\"]"), "listed twice"),
+            (input("meanings = [\"\"]"), "a meaning is named"),
+            (
+                input("meanings = [\"a\"]\nstates = { \"1\" = \"a\" }"),
+                "one of them",
+            ),
+            (input("meanings = [\"a\"]\nunit = \"s\""), "one of them"),
+        ] {
+            let error = refusal(&pack);
+            assert!(error.contains(why), "{error}");
+        }
+        let many = format!(
+            "meanings = [{}]",
+            (0..=settings().max_meanings)
+                .map(|i| format!("\"m{i}\""))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        assert!(refusal(&input(&many)).contains("more than"));
+        // Bindings: a meaning the pack does not name, a plain channel for model meanings, a
+        // number input given meanings, none at all.
+        let mut plant = Plant::new(settings());
+        let try_bind = |plant: &mut Plant, name: &str, input: &str, source: Source| {
+            plant
+                .engine
+                .bind(Instance {
+                    name: name.into(),
+                    inputs: [(input.to_owned(), source)].into_iter().collect(),
+                    members: Vec::new(),
+                })
+                .unwrap_err()
+                .to_string()
+        };
+        let id = channel("p", "status").id();
+        for (input, source, why) in [
+            (
+                "status",
+                Source::Meanings {
+                    channel: id,
+                    meanings: meanings(&[("1", "jogging")]),
+                },
+                "not one of its meanings",
+            ),
+            ("status", Source::Channel(id), "come from the model"),
+            (
+                "confirm_tolerance",
+                Source::Meanings {
+                    channel: id,
+                    meanings: meanings(&[("1", "running")]),
+                },
+                "only a state input",
+            ),
+            (
+                "status",
+                Source::Meanings {
+                    channel: id,
+                    meanings: BTreeMap::new(),
+                },
+                "raw values with their meanings",
+            ),
+        ] {
+            let error = try_bind(&mut plant, "p", input, source);
+            assert!(error.contains(why), "{error}");
+        }
+    }
+
+    #[test]
+    fn ten_thousand_pumps_an_hour_stay_within_their_bounds() {
+        let mut s = settings();
+        s.max_instances = 10_000;
+        let mut plant = Plant::new(s);
+        let started = std::time::Instant::now();
+        for p in 0..10_000 {
+            bind(&mut plant, &format!("p{p}"), &STATUS, false);
+        }
+        for p in 0..10_000 {
+            hour(&mut plant, &format!("p{p}"), [0.0, 1.0, 2.0]);
+        }
+        for p in 0..10_000 {
+            close_hour(&mut plant, &format!("p{p}"), 1.0);
+        }
+        let took = started.elapsed();
+        // Six figures per pump for the hour, each sealed once.
+        assert_eq!(plant.results.len(), 10_000 * 6);
+        // Bound written here: 70 000 readings and 60 000 results in under two minutes even in a
+        // debug build on a small machine.
+        assert!(took < std::time::Duration::from_secs(120), "{took:?}");
+        // The instance cap holds: the next pump is refused, never silently dropped.
+        let error = plant
+            .engine
+            .bind(Instance {
+                name: "one-more".into(),
+                inputs: BTreeMap::new(),
+                members: Vec::new(),
+            })
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("more than 10000 instances"), "{error}");
+    }
 }
