@@ -748,6 +748,11 @@ enum Work {
         provider: api::AskProvider,
         key: Option<api::SecretText>,
     },
+    /// A person's decision on a register proposal, or a pack kept from the confirmed ones.
+    Register {
+        decision: api::RegisterDecision,
+        edit: Option<api::RegisterEdit>,
+    },
     /// A person's decision on a document version's findings, made on this view.
     Document {
         version: String,
@@ -1871,6 +1876,9 @@ impl Ports {
                 .documents
                 .look(search.as_deref(), limit.get(), &self.filing_targets())
                 .map(R::Documents),
+            Q::RegisterMap { limit } => {
+                self.documents.register_map(limit.get()).map(R::RegisterMap)
+            }
             Q::Kept {} => self
                 .reads
                 .with(|sides| {
@@ -2224,6 +2232,32 @@ impl Ports {
         change: api::ContextChange,
     ) -> Result<api::ReviewResult, api::Error> {
         let person = caller.person.as_ref().ok_or(api::Error::Unauthorized)?;
+        if let Some(decision) = change.register_decision() {
+            if change.edit.is_some() {
+                return Err(api::Error::InvalidRequest);
+            }
+            self.documents
+                .check_register(&decision, change.register.as_ref())?;
+            let mut hasher = Sha256::new();
+            hasher.update(change.candidate.id.as_str().as_bytes());
+            hasher.update(person.as_str().as_bytes());
+            if let Some(e) = &change.register {
+                hasher.update(e.name.as_bytes());
+                hasher.update([0]);
+                hasher.update(e.point.as_bytes());
+            }
+            hasher.update((self.now)().get().to_be_bytes());
+            let key: [u8; 32] = hasher.finalize().into();
+            return self.pend(
+                key,
+                caller,
+                api::Group::Context,
+                Work::Register {
+                    decision,
+                    edit: change.register,
+                },
+            );
+        }
         if let Some((version, confirmed)) = change.document_decision() {
             if change.edit.is_some() {
                 return Err(api::Error::InvalidRequest);
@@ -2654,6 +2688,20 @@ impl api::Context for Ports {
         reviewed: api::Apply,
     ) -> Result<api::JobHandle, api::Error> {
         let pending = self.take(caller, &reviewed, api::Group::Context)?;
+        if let Work::Register { decision, edit } = pending.work {
+            let by = caller
+                .person
+                .as_ref()
+                .ok_or(api::Error::Unauthorized)?
+                .as_str()
+                .to_owned();
+            return self
+                .submit(caller, api::Group::Context, move |me| {
+                    me.documents
+                        .decide_register(&decision, edit.as_ref(), &by, (me.now)().get())
+                })
+                .await;
+        }
         if let Work::Document {
             version,
             confirmed,

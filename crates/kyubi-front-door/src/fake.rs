@@ -410,6 +410,7 @@ impl Look for FakeEngine {
             LookQuery::AskSetup {} => self.ask.view().map(LookReply::AskSetup),
             // The door answers who is asking; an engine never does.
             // The fake plant keeps no rules, no custom schemas, no grammar packs and no context hub.
+            LookQuery::RegisterMap { .. } => Ok(LookReply::RegisterMap(Default::default())),
             LookQuery::SyntaxCheck { .. }
             | LookQuery::Why { .. }
             | LookQuery::EvidenceConflicts { .. }

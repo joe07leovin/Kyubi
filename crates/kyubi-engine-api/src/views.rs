@@ -2379,6 +2379,39 @@ pub struct DocumentFindingView {
     pub how: String,
 }
 
+/// One register a document proposed (a register map's row), with its evidence and state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RegisterProposalView {
+    /// `<document version>.<line>`: what a confirm, change or decline names.
+    pub id: String,
+    /// The point's name.
+    pub name: String,
+    /// The point: `table/register/type[/order]`, then scale, unit and meanings.
+    pub point: String,
+    /// The document it came from.
+    pub document: String,
+    /// Where in it (row, sheet, page).
+    pub place: String,
+    /// `proposed`, `confirmed`, `changed` or `declined`.
+    pub state: String,
+    /// The latest reading of the point, when it is read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+}
+
+/// The register map: proposals from documents and probes, and the packs kept from them.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RegisterMapView {
+    /// The proposals, newest document first.
+    pub proposals: Vec<RegisterProposalView>,
+    /// Proposals not listed because of the page budget.
+    pub more: usize,
+    /// The device-profile packs kept from confirmed registers.
+    pub packs: Vec<String>,
+}
+
 /// A person's decision on a document version's findings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

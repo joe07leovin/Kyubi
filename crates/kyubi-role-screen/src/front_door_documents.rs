@@ -561,6 +561,152 @@ impl DocumentSide {
         Ok(())
     }
 
+    /// The register map: proposals with their evidence and state, and the kept packs.
+    pub(crate) fn register_map(&self, limit: usize) -> Result<api::RegisterMapView, api::Error> {
+        let shared = self.shared.read().map_err(|_| api::Error::Unavailable)?;
+        let all = shared.documents.register_proposals();
+        let more = all.len().saturating_sub(limit);
+        Ok(api::RegisterMapView {
+            proposals: all
+                .into_iter()
+                .take(limit)
+                .map(|p| api::RegisterProposalView {
+                    id: p.id,
+                    name: p.name,
+                    point: p.point,
+                    document: p.document,
+                    place: p.place,
+                    state: p.state,
+                    value: None,
+                })
+                .collect(),
+            more,
+            packs: shared.documents.register_packs().keys().cloned().collect(),
+        })
+    }
+
+    /// Check a register decision before it is reviewed: the proposal exists, a change names a
+    /// readable point, a pack has confirmed registers and checks.
+    pub(crate) fn check_register(
+        &self,
+        decision: &api::RegisterDecision,
+        edit: Option<&api::RegisterEdit>,
+    ) -> Result<(), api::Error> {
+        let shared = self.shared.read().map_err(|_| api::Error::Unavailable)?;
+        match decision {
+            api::RegisterDecision::Decide {
+                version,
+                line,
+                action,
+            } => {
+                let id = format!("{version}.{line}");
+                if !shared
+                    .documents
+                    .register_proposals()
+                    .iter()
+                    .any(|p| p.id == id)
+                {
+                    return Err(api::Error::NotFound);
+                }
+                let wants_edit = *action == "change";
+                if wants_edit != edit.is_some() {
+                    return Err(api::Error::InvalidRequest);
+                }
+                if let Some(e) = edit
+                    && (e.name.trim().is_empty()
+                        || !kyubi_register_map::valid_address(
+                            e.point.split(' ').next().unwrap_or(""),
+                        ))
+                {
+                    return Err(api::Error::InvalidRequest);
+                }
+                Ok(())
+            }
+            api::RegisterDecision::KeepPack { name } => {
+                if edit.is_some() {
+                    return Err(api::Error::InvalidRequest);
+                }
+                Self::pack(&shared.documents, name).map(|_| ())
+            }
+        }
+    }
+
+    fn pack(documents: &Documents, name: &str) -> Result<String, api::Error> {
+        let confirmed = documents.confirmed_registers();
+        if confirmed.is_empty() {
+            return Err(api::Error::InvalidRequest);
+        }
+        let about = kyubi_register_map::About {
+            name: name.to_owned(),
+            maker: String::new(),
+            model: name.to_owned(),
+            source: "confirmed on this site from its documents".into(),
+            licence: "this site's own".into(),
+            identity: None,
+        };
+        kyubi_documents::registers::proposed_pack(about, &confirmed)
+            .and_then(|p| p.to_toml().map_err(|e| kyubi_documents::Refused(e.0)))
+            .map_err(|_| api::Error::InvalidRequest)
+    }
+
+    /// Seal a register decision.
+    pub(crate) fn decide_register(
+        &self,
+        decision: &api::RegisterDecision,
+        edit: Option<&api::RegisterEdit>,
+        by: &str,
+        at_ms: i64,
+    ) -> Result<(), api::Error> {
+        self.check_register(decision, edit)?;
+        let record = match decision {
+            api::RegisterDecision::Decide {
+                version,
+                line,
+                action,
+            } => {
+                let shared = self.shared.read().map_err(|_| api::Error::Unavailable)?;
+                let id = format!("{version}.{line}");
+                let proposal = shared
+                    .documents
+                    .register_proposals()
+                    .into_iter()
+                    .find(|p| p.id == id)
+                    .ok_or(api::Error::NotFound)?;
+                let (name, point) = edit.map_or((proposal.name, proposal.point), |e| {
+                    (e.name.clone(), e.point.clone())
+                });
+                DocumentRecord::RegisterDecision {
+                    version: version.clone(),
+                    line: *line,
+                    action: (*action).to_owned(),
+                    name,
+                    point,
+                    by: by.to_owned(),
+                    at_ms,
+                }
+            }
+            api::RegisterDecision::KeepPack { name } => {
+                let shared = self.shared.read().map_err(|_| api::Error::Unavailable)?;
+                DocumentRecord::RegisterPackKept {
+                    name: name.clone(),
+                    pack: Self::pack(&shared.documents, name)?,
+                    by: by.to_owned(),
+                    at_ms,
+                }
+            }
+        };
+        let (done, sealed) = mpsc::sync_channel(1);
+        self.seal
+            .as_ref()
+            .ok_or(api::Error::TryLater)?
+            .try_send((record, done))
+            .map_err(|_| api::Error::TryLater)?;
+        if !sealed.recv().unwrap_or(false) {
+            return Err(api::Error::AuditUnavailable);
+        }
+        Ok(())
+    }
+
     /// The Look: the newest version of each name, newest first, and passages for a search.
     pub(crate) fn look(
         &self,

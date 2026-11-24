@@ -56,6 +56,30 @@ pub struct Documents {
     budget: Budget,
     kept: BTreeMap<String, Kept>,
     not_kept: u64,
+    /// Register decisions by (version, line): the latest.
+    registers: BTreeMap<(String, u32), Decided>,
+    /// Packs kept from confirmed registers, by name: the latest.
+    packs: BTreeMap<String, String>,
+}
+
+/// A register decision: action, name, point, by, at.
+type Decided = (String, String, String, String, i64);
+
+/// One register a document proposed, with what a person decided.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RegisterProposal {
+    /// `<version>.<line>`.
+    pub id: String,
+    /// The point's name.
+    pub name: String,
+    /// The point (`holding/2/uint16 scale 0.1 unit A`).
+    pub point: String,
+    /// The document's name.
+    pub document: String,
+    /// Where in it.
+    pub place: String,
+    /// `proposed`, `confirmed`, `changed` or `declined`.
+    pub state: String,
 }
 
 impl Documents {
@@ -69,7 +93,64 @@ impl Documents {
             },
             kept: BTreeMap::new(),
             not_kept: 0,
+            registers: BTreeMap::new(),
+            packs: BTreeMap::new(),
         }
+    }
+
+    /// Every register the kept documents propose, newest document first, with its decision.
+    pub fn register_proposals(&self) -> Vec<RegisterProposal> {
+        let mut kept: Vec<&Kept> = self.kept.values().collect();
+        kept.sort_by(|a, b| b.at_ms.cmp(&a.at_ms).then(a.version.cmp(&b.version)));
+        let mut out = Vec::new();
+        for k in kept {
+            for f in k.findings.iter().filter(|f| f.kind == "register") {
+                let decided = self.registers.get(&(k.version.clone(), f.page));
+                let (state, name, point) = match decided {
+                    Some((action, name, point, ..)) => (
+                        match action.as_str() {
+                            "confirm" => "confirmed",
+                            "change" => "changed",
+                            _ => "declined",
+                        },
+                        name.clone(),
+                        point.clone(),
+                    ),
+                    None => ("proposed", f.subject.clone(), f.value.clone()),
+                };
+                out.push(RegisterProposal {
+                    id: format!("{}.{}", k.version, f.page),
+                    name,
+                    point,
+                    document: k.name.clone(),
+                    place: f.place.clone(),
+                    state: state.into(),
+                });
+            }
+        }
+        out
+    }
+
+    /// The confirmed (and changed) registers as findings, for a pack (registers::proposed_pack).
+    pub fn confirmed_registers(&self) -> Vec<crate::Finding> {
+        self.register_proposals()
+            .into_iter()
+            .filter(|p| matches!(p.state.as_str(), "confirmed" | "changed"))
+            .map(|p| crate::Finding {
+                kind: "register".into(),
+                subject: p.name,
+                value: p.point,
+                page: 0,
+                place: format!("{}, {}", p.document, p.place),
+                sure: crate::Sure::High,
+                how: "registers".into(),
+            })
+            .collect()
+    }
+
+    /// The packs kept from confirmed registers: name and strict TOML.
+    pub fn register_packs(&self) -> &BTreeMap<String, String> {
+        &self.packs
     }
 
     /// Its declared budget.
@@ -183,6 +264,21 @@ impl Documents {
                 if let Some(kept) = self.kept.get_mut(&version) {
                     kept.decision = Some((confirmed, by, at_ms));
                 }
+            }
+            DocumentRecord::RegisterDecision {
+                version,
+                line,
+                action,
+                name,
+                point,
+                by,
+                at_ms,
+            } => {
+                self.registers
+                    .insert((version, line), (action, name, point, by, at_ms));
+            }
+            DocumentRecord::RegisterPackKept { name, pack, .. } => {
+                self.packs.insert(name, pack);
             }
             DocumentRecord::DocumentLinked { version, to, .. } => {
                 if let Some(kept) = self.kept.get_mut(&version)

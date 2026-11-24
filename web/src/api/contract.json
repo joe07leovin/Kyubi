@@ -708,6 +708,34 @@
     },
     "total": 2
   },
+  "register_change": {
+    "candidate": {
+      "digest": "abababababababababababababababababababababababababababababababab",
+      "id": "registers.change.abababababababababababababababababababababababababababababababab.3"
+    },
+    "register": {
+      "name": "Voltage L1-N",
+      "point": "input/0/float32/ABCD unit V"
+    },
+    "resource": "model"
+  },
+  "register_map": {
+    "more": 0,
+    "packs": [
+      "EXAMPLE-EM3"
+    ],
+    "proposals": [
+      {
+        "document": "EXAMPLE-EM3 registers.xlsx",
+        "id": "abababababababababababababababababababababababababababababababab.3",
+        "name": "Voltage L1-N",
+        "place": "sheet EXAMPLE, row 3",
+        "point": "input/0/float32/CDAB unit V",
+        "state": "proposed",
+        "value": "230.1"
+      }
+    ]
+  },
   "review": {
     "state": "ready",
     "value": {
