@@ -651,3 +651,90 @@ fn inherited_component_count_conflicts_are_refused() {
     );
     assert!(cause.contains("tank has part at_least_two pump"), "{cause}");
 }
+
+/// Sparkplug-style topics with no birth carry only their slash levels: the path gives the
+/// levels and the leaf words give the property, unit and sort (EXAMPLE names), whether the
+/// browse path is known or only the address.
+#[test]
+fn slash_levels_and_leaf_words_are_proposed_without_a_birth() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context");
+    let dictionary = kyubi_context::dictionary_pack::Dictionary::load(
+        &root.join("dictionary"),
+        &["ONT-001".into()],
+        budget(),
+    )
+    .unwrap();
+    let engine = kyubi_context::schema_pack::Catalog::load(&root.join("schema"), budget())
+        .unwrap()
+        .select(&kyubi_context::schema_pack::Selection {
+            packs: vec!["isa95".into()],
+            ..Default::default()
+        })
+        .unwrap()
+        .with_naming(
+            kyubi_context::naming_pack::Naming::load(
+                &root.join("naming"),
+                &["industrial".into()],
+                budget(),
+            )
+            .unwrap(),
+        )
+        .with_dictionary(dictionary.clone())
+        .unwrap();
+    let schema = engine.mapping_schema().unwrap();
+    let known = kyubi_context::mapping_prefill::Known::default();
+    let prefill =
+        kyubi_context::mapping_prefill::Prefill::new(&dictionary.ontology, &[], &known, &schema);
+    let cases = [
+        ("EXAMPLE/Site/PLC1/AREA3/DEV1/PV", "DEV1", "", "", "reading"),
+        (
+            "EXAMPLE/Site/PLC1/AREA3/DEV1/busVoltage",
+            "DEV1",
+            "voltage",
+            "V",
+            "",
+        ),
+        (
+            "EXAMPLE/Site/PLC1/AREA3/DEV1/frequency",
+            "DEV1",
+            "frequency",
+            "Hz",
+            "",
+        ),
+        (
+            "EXAMPLE/Site/PLC1/AREA3/MAA2/actuDayRunTime",
+            "MAA2",
+            "duration",
+            "",
+            "",
+        ),
+        ("EXAMPLE/Site/PLC1/AREA3/pHValue", "", "ph", "pH", "reading"),
+    ];
+    for browsed in [true, false] {
+        for (address, equipment, property, unit, sort) in cases {
+            let variable = kyubi_adapter_contract::discovery::BrowseVariable {
+                node: address.into(),
+                name: String::new(),
+                display_name: address.into(),
+                path: if browsed {
+                    address.split('/').map(str::to_owned).collect()
+                } else {
+                    vec![]
+                },
+                parent_type: None,
+                suggested: kyubi_core::PayloadEncoding::Json,
+                names: None,
+            };
+            let mut row = kyubi_context::RawMappingRow::default();
+            prefill.fill_row(&mut row, &variable, None);
+            let at = format!("{address} browsed={browsed}");
+            assert_eq!(row.cell("area"), "AREA3", "{at}");
+            assert_eq!(row.cell("equipment"), equipment, "{at}");
+            assert_eq!(row.cell("signal_property"), property, "{at}");
+            assert_eq!(row.cell("uom"), unit, "{at}");
+            assert_eq!(row.cell("signal_sort"), sort, "{at}");
+            assert!(row.guessed.contains("area=AREA3"), "{at}: {}", row.guessed);
+            assert!(row.cell("instrument_tag").is_empty(), "{at}");
+        }
+    }
+}

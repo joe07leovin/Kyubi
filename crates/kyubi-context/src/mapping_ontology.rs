@@ -331,13 +331,19 @@ impl Ontology {
         let plain = name
             .split(|c: char| !c.is_ascii_alphabetic())
             .filter(|w| !w.is_empty());
-        let camel = camel_words(name);
-        plain.chain(camel).find_map(|word| {
+        let camel: Vec<&str> = camel_words(name).collect();
+        // Two camel words read as one (`RunTime` is a runtime).
+        let joined: Vec<String> = camel.windows(2).map(|w| w.concat()).collect();
+        let found = |word: &str| {
             self.properties
                 .iter()
                 .find(|t| t.is_word(word))
                 .map(|t| t.name.as_str())
-        })
+        };
+        plain
+            .chain(camel.iter().copied())
+            .find_map(found)
+            .or_else(|| joined.iter().find_map(|word| found(word)))
     }
 
     /// The classification-code first letter of an instrument tag: two to four capitals, then a separator or
@@ -358,21 +364,33 @@ impl Ontology {
 
 /// The words of a CamelCase name (`TankLevelHigh` gives Tank, Level, High).
 fn camel_words(name: &str) -> impl Iterator<Item = &str> {
+    camel_split(name)
+        .into_iter()
+        .map(|w| w.trim_matches(|c: char| !c.is_ascii_alphabetic()))
+        .filter(|w| !w.is_empty())
+}
+
+/// The words of a camel-case name: a new word starts at a capital after a small letter
+/// (`busVoltage`) and at the last capital of a run followed by a small letter (`PVValue`).
+/// A lone small letter before one capital stays one word (`pHValue` gives `pH`, `Value`).
+pub(crate) fn camel_split(name: &str) -> Vec<&str> {
+    let chars: Vec<(usize, char)> = name.char_indices().collect();
     let mut starts: Vec<usize> = vec![0];
-    let mut previous: Option<char> = None;
-    for (i, c) in name.char_indices() {
-        if previous.is_some_and(|p| p.is_ascii_lowercase()) && c.is_ascii_uppercase() {
+    for k in 1..chars.len() {
+        let (i, c) = chars[k];
+        let p = chars[k - 1].1;
+        let next_small = chars
+            .get(k + 1)
+            .is_some_and(|(_, n)| n.is_ascii_lowercase());
+        let pair = k == 1 && p.is_ascii_lowercase() && !next_small;
+        if (p.is_ascii_lowercase() && c.is_ascii_uppercase() && !pair)
+            || (p.is_ascii_uppercase() && c.is_ascii_uppercase() && next_small)
+        {
             starts.push(i);
         }
-        previous = Some(c);
     }
     starts.push(name.len());
-    let words: Vec<&str> = starts
-        .windows(2)
-        .map(|w| name[w[0]..w[1]].trim_matches(|c: char| !c.is_ascii_alphabetic()))
-        .filter(|w| !w.is_empty())
-        .collect();
-    words.into_iter()
+    starts.windows(2).map(|w| &name[w[0]..w[1]]).collect()
 }
 
 /// Which ontology column.
