@@ -1423,7 +1423,7 @@ button.rel-box:focus-visible { outline: var(--focus) solid var(--blued); outline
 .machine-list { padding: var(--space-2) var(--space-4) var(--space-3); }
 
 .site-overview { container-type: inline-size; }
-.site-overview .flow-side { background: transparent; }
+.site-overview .flow-side { background: var(--layer-page); }
 .screen-title h1:has(> .truncate) { min-width: 0; }
 .site-overview .site-flow {
   grid-template-columns: minmax(var(--site-node-min), 1fr) var(--site-wire) var(--site-hub) var(--site-wire) minmax(var(--site-node-min), 1fr);
