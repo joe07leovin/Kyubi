@@ -59,6 +59,7 @@ toml.workspace = true
 [dev-dependencies]
 kyubi-documents.workspace = true
 kyubi-sandbox.workspace = true
+rust_xlsxwriter.workspace = true
 kyubi-credentials.workspace = true
 kyubi-adapter-contract.workspace = true
 kyubi-context-contract = { workspace = true, features = ["test-support"] }

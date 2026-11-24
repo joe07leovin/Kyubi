@@ -1,0 +1,70 @@
+# The SCADA/HMI project reader's export profiles (crates/kyubi-documents, scada). Data, never
+# code: JSON exports are walked for objects that carry a tag name and an address; table exports
+# are read by their header names. Findings: tag (address, type, unit, description), alarm,
+# meaning (state texts), unit.
+
+# Ignition tag export (JSON): folders hold `tags`; OPC or Modbus items in opcItemPath.
+[[json]]
+name = "ignition"
+marker = "tagType"
+name_keys = ["name"]
+address_keys = ["opcItemPath", "sourceTagPath", "address"]
+type_keys = ["dataType", "valueSource"]
+unit_keys = ["engUnit"]
+description_keys = ["documentation", "tooltip"]
+alarm_list = "alarms"
+alarm_name_keys = ["name", "label", "displayPath"]
+alarm_limit_keys = ["setpointA", "setpoint"]
+state_keys = []
+
+# FUXA project (JSON): devices hold `tags` keyed by id.
+[[json]]
+name = "fuxa"
+marker = "memaddress"
+name_keys = ["name", "label"]
+address_keys = ["address", "memaddress"]
+type_keys = ["type"]
+unit_keys = ["unit", "format"]
+description_keys = ["description"]
+alarm_list = "alarms"
+alarm_name_keys = ["name", "text"]
+alarm_limit_keys = ["min", "max", "value"]
+state_keys = []
+
+# Generic JSON tag lists ([{"name": ..., "address": ...}]).
+[[json]]
+name = "json-tags"
+marker = "address"
+name_keys = ["name", "tag", "tagName"]
+address_keys = ["address", "modbusAddress", "plcAddress"]
+type_keys = ["type", "dataType"]
+unit_keys = ["unit", "engUnit"]
+description_keys = ["description", "comment"]
+alarm_list = "alarms"
+alarm_name_keys = ["text", "name"]
+alarm_limit_keys = ["limit", "setpoint"]
+state_keys = ["states"]
+
+# Siemens WinCC tag export (CSV or tab-separated).
+[[table]]
+name = "wincc"
+marker = ["Connection"]
+name_cols = ["Name"]
+address_cols = ["Address", "PLC tag"]
+type_cols = ["DataType", "Data type"]
+unit_cols = ["Unit"]
+description_cols = ["Comment"]
+alarm_cols = []
+state_cols = []
+
+# Any tag list with a header: tag, address, unit, description, alarm text, state texts.
+[[table]]
+name = "tag-table"
+marker = []
+name_cols = ["Tag", "Tag name", "Tagname", "Name"]
+address_cols = ["Address", "Modbus address", "PLC address", "Register"]
+type_cols = ["Type", "Data type", "DataType"]
+unit_cols = ["Unit", "Units", "Eng unit"]
+description_cols = ["Description", "Comment"]
+alarm_cols = ["Alarm", "Alarm text"]
+state_cols = ["States", "State text", "State texts"]

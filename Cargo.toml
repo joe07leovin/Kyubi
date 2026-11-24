@@ -45,6 +45,7 @@ kyubi-history = { path = "crates/kyubi-history" }
 kyubi-history-contract = { path = "crates/kyubi-history-contract" }
 kyubi-retry = { path = "crates/kyubi-retry" }
 kyubi-package = { path = "crates/kyubi-package" }
+kyubi-register-map = { path = "crates/kyubi-register-map" }
 kyubi-promotion = { path = "crates/kyubi-promotion" }
 kyubi-credentials = { path = "crates/kyubi-credentials" }
 kyubi-adapter-contract = { path = "crates/kyubi-adapter-contract" }

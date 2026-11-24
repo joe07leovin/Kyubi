@@ -1,0 +1,13 @@
+[[case]]
+probe_clock = false
+probe_fault = "bad"
+probe_receipt_audit = false
+id = "native-s7-read"
+policy = { interval_ms = 100 }
+artifact = "{root}/target/debug/native-s7-read{suffix}"
+manifest_command = ["{root}/target/debug/native-s7-read{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-s7-read"]]
+simulator_command = ["{python}", "{root}/connectors/native-s7-read/simulate.py", "{port}"]
+ready_line = 'READY (?P<endpoint>[^\r\n]+)'
+settings = {"endpoint" = "{endpoint}", "points" = "[\"MW0\", \"M2.0\"]"}
+channels = [{ protocol = { namespace = "s7" }, address = "MW0", encoding = "u16be" }, { protocol = { namespace = "s7" }, address = "M2.0", encoding = "bool" }]

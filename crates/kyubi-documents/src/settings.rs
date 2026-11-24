@@ -40,6 +40,8 @@ pub struct Settings {
     pub event_chars: usize,
     /// Most filing places proposed for one document.
     pub proposed: usize,
+    /// Most sheets read from one workbook.
+    pub sheets: usize,
 }
 
 impl Settings {

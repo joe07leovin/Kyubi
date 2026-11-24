@@ -18,15 +18,18 @@ pub mod logbook;
 pub mod pdf;
 pub mod pid;
 pub mod plc;
+pub mod registers;
+pub mod scada;
 pub mod settings;
 pub mod side;
 pub mod store;
+pub mod workbook;
 
 use kyubi_core::{DecodeError, Decoder, Encoder};
 use sha2::{Digest as _, Sha256};
 
 pub use settings::Settings;
-pub use side::{Budget, Documents, Look};
+pub use side::{Budget, Documents, Look, RegisterProposal};
 
 /// What kind of document it is, so the right reader takes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -39,6 +42,10 @@ pub enum Kind {
     Logbook,
     /// A P&ID as PDF.
     Pid,
+    /// A Modbus register map as a table (CSV or text).
+    Registers,
+    /// A SCADA/HMI project export (JSON or a tag table).
+    Scada,
     /// A PLC program export (IEC 61131-3 text or a vendor's XML), or an HMI export.
     Plc,
 }
@@ -51,6 +58,8 @@ impl Kind {
             Self::Datasheet => "datasheet",
             Self::Logbook => "logbook",
             Self::Pid => "pid",
+            Self::Registers => "registers",
+            Self::Scada => "scada",
             Self::Plc => "plc",
         }
     }
@@ -62,6 +71,8 @@ impl Kind {
             "datasheet" => Self::Datasheet,
             "logbook" => Self::Logbook,
             "pid" => Self::Pid,
+            "registers" => Self::Registers,
+            "scada" => Self::Scada,
             "plc" => Self::Plc,
             _ => return None,
         })
@@ -196,6 +207,34 @@ pub enum DocumentRecord {
         /// When.
         at_ms: i64,
     },
+    /// A person's decision on one register a document proposed (its finding's line).
+    RegisterDecision {
+        /// The document version.
+        version: String,
+        /// The finding's line (its `page`).
+        line: u32,
+        /// `confirm`, `decline` or `change`.
+        action: String,
+        /// The point's name as decided.
+        name: String,
+        /// The point as decided, in the finding's form (`holding/2/uint16 scale 0.1 unit A`).
+        point: String,
+        /// Who decided.
+        by: String,
+        /// When.
+        at_ms: i64,
+    },
+    /// The confirmed registers kept as a device-profile pack (the map, never values).
+    RegisterPackKept {
+        /// The pack's name.
+        name: String,
+        /// The pack, strict TOML.
+        pack: String,
+        /// Who kept it.
+        by: String,
+        /// When.
+        at_ms: i64,
+    },
 }
 
 impl kyubi_core::RecordKind for DocumentRecord {
@@ -204,6 +243,8 @@ impl kyubi_core::RecordKind for DocumentRecord {
         "DocumentEvidence",
         "DocumentDecision",
         "DocumentLinked",
+        "RegisterDecision",
+        "RegisterPackKept",
     ];
     fn name(&self) -> &'static str {
         match self {
@@ -211,6 +252,8 @@ impl kyubi_core::RecordKind for DocumentRecord {
             Self::DocumentEvidence { .. } => "DocumentEvidence",
             Self::DocumentDecision { .. } => "DocumentDecision",
             Self::DocumentLinked { .. } => "DocumentLinked",
+            Self::RegisterDecision { .. } => "RegisterDecision",
+            Self::RegisterPackKept { .. } => "RegisterPackKept",
         }
     }
     fn encode_body(&self, enc: &mut Encoder) {
@@ -261,6 +304,31 @@ impl kyubi_core::RecordKind for DocumentRecord {
             } => {
                 enc.text(version).text(to).text(by).i64(*at_ms);
             }
+            Self::RegisterDecision {
+                version,
+                line,
+                action,
+                name,
+                point,
+                by,
+                at_ms,
+            } => {
+                enc.text(version)
+                    .u32(*line)
+                    .text(action)
+                    .text(name)
+                    .text(point)
+                    .text(by)
+                    .i64(*at_ms);
+            }
+            Self::RegisterPackKept {
+                name,
+                pack,
+                by,
+                at_ms,
+            } => {
+                enc.text(name).text(pack).text(by).i64(*at_ms);
+            }
         }
     }
     fn decode_body(name: &str, _: u32, dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
@@ -292,6 +360,21 @@ impl kyubi_core::RecordKind for DocumentRecord {
                     how: dec.text()?.to_owned(),
                 },
             },
+            "RegisterDecision" => Self::RegisterDecision {
+                version: dec.text()?.to_owned(),
+                line: dec.u32()?,
+                action: dec.text()?.to_owned(),
+                name: dec.text()?.to_owned(),
+                point: dec.text()?.to_owned(),
+                by: dec.text()?.to_owned(),
+                at_ms: dec.i64()?,
+            },
+            "RegisterPackKept" => Self::RegisterPackKept {
+                name: dec.text()?.to_owned(),
+                pack: dec.text()?.to_owned(),
+                by: dec.text()?.to_owned(),
+                at_ms: dec.i64()?,
+            },
             "DocumentLinked" => Self::DocumentLinked {
                 version: dec.text()?.to_owned(),
                 to: dec.text()?.to_owned(),
@@ -309,6 +392,33 @@ impl kyubi_core::RecordKind for DocumentRecord {
     }
     fn check(&self) -> Result<(), String> {
         let version = match self {
+            Self::RegisterPackKept { name, pack, by, .. } => {
+                if name.trim().is_empty() || by.is_empty() {
+                    return Err("a kept pack has a name and who kept it".into());
+                }
+                kyubi_register_map::Pack::parse(pack).map_err(|e| e.0)?;
+                return Ok(());
+            }
+            Self::RegisterDecision {
+                version,
+                action,
+                name,
+                point,
+                by,
+                ..
+            } => {
+                let address = point.split(' ').next().unwrap_or("");
+                if by.is_empty()
+                    || name.trim().is_empty()
+                    || !matches!(action.as_str(), "confirm" | "decline" | "change")
+                    || !kyubi_register_map::valid_address(address)
+                {
+                    return Err(
+                        "a register decision names who, what, and a register address".into(),
+                    );
+                }
+                version
+            }
             Self::DocumentKept { version, name, .. } => {
                 if name.is_empty() {
                     return Err("a kept document has a name".into());
@@ -376,10 +486,32 @@ pub fn read(kind: Kind, bytes: &[u8], settings: &Settings) -> Result<Read, Refus
         Kind::Datasheet => {
             let pages = pdf::pages(bytes, settings)?;
             let mut findings = datasheet::rules(&pages);
+            // A manual's register tables, page by page.
+            for (i, page) in pages.iter().enumerate() {
+                let n = u32::try_from(i + 1).unwrap_or(u32::MAX);
+                findings.extend(registers::read(
+                    &page.text,
+                    n,
+                    "registers",
+                    settings.findings,
+                )?);
+            }
             findings.extend(annotation::read(&pages, settings)?);
             (pages.len(), findings)
         }
         Kind::Logbook => (1, logbook::read(bytes, settings)?),
+        Kind::Scada => (1, scada::read(bytes, settings)?),
+        Kind::Registers if workbook::is_workbook(bytes) => {
+            (1, workbook::registers(bytes, settings)?)
+        }
+        Kind::Registers => {
+            let text = std::str::from_utf8(bytes)
+                .map_err(|_| refused("a register table is UTF-8 text"))?;
+            if text.lines().count() > settings.lines {
+                return Err(refused("the table has more lines than lines allows"));
+            }
+            (1, registers::read(text, 0, "registers", settings.findings)?)
+        }
         Kind::Plc => (1, plc::read("", bytes, settings)?),
         Kind::Pid => {
             let pages = pdf::pages(bytes, settings)?;

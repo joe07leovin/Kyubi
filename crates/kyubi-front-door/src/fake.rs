@@ -424,6 +424,7 @@ impl Look for FakeEngine {
                 cursor,
             } => crate::fake_tags::syntax(&text, context, cursor).map(LookReply::Syntax),
             // The fake plant keeps no rules, no custom schemas, no grammar packs and no context hub.
+            LookQuery::RegisterMap { .. } => Ok(LookReply::RegisterMap(Default::default())),
             LookQuery::Why { .. }
             | LookQuery::EvidenceConflicts { .. }
             | LookQuery::Viewer {}
