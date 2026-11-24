@@ -26,4 +26,5 @@ SCADA/HMI project reader; map cross-check; S7, CIP and OPC DA read adapters.
 | Excel | 24152400 | .xlsx/.xls/.ods through calamine in a kyubi-sandbox child, sheets/rows/cells bounded |
 | Map ops | 029380f5 | LookQuery::RegisterMap; registers.confirm/change/decline/keep-pack through review and apply, sealed (RegisterDecision, RegisterPackKept) |
 | S7 | (this commit) | native-s7-read: S7comm Read Var only; DB/M/I/Q; symbols from TIA tag tables; PUT/GET off, optimized DBs, S7comm-plus only explained; in-process and Python simulators, installed contract |
+| EtherNet/IP | (this commit) | native-cip-read: RegisterSession, Read Tag in Multiple Service Packets, Unconnected Send to a slot, live tag browse (types, structures, arrays, paged); in-process and Python simulators, installed contract |
 | waits | | real makers' maps with licences; the engine side of discovery (turning probe names into proposals in the screens); SCADA reader, cross-check, S7, CIP, OPC DA next |
