@@ -41,12 +41,33 @@ first version, so a (log, id, version) key would not match either).
   refused or dropped because its signal was renamed or left the model.
 - The current point table's (log, id) refers to the register too. Its id takes the readings' point
   column type (SQL Server compares declared types exactly).
-- TimescaleDB: no readings key yet (its readings table is a hypertable, not proven here).
+- TimescaleDB: the same key as PostgreSQL. Proven on TimescaleDB 2.17.2 (built from source against
+  PostgreSQL 16 here): added NOT VALID to a hypertable already holding readings (old rows kept,
+  unchecked); new readings checked in a new chunk and in an old one; unknown channel refused; the
+  exact statement Kyubi sends runs twice harmlessly.
+- Cost per reading: one register write the first time a channel is read, none after: the output
+  remembers the channels committed to the register (a channel registered in a transaction that rolls
+  back is forgotten and sent again). Every reading then pays only the database's key check.
 - A destination that owns its tables (the layout, or any context table, `existing`) gets no register,
   current table or view: Kyubi creates, alters and deletes nothing there.
 - Current table names carry the entity's shape digest (`{table}_current_{entity}_{shape}`), as the
   history tables do: a pack that changes an entity's attributes gets a new table, never a write into
   a table without the new column. The register and the kind views keep stable names.
+
+## What it costs (measured, PostgreSQL 16 and TimescaleDB 2.17.2, inside the database)
+
+100,000 readings, 200 channels, one statement each as the output writes them, three rounds:
+
+| table | without | with register write + key check | extra per reading |
+|---|---|---|---|
+| plain PostgreSQL | 20–22 µs | 34 µs | +13 µs |
+| Timescale hypertable | 38–41 µs | 55–70 µs | +16–29 µs |
+
+That measured a register write on every reading; the output now sends it only for a channel's
+first reading, so the steady cost is the key check (a lookup in a register of one row per channel:
+200 channels, 56 kB). Over the network each statement also costs a round trip; the first-reading-only
+rule removes that round trip for every later reading. Adding the key at connect is instant (existing
+readings are not re-checked). Storage: one row per channel.
 
 ## Proof
 
@@ -65,6 +86,12 @@ first version, so a (log, id, version) key would not match either).
   existed is kept (constraint added NOT VALID), known channels go in, an unknown one is refused
   (fixture_context_readings_point_fk), 7 FOREIGN KEY constraints in all.
   (`KYUBI_REGISTER_DUMP=<file>` writes the statements for such a run.)
+- The installed connectors' conformance suites (PostgreSQL, MySQL, SQL Server, InfluxDB, webhook)
+  pass; their simulated database (crates/kyubi-sql-sink/tests/database_fixture.py, simulator.py) now
+  understands the current-table, view and readings-key statements by the dialect's own templates,
+  only for the names the layout gives them.
+- sql-sink `register_tests`: three readings of one channel send one register write; after a rollback
+  the channel is registered again.
 - MySQL, MariaDB and SQL Server templates are written but not run against a server here (none in
   this container); their smoke suites (connectors/native-*/smoke*.toml) are the next proof.
 

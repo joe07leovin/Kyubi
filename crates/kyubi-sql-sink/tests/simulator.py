@@ -84,7 +84,11 @@ class Store:
 
     async def query(self, text, staged):
         upper = text.upper()
+        if self.database and self.database.current_statement(text):
+            return self.database.execute(text)
         if self.database and self.database.prepare_context(text):return None
+        if self.projection and upper.startswith(('INSERT','UPDATE','DELETE')) and any(re.search(r'\b'+re.escape(name)+r'\b',upper) for name in self.database.current_names):
+            self.projection.execute(re.sub(r"\bN'", "'",text));return None
         if self.database and upper.startswith('SELECT COUNT(*)'):
             return self.database.execute(text)
         if self.database and any(text.startswith(template.split('{table_name}')[0]) for key,template in self.database.plan.items() if key in ('catalog_tables','catalog_columns','catalog_keys','update_permission')):
