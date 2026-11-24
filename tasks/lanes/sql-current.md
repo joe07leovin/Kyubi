@@ -99,3 +99,6 @@ readings are not re-checked). Storage: one row per channel.
 
 - The Relationships screen's "In the database" panel names the history tables only; it could name
   the current tables and kind views too (UI: Codex).
+- Proof (rule 16): affected run at 3c970a22 (base origin/main-work/test, 113 crates): fmt, clippy,
+  architecture, web ok; tests fail only on the collector NTFS test (fixed on
+  main-work/collector-test-fs) and kyubi-source-process `a_package_that_stops_early…` (passes alone).
