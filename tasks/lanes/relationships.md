@@ -152,3 +152,6 @@ Branch main-work/relationships-sql-names (from main-work/source-connect-engine).
   output computes; the screen says "current tables, named by shape". The tables, their columns and
   their references (the foreign keys) are RelationshipsView.tables, as before.
 - Test: role-screen `an_output_on_the_model_layout_names_its_register_and_a_view_per_kind`.
+- Proof: affected run at 27bb265e (base origin/main-work/test, 113 crates): fmt, clippy,
+  architecture, web ok; tests fail only on the collector NTFS test (fixed on
+  main-work/collector-test-fs).
