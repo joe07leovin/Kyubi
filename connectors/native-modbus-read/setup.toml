@@ -35,3 +35,11 @@ help = "JSON array of {\"every_ms\": n, \"points\": [...]}: points read no more 
 required = false
 max_bytes = 65536
 default = "[]"
+
+[[fields]]
+id = "probe"
+label = "Probe range"
+help = "Optional unit/table/start/count read a few rounds at a bounded pace during Browse, to find registers and propose their types; read-only"
+required = false
+max_bytes = 64
+default = ""

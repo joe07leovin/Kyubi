@@ -13,6 +13,8 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
+pub mod discovery;
+
 /// Package-owned forms, limits and compatibility.
 pub static DOCUMENTS: Documents = Documents {
     setup: include_str!("../../../connectors/native-modbus-read/setup.toml"),
@@ -518,6 +520,7 @@ pub struct Peer {
     limits: Limits,
     every: BTreeMap<String, Duration>,
     last: BTreeMap<String, Instant>,
+    found: Vec<kyubi_adapter_contract::adapter_capabilities::DiscoveredChannel>,
 }
 
 impl Peer {
@@ -609,6 +612,7 @@ impl Driver for Peer {
             limits,
             every: intervals(s, &limits)?,
             last: BTreeMap::new(),
+            found: Vec::new(),
         };
         // One read proves the device answers the map's first point.
         let first = Point::parse(&channels[0].address)?;
@@ -621,6 +625,24 @@ impl Driver for Peer {
                 version: Some(framing.label().into()),
             }],
         ))
+    }
+    /// Browse: the declared points, and with a `probe` setting (`unit/table/start/count`) the
+    /// device's identification and every register of the range present in each probe round.
+    async fn browse(&mut self, s: &SetupDraft) -> Result<Vec<WireChannel>, SourceFailure> {
+        let declared = Self::channels(s)?;
+        let Some(spec) = s.values.get("probe").filter(|p| !p.trim().is_empty()) else {
+            return Ok(declared);
+        };
+        let probe = discovery::Probe::parse(spec, self.limits.probe_registers)?;
+        let identity = self.identify(probe.unit).await.unwrap_or_default();
+        let rounds = self.probe(probe).await?;
+        self.found = discovery::found(probe, &identity, &rounds)?;
+        let mut out = declared;
+        out.extend(self.found.iter().map(|f| f.channel.clone()));
+        Ok(out)
+    }
+    fn names(&self) -> Vec<kyubi_adapter_contract::adapter_capabilities::DiscoveredChannel> {
+        self.found.clone()
     }
     async fn poll(&mut self, selected: &[WireChannel]) -> Result<Vec<WireEvent>, SourceFailure> {
         let now = Instant::now();

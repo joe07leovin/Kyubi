@@ -17,11 +17,34 @@ struct Image {
     seen: Vec<(u8, u8, u16, u16)>,
     /// Answer every request with this exception code.
     exception: Option<u8>,
+    /// Device identification objects.
+    identity: Vec<(u8, String)>,
 }
 
 fn answer(image: &Mutex<Image>, unit: u8, pdu: &[u8]) -> Vec<u8> {
     let mut image = image.lock().unwrap();
     let function = pdu[0];
+    if function == 0x2B && pdu.len() == 4 && pdu[1] == 0x0E {
+        image.seen.push((unit, function, 0, 0));
+        if image.identity.is_empty() {
+            return vec![0xAB, 1];
+        }
+        let mut out = vec![
+            0x2B,
+            0x0E,
+            1,
+            0x01,
+            0,
+            0,
+            u8::try_from(image.identity.len()).unwrap(),
+        ];
+        for (id, text) in image.identity.clone() {
+            out.push(id);
+            out.push(u8::try_from(text.len()).unwrap());
+            out.extend(text.as_bytes());
+        }
+        return out;
+    }
     let start = u16::from_be_bytes([pdu[1], pdu[2]]);
     let count = u16::from_be_bytes([pdu[3], pdu[4]]);
     image.seen.push((unit, function, start, count));
@@ -433,4 +456,76 @@ async fn exceptions_and_a_silent_device_fail_the_poll_plainly() {
         kyubi_credentials::SecretValue::new("EXAMPLE".into(), 64.try_into().unwrap()).unwrap(),
     );
     assert!(Peer::open(&s, &c).await.is_err());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn identity_first_then_a_bounded_probe_reports_what_it_saw() {
+    let image = Arc::new(Mutex::new(Image::default()));
+    {
+        let mut i = image.lock().unwrap();
+        i.identity = vec![
+            (0, "EXAMPLE".into()),
+            (1, "EXAMPLE-EM3".into()),
+            (2, "1.0".into()),
+        ];
+        i.registers.insert((1, 101), 7);
+    }
+    let endpoint = simulator(Framing::Tcp, image.clone()).await;
+    let mut s = draft(&endpoint, "tcp", &["1/holding/0/uint16"], "[]");
+    s.values.insert("probe".into(), "1/holding/100/4".into());
+    let (mut peer, _) = Peer::open(&s, &CredentialValues::default()).await.unwrap();
+    image.lock().unwrap().seen.clear();
+    let started = Instant::now();
+    let browsed = peer.browse(&s).await.unwrap();
+    assert_eq!(browsed.len(), 5, "the declared point and the four probed");
+    let names = peer.names();
+    let r101 = names
+        .iter()
+        .find(|n| n.channel.address == "1/holding/101/uint16")
+        .unwrap();
+    assert_eq!(r101.properties["probe.values"], "7,7,7");
+    assert_eq!(r101.properties["identity.vendor"], "EXAMPLE");
+    assert_eq!(r101.properties["identity.product_code"], "EXAMPLE-EM3");
+    // Bounded: one identification and one read per round, paced.
+    let seen = image.lock().unwrap().seen.clone();
+    let l = limits_();
+    assert_eq!(seen.len(), 1 + l.probe_rounds as usize, "{seen:?}");
+    assert!(seen.iter().all(|s| matches!(s.1, 3 | 0x2B)), "reads only");
+    assert!(
+        started.elapsed() >= Duration::from_millis(l.probe_pause_ms * u64::from(l.probe_rounds))
+    );
+    // A device without identification still gets probed.
+    image.lock().unwrap().identity.clear();
+    peer.browse(&s).await.unwrap();
+    assert!(!peer.names()[0].properties.contains_key("identity.vendor"));
+    // Over the bound, or malformed, a probe is refused.
+    for bad in [
+        "1/holding/0/100000",
+        "1/holding/65535/2",
+        "1/holding/0/0",
+        "1/holding/0",
+        "x/holding/0/1",
+    ] {
+        s.values.insert("probe".into(), bad.into());
+        assert!(peer.browse(&s).await.is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn identification_replies_are_parsed_or_refused() {
+    let ok = [
+        0x2B, 0x0E, 1, 1, 0, 0, 2, 0, 3, b'A', b'B', b'C', 1, 1, b'X',
+    ];
+    let objects = discovery::identification(&ok).unwrap();
+    assert_eq!(objects[&0], "ABC");
+    assert_eq!(objects[&1], "X");
+    assert!(discovery::identification(&[0xAB, 1]).is_err());
+    assert!(
+        discovery::identification(&[0x2B, 0x0E, 1, 1, 0, 0, 2, 0, 30, b'A']).is_err(),
+        "cut"
+    );
+    assert_eq!(
+        discovery::identification_request(5, 9),
+        [0, 5, 0, 0, 0, 5, 9, 0x2B, 0x0E, 1, 0]
+    );
 }
