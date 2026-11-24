@@ -50,6 +50,15 @@ pub struct Look {
     pub not_kept: u64,
 }
 
+/// Sorted document references; building an operator page does not copy every finding.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BorrowedLook<'a> {
+    /// Documents in the same newest-first order as the owned view.
+    pub documents: Vec<&'a Kept>,
+    /// Versions outside the read-side budget, still present in the sealed log.
+    pub not_kept: u64,
+}
+
 /// The document engine's read side.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Documents {
@@ -207,9 +216,19 @@ impl Documents {
 
     /// The Look: kept documents, newest first.
     pub fn look(&self) -> Look {
-        let mut documents: Vec<Kept> = self.kept.values().cloned().collect();
-        documents.sort_by(|a, b| b.at_ms.cmp(&a.at_ms).then_with(|| a.name.cmp(&b.name)));
+        let view = self.borrowed();
         Look {
+            documents: view.documents.into_iter().cloned().collect(),
+            not_kept: view.not_kept,
+        }
+    }
+
+    /// Borrow the sorted view while the caller holds its read guard. Copy only the fields
+    /// needed for its bounded response; document text/findings remain in their owner.
+    pub fn borrowed(&self) -> BorrowedLook<'_> {
+        let mut documents: Vec<&Kept> = self.kept.values().collect();
+        documents.sort_by(|a, b| b.at_ms.cmp(&a.at_ms).then_with(|| a.name.cmp(&b.name)));
+        BorrowedLook {
             documents,
             not_kept: self.not_kept,
         }

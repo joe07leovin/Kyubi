@@ -108,6 +108,7 @@ pub(crate) struct DocumentSide {
     workers: std::sync::Mutex<Workers>,
     document_bytes: usize,
     hint_bytes: usize,
+    queries: kyubi_process::Admission,
     name_bytes: usize,
     storage_budget: kyubi_documents::store::StorageBudget,
 }
@@ -207,11 +208,15 @@ impl DocumentSide {
         let state_dir = state.clone();
         let owners: kyubi_core::KindOwners = Arc::new(kyubi_documents::owners());
         let policy = kyubi_collector::settings::effective(config)?;
-        if settings.work_items > policy.admission.max_capacity {
+        if settings.work_items > policy.admission.max_capacity
+            || settings.query_jobs > policy.admission.max_capacity
+        {
             return Err(anyhow!(
-                "document work_items exceeds the site's admission ceiling"
+                "document work_items/query_jobs exceeds the site's admission ceiling"
             ));
         }
+        let queries = kyubi_process::Admission::new(settings.query_jobs)
+            .map_err(|_| anyhow!("invalid document query_jobs"))?;
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -361,6 +366,7 @@ impl DocumentSide {
             }),
             document_bytes: settings.document_bytes,
             hint_bytes: settings.hint_bytes.get(),
+            queries,
             name_bytes: settings.name_bytes.get(),
             storage_budget: settings.storage_budget(),
         }))
@@ -504,20 +510,60 @@ impl DocumentSide {
         Ok(())
     }
 
-    /// The Look: the newest version of each name, newest first, and passages for a search.
+    /// Admit a document read without a waiting queue.
+    pub(crate) fn admit_query(&self) -> Result<tokio::sync::OwnedSemaphorePermit, api::Error> {
+        self.queries.acquire().map_err(|error| match error {
+            kyubi_process::AdmissionError::Busy => api::Error::TryLater,
+            kyubi_process::AdmissionError::Configuration => api::Error::Unavailable,
+        })
+    }
+
+    /// Preserve existing synchronous readers while using the same bounded query owner.
     pub(crate) fn look(
         &self,
         search: Option<&str>,
         limit: usize,
         targets: &[(String, String)],
     ) -> Result<api::DocumentsView, api::Error> {
+        self.look_admitted(search, limit, targets, None)
+    }
+
+    /// A bounded document view. A queued blocking request moves its admission here, so
+    /// disconnecting the HTTP caller cannot release capacity while computation continues.
+    pub(crate) fn look_admitted(
+        &self,
+        search: Option<&str>,
+        limit: usize,
+        targets: &[(String, String)],
+        admission: Option<tokio::sync::OwnedSemaphorePermit>,
+    ) -> Result<api::DocumentsView, api::Error> {
+        let _admission = match admission {
+            Some(admission) => admission,
+            None => self.admit_query()?,
+        };
+        // Hold the shared metadata lock only to capture the immutable index. Ranking
+        // does not prevent a publisher from recording a new document or answering metadata.
+        let hits = match search.filter(|words| !words.trim().is_empty()) {
+            Some(words) => {
+                let snapshot = self
+                    .shared
+                    .read()
+                    .map_err(|_| api::Error::Unavailable)?
+                    .index
+                    .snapshot();
+                snapshot
+                    .search(words, limit)
+                    .map_err(|_| api::Error::Budget)?
+            }
+            None => Vec::new(),
+        };
         let shared = self.shared.read().map_err(|_| api::Error::Unavailable)?;
-        let look = shared.documents.look();
+        let look = shared.documents.borrowed();
         let mut names = std::collections::BTreeSet::new();
         let newest: Vec<_> = look
             .documents
             .iter()
-            .filter(|k| names.insert(k.name.clone()))
+            .filter(|k| names.insert(k.name.as_str()))
             .collect();
         let documents = newest
             .iter()
@@ -563,27 +609,20 @@ impl DocumentSide {
                 .unwrap_or(api::Digest(kyubi_core::Hash32::from_bytes([0; 32]))),
             })
             .collect();
-        let passages = search
-            .filter(|s| !s.trim().is_empty())
-            .map(|words| {
-                shared
-                    .index
-                    .search(words, limit)
-                    .into_iter()
-                    .map(|hit| api::DocumentPassageView {
-                        name: shared
-                            .documents
-                            .get(&hit.version)
-                            .map(|k| k.name.clone())
-                            .unwrap_or_default(),
-                        version: hit.version,
-                        page: hit.page,
-                        text: hit.text,
-                        score: (hit.score.clamp(0.0, 1.0) * 1000.0).round() as u32,
-                    })
-                    .collect()
+        let passages = hits
+            .into_iter()
+            .map(|hit| api::DocumentPassageView {
+                name: shared
+                    .documents
+                    .get(&hit.version)
+                    .map(|k| k.name.clone())
+                    .unwrap_or_default(),
+                version: hit.version,
+                page: hit.page,
+                text: hit.text,
+                score: (hit.score.clamp(0.0, 1.0) * 1000.0).round() as u32,
             })
-            .unwrap_or_default();
+            .collect();
         Ok(api::DocumentsView {
             documents,
             not_shown: (newest.len().saturating_sub(limit) as u64).saturating_add(look.not_kept),
@@ -974,6 +1013,26 @@ async fn seal_all(wal: &mut WalWriter<Sealing>, records: &[DocumentRecord]) -> b
         tracing::warn!("document records could not be sealed");
     }
     sealed
+}
+
+#[cfg(test)]
+pub(crate) mod query_fixture {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    pub(crate) fn hold_state(
+        side: &DocumentSide,
+        held: mpsc::SyncSender<()>,
+        release: mpsc::Receiver<()>,
+    ) {
+        let _state = side.shared.write().unwrap();
+        held.send(()).unwrap();
+        let _ = release.recv();
+    }
+
+    pub(crate) fn available(side: &DocumentSide) -> usize {
+        side.queries.available()
+    }
 }
 
 #[cfg(test)]

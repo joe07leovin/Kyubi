@@ -3495,3 +3495,64 @@ fn every_producers_evidence_reaches_the_hub_through_its_adapter_and_is_sealed() 
         Err(api::Error::Budget)
     );
 }
+
+#[test]
+fn cancelled_document_read_keeps_its_slot_until_the_actual_worker_finishes() {
+    use crate::front_door_documents::query_fixture;
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    document_policy(&config, &[("query_jobs", 1)]);
+    let ports = ports(&config);
+    let side = ports.documents.clone();
+    let (held, waiting) = std::sync::mpsc::sync_channel(1);
+    let (release, blocked) = std::sync::mpsc::sync_channel(1);
+    let holding_side = side.clone();
+    let holder =
+        std::thread::spawn(move || query_fixture::hold_state(&holding_side, held, blocked));
+    waiting.recv_timeout(Duration::from_secs(30)).unwrap();
+    let query = || api::LookQuery::Documents {
+        search: None,
+        limit: NonZeroUsize::MIN,
+    };
+    run(async {
+        let request_ports = ports.clone();
+        let first = tokio::spawn(async move {
+            api::Look::look(&*request_ports, &person("reader"), query(), budget()).await
+        });
+        let until = tokio::time::Instant::now() + Duration::from_secs(30);
+        while query_fixture::available(&side) != 0 {
+            assert!(!first.is_finished(), "first request ended before admission");
+            assert!(
+                tokio::time::Instant::now() < until,
+                "document request was not admitted"
+            );
+            tokio::task::yield_now().await;
+        }
+        first.abort();
+        assert!(first.await.unwrap_err().is_cancelled());
+        assert_eq!(
+            api::Look::look(&*ports, &person("reader"), query(), budget()).await,
+            Err(api::Error::TryLater)
+        );
+        assert_eq!(
+            query_fixture::available(&side),
+            0,
+            "cancellation released a still-running worker's slot"
+        );
+        release.send(()).unwrap();
+        holder.join().unwrap();
+        while query_fixture::available(&side) != 1 {
+            assert!(
+                tokio::time::Instant::now() < until,
+                "finished work retained its slot"
+            );
+            tokio::task::yield_now().await;
+        }
+        assert!(matches!(
+            api::Look::look(&*ports, &person("reader"), query(), budget())
+                .await
+                .unwrap(),
+            api::LookReply::Documents(_)
+        ));
+    });
+}

@@ -24,7 +24,7 @@ use kyubi_core::{DecodeError, Decoder, Encoder};
 use sha2::{Digest as _, Sha256};
 
 pub use settings::Settings;
-pub use side::{Budget, Documents, Look};
+pub use side::{BorrowedLook, Budget, Documents, Look};
 
 /// What kind of document it is, so the right reader takes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

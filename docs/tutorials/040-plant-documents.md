@@ -127,6 +127,17 @@ Ask attachment `metadata_bytes` and `directory_entries` separately bound receipt
 writes and physical inventory work, including invalid filenames. Old settings inherit only
 the new policy fields from shipped data; explicit zero and malformed values still refuse.
 
+Search uses `query_bytes`, `query_results`, `query_vector_ops` and `query_jobs` from the
+same file. These bound one query and concurrent work, not the size of the plant. A search
+over its captured work budget refuses explicitly; it never samples the index and presents
+a partial ranking as complete. A busy reader says to try later. Its slot remains owned until
+the computation ends, including when its caller disconnects. Ranking keeps borrowed best
+matches and copies only their output text; immutable snapshots let document publication
+continue without holding the global metadata lock for the ranking scan.
+The regression compares exact scores/order with the preceding full-sort behavior at several
+index sizes, checks concurrent snapshots and reports elapsed time. The index byte value is
+an owned-payload estimate, excluding allocator/tree overhead; it is not measured resident RAM.
+
 ## Not read (yet)
 
 Scans without a text layer (no OCR), annotations written inline in a page rather than as their own objects, links, form fields and pop-ups (not a person's note), drawing lines and symbols on a P&ID (graphics), PDFs with

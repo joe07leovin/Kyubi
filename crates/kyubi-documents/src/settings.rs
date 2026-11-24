@@ -34,6 +34,14 @@ pub struct Settings {
     pub store_versions: std::num::NonZeroUsize,
     /// Logical encrypted-store byte budget, including framing and unfinished files.
     pub store_bytes: std::num::NonZeroU64,
+    /// Largest search input, in UTF-8 bytes.
+    pub query_bytes: std::num::NonZeroUsize,
+    /// Largest requested result count for one document search.
+    pub query_results: std::num::NonZeroUsize,
+    /// Most passage-vector components compared by one complete ranking.
+    pub query_vector_ops: std::num::NonZeroUsize,
+    /// Most admitted document queries, held until their computation finishes.
+    pub query_jobs: std::num::NonZeroUsize,
     /// Directory entries/failed opens examined in one owned scan turn, including invalid names.
     pub scan_entries: std::num::NonZeroUsize,
     /// Aggregate content and metadata bytes admitted in one scan turn.
@@ -79,6 +87,10 @@ impl Settings {
             "name_bytes",
             "store_versions",
             "store_bytes",
+            "query_bytes",
+            "query_results",
+            "query_vector_ops",
+            "query_jobs",
             "scan_entries",
             "scan_bytes",
             "work_items",

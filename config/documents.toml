@@ -40,3 +40,9 @@ passages = 400000
 event_chars = 240
 # Most filing places proposed for one document.
 proposed = 32
+
+# Captured query work, response and concurrent-worker bounds.
+query_bytes = 8192
+query_results = 256
+query_vector_ops = 102400000
+query_jobs = 2

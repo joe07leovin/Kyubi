@@ -589,3 +589,49 @@ through the existing CLI/engine paths; no fixture assertion or timeout was widen
 No dependency, stored format, operator original, existing WAL or production service changed.
 Windows native only; hosted Linux/macOS still have no executed steps, and no real Kubernetes,
 production filesystem capacity or literal Linux tutorial run is claimed.
+
+### N12 — bounded document ranking and owned query admission
+
+BUILT. N11 is committed and pushed as `60f25aa0`. Keep the existing embedding,
+parser, encrypted store and sealed records. Replace clone-all/full-sort ranking with a
+borrowed top-K heap; clone only winners, preserving exact scores and tie/order behavior.
+Capture immutable per-version index chunks so ranking releases the metadata lock and a
+publisher does not copy every passage. Report logical payload estimates honestly, not RSS.
+Capture positive query byte/result/vector-operation/concurrency budgets from document
+settings. Refuse over-budget work before embedding, without silently sampling the index.
+Reuse process Admission before dispatch to a blocking worker; cancellation cannot release
+its slot until the actual job finishes. Retain the N11 ingestion and receipt ownership.
+Acceptance: compare against the prior full-sort oracle at several sizes, ties and result
+limits; concurrent snapshots and publication stay exact; overflow/oversize refuse; a
+cancelled blocked query at capacity one still refuses a second query until its worker ends.
+Run focused ranking/owner checks, then the affected gate. No vector database, new service,
+external dependency, format change, production connection or unrelated UI edit. Extend tutorial 040.
+The first compile found the role had not declared its use of the existing process Admission
+utility, plus an existing hub reader using the original three-argument view. Added the local
+leaf dependency (the only lockfile change is that edge), retained the old view wrapper and
+routed owned HTTP queries through the admitted view. No engine-to-engine edge or new library.
+The ranking tests are registered once under the index module, where their private oracle
+belongs; a duplicate top-level registration in the draft was removed before compilation.
+Focused proof `target/audit-fixes-n12-focus-r2.log` exited 0: all-target Clippy passed;
+three ranking/snapshot/budget regressions and the real owner's cancellation regression passed.
+The oracle compares exact score bits/order at 4, 40 and 400 passages, including stable ties
+and empty/full result counts. Eight concurrent readers retain their preceding snapshot while
+publication shares unchanged passage chunks. A capacity-one cancelled request keeps its
+actual worker slot until completion (0.48 s case); the next request refuses meanwhile.
+These are unit-fixture measurements, not production throughput or measured resident memory.
+Selector proof names five affected crates; final proof is pending in
+`target/audit-fixes-n12-final-proof.log`. The local ignored empty asset-output directory was
+prepared so Cargo can track it rather than repeatedly rerun a missing-path build; it embeds
+the same empty asset set, changes no source and provides no browser/UI verification.
+
+Final native proof `target/audit-fixes-n12-final-proof.log` exited 0:
+`== clippy: ok`, `== architecture: ok`, `== tests: ok`,
+`AFFECTED RUN PASSED: base HEAD, 5 crates, head 60f25aa0`.
+All 229 case executions passed, including 55 architecture cases, 25 document cases and
+90 owner cases; no ignored tests ran. The complete ingestion/crash/legacy workflows still
+pass alongside exact ranking, immutable concurrent snapshots, over-budget refusal and
+admission retained through cancellation. No assertion, timeout or dependency rule widened.
+The only dependency change is the existing local utility edge; external lock entries,
+sealed data, installed service and production connections are unchanged. Native Windows
+only; Linux/macOS hosted execution, browser assets and plant-scale query capacity remain
+unverified. Index bytes are logical payload estimates, not measured resident memory.

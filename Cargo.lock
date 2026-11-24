@@ -3466,6 +3466,7 @@ dependencies = [
  "kyubi-health",
  "kyubi-learning",
  "kyubi-mapping-csv",
+ "kyubi-process",
  "kyubi-profiler",
  "kyubi-screen-reads",
  "kyubi-security",

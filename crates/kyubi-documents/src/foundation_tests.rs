@@ -274,7 +274,9 @@ fn search_finds_a_passage_worded_differently_and_names_its_page() {
     let version = crate::version(&bytes);
     index.add(&version, &passages(Kind::Datasheet, &bytes, &s).unwrap());
     // The page says "High temperature alarm at 80 °C"; the question shares stems, not wording.
-    let hits = index.search("when do alarms sound for high temperatures", 3);
+    let hits = index
+        .search("when do alarms sound for high temperatures", 3)
+        .unwrap();
     let best = hits.first().expect("a passage");
     assert_eq!(best.version, version);
     assert_eq!(best.page, 2);
@@ -283,7 +285,7 @@ fn search_finds_a_passage_worded_differently_and_names_its_page() {
         "{}",
         best.text
     );
-    assert!(index.search("zzz qqq", 3).is_empty());
+    assert!(index.search("zzz qqq", 3).unwrap().is_empty());
 }
 
 #[test]

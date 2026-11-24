@@ -7,7 +7,8 @@
 //! words share stems or spelling (pressures / pressure, tripping / trip), not one that shares no
 //! words; a learned local model is the follow-up, behind the same interface, as a pack.
 use crate::{Kind, Refused, Settings};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BinaryHeap};
+use std::sync::Arc;
 
 /// An embedding model: text in, a unit vector of `dims` out. Deterministic for a version.
 pub trait Embedder: Send + Sync {
@@ -197,7 +198,6 @@ pub struct Hit {
 
 /// One document's prepared embeddings, not yet published to the read side.
 /// The bounded preparer owns it until the sealed receipt permits publication.
-#[derive(Debug)]
 pub struct Prepared {
     model: String,
     dims: usize,
@@ -250,13 +250,49 @@ impl Prepared {
     }
 }
 
+type StoredPassage = (String, Vec<f32>);
+type PassageRows = BTreeMap<(u32, u32), StoredPassage>;
+
+fn passage_bytes((text, vector): &StoredPassage) -> usize {
+    text.capacity()
+        .saturating_add(vector.capacity().saturating_mul(std::mem::size_of::<f32>()))
+        .saturating_add(std::mem::size_of::<(u32, u32)>())
+}
+
+#[derive(Clone, Default)]
+struct Indexed {
+    // Immutable document-sized chunks: readers share them, while a publisher only copies
+    // the bounded version-to-chunk map if a search still owns its preceding snapshot.
+    documents: BTreeMap<String, Arc<PassageRows>>,
+    len: usize,
+    payload_bytes: usize,
+}
+
+/// One captured search policy: requests never silently truncate work or change ranking.
+#[derive(Debug, Clone, Copy)]
+pub struct SearchPolicy {
+    /// Largest UTF-8 query, in bytes.
+    pub query_bytes: std::num::NonZeroUsize,
+    /// Most vector components compared for one query.
+    pub vector_ops: std::num::NonZeroUsize,
+    /// Largest requested result count.
+    pub results: std::num::NonZeroUsize,
+}
+
+/// Stable, shared passage data. Cloning a snapshot copies no passage text, vectors or keys.
+#[derive(Clone)]
+pub struct SearchSnapshot {
+    embedder: Arc<dyn Embedder>,
+    indexed: Arc<Indexed>,
+    policy: SearchPolicy,
+}
+
 /// The passage index.
 pub struct Index {
-    embedder: Box<dyn Embedder>,
+    embedder: Arc<dyn Embedder>,
     limit: usize,
-    /// (version, page, sequence) → (text, vector): independent of the order documents arrive,
-    /// so a rebuild equals the index built one document at a time.
-    passages: BTreeMap<(String, u32, u32), (String, Vec<f32>)>,
+    indexed: Arc<Indexed>,
+    policy: SearchPolicy,
     not_kept: u64,
 }
 
@@ -264,7 +300,7 @@ impl std::fmt::Debug for Index {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Index")
             .field("embedding", &self.embedder.name())
-            .field("passages", &self.passages.len())
+            .field("passages", &self.len())
             .finish_non_exhaustive()
     }
 }
@@ -276,10 +312,17 @@ impl Index {
     /// The settings name no known model.
     pub fn new(settings: &Settings) -> Result<Self, Refused> {
         Ok(Self {
-            embedder: embedder(settings)
-                .ok_or_else(|| Refused(format!("no embedding model {}", settings.embedding)))?,
+            embedder: Arc::from(
+                embedder(settings)
+                    .ok_or_else(|| Refused(format!("no embedding model {}", settings.embedding)))?,
+            ),
             limit: settings.passages,
-            passages: BTreeMap::new(),
+            indexed: Arc::default(),
+            policy: SearchPolicy {
+                query_bytes: settings.query_bytes,
+                vector_ops: settings.query_vector_ops,
+                results: settings.query_results,
+            },
             not_kept: 0,
         })
     }
@@ -291,12 +334,12 @@ impl Index {
 
     /// Passages held.
     pub fn len(&self) -> usize {
-        self.passages.len()
+        self.indexed.len
     }
 
     /// Whether it holds none.
     pub fn is_empty(&self) -> bool {
-        self.passages.is_empty()
+        self.indexed.len == 0
     }
 
     /// Passages beyond the budget, not indexed.
@@ -306,31 +349,25 @@ impl Index {
 
     /// Whether a version is indexed.
     pub fn has(&self, version: &str) -> bool {
-        self.passages
-            .range((version.to_owned(), 0, 0)..)
-            .next()
-            .is_some_and(|((v, _, _), _)| v == version)
+        self.indexed.documents.contains_key(version)
     }
 
-    /// Remaining captured passage allowance, without copying the corpus.
+    /// Remaining captured allowance; preparation does not copy the corpus.
     pub fn room(&self) -> usize {
-        self.limit.saturating_sub(self.passages.len())
+        self.limit.saturating_sub(self.len())
     }
-
     /// Add one document version's passages (again: nothing changes).
     pub fn add(&mut self, version: &str, passages: &[(u32, String)]) {
         if self.has(version) {
             return;
         }
         let prepared = Prepared::using(&*self.embedder, version, passages, self.room());
-        // Prepared with this exact model above; publication cannot mismatch it.
         self.insert_prepared(prepared);
     }
-
     /// Publish already-computed embeddings only after their document records are sealed.
     ///
     /// # Errors
-    /// The prepared model differs from this startup's captured index policy.
+    /// The captured model differs from this index's startup policy.
     pub fn add_prepared(&mut self, prepared: Prepared) -> Result<(), Refused> {
         if prepared.model != self.model() || prepared.dims != self.embedder.dims() {
             return Err(Refused(
@@ -340,49 +377,56 @@ impl Index {
         self.insert_prepared(prepared);
         Ok(())
     }
-
     fn insert_prepared(&mut self, prepared: Prepared) {
         if self.has(&prepared.version) {
             return;
         }
         self.not_kept = self.not_kept.saturating_add(prepared.not_kept);
+        let indexed = Arc::make_mut(&mut self.indexed);
+        let mut rows = BTreeMap::new();
         for (page, seq, text, vector) in prepared.rows {
-            if self.passages.len() >= self.limit {
+            if indexed.len >= self.limit {
                 self.not_kept = self.not_kept.saturating_add(1);
                 continue;
             }
-            self.passages
-                .insert((prepared.version.clone(), page, seq), (text, vector));
+            let stored = (text, vector);
+            let bytes = passage_bytes(&stored);
+            let previous = rows.insert((page, seq), stored);
+            indexed.payload_bytes = indexed
+                .payload_bytes
+                .saturating_sub(previous.as_ref().map_or(0, passage_bytes))
+                .saturating_add(bytes);
+            if previous.is_none() {
+                indexed.len += 1;
+            }
+        }
+        if !rows.is_empty() {
+            indexed.payload_bytes = indexed.payload_bytes.saturating_add(prepared.version.len());
+            indexed.documents.insert(prepared.version, Arc::new(rows));
+        }
+    }
+
+    /// Capture immutable data before releasing a caller's global metadata lock.
+    pub fn snapshot(&self) -> SearchSnapshot {
+        SearchSnapshot {
+            embedder: self.embedder.clone(),
+            indexed: self.indexed.clone(),
+            policy: self.policy,
         }
     }
 
     /// The `limit` passages closest to `question`, best first; ties in document order.
-    pub fn search(&self, question: &str, limit: usize) -> Vec<Hit> {
-        let q = self.embedder.embed(question);
-        let mut hits: Vec<Hit> = self
-            .passages
-            .iter()
-            .map(|((version, page, _), (text, v))| Hit {
-                version: version.clone(),
-                page: *page,
-                text: text.clone(),
-                score: v.iter().zip(&q).map(|(a, b)| a * b).sum(),
-            })
-            .filter(|h| h.score > 0.0)
-            .collect();
-        hits.sort_by(|a, b| b.score.total_cmp(&a.score));
-        hits.truncate(limit);
-        hits
+    ///
+    /// # Errors
+    /// The captured query byte/result/work budget is exceeded. No partial ranking is returned.
+    pub fn search(&self, question: &str, limit: usize) -> Result<Vec<Hit>, Refused> {
+        self.snapshot().search(question, limit)
     }
 
-    /// Bytes the index holds in memory (vectors, text and keys), for the budget.
+    /// Owned payload capacity (text, vectors and keys), excluding tree/allocator overhead
+    /// and shared snapshots. This is an estimate, not a resident-memory measurement.
     pub fn memory_bytes(&self) -> usize {
-        self.passages
-            .iter()
-            .map(|((v, _, _), (t, vec))| {
-                v.capacity() + 8 + t.capacity() + vec.capacity() * 4 + 3 * 24 + 48
-            })
-            .sum()
+        self.indexed.payload_bytes
     }
 
     /// The index rebuilt from the store: every stored version of `kept`, read again.
@@ -413,6 +457,101 @@ impl Index {
 
 impl PartialEq for Index {
     fn eq(&self, other: &Self) -> bool {
-        self.embedder.name() == other.embedder.name() && self.passages == other.passages
+        self.embedder.name() == other.embedder.name()
+            && self.indexed.documents == other.indexed.documents
     }
 }
+
+struct Candidate<'a> {
+    version: &'a str,
+    page: u32,
+    sequence: u32,
+    text: &'a str,
+    score: f32,
+}
+impl PartialEq for Candidate<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other).is_eq()
+    }
+}
+impl Eq for Candidate<'_> {}
+impl PartialOrd for Candidate<'_> {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+impl Ord for Candidate<'_> {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.score.total_cmp(&other.score).then_with(|| {
+            (other.version, other.page, other.sequence).cmp(&(
+                self.version,
+                self.page,
+                self.sequence,
+            ))
+        })
+    }
+}
+
+impl SearchSnapshot {
+    /// Search an immutable view under its captured policy, retaining only borrowed top-K
+    /// candidates. Only the final winners' version names and passage texts are copied.
+    ///
+    /// # Errors
+    /// A request exceeds its byte, result or vector-work budget; the index is not truncated.
+    pub fn search(&self, question: &str, limit: usize) -> Result<Vec<Hit>, Refused> {
+        if question.len() > self.policy.query_bytes.get()
+            || limit > self.policy.results.get()
+            || self
+                .indexed
+                .len
+                .checked_mul(self.embedder.dims())
+                .is_none_or(|work| work > self.policy.vector_ops.get())
+        {
+            return Err(Refused(
+                "document search exceeds its captured query budget".into(),
+            ));
+        }
+        if limit == 0 || self.indexed.len == 0 {
+            return Ok(Vec::new());
+        }
+        let query = self.embedder.embed(question);
+        let mut winners: BinaryHeap<std::cmp::Reverse<Candidate<'_>>> = BinaryHeap::new();
+        for (version, passages) in &self.indexed.documents {
+            for ((page, sequence), (text, vector)) in passages.iter() {
+                let score = vector.iter().zip(&query).map(|(a, b)| a * b).sum::<f32>();
+                if score.is_nan() || score <= 0.0 {
+                    continue;
+                }
+                let candidate = Candidate {
+                    version,
+                    page: *page,
+                    sequence: *sequence,
+                    text,
+                    score,
+                };
+                if winners.len() < limit {
+                    winners.push(std::cmp::Reverse(candidate));
+                } else if let Some(mut worst) = winners.peek_mut()
+                    && candidate > worst.0
+                {
+                    *worst = std::cmp::Reverse(candidate);
+                }
+            }
+        }
+        let mut winners = winners.into_vec();
+        winners.sort_by(|a, b| b.0.cmp(&a.0));
+        Ok(winners
+            .into_iter()
+            .map(|std::cmp::Reverse(hit)| Hit {
+                version: hit.version.to_owned(),
+                page: hit.page,
+                text: hit.text.to_owned(),
+                score: hit.score,
+            })
+            .collect())
+    }
+}
+
+#[cfg(test)]
+#[path = "search_tests.rs"]
+mod search_tests;

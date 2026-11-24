@@ -77,7 +77,9 @@ pub async fn answer(
     providers: &[&dyn kyubi_ask::Drafter],
     limits: &kyubi_ask::Limits,
 ) -> Result<Option<Answer>, kyubi_ask::AskError> {
-    let hits = index.search(question, top);
+    let hits = index
+        .search(question, top)
+        .map_err(|error| kyubi_ask::AskError::NotChecked(error.to_string()))?;
     if hits.is_empty() {
         return Ok(None);
     }

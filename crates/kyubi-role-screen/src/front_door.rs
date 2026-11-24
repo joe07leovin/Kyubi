@@ -1841,15 +1841,32 @@ impl Ports {
         self.documents.storage_budget()
     }
 
+    fn check_read_budget(
+        query: &api::LookQuery,
+        budget: &api::ReadBudget,
+    ) -> Result<(), api::Error> {
+        if query.limit().is_some_and(|limit| limit > budget.items) {
+            return Err(api::Error::Budget);
+        }
+        Ok(())
+    }
+
     fn look_now(
         &self,
         query: api::LookQuery,
         budget: api::ReadBudget,
     ) -> Result<api::LookReply, api::Error> {
+        self.look_admitted(query, budget, None)
+    }
+
+    fn look_admitted(
+        &self,
+        query: api::LookQuery,
+        budget: api::ReadBudget,
+        document_admission: Option<tokio::sync::OwnedSemaphorePermit>,
+    ) -> Result<api::LookReply, api::Error> {
         use api::{LookQuery as Q, LookReply as R};
-        if query.limit().is_some_and(|l| l > budget.items) {
-            return Err(api::Error::Budget);
-        }
+        Self::check_read_budget(&query, &budget)?;
         match query {
             Q::SyntaxCheck {
                 text,
@@ -1880,7 +1897,12 @@ impl Ports {
             Q::Writes {} => Ok(R::Writes(self.writes(None))),
             Q::Documents { search, limit } => self
                 .documents
-                .look(search.as_deref(), limit.get(), &self.filing_targets())
+                .look_admitted(
+                    search.as_deref(),
+                    limit.get(),
+                    &self.filing_targets(),
+                    document_admission,
+                )
                 .map(R::Documents),
             Q::Kept {} => self
                 .reads
@@ -2625,12 +2647,23 @@ impl api::Look for Ports {
         query: api::LookQuery,
         budget: api::ReadBudget,
     ) -> Result<api::LookReply, api::Error> {
+        Self::check_read_budget(&query, &budget)?;
+        // Acquire before queuing, then move the permit with the actual blocking owner.
+        // A disconnected HTTP future cannot admit an unbounded backlog of document work.
+        let document_admission = if matches!(&query, api::LookQuery::Documents { .. }) {
+            Some(self.documents.admit_query()?)
+        } else {
+            None
+        };
         // File reads stay off the async workers.
         let me = self.me.upgrade().ok_or(api::Error::Unavailable)?;
         // The writes view says what the person looking may do.
         let person = caller.person.as_ref().map(|p| p.as_str().to_owned());
         tokio::task::spawn_blocking(move || match query {
             api::LookQuery::Writes {} => Ok(api::LookReply::Writes(me.writes(person.as_deref()))),
+            query @ api::LookQuery::Documents { .. } => {
+                me.look_admitted(query, budget, document_admission)
+            }
             query => me.look_now(query, budget),
         })
         .await
