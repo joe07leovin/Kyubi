@@ -15,6 +15,7 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 POLICY = tomllib.loads(Path(__file__).with_name("build-tools.toml").read_text())
+BUDGET = runpy.run_path(str(Path(__file__).with_name("build_budget.py")))
 
 
 def temporary_tool(path):
@@ -122,6 +123,8 @@ def main():
         env = environment(args.require_java, args.docker)
         command = args.command[1:] if args.command[:1] == ["--"] else args.command
         if command:
+            # Low disk: the target folder goes before the build starts (tools/build-budget.toml).
+            BUDGET["clean_if_low"](BUDGET["target_dir"](env))
             # Windows CreateProcess does not search the supplied child's PATH.
             command[0] = (sys.executable if command[0] in ("python", "python3")
                           else shutil.which(command[0], path=env.get("PATH")) or command[0])
