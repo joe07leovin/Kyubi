@@ -328,7 +328,9 @@ async fn collector_delivery_follows_synced_appends_without_reopening_or_waiting_
         arguments: vec!["{artifact}".into()],
     };
     let faults = kyubi_wal::testing::FaultyStorage::new();
-    faults.set_filesystem("ntfs");
+    // A file system this platform trusts: the test is about delivery, not the disk (NTFS is
+    // trusted only on Windows, so the test failed everywhere else before it tested anything).
+    faults.set_filesystem(if cfg!(windows) { "ntfs" } else { "ext4" });
     let config = WalConfig::builder(
         root.path().join("wal"),
         sample_log(),
