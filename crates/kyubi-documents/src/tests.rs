@@ -84,15 +84,15 @@ fn a_datasheet_pdf_gives_type_ranges_units_and_alarms_with_their_pages() {
 struct Recorded(&'static str);
 
 #[async_trait::async_trait]
-impl kyubi_ask::Drafter for Recorded {
+impl kyubi_ask_contract::Drafter for Recorded {
     fn name(&self) -> &str {
         "recorded"
     }
     async fn draft(
         &self,
-        request: &kyubi_ask::Request<'_>,
-        _: kyubi_ask::Partial<'_>,
-    ) -> Result<kyubi_ask::Drafted, kyubi_ask::Failure> {
+        request: &kyubi_ask_contract::Request<'_>,
+        _: kyubi_ask_contract::Partial<'_>,
+    ) -> Result<kyubi_ask_contract::Drafted, kyubi_ask_contract::Failure> {
         // A recorded answer per page: page 1 states the type, page 2 an alarm; each also
         // carries one invented value that is not on the page.
         let text = if request.sentence.contains("Tag: P-101") {
@@ -101,9 +101,9 @@ impl kyubi_ask::Drafter for Recorded {
             r#"{"findings":[{"kind":"alarm","value":"high temperature 80 °C","quote":"High temperature alarm at 80 °C"},{"kind":"alarm","value":"high vibration 7 mm/s","quote":"High vibration alarm at 7 mm/s"}]}"#
         };
         let _ = self.0;
-        Ok(kyubi_ask::Drafted {
+        Ok(kyubi_ask_contract::Drafted {
             text: text.into(),
-            usage: kyubi_ask::Usage::default(),
+            usage: kyubi_ask_contract::Usage::default(),
         })
     }
 }
@@ -112,7 +112,7 @@ impl kyubi_ask::Drafter for Recorded {
 async fn ask_findings_are_kept_only_where_the_cited_page_says_them() {
     let pages = pdf::pages(&fixture("p101-datasheet.pdf"), &settings()).unwrap();
     let recorded = Recorded("datasheet");
-    let limits = kyubi_ask::Limits {
+    let limits = kyubi_ask_contract::Limits {
         request_bytes: 65536,
         response_bytes: 65536,
         timeout_seconds: 5,

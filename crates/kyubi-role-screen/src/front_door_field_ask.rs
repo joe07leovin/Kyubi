@@ -49,10 +49,10 @@ fn check(
     field: &SetupField,
     cannot_chars: usize,
 ) -> Result<Outcome, Cow<'static, str>> {
-    if let Some(reason) = kyubi_ask::cannot(text, cannot_chars) {
+    if let Some(reason) = kyubi_ask_contract::cannot(text, cannot_chars) {
         return Ok(Outcome::Cannot(reason));
     }
-    let answer: Answer = serde_json::from_str(kyubi_ask::http::unfenced(text))
+    let answer: Answer = serde_json::from_str(kyubi_ask_contract::unfenced(text))
         .map_err(|_| "Return one JSON object with value.")?;
     // A setting is one line: line breaks and runs of spaces become one space.
     let value = answer
@@ -113,14 +113,15 @@ async fn draft(
     fields: &[SetupField],
     sentence: &str,
     credentials: &dyn kyubi_credentials::CredentialProvider,
+    factory: &dyn kyubi_ask_contract::factory::Factory,
 ) -> Result<(String, String), String> {
-    let (providers, limits) = crate::ask_drafts::providers(config, sentence, credentials)?;
+    let (providers, limits) = crate::ask_drafts::providers(config, sentence, credentials, factory)?;
     let found = crate::front_door::Screens::load(config)
         .map_err(|e| format!("{e:#}"))?
         .found;
     let site = context(connection, field, fields, found);
     let schema = answer_schema();
-    let request = kyubi_ask::Request {
+    let request = kyubi_ask_contract::Request {
         instructions: INSTRUCTIONS,
         frozen_schema: "kyubi.setting/v1: value",
         site: &site,
@@ -130,8 +131,9 @@ async fn draft(
         examples: &[],
         correction: None,
     };
-    let asking: Vec<&dyn kyubi_ask::Drafter> = providers.iter().map(AsRef::as_ref).collect();
-    let asked = kyubi_ask::ask(
+    let asking: Vec<&dyn kyubi_ask_contract::Drafter> =
+        providers.iter().map(AsRef::as_ref).collect();
+    let asked = kyubi_ask_contract::ask(
         &asking,
         &request,
         &limits,
@@ -156,11 +158,12 @@ impl FieldAskJobs {
     pub(crate) fn new(
         config: PathBuf,
         credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
+        factory: Arc<dyn kyubi_ask_contract::factory::Factory>,
         ports: Arc<Ports>,
         max: usize,
     ) -> Self {
         Self {
-            drafts: Drafts::new("field-draft", config, credentials, max),
+            drafts: Drafts::new("field-draft", config, credentials, factory, max),
             ports,
         }
     }
@@ -192,9 +195,10 @@ impl api::AskField for FieldAskJobs {
         let fields = self
             .ports
             .fields_of(&connection.adapter, &connection.version)?;
-        let (config, credentials, asked) = (
+        let (config, credentials, factory, asked) = (
             self.drafts.config.clone(),
             self.drafts.credentials.clone(),
+            self.drafts.factory.clone(),
             sentence.clone(),
         );
         self.drafts.start(caller, sentence, async move {
@@ -205,6 +209,7 @@ impl api::AskField for FieldAskJobs {
                 &fields,
                 &asked,
                 credentials.as_ref(),
+                factory.as_ref(),
             )
             .await
         })

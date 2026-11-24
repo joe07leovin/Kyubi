@@ -1,6 +1,6 @@
 use super::slice::{Action, Limits, Slice};
 use anyhow::{Result, anyhow, bail};
-use kyubi_ask::{Asked, Drafter, Partial, Request};
+use kyubi_ask_contract::{Asked, Drafter, Partial, Request};
 use kyubi_rules_lang::{
     document::{Document, Kind, Limits as DocumentLimits},
     expression::{Expression, parse},
@@ -212,18 +212,18 @@ pub async fn draft(
         examples,
         correction: None,
     };
-    let ask_limits = kyubi_ask::Limits {
+    let ask_limits = kyubi_ask_contract::Limits {
         request_bytes: limits.request_bytes,
         response_bytes: limits.response_bytes,
         timeout_seconds: limits.timeout_seconds,
         retries: limits.retries,
         cannot_chars: limits.cannot_chars,
     };
-    let asked = kyubi_ask::ask(
+    let asked = kyubi_ask_contract::ask(
         providers,
         &request,
         &ask_limits,
-        |text| match kyubi_ask::cannot(text, limits.cannot_chars) {
+        |text| match kyubi_ask_contract::cannot(text, limits.cannot_chars) {
             Some(reason) => Ok(Outcome::Cannot(reason)),
             None => check(text, sentence, slice, limits, pack).map(Outcome::Rule),
         },
@@ -318,7 +318,7 @@ fn constrained_schema(schema: &Value, slice: &Slice) -> Value {
     // A refusal fits the forced shape too: an optional `cannot`, read before anything else.
     schema["properties"]["cannot"] = json!({"type":"string"});
     schema["$defs"] = Value::Object(definitions);
-    kyubi_ask::schema::for_constrained_decoding(&mut schema);
+    kyubi_ask_contract::schema::for_constrained_decoding(&mut schema);
     schema
 }
 

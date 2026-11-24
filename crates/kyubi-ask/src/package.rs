@@ -2,7 +2,7 @@
 //! reply on its standard output (`draft`, `refused`, `cut_off` or `unavailable`). It does not
 //! stream; the whole answer is reported once it is there.
 
-use crate::{Drafted, Drafter, Failure, Partial, Request, Usage};
+use kyubi_ask_contract::{Drafted, Drafter, Failure, Partial, Request, Usage};
 use serde::Deserialize;
 use std::time::Instant;
 

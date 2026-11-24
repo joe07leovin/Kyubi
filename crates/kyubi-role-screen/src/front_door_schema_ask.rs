@@ -1,4 +1,4 @@
-//! Drafting a schema from a sentence through Ask (kyubi-ask), with the site's reviewed
+//! Drafting a schema from a sentence through the Ask contract, with the site's reviewed
 //! providers (`[ask]` in site.toml). The model gets the fields a template may use and a few
 //! confirmed signals' values; its answer is checked by Kyubi: a valid schema that names every
 //! confirmed signal, or the exact reason goes back for one more try. A draft is never kept by
@@ -56,8 +56,9 @@ async fn draft(
     config: &Path,
     sentence: &str,
     credentials: &dyn kyubi_credentials::CredentialProvider,
+    factory: &dyn kyubi_ask_contract::factory::Factory,
 ) -> Result<(String, String), String> {
-    let (providers, limits) = crate::ask_drafts::providers(config, sentence, credentials)?;
+    let (providers, limits) = crate::ask_drafts::providers(config, sentence, credentials, factory)?;
     let mappings =
         kyubi_collector::output_schemas::confirmed(config).map_err(|e| format!("{e:#}"))?;
     let mut slots = BTreeSet::new();
@@ -71,7 +72,7 @@ async fn draft(
     }
     let context = json!({"fields": slots, "signals": examples});
     let schema = answer_schema();
-    let request = kyubi_ask::Request {
+    let request = kyubi_ask_contract::Request {
         instructions: INSTRUCTIONS,
         frozen_schema: "kyubi.schema/v1: id, title, template, case, max_bytes",
         site: &context,
@@ -81,8 +82,9 @@ async fn draft(
         examples: &[],
         correction: None,
     };
-    let asking: Vec<&dyn kyubi_ask::Drafter> = providers.iter().map(AsRef::as_ref).collect();
-    let asked = kyubi_ask::ask(
+    let asking: Vec<&dyn kyubi_ask_contract::Drafter> =
+        providers.iter().map(AsRef::as_ref).collect();
+    let asked = kyubi_ask_contract::ask(
         &asking,
         &request,
         &limits,
@@ -103,10 +105,10 @@ fn check(
     mappings: &[kyubi_context::mapping::ChannelMapping],
     cannot_chars: usize,
 ) -> Result<Outcome, Cow<'static, str>> {
-    if let Some(reason) = kyubi_ask::cannot(text, cannot_chars) {
+    if let Some(reason) = kyubi_ask_contract::cannot(text, cannot_chars) {
         return Ok(Outcome::Cannot(reason));
     }
-    let answer: Answer = serde_json::from_str(kyubi_ask::http::unfenced(text))
+    let answer: Answer = serde_json::from_str(kyubi_ask_contract::unfenced(text))
         .map_err(|_| "Return one JSON object with id, title, template, case and max_bytes.")?;
     let file = toml::to_string(&answer).map_err(|_| "Return plain text values.")?;
     let schema = Schema::parse(&file).map_err(|e| Cow::Owned(e.to_string()))?;
@@ -121,12 +123,14 @@ impl SchemaAskJobs {
     pub(crate) fn new(
         config: PathBuf,
         credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
+        factory: Arc<dyn kyubi_ask_contract::factory::Factory>,
         max: usize,
     ) -> Self {
         Self(crate::ask_drafts::Drafts::new(
             "schema-draft",
             config,
             credentials,
+            factory,
             max,
         ))
     }
@@ -144,13 +148,14 @@ impl api::AskSchemas for SchemaAskJobs {
             return Err(api::Error::InvalidRequest);
         }
         let text = crate::ask_drafts::Drafts::sentence(&sentence.sentence)?;
-        let (config, credentials, asked) = (
+        let (config, credentials, factory, asked) = (
             self.0.config.clone(),
             self.0.credentials.clone(),
+            self.0.factory.clone(),
             text.clone(),
         );
         self.0.start(caller, text, async move {
-            draft(&config, &asked, credentials.as_ref()).await
+            draft(&config, &asked, credentials.as_ref(), factory.as_ref()).await
         })
     }
 

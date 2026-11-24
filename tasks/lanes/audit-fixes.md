@@ -729,3 +729,34 @@ No real plant connection, installed service or existing data was changed.
 Known simulator wait_closed diagnostics remained visible during deliberate disconnects.
 Nothing new for operators to try: only the internal Rust adapter capability boundary changed.
 Windows native only; real Docker databases, hosted Linux/macOS and production capacity are unverified.
+
+### Add-on — provider-neutral Ask contract
+
+BUILT locally (owner request; delivery gate decision pending). Extract the drafting interface and its bounded checking loop to
+`kyubi-ask-contract`; keep HTTP/process implementations and reviewed provider loading in
+`kyubi-ask`. Documents and production consumers use the contract; the executable injects
+the provider factory. Preserve limits, serialization, correction/fallback, citation checks
+and independent site verification. No new third-party dependency or engine-to-engine edge.
+Acceptance: standalone Documents builds/tests without the provider; no-provider reads/search
+work and drafting refuses; architecture forbids direct/transitive engine provider dependencies
+and production provider selection outside the executable. Existing provider tests retain their
+assertions. Nothing new for operators to try: an internal dependency boundary only.
+N06 is preserved separately in checkpoint `65695ee16aa605dfb120e7b02cc8f979064313cd`;
+its native HTTP/browser closure remains unfinished, not included or claimed by this add-on.
+All 541 external lock records are unchanged; only the new local contract package is added.
+The unchanged selector expands a new package to 113 crates; scoped-proof decision is pending.
+
+Result (this commit; native Windows):
+- Provider-neutral DTOs, bounded checker and validation helpers moved without re-exports;
+  the original DTO/checking implementation is byte-identical. HTTP/process code stays outside.
+- All production consumers use the contract; the executable injects the reviewed factory.
+  Both factory and site verifier can be supplied without replacing either capability.
+- Standalone Documents: 26/26 tests pass, including no-provider read/search and explicit refusal;
+  its normal dependency tree contains no provider, reqwest or hyper.
+- `audit-fixes-ask-contract-scoped-proof-r3.log`: fmt 18, Clippy `-D warnings` and architecture
+  56/56 pass; `== tests: ok`; `SCOPED CHECKS PASSED: 18 crates`.
+- 1,058 Rust harness case executions pass; 31 existing ignored cases stayed ignored.
+- Initial test compilation found missing factory arguments and stale helper imports; fixed
+  at the callers. No assertion, timeout, architecture predicate or external dependency changed.
+- Nothing new for operators to try. Real AI services, hosted Linux/macOS and production not tested.
+- Standard gate is unchanged. Push awaits owner choice of scoped-proof exception or full gate.

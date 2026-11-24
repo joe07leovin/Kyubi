@@ -57,10 +57,10 @@ fn check_answer(
     limits: &Limits,
     cannot_chars: usize,
 ) -> Result<Outcome, Cow<'static, str>> {
-    if let Some(reason) = kyubi_ask::cannot(text, cannot_chars) {
+    if let Some(reason) = kyubi_ask_contract::cannot(text, cannot_chars) {
         return Ok(Outcome::Cannot(reason));
     }
-    let answer: Answer = serde_json::from_str(kyubi_ask::http::unfenced(text))
+    let answer: Answer = serde_json::from_str(kyubi_ask_contract::unfenced(text))
         .map_err(|_| "Return one JSON object with sql.")?;
     let checked = kyubi_data_sql::check(&answer.sql, views, limits)
         .map_err(|why| Cow::Owned(format!("The query is refused: {why}")))?;
@@ -126,6 +126,7 @@ impl DataJobs {
         views: Views,
         limits: Limits,
         credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
+        factory: Arc<dyn kyubi_ask_contract::factory::Factory>,
         jobs: usize,
     ) -> Self {
         let config = ports.config().to_owned();
@@ -134,7 +135,7 @@ impl DataJobs {
             views: Arc::new(views),
             limits: Arc::new(limits),
             answers: engine::Answers::new(jobs),
-            drafts: Drafts::new("data-draft", config, credentials, jobs),
+            drafts: Drafts::new("data-draft", config, credentials, factory, jobs),
         }
     }
 }
@@ -211,20 +212,25 @@ impl api::AskData for DataJobs {
         sentence: api::AskSentence,
     ) -> Result<api::JobHandle, api::Error> {
         let text = Drafts::sentence(&sentence.sentence)?;
-        let (config, credentials, views, limits, asked) = (
+        let (config, credentials, factory, views, limits, asked) = (
             self.drafts.config.clone(),
             self.drafts.credentials.clone(),
+            self.drafts.factory.clone(),
             self.views.clone(),
             self.limits.clone(),
             text.clone(),
         );
         self.drafts.start(caller, text, async move {
-            let (providers, ask_limits) =
-                crate::ask_drafts::providers(&config, &asked, credentials.as_ref())?;
+            let (providers, ask_limits) = crate::ask_drafts::providers(
+                &config,
+                &asked,
+                credentials.as_ref(),
+                factory.as_ref(),
+            )?;
             // The views' words only: names, columns, types and descriptions.
             let context = json!({ "views": views.views });
             let schema = answer_schema();
-            let request = kyubi_ask::Request {
+            let request = kyubi_ask_contract::Request {
                 instructions: INSTRUCTIONS,
                 frozen_schema: "kyubi.data-query/v1: sql",
                 site: &context,
@@ -234,9 +240,9 @@ impl api::AskData for DataJobs {
                 examples: &[],
                 correction: None,
             };
-            let asking: Vec<&dyn kyubi_ask::Drafter> =
+            let asking: Vec<&dyn kyubi_ask_contract::Drafter> =
                 providers.iter().map(AsRef::as_ref).collect();
-            let done = kyubi_ask::ask(
+            let done = kyubi_ask_contract::ask(
                 &asking,
                 &request,
                 &ask_limits,

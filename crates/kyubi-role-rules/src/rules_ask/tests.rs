@@ -3,7 +3,7 @@
 use super::{draft::*, slice::*};
 use kyubi_ask::http::{HttpDrafter, Profile};
 use kyubi_ask::package::PackageDrafter;
-use kyubi_ask::{Drafted, Drafter, Failure, Partial, Request, Usage};
+use kyubi_ask_contract::{Drafted, Drafter, Failure, Partial, Request, Usage};
 use kyubi_rules_lang::pack::Pack;
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, sync::Mutex};
@@ -374,7 +374,13 @@ fn site_without_provider_exits_before_loading_context() {
         if let Some(site) = site {
             std::fs::write(root.path().join("site.toml"), site).unwrap();
         }
-        let error = super::run(&config, "Tank 1", &credentials).unwrap_err();
+        let error = super::run(
+            &config,
+            "Tank 1",
+            &credentials,
+            &kyubi_ask_contract::factory::NoProvider,
+        )
+        .unwrap_err();
         assert_eq!(error.to_string(), "Ask is not set up here");
     }
 }

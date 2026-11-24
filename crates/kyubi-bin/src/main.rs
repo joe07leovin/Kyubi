@@ -23,7 +23,9 @@ fn main() -> std::process::ExitCode {
         #[cfg(feature = "central")]
         Box::new(kyubi_role_central::Central),
         #[cfg(feature = "screen")]
-        Box::new(kyubi_role_screen::Screen),
+        Box::new(kyubi_role_screen::Screen::with_drafter(
+            std::sync::Arc::new(kyubi_ask::providers::Providers),
+        )),
         #[cfg(feature = "exports")]
         Box::new(kyubi_role_exports::Exports),
         #[cfg(feature = "terminal")]
@@ -31,7 +33,9 @@ fn main() -> std::process::ExitCode {
         #[cfg(feature = "workbook")]
         Box::new(kyubi_role_workbook::Workbook),
         #[cfg(feature = "rules")]
-        Box::new(kyubi_role_rules::Rules),
+        Box::new(kyubi_role_rules::Rules::with_drafter(std::sync::Arc::new(
+            kyubi_ask::providers::Providers,
+        ))),
         #[cfg(feature = "deploy")]
         Box::new(kyubi_role_deploy::Deploy),
         #[cfg(feature = "generate")]

@@ -38,17 +38,8 @@ use std::collections::BTreeMap;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 
-/// A provider the site reviewed: its file, the file's digest, and the network it may use.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Reviewed {
-    /// The provider file, beside the site settings.
-    pub file: PathBuf,
-    /// Its reviewed digest.
-    pub sha256: String,
-    /// The network it declares.
-    pub network: Network,
-}
+use kyubi_ask_contract::factory::{Network, Reviewed};
+
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Profile {
@@ -60,25 +51,13 @@ enum Profile {
 struct Process {
     /// Which slice the program gets.
     #[serde(default)]
-    slice: crate::http::SliceScope,
+    slice: kyubi_ask_contract::factory::SliceScope,
     executable: PathBuf,
     executable_sha256: String,
     executable_bytes: NonZeroUsize,
     capacity: NonZeroUsize,
     network: Network,
 }
-#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-/// The network a provider may use.
-pub enum Network {
-    /// None.
-    None,
-    /// This computer only.
-    Loopback,
-    /// HTTPS to the outside.
-    ExternalHttps,
-}
-
 /// The drafter of the reviewed provider `name`, its file read from `base` (at most `limit` bytes).
 ///
 /// # Errors
@@ -91,7 +70,10 @@ pub fn drafter(
     credentials: &dyn kyubi_credentials::CredentialProvider,
     request_bytes: usize,
     response_bytes: usize,
-) -> Result<(Box<dyn crate::Drafter>, crate::http::SliceScope)> {
+) -> Result<(
+    Box<dyn kyubi_ask_contract::Drafter>,
+    kyubi_ask_contract::factory::SliceScope,
+)> {
     let reviewed = reviewed.get(name).ok_or(ProviderError::NotReviewed)?;
     let bytes = kyubi_fs::read_bounded(&base.join(&reviewed.file), limit)?;
     let actual = kyubi_core::Hash32::from_bytes(Sha256::digest(&bytes).into()).to_string();
@@ -142,4 +124,32 @@ pub fn drafter(
             (Box::new(drafter), package.slice)
         }
     })
+}
+
+/// The reviewed HTTP/process provider factory, injected only by the executable.
+#[derive(Debug, Default)]
+pub struct Providers;
+
+impl kyubi_ask_contract::factory::Factory for Providers {
+    fn drafter(
+        &self,
+        selection: kyubi_ask_contract::factory::Selection<'_>,
+    ) -> std::result::Result<
+        (
+            Box<dyn kyubi_ask_contract::Drafter>,
+            kyubi_ask_contract::factory::SliceScope,
+        ),
+        String,
+    > {
+        drafter(
+            selection.reviewed,
+            selection.name,
+            selection.base,
+            selection.file_bytes,
+            selection.credentials,
+            selection.request_bytes,
+            selection.response_bytes,
+        )
+        .map_err(|error| format!("{error:#}"))
+    }
 }

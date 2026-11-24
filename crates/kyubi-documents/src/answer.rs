@@ -74,12 +74,12 @@ pub async fn answer(
     question: &str,
     index: &Index,
     top: usize,
-    providers: &[&dyn kyubi_ask::Drafter],
-    limits: &kyubi_ask::Limits,
-) -> Result<Option<Answer>, kyubi_ask::AskError> {
+    providers: &[&dyn kyubi_ask_contract::Drafter],
+    limits: &kyubi_ask_contract::Limits,
+) -> Result<Option<Answer>, kyubi_ask_contract::AskError> {
     let hits = index
         .search(question, top)
-        .map_err(|error| kyubi_ask::AskError::NotChecked(error.to_string()))?;
+        .map_err(|error| kyubi_ask_contract::AskError::NotChecked(error.to_string()))?;
     if hits.is_empty() {
         return Ok(None);
     }
@@ -91,7 +91,7 @@ pub async fn answer(
         .join("\n\n");
     let site = json!({ "passages": passages });
     let schema = schema();
-    let request = kyubi_ask::Request {
+    let request = kyubi_ask_contract::Request {
         instructions: INSTRUCTIONS,
         frozen_schema: "{answer, passage: number, quote}",
         site: &site,
@@ -101,7 +101,7 @@ pub async fn answer(
         examples: &[],
         correction: None,
     };
-    let asked = kyubi_ask::ask(
+    let asked = kyubi_ask_contract::ask(
         providers,
         &request,
         limits,

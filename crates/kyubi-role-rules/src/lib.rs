@@ -19,19 +19,55 @@ pub struct Rules;
 impl Rules {
     /// Compose the rules role with the site's independently implemented exclusion verifier.
     /// Without this capability the ordinary `Rules` role refuses every takeover.
-    pub fn with_site_verifier(verifier: Arc<dyn SiteVerifier>) -> impl Role {
-        VerifiedRules(verifier)
+    pub fn with_site_verifier(verifier: Arc<dyn SiteVerifier>) -> ConfiguredRules {
+        ConfiguredRules {
+            verifier: Some(verifier),
+            factory: Arc::new(kyubi_ask_contract::factory::NoProvider),
+        }
     }
 }
 
-struct VerifiedRules(Arc<dyn SiteVerifier>);
+impl Rules {
+    /// Supply the provider implementation at the executable's composition root.
+    pub fn with_drafter(factory: Arc<dyn kyubi_ask_contract::factory::Factory>) -> ConfiguredRules {
+        ConfiguredRules {
+            verifier: None,
+            factory,
+        }
+    }
+}
 
-impl Role for VerifiedRules {
+/// Independently injected drafting and takeover-verification capabilities for the rules role.
+pub struct ConfiguredRules {
+    verifier: Option<Arc<dyn SiteVerifier>>,
+    factory: Arc<dyn kyubi_ask_contract::factory::Factory>,
+}
+
+impl ConfiguredRules {
+    /// Supply drafting without replacing a previously supplied site verifier.
+    #[must_use]
+    pub fn with_drafter(mut self, factory: Arc<dyn kyubi_ask_contract::factory::Factory>) -> Self {
+        self.factory = factory;
+        self
+    }
+
+    /// Supply a site verifier without replacing a previously supplied drafting factory.
+    #[must_use]
+    pub fn with_site_verifier(mut self, verifier: Arc<dyn SiteVerifier>) -> Self {
+        self.verifier = Some(verifier);
+        self
+    }
+}
+
+impl Role for ConfiguredRules {
     fn name(&self) -> &str {
         Rules.name()
     }
     fn commands(&self) -> Vec<Box<dyn Commands>> {
-        vec![Box::new(VerifiedCommands(self.0.clone()))]
+        vec![Box::new(ConfiguredCommands {
+            verifier: self.verifier.clone(),
+            factory: self.factory.clone(),
+        })]
     }
     fn services(&self) -> Vec<Arc<dyn kyubi_base::role::Service>> {
         Rules.services()
@@ -40,13 +76,16 @@ impl Role for VerifiedRules {
         Rules.rule_book()
     }
     fn rule_ask(&self) -> Option<Arc<dyn kyubi_base::role::RuleAsk>> {
-        Rules.rule_ask()
+        Some(Arc::new(Asking(self.factory.clone())))
     }
 }
 
-struct VerifiedCommands(Arc<dyn SiteVerifier>);
+struct ConfiguredCommands {
+    verifier: Option<Arc<dyn SiteVerifier>>,
+    factory: Arc<dyn kyubi_ask_contract::factory::Factory>,
+}
 
-impl Commands for VerifiedCommands {
+impl Commands for ConfiguredCommands {
     fn augment(&self, parent: clap::Command) -> clap::Command {
         <Command as clap::Subcommand>::augment_subcommands(parent)
     }
@@ -58,7 +97,12 @@ impl Commands for VerifiedCommands {
     }
     fn run(&self, context: &Context, matches: &clap::ArgMatches) -> anyhow::Result<()> {
         let command = <Command as clap::FromArgMatches>::from_arg_matches(matches)?;
-        run_with_verifier(context, command, Some(self.0.as_ref()))
+        run_with_drafter(
+            context,
+            command,
+            self.verifier.as_deref(),
+            self.factory.as_ref(),
+        )
     }
 }
 
@@ -67,7 +111,9 @@ impl Role for Rules {
         "rules"
     }
     fn rule_ask(&self) -> Option<std::sync::Arc<dyn kyubi_base::role::RuleAsk>> {
-        Some(std::sync::Arc::new(Asking))
+        Some(std::sync::Arc::new(Asking(Arc::new(
+            kyubi_ask_contract::factory::NoProvider,
+        ))))
     }
     fn commands(&self) -> Vec<Box<dyn Commands>> {
         vec![Box::new(Group::new(run).behaviour(|_| Behaviour {
@@ -156,10 +202,27 @@ fn run_with_verifier(
     command: Command,
     verifier: Option<&dyn SiteVerifier>,
 ) -> anyhow::Result<()> {
+    run_with_drafter(
+        context,
+        command,
+        verifier,
+        &kyubi_ask_contract::factory::NoProvider,
+    )
+}
+
+fn run_with_drafter(
+    context: &Context,
+    command: Command,
+    verifier: Option<&dyn SiteVerifier>,
+    factory: &dyn kyubi_ask_contract::factory::Factory,
+) -> anyhow::Result<()> {
     match command {
-        Command::Rules(RulesCommand::Draft { sentence }) => {
-            rules_ask::run(&context.config, &sentence, context.credentials.as_ref())
-        }
+        Command::Rules(RulesCommand::Draft { sentence }) => rules_ask::run(
+            &context.config,
+            &sentence,
+            context.credentials.as_ref(),
+            factory,
+        ),
         Command::Rules(RulesCommand::Export { tree }) => book::export(&context.config, &tree),
         Command::Rules(RulesCommand::Drift { tree }) => book::drift(&context.config, &tree),
         Command::Rules(RulesCommand::Receive { file }) => {
@@ -202,7 +265,7 @@ fn run_with_verifier(
 }
 
 /// Drafting a rule from a sentence for the screens: the same path as `kyubi rules draft`.
-struct Asking;
+struct Asking(Arc<dyn kyubi_ask_contract::factory::Factory>);
 
 impl kyubi_base::role::RuleAsk for Asking {
     fn ask(
@@ -213,9 +276,10 @@ impl kyubi_base::role::RuleAsk for Asking {
         credentials: std::sync::Arc<dyn kyubi_credentials::CredentialProvider>,
         partial: kyubi_base::role::PartialCards,
     ) -> kyubi_base::role::BoxFuture<kyubi_base::role::RuleDraft> {
+        let factory = self.0.clone();
         Box::pin(async move {
             let (prepared, sentence) = tokio::task::spawn_blocking(move || {
-                rules_ask::prepare(&config, &sentence, credentials.as_ref())
+                rules_ask::prepare(&config, &sentence, credentials.as_ref(), factory.as_ref())
                     .map(|p| (p.with_documents(documents), sentence))
             })
             .await??;

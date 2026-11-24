@@ -39,7 +39,7 @@ struct Ask {
     settings_file: Option<PathBuf>,
     #[serde(default)]
     actions: BTreeSet<slice::Action>,
-    providers: BTreeMap<String, kyubi_ask::providers::Reviewed>,
+    providers: BTreeMap<String, kyubi_ask_contract::factory::Reviewed>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -49,7 +49,10 @@ struct ContextScope {
 }
 /// Everything a draft needs, read from the site's Ask settings and the site's model.
 pub(crate) struct Prepared {
-    providers: Vec<(Box<dyn kyubi_ask::Drafter>, kyubi_ask::http::SliceScope)>,
+    providers: Vec<(
+        Box<dyn kyubi_ask_contract::Drafter>,
+        kyubi_ask_contract::factory::SliceScope,
+    )>,
     context: slice::Slice,
     limits: slice::Limits,
     pack: Pack,
@@ -73,8 +76,13 @@ impl Prepared {
 }
 
 /// `kyubi rules draft`: draft, check and print a rule for `sentence`.
-pub fn run(config: &Path, sentence: &str, credentials: &dyn CredentialProvider) -> Result<()> {
-    let prepared = prepare(config, sentence, credentials)?;
+pub fn run(
+    config: &Path,
+    sentence: &str,
+    credentials: &dyn CredentialProvider,
+    factory: &dyn kyubi_ask_contract::factory::Factory,
+) -> Result<()> {
+    let prepared = prepare(config, sentence, credentials, factory)?;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
@@ -90,9 +98,9 @@ pub fn run(config: &Path, sentence: &str, credentials: &dyn CredentialProvider) 
 pub(crate) async fn ask(
     prepared: &Prepared,
     sentence: &str,
-    partial: kyubi_ask::Partial<'_>,
-) -> Result<kyubi_ask::Asked<draft::Checked>> {
-    let asking: Vec<&dyn kyubi_ask::Drafter> = prepared
+    partial: kyubi_ask_contract::Partial<'_>,
+) -> Result<kyubi_ask_contract::Asked<draft::Checked>> {
+    let asking: Vec<&dyn kyubi_ask_contract::Drafter> = prepared
         .providers
         .iter()
         .map(|(provider, _)| provider.as_ref())
@@ -114,6 +122,7 @@ pub(crate) fn prepare(
     config: &Path,
     sentence: &str,
     credentials: &dyn CredentialProvider,
+    factory: &dyn kyubi_ask_contract::factory::Factory,
 ) -> Result<Prepared> {
     let base = config.parent().unwrap_or(Path::new("."));
     let limit = kyubi_collector::settings::bootstrap()
@@ -189,30 +198,38 @@ pub(crate) fn prepare(
     }
     let pack = load_pack(base, &ask.rules_pack, limit)?;
     let settings = setting_names(base, ask.settings_file.as_deref(), limit, &limits, &pack)?;
-    let mut providers = vec![kyubi_ask::providers::drafter(
-        &ask.providers,
-        &ask.provider,
-        base,
-        limit,
-        credentials,
-        limits.request_bytes,
-        limits.response_bytes,
-    )?];
+    let mut providers = vec![
+        factory
+            .drafter(kyubi_ask_contract::factory::Selection {
+                reviewed: &ask.providers,
+                name: &ask.provider,
+                base,
+                file_bytes: limit,
+                credentials,
+                request_bytes: limits.request_bytes,
+                response_bytes: limits.response_bytes,
+            })
+            .map_err(anyhow::Error::msg)?,
+    ];
     if let Some(fallback) = ask.fallback.as_deref().filter(|name| *name != ask.provider) {
-        providers.push(kyubi_ask::providers::drafter(
-            &ask.providers,
-            fallback,
-            base,
-            limit,
-            credentials,
-            limits.request_bytes,
-            limits.response_bytes,
-        )?);
+        providers.push(
+            factory
+                .drafter(kyubi_ask_contract::factory::Selection {
+                    reviewed: &ask.providers,
+                    name: fallback,
+                    base,
+                    file_bytes: limit,
+                    credentials,
+                    request_bytes: limits.request_bytes,
+                    response_bytes: limits.response_bytes,
+                })
+                .map_err(anyhow::Error::msg)?,
+        );
     }
     // The first provider's file says which slice it gets: the whole site (cached per site) or
     // only what the sentence needs (a small local model).
     let context = match providers[0].1 {
-        kyubi_ask::http::SliceScope::Site => slice::site(
+        kyubi_ask_contract::factory::SliceScope::Site => slice::site(
             sentence,
             &things,
             &aliases,
@@ -220,7 +237,7 @@ pub(crate) fn prepare(
             ask.actions.clone(),
             &limits,
         )?,
-        kyubi_ask::http::SliceScope::Sentence => slice::select(
+        kyubi_ask_contract::factory::SliceScope::Sentence => slice::select(
             sentence,
             &things,
             &aliases,
@@ -285,7 +302,7 @@ fn examples(
                     value["about"].as_str().unwrap_or_default(),
                     value["id"].as_str().unwrap_or_default()
                 );
-                found.push(kyubi_ask::examples::Example {
+                found.push(kyubi_ask_contract::examples::Example {
                     words,
                     draft: value,
                 });
@@ -296,7 +313,11 @@ fn examples(
             ),
         }
     }
-    Ok(kyubi_ask::examples::pick(sentence, &found, limits.examples))
+    Ok(kyubi_ask_contract::examples::pick(
+        sentence,
+        &found,
+        limits.examples,
+    ))
 }
 
 fn output(checked: draft::Checked, pack: &Pack, depth: usize) -> String {

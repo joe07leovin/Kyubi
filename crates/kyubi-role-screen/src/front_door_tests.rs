@@ -1748,6 +1748,7 @@ fn a_taken_port_stops_only_the_door_says_why_once_and_status_shows_it() {
         config: config.clone(),
         credentials: std::sync::Arc::new(crate::credential_tests::provider()),
         context: context(&config),
+        factory: Arc::new(kyubi_ask_contract::factory::NoProvider),
     });
     let state = dir.path().join("role-state");
     std::fs::create_dir_all(&state).unwrap();
@@ -3086,6 +3087,7 @@ fn a_query_over_the_data_is_sealed_and_kept_before_it_runs() {
         views,
         limits,
         Arc::new(crate::credential_tests::provider()),
+        Arc::new(kyubi_ask_contract::factory::NoProvider),
         8,
     );
     let sql = "SELECT count(*) AS points FROM readings";

@@ -320,18 +320,18 @@ fn memory_per_thousand_pages_is_measured_and_within_budget() {
 struct Recorded(&'static str);
 
 #[async_trait::async_trait]
-impl kyubi_ask::Drafter for Recorded {
+impl kyubi_ask_contract::Drafter for Recorded {
     fn name(&self) -> &str {
         "recorded"
     }
     async fn draft(
         &self,
-        _: &kyubi_ask::Request<'_>,
-        _: kyubi_ask::Partial<'_>,
-    ) -> Result<kyubi_ask::Drafted, kyubi_ask::Failure> {
-        Ok(kyubi_ask::Drafted {
+        _: &kyubi_ask_contract::Request<'_>,
+        _: kyubi_ask_contract::Partial<'_>,
+    ) -> Result<kyubi_ask_contract::Drafted, kyubi_ask_contract::Failure> {
+        Ok(kyubi_ask_contract::Drafted {
             text: self.0.to_owned(),
-            usage: kyubi_ask::Usage::default(),
+            usage: kyubi_ask_contract::Usage::default(),
         })
     }
 }
@@ -345,7 +345,7 @@ async fn ask_answers_through_search_and_always_quotes_the_page() {
         &crate::version(&bytes),
         &passages(Kind::Datasheet, &bytes, &s).unwrap(),
     );
-    let limits = kyubi_ask::Limits {
+    let limits = kyubi_ask_contract::Limits {
         request_bytes: 1 << 20,
         response_bytes: 1 << 16,
         timeout_seconds: 5,
@@ -378,5 +378,44 @@ async fn ask_answers_through_search_and_always_quotes_the_page() {
         )
         .await
         .is_err()
+    );
+}
+
+#[tokio::test]
+async fn documents_read_and_search_without_a_provider_and_drafting_refuses_explicitly() {
+    let s = settings();
+    let bytes = fixture("p101-datasheet.pdf");
+    let read = crate::read(Kind::Datasheet, &bytes, &s).unwrap();
+    assert!(
+        !read.findings.is_empty(),
+        "rule-based reading must not need a provider"
+    );
+    let mut index = Index::new(&s).unwrap();
+    index.add(
+        &crate::version(&bytes),
+        &passages(Kind::Datasheet, &bytes, &s).unwrap(),
+    );
+    let question = "when do alarms sound for high temperatures";
+    assert!(!index.search(question, 3).unwrap().is_empty());
+    let limits = kyubi_ask_contract::Limits {
+        request_bytes: 1 << 20,
+        response_bytes: 1 << 16,
+        timeout_seconds: 5,
+        retries: 0,
+        cannot_chars: 240,
+    };
+    assert_eq!(
+        crate::answer::answer(question, &index, 3, &[], &limits).await,
+        Err(kyubi_ask_contract::AskError::NoProvider)
+    );
+    let pages = crate::pdf::pages(&bytes, &s).unwrap();
+    assert_eq!(
+        crate::datasheet::ask(&pages, &[], &limits).await,
+        Err(kyubi_ask_contract::AskError::NoProvider)
+    );
+    let empty = Index::new(&s).unwrap();
+    assert_eq!(
+        crate::answer::answer(question, &empty, 3, &[], &limits).await,
+        Ok(None)
     );
 }

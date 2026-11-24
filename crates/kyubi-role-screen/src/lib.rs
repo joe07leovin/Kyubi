@@ -35,7 +35,9 @@ impl Role for Screen {
         "screen"
     }
     fn services(&self) -> Vec<Arc<dyn Service>> {
-        vec![Arc::new(Door)]
+        vec![Arc::new(Door(Arc::new(
+            kyubi_ask_contract::factory::NoProvider,
+        )))]
     }
     fn commands(&self) -> Vec<Box<dyn Commands>> {
         vec![Box::new(Group::new(first_run::run).behaviour(|_| {
@@ -47,8 +49,28 @@ impl Role for Screen {
     }
 }
 
+impl Screen {
+    /// Supply the provider implementation at the executable's composition root.
+    pub fn with_drafter(factory: Arc<dyn kyubi_ask_contract::factory::Factory>) -> impl Role {
+        DraftingScreen(factory)
+    }
+}
+
+struct DraftingScreen(Arc<dyn kyubi_ask_contract::factory::Factory>);
+impl Role for DraftingScreen {
+    fn name(&self) -> &str {
+        Screen.name()
+    }
+    fn commands(&self) -> Vec<Box<dyn Commands>> {
+        Screen.commands()
+    }
+    fn services(&self) -> Vec<Arc<dyn Service>> {
+        vec![Arc::new(Door(self.0.clone()))]
+    }
+}
+
 /// The web front door, as a service of `run`.
-struct Door;
+struct Door(Arc<dyn kyubi_ask_contract::factory::Factory>);
 
 impl Service for Door {
     fn name(&self) -> &str {
@@ -61,6 +83,7 @@ impl Service for Door {
                 config: context.config.clone(),
                 credentials: context.credentials.clone(),
                 context: context.clone(),
+                factory: self.0.clone(),
             }) as Box<dyn Start>
         }))
     }
@@ -72,6 +95,7 @@ struct Prepared {
     credentials: Arc<dyn CredentialProvider>,
     /// The role context: the roles' ports and the site's log handles.
     context: Context,
+    factory: Arc<dyn kyubi_ask_contract::factory::Factory>,
 }
 
 impl Start for Prepared {
@@ -104,12 +128,14 @@ impl Start for Prepared {
             engine.ask_schemas = Some(Arc::new(front_door_schema_ask::SchemaAskJobs::new(
                 self.config.clone(),
                 self.credentials.clone(),
+                self.factory.clone(),
                 front_door::Screens::load(&self.config)?.jobs.get(),
             )));
             // Ask for a set-up value (a field its package declares draftable): only shown.
             engine.ask_field = Some(Arc::new(front_door_field_ask::FieldAskJobs::new(
                 self.config.clone(),
                 self.credentials.clone(),
+                self.factory.clone(),
                 ports.clone(),
                 front_door::Screens::load(&self.config)?.jobs.get(),
             )));
@@ -121,6 +147,7 @@ impl Start for Prepared {
                         views,
                         limits,
                         self.credentials.clone(),
+                        self.factory.clone(),
                         front_door::Screens::load(&self.config)?.jobs.get(),
                     ));
                     engine.data = Some(data.clone());

@@ -1,0 +1,21 @@
+[package]
+name = "kyubi-ask-contract"
+description = "Provider-neutral drafting interface and bounded checker, built on async-trait, serde, thiserror and Tokio timers; no HTTP or provider implementation."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kyubi-credentials.workspace = true
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["time"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "macros"] }
+
+[lints]
+workspace = true

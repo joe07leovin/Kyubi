@@ -130,6 +130,7 @@ const BASE: &str = "kyubi-base";
 const HOST: &str = "kyubi-host";
 /// Ask: the shared sentence-to-draft service every role uses.
 const ASK: &str = "kyubi-ask";
+const ASK_CONTRACT: &str = "kyubi-ask-contract";
 const FS: &str = "kyubi-fs";
 const SECURITY: &str = "kyubi-security";
 const CONFIG: &str = "kyubi-config";
@@ -405,6 +406,7 @@ fn workspace_has_the_expected_crates() {
             &BASE,
             &HOST,
             &ASK,
+            &ASK_CONTRACT,
             &FS,
             &COMMAND,
             &SECURITY,
@@ -2150,6 +2152,46 @@ fn no_engine_crate_depends_on_another() {
     }
     assert!(found.is_empty(), "engines depend on engines: {found:?}");
 }
+/// Drafting is an injected capability, never an engine-to-provider dependency. Check all
+/// declared dependency kinds (including tests/optional edges), and normal transitive paths.
+#[test]
+fn engines_use_the_ask_contract_and_only_the_program_selects_a_provider() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let contract = ASK_CONTRACT;
+    assert!(
+        engine_crate(ws["kyubi-documents"]),
+        "Documents must remain in the engine audit"
+    );
+    assert!(raw_workspace_deps(ws["kyubi-documents"], &ws).contains(contract));
+    assert!(raw_workspace_deps(ws[BIN], &ws).contains(ASK));
+    for (name, package) in &ws {
+        if engine_crate(package) {
+            assert!(
+                package.dependencies.iter().all(|dep| dep.name != ASK),
+                "engine {name} depends on the Ask provider; inject the contract instead"
+            );
+            assert!(
+                !normal_closure(&meta, &package.id).contains(ASK),
+                "engine {name} transitively pulls in the Ask provider"
+            );
+        }
+        if name != BIN {
+            assert!(
+                !raw_workspace_deps(package, &ws).contains(ASK),
+                "{name} selects an Ask provider outside the composition root"
+            );
+        }
+    }
+    let dependencies = normal_closure(&meta, &ws[contract].id);
+    for provider_code in [ASK, "reqwest", "url", PROCESS] {
+        assert!(
+            !dependencies.contains(provider_code),
+            "the drafting contract includes provider/transport code: {provider_code}"
+        );
+    }
+}
+
 // ---- Typed readings (tasks/lanes/clr-typed.md) ----
 
 /// Production source text of a crate: `src/` without test modules, test files or fixtures.

@@ -2211,6 +2211,7 @@ name = "kyubi-ask"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "kyubi-ask-contract",
  "kyubi-core",
  "kyubi-credentials",
  "kyubi-fs",
@@ -2224,6 +2225,18 @@ dependencies = [
  "toml",
  "tracing",
  "url",
+]
+
+[[package]]
+name = "kyubi-ask-contract"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "kyubi-credentials",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
 ]
 
 [[package]]
@@ -2286,6 +2299,7 @@ dependencies = [
  "clap",
  "crc32c",
  "kyubi-adapter-contract",
+ "kyubi-ask",
  "kyubi-base",
  "kyubi-business",
  "kyubi-collector",
@@ -2640,7 +2654,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "flate2",
- "kyubi-ask",
+ "kyubi-ask-contract",
  "kyubi-core",
  "kyubi-fs",
  "kyubi-names",
@@ -3408,6 +3422,7 @@ dependencies = [
  "async-trait",
  "clap",
  "kyubi-ask",
+ "kyubi-ask-contract",
  "kyubi-base",
  "kyubi-collector",
  "kyubi-context",
@@ -3449,6 +3464,7 @@ dependencies = [
  "clap",
  "kyubi-adapter-contract",
  "kyubi-ask",
+ "kyubi-ask-contract",
  "kyubi-base",
  "kyubi-collector",
  "kyubi-command-contract",

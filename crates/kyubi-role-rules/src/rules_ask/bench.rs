@@ -10,8 +10,9 @@
 
 use super::draft::draft;
 use super::slice::{Action, Limits, Reading, Thing, select, site};
-use kyubi_ask::http::{HttpDrafter, Profile, SliceScope};
-use kyubi_ask::{Drafted, Drafter, Failure, Partial, Request, Usage};
+use kyubi_ask::http::{HttpDrafter, Profile};
+use kyubi_ask_contract::factory::SliceScope;
+use kyubi_ask_contract::{Drafted, Drafter, Failure, Partial, Request, Usage};
 use kyubi_rules_lang::pack::Pack;
 use serde::Deserialize;
 use serde_json::{Value, json};

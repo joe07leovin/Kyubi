@@ -17,7 +17,7 @@ struct AskSettings {
     provider: String,
     #[serde(default)]
     fallback: Option<String>,
-    providers: BTreeMap<String, kyubi_ask::providers::Reviewed>,
+    providers: BTreeMap<String, kyubi_ask_contract::factory::Reviewed>,
     limits: AskLimits,
 }
 
@@ -52,7 +52,14 @@ pub(crate) fn providers(
     config: &Path,
     sentence: &str,
     credentials: &dyn kyubi_credentials::CredentialProvider,
-) -> Result<(Vec<Box<dyn kyubi_ask::Drafter>>, kyubi_ask::Limits), String> {
+    factory: &dyn kyubi_ask_contract::factory::Factory,
+) -> Result<
+    (
+        Vec<Box<dyn kyubi_ask_contract::Drafter>>,
+        kyubi_ask_contract::Limits,
+    ),
+    String,
+> {
     let base = config.parent().unwrap_or(Path::new("."));
     let limit = kyubi_collector::settings::bootstrap()
         .runtime
@@ -69,21 +76,22 @@ pub(crate) fn providers(
     }
     let mut providers = Vec::new();
     for name in std::iter::once(ask.provider.as_str()).chain(ask.fallback.as_deref()) {
-        let (drafter, _) = kyubi_ask::providers::drafter(
-            &ask.providers,
-            name,
-            base,
-            limit,
-            credentials,
-            ask.limits.request_bytes,
-            ask.limits.response_bytes,
-        )
-        .map_err(|e| format!("{e:#}"))?;
+        let (drafter, _) = factory
+            .drafter(kyubi_ask_contract::factory::Selection {
+                reviewed: &ask.providers,
+                name,
+                base,
+                file_bytes: limit,
+                credentials,
+                request_bytes: ask.limits.request_bytes,
+                response_bytes: ask.limits.response_bytes,
+            })
+            .map_err(|e| format!("{e:#}"))?;
         providers.push(drafter);
     }
     Ok((
         providers,
-        kyubi_ask::Limits {
+        kyubi_ask_contract::Limits {
             request_bytes: ask.limits.request_bytes,
             response_bytes: ask.limits.response_bytes,
             timeout_seconds: ask.limits.timeout_seconds,
@@ -104,6 +112,7 @@ pub(crate) struct Drafts {
     kind: &'static str,
     pub(crate) config: PathBuf,
     pub(crate) credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
+    pub(crate) factory: Arc<dyn kyubi_ask_contract::factory::Factory>,
     drafts: Arc<Mutex<BTreeMap<String, Entry>>>,
     next: AtomicU64,
     max: usize,
@@ -118,12 +127,14 @@ impl Drafts {
         kind: &'static str,
         config: PathBuf,
         credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
+        factory: Arc<dyn kyubi_ask_contract::factory::Factory>,
         max: usize,
     ) -> Self {
         Self {
             kind,
             config,
             credentials,
+            factory,
             drafts: Arc::default(),
             next: AtomicU64::new(1),
             max,

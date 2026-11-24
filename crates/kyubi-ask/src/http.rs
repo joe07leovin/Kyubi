@@ -10,7 +10,7 @@
 //! frozen schema first, then the site block, then the sentence; with the Messages API each of
 //! the first two ends in a cache breakpoint.
 
-use crate::{Drafted, Drafter, Failure, Partial, Request, Usage};
+use kyubi_ask_contract::{Drafted, Drafter, Failure, Partial, Request, Usage};
 use kyubi_credentials::{CredentialProvider, SecretValue};
 use reqwest::{Client, Url};
 use serde::Deserialize;
@@ -21,17 +21,7 @@ use std::time::Instant;
 /// Raw streamed bytes allowed per byte of answer text: event framing and JSON escaping.
 const STREAM_OVERHEAD: usize = 16;
 
-/// Which slice of the model the caller sends: the whole site (the same every time, so it is
-/// cached per site) or only what the sentence needs (smaller, for a small local model).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SliceScope {
-    /// The site's whole slice, within the caller's limits.
-    #[default]
-    Site,
-    /// The smallest slice the sentence needs.
-    Sentence,
-}
+use kyubi_ask_contract::factory::SliceScope;
 
 /// A provider file.
 #[derive(Debug, Clone, Deserialize)]
@@ -561,16 +551,7 @@ fn elapsed_ms(started: Instant) -> u64 {
     u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
-/// An unconstrained answer may wrap its JSON in a Markdown code fence; the checker reads the
-/// object inside. Anything else is left for the checker to refuse.
-pub fn unfenced(answer: &str) -> &str {
-    let trimmed = answer.trim();
-    let Some(rest) = trimmed.strip_prefix("```") else {
-        return trimmed;
-    };
-    let body = rest.strip_prefix("json").unwrap_or(rest);
-    body.strip_suffix("```").map_or(trimmed, str::trim)
-}
+use kyubi_ask_contract::unfenced;
 
 /// Whether `answer` holds `key`, also inside JSON string escapes.
 pub fn contains_key(answer: &str, key: &str) -> bool {

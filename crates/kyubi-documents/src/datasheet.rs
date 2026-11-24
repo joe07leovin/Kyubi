@@ -1,6 +1,6 @@
 //! Datasheets and manuals: the machine they are about, its type, ranges with units and alarm
 //! limits, each with the page it is on. Two readers: rules (patterns any datasheet uses) and Ask
-//! through kyubi-ask, whose answer is kept only where the cited page says it.
+//! through an injected drafting port, whose answer is kept only where the cited page says it.
 use crate::pdf::Page;
 use crate::{Finding, Sure};
 use regex::Regex;
@@ -177,9 +177,9 @@ fn check(answer: &str, page: &Page) -> Result<Vec<(String, String, String)>, Str
 /// No provider answered a page with a checked answer.
 pub async fn ask(
     pages: &[Page],
-    providers: &[&dyn kyubi_ask::Drafter],
-    limits: &kyubi_ask::Limits,
-) -> Result<Vec<Finding>, kyubi_ask::AskError> {
+    providers: &[&dyn kyubi_ask_contract::Drafter],
+    limits: &kyubi_ask_contract::Limits,
+) -> Result<Vec<Finding>, kyubi_ask_contract::AskError> {
     let subject = subject(pages);
     let schema = schema();
     let site = json!({});
@@ -188,7 +188,7 @@ pub async fn ask(
         if page.text.trim().is_empty() {
             continue;
         }
-        let request = kyubi_ask::Request {
+        let request = kyubi_ask_contract::Request {
             instructions: INSTRUCTIONS,
             frozen_schema: "findings: [{kind: type|range|alarm|unit, value, quote}]",
             site: &site,
@@ -198,7 +198,7 @@ pub async fn ask(
             examples: &[],
             correction: None,
         };
-        let asked = kyubi_ask::ask(
+        let asked = kyubi_ask_contract::ask(
             providers,
             &request,
             limits,
