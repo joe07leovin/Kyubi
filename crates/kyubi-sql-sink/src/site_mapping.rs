@@ -1,5 +1,5 @@
 //! Reviewed natural-key lookups; identifiers are checked and values are always bound.
-use crate::{Database, Error, Param, Row, profile::SqlPlan, values::Binder};
+use crate::{Error, Param, Row, Transport, profile::SqlPlan, values::Binder};
 use serde::Deserialize;
 use serde_json::Value;
 /// A person's reviewed choice of a destination key and its unique natural key.
@@ -57,7 +57,7 @@ impl Lookup {
         })
     }
     /// Refuse missing or ambiguous keys before any write in the transaction.
-    pub async fn check<D: Database>(
+    pub async fn check<D: Transport>(
         &self,
         driver: &mut D,
         plan: &SqlPlan,
@@ -121,7 +121,7 @@ pub fn attribute(
     }
 }
 /// Check all lookups without retaining a cache across rows or deliveries.
-pub async fn validate_row<D: Database>(
+pub async fn validate_row<D: Transport>(
     driver: &mut D,
     plan: &SqlPlan,
     layout: &crate::layout::Layout,

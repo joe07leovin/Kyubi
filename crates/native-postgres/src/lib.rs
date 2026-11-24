@@ -3,7 +3,7 @@ use async_trait::async_trait;
 use kyubi_adapter_contract::connection_setup::SetupDraft;
 use kyubi_credentials::CredentialValues;
 use kyubi_sink_process::Error;
-use kyubi_sql_sink::{Connect, Database, Param, credential, failure};
+use kyubi_sql_sink::{Connect, Param, Transport, credential, failure};
 /// Package documents, independent of the engine.
 pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Documents {
     credentials: include_str!("../../../connectors/native-postgres/credentials.toml"),
@@ -238,7 +238,7 @@ impl tokio_postgres::types::ToSql for Bound<'_> {
     tokio_postgres::types::to_sql_checked!();
 }
 #[async_trait]
-impl Database for Postgres {
+impl Transport for Postgres {
     fn binds(&self) -> bool {
         true
     }

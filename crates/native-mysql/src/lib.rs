@@ -3,7 +3,7 @@ use async_trait::async_trait;
 use kyubi_adapter_contract::connection_setup::SetupDraft;
 use kyubi_credentials::CredentialValues;
 use kyubi_sink_process::Error;
-use kyubi_sql_sink::{Connect, Database, Param, credential, failure};
+use kyubi_sql_sink::{Connect, Param, Transport, credential, failure};
 use mysql_async::prelude::Queryable;
 /// Package-owned contract documents.
 pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Documents {
@@ -99,7 +99,7 @@ fn values(params: &[Param]) -> mysql_async::Params {
     )
 }
 #[async_trait]
-impl Database for Mysql {
+impl Transport for Mysql {
     fn binds(&self) -> bool {
         true
     }

@@ -66,26 +66,19 @@ pub fn table(value: &str) -> Result<&str, Error> {
     }
     Ok(value)
 }
-/// Small transaction port: implementations must compare replayed evidence exactly.
+/// SQL transport operations. Parameter support is optional and checked against the opened
+/// transport before schema or row work; a transport is not a row transaction coordinator.
 #[async_trait]
-pub trait Database: Send {
-    /// Prepare row-dependent schema before the batch transaction (DDL may commit implicitly).
-    async fn preflight(&mut self, _row: &Row) -> Result<(), Error> {
-        Ok(())
-    }
-    /// Execute a profile-owned statement over this existing session.
-    async fn statement(&mut self, _sql: &str) -> Result<(), Error> {
-        Err(Error::Protocol)
-    }
-    /// Read one scalar from a profile-owned query over this existing session.
-    async fn scalar(&mut self, _sql: &str) -> Result<Option<String>, Error> {
-        Err(Error::Protocol)
-    }
-    /// Whether this driver sends values as bound parameters.
+pub trait Transport: Send {
+    /// Execute one statement on this owned session.
+    async fn statement(&mut self, sql: &str) -> Result<(), Error>;
+    /// Read a scalar on this owned session.
+    async fn scalar(&mut self, sql: &str) -> Result<Option<String>, Error>;
+    /// Whether values can travel as bound parameters (otherwise profiles must declare escaping).
     fn binds(&self) -> bool {
         false
     }
-    /// A statement whose values travel as parameters, never inside its text.
+    /// Execute with parameters only when the validated transport supports them.
     async fn execute(&mut self, sql: &str, params: &[Param]) -> Result<(), Error> {
         if params.is_empty() {
             self.statement(sql).await
@@ -93,7 +86,7 @@ pub trait Database: Send {
             Err(Error::Protocol)
         }
     }
-    /// One scalar from a query whose values travel as parameters.
+    /// Query with parameters only when the validated transport supports them.
     async fn query(&mut self, sql: &str, params: &[Param]) -> Result<Option<String>, Error> {
         if params.is_empty() {
             self.scalar(sql).await
@@ -101,29 +94,39 @@ pub trait Database: Send {
             Err(Error::Protocol)
         }
     }
-    /// A row-bearing statement; HTTP transports can send the row separately.
+    /// A transport may attach the row as a separate HTTP body.
     async fn statement_row(&mut self, sql: &str, _row: &Row) -> Result<(), Error> {
         self.statement(sql).await
     }
-    /// Create the reviewed table if absent, preserving all existing rows.
-    async fn prepare(&mut self) -> Result<(), Error> {
-        Err(Error::Protocol)
+}
+
+/// Required durable row lifecycle, separate from wire/dialect operations.
+/// An incomplete implementation fails to compile; no transaction method silently succeeds
+/// or defers an unsupported-operation error until a batch has been admitted.
+///
+/// ```compile_fail
+/// use kyubi_sql_sink::Database;
+/// struct Incomplete;
+/// #[async_trait::async_trait]
+/// impl Database for Incomplete {}
+/// ```
+#[async_trait]
+pub trait Database: Send {
+    /// Optional row-dependent schema work before BEGIN (some DDL commits implicitly).
+    async fn preflight(&mut self, _row: &Row) -> Result<(), Error> {
+        Ok(())
     }
-    /// Begin one transaction.
-    async fn begin(&mut self) -> Result<(), Error> {
-        Err(Error::Protocol)
-    }
-    /// Insert or verify an identical existing row, never overwrite conflicting evidence.
-    async fn put(&mut self, _row: &Row) -> Result<(), Error> {
-        Err(Error::Protocol)
-    }
-    /// Return only after the database confirms commit.
-    async fn commit(&mut self) -> Result<(), Error> {
-        Err(Error::Protocol)
-    }
-    /// Abort failed work; a disconnected session must be discarded by its owner.
-    async fn rollback(&mut self) {}
-    /// Whether this error means the far side will never accept the row (profile data).
+    /// Create/validate reviewed tables while preserving existing rows.
+    async fn prepare(&mut self) -> Result<(), Error>;
+    /// Begin the reviewed transaction or explicitly validated acknowledged-row plan.
+    async fn begin(&mut self) -> Result<(), Error>;
+    /// Insert or verify exact replayed evidence; never overwrite conflicts.
+    async fn put(&mut self, row: &Row) -> Result<(), Error>;
+    /// Return only after the far side confirms completion.
+    async fn commit(&mut self) -> Result<(), Error>;
+    /// Abort failed work; discard a disconnected session rather than pretending it is reusable.
+    async fn rollback(&mut self);
+    /// Optional profile-owned classification of a row the far side will never accept.
     fn refused(&self, _error: &Error) -> bool {
         false
     }
@@ -357,15 +360,13 @@ pub fn credential<'a>(
 }
 /// Database transport opening and peer evidence belong to the driver.
 #[async_trait]
-pub trait Connect: Database + Sized + 'static {
+pub trait Connect: Transport + Sized + 'static {
     /// Establish the same transport with profile-owned session/version choices.
     async fn connect_profile(
-        _settings: &kyubi_adapter_contract::connection_setup::SetupDraft,
-        _credentials: &kyubi_credentials::CredentialValues,
-        _plan: &profile::SqlPlan,
-    ) -> Result<(Self, String), Error> {
-        Err(Error::Protocol)
-    }
+        settings: &kyubi_adapter_contract::connection_setup::SetupDraft,
+        credentials: &kyubi_credentials::CredentialValues,
+        plan: &profile::SqlPlan,
+    ) -> Result<(Self, String), Error>;
     /// Establish authenticated session and return actual peer version evidence.
     async fn connect(
         settings: &kyubi_adapter_contract::connection_setup::SetupDraft,
@@ -436,7 +437,10 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
             .profile
             .clone()
             .or(self.documents.sql_plan().map_err(failure)?);
-        if let Some(plan) = plan {
+        let plan = plan.ok_or_else(|| {
+            Error::Detail("SQL destination requires a reviewed row lifecycle plan".into())
+        })?;
+        {
             layout.definitions(&plan.types)?;
             crate::context_layout::prepare(
                 &layout,
@@ -466,23 +470,15 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         if self.profile.is_none() {
             self.profile = self.documents.sql_plan().map_err(failure)?;
         }
-        let (database, version) = if let Some(plan) = &self.profile {
-            D::connect_profile(&settings, &credentials, plan)
-                .await
-                .map_err(|error| Error::Detail(format!("Destination connection: {error}")))?
-        } else {
-            D::connect(&settings, &credentials).await?
-        };
-        let version = if let Some(plan) = &self.profile {
-            plan.version(&version)?
-        } else {
-            version
-        };
-        let mut database: Box<dyn Database> = if let Some(plan) = &self.profile {
-            Box::new(profile::Planned::new(database, plan.clone(), &settings)?)
-        } else {
-            Box::new(database)
-        };
+        let plan = self.profile.as_ref().ok_or_else(|| {
+            Error::Detail("SQL destination requires a reviewed row lifecycle plan".into())
+        })?;
+        let (database, version) = D::connect_profile(&settings, &credentials, plan)
+            .await
+            .map_err(|error| Error::Detail(format!("Destination connection: {error}")))?;
+        let version = plan.version(&version)?;
+        let mut database: Box<dyn Database> =
+            Box::new(profile::Planned::new(database, plan.clone(), &settings)?);
         let compatibility = self.documents.compatibility().map_err(Error::Detail)?;
         self.peers = compatibility
             .speaks
@@ -1123,6 +1119,68 @@ mod tests {
             .unwrap_err();
         assert!(matches!(error, Error::Answered { .. }));
         assert!(db.rows.is_empty());
+    }
+    struct UnusedTransport;
+    #[async_trait]
+    impl Transport for UnusedTransport {
+        async fn statement(&mut self, _: &str) -> Result<(), Error> {
+            panic!("a refused lifecycle must not execute statements")
+        }
+        async fn scalar(&mut self, _: &str) -> Result<Option<String>, Error> {
+            panic!("a refused lifecycle must not execute queries")
+        }
+    }
+    #[async_trait]
+    impl Connect for UnusedTransport {
+        async fn connect_profile(
+            _: &kyubi_adapter_contract::connection_setup::SetupDraft,
+            _: &kyubi_credentials::CredentialValues,
+            _: &profile::SqlPlan,
+        ) -> Result<(Self, String), Error> {
+            panic!("a missing lifecycle must be refused before connecting")
+        }
+        async fn connect(
+            _: &kyubi_adapter_contract::connection_setup::SetupDraft,
+            _: &kyubi_credentials::CredentialValues,
+        ) -> Result<(Self, String), Error> {
+            panic!("a missing lifecycle must never fall back to an unplanned connection")
+        }
+    }
+    #[tokio::test]
+    async fn missing_lifecycle_refuses_before_connect_and_unbound_transport_refuses_a_bound_plan() {
+        use kyubi_sink_process::server::Backend;
+        let documents = Documents {
+            credentials: include_str!("../../../connectors/native-postgres/credentials.toml"),
+            sql: None,
+            setup: include_str!("../../../connectors/native-postgres/setup.toml"),
+            delivery: include_str!("../../../connectors/native-postgres/delivery.toml"),
+            versions: include_str!("../../../connectors/native-postgres/versions.toml"),
+            rating: include_str!("../../../connectors/native-postgres/rating.toml"),
+            namespace: "fixture",
+        };
+        let settings = documents.declaration().unwrap().initial_draft().unwrap();
+        documents.validate(&settings).unwrap();
+        let mut backend = Sql::<UnusedTransport>::new(&documents);
+        let error = backend
+            .open(
+                kyubi_core::testing::sample_log(),
+                settings,
+                vec![],
+                Default::default(),
+            )
+            .await
+            .unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("requires a reviewed row lifecycle plan")
+        );
+        assert!(backend.database.is_none());
+        let plan =
+            toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml")).unwrap();
+        let layout = crate::layout::Layout::parse(include_str!("../layouts/default.toml")).unwrap();
+        let result = profile::Planned::with_layout(UnusedTransport, plan, layout, "fixture");
+        assert!(matches!(result, Err(Error::Detail(message)) if message.contains("cannot")));
     }
     #[test]
     fn identifiers_cannot_be_sql_fragments() {

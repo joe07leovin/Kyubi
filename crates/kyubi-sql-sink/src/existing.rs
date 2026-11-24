@@ -1,6 +1,6 @@
 //! Inspect destination-owned columns before preparing or delivering any rows.
 use crate::{
-    Database, Error, Param,
+    Error, Param, Transport,
     layout::Layout,
     profile::{SqlPlan, render},
     values::Binder,
@@ -91,7 +91,7 @@ pub fn fits(expected: &str, actual: &str, plan: &SqlPlan) -> bool {
         _ => false,
     }
 }
-async fn check<D: Database>(
+async fn check<D: Transport>(
     driver: &mut D,
     plan: &SqlPlan,
     table: &str,
@@ -136,7 +136,7 @@ async fn check<D: Database>(
     Ok(())
 }
 /// Validate all existing tables before any schema preparation or first row.
-pub async fn validate<D: Database>(
+pub async fn validate<D: Transport>(
     driver: &mut D,
     plan: &SqlPlan,
     layout: &Layout,
@@ -230,7 +230,7 @@ pub async fn validate<D: Database>(
     Ok(())
 }
 
-async fn check_keys<D: Database>(
+async fn check_keys<D: Transport>(
     driver: &mut D,
     plan: &SqlPlan,
     table: &str,
@@ -266,7 +266,7 @@ pub struct CatalogTable {
     pub keys: Vec<Vec<String>>,
 }
 /// Read one reviewed catalog template with a bound table value.
-pub async fn query_table<D: Database>(
+pub async fn query_table<D: Transport>(
     driver: &mut D,
     plan: &SqlPlan,
     template: &str,
@@ -283,7 +283,7 @@ pub async fn query_table<D: Database>(
     Ok(response)
 }
 /// Read tables, columns, types and keys within a caller-supplied table budget.
-pub async fn discover<D: Database>(
+pub async fn discover<D: Transport>(
     driver: &mut D,
     plan: &SqlPlan,
     limit: std::num::NonZeroUsize,

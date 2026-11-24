@@ -1,5 +1,5 @@
 //! Reviewed data profiles over existing sink transports. No vendor registry or engine code.
-use super::{Connect, Database, Documents, Error, Row, failure};
+use super::{Connect, Database, Documents, Error, Row, Transport, failure};
 use crate::values::{Binder, Param};
 use async_trait::async_trait;
 use kyubi_adapter_contract::{
@@ -349,15 +349,9 @@ pub struct Planned<D> {
     table: String,
     layout: crate::layout::Layout,
 }
-impl<D: Database> Planned<D> {
+impl<D: Transport> Planned<D> {
     /// Capture the table binding and immutable data plan.
     pub fn new(driver: D, plan: SqlPlan, settings: &SetupDraft) -> Result<Self, Error> {
-        plan.validate()?;
-        if plan.values.bound() && !driver.binds() {
-            return Err(Error::Detail(
-                "SQL profile binds values but this transport cannot; declare escaped values".into(),
-            ));
-        }
         Self::with_layout(
             driver,
             plan,
@@ -373,6 +367,11 @@ impl<D: Database> Planned<D> {
         base: &str,
     ) -> Result<Self, Error> {
         plan.validate()?;
+        if plan.values.bound() && !driver.binds() {
+            return Err(Error::Detail(
+                "SQL profile binds values but this transport cannot; declare escaped values".into(),
+            ));
+        }
         crate::context_layout::validate(&layout)?;
         Ok(Self {
             driver,
@@ -436,7 +435,7 @@ impl<D: Database> Planned<D> {
     }
 }
 #[async_trait]
-impl<D: Database> Database for Planned<D> {
+impl<D: Transport> Database for Planned<D> {
     async fn prepare(&mut self) -> Result<(), Error> {
         self.plan.identifiers(&self.layout, &self.table)?;
         crate::existing::validate(&mut self.driver, &self.plan, &self.layout, &self.table).await?;
@@ -1284,7 +1283,10 @@ mod existing_tests {
         statements: Vec<String>,
     }
     #[async_trait]
-    impl Database for Catalog {
+    impl Transport for Catalog {
+        async fn scalar(&mut self, sql: &str) -> Result<Option<String>, Error> {
+            self.query(sql, &[]).await
+        }
         fn binds(&self) -> bool {
             true
         }

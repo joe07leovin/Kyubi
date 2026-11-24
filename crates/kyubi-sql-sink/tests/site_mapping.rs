@@ -3,7 +3,7 @@
 use async_trait::async_trait;
 use kyubi_sink_process::Error;
 use kyubi_sql_sink::{
-    Database, Param, deliver,
+    Database, Param, Transport, deliver,
     layout::Layout,
     profile::{Planned, SqlPlan},
 };
@@ -47,7 +47,10 @@ impl Driver {
     }
 }
 #[async_trait]
-impl Database for Driver {
+impl Transport for Driver {
+    async fn scalar(&mut self, sql: &str) -> Result<Option<String>, Error> {
+        self.query(sql, &[]).await
+    }
     fn binds(&self) -> bool {
         true
     }

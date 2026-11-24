@@ -692,3 +692,40 @@ Known simulator wait_closed connection-reset diagnostics remained visible during
 Only idle compiler caches were reclaimed under locks; production, source, logs and WAL/data stayed intact.
 Windows native only: latest hosted run `45391071129` failed all three platform jobs before any steps.
 Linux/macOS, real Docker databases, browser assets and production capacity remain unverified.
+
+### N18 — explicit SQL transport and required transaction lifecycle
+
+BUILT. N17 is committed and pushed as `149f8348`. Reuse the shared Planned
+transaction coordinator, SQL plans, existing protocol drivers and installed contract suites.
+Separate required transport statements/scalars from required prepare/begin/put/commit/rollback;
+keep genuinely optional parameter/body/schema capabilities explicit and validate plan support
+before schema/row operations. Require an explicit profile-aware constructor; refuse a missing
+row lifecycle before connecting. Remove the HTTP transport's dummy row-transaction operations.
+Acceptance: an incomplete transaction implementation does not compile; missing plans and
+unsupported bound plans refuse before schema/row statements; ordered writes, rollback, ambiguous commits,
+replay, hostile parameters and context/site projections retain their existing assertions.
+Exercise actual native PostgreSQL and MySQL consumers through their installed contract suites,
+then the full affected gate. No trait-per-method framework, new dependency, engine edge, wire
+or stored format change. Nothing new for an operator to try: this is an internal Rust adapter
+boundary; valid existing package/profile workflows remain the acceptance path.
+Focused proof `target/audit-fixes-n18-focus.log` exited 0: all nine affected crates
+passed all-target Clippy, and the early missing-plan/unsupported-bind regression passed.
+The fixture validates its settings first and panics on any attempted connection or statement,
+so a different validation refusal cannot masquerade as the intended boundary check.
+Only a verified idle compiler profile was reclaimed under the existing Cargo locks and
+process/timestamp/path checks; other source, logs and all production/WAL/data were preserved.
+Final proof is pending in `target/audit-fixes-n18-final-proof.log` (nine affected crates).
+
+Final native proof `target/audit-fixes-n18-final-proof.log` exited 0:
+`== clippy: ok`, `== architecture: ok`, `== tests: ok`,
+`AFFECTED RUN PASSED: base HEAD, 9 crates, head 149f8348`.
+All 201 Rust harness case executions passed; 0 ignored cases ran.
+The incomplete Database implementation fails compilation as intended; the missing-plan/bind
+regression, ordered rows, rollback, ambiguous commits, exact replay and site/context projections
+passed. Actual native PostgreSQL and MySQL consumers passed installed protocol-simulator
+contracts; SQL Server, HTTP-SQL and the other metadata consumers passed too.
+No assertion, timeout, architecture predicate, dependency edge or stored/wire format changed.
+No real plant connection, installed service or existing data was changed.
+Known simulator wait_closed diagnostics remained visible during deliberate disconnects.
+Nothing new for operators to try: only the internal Rust adapter capability boundary changed.
+Windows native only; real Docker databases, hosted Linux/macOS and production capacity are unverified.

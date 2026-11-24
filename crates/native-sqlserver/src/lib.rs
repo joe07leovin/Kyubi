@@ -3,7 +3,7 @@ use async_trait::async_trait;
 use kyubi_adapter_contract::connection_setup::SetupDraft;
 use kyubi_credentials::CredentialValues;
 use kyubi_sink_process::Error;
-use kyubi_sql_sink::{Connect, Database, Param, credential, failure};
+use kyubi_sql_sink::{Connect, Param, Transport, credential, failure};
 use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
 /// Reviewed package metadata.
 pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Documents {
@@ -121,7 +121,7 @@ fn values(params: &[Param]) -> Vec<Option<String>> {
         .collect()
 }
 #[async_trait]
-impl Database for Sqlserver {
+impl Transport for Sqlserver {
     fn binds(&self) -> bool {
         true
     }
