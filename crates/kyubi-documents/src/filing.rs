@@ -7,13 +7,17 @@ use crate::Kind;
 use crate::side::Kept;
 use std::collections::BTreeSet;
 
-/// The kind a file most likely is, from its name and first bytes, when nobody said: XML is a
-/// DEXPI drawing, a PDF named like a P&ID is a drawing and any other PDF a datasheet, plain
+/// The kind a file most likely is, from its name and first bytes, when nobody said: a PLC
+/// program export (a PLC profile's XML root or extension) is a program, other XML is a DEXPI
+/// drawing, a PDF named like a P&ID is a drawing and any other PDF a datasheet, plain
 /// text is a logbook. `None`: the readers have nothing for it.
 pub fn guess_kind(name: &str, bytes: &[u8]) -> Option<Kind> {
     let lower = name.to_ascii_lowercase();
     let head = &bytes[..bytes.len().min(64)];
     let pdf = head.starts_with(b"%PDF") || lower.ends_with(".pdf");
+    if crate::plc::is_program(name, bytes) {
+        return Some(Kind::Plc);
+    }
     if lower.ends_with(".xml") || head.windows(5).any(|w| w == b"<?xml") {
         return Some(Kind::Dexpi);
     }
@@ -187,6 +191,28 @@ mod tests {
             Some(Kind::Logbook)
         );
         assert_eq!(guess_kind("photo.jpg", b"\xff\xd8\xff"), None);
+        // PLC program exports, by their XML root or extension.
+        assert_eq!(guess_kind("main.st", b"PROGRAM EXAMPLE"), Some(Kind::Plc));
+        assert_eq!(
+            guess_kind("Line.L5X", b"<?xml version=\"1.0\"?><RSLogix5000Content/>"),
+            Some(Kind::Plc)
+        );
+        assert_eq!(
+            guess_kind(
+                "p.xml",
+                b"<project xmlns=\"http://www.plcopen.org/xml/tc6_0201\"/>"
+            ),
+            Some(Kind::Plc)
+        );
+        assert_eq!(guess_kind("FB_X.TcPOU", b"<TcPlcObject/>"), Some(Kind::Plc));
+        assert_eq!(
+            guess_kind(
+                "hmi.svg",
+                b"<svg><g inkscape:label=\"HMI:Page:Home\"/></svg>"
+            ),
+            Some(Kind::Plc)
+        );
+        assert_eq!(guess_kind("logo.svg", b"<svg/>"), None);
         assert_eq!(guess_kind("bad.txt", b"\xff\xfe\xfd"), None);
     }
 }

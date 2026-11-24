@@ -2,7 +2,7 @@
 //! (its sealed DocumentKept, DocumentEvidence, DocumentDecision and DocumentLinked records): at
 //! start it rebuilds the read side from that log (its checkpoint is the log position) and the
 //! passage index from the encrypted store; then it looks in the documents folder beside the
-//! configuration (`documents/dexpi`, `datasheets`, `logbooks`, `pids`) each refresh, stores
+//! configuration (`documents/dexpi`, `datasheets`, `logbooks`, `pids`, `plc`) each refresh, stores
 //! and seals each new version, and seals the decisions a person applies through the Context
 //! port. Settings: config/documents.toml or the site's copy.
 
@@ -22,25 +22,59 @@ use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 use sha2::{Digest as _, Sha256};
 
 /// The folders a document kind is put in, beside the configuration.
-const FOLDERS: [(&str, Kind); 6] = [
+const FOLDERS: [(&str, Kind); 7] = [
     ("dexpi", Kind::Dexpi),
     ("datasheets", Kind::Datasheet),
     ("logbooks", Kind::Logbook),
     ("pids", Kind::Pid),
     ("registers", Kind::Registers),
     ("scada", Kind::Scada),
+    ("plc", Kind::Plc),
 ];
 
-/// Read one document: a workbook in a confined child of this program (no network, bounded
-/// memory, time and answer), every other kind here.
+/// One reader run in a confined child: its task name, the child's work, its answer read back.
+struct Confined {
+    task: &'static str,
+    input: fn(&Settings, &[u8]) -> Vec<u8>,
+    work: fn(&[u8]) -> Result<Vec<u8>, String>,
+    answer: fn(&[u8]) -> Result<Vec<kyubi_documents::Finding>, kyubi_documents::Refused>,
+}
+
+/// The document engine's confined readers: one registry for every untrusted parser.
+const CONFINED: [Confined; 2] = [
+    Confined {
+        task: kyubi_documents::workbook::CONFINED_TASK,
+        input: kyubi_documents::workbook::confined_input,
+        work: kyubi_documents::workbook::confined_read,
+        answer: kyubi_documents::workbook::confined_findings,
+    },
+    Confined {
+        task: kyubi_documents::plc::CONFINED_TASK,
+        input: kyubi_documents::plc::confined_input,
+        work: kyubi_documents::plc::confined_read,
+        answer: kyubi_documents::plc::confined_findings,
+    },
+];
+
+/// The confined reader a document needs: a register workbook, a PLC program; none otherwise.
+fn confined_for(kind: Kind, bytes: &[u8]) -> Option<&'static Confined> {
+    match kind {
+        Kind::Registers if kyubi_documents::workbook::is_workbook(bytes) => Some(&CONFINED[0]),
+        Kind::Plc => Some(&CONFINED[1]),
+        _ => None,
+    }
+}
+
+/// Read one document: a workbook or a PLC program in a confined child of this program (no
+/// network, bounded memory, time and answer), every other kind here.
 fn read_document(
     kind: Kind,
     bytes: &[u8],
     settings: &Settings,
 ) -> Result<kyubi_documents::Read, kyubi_documents::Refused> {
-    if kind != Kind::Registers || !kyubi_documents::workbook::is_workbook(bytes) {
+    let Some(reader) = confined_for(kind, bytes) else {
         return kyubi_documents::read(kind, bytes, settings);
-    }
+    };
     if bytes.len() > settings.document_bytes {
         return Err(kyubi_documents::Refused(
             "the document is larger than document_bytes".into(),
@@ -51,26 +85,22 @@ fn read_document(
     let limits = kyubi_sandbox::Limits::shipped().map_err(|e| failed(&e))?;
     let answer = kyubi_sandbox::run(
         &program,
-        kyubi_documents::workbook::CONFINED_TASK,
-        &kyubi_documents::workbook::confined_input(settings, bytes),
+        reader.task,
+        &(reader.input)(settings, bytes),
         limits,
     )
     .map_err(|e| failed(&e))?;
-    kyubi_documents::Read::of(
-        1,
-        kyubi_documents::workbook::confined_findings(&answer)?,
-        settings,
-    )
+    kyubi_documents::Read::of(1, (reader.answer)(&answer)?, settings)
 }
 
-/// The confined child's side: when this program was started to read a workbook of the
-/// document engine, do it and return the exit code; `None` when started for anything else.
+/// The confined child's side: when this program was started to read an untrusted document,
+/// do it and return the exit code; `None` when it was started for anything else.
 pub fn confined_child(args: &[std::ffi::OsString]) -> Option<i32> {
-    if args.get(1).and_then(|a| a.to_str()) != Some(kyubi_sandbox::CHILD_ARGUMENT)
-        || args.get(2).and_then(|a| a.to_str()) != Some(kyubi_documents::workbook::CONFINED_TASK)
-    {
+    if args.get(1).and_then(|a| a.to_str()) != Some(kyubi_sandbox::CHILD_ARGUMENT) {
         return None;
     }
+    let task = args.get(2).and_then(|a| a.to_str())?;
+    let reader = CONFINED.iter().find(|c| c.task == task)?;
     let limits = match kyubi_sandbox::Limits::shipped() {
         Ok(limits) => limits,
         Err(e) => {
@@ -78,10 +108,7 @@ pub fn confined_child(args: &[std::ffi::OsString]) -> Option<i32> {
             return Some(3);
         }
     };
-    Some(kyubi_sandbox::child(
-        limits,
-        kyubi_documents::workbook::confined_read,
-    ))
+    Some(kyubi_sandbox::child(limits, reader.work))
 }
 
 /// What the thread holds and the Look reads.

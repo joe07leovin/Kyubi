@@ -5,7 +5,8 @@
 //! are sealed under this crate's own record kinds.
 //!
 //! Readers, strongest first: DEXPI XML ([`dexpi`]), datasheets and manuals as PDF text
-//! ([`pdf`], [`datasheet`]), logbooks ([`logbook`]), P&ID text layers ([`pid`]).
+//! ([`pdf`], [`datasheet`]), logbooks ([`logbook`]), P&ID text layers ([`pid`]), PLC program
+//! exports ([`plc`]).
 
 pub mod annotation;
 pub mod answer;
@@ -16,6 +17,7 @@ pub mod index;
 pub mod logbook;
 pub mod pdf;
 pub mod pid;
+pub mod plc;
 pub mod registers;
 pub mod scada;
 pub mod settings;
@@ -44,6 +46,8 @@ pub enum Kind {
     Registers,
     /// A SCADA/HMI project export (JSON or a tag table).
     Scada,
+    /// A PLC program export (IEC 61131-3 text or a vendor's XML), or an HMI export.
+    Plc,
 }
 
 impl Kind {
@@ -56,6 +60,7 @@ impl Kind {
             Self::Pid => "pid",
             Self::Registers => "registers",
             Self::Scada => "scada",
+            Self::Plc => "plc",
         }
     }
 
@@ -68,6 +73,7 @@ impl Kind {
             "pid" => Self::Pid,
             "registers" => Self::Registers,
             "scada" => Self::Scada,
+            "plc" => Self::Plc,
             _ => return None,
         })
     }
@@ -506,6 +512,7 @@ pub fn read(kind: Kind, bytes: &[u8], settings: &Settings) -> Result<Read, Refus
             }
             (1, registers::read(text, 0, "registers", settings.findings)?)
         }
+        Kind::Plc => (1, plc::read("", bytes, settings)?),
         Kind::Pid => {
             let pages = pdf::pages(bytes, settings)?;
             let mut findings = pid::read(&pages, settings)?;

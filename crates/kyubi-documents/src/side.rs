@@ -183,7 +183,8 @@ impl Documents {
         self.keep_with(name, kind, bytes, settings, at_ms, read)
     }
 
-    /// [`Documents::keep`] with the reader given: a workbook is read in a confined child.
+    /// [`Documents::keep`] with the reader given: a workbook or a PLC program is read in a
+    /// confined child.
     ///
     /// # Errors
     /// The document is refused by its reader.
