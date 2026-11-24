@@ -1240,6 +1240,20 @@ pub struct DraftCertificate {
     pub by: String,
     /// When.
     pub at_ms: i64,
+    /// The file's name as the person picked it, when given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+/// A certificate file's name as a person picked it: plain (no folder, no control character),
+/// at most 255 bytes.
+pub fn plain_file_name(name: &str) -> bool {
+    !name.trim().is_empty()
+        && name.len() <= 255
+        && !name.contains(['/', '\\'])
+        && !name.chars().any(char::is_control)
+        && name != "."
+        && name != ".."
 }
 
 /// A point a browse found.
@@ -1405,6 +1419,10 @@ pub enum SetupEdit {
         field: String,
         /// The PEM text.
         pem: SecretText,
+        /// The file's name as the person picked it (shown beside what it certifies); a plain
+        /// name, never a path.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
     },
     /// Choose the points to read from what the last browse found.
     Points {
@@ -1899,7 +1917,15 @@ impl SetupDraft {
                 }
                 connection.test = None;
             }
-            SetupEdit::Certificate { id, field, pem } => {
+            SetupEdit::Certificate {
+                id,
+                field,
+                pem,
+                name,
+            } => {
+                if name.as_deref().is_some_and(|n| !plain_file_name(n)) {
+                    return Err(invalid);
+                }
                 let connection = next.connection_mut(id)?;
                 let declared = package(&connection.adapter, &connection.version)?;
                 let field = declared
@@ -2083,6 +2109,38 @@ mod setup_tests {
             replaces: false,
             certificates: BTreeMap::new(),
         }
+    }
+
+    #[test]
+    fn a_certificate_file_name_is_a_plain_name_never_a_path() {
+        for good in ["plant-ca.pem", "Plant CA 2026.crt"] {
+            assert!(plain_file_name(good), "{good}");
+        }
+        let long = "x".repeat(256);
+        for bad in [
+            "",
+            " ",
+            "..",
+            "../ca.pem",
+            "certs/ca.pem",
+            "C:\\certs\\ca.pem",
+            "a\nb",
+            long.as_str(),
+        ] {
+            assert!(!plain_file_name(bad), "{bad:?}");
+        }
+        let edit = SetupEdit::Certificate {
+            id: "press-1".into(),
+            field: "ca".into(),
+            pem: SecretText("-----BEGIN CERTIFICATE-----".into()),
+            name: Some("../ca.pem".into()),
+        };
+        assert_eq!(
+            SetupDraft::default()
+                .edited(&edit, &by(), 1, MAX, &[])
+                .err(),
+            Some(crate::Error::InvalidRequest)
+        );
     }
 
     #[test]

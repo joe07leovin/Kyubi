@@ -872,12 +872,17 @@ impl Ports {
                             }
                         }
                     }
-                    api::SetupEdit::Certificate { id, field, pem } => {
+                    api::SetupEdit::Certificate {
+                        id,
+                        field,
+                        pem,
+                        name,
+                    } => {
                         return self.keep_certificate(
                             &next,
-                            id,
-                            field,
+                            (id, field),
                             &pem.0,
+                            name.as_deref(),
                             person.as_str(),
                             now,
                         );
@@ -895,9 +900,9 @@ impl Ports {
     fn keep_certificate(
         &self,
         next: &api::SetupDraft,
-        id: &str,
-        field: &str,
+        (id, field): (&str, &str),
         pem: &str,
+        name: Option<&str>,
         by: &str,
         now: i64,
     ) -> Result<(), api::Error> {
@@ -934,6 +939,7 @@ impl Ports {
                 not_after_ms,
                 by: by.to_owned(),
                 at_ms: now,
+                name: name.map(str::to_owned),
             },
         )?;
         self.keep_draft(&certified)

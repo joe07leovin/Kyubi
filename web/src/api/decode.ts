@@ -547,7 +547,7 @@ const draftConnection = object<DraftConnection>({
   // Left out by the engine for a new connection.
   replaces: (value, path) => (value === undefined ? false : flag(value, path)),
   // Left out by the engine when no file was uploaded.
-  certificates: (value, path) => (value === undefined ? {} : record(object<DraftCertificate>({ subject: text, not_after_ms: nullable(count), by: text, at_ms: count }))(value, path)),
+  certificates: (value, path) => (value === undefined ? {} : record(object<DraftCertificate>({ subject: text, not_after_ms: nullable(count), by: text, at_ms: count, name: nullable(text) }))(value, path)),
 });
 
 export const setupDraftView = object<SetupDraftView>({

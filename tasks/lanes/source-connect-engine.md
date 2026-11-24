@@ -35,3 +35,10 @@ Points (choose from what Browse found), then Check and sign.
 
 Affected run at 6175ca9c (base origin/main-work/test, 113 crates): fmt, clippy, architecture, web
 ok; tests fail only on the collector NTFS test (fixed on main-work/collector-test-fs).
+
+## Certificate file name (Codex: "Certificate filenames are unavailable")
+
+The certificate upload (`SetupEdit::Certificate`) may carry `name`, the file's name as the person
+picked it; it must be a plain name (no folder, no control character, at most 255 bytes) or the edit
+is refused. It is kept in `DraftCertificate.name` and shown as "plant-ca.pem · CN=… · valid until …".
+Test: engine-api `a_certificate_file_name_is_a_plain_name_never_a_path`.
