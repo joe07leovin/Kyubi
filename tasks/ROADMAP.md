@@ -139,7 +139,7 @@ the small Ask model, later and in parallel, see tasks/known-holes.md); complianc
 
 1. **Porto Plant live** — plant connects, typed values arrive, visible in Site › In and in database rows; tags named by pattern.
 2. **Porto Plant understood** — machines and relationships shown and written to the database with foreign keys; one rule fires on a live value.
-3. **Kyubi Edge appliance image** (owner 2026-11-24; next after 2) — a minimal read-only Linux image running Kyubi + adapters for plant cabinets: signed A/B OTA updates with rollback, hardened services, no desktop; an additional way to ship (Windows/Linux/macOS installers and the container stay supported). The parked "Kyubi OS desktop shell" stays parked.
+3. **Kyubi OS** (owner 2026-11-24, all or nothing; next after 2): a minimal read-only Linux image with its own Wayland compositor where Kyubi IS the desktop (floor map, live state, notifications, Ask; no generic desktop, not a kiosk browser), running Kyubi + adapters; signed A/B OTA updates with rollback, hardened services, operator/engineer/admin sessions; works headless as an edge appliance too. Windows/Linux/macOS installers and the container stay supported. Supersedes the parked "Kyubi OS desktop shell".
 4. **Incident evidence** (after 1 and 2; nothing starts earlier), in this order:
    1. Asset page with evidence (claims show source and review status; conflicting sources reviewed once, used everywhere)
    2. Verified change receipts (requested, prior, approver, ack, readback, outcome; overlaps UX-06)
