@@ -74,6 +74,8 @@ describe('App', () => {
   it('shows Home with the sources reading and what needs a person', async () => {
     const { container } = await logIn({ 'look:sources': ok(sources), 'look:unsure': ok(unsure([tag('TT1')])) });
     expect(await screen.findByText(en.r2.siteSummary(2, 1, 0))).toBeTruthy();
+    expect(screen.getByRole('button', { name: en.notifications.title }).getAttribute('aria-describedby')).toBe('notifications-summary');
+    expect(screen.getByText(en.notifications.summary(1, 0))).toBeTruthy();
     expect(openNotifications().getByText(/press-2/u)).toBeTruthy();
     expect(await screen.findAllByText(en.home.unsure(1))).toHaveLength(1);
     expectAccessible(container);

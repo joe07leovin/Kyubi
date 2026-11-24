@@ -243,8 +243,8 @@ function Workspace() {
         setAskOpen(active !== 'ask');
       }}
         noticesOpen={noticesOpen} onNotices={() => { setNoticesOpen(!noticesOpen); }}
-        hasFault={attention.state.kind === 'faults' || attention.state.kind === 'offline'}
-        hasWarning={attention.state.kind === 'stale'}
+        faultCount={attention.state.kind === 'offline' ? 1 : faults.length}
+        warningCount={attention.state.kind === 'faults' ? attention.state.warnings?.length ?? 0 : Number(attention.state.kind === 'stale')}
         toast={toast.fault === null ? null : <FaultToast fault={toast.fault} onDismiss={toast.dismiss} />} />
       <Nav
         label={en.nav.label}

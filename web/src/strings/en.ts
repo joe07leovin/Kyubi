@@ -100,6 +100,7 @@ export const en = {
     discard: 'Discard your unsaved changes?',
   },
   notifications: {
+    summary: (faults: number, warnings: number) => `${count(faults)} ${faults === 1 ? 'fault' : 'faults'}, ${count(warnings)} ${warnings === 1 ? 'warning' : 'warnings'}`,
     newFault: 'New fault', dismissToast: 'Dismiss fault notification',
     resize: 'Resize side panel', attach: 'Attach a file',
     openDraft: 'Open the draft', ruleExample: 'Alarm when tank 301 level drops below 20 %',
