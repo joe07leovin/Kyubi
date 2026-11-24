@@ -1,0 +1,93 @@
+<title>Kyubi Modbus Mapping</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500&family=Atkinson+Hyperlegible+Next:wght@400;500;700&family=Atkinson+Hyperlegible+Mono:wght@400;500&display=swap">
+<style>
+/* Design standard 2026-11-23: flat canvas, one inspector panel, states as labelled marks */
+:root{--bg1:#F7F7F5;--bg2:#E7E9E8;--bg3:#D8DBDD;--sel:#C8D2DD;--fg1:#111213;--fg2:#46494C;--selfg:#14243D;--mark:#8A8E92;--edge1:#E3E5E4;--edge2:#D0D3D3;--outline:#747A7F;--blued:#1F3C88;--onblue:#F7F7F5;--fault:#D0342C;--faultbg:#F5D9D5;--warn:#A8700F;--warnbg:#F2E3C4;--ok:#2F6A55;--okbg:#D6E8DE;
+--fh:"Jost",system-ui,sans-serif;--fb:"Atkinson Hyperlegible Next","Atkinson Hyperlegible",system-ui,sans-serif;--fm:"Atkinson Hyperlegible Mono",ui-monospace,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg1:#0B1625;--bg2:#15253B;--bg3:#1F3554;--sel:#2B4A76;--fg1:#EEEAE0;--fg2:#B9BCC2;--selfg:#EEF2F8;--mark:#7D8796;--edge1:#172638;--edge2:#23374F;--outline:#8295AE;--blued:#A9BFF0;--onblue:#0B1625;--fault:#FF8A70;--faultbg:#44232B;--warn:#E2BF68;--warnbg:#3D3420;--ok:#86C7B0;--okbg:#183D3A;color-scheme:dark}}
+:root[data-theme="dark"]{--bg1:#0B1625;--bg2:#15253B;--bg3:#1F3554;--sel:#2B4A76;--fg1:#EEEAE0;--fg2:#B9BCC2;--selfg:#EEF2F8;--mark:#7D8796;--edge1:#172638;--edge2:#23374F;--outline:#8295AE;--blued:#A9BFF0;--onblue:#0B1625;--fault:#FF8A70;--faultbg:#44232B;--warn:#E2BF68;--warnbg:#3D3420;--ok:#86C7B0;--okbg:#183D3A;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg1);color:var(--fg1);font:14px/1.5 var(--fb);font-variant-numeric:tabular-nums}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 360px;min-height:100vh}
+.main{padding:24px max(16px,env(safe-area-inset-left,0px)) 32px max(24px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:24px;min-width:0}
+.mock{font-size:12px;color:var(--fg2)}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;border-bottom:1px solid var(--edge1);padding-bottom:16px}
+h1{font:400 24px/1.2 var(--fh);margin:0}.scope{color:var(--fg2)}
+h2{font:500 16px var(--fh);margin:0}
+.primary{background:var(--blued);color:var(--onblue);border:1px solid var(--blued);border-radius:8px;padding:8px 16px;font:500 14px var(--fb);cursor:pointer}
+.secondary{background:transparent;color:var(--fg1);border:1px solid var(--outline);border-radius:8px;padding:6px 12px;font:500 14px var(--fb);cursor:pointer}
+.link{background:none;border:0;color:var(--blued);font:14px var(--fb);padding:0;cursor:pointer;text-decoration:underline}
+button:focus-visible{outline:2px solid var(--blued);outline-offset:2px}
+.steps{display:flex;gap:24px;flex-wrap:wrap;color:var(--fg2);font-size:12px}
+.steps b{color:var(--fg1);font-weight:500}
+.dot{display:inline-block;width:8px;height:8px;border-radius:999px;margin-right:6px;vertical-align:middle}
+.ok{background:var(--ok)}.warn{background:var(--warn)}.fault{background:var(--fault)}.idle{background:var(--mark)}
+.ident{display:flex;gap:24px;flex-wrap:wrap;align-items:baseline}
+.ident .big{font:500 20px var(--fh)}
+.sum{display:flex;gap:24px;flex-wrap:wrap;color:var(--fg2)}.sum b{color:var(--fg1);font-weight:500}
+.tablewrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:760px}
+th{font-size:12px;font-weight:500;color:var(--fg2);text-align:left;padding:8px;border-bottom:1px solid var(--edge2)}
+td{padding:8px;border-bottom:1px solid var(--edge1);vertical-align:middle}
+td.m{font-family:var(--fm)}td.n{text-align:right;font-family:var(--fm)}
+tr{cursor:pointer}tr:hover td{background:var(--bg2)}tr.on td{background:var(--sel);color:var(--selfg)}
+.ev{font-size:12px;color:var(--fg2)}
+.state{font-size:12px;white-space:nowrap}
+.insp{background:var(--bg2);border-left:1px solid var(--edge2);padding:24px;display:flex;flex-direction:column;gap:16px}
+.insp .addr{font:500 20px var(--fm)}
+.kv{display:grid;grid-template-columns:96px 1fr;gap:8px 12px}.kv span:nth-child(odd){color:var(--fg2);font-size:12px;padding-top:2px}
+.evlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.evlist li{display:grid;grid-template-columns:16px 1fr;gap:8px}
+.notice{background:var(--warnbg);border-radius:8px;padding:12px 16px}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.rule{border:0;border-top:1px solid var(--edge2);margin:0}
+@media (max-width:980px){.wrap{grid-template-columns:1fr}.insp{border-left:0;border-top:1px solid var(--edge2)}}
+</style>
+<div class="wrap">
+<main class="main">
+  <span class="mock">Mockup for approval · example meter · Sources › Add a source › Modbus</span>
+  <div class="head"><div><h1>meter-incomer</h1><span class="scope">Modbus TCP · 10.20.4.31 · unit 1 · read only</span></div>
+    <button class="primary" type="button">Confirm 78 and continue</button></div>
+  <div class="steps"><span><span class="dot ok"></span><b>Connected</b> in 0.2 s</span><span><span class="dot ok"></span><b>Identified</b> by the device itself</span><span><span class="dot ok"></span><b>Map</b> from the shared pack</span><span><span class="dot ok"></span><b>Checked</b> against physics</span><span><span class="dot warn"></span><b>4 need you</b></span></div>
+
+  <div class="ident"><span class="big">Schneider PM5560 power meter</span><span class="mono" style="font-family:var(--fm);color:var(--fg2)">firmware 2.7.4 · serial ends 4410</span><button class="link" type="button">Not this device?</button></div>
+  <div class="sum"><span><b>84</b> registers in the map</span><span><span class="dot ok"></span><b>78</b> confirmed by physics</span><span><span class="dot warn"></span><b>4</b> disagree</span><span><span class="dot idle"></span><b>2</b> never change</span><span>Map confirmed at <b>23</b> other sites</span></div>
+  <hr class="rule">
+
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap"><h2>Registers</h2><span class="ev">Show: <button class="link" type="button">Need you (4)</button> · All 84</span></div>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Address</th><th>Meaning</th><th>Type</th><th style="text-align:right">Value</th><th>Evidence</th><th>State</th></tr></thead>
+    <tbody>
+      <tr class="on"><td class="m">3060</td><td>Active power, total</td><td class="m">float32 · CDAB</td><td class="n">18.42 kW</td><td class="ev">V × I × PF = 18.39 kW (0.2%)</td><td class="state"><span class="dot ok"></span>Confirmed by physics</td></tr>
+      <tr><td class="m">3028</td><td>Voltage L1–N</td><td class="m">float32 · CDAB</td><td class="n">231.4 V</td><td class="ev">near 230 V nominal; phases within 1%</td><td class="state"><span class="dot ok"></span>Confirmed by physics</td></tr>
+      <tr><td class="m">3000</td><td>Current L1</td><td class="m">float32 · CDAB</td><td class="n">27.8 A</td><td class="ev">used in the power check above</td><td class="state"><span class="dot ok"></span>Confirmed by physics</td></tr>
+      <tr><td class="m">3204</td><td>Energy imported</td><td class="m">int64</td><td class="n">1 248 812 kWh</td><td class="ev">rises only; matches power over time (1.1%)</td><td class="state"><span class="dot ok"></span>Confirmed by physics</td></tr>
+      <tr><td class="m">3110</td><td>Frequency</td><td class="m">float32 · CDAB</td><td class="n">50.01 Hz</td><td class="ev">near 50 Hz nominal</td><td class="state"><span class="dot ok"></span>Confirmed by physics</td></tr>
+      <tr><td class="m">3084</td><td>Power factor, total</td><td class="m">float32 · ABCD</td><td class="n">-1.9e-12</td><td class="ev">pack says ABCD; CDAB gives 0.94, which fits the power check</td><td class="state"><span class="dot warn"></span>Pack and physics disagree</td></tr>
+      <tr><td class="m">1832</td><td>Meter status</td><td class="m">uint16</td><td class="n">2</td><td class="ev">only 0, 2 seen; meanings not in pack</td><td class="state"><span class="dot warn"></span>Meaning unknown</td></tr>
+      <tr><td class="m">3500</td><td>Demand, last interval</td><td class="m">float32 · CDAB</td><td class="n">0</td><td class="ev">never changed in 10 min</td><td class="state"><span class="dot idle"></span>Not changing</td></tr>
+    </tbody></table></div>
+  <span class="ev">Proposals only. Nothing is used in rules or outputs until confirmed. Each confirmation is signed with your name.</span>
+</main>
+
+<aside class="insp" aria-label="Register details">
+  <span class="ev">Selected register</span>
+  <span class="addr">3060 · Active power, total</span>
+  <div class="kv"><span>Value</span><span style="font-family:var(--fm)">18.42 kW · 2 s ago</span><span>Decoded as</span><span>float32, word order CDAB</span><span>State</span><span><span class="dot ok"></span>Confirmed by physics</span></div>
+  <hr class="rule">
+  <h2>Why Kyubi thinks so</h2>
+  <ul class="evlist">
+    <li><span class="dot ok" style="margin-top:6px"></span><span><b>Physics:</b> V × I × PF from 3028, 3000, 3084 = 18.39 kW, within 0.2% over 10 min</span></li>
+    <li><span class="dot ok" style="margin-top:6px"></span><span><b>Pack:</b> Schneider PM5560 map v3, confirmed at 23 sites</span></li>
+    <li><span class="dot ok" style="margin-top:6px"></span><span><b>Device:</b> identified itself (Read Device Identification)</span></li>
+    <li><span class="dot idle" style="margin-top:6px"></span><span><b>Document:</b> no register map uploaded for this site</span></li>
+  </ul>
+  <div class="acts"><button class="secondary" type="button">Change meaning</button><button class="link" type="button">Upload register map</button></div>
+  <hr class="rule">
+  <div class="notice"><b>3084 needs you</b><br><span class="ev" style="color:var(--fg1)">The pack's word order gives nonsense; the other order gives 0.94, which makes the power check pass.</span><div class="acts" style="margin-top:8px"><button class="secondary" type="button">Use CDAB (0.94)</button><button class="link" type="button">Keep pack</button></div></div>
+</aside>
+</div>
+<script>
+document.querySelectorAll('tbody tr').forEach(function(r){r.addEventListener('click',function(){document.querySelectorAll('tbody tr').forEach(function(x){x.classList.remove('on')});r.classList.add('on')})});
+</script>
