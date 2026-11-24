@@ -280,6 +280,7 @@ export type LookQuery =
   | { readonly operation: 'relationships'; readonly machine: string }
   | { readonly operation: 'link_proposals' }
   | { readonly operation: 'link_draft'; readonly sentence: string }
+  | { readonly operation: 'rule_moment'; readonly from_ms: number; readonly to_ms: number }
   | ({ readonly operation: 'readings'; readonly source: string | null } & PageRequest)
   | ({ readonly operation: 'plant'; readonly parent: string | null } & PageRequest)
   | ({ readonly operation: 'unsure' } & PageRequest)
@@ -672,6 +673,42 @@ export interface RuleSiteFit {
   readonly state: string;
 }
 
+/** One reading in a rule test: a channel as its source names it, a time and a value. */
+export interface RuleTestReading {
+  readonly device: string;
+  readonly adapter: string;
+  readonly address: string;
+  /** How the source encodes the value: f32be, i64be, bool, ... */
+  readonly encoding: string;
+  readonly at_ms: number;
+  /** Decimal text ("82.5"); a yes/no reading is "1" or "0". */
+  readonly value: string;
+}
+
+/** A stored test of a rule version; approving the version approves its tests. */
+export interface RuleTestCase {
+  readonly name: string;
+  readonly why: string;
+  readonly readings: readonly RuleTestReading[];
+  readonly expect: 'fires' | 'quiet';
+}
+
+/** How a test did against its version; a version is approved only when every test passed. */
+export interface RuleTestResult {
+  readonly case: RuleTestCase;
+  readonly outcome: 'passed' | 'failed' | 'not_run';
+  readonly fired_at_ms: readonly number[];
+  /** Why it was not run. */
+  readonly note: string | null;
+}
+
+/** The readings Kyubi kept between two times, to copy into a test. */
+export interface RuleMomentView {
+  readonly readings: readonly RuleTestReading[];
+  /** More readings were kept than returned. */
+  readonly truncated: boolean;
+}
+
 export interface RuleView {
   readonly view: string;
   readonly rule: RuleSummary;
@@ -685,6 +722,8 @@ export interface RuleView {
   readonly then: readonly RuleCard[];
   /** For a draft: what it would have done over the last days. */
   readonly would_have_fired: { readonly days: number; readonly at_ms: readonly number[] } | null;
+  /** The shown version's tests and how each did. */
+  readonly tests: readonly RuleTestResult[];
   /** A change asked for and not yet approved: the running version beside the proposed one. */
   readonly proposed: { readonly version: number; readonly asked: string; readonly before: readonly RuleDiffLine[]; readonly after: readonly RuleDiffLine[] } | null;
   readonly versions: readonly RuleVersion[];
@@ -699,7 +738,8 @@ export type RuleChange =
   | { readonly change: 'send'; readonly version: number }
   | { readonly change: 'discard'; readonly version: number }
   | { readonly change: 'restore'; readonly version: number }
-  | { readonly change: 'offer'; readonly sites: readonly string[] };
+  | { readonly change: 'offer'; readonly sites: readonly string[] }
+  | { readonly change: 'tests'; readonly version: number; readonly tests: readonly RuleTestCase[] };
 
 // ---- Custom schemas (v27 schemas.html): one model, many ways to name it.
 export interface SchemaSummary {

@@ -2093,6 +2093,10 @@ impl Ports {
                 .book()?
                 .rule(&self.config, id.as_str())
                 .map(|view| R::Rule(Box::new(view))),
+            Q::RuleMoment { from_ms, to_ms } => self
+                .book()?
+                .moment(&self.config, from_ms, to_ms)
+                .map(R::RuleMoment),
             // Sites are the central (Nexo) view; one plant's engine does not answer them.
             // Who is asking is answered by the door itself.
             Q::Viewer {} | Q::Lag {} | Q::Alarms { .. } | Q::ReadLog { .. } | Q::Sites { .. } => {

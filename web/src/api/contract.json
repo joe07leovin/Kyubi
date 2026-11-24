@@ -894,6 +894,11 @@
     {
       "id": "hot-tank",
       "operation": "rule"
+    },
+    {
+      "from_ms": 1000,
+      "operation": "rule_moment",
+      "to_ms": 61000
     }
   ],
   "readings": {
@@ -1164,6 +1169,50 @@
         "this_site": true
       }
     ],
+    "tests": [
+      {
+        "case": {
+          "expect": "fires",
+          "name": "night shift overheat",
+          "readings": [
+            {
+              "adapter": "modbus",
+              "address": "40001",
+              "at_ms": 1000,
+              "device": "tank-plc",
+              "encoding": "f32be",
+              "value": "82.5"
+            }
+          ],
+          "why": "TK-201 ran hot on 12 March and nobody was told"
+        },
+        "fired_at_ms": [
+          1000
+        ],
+        "note": null,
+        "outcome": "passed"
+      },
+      {
+        "case": {
+          "expect": "quiet",
+          "name": "night shift overheat",
+          "readings": [
+            {
+              "adapter": "modbus",
+              "address": "40001",
+              "at_ms": 1000,
+              "device": "tank-plc",
+              "encoding": "f32be",
+              "value": "82.5"
+            }
+          ],
+          "why": "TK-201 ran hot on 12 March and nobody was told"
+        },
+        "fired_at_ms": [],
+        "note": "the site's model is not in the readings Kyubi keeps yet",
+        "outcome": "not_run"
+      }
+    ],
     "then": [
       {
         "detail": "TK-201 temperature",
@@ -1241,8 +1290,42 @@
       "sites": [
         "Dublin bottling"
       ]
+    },
+    {
+      "change": "tests",
+      "tests": [
+        {
+          "expect": "fires",
+          "name": "night shift overheat",
+          "readings": [
+            {
+              "adapter": "modbus",
+              "address": "40001",
+              "at_ms": 1000,
+              "device": "tank-plc",
+              "encoding": "f32be",
+              "value": "82.5"
+            }
+          ],
+          "why": "TK-201 ran hot on 12 March and nobody was told"
+        }
+      ],
+      "version": 2
     }
   ],
+  "rule_moment": {
+    "readings": [
+      {
+        "adapter": "modbus",
+        "address": "40001",
+        "at_ms": 1000,
+        "device": "tank-plc",
+        "encoding": "f32be",
+        "value": "82.5"
+      }
+    ],
+    "truncated": true
+  },
   "rules": {
     "items": [
       {

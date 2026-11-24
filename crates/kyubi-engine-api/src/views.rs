@@ -2621,6 +2621,84 @@ pub struct WouldHaveFired {
     pub at_ms: Vec<i64>,
 }
 
+/// One reading in a rule test: a channel as its source names it, a time and a value.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleTestReading {
+    /// The device (source) the channel belongs to.
+    pub device: String,
+    /// The adapter that reads it.
+    pub adapter: String,
+    /// The channel's address at the source.
+    pub address: String,
+    /// How the source encodes its value (`f32be`, `i64be`, `bool`, ...).
+    pub encoding: String,
+    /// When it was read.
+    pub at_ms: i64,
+    /// The value as decimal text (`82.5`, `-3`); a yes/no reading is `1` or `0`.
+    pub value: String,
+}
+
+/// What a rule test expects of the version it tests.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RuleTestExpect {
+    /// The rule fires at least once over these readings.
+    Fires,
+    /// It never fires over them.
+    Quiet,
+}
+
+/// One stored test of a rule version: readings and what the rule must do over them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleTestCase {
+    /// The test's name, unique within the version.
+    pub name: String,
+    /// Why it is there, in a person's words.
+    pub why: String,
+    /// The readings, oldest first.
+    pub readings: Vec<RuleTestReading>,
+    /// What the rule must do.
+    pub expect: RuleTestExpect,
+}
+
+/// How a test did against the version it belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RuleTestOutcome {
+    /// The rule did what the test expects.
+    Passed,
+    /// It did not.
+    Failed,
+    /// It could not be run here; `note` says why.
+    NotRun,
+}
+
+/// One test with its outcome.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleTestResult {
+    /// The test.
+    pub case: RuleTestCase,
+    /// How it did.
+    pub outcome: RuleTestOutcome,
+    /// When the rule became true over the test's readings.
+    pub fired_at_ms: Vec<i64>,
+    /// Why it was not run, if so.
+    pub note: Option<String>,
+}
+
+/// The readings Kyubi kept between two times, to copy into a rule test.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleMomentView {
+    /// The readings, oldest first, at most the site's limit.
+    pub readings: Vec<RuleTestReading>,
+    /// More readings were kept in the range than are returned.
+    pub truncated: bool,
+}
+
 /// A version asked for and not yet approved, beside the running one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -2685,6 +2763,9 @@ pub struct RuleView {
     pub then: Vec<RuleCard>,
     /// For a draft; None until the rules runtime reports it.
     pub would_have_fired: Option<WouldHaveFired>,
+    /// The shown version's tests and how each did against it; empty when it has none.
+    #[serde(default)]
+    pub tests: Vec<RuleTestResult>,
     /// A version waiting for approval beside the running one.
     pub proposed: Option<RuleProposed>,
     /// Every version, newest first.
@@ -2724,6 +2805,14 @@ pub enum RuleChange {
     Offer {
         /// The sites, by name.
         sites: Vec<String>,
+    },
+    /// Keep these tests with a waiting version, in place of its earlier ones. They are approved
+    /// with the version, and a version whose tests do not all pass is not approved.
+    Tests {
+        /// The waiting version.
+        version: u32,
+        /// Its tests.
+        tests: Vec<RuleTestCase>,
     },
 }
 

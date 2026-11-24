@@ -84,6 +84,10 @@ import type { DraftCertificate,
   RuleSummary,
   RuleVersion,
   RuleView,
+  RuleMomentView,
+  RuleTestCase,
+  RuleTestReading,
+  RuleTestResult,
   RulesView, DataAnswerView, DataColumnView, DataFilledView, DataQueryState, DataTableView, DataValue, DataViewsView } from './types';
 
 export class ShapeError extends Error {
@@ -624,6 +628,10 @@ const ruleCard = object<RuleCard>({ text, detail: nullable(text), now: nullable(
 const ruleVersion = object<RuleVersion>({ version: count, summary: text, asked_by: nullable(text), approved_by: nullable(text), commit: nullable(text), at_ms: count, running: flag, from_git: flag });
 const diffLine = object<RuleDiffLine>({ change: oneOf(['same', 'added', 'removed', 'changed'] as const), text, detail: nullable(text), was: nullable(text) });
 const siteFit = object<RuleSiteFit>({ site: text, box: text, this_site: flag, fits: flag, note: text, state: text });
+const ruleTestReading = object<RuleTestReading>({ device: text, adapter: text, address: text, encoding: text, at_ms: count, value: text });
+const ruleTestCase = object<RuleTestCase>({ name: text, why: text, readings: list(ruleTestReading), expect: oneOf(['fires', 'quiet'] as const) });
+const ruleTestResult = object<RuleTestResult>({ case: ruleTestCase, outcome: oneOf(['passed', 'failed', 'not_run'] as const), fired_at_ms: list(count), note: nullable(text) });
+export const ruleMomentView = object<RuleMomentView>({ readings: list(ruleTestReading), truncated: flag });
 export const ruleView = object<RuleView>({
   view: text,
   rule: ruleSummary,
@@ -636,6 +644,7 @@ export const ruleView = object<RuleView>({
   only_if: list(ruleCard),
   then: list(ruleCard),
   would_have_fired: nullable(object({ days: count, at_ms: list(count) })),
+  tests: list(ruleTestResult),
   proposed: nullable(object({ version: count, asked: text, before: list(diffLine), after: list(diffLine) })),
   versions: list(ruleVersion),
   git: nullable(object({ repo: text, branch: text, in_sync: flag, at_ms: count })),

@@ -40,6 +40,9 @@ describe('the engine contract', () => {
     expect(rule.sites[0]?.box).toBe('edge-1');
     expect(rule.proposed?.after[0]?.was).toBe('temperature is above 80 °C');
     expect(rule.when[0]?.now).toBeNull();
+    expect(rule.tests.map((t) => t.outcome)).toEqual(['passed', 'not_run']);
+    expect(rule.tests[0]?.case.readings[0]?.value).toBe('82.5');
+    expect(d.decode(d.ruleMomentView, contract.rule_moment).truncated).toBe(true);
     const flows = d.decode(d.flowsView, contract.flows);
     expect(flows.sources[0]?.reconnects_24h).toBe(2);
     expect(flows.outputs[0]?.sends.targets[0]?.value).toBe('plant/cork');
@@ -81,6 +84,7 @@ describe('the engine contract', () => {
       'look:schema_preview': ok(contract.schema_preview),
       'look:rules': ok(contract.rules),
       'look:rule': ok(contract.rule),
+      'look:rule_moment': ok(contract.rule_moment),
       'look:relationships': ok(contract.relationships),
       'look:link_proposals': ok(contract.link_proposals),
       'look:link_draft': ok(contract.link_draft),
@@ -110,6 +114,7 @@ describe('the engine contract', () => {
     expect((await client.schemaPreview('isa95', ['Enterprise', 'Site'], 'Cork packaging')).sample.topic).toBe('Group/Site A');
     expect((await client.rules()).items).toHaveLength(3);
     expect((await client.rule('hot-tank')).versions[1]?.running).toBe(true);
+    expect((await client.ruleMoment(1_000, 61_000)).readings[0]?.encoding).toBe('f32be');
     const edit = contract.edits[0];
     if (edit?.edit !== 'confirm' || edit.tag === undefined) {
       throw new Error('the first sample edit is a confirm');
@@ -139,7 +144,7 @@ describe('the engine contract', () => {
     expect(decision).toEqual(contract.link_decision);
     const removal: RelationshipChange = { operation: 'remove_relationship', from: 'n1', relation: 'feeds', to: 'n5', why: 'the line was cut' };
     expect(removal).toEqual(contract.link_removal);
-    const changes: RuleChange[] = [{ change: 'pause' }, { change: 'resume' }, { change: 'send', version: 2 }, { change: 'discard', version: 2 }, { change: 'restore', version: 1 }, { change: 'offer', sites: ['Dublin bottling'] }];
+    const changes: RuleChange[] = [{ change: 'pause' }, { change: 'resume' }, { change: 'send', version: 2 }, { change: 'discard', version: 2 }, { change: 'restore', version: 1 }, { change: 'offer', sites: ['Dublin bottling'] }, { change: 'tests', version: 2, tests: d.decode(d.ruleView, contract.rule).tests.slice(0, 1).map((t) => t.case) }];
     expect(changes).toEqual(contract.rule_changes);
   });
   it('sends every mapping edit exactly as the engine reads it', async () => {

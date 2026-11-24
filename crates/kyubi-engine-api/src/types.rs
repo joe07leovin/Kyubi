@@ -332,6 +332,13 @@ pub enum LookQuery {
         /// The rule's identity.
         id: Name,
     },
+    /// The readings kept between two times, for a rule test copied from a real moment.
+    RuleMoment {
+        /// From (inclusive).
+        from_ms: i64,
+        /// To (inclusive).
+        to_ms: i64,
+    },
     /// The relations waiting for a person.
     LinkProposals {},
     /// A sentence read as a relation between two machines, with the packs' words.
@@ -455,6 +462,7 @@ impl LookQuery {
             | Self::Rules {}
             | Self::Learning {}
             | Self::Rule { .. }
+            | Self::RuleMoment { .. }
             | Self::Relationships { .. }
             | Self::LinkProposals {}
             | Self::LinkDraft { .. } => None,
@@ -567,6 +575,8 @@ pub enum LookReply {
     Learning(crate::views::LearningView),
     /// One rule.
     Rule(Box<RuleView>),
+    /// Readings to copy into a rule test.
+    RuleMoment(crate::views::RuleMomentView),
     /// One machine's relationships.
     Relationships(Box<crate::views::RelationshipsView>),
     /// The relations waiting for a person.
@@ -631,6 +641,7 @@ impl LookReply {
                 | (LookQuery::Rules {}, Self::Rules(_))
                 | (LookQuery::Learning {}, Self::Learning(_))
                 | (LookQuery::Rule { .. }, Self::Rule(_))
+                | (LookQuery::RuleMoment { .. }, Self::RuleMoment(_))
                 | (LookQuery::Relationships { .. }, Self::Relationships(_))
                 | (LookQuery::LinkProposals {}, Self::LinkProposals(_))
                 | (LookQuery::LinkDraft { .. }, Self::LinkDraft(_))
@@ -674,6 +685,7 @@ impl LookReply {
             Self::Rules(v) => v.items.len(),
             Self::Learning(v) => v.packs.len(),
             Self::Rule(v) => v.versions.len().max(v.sites.len()),
+            Self::RuleMoment(v) => v.readings.len(),
             Self::Relationships(v) => v.has_part.len().max(v.rules.len()),
             Self::LinkProposals(v) => v.items.len(),
             Self::LinkDraft(_) => 1,
