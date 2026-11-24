@@ -12,11 +12,13 @@ use std::time::Duration;
 
 use anyhow::{Context as _, anyhow};
 use kyubi_core::{LogId, LogStore as _, Record};
-use kyubi_documents::index::{Index, passages};
+use kyubi_documents::index::Index;
+mod prepare;
+mod scan;
 use kyubi_documents::store::Store;
 use kyubi_documents::{DocumentRecord, Documents, Kind, Settings};
 use kyubi_engine_api as api;
-use kyubi_profiler::read::Follower;
+use kyubi_profiler::read::{Feed, Follower};
 use kyubi_security::keyring::KeyRing;
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 use sha2::{Digest as _, Sha256};
@@ -32,6 +34,7 @@ const FOLDERS: [(&str, Kind); 4] = [
 /// What the thread holds and the Look reads.
 struct Shared {
     documents: Documents,
+    receipts: Receipts,
     index: Index,
     /// Files not kept, with why.
     refused: Vec<(String, String)>,
@@ -43,9 +46,9 @@ struct Shared {
 }
 
 /// A file's own name: no folder, no control character, not empty, bounded.
-fn plain_name(name: &str) -> bool {
+fn plain_name(name: &str, maximum: usize) -> bool {
     !name.trim().is_empty()
-        && name.len() <= 255
+        && name.len() <= maximum
         && !name.starts_with('.')
         && !name.contains(['/', '\\', ':'])
         && !name.chars().any(char::is_control)
@@ -58,9 +61,6 @@ struct Attached {
     digest: String,
     name: String,
 }
-
-/// A new document version: its records to seal and its passages.
-type NewVersion = (Vec<DocumentRecord>, Vec<(u32, String)>, Option<PathBuf>);
 
 /// A record to seal, and where to say whether it was.
 type Seal = (DocumentRecord, mpsc::SyncSender<bool>);
@@ -79,42 +79,65 @@ type UploadReply = tokio::sync::oneshot::Sender<Result<api::DocumentUploaded, ap
 
 enum Work {
     Record(Seal),
-    Upload(PendingUpload, UploadReply),
+    Prepared(
+        prepare::Ready,
+        Option<PathBuf>,
+        Option<UploadReply>,
+        mpsc::SyncSender<()>,
+    ),
     Stop,
 }
 
-/// The document engine's read side and its thread.
-pub(crate) struct DocumentSide {
-    shared: RwLock<Shared>,
-    seal: Option<mpsc::SyncSender<Work>>,
-    /// The engine's thread: joined when the side goes, so its log is closed before a next
-    /// engine of this process opens it.
-    thread: std::sync::Mutex<Option<std::thread::JoinHandle<()>>>,
-    /// Largest document kept.
-    document_bytes: usize,
-    storage_budget: kyubi_documents::store::StorageBudget,
+enum Intake {
+    Upload(PendingUpload, UploadReply),
+    Stop,
+}
+struct Workers {
+    prepare: Option<std::thread::JoinHandle<()>>,
+    seal: Option<std::thread::JoinHandle<()>>,
+}
+struct Admission {
+    uploads: Option<mpsc::SyncSender<Intake>>,
+    seals: Option<mpsc::SyncSender<Work>>,
 }
 
+/// Bounded ingress, one CPU preparer, and one independently responsive sealing owner.
+pub(crate) struct DocumentSide {
+    shared: Arc<RwLock<Shared>>,
+    admission: std::sync::Mutex<Admission>,
+    workers: std::sync::Mutex<Workers>,
+    document_bytes: usize,
+    hint_bytes: usize,
+    name_bytes: usize,
+    storage_budget: kyubi_documents::store::StorageBudget,
+}
 impl Drop for DocumentSide {
     fn drop(&mut self) {
-        // Closing the queue ends the engine's loop; it closes its log, then its thread ends.
-        drop(self.seal.take());
         self.finish();
     }
 }
-
 impl DocumentSide {
-    /// Drain admitted work and close the log while its owner is still alive. A worker may
-    /// temporarily hold the last read-side Arc, so dropping an Arc alone is not a barrier.
+    /// Close admission, drain accepted CPU work while sealing remains available, then close WAL.
     pub(crate) fn finish(&self) {
-        let thread = self.thread.lock().ok().and_then(|mut slot| slot.take());
-        // A worker dropping its last read-side reference never joins itself.
-        if let Some(thread) = thread
-            && thread.thread().id() != std::thread::current().id()
-        {
-            if let Some(seal) = &self.seal {
-                let _ = seal.send(Work::Stop);
-            }
+        let Ok(mut workers) = self.workers.lock() else {
+            return;
+        };
+        let uploads = self
+            .admission
+            .lock()
+            .ok()
+            .and_then(|mut a| a.uploads.take());
+        if let Some(uploads) = uploads {
+            let _ = uploads.send(Intake::Stop);
+        }
+        if let Some(thread) = workers.prepare.take() {
+            let _ = thread.join();
+        }
+        let seals = self.admission.lock().ok().and_then(|mut a| a.seals.take());
+        if let Some(seals) = seals {
+            let _ = seals.send(Work::Stop);
+        }
+        if let Some(thread) = workers.seal.take() {
             let _ = thread.join();
         }
     }
@@ -166,6 +189,16 @@ impl DocumentSide {
         page: kyubi_core::Limit,
         now: crate::front_door::Clock,
     ) -> anyhow::Result<Arc<Self>> {
+        Self::start_prepared(config, edge, refresh, page, now, Arc::new(prepare::prepare))
+    }
+    fn start_prepared(
+        config: &Path,
+        edge: kyubi_core::EdgeId,
+        refresh: Duration,
+        page: kyubi_core::Limit,
+        now: crate::front_door::Clock,
+        prepare: Preparation,
+    ) -> anyhow::Result<Arc<Self>> {
         let settings = Settings::for_config(config).map_err(anyhow::Error::msg)?;
         let state = kyubi_collector::state::dir(config);
         let log_dir = state.join("documents-log");
@@ -174,6 +207,11 @@ impl DocumentSide {
         let state_dir = state.clone();
         let owners: kyubi_core::KindOwners = Arc::new(kyubi_documents::owners());
         let policy = kyubi_collector::settings::effective(config)?;
+        if settings.work_items > policy.admission.max_capacity {
+            return Err(anyhow!(
+                "document work_items exceeds the site's admission ceiling"
+            ));
+        }
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -186,94 +224,83 @@ impl DocumentSide {
             owners,
             page,
         };
-        let (seal, seals) = mpsc::sync_channel::<Work>(16);
-        let side = Arc::new(Self {
-            shared: RwLock::new(Shared {
-                documents: Documents::new(&settings),
-                index: Index::new(&settings).map_err(|e| anyhow!("{e}"))?,
-                refused: vec![],
-                hints: std::collections::BTreeMap::new(),
-                proposed: settings.proposed,
-            }),
-            seal: Some(seal),
-            thread: std::sync::Mutex::new(None),
-            document_bytes: settings.document_bytes,
-            storage_budget: settings.storage_budget(),
-        });
-        let worker = Arc::downgrade(&side);
+        let (seal, seals) = mpsc::sync_channel::<Work>(settings.work_items.get());
+        let (uploads, incoming) = mpsc::sync_channel::<Intake>(settings.work_items.get());
+        let shared = Arc::new(RwLock::new(Shared {
+            documents: Documents::new(&settings),
+            receipts: Receipts::new(settings.store_versions.get()),
+            index: Index::new(&settings).map_err(|e| anyhow!("{e}"))?,
+            refused: vec![],
+            hints: std::collections::BTreeMap::new(),
+            proposed: settings.proposed,
+        }));
+        let owner = shared.clone();
+        let owner_settings = settings.clone();
         let config = config.to_owned();
+        let prep_config = config.clone();
+        let prep_store = store.clone();
         let (opened, ready) = mpsc::sync_channel(1);
         let thread = std::thread::Builder::new()
             .name("kyubi-documents".into())
             .spawn(move || {
                 runtime.block_on(async move {
-                    let state = state_dir;
-                    let mut wal = match rebuild.run(&config, &settings, &store).await {
-                        Ok((wal, documents, index)) => {
-                            if let Some(side) = worker.upgrade()
-                                && let Ok(mut shared) = side.shared.write()
-                            {
-                                (shared.documents, shared.index) = (documents, index);
+                    let mut wal = match rebuild.run(&config, &owner_settings, &store).await {
+                        Ok((wal, documents, index, receipts)) => {
+                            if let Ok(mut shared) = owner.write() {
+                                (shared.documents, shared.index, shared.receipts) =
+                                    (documents, index, receipts);
                             }
                             let _ = opened.send(Ok(()));
                             wal
                         }
-                        Err(e) => {
-                            let _ = opened.send(Err(e));
+                        Err(error) => {
+                            let _ = opened.send(Err(error));
                             return;
                         }
                     };
-                    loop {
-                        let Some(side) = worker.upgrade() else { break };
-                        let records =
-                            side.scan(&config, &folder, &state, &settings, &store, now().get());
-                        for (records, version_passages, legacy) in records {
-                            let sealed = match rebuild.writer(&mut wal).await {
-                                Some(writer) => seal_all(writer, &records).await,
-                                None => false,
-                            };
-                            if sealed {
-                                let version = records.first().and_then(version_of);
-                                let _ = side.publish(records, version_passages);
-                                if let (Some(path), Some(version)) = (legacy, version) {
-                                    let _ = crate::ask_setup::retire_plaintext(
-                                        &path,
-                                        std::num::NonZeroUsize::new(settings.document_bytes)
-                                            .unwrap_or(std::num::NonZeroUsize::MIN),
-                                        &version,
+                    while let Ok(work) = seals.recv() {
+                        match work {
+                            Work::Prepared(ready, legacy, reply, completed) => {
+                                let name = ready.upload.name.clone();
+                                let result = keep_prepared(
+                                    &owner,
+                                    ready,
+                                    legacy,
+                                    &owner_settings,
+                                    &store,
+                                    (&rebuild, &mut wal),
+                                )
+                                .await;
+                                if result.is_ok()
+                                    && let Ok(mut shared) = owner.write()
+                                {
+                                    shared.refused.retain(|(refused, _)| refused != &name);
+                                }
+                                if let Some(reply) = reply {
+                                    let _ = reply.send(result);
+                                } else if let Err(error) = result {
+                                    refused(
+                                        &owner,
+                                        name,
+                                        error.to_string(),
+                                        owner_settings.scan_entries.get(),
                                     );
                                 }
+                                let _ = completed.send(());
                             }
-                        }
-                        drop(side);
-                        match seals.recv_timeout(refresh) {
-                            Ok(Work::Upload(upload, done)) => {
-                                let result = match worker.upgrade() {
-                                    Some(side) => {
-                                        side.keep_upload(
-                                            upload, &settings, &store, &rebuild, &mut wal,
-                                        )
-                                        .await
-                                    }
-                                    None => Err(api::Error::Unavailable),
-                                };
-                                let _ = done.send(result);
-                            }
-                            Ok(Work::Record((record, done))) => {
+                            Work::Record((record, done)) => {
                                 let sealed = match rebuild.writer(&mut wal).await {
                                     Some(writer) => {
                                         seal_all(writer, std::slice::from_ref(&record)).await
                                     }
                                     None => false,
                                 };
-                                if sealed && let Some(side) = worker.upgrade() {
-                                    let _ = side.publish(vec![record], Vec::new());
+                                if sealed && let Ok(mut shared) = owner.write() {
+                                    shared.documents.take(record);
                                 }
                                 let _ = done.send(sealed);
                             }
-                            Ok(Work::Stop) => break,
-                            Err(mpsc::RecvTimeoutError::Timeout) => {}
-                            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                            Work::Stop => break,
                         }
                     }
                     if let Some(wal) = wal {
@@ -282,210 +309,61 @@ impl DocumentSide {
                 });
             })
             .context("cannot start the document engine")?;
-        if let Ok(mut slot) = side.thread.lock() {
-            *slot = Some(thread);
-        }
-        ready
+        let opened = ready
             .recv()
-            .map_err(|_| anyhow!("the document engine did not start"))??;
-        Ok(side)
-    }
-
-    /// New document versions in the folder, and the ask-setup lane's attachments: their
-    /// records to seal and their passages. Files that cannot be kept are noted with why.
-    fn scan(
-        &self,
-        config: &Path,
-        folder: &Path,
-        state: &Path,
-        settings: &Settings,
-        store: &Store,
-        at_ms: i64,
-    ) -> Vec<NewVersion> {
-        let mut found = Vec::new();
-        let mut refused = Vec::new();
-        let ring = ring(config);
-        // What `take` could not keep; merged with the folder's refusals below.
-        let mut rejected: Vec<(String, String)> = Vec::new();
-        let mut seen = std::collections::BTreeSet::new();
-        let mut take = |name: String, kind: Kind, bytes: Vec<u8>, legacy: Option<PathBuf>| {
-            let version = kyubi_documents::version(&bytes);
-            if !seen.insert(version.clone()) {
-                return;
+            .map_err(|_| anyhow!("the document engine did not start"));
+        match opened {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) | Err(error) => {
+                drop(seal);
+                let _ = thread.join();
+                return Err(error);
             }
-            let Some(ring) = ring.as_ref() else {
-                rejected.push((
-                    name,
-                    "this site has no data keys yet; documents are kept only encrypted".to_owned(),
-                ));
-                return;
-            };
-            if self.shared.read().is_ok_and(|s| s.documents.has(&version)) {
-                // A crash after sealing may have left only this owned duplicate to retire.
-                if let Some(path) = legacy {
-                    let limit = std::num::NonZeroUsize::new(settings.document_bytes)
-                        .unwrap_or(std::num::NonZeroUsize::MIN);
-                    match store.get_bounded(ring, &version, limit) {
-                        Ok(_) => {
-                            if let Err(error) =
-                                crate::ask_setup::retire_plaintext(&path, limit, &version)
-                            {
-                                rejected.push((name, error.to_string()));
-                            }
-                        }
-                        Err(error) => rejected.push((name, error.to_string())),
-                    }
+        }
+        let prep_shared = shared.clone();
+        let prepare_settings = settings.clone();
+        let prepared = seal.clone();
+        let prepare_thread = std::thread::Builder::new()
+            .name("kyubi-document-prepare".into())
+            .spawn(move || {
+                PrepareWorker {
+                    shared: prep_shared,
+                    settings: prepare_settings,
+                    config: prep_config,
+                    folder,
+                    state: state_dir,
+                    store: prep_store,
+                    incoming,
+                    seals: prepared,
+                    refresh,
+                    now,
+                    prepare,
                 }
-                return;
-            }
-            let read = self.shared.read().map(|s| {
-                s.documents
-                    .keep(&name, kind, &bytes, settings, at_ms)
-                    .and_then(|records| passages(kind, &bytes, settings).map(|p| (records, p)))
+                .run();
             });
-            match read {
-                Ok(Ok((records, version_passages))) if !records.is_empty() => {
-                    if let Err(e) = store.put_with_budget(ring, &bytes, self.storage_budget) {
-                        rejected.push((name, e.to_string()));
-                        return;
-                    }
-                    found.push((records, version_passages, legacy));
-                }
-                Ok(Err(why)) => rejected.push((name, why.0)),
-                _ => {}
+        let prepare_thread = match prepare_thread {
+            Ok(thread) => thread,
+            Err(error) => {
+                let _ = seal.send(Work::Stop);
+                let _ = thread.join();
+                return Err(error.into());
             }
         };
-        let read = |path: &Path| -> Result<Vec<u8>, &'static str> {
-            let limit = std::num::NonZeroUsize::new(settings.document_bytes)
-                .ok_or("invalid document_bytes")?;
-            kyubi_fs::read_bounded(path, limit).map_err(|_| "cannot be read within document_bytes")
-        };
-        for (sub, kind) in FOLDERS {
-            let Ok(entries) = std::fs::read_dir(folder.join(sub)) else {
-                continue;
-            };
-            let mut files: Vec<PathBuf> = entries
-                .filter_map(Result::ok)
-                .map(|e| e.path())
-                .filter(|p| p.is_file())
-                .collect();
-            files.sort();
-            for path in files {
-                let name = path
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                if name.starts_with('.') {
-                    continue;
-                }
-                match read(&path) {
-                    Ok(bytes) => take(name, kind, bytes, None),
-                    Err(why) => refused.push((name, why.to_owned())),
-                }
-            }
-        }
-        // The ask-setup lane's attachments, taken over by the same digest: a file is adopted
-        // only when its bytes hash to its name, under the name its index gives.
-        let uploads = state.join("uploads");
-        if let Ok(entries) = std::fs::read_dir(&uploads) {
-            let names: std::collections::BTreeMap<String, String> =
-                // Read within the same bound as a document; a larger index is not read at all.
-                std::num::NonZeroUsize::new(settings.document_bytes)
-                    .and_then(|limit| kyubi_fs::read_bounded(&uploads.join("index.jsonl"), limit).ok())
-                    .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-                    .unwrap_or_default()
-                    .lines()
-                    .filter_map(|line| serde_json::from_str::<Attached>(line).ok())
-                    .filter(|a| plain_name(&a.name))
-                    .map(|a| (a.digest.to_ascii_lowercase(), a.name))
-                    .collect();
-            let mut files: Vec<PathBuf> = entries
-                .filter_map(Result::ok)
-                .map(|e| e.path())
-                .filter(|p| {
-                    p.is_file()
-                        && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
-                            n.len() == 64 && n.bytes().all(|b| b.is_ascii_hexdigit())
-                        })
-                })
-                .collect();
-            files.sort();
-            let ask = crate::ask_setup::Settings::load(config);
-            for path in files {
-                let digest = path
-                    .file_name()
-                    .map(|n| n.to_string_lossy().to_ascii_lowercase())
-                    .unwrap_or_default();
-                let name = names
-                    .get(&digest)
-                    .cloned()
-                    .or_else(|| {
-                        ask.as_ref().ok().and_then(|ask| {
-                            crate::ask_setup::upload_name(&uploads, &ask.uploads, &digest).ok()
-                        })
-                    })
-                    .unwrap_or_else(|| digest.clone());
-                match read(&path) {
-                    Ok(bytes) if kyubi_documents::version(&bytes) != digest => {
-                        refused.push((name, "its bytes do not match its digest".to_owned()));
-                    }
-                    Ok(bytes) => match kyubi_documents::filing::guess_kind(&name, &bytes) {
-                        Some(kind) => take(name, kind, bytes, Some(path.clone())),
-                        None => refused.push((name, "no reader for this kind of file".to_owned())),
-                    },
-                    Err(why) => refused.push((name, why.to_owned())),
-                }
-            }
-            // New attachments use the same encrypted store format. Their metadata names
-            // the reader; an unfinished upload without metadata is not silently adopted.
-            if let (Some(ring), Ok(ask)) = (ring.as_ref(), ask) {
-                match crate::ask_setup::attachment_digests(&uploads, &ask.uploads) {
-                    Ok(versions) => {
-                        for version in versions {
-                            let name = match crate::ask_setup::upload_name(
-                                &uploads,
-                                &ask.uploads,
-                                &version,
-                            )
-                            .or_else(|_| names.get(&version).cloned().ok_or(api::Error::NotFound))
-                            {
-                                Ok(name) if plain_name(&name) => name,
-                                _ => {
-                                    refused.push((
-                                        version,
-                                        "attachment metadata is unavailable".into(),
-                                    ));
-                                    continue;
-                                }
-                            };
-                            if !store.has(&version) && uploads.join(&version).is_file() {
-                                // The legacy reader above already reports any damaged raw copy.
-                                continue;
-                            }
-                            let limit = std::num::NonZeroUsize::new(settings.document_bytes)
-                                .unwrap_or(std::num::NonZeroUsize::MIN);
-                            match store.get_bounded(ring, &version, limit) {
-                                Ok(bytes) => {
-                                    match kyubi_documents::filing::guess_kind(&name, &bytes) {
-                                        Some(kind) => take(name, kind, bytes.to_vec(), None),
-                                        None => refused
-                                            .push((name, "no reader for this kind of file".into())),
-                                    }
-                                }
-                                Err(error) => refused.push((name, error.to_string())),
-                            }
-                        }
-                    }
-                    Err(error) => refused.push(("attachments".into(), error.to_string())),
-                }
-            }
-        }
-        drop(take);
-        refused.extend(rejected);
-        if let Ok(mut shared) = self.shared.write() {
-            shared.refused = refused;
-        }
-        found
+        Ok(Arc::new(Self {
+            shared,
+            admission: std::sync::Mutex::new(Admission {
+                uploads: Some(uploads),
+                seals: Some(seal),
+            }),
+            workers: std::sync::Mutex::new(Workers {
+                prepare: Some(prepare_thread),
+                seal: Some(thread),
+            }),
+            document_bytes: settings.document_bytes,
+            hint_bytes: settings.hint_bytes.get(),
+            name_bytes: settings.name_bytes.get(),
+            storage_budget: settings.storage_budget(),
+        }))
     }
 
     /// Admit one upload to the existing bounded worker; success means its encrypted bytes
@@ -496,7 +374,14 @@ impl DocumentSide {
         content: Vec<u8>,
         at_ms: i64,
     ) -> Result<api::DocumentUploaded, api::Error> {
-        if !plain_name(&file.name) || content.is_empty() || content.len() > self.document_bytes {
+        if !plain_name(&file.name, self.name_bytes)
+            || content.is_empty()
+            || content.len() > self.document_bytes
+            || file
+                .from
+                .as_ref()
+                .is_some_and(|hint| hint.len() > self.hint_bytes)
+        {
             return Err(api::Error::InvalidRequest);
         }
         let kind = match file.kind.as_deref() {
@@ -505,10 +390,13 @@ impl DocumentSide {
                 .ok_or(api::Error::InvalidRequest)?,
         };
         let (done, sealed) = tokio::sync::oneshot::channel();
-        self.seal
+        self.admission
+            .lock()
+            .map_err(|_| api::Error::Unavailable)?
+            .uploads
             .as_ref()
             .ok_or(api::Error::Unavailable)?
-            .try_send(Work::Upload(
+            .try_send(Intake::Upload(
                 PendingUpload {
                     name: file.name,
                     kind,
@@ -528,93 +416,10 @@ impl DocumentSide {
         sealed.await.map_err(|_| api::Error::Unavailable)?
     }
 
-    async fn keep_upload(
-        &self,
-        upload: PendingUpload,
-        settings: &Settings,
-        store: &Store,
-        rebuild: &Rebuild,
-        wal: &mut Option<WalWriter<Sealing>>,
-    ) -> Result<api::DocumentUploaded, api::Error> {
-        let ring = ring(&rebuild.config).ok_or(api::Error::Unavailable)?;
-        let version = kyubi_documents::version(&upload.content);
-        let known = self
-            .shared
-            .read()
-            .map_err(|_| api::Error::Unavailable)?
-            .documents
-            .has(&version);
-        if !known {
-            let records = self
-                .shared
-                .read()
-                .map_err(|_| api::Error::Unavailable)?
-                .documents
-                .keep(
-                    &upload.name,
-                    upload.kind,
-                    &upload.content,
-                    settings,
-                    upload.at_ms,
-                )
-                .map_err(|_| api::Error::InvalidRequest)?;
-            let version_passages = passages(upload.kind, &upload.content, settings)
-                .map_err(|_| api::Error::InvalidRequest)?;
-            store
-                .put_with_budget(&ring, &upload.content, self.storage_budget)
-                .map_err(store_error)?;
-            let writer = rebuild
-                .writer(wal)
-                .await
-                .ok_or(api::Error::AuditUnavailable)?;
-            if !seal_all(writer, &records).await {
-                return Err(api::Error::AuditUnavailable);
-            }
-            self.publish(records, version_passages)?;
-        } else {
-            store
-                .get_bounded(
-                    &ring,
-                    &version,
-                    std::num::NonZeroUsize::new(settings.document_bytes)
-                        .ok_or(api::Error::Unavailable)?,
-                )
-                .map_err(|_| api::Error::Unavailable)?;
-        }
-        if let Some(from) = upload.from
-            && let Ok(mut shared) = self.shared.write()
-        {
-            shared.hints.insert(upload.name.clone(), from);
-        }
-        Ok(api::DocumentUploaded {
-            version,
-            name: upload.name,
-            kind: upload.kind.as_str().to_owned(),
-            known,
-        })
-    }
-
-    /// Publish only records whose batch has already been sealed.
-    fn publish(
-        &self,
-        records: Vec<DocumentRecord>,
-        version_passages: Vec<(u32, String)>,
-    ) -> Result<(), api::Error> {
-        let mut shared = self.shared.write().map_err(|_| api::Error::Unavailable)?;
-        let version = records.first().and_then(version_of);
-        for record in records {
-            shared.documents.take(record);
-        }
-        if let Some(version) = version {
-            shared.index.add(&version, &version_passages);
-        }
-        Ok(())
-    }
-
     /// Where a kept version is proposed to be filed, among the model's `targets`.
     fn proposal(shared: &Shared, version: &str, targets: &[(String, String)]) -> Vec<String> {
         shared.documents.get(version).map_or_else(Vec::new, |kept| {
-            let from = shared.hints.get(&kept.name).map(String::as_str);
+            let from = shared.hints.get(&kept.version).map(String::as_str);
             kyubi_documents::filing::proposed(kept, targets, from, shared.proposed)
         })
     }
@@ -684,7 +489,10 @@ impl DocumentSide {
                 });
         for record in std::iter::once(record).chain(links) {
             let (done, sealed) = mpsc::sync_channel(1);
-            self.seal
+            self.admission
+                .lock()
+                .map_err(|_| api::Error::Unavailable)?
+                .seals
                 .as_ref()
                 .ok_or(api::Error::TryLater)?
                 .try_send(Work::Record((record, done)))
@@ -796,6 +604,267 @@ impl DocumentSide {
     }
 }
 
+fn refused(shared: &RwLock<Shared>, name: String, why: String, limit: usize) {
+    if let Ok(mut shared) = shared.write() {
+        if shared.refused.len() >= limit {
+            shared.refused.remove(0);
+        }
+        shared.refused.push((name, why));
+    }
+}
+
+type Preparation = Arc<
+    dyn Fn(&RwLock<Shared>, &Settings, PendingUpload) -> Result<prepare::Ready, prepare::Error>
+        + Send
+        + Sync,
+>;
+struct PrepareWorker {
+    shared: Arc<RwLock<Shared>>,
+    settings: Settings,
+    config: PathBuf,
+    folder: PathBuf,
+    state: PathBuf,
+    store: Store,
+    incoming: mpsc::Receiver<Intake>,
+    seals: mpsc::SyncSender<Work>,
+    refresh: Duration,
+    now: crate::front_door::Clock,
+    prepare: Preparation,
+}
+impl PrepareWorker {
+    fn run(self) {
+        let mut scanner =
+            scan::Scanner::new(&self.config, &self.folder, &self.state, &self.settings);
+        loop {
+            // At most one upload before giving the owned folder continuation another turn.
+            match self.incoming.try_recv() {
+                Ok(Intake::Upload(upload, reply)) => {
+                    if !self.one(upload, None, Some(reply)) {
+                        break;
+                    }
+                }
+                Ok(Intake::Stop) | Err(mpsc::TryRecvError::Disconnected) => break,
+                Err(mpsc::TryRecvError::Empty) => {}
+            }
+            match scanner.next(
+                &self.settings,
+                &self.store,
+                &self.config,
+                (self.now)().get(),
+            ) {
+                Some(Ok((upload, legacy))) => {
+                    if !self.one(upload, legacy, None) {
+                        break;
+                    }
+                }
+                Some(Err((name, why))) => {
+                    refused(&self.shared, name, why, self.settings.scan_entries.get())
+                }
+                None => {
+                    match self.incoming.recv_timeout(self.refresh) {
+                        Ok(Intake::Upload(upload, reply)) => {
+                            if !self.one(upload, None, Some(reply)) {
+                                break;
+                            }
+                        }
+                        Ok(Intake::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                        Err(mpsc::RecvTimeoutError::Timeout) => {}
+                    }
+                    scanner.turn(&self.settings);
+                }
+            }
+        }
+    }
+    fn one(
+        &self,
+        upload: PendingUpload,
+        legacy: Option<PathBuf>,
+        reply: Option<UploadReply>,
+    ) -> bool {
+        let name = upload.name.clone();
+        if ring(&self.config).is_none() {
+            refused(
+                &self.shared,
+                name,
+                "this site has no usable data keys; documents are kept only encrypted".into(),
+                self.settings.scan_entries.get(),
+            );
+            if let Some(reply) = reply {
+                let _ = reply.send(Err(api::Error::Unavailable));
+            }
+            return true;
+        }
+        let ready = match (self.prepare)(&self.shared, &self.settings, upload) {
+            Ok(ready) => ready,
+            Err(error) => {
+                refused(
+                    &self.shared,
+                    name,
+                    error.reason().to_owned(),
+                    self.settings.scan_entries.get(),
+                );
+                if let Some(reply) = reply {
+                    let _ = reply.send(Err(error.api()));
+                }
+                return true;
+            }
+        };
+        let (done, published) = mpsc::sync_channel(1);
+        // One prepared document in flight, regardless of the upload queue's capacity.
+        if self
+            .seals
+            .send(Work::Prepared(ready, legacy, reply, done))
+            .is_err()
+        {
+            return false;
+        }
+        published.recv().is_ok()
+    }
+}
+
+async fn keep_prepared(
+    shared: &RwLock<Shared>,
+    ready: prepare::Ready,
+    legacy: Option<PathBuf>,
+    settings: &Settings,
+    store: &Store,
+    writer: (&Rebuild, &mut Option<WalWriter<Sealing>>),
+) -> Result<api::DocumentUploaded, api::Error> {
+    let (rebuild, wal) = writer;
+    let ring = ring(&rebuild.config).ok_or(api::Error::Unavailable)?;
+    let prepare::Ready {
+        upload,
+        version,
+        records,
+        index,
+    } = ready;
+    let known = shared
+        .read()
+        .map_err(|_| api::Error::Unavailable)?
+        .receipts
+        .has(&version);
+    if !known {
+        if !shared
+            .read()
+            .map_err(|_| api::Error::Unavailable)?
+            .receipts
+            .admits(&version)
+        {
+            return Err(api::Error::Budget);
+        }
+        if records.is_empty() {
+            return Err(api::Error::Conflict);
+        }
+        store
+            .put_with_budget(&ring, &upload.content, settings.storage_budget())
+            .map_err(store_error)?;
+        let writer = rebuild
+            .writer(wal)
+            .await
+            .ok_or(api::Error::AuditUnavailable)?;
+        if !seal_all(writer, &records).await {
+            return Err(api::Error::AuditUnavailable);
+        }
+        let mut shared = shared.write().map_err(|_| api::Error::Unavailable)?;
+        shared.receipts.note(version.clone());
+        for record in records {
+            shared.documents.take(record);
+        }
+        if let Some(index) = index {
+            shared
+                .index
+                .add_prepared(index)
+                .map_err(|_| api::Error::Unavailable)?;
+        }
+    } else {
+        store
+            .get_bounded(
+                &ring,
+                &version,
+                std::num::NonZeroUsize::new(settings.document_bytes)
+                    .ok_or(api::Error::Unavailable)?,
+            )
+            .map_err(store_error)?;
+    }
+    if let Some(path) = legacy {
+        crate::ask_setup::retire_plaintext(
+            &path,
+            std::num::NonZeroUsize::new(settings.document_bytes).ok_or(api::Error::Unavailable)?,
+            &version,
+        )
+        .map_err(|_| api::Error::Unavailable)?;
+    }
+    if let Ok(mut shared) = shared.write() {
+        if let Some(from) = upload.from
+            && shared.documents.has(&version)
+        {
+            shared.hints.insert(version.clone(), from);
+        }
+        let versions = shared
+            .documents
+            .versions()
+            .into_iter()
+            .map(|(version, _)| version)
+            .collect::<std::collections::BTreeSet<_>>();
+        shared.hints.retain(|version, _| versions.contains(version));
+    }
+    Ok(api::DocumentUploaded {
+        version,
+        name: upload.name,
+        kind: upload.kind.as_str().to_owned(),
+        known,
+    })
+}
+
+/// Sealed identities are independent of the smaller display cache. Never re-seal an old
+/// watched version merely because its display row was evicted. An older corpus larger than
+/// today's receipt allowance stays readable; further unknown admissions refuse until policy
+/// is raised. No receipt or encrypted content is deleted to make room.
+struct Receipts {
+    versions: std::collections::BTreeSet<String>,
+    limit: usize,
+    complete: bool,
+}
+impl Receipts {
+    fn new(limit: usize) -> Self {
+        Self {
+            versions: Default::default(),
+            limit,
+            complete: true,
+        }
+    }
+    fn has(&self, version: &str) -> bool {
+        self.versions.contains(version)
+    }
+    fn admits(&self, version: &str) -> bool {
+        self.has(version) || (self.complete && self.versions.len() < self.limit)
+    }
+    fn note(&mut self, version: String) {
+        if self.has(&version) {
+            return;
+        }
+        if self.versions.len() >= self.limit {
+            self.complete = false;
+        } else {
+            self.versions.insert(version);
+        }
+    }
+}
+struct Replay {
+    documents: Documents,
+    receipts: Receipts,
+}
+impl Feed for Replay {
+    fn feed(&mut self, envelope: &kyubi_core::Envelope) {
+        if let Some(Ok(record)) = envelope.open::<DocumentRecord>() {
+            if let Some(version) = version_of(&record) {
+                self.receipts.note(version);
+            }
+            self.documents.take(record);
+        }
+    }
+}
+
 /// What the thread needs to open its log and rebuild from it.
 struct Rebuild {
     config: PathBuf,
@@ -815,14 +884,18 @@ impl Rebuild {
         config: &Path,
         settings: &Settings,
         store: &Store,
-    ) -> anyhow::Result<(Option<WalWriter<Sealing>>, Documents, Index)> {
-        let mut documents = Documents::new(settings);
+    ) -> anyhow::Result<(Option<WalWriter<Sealing>>, Documents, Index, Receipts)> {
+        let mut replay = Replay {
+            documents: Documents::new(settings),
+            receipts: Receipts::new(settings.store_versions.get()),
+        };
         // No log yet: nothing was ever kept, and none is made until a document is.
         if !self.log_dir.join(kyubi_wal::names::MANIFEST_FILE).exists() {
             return Ok((
                 None,
-                documents,
+                replay.documents,
                 Index::new(settings).map_err(|e| anyhow!("{e}"))?,
+                replay.receipts,
             ));
         }
         let mut wal = None;
@@ -834,18 +907,18 @@ impl Rebuild {
             let reader = wal.reader();
             let mut follower = Follower::default();
             while !follower
-                .advance(&mut documents, &reader, self.page)
+                .advance(&mut replay, &reader, self.page)
                 .await
                 .map_err(|e| anyhow!("cannot read the documents log: {e}"))?
                 .caught_up
             {}
         }
         let index = match ring(config) {
-            Some(ring) => Index::rebuild(settings, store, &ring, &documents.versions())
+            Some(ring) => Index::rebuild(settings, store, &ring, &replay.documents.versions())
                 .map_err(|e| anyhow!("cannot rebuild the passage index: {e}"))?,
             None => Index::new(settings).map_err(|e| anyhow!("{e}"))?,
         };
-        Ok((Some(wal), documents, index))
+        Ok((Some(wal), replay.documents, index, replay.receipts))
     }
 
     /// The open writer, opened (and its folder made) on first use. An earlier engine of this
@@ -902,3 +975,7 @@ async fn seal_all(wal: &mut WalWriter<Sealing>, records: &[DocumentRecord]) -> b
     }
     sealed
 }
+
+#[cfg(test)]
+#[path = "document_work_tests.rs"]
+mod work_tests;

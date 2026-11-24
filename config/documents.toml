@@ -1,3 +1,5 @@
+# Largest UTF-8 display filename admitted (never used as a storage path).
+name_bytes = 255
 # The document engine (crates/kyubi-documents): bounds on what one document may hold, and how a
 # plant tag is spelled. Beyond a bound a document is refused with its reason.
 document_bytes = 16777216
@@ -17,6 +19,14 @@ documents = 1000
 # Counts/bytes include unfinished publication files, so crashes cannot bypass the quota.
 store_versions = 1000
 store_bytes = 1073741824
+# One owned cursor resumes between turns; invalid entries count as work too.
+scan_entries = 64
+scan_bytes = 33554432
+# Pending uploads/decisions slow their callers down at capacity. The preparer
+# waits for each published result before making another; no corpus-sized batch.
+work_items = 16
+# Filing hints are context references, not another unbounded copy of upload text.
+hint_bytes = 512
 # The embedding model of the passage index (a pack name). hashed-ngram is a deterministic CPU
 # embedding shipped in the code; a learned local model replaces it as a pack later.
 embedding = "hashed-ngram"

@@ -48,6 +48,10 @@ pub(crate) struct UploadSettings {
     max_files: NonZeroUsize,
     name_chars: NonZeroUsize,
     entries: NonZeroUsize,
+    pub(crate) metadata_bytes: NonZeroUsize,
+    #[serde(rename = "metadata_entry_overhead_bytes")]
+    _legacy_metadata_entry_overhead_bytes: NonZeroUsize,
+    directory_entries: NonZeroUsize,
 }
 
 impl Settings {
@@ -60,8 +64,55 @@ impl Settings {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => SHIPPED.to_owned(),
             Err(e) => return Err(e).with_context(|| format!("cannot read {}", path.display())),
         };
-        let settings: Self =
-            toml::from_str(&text).with_context(|| format!("{} is not valid", path.display()))?;
+        let mut table: toml::Table = toml::from_str(&text)?;
+        let shipped: toml::Table = toml::from_str(SHIPPED)?;
+        if let Some(uploads) = table.get_mut("uploads").and_then(toml::Value::as_table_mut) {
+            for name in ["metadata_entry_overhead_bytes", "directory_entries"] {
+                if !uploads.contains_key(name) {
+                    let value = shipped
+                        .get("uploads")
+                        .and_then(|uploads| uploads.get(name))
+                        .cloned()
+                        .ok_or_else(|| anyhow::anyhow!("shipped upload policy {name} missing"))?;
+                    uploads.insert(name.into(), value);
+                }
+            }
+            if !uploads.contains_key("metadata_bytes") {
+                let positive = |table: &toml::Table, name: &str| -> anyhow::Result<usize> {
+                    table
+                        .get(name)
+                        .and_then(toml::Value::as_integer)
+                        .and_then(|value| usize::try_from(value).ok())
+                        .filter(|value| *value > 0)
+                        .ok_or_else(|| anyhow::anyhow!("invalid uploads.{name}"))
+                };
+                let old = positive(uploads, "entries")?
+                    .checked_mul(
+                        positive(uploads, "name_chars")?
+                            .checked_mul(char::MAX.len_utf8())
+                            .and_then(|size| {
+                                size.checked_add(
+                                    positive(uploads, "metadata_entry_overhead_bytes").ok()?,
+                                )
+                            })
+                            .ok_or_else(|| anyhow::anyhow!("metadata accounting overflow"))?,
+                    )
+                    .ok_or_else(|| anyhow::anyhow!("metadata accounting overflow"))?;
+                let shipped_total = shipped
+                    .get("uploads")
+                    .and_then(|value| value.get("metadata_bytes"))
+                    .and_then(toml::Value::as_integer)
+                    .and_then(|value| usize::try_from(value).ok())
+                    .ok_or_else(|| anyhow::anyhow!("shipped metadata budget missing"))?;
+                uploads.insert(
+                    "metadata_bytes".into(),
+                    toml::Value::Integer(i64::try_from(old.max(shipped_total))?),
+                );
+            }
+        }
+        let settings: Self = toml::Value::Table(table)
+            .try_into()
+            .with_context(|| format!("{} is not valid", path.display()))?;
         let plain = |s: &str| {
             !s.is_empty()
                 && s.len() <= 64
@@ -422,36 +473,46 @@ fn digest_name(name: &str) -> bool {
 }
 
 fn entries_of(path: &Path, settings: &UploadSettings) -> Result<Vec<api::UploadView>, api::Error> {
-    // An entry is its name (up to four bytes a character) and a few short fields.
-    let limit = settings
-        .entries
-        .saturating_mul(
-            settings
-                .name_chars
-                .saturating_mul(NonZeroUsize::MIN.saturating_add(3)),
-        )
-        .saturating_add(settings.entries.get().saturating_mul(512));
+    entries_with_budget(path, settings, settings.metadata_bytes.get()).map(|(entries, _)| entries)
+}
+fn entries_with_budget(
+    path: &Path,
+    settings: &UploadSettings,
+    available: usize,
+) -> Result<(Vec<api::UploadView>, usize), api::Error> {
+    let limit = NonZeroUsize::new(available.min(settings.metadata_bytes.get()))
+        .ok_or(api::Error::Budget)?;
     match kyubi_fs::read_bounded(path, limit) {
-        Ok(bytes) => serde_json::from_slice(&bytes).map_err(unavailable),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Ok(bytes) => {
+            let entries: Vec<api::UploadView> =
+                serde_json::from_slice(&bytes).map_err(unavailable)?;
+            if entries.len() > settings.entries.get() {
+                return Err(api::Error::Budget);
+            }
+            Ok((entries, bytes.len()))
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok((Vec::new(), 0)),
         Err(error) => Err(unavailable(error)),
     }
 }
 
-/// Latest attachment name, read within the captured metadata budget.
-pub(crate) fn upload_name(
+/// Latest attachment name and actual bytes consumed, within the caller's aggregate budget.
+pub(crate) fn upload_name_bounded(
     folder: &Path,
     settings: &UploadSettings,
     digest: &str,
-) -> Result<String, api::Error> {
+    available: usize,
+) -> Result<(Option<String>, usize), api::Error> {
     if !digest_name(digest) {
         return Err(api::Error::InvalidRequest);
     }
-    entries_of(&folder.join(format!("{digest}.json")), settings)?
+    let (mut entries, read) =
+        entries_with_budget(&folder.join(format!("{digest}.json")), settings, available)?;
+    let name = entries
         .pop()
         .filter(|entry| entry.digest.0.to_string() == digest)
-        .map(|entry| entry.name)
-        .ok_or(api::Error::NotFound)
+        .map(|entry| entry.name);
+    Ok((name, read))
 }
 
 /// Bounded distinct attachment identities, including pre-encryption owned files.
@@ -460,7 +521,10 @@ pub(crate) fn attachment_digests(
     settings: &UploadSettings,
 ) -> Result<Vec<String>, api::Error> {
     let mut versions = std::collections::BTreeSet::new();
-    for entry in std::fs::read_dir(folder).map_err(unavailable)? {
+    for (position, entry) in std::fs::read_dir(folder).map_err(unavailable)?.enumerate() {
+        if position >= settings.directory_entries.get() {
+            return Err(api::Error::Budget);
+        }
         let entry = entry.map_err(unavailable)?;
         let name = entry.file_name();
         let Some(name) = name.to_str() else { continue };
@@ -503,10 +567,6 @@ pub(crate) fn keep_upload(
     if !held.contains(&name) && held.len() >= settings.max_files.get() {
         return Err(api::Error::Budget);
     }
-    // Reuse the document cipher/store, never a plaintext staging file.
-    store
-        .put_with_budget(&ring, upload.text.as_bytes(), storage)
-        .map_err(crate::front_door_documents::store_error)?;
     let view = api::UploadView {
         digest: api::Digest(kyubi_core::Hash32::from_bytes(digest)),
         name: upload.name.trim().to_owned(),
@@ -521,6 +581,13 @@ pub(crate) fn keep_upload(
     let excess = entries.len().saturating_sub(settings.entries.get());
     entries.drain(..excess);
     let bytes = serde_json::to_vec(&entries).map_err(unavailable)?;
+    if bytes.len() > settings.metadata_bytes.get() {
+        return Err(api::Error::Budget);
+    }
+    // Reuse the document cipher/store, never a plaintext staging file.
+    store
+        .put_with_budget(&ring, upload.text.as_bytes(), storage)
+        .map_err(crate::front_door_documents::store_error)?;
     kyubi_fs::save_private(&entries_path, &bytes).map_err(unavailable)?;
     // Older copies used this digest-named plaintext file. Remove only a verified,
     // owned duplicate after the encrypted content and metadata have been published.

@@ -531,3 +531,61 @@ disconnects; its Rust contracts passed. Existing optional OpenSSL PDB linker war
 remain visible. No assertion, deadline or architecture predicate was widened or suppressed.
 No installed executable/service, production connection or existing WAL/data was changed.
 Windows native proof only; Linux/macOS, real Kubernetes and the Linux tutorial are unverified.
+
+### N11 — bounded incremental document ingestion
+
+BUILT. N07 is committed and pushed as `40a1a744`. Reuse the encrypted immutable
+store, durable document receipts, existing parser/index and bounded filesystem readers.
+Use one owned directory continuation with aggregate entry/byte budgets, bounded upload
+admission and separate preparation/sealing owners; parsing must not hold the live read lock.
+Accepted uploads stay owned after cancellation and drain before WAL closure. A bounded
+receipt catalogue survives display eviction/restart; unknown versions refuse when full,
+without deleting accepted evidence or resealing an evicted version. Metadata/hints and
+attachment inventories have captured typed budgets. Older settings inherit new policy only.
+Acceptance: many individually legal and changed files across tiny scan turns; invalid entries
+cannot starve later roots; saturation refuses before acknowledgement; growth is bounded at
+read; slow parsing leaves decisions responsive; cancelled uploads drain; old receipts remain
+idempotent after restart/cache eviction; encrypted/legacy attachments preserve their names.
+Run focused ingestion/owner cases, then the affected gate. No query redesign (N12), new
+dependency, operator-original deletion, existing-WAL rewrite or production restart.
+Tutorial: docs/tutorials/040-plant-documents.md; native proof passed below.
+Focused native document preparation/settings proof passed 2/2 cases
+(`target/audit-fixes-n11-ingest-focus.log`). The first affected gate found an unused
+private attachment-name wrapper (no callers remained) and a collapsible conditional in
+the scanner. Removed the wrapper and used the direct conditional; no lint was suppressed.
+Its 55 architecture cases passed; this run cannot count as final proof because Clippy failed.
+The byte-accounting review also found a missing modern metadata file consumed its entire
+reservation before legacy metadata was read. The shared bounded lookup now returns the
+actual bytes consumed, including zero for a missing file; a small-turn legacy-name case
+guards compatibility without relaxing byte bounds. Latest hosted N07 run `45374770303` failed all three platform
+jobs before any steps (`steps: []`); no hosted platform execution is claimed.
+The consumer test build found the new WAL-head assertion lacked the existing `LogReplay`
+trait import. Added that import in the fixture; the head-equality assertion is unchanged.
+The focused all-target lint pass then exposed test-module placement and a nested test
+conditional; moved the test module after production items and collapsed the condition.
+`target/audit-fixes-n11-owner-focus-r2.log` exited 0: all eight affected crates passed
+Clippy `-D warnings`, and all six owner regressions passed (3.77 s). These cover slow
+parsing with responsive decisions, admitted cancellation/drain, many legal/changed files,
+bounded read/invalid-entry continuation, restart/cache-eviction idempotence and both
+encrypted and legacy small-turn attachments. No assertion or budget was widened.
+The clean final gate is `target/audit-fixes-n11-final-proof-r2.log`; its fmt, Clippy and
+55 architecture cases passed; its suite found one fixture encoding regression introduced
+while preparing the draft: the original degree symbol had become mojibake. Restored the
+entire fixture from HEAD with only helper visibility changed, preserving every assertion.
+An escaped-byte diff of every changed line also found a damaged ellipsis in an existing
+document error message; restored that source from HEAD with only the new test-module
+registration added. No production logic or expected value is changed to obtain a pass.
+The 89-case owner suite otherwise passed 88 cases, including all six new regressions and
+the encrypted/crash/legacy workflows. Final proof must be rerun after the UTF-8 restoration.
+
+Final native proof `target/audit-fixes-n11-final-proof-r3.log` exited 0:
+`== clippy: ok`, `== architecture: ok`, `== tests: ok`,
+`AFFECTED RUN PASSED: base HEAD, 8 crates, head 40a1a744`.
+278 passing case executions include 55 architecture cases and all 89 owner cases;
+no ignored tests ran. The original unit assertion and all six new owner regressions passed.
+Load/refusal, changed files, bounded continuation, cancellation/drain, storage saturation,
+receipt replay, missing/damaged keys, encrypted crash recovery and legacy workflows passed
+through the existing CLI/engine paths; no fixture assertion or timeout was widened.
+No dependency, stored format, operator original, existing WAL or production service changed.
+Windows native only; hosted Linux/macOS still have no executed steps, and no real Kubernetes,
+production filesystem capacity or literal Linux tutorial run is claimed.

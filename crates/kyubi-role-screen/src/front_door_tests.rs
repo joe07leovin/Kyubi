@@ -31,7 +31,7 @@ fn budget() -> api::ReadBudget {
 }
 
 /// A configuration of the test's own; never the repository's config/ or data/.
-fn config_in(dir: &Path) -> PathBuf {
+pub(crate) fn config_in(dir: &Path) -> PathBuf {
     let path = dir.join("channels.toml");
     std::fs::write(
         &path,

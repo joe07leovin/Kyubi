@@ -106,6 +106,26 @@ index (model, dimensions, passage size, passages kept).
 read-side cache. Older site copies inherit those two values from the shipped settings.
 Zero is invalid. Storage accounting covers logical file bytes, not filesystem allocation
 overhead or the sealed evidence log. Retention of that log follows its own storage policy.
+`scan_entries` counts every directory entry and failed open in a turn, including invalid
+names. `scan_bytes` bounds aggregate document and metadata reads in that turn. An owned
+cursor resumes after the refresh interval rather than repeatedly scanning the first names.
+A document too large for a fresh turn is refused with its cause; its original remains.
+Folders provide snapshots, not a complete history of edits between scans.
+`name_bytes` bounds manual-upload and attachment display names; they are never used as
+content-store paths. Watched basenames retain the filesystem's existing naming rules.
+`work_items` bounds queued uploads and sealing requests. One CPU preparer hands off one
+document and waits for durable publication; parsing/embedding holds no live read-side lock.
+A full queue returns "try later" before acceptance. Canceling a caller does not cancel
+admitted work; shutdown drains it before closing the log. `hint_bytes` bounds filing hints,
+which are retained only for versions in the bounded read side. Accepted versions are never
+automatically deleted from the encrypted store; its quota refuses further versions.
+Sealed identities are tracked independently of the smaller display cache, under
+`store_versions`, and rebuilt from the existing log. Eviction from that cache never causes
+an old file to be sealed again. If an older corpus exceeds today's receipt allowance,
+unknown versions are refused until the owner raises it; historical evidence stays readable.
+Ask attachment `metadata_bytes` and `directory_entries` separately bound receipt reads,
+writes and physical inventory work, including invalid filenames. Old settings inherit only
+the new policy fields from shipped data; explicit zero and malformed values still refuse.
 
 ## Not read (yet)
 

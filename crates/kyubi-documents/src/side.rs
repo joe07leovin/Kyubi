@@ -103,6 +103,32 @@ impl Documents {
         if self.has(&version) {
             return Ok(vec![]);
         }
+        Self::prepare_version(name, kind, bytes, settings, at_ms, version)
+    }
+
+    /// Parse a proposed version without borrowing mutable history or an owner lock.
+    /// The owner rechecks duplicate/capacity state before sealing its records.
+    ///
+    /// # Errors
+    /// The document exceeds the captured reader policy or cannot be parsed.
+    pub fn prepare(
+        name: &str,
+        kind: Kind,
+        bytes: &[u8],
+        settings: &Settings,
+        at_ms: i64,
+    ) -> Result<Vec<DocumentRecord>, Refused> {
+        Self::prepare_version(name, kind, bytes, settings, at_ms, crate::version(bytes))
+    }
+
+    fn prepare_version(
+        name: &str,
+        kind: Kind,
+        bytes: &[u8],
+        settings: &Settings,
+        at_ms: i64,
+        version: String,
+    ) -> Result<Vec<DocumentRecord>, Refused> {
         let read = read(kind, bytes, settings)?;
         let mut records = vec![DocumentRecord::DocumentKept {
             name: name.to_owned(),

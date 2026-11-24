@@ -6,6 +6,8 @@ use serde::Deserialize;
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
+    /// Largest manual-upload/attachment display filename, in UTF-8 bytes.
+    pub name_bytes: std::num::NonZeroUsize,
     /// Largest document read.
     pub document_bytes: usize,
     /// Most pages read from one PDF.
@@ -32,6 +34,14 @@ pub struct Settings {
     pub store_versions: std::num::NonZeroUsize,
     /// Logical encrypted-store byte budget, including framing and unfinished files.
     pub store_bytes: std::num::NonZeroU64,
+    /// Directory entries/failed opens examined in one owned scan turn, including invalid names.
+    pub scan_entries: std::num::NonZeroUsize,
+    /// Aggregate content and metadata bytes admitted in one scan turn.
+    pub scan_bytes: std::num::NonZeroUsize,
+    /// Queued document requests; preparing/publishing remains owned and sequential.
+    pub work_items: std::num::NonZeroUsize,
+    /// Largest filing hint retained for a document version, in UTF-8 bytes.
+    pub hint_bytes: std::num::NonZeroUsize,
     /// The embedding model of the passage index (a pack name).
     pub embedding: String,
     /// Dimensions of a passage vector.
@@ -60,12 +70,20 @@ impl Settings {
     /// # Errors
     /// The text is not valid settings.
     pub fn parse(text: &str) -> Result<Self, String> {
-        // A site's older settings inherit only newly introduced storage policy from the
+        // A site's older settings inherit only newly introduced storage/ingestion policy from the
         // shipped data. Existing required fields and unknown-field refusal remain intact.
         let mut values: toml::Table = toml::from_str(text).map_err(|e| e.to_string())?;
         let shipped: toml::Table = toml::from_str(include_str!("../../../config/documents.toml"))
             .map_err(|e| e.to_string())?;
-        for name in ["store_versions", "store_bytes"] {
+        for name in [
+            "name_bytes",
+            "store_versions",
+            "store_bytes",
+            "scan_entries",
+            "scan_bytes",
+            "work_items",
+            "hint_bytes",
+        ] {
             if !values.contains_key(name) {
                 values.insert(
                     name.into(),

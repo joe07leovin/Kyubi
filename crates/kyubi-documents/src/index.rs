@@ -195,6 +195,61 @@ pub struct Hit {
     pub score: f32,
 }
 
+/// One document's prepared embeddings, not yet published to the read side.
+/// The bounded preparer owns it until the sealed receipt permits publication.
+#[derive(Debug)]
+pub struct Prepared {
+    model: String,
+    dims: usize,
+    version: String,
+    rows: Vec<(u32, u32, String, Vec<f32>)>,
+    not_kept: u64,
+}
+impl Prepared {
+    /// Perform CPU work without holding the live index or its owner's lock.
+    /// `room` is a captured remaining passage allowance, rechecked on publication.
+    ///
+    /// # Errors
+    /// The captured settings name no available embedding model.
+    pub fn build(
+        settings: &Settings,
+        version: &str,
+        passages: &[(u32, String)],
+        room: usize,
+    ) -> Result<Self, Refused> {
+        let model = embedder(settings)
+            .ok_or_else(|| Refused(format!("no embedding model {}", settings.embedding)))?;
+        Ok(Self::using(
+            &*model,
+            version,
+            passages,
+            room.min(settings.passages),
+        ))
+    }
+    fn using(model: &dyn Embedder, version: &str, passages: &[(u32, String)], room: usize) -> Self {
+        let rows = passages
+            .iter()
+            .take(room)
+            .enumerate()
+            .map(|(seq, (page, text))| {
+                (
+                    *page,
+                    u32::try_from(seq).unwrap_or(u32::MAX),
+                    text.clone(),
+                    model.embed(text),
+                )
+            })
+            .collect::<Vec<_>>();
+        Self {
+            model: model.name().to_owned(),
+            dims: model.dims(),
+            version: version.to_owned(),
+            not_kept: u64::try_from(passages.len().saturating_sub(rows.len())).unwrap_or(u64::MAX),
+            rows,
+        }
+    }
+}
+
 /// The passage index.
 pub struct Index {
     embedder: Box<dyn Embedder>,
@@ -257,25 +312,47 @@ impl Index {
             .is_some_and(|((v, _, _), _)| v == version)
     }
 
+    /// Remaining captured passage allowance, without copying the corpus.
+    pub fn room(&self) -> usize {
+        self.limit.saturating_sub(self.passages.len())
+    }
+
     /// Add one document version's passages (again: nothing changes).
     pub fn add(&mut self, version: &str, passages: &[(u32, String)]) {
         if self.has(version) {
             return;
         }
-        for (seq, (page, text)) in passages.iter().enumerate() {
+        let prepared = Prepared::using(&*self.embedder, version, passages, self.room());
+        // Prepared with this exact model above; publication cannot mismatch it.
+        self.insert_prepared(prepared);
+    }
+
+    /// Publish already-computed embeddings only after their document records are sealed.
+    ///
+    /// # Errors
+    /// The prepared model differs from this startup's captured index policy.
+    pub fn add_prepared(&mut self, prepared: Prepared) -> Result<(), Refused> {
+        if prepared.model != self.model() || prepared.dims != self.embedder.dims() {
+            return Err(Refused(
+                "prepared document model differs from the active index".into(),
+            ));
+        }
+        self.insert_prepared(prepared);
+        Ok(())
+    }
+
+    fn insert_prepared(&mut self, prepared: Prepared) {
+        if self.has(&prepared.version) {
+            return;
+        }
+        self.not_kept = self.not_kept.saturating_add(prepared.not_kept);
+        for (page, seq, text, vector) in prepared.rows {
             if self.passages.len() >= self.limit {
-                self.not_kept += 1;
+                self.not_kept = self.not_kept.saturating_add(1);
                 continue;
             }
-            let vector = self.embedder.embed(text);
-            self.passages.insert(
-                (
-                    version.to_owned(),
-                    *page,
-                    u32::try_from(seq).unwrap_or(u32::MAX),
-                ),
-                (text.clone(), vector),
-            );
+            self.passages
+                .insert((prepared.version.clone(), page, seq), (text, vector));
         }
     }
 
@@ -321,7 +398,12 @@ impl Index {
         let mut index = Self::new(settings)?;
         for (version, kind) in kept {
             let bytes = store
-                .get(ring, version)
+                .get_bounded(
+                    ring,
+                    version,
+                    std::num::NonZeroUsize::new(settings.document_bytes)
+                        .ok_or_else(|| Refused("invalid document_bytes".into()))?,
+                )
                 .map_err(|e| Refused(e.to_string()))?;
             index.add(version, &passages(*kind, &bytes, settings)?);
         }
