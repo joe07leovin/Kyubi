@@ -20,4 +20,6 @@ SCADA/HMI project reader; map cross-check; S7, CIP and OPC DA read adapters.
 | 1+4 identity, probe | 953f2159 | Browse with a probe: FC 43/14 identity, bounded rounds, browse names with values; `identity_first_then_a_bounded_probe_reports_what_it_saw` |
 | 3 import | 138da0b4 | kyubi-documents registers: CSV/text tables and manual PDF rows to register findings (row as evidence); proposed_pack; kind registers |
 | 5 coverage | (this commit) | packaging/must-ship.toml; `package_adapters.py --coverage`; bundle's last line; `test_the_bundle_reports_which_must_ship_read_adapters_are_missing` (S7, EtherNet/IP, OPC DA missing) |
+| cross-check | c2d9bf62 | physics.toml ranges per unit; `cross_check`: values outside the unit's range, not numbers, or unnamed by meanings; `observed_values_that_contradict_a_claimed_type_scale_or_unit_are_flagged` |
+| SCADA reader | 39c42498 | kyubi-documents scada: Ignition, FUXA, JSON tag lists, WinCC, any tag table (config/scada-profiles.toml); kind scada |
 | waits | | Excel register lists (save as CSV; no xlsx reader in the documents engine); real makers' maps with licences; the engine side of discovery (turning probe names into proposals in the screens); SCADA reader, cross-check, S7, CIP, OPC DA next |
