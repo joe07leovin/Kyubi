@@ -22,12 +22,13 @@ use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 use sha2::{Digest as _, Sha256};
 
 /// The folders a document kind is put in, beside the configuration.
-const FOLDERS: [(&str, Kind); 5] = [
+const FOLDERS: [(&str, Kind); 6] = [
     ("dexpi", Kind::Dexpi),
     ("datasheets", Kind::Datasheet),
     ("logbooks", Kind::Logbook),
     ("pids", Kind::Pid),
     ("registers", Kind::Registers),
+    ("scada", Kind::Scada),
 ];
 
 /// What the thread holds and the Look reads.

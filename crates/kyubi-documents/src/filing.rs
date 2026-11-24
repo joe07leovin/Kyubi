@@ -29,6 +29,13 @@ pub fn guess_kind(name: &str, bytes: &[u8]) -> Option<Kind> {
     {
         return Some(Kind::Registers);
     }
+    if [".json", ".csv", ".txt", ".tsv"]
+        .iter()
+        .any(|e| lower.ends_with(e))
+        && crate::scada::is_project(bytes)
+    {
+        return Some(Kind::Scada);
+    }
     let text = [".txt", ".log", ".csv", ".md"]
         .iter()
         .any(|ext| lower.ends_with(ext));

@@ -17,6 +17,7 @@ pub mod logbook;
 pub mod pdf;
 pub mod pid;
 pub mod registers;
+pub mod scada;
 pub mod settings;
 pub mod side;
 pub mod store;
@@ -40,6 +41,8 @@ pub enum Kind {
     Pid,
     /// A Modbus register map as a table (CSV or text).
     Registers,
+    /// A SCADA/HMI project export (JSON or a tag table).
+    Scada,
 }
 
 impl Kind {
@@ -51,6 +54,7 @@ impl Kind {
             Self::Logbook => "logbook",
             Self::Pid => "pid",
             Self::Registers => "registers",
+            Self::Scada => "scada",
         }
     }
 
@@ -62,6 +66,7 @@ impl Kind {
             "logbook" => Self::Logbook,
             "pid" => Self::Pid,
             "registers" => Self::Registers,
+            "scada" => Self::Scada,
             _ => return None,
         })
     }
@@ -389,6 +394,7 @@ pub fn read(kind: Kind, bytes: &[u8], settings: &Settings) -> Result<Read, Refus
             (pages.len(), findings)
         }
         Kind::Logbook => (1, logbook::read(bytes, settings)?),
+        Kind::Scada => (1, scada::read(bytes, settings)?),
         Kind::Registers => {
             let text = std::str::from_utf8(bytes)
                 .map_err(|_| refused("a register table is UTF-8 text"))?;
