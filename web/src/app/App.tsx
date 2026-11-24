@@ -204,7 +204,8 @@ function Workspace() {
         if (!askOpen) { setAskMode(entry.id === 'rules' ? 'rule' : 'data'); }
         setNoticesOpen(false);
         setAskOpen(true);
-        document.querySelector<HTMLElement>('.ask-panel [data-ask]:not([hidden]) > :not([hidden]) textarea')?.focus();
+        [...document.querySelectorAll<HTMLTextAreaElement>('.ask-panel [data-ask] textarea')]
+          .find((input) => input.closest('[hidden], [inert]') === null)?.focus();
       }
       if (event.key === 'Escape' && active !== null && !event.defaultPrevented) {
         setNoticesOpen(false);

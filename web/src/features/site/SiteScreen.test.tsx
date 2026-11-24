@@ -33,10 +33,11 @@ describe('Site', () => {
     expect(document.body.textContent).not.toMatch(/not available|in this version/iu);
     // Machines below.
     expect(await screen.findByText('Press 1')).toBeTruthy();
-    // Adding a source is a plain link under the In boxes.
+    // Overview has one filled action, under the In boxes.
     const add = within(inbound).getByRole('link', { name: t.addSource });
     expect(add.getAttribute('href')).toBe('#/setup?step=sources');
-    expect(add.className).toBe('flow-add');
+    expect(container.querySelectorAll('.btn')).toHaveLength(1);
+    expect(container.querySelector('.btn')).toBe(add);
     expectAccessible(container);
   });
 

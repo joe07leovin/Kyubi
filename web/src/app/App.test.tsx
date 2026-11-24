@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { en } from '../strings/en';
 import { expectAccessible } from '../test/a11y';
 import { fakeEngine, ok, refuse, settings, type Handler } from '../test/fakeEngine';
-import { NOW, readings, ruleDetail, ruleList, sources, unsure, tag, liveReading } from '../test/samples';
+import { NOW, askClaude, readings, ruleDetail, ruleList, sources, unsure, tag, liveReading } from '../test/samples';
 import { App } from './App';
 
 function go(hash: string) {
@@ -34,6 +35,25 @@ beforeEach(() => {
 });
 
 describe('App', () => {
+  it('unmounts the closed Ask frame and preserves its draft when reopened', async () => {
+    localStorage.setItem('kyubi.panel.width', '360');
+    const { container } = await logIn({
+      'look:sources': ok(sources),
+      'look:ask_setup': ok(askClaude),
+      '/v1/data/views': ok({ views: [], answer_rows: 1, answer_bytes: 1, time_ms: 1, view_rows: 1 }),
+    });
+    expect(container.querySelector('aside.ask-panel')).toBeNull();
+    const toggle = screen.getByRole('button', { name: en.ask });
+    fireEvent.click(toggle);
+    expect(container.querySelector<HTMLElement>('.shell')?.style.getPropertyValue('--panel-preferred')).toBe('360px');
+    const question = await screen.findByRole('combobox', { name: en.data.label });
+    await userEvent.type(question, 'Show press temperatures');
+    fireEvent.click(screen.getByRole('button', { name: en.r3.closeAsk }));
+    await waitFor(() => { expect(container.querySelector('aside.ask-panel')).toBeNull(); });
+    fireEvent.click(toggle);
+    expect(await screen.findByRole('combobox', { name: en.data.label })).toHaveProperty('value', 'Show press temperatures');
+  });
+
   it('starts with Ask closed and remembers opening, closing and theme without changing the URL', async () => {
     const { fake, unmount } = await logIn({ 'look:sources': ok(sources) });
     expect(screen.queryByRole('complementary', { name: en.ask })).toBeNull();

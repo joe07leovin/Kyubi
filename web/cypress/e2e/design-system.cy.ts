@@ -3,7 +3,7 @@ import type axe from 'axe-core';
 import { en } from '../../src/strings/en';
 
 import { login, reviewClock } from '../support/disposable';
-import { askClaude } from '../../src/test/samples';
+import { askClaude, sources } from '../../src/test/samples';
 
 declare global { interface Window { axe?: typeof axe } }
 
@@ -129,17 +129,25 @@ describe('design-system gate', () => {
         expect(style.color, 'secondary text is blued').to.equal(blued);
       });
     });
-    // The Ask panel eases in over --dur-base, transform and opacity only.
+    // The shared panel eases in over its motion token.
     cy.contains('button', en.ask).click();
     cy.get('.ask-panel').should(($panel) => {
       const style = getComputedStyle($panel[0]);
       expect(style.animationName).to.equal('k-slide-in');
-      expect(style.animationDuration).to.equal('0.18s');
+      expect(style.animationDuration).to.equal('0.2s');
     });
+    cy.get(`button[aria-label="${en.r3.closeAsk}"]`).click();
+    cy.get('aside.ask-panel').should('not.exist');
   });
 
   it('remembers Ask locally and dismisses only the current fault', () => {
     withAsk();
+    let failed = false;
+    cy.intercept('POST', '/v1/look', (request) => {
+      const body: unknown = request.body;
+      if (typeof body !== 'object' || body === null || !('operation' in body) || body.operation !== 'sources') { return; }
+      request.reply({ body: failed ? sources : { ...sources, sources: sources.sources.slice(0, 1) } });
+    });
     login('/#/');
     cy.get('aside[aria-label="Ask"]').should('not.exist');
     cy.contains('.top-bar button', en.ask).click();
@@ -151,11 +159,14 @@ describe('design-system gate', () => {
     cy.reload();
     cy.get('aside[aria-label="Ask"]').should('be.visible');
     cy.get(`button[aria-label="${en.r3.closeAsk}"]`).click();
-    cy.get(`button[aria-label="${en.r3.hideFault}"]`).click();
+    cy.get('aside.ask-panel').should('not.exist').then(() => { failed = true; });
+    cy.get(`button[aria-label="${en.notifications.dismissToast}"]`).click();
+    cy.get('.notification-toast').should('not.exist');
     cy.get('.band').should('not.exist');
     cy.get('.state-fault').should('have.length.greaterThan', 0);
     cy.reload();
     cy.get('.state-fault').should('have.length.greaterThan', 0);
+    cy.get('.notification-toast').should('not.exist');
     cy.get('.band').should('not.exist');
     cy.get('aside[aria-label="Ask"]').should('not.exist');
     cy.window().then((win) => { expect(win.localStorage.getItem('kyubi.viewer.preferences.v1')).not.to.contain('disposable-screen-check-only'); });
