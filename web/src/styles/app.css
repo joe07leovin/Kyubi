@@ -1488,3 +1488,8 @@ button.rel-box:focus-visible { outline: var(--focus) solid var(--blued); outline
 @container (width < 48em) {
   .trend-slots:has(.trend-side) { grid-template-columns: minmax(0, 1fr); }
 }
+
+.source-field { min-width: 0; }
+.source-field[data-tone='fault'] { background: var(--tint-error); }
+.source-connect { display: grid; gap: var(--space-3); min-width: 0; }
+.pkg-open:has(> .source-connect) { border: 0; background: transparent; padding: 0; }

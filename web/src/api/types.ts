@@ -347,6 +347,7 @@ export interface SetupField {
   readonly id: string;
   readonly label: string;
   readonly help: string;
+  readonly essential?: boolean | undefined;
   readonly required: boolean;
   readonly max_bytes: number;
   readonly kind: FieldKind;
@@ -399,6 +400,7 @@ export interface FoundPoint {
 }
 
 export interface DraftTest {
+  readonly field?: string | null | undefined;
   readonly at_ms: number;
   readonly ok: boolean;
   readonly cause: string | null;

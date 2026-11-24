@@ -24,7 +24,7 @@ export interface DraftEdit {
   /** Two edits in one action (save, then test): the second is reviewed on the draft the first left. */
   readonly then: (first: SetupEdit, second: SetupEdit, done: () => void) => void;
   /** Several edits in order, each on the draft the one before left; stops at the first refused. */
-  readonly chain: (edits: readonly SetupEdit[], done: () => void) => void;
+  readonly chain: (edits: readonly SetupEdit[], done: () => void, testRefused?: () => void) => void;
 }
 
 export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdit {
@@ -63,7 +63,7 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
       return null;
     }
   };
-  const run = (edits: readonly SetupEdit[], done: () => void) => {
+  const run = (edits: readonly SetupEdit[], done: () => void, testRefused?: () => void) => {
     const first = edits[0];
     if (busy || first === undefined) {
       return;
@@ -73,8 +73,13 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
     setProgress(null);
     const one = (on: string, edit: SetupEdit) => engineChange(() => client.reviewSetup(on, edit).then((review) => client.applySetup(review)), setProgress);
     void sequence(edits, async (edit, completed) => {
-      const on = completed === 0 ? view.view : (await within(settings.change_wait_ms, (signal) => client.setupDraft(signal))).view;
-      return one(on, edit);
+      if (completed === 0) { return one(view.view, edit); }
+      const next = await within(settings.change_wait_ms, (signal) => client.setupDraft(signal));
+      if (edit.edit === 'browse' && edits[completed - 1]?.edit === 'test'
+        && next.draft.sources.find((source) => source.id === edit.id)?.test?.ok !== true) {
+        return { kind: 'refused', code: 'invalid_request' };
+      }
+      return one(next.view, edit);
     }).then(async ({ outcome, completed }) => {
       if (outcome.kind === 'done') {
         if (current.current !== view.view) {
@@ -94,6 +99,7 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
         const partial = en.changePartial(completed, edits.length);
         const cause = outcome.kind === 'refused' && outcome.code === 'invalid_request' ? await testCause(edits) : null;
         setProblem(cause === null ? partial : `${partial} ${t.testRefused(cause)}`);
+        if (cause !== null) { testRefused?.(); }
         return;
       }
       if (outcome.kind === 'unreachable') {
@@ -109,5 +115,5 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
       setProblem(outcome.code === 'conflict' ? t.conflict : cause !== null ? t.testRefused(cause) : outcome.code === 'invalid_request' ? t.badValue : en.refused[outcome.code]);
     });
   };
-  return { busy, running, progress, problem, clear: () => { setProblem(null); }, submit: (edit, done) => { run([edit], done); }, then: (first, second, done) => { run([first, second], done); }, chain: (edits, done) => { run(edits, done); } };
+  return { busy, running, progress, problem, clear: () => { setProblem(null); }, submit: (edit, done) => { run([edit], done); }, then: (first, second, done) => { run([first, second], done); }, chain: (edits, done, testRefused) => { run(edits, done, testRefused); } };
 }
