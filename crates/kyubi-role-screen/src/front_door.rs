@@ -840,6 +840,12 @@ pub(crate) struct Ports {
     uploads: Mutex<()>,
 }
 
+impl Drop for Ports {
+    fn drop(&mut self) {
+        self.documents.finish();
+    }
+}
+
 impl Ports {
     /// Start the latest-reading follower and the access log for this configuration.
     ///
@@ -2600,7 +2606,9 @@ impl api::Uploads for Ports {
         let content = base64::engine::general_purpose::STANDARD
             .decode(file.content.as_bytes())
             .map_err(|_| api::Error::InvalidRequest)?;
-        self.documents.upload(&file, &content)
+        self.documents
+            .upload(file, content, (self.now)().get())
+            .await
     }
 }
 
@@ -2718,7 +2726,7 @@ impl api::Jobs for Ports {
 
 #[cfg(test)]
 #[path = "front_door_tests.rs"]
-mod tests;
+pub(crate) mod tests;
 
 #[path = "front_door_hub.rs"]
 mod hub;

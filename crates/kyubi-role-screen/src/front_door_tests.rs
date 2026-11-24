@@ -2062,6 +2062,18 @@ fn documents(ports: &Ports, search: Option<&str>) -> api::DocumentsView {
     }
 }
 
+pub(crate) fn document_keys(config: &Path) -> kyubi_security::keyring::KeyRing {
+    let keys = kyubi_collector::at_rest::keys(config);
+    kyubi_security::keys::KeyProvider::issue_recovery(&keys).unwrap();
+    kyubi_security::keyring::KeyRing::open_or_create(
+        &kyubi_collector::at_rest::ring_file(config),
+        &keys,
+        NonZeroUsize::new(1 << 20).unwrap(),
+        AT,
+    )
+    .unwrap()
+}
+
 fn documents_kept(ports: &Ports, count: usize) -> api::DocumentsView {
     for _ in 0..600 {
         let view = documents(ports, None);
@@ -2071,6 +2083,301 @@ fn documents_kept(ports: &Ports, count: usize) -> api::DocumentsView {
         std::thread::sleep(Duration::from_millis(50));
     }
     panic!("the documents were not kept");
+}
+
+const PRIVATE_DOCUMENT: &str =
+    "2026-11-23 09:00 P-101 N03-private-document-phrase-before-restart\n";
+
+fn private_upload() -> api::DocumentUpload {
+    use base64::Engine as _;
+    api::DocumentUpload {
+        name: "private-log.txt".into(),
+        kind: Some("logbook".into()),
+        from: None,
+        content: base64::engine::general_purpose::STANDARD.encode(PRIVATE_DOCUMENT.as_bytes()),
+    }
+}
+
+fn assert_no_owned_plaintext(dir: &Path) {
+    let marker = PRIVATE_DOCUMENT.split_whitespace().last().unwrap();
+    for (path, bytes) in ask_setup_tests::files(dir) {
+        assert!(
+            !bytes
+                .windows(marker.len())
+                .any(|part| part == marker.as_bytes()),
+            "plaintext document in {}",
+            path.display()
+        );
+    }
+}
+
+#[test]
+fn document_key_reads_use_site_limits_and_never_fall_back_on_policy_damage() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    document_keys(&config);
+    let key_file = kyubi_collector::at_rest::ring_file(&config);
+    let original_key = std::fs::read(&key_file).unwrap();
+    assert!(crate::front_door_documents::ring(&config).is_some());
+    let mut policy = kyubi_collector::settings::bootstrap();
+    policy.runtime.runtime_input_max_bytes = NonZeroUsize::MIN;
+    policy.validate().unwrap();
+    let repository = kyubi_collector::settings::path(&config);
+    drop(kyubi_config::Database::open(&repository, policy, pinned()).unwrap());
+    assert!(
+        crate::front_door_documents::ring(&config).is_none(),
+        "site key-read budget must be honored"
+    );
+    std::fs::write(&repository, b"damaged settings fixture, do not replace").unwrap();
+    assert!(
+        crate::front_door_documents::ring(&config).is_none(),
+        "damaged policy must not select bootstrap"
+    );
+    assert_eq!(std::fs::read(&key_file).unwrap(), original_key);
+}
+
+#[test]
+fn document_upload_refuses_missing_and_damaged_keys_before_persisting_content() {
+    use api::Uploads as _;
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    assert_eq!(
+        run(async { ports.upload(&person("engineer"), private_upload()).await }),
+        Err(api::Error::Unavailable)
+    );
+    document_keys(&config);
+    let damaged = b"damaged key ring, do not replace";
+    let ring_path = kyubi_collector::at_rest::ring_file(&config);
+    std::fs::write(&ring_path, damaged).unwrap();
+    assert_eq!(
+        run(async { ports.upload(&person("engineer"), private_upload()).await }),
+        Err(api::Error::Unavailable)
+    );
+    assert_eq!(std::fs::read(&ring_path).unwrap(), damaged);
+    assert!(!dir.path().join("documents").exists());
+    assert!(!dir.path().join("state/documents-log").exists());
+    closed_access(&config, ports);
+    assert_no_owned_plaintext(dir.path());
+}
+
+#[test]
+fn an_unsealable_upload_is_not_acknowledged_and_retries_from_encrypted_content() {
+    use api::Uploads as _;
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let ring = document_keys(&config);
+    let log = dir.path().join("state/documents-log");
+    std::fs::write(&log, b"fixture blocks directory creation").unwrap();
+    let ports = ports(&config);
+    assert_eq!(
+        run(async { ports.upload(&person("engineer"), private_upload()).await }),
+        Err(api::Error::AuditUnavailable)
+    );
+    assert!(documents(&ports, None).documents.is_empty());
+    let store =
+        kyubi_documents::store::Store::open(&crate::front_door_documents::store_dir(&config))
+            .unwrap();
+    let version = kyubi_documents::version(PRIVATE_DOCUMENT.as_bytes());
+    assert_eq!(
+        store.get(&ring, &version).unwrap().as_slice(),
+        PRIVATE_DOCUMENT.as_bytes()
+    );
+    let encrypted = std::fs::read(
+        crate::front_door_documents::store_dir(&config).join(format!("{version}.kyd")),
+    )
+    .unwrap();
+    assert!(
+        !encrypted
+            .windows(PRIVATE_DOCUMENT.len())
+            .any(|bytes| bytes == PRIVATE_DOCUMENT.as_bytes())
+    );
+    std::fs::remove_file(&log).unwrap();
+    let kept = run(async { ports.upload(&person("engineer"), private_upload()).await }).unwrap();
+    assert_eq!(kept.version, version);
+    assert_eq!(documents(&ports, None).documents.len(), 1);
+}
+
+/// An owned child, stopped only by the parent after publication/recovery, keeps files open
+/// exactly as the real engine does. It never touches a configured user workspace.
+#[test]
+fn document_crash_process_fixture() {
+    use api::Uploads as _;
+    use std::io::Write as _;
+    let Some(config) = std::env::var_os("KYUBI_DOCUMENT_CRASH_FIXTURE") else {
+        return;
+    };
+    let config = PathBuf::from(config);
+    let ports = ports(&config);
+    let expected = kyubi_documents::version(PRIVATE_DOCUMENT.as_bytes());
+    if std::env::var_os("KYUBI_DOCUMENT_CRASH_REOPEN").is_none() {
+        let kept =
+            run(async { ports.upload(&person("engineer"), private_upload()).await }).unwrap();
+        assert_eq!(kept.version, expected);
+        assert!(!kept.known);
+    }
+    let view = documents(&ports, None);
+    assert_eq!(view.documents.len(), 1);
+    assert_eq!(view.documents[0].version, expected);
+    let ring = crate::front_door_documents::ring(&config).unwrap();
+    let store = kyubi_documents::store::Store::open(
+        &kyubi_collector::state::dir(&config).join("documents"),
+    )
+    .unwrap();
+    assert_eq!(
+        store.get(&ring, &expected).unwrap().as_slice(),
+        PRIVATE_DOCUMENT.as_bytes()
+    );
+    println!("DOCUMENT_READY");
+    std::io::stdout().flush().unwrap();
+    let mut line = String::new();
+    std::io::stdin().read_line(&mut line).unwrap();
+    panic!("the parent must kill this owned crash fixture");
+}
+
+#[test]
+fn encrypted_upload_and_sealed_excerpts_survive_process_death_and_reopen_without_plaintext() {
+    use std::io::{BufRead as _, BufReader};
+    use std::process::{Command, Stdio};
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    document_keys(&config);
+    // General telemetry encryption is explicitly off: document excerpts must still encrypt.
+    std::fs::write(
+        config.with_file_name("encryption.toml"),
+        "encrypt = false\nrotate_days = 0\n",
+    )
+    .unwrap();
+    for reopen in [false, true] {
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        command
+            .args([
+                "--exact",
+                "front_door::tests::document_crash_process_fixture",
+                "--nocapture",
+            ])
+            .env("KYUBI_DOCUMENT_CRASH_FIXTURE", &config)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit());
+        if reopen {
+            command.env("KYUBI_DOCUMENT_CRASH_REOPEN", "1");
+        }
+        let mut child = command.spawn().unwrap();
+        let output = child.stdout.take().unwrap();
+        let (ready, waiting) = std::sync::mpsc::sync_channel(1);
+        let reading = std::thread::spawn(move || {
+            let mut output = BufReader::new(output);
+            loop {
+                let mut line = String::new();
+                match output.read_line(&mut line) {
+                    Ok(0) | Err(_) => {
+                        let _ = ready.send(false);
+                        break;
+                    }
+                    Ok(_) if line.trim_end().ends_with("DOCUMENT_READY") => {
+                        let _ = ready.send(true);
+                        break;
+                    }
+                    Ok(_) => {}
+                }
+            }
+        });
+        let ready = waiting.recv_timeout(Duration::from_secs(30));
+        let _ = child.kill();
+        let ended = child.wait().unwrap();
+        reading.join().unwrap();
+        assert_eq!(
+            ready,
+            Ok(true),
+            "fixture failed before publication: {ended}"
+        );
+        assert!(
+            !dir.path().join("documents").exists(),
+            "no owned copy in watched originals"
+        );
+        assert_no_owned_plaintext(dir.path());
+    }
+}
+
+#[test]
+fn old_plain_document_records_reopen_and_new_uploads_append_without_rewriting_them() {
+    use api::Uploads as _;
+    use kyubi_core::LogStore as _;
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let ring = document_keys(&config);
+    let settings = kyubi_documents::Settings::shipped().unwrap();
+    let text = b"2026-11-20 10:00 P-101 old shift note\n";
+    let store = kyubi_documents::store::Store::open(&dir.path().join("state/documents")).unwrap();
+    let (version, _) = store.put(&ring, text).unwrap();
+    let records = kyubi_documents::Documents::new(&settings)
+        .keep(
+            "old-note.txt",
+            kyubi_documents::Kind::Logbook,
+            text,
+            &settings,
+            AT,
+        )
+        .unwrap();
+    let log_id = kyubi_core::LogId::derived(EdgeId::new("edge-test").unwrap());
+    let log_dir = dir.path().join("state/documents-log");
+    let policy = kyubi_collector::settings::effective(&config)
+        .unwrap()
+        .storage;
+    let owners: kyubi_core::KindOwners = Arc::new(kyubi_documents::owners());
+    let original = run(async {
+        let wal_config = kyubi_wal::WalConfig::builder(
+            &log_dir,
+            log_id,
+            kyubi_wal::LogMode::Sealing,
+            Arc::new(kyubi_collector::log_view::NoAlarms),
+        )
+        .plaintext("legacy fixture written before required document encryption")
+        .policy(policy)
+        .owners(owners.clone())
+        .build()
+        .unwrap();
+        let mut wal = kyubi_wal::WalWriter::<kyubi_wal::Sealing>::open(wal_config)
+            .await
+            .unwrap();
+        wal.append(
+            records
+                .iter()
+                .map(kyubi_core::Record::of)
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+        let original = wal
+            .reader()
+            .rows_since_blocking(None, kyubi_core::Limit::new(100).unwrap())
+            .unwrap();
+        wal.close().await.unwrap();
+        original
+    });
+    let ports = ports(&config);
+    assert_eq!(documents(&ports, None).documents[0].version, version);
+    // Keep a read-side reference across owner shutdown, as the worker can do between
+    // queue turns. Shutdown must still join the writer and publish its final ACKED head.
+    let document_read_side = ports.documents.clone();
+    run(async { ports.upload(&person("engineer"), private_upload()).await }).unwrap();
+    assert_eq!(documents(&ports, None).documents.len(), 2);
+    closed_access(&config, ports);
+    let reader = kyubi_collector::log_view::open_with_policy(&log_dir, policy, &owners).unwrap();
+    let after = reader
+        .rows_since_blocking(None, kyubi_core::Limit::new(100).unwrap())
+        .unwrap();
+    assert!(after.len() > original.len());
+    for (before, after) in original.iter().zip(&after) {
+        assert_eq!(
+            before.to_bytes(),
+            after.to_bytes(),
+            "old sealed evidence was rewritten"
+        );
+    }
+    drop(document_read_side);
 }
 
 #[test]
@@ -2104,15 +2411,7 @@ fn documents_in_the_folder_are_kept_encrypted_searched_and_confirmed_through_the
             view.refused
         );
     }
-    let keys = kyubi_collector::at_rest::keys(&config);
-    kyubi_security::keys::KeyProvider::issue_recovery(&keys).unwrap();
-    kyubi_security::keyring::KeyRing::open_or_create(
-        &kyubi_collector::at_rest::ring_file(&config),
-        &keys,
-        NonZeroUsize::new(1 << 20).unwrap(),
-        AT,
-    )
-    .unwrap();
+    document_keys(&config);
     std::fs::copy(
         fixtures.join("p101-datasheet.pdf"),
         folder.join("datasheets/p101-datasheet.pdf"),
@@ -2213,15 +2512,7 @@ fn one_upload_flow_files_a_document_where_it_belongs_and_takes_over_ask_attachme
     use base64::Engine as _;
     let dir = tempfile::tempdir().unwrap();
     let config = config_in(dir.path());
-    let keys = kyubi_collector::at_rest::keys(&config);
-    kyubi_security::keys::KeyProvider::issue_recovery(&keys).unwrap();
-    kyubi_security::keyring::KeyRing::open_or_create(
-        &kyubi_collector::at_rest::ring_file(&config),
-        &keys,
-        NonZeroUsize::new(1 << 20).unwrap(),
-        AT,
-    )
-    .unwrap();
+    document_keys(&config);
     // The ask-setup lane's attachments: content-addressed by SHA-256 with an index of names;
     // one is damaged (its bytes do not hash to its name).
     let uploads = dir.path().join("state/uploads");

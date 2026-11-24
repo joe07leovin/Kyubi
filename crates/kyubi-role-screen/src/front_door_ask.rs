@@ -634,6 +634,7 @@ mod tests {
         )
         .unwrap();
         let settings = crate::ask_setup::Settings::load(&config).unwrap();
+        crate::front_door::tests::document_keys(&config);
         let kept = crate::ask_setup::keep_upload(
             &config,
             &settings.uploads,

@@ -76,6 +76,36 @@ fn the_same_bytes_are_stored_once_encrypted_and_a_changed_file_does_not_open() {
 }
 
 #[test]
+fn bounded_reads_and_repeated_puts_refuse_oversized_or_damaged_existing_content() {
+    let dir = tempfile::tempdir().unwrap();
+    let ring = ring(dir.path());
+    let store = Store::open(&dir.path().join("documents")).unwrap();
+    let bytes = b"private version remains recoverable";
+    let (version, _) = store.put(&ring, bytes).unwrap();
+    assert_eq!(
+        store
+            .get_bounded(&ring, &version, NonZeroUsize::new(bytes.len()).unwrap())
+            .unwrap()
+            .as_slice(),
+        bytes
+    );
+    assert!(
+        store
+            .get_bounded(&ring, &version, NonZeroUsize::new(bytes.len() - 1).unwrap())
+            .is_err()
+    );
+    let path = dir.path().join("documents").join(format!("{version}.kyd"));
+    let mut damaged = std::fs::read(&path).unwrap();
+    *damaged.last_mut().unwrap() ^= 1;
+    std::fs::write(&path, &damaged).unwrap();
+    assert!(matches!(
+        store.put(&ring, bytes),
+        Err(StoreError::Damaged(_))
+    ));
+    assert_eq!(std::fs::read(&path).unwrap(), damaged);
+}
+
+#[test]
 fn a_name_keeps_its_versions_in_order_and_folders_are_views_over_links() {
     let mut side = Documents::new(&settings());
     let first = keep(

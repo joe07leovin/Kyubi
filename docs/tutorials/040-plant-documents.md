@@ -43,10 +43,13 @@ Every place a document can be added uses the same button and the same endpoint,
 - The Ask panel: **Add a document** under the question.
 - Drop files anywhere on a screen; a status line links to From drawings.
 
-Kyubi writes the file into the documents folder under its kind (`dexpi/`, `datasheets/`,
-`logbooks/`, `pids/`), guessing the kind from the content and name (XML is DEXPI, a PDF whose
+Like a locked filing cabinet, Kyubi puts away the uploaded pages and their extracts before
+returning a receipt. It stores uploaded bytes by their digest in the private encrypted store,
+guessing the kind from the content and name (XML is DEXPI, a PDF whose
 name says P&ID is a drawing, other PDFs are datasheets, text files are logbooks). The same bytes
-are kept once: uploading them again says "already kept". It then proposes where the document
+are kept once: uploading them again verifies the stored copy and says "already kept". The
+document's receipt and excerpts are sealed encrypted even when general telemetry encryption
+is off. Operator-owned files in the watched folders above stay where they are. It proposes where the document
 belongs: its kind, the machine or area it was added from, and any machine, area or site whose
 name appears in the document's findings or file name. From drawings shows "Files to: …";
 **Confirm** seals the decision and one link per proposed place (the folders are views over those
@@ -54,9 +57,13 @@ links); **Decline** files nothing.
 
 Files the Ask panel attached before this store existed (`<state>/uploads/<sha256>` with names in
 `<state>/uploads/index.jsonl`) are taken over on the next scan: a file is adopted only if its
-SHA-256 matches its name, so the same digest addresses it in the store.
+SHA-256 matches its name, so the same digest addresses it in the store. A verified owned
+plaintext duplicate is retired only after the encrypted content and sealed receipt exist.
+An interrupted retirement is reconciled on the next scan. Damaged copies are retained and
+reported for recovery; no watched original is removed.
 
-Largest upload: `limits.upload_bytes` in the front door settings (8 MiB by default).
+An upload must fit `document_bytes` in `documents.toml` and the front door's
+`limits.body_bytes`, including the base64 request overhead.
 
 ## Try it
 
@@ -64,10 +71,22 @@ Largest upload: `limits.upload_bytes` in the front door settings (8 MiB by defau
 cargo test -p kyubi-documents
 cargo test -p kyubi-role-screen documents_in_the_folder
 cargo test -p kyubi-role-screen one_upload_flow
+cargo test -p kyubi-role-screen --lib document_upload_refuses
+cargo test -p kyubi-role-screen --lib encrypted_upload_and_sealed_excerpts
+cargo test -p kyubi-role-screen --lib old_plain_document_records
 ```
 
 The fixtures are in `testdata/documents` (all EXAMPLE): a DEXPI file of a small pumping area, a
 two-page pump datasheet, a logbook and a P&ID text layer (`make_pdfs.py` rebuilds the PDFs).
+The upload checks must pass: no keys or damaged keys refuse before content is kept; a real
+fixture process is killed after a successful upload, reopened and killed again; every owned
+persisted file is checked for the private fixture phrase. Encrypted content and excerpts
+remain recoverable after restart, and earlier sealed records retain their original bytes.
+
+If upload reports unavailable keys, restore the site's keys before retrying. If storage or
+sealing fails, success is not acknowledged; reconcile by the document digest before retrying.
+The watched folders may contain historical copies with ambiguous ownership: review those
+with the site owner rather than deleting them automatically.
 
 ## Settings
 

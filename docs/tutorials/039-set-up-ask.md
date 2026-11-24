@@ -73,14 +73,16 @@ fetches no model and runs no download.
 ## Files sent with a question
 
 An attached file is kept by the engine before it is sent: its bytes under their SHA-256 in the
-state folder's `uploads/` (once, however often it is sent), and beside them an entry per upload
-(who, when, name, media type, size) in `<sha256>.json`. Each upload's access record is sealed
+state folder's `documents/<sha256>.kyd`, encrypted with the site's data keys (once, however often
+it is sent), with an owner-only entry per upload
+(who, when, name, media type, size) in `uploads/<sha256>.json` under that state folder. Each upload's access record is sealed
 first. The draft request carries the files' text as `documents` in its context, as data, never
 as instructions; the request's `request_bytes` still bounds it.
 
-Text only (`text/plain`, `text/csv`, `text/markdown`): this build has no PDF text extractor.
-The uploads folder is for the document store to take over by digest when it lands
-(main-work/document-engine): one upload flow for Ask, drawings, machine pages and drag and drop.
+Attachments require usable site data keys; missing or damaged keys refuse the upload.
+Text attachments support `text/plain`, `text/csv` and `text/markdown`. The document worker
+also adopts these encrypted attachments by digest. Drawings and manuals use the document
+upload flow described in [plant documents](040-plant-documents.md).
 
 ## Settings
 
@@ -96,8 +98,9 @@ door's `body_bytes`), `media_types`, `per_question`, `max_files`, `name_chars`, 
 - **Ask cannot connect with the local model.** The local server is not running on port 8080.
 - **`The site settings changed since this page read them...`** Someone else changed
   `site.toml`; the page reads it again, choose again.
-- **An upload is refused as too large.** `max_bytes` in `ask-setup.toml`; the folder holds at
-  most `max_files` files until the document store takes them over.
+- **An attachment is refused as too large or full.** `max_bytes` in `ask-setup.toml` bounds
+  one attachment; `max_files` counts distinct attachment digests, including retained upload
+  entries. Adoption by the document worker does not clear that quota.
 
 ## Two processes opening the secret store
 

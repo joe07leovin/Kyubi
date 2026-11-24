@@ -6,7 +6,7 @@
 //! SHA-256 in one engine-owned folder (`<state>/uploads`), each with its entries (who, when, name,
 //! type), for the document store to take over by digest.
 
-use anyhow::{Context as _, anyhow, bail};
+use anyhow::{Context as _, bail};
 use kyubi_engine_api as api;
 use sha2::{Digest as _, Sha256};
 use std::num::NonZeroUsize;
@@ -421,7 +421,7 @@ fn digest_name(name: &str) -> bool {
     name.len() == 64 && name.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-fn entries_of(path: &Path, settings: &UploadSettings) -> Vec<api::UploadView> {
+fn entries_of(path: &Path, settings: &UploadSettings) -> Result<Vec<api::UploadView>, api::Error> {
     // An entry is its name (up to four bytes a character) and a few short fields.
     let limit = settings
         .entries
@@ -431,10 +431,48 @@ fn entries_of(path: &Path, settings: &UploadSettings) -> Vec<api::UploadView> {
                 .saturating_mul(NonZeroUsize::MIN.saturating_add(3)),
         )
         .saturating_add(settings.entries.get().saturating_mul(512));
-    kyubi_fs::read_bounded(path, limit)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
+    match kyubi_fs::read_bounded(path, limit) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(unavailable),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) => Err(unavailable(error)),
+    }
+}
+
+/// Latest attachment name, read within the captured metadata budget.
+pub(crate) fn upload_name(
+    folder: &Path,
+    settings: &UploadSettings,
+    digest: &str,
+) -> Result<String, api::Error> {
+    if !digest_name(digest) {
+        return Err(api::Error::InvalidRequest);
+    }
+    entries_of(&folder.join(format!("{digest}.json")), settings)?
+        .pop()
+        .filter(|entry| entry.digest.0.to_string() == digest)
+        .map(|entry| entry.name)
+        .ok_or(api::Error::NotFound)
+}
+
+/// Bounded distinct attachment identities, including pre-encryption owned files.
+pub(crate) fn attachment_digests(
+    folder: &Path,
+    settings: &UploadSettings,
+) -> Result<Vec<String>, api::Error> {
+    let mut versions = std::collections::BTreeSet::new();
+    for entry in std::fs::read_dir(folder).map_err(unavailable)? {
+        let entry = entry.map_err(unavailable)?;
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        let digest = name.strip_suffix(".json").unwrap_or(name);
+        if digest_name(digest) {
+            versions.insert(digest.to_ascii_lowercase());
+            if versions.len() > settings.max_files.get() {
+                return Err(api::Error::Budget);
+            }
+        }
+    }
+    Ok(versions.into_iter().collect())
 }
 
 /// Keep a checked upload: its bytes under their SHA-256 (once), and its entry (who, when, name,
@@ -450,22 +488,24 @@ pub(crate) fn keep_upload(
     at_ms: i64,
 ) -> Result<api::UploadView, api::Error> {
     check_upload(upload, settings)?;
+    let ring = crate::front_door_documents::ring(config).ok_or(api::Error::Unavailable)?;
     let dir = uploads_dir(config);
     kyubi_fs::create_dir_durable(&dir).map_err(unavailable)?;
+    kyubi_fs::private_directory(&dir).map_err(unavailable)?;
     let digest = sha(upload.text.as_bytes());
     let name = kyubi_fs::hex::encode(&digest);
     let content = dir.join(&name);
-    if !content.is_file() {
-        let held = std::fs::read_dir(&dir)
-            .map_err(unavailable)?
-            .filter_map(Result::ok)
-            .filter(|e| e.file_name().to_str().is_some_and(digest_name))
-            .count();
-        if held >= settings.max_files.get() {
-            return Err(api::Error::Budget);
-        }
-        kyubi_fs::save(&content, upload.text.as_bytes()).map_err(unavailable)?;
+    let store =
+        kyubi_documents::store::Store::open(&crate::front_door_documents::store_dir(config))
+            .map_err(unavailable)?;
+    let held = attachment_digests(&dir, settings)?;
+    if !held.contains(&name) && held.len() >= settings.max_files.get() {
+        return Err(api::Error::Budget);
     }
+    // Reuse the document cipher/store, never a plaintext staging file.
+    store
+        .put(&ring, upload.text.as_bytes())
+        .map_err(unavailable)?;
     let view = api::UploadView {
         digest: api::Digest(kyubi_core::Hash32::from_bytes(digest)),
         name: upload.name.trim().to_owned(),
@@ -475,13 +515,38 @@ pub(crate) fn keep_upload(
         at_ms,
     };
     let entries_path = dir.join(format!("{name}.json"));
-    let mut entries = entries_of(&entries_path, settings);
+    let mut entries = entries_of(&entries_path, settings)?;
     entries.push(view.clone());
     let excess = entries.len().saturating_sub(settings.entries.get());
     entries.drain(..excess);
     let bytes = serde_json::to_vec(&entries).map_err(unavailable)?;
-    kyubi_fs::save(&entries_path, &bytes).map_err(unavailable)?;
+    kyubi_fs::save_private(&entries_path, &bytes).map_err(unavailable)?;
+    // Older copies used this digest-named plaintext file. Remove only a verified,
+    // owned duplicate after the encrypted content and metadata have been published.
+    retire_plaintext(&content, settings.max_bytes, &name)?;
     Ok(view)
+}
+
+/// Retire only a verified application-owned plaintext duplicate after durable encrypted
+/// publication. Callers must never pass an operator's watched original.
+pub(crate) fn retire_plaintext(
+    path: &Path,
+    limit: NonZeroUsize,
+    digest: &str,
+) -> Result<(), api::Error> {
+    match kyubi_fs::read_bounded(path, limit) {
+        Ok(bytes) if kyubi_documents::version(&bytes) == digest => {
+            match std::fs::remove_file(path) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+                Err(error) => return Err(unavailable(error)),
+            }
+            kyubi_fs::sync_dir(path.parent().ok_or(api::Error::Unavailable)?).map_err(unavailable)
+        }
+        Ok(_) => Err(api::Error::Unavailable),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(unavailable(error)),
+    }
 }
 
 /// An upload's text for a question, its bytes checked against its digest.
@@ -495,22 +560,38 @@ pub(crate) fn read_upload(
 ) -> Result<kyubi_base::role::AskDocument, api::Error> {
     let dir = uploads_dir(config);
     let name = digest.0.to_string();
-    let bytes = match kyubi_fs::read_bounded(&dir.join(&name), settings.max_bytes) {
-        Ok(bytes) => bytes,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(api::Error::NotFound),
-        Err(e) => return Err(unavailable(e)),
-    };
-    if sha(&bytes) != *digest.0.as_bytes() {
-        return Err(unavailable(anyhow!(
-            "upload {name} does not match its digest"
-        )));
+    if !dir.is_dir() {
+        return Err(api::Error::NotFound);
     }
-    let entry = entries_of(&dir.join(format!("{name}.json")), settings)
+    let ring = crate::front_door_documents::ring(config).ok_or(api::Error::Unavailable)?;
+    let store =
+        kyubi_documents::store::Store::open(&crate::front_door_documents::store_dir(config))
+            .map_err(unavailable)?;
+    if !store.has(&name) {
+        let legacy = match kyubi_fs::read_bounded(&dir.join(&name), settings.max_bytes) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Err(api::Error::NotFound);
+            }
+            Err(error) => return Err(unavailable(error)),
+        };
+        if sha(&legacy) != *digest.0.as_bytes() {
+            return Err(api::Error::Unavailable);
+        }
+        store.put(&ring, &legacy).map_err(unavailable)?;
+    }
+    let mut bytes = store
+        .get_bounded(&ring, &name, settings.max_bytes)
+        .map_err(unavailable)?;
+    let entry = entries_of(&dir.join(format!("{name}.json")), settings)?
         .pop()
+        .filter(|entry| entry.digest == *digest)
         .ok_or(api::Error::NotFound)?;
+    retire_plaintext(&dir.join(&name), settings.max_bytes, &name)?;
     Ok(kyubi_base::role::AskDocument {
         name: entry.name,
         media_type: entry.media_type,
-        text: String::from_utf8(bytes).map_err(|_| api::Error::Unavailable)?,
+        text: String::from_utf8(std::mem::take(&mut *bytes))
+            .map_err(|_| api::Error::Unavailable)?,
     })
 }

@@ -81,7 +81,7 @@ fn files_while(dir: &Path, open: bool) -> Vec<(PathBuf, Vec<u8>)> {
 }
 
 /// Every file under `dir`, each read (the engine has closed).
-fn files(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+pub(super) fn files(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     files_while(dir, false)
 }
 
@@ -291,6 +291,7 @@ fn an_ask_table_written_another_way_is_shown_but_not_changed() {
 fn uploads_are_bounded_and_kept_by_their_digest_with_an_entry_each() {
     let dir = TempDir::new().unwrap();
     let config = config_in(dir.path());
+    document_keys(&config);
     let ports = ports(&config);
     let limits = setup(&ports);
     let upload = |name: &str, media_type: &str, text: String| api::Upload {
@@ -346,7 +347,21 @@ fn uploads_are_bounded_and_kept_by_their_digest_with_an_entry_each() {
         .unwrap();
         let folder = ask_setup::uploads_dir(&config);
         let name = kept.digest.0.to_string();
-        assert_eq!(std::fs::read_to_string(folder.join(&name)).unwrap(), text);
+        assert!(!folder.join(&name).exists(), "no plaintext staging file");
+        let encrypted = crate::front_door_documents::store_dir(&config).join(format!("{name}.kyd"));
+        let stored = std::fs::read(&encrypted).unwrap();
+        assert!(
+            !stored
+                .windows(text.len())
+                .any(|bytes| bytes == text.as_bytes())
+        );
+        let settings = ask_setup::Settings::load(&config).unwrap();
+        assert_eq!(
+            ask_setup::read_upload(&config, &settings.uploads, &kept.digest)
+                .unwrap()
+                .text,
+            text
+        );
         let entries: Vec<api::UploadView> =
             serde_json::from_slice(&std::fs::read(folder.join(format!("{name}.json"))).unwrap())
                 .unwrap();
@@ -355,8 +370,7 @@ fn uploads_are_bounded_and_kept_by_their_digest_with_an_entry_each() {
             ["alice", "bob"]
         );
         // Bytes changed on disk are never sent as the upload.
-        std::fs::write(folder.join(&name), "changed").unwrap();
-        let settings = ask_setup::Settings::load(&config).unwrap();
+        std::fs::write(&encrypted, "changed").unwrap();
         assert_eq!(
             ask_setup::read_upload(&config, &settings.uploads, &kept.digest).err(),
             Some(api::Error::Unavailable)
@@ -372,4 +386,46 @@ fn uploads_are_bounded_and_kept_by_their_digest_with_an_entry_each() {
         2,
         "{sealed:?}"
     );
+}
+
+#[test]
+fn legacy_attachments_reopen_from_the_shared_encrypted_store_after_plaintext_retirement() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    document_keys(&config);
+    let settings = ask_setup::Settings::load(&config).unwrap();
+    let digest = api::Digest(kyubi_core::Hash32::from_bytes(
+        Sha256::digest(PRIVATE_DOCUMENT.as_bytes()).into(),
+    ));
+    let folder = ask_setup::uploads_dir(&config);
+    std::fs::create_dir_all(&folder).unwrap();
+    let name = digest.0.to_string();
+    let original = serde_json::to_vec(&vec![api::UploadView {
+        digest,
+        name: "legacy-log.txt".into(),
+        media_type: "text/plain".into(),
+        bytes: PRIVATE_DOCUMENT.len() as u64,
+        by: "engineer".into(),
+        at_ms: AT,
+    }])
+    .unwrap();
+    std::fs::write(folder.join(&name), PRIVATE_DOCUMENT).unwrap();
+    let metadata = folder.join(format!("{name}.json"));
+    std::fs::write(&metadata, &original).unwrap();
+    for _ in 0..2 {
+        let opened = ask_setup::read_upload(&config, &settings.uploads, &digest).unwrap();
+        assert_eq!(opened.text, PRIVATE_DOCUMENT);
+        assert_eq!(opened.name, "legacy-log.txt");
+        assert!(!folder.join(&name).exists());
+        assert_eq!(std::fs::read(&metadata).unwrap(), original);
+    }
+    let ring = crate::front_door_documents::ring(&config).unwrap();
+    let store =
+        kyubi_documents::store::Store::open(&crate::front_door_documents::store_dir(&config))
+            .unwrap();
+    assert_eq!(
+        store.get(&ring, &name).unwrap().as_slice(),
+        PRIVATE_DOCUMENT.as_bytes()
+    );
+    assert_no_owned_plaintext(dir.path());
 }

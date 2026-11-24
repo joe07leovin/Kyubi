@@ -4,6 +4,7 @@
 //! version is and what it is linked to; this keeps only its bytes. Nothing here is a folder:
 //! folders are views over links ([`crate::Documents::folder`]).
 use kyubi_security::keyring::{Algorithm, KeyRing, Sealed};
+use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
 
@@ -11,6 +12,11 @@ use zeroize::Zeroizing;
 const MAGIC: &[u8; 4] = b"KYD1";
 /// Nonce bytes of the cipher.
 const NONCE: usize = 12;
+/// Immutable KYD1 framing: magic, key id, algorithm, nonce and AEAD tag.
+const ENCODED_HEADER_BYTES: usize =
+    MAGIC.len() + std::mem::size_of::<u32>() + std::mem::size_of::<u8>() + NONCE;
+const ENCODED_TAG_BYTES: usize = 16;
+const ENCODED_OVERHEAD_BYTES: usize = ENCODED_HEADER_BYTES + ENCODED_TAG_BYTES;
 
 /// Why the store refused.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,7 +63,8 @@ impl Store {
     /// # Errors
     /// The folder cannot be made.
     pub fn open(dir: &Path) -> Result<Self, StoreError> {
-        std::fs::create_dir_all(dir).map_err(|e| StoreError::Disk(e.to_string()))?;
+        kyubi_fs::create_dir_durable(dir).map_err(|e| StoreError::Disk(e.to_string()))?;
+        kyubi_fs::private_directory(dir).map_err(|e| StoreError::Disk(e.to_string()))?;
         Ok(Self {
             dir: dir.to_owned(),
         })
@@ -80,12 +87,18 @@ impl Store {
     pub fn put(&self, ring: &KeyRing, bytes: &[u8]) -> Result<(String, bool), StoreError> {
         let version = crate::version(bytes);
         if self.has(&version) {
+            // Presence alone is not recoverability: never acknowledge damaged existing bytes.
+            self.get_bounded(
+                ring,
+                &version,
+                NonZeroUsize::new(bytes.len()).unwrap_or(NonZeroUsize::MIN),
+            )?;
             return Ok((version, false));
         }
         let sealed = ring
             .encrypt(&associated(&version), bytes)
             .map_err(|e| StoreError::Disk(e.to_string()))?;
-        let mut file = Vec::with_capacity(sealed.ciphertext.len() + 21);
+        let mut file = Vec::with_capacity(sealed.ciphertext.len() + ENCODED_HEADER_BYTES);
         file.extend_from_slice(MAGIC);
         file.extend_from_slice(&sealed.key.to_le_bytes());
         file.push(sealed.algorithm.code());
@@ -104,9 +117,43 @@ impl Store {
         if !self.has(version) {
             return Err(StoreError::Missing(version.to_owned()));
         }
-        let damaged = || StoreError::Damaged(version.to_owned());
         let file =
             std::fs::read(self.path(version)).map_err(|e| StoreError::Disk(e.to_string()))?;
+        Self::open_bytes(ring, version, &file)
+    }
+
+    /// Open a version within the caller's plaintext byte budget, including the fixed
+    /// encrypted-frame overhead in the disk read bound.
+    ///
+    /// # Errors
+    /// Missing, oversized, damaged or unavailable encrypted content. Nothing is replaced.
+    pub fn get_bounded(
+        &self,
+        ring: &KeyRing,
+        version: &str,
+        limit: NonZeroUsize,
+    ) -> Result<Zeroizing<Vec<u8>>, StoreError> {
+        if !self.has(version) {
+            return Err(StoreError::Missing(version.to_owned()));
+        }
+        let disk_limit = limit
+            .checked_add(ENCODED_OVERHEAD_BYTES)
+            .ok_or_else(|| StoreError::Disk("document byte budget overflow".into()))?;
+        let file = kyubi_fs::read_bounded(&self.path(version), disk_limit)
+            .map_err(|e| StoreError::Disk(e.to_string()))?;
+        let plain = Self::open_bytes(ring, version, &file)?;
+        if plain.len() > limit.get() {
+            return Err(StoreError::Disk("document exceeds its byte budget".into()));
+        }
+        Ok(plain)
+    }
+
+    fn open_bytes(
+        ring: &KeyRing,
+        version: &str,
+        file: &[u8],
+    ) -> Result<Zeroizing<Vec<u8>>, StoreError> {
+        let damaged = || StoreError::Damaged(version.to_owned());
         if file.len() < 4 + 4 + 1 + NONCE || &file[..4] != MAGIC {
             return Err(damaged());
         }

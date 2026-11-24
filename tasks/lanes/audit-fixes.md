@@ -129,8 +129,10 @@ type), fix it, and show that test passing. Finding 3 stays open until then.
 
 Owner-requested scope supersedes no historical package-audit result above.
 Branch: `main-work/audit-fixes`, based on `origin/main` `bc7a17b3`.
-Order: N01, N02, N05, N03, N04, N13, N14, N07, N15, N11, N12, N17, N18,
-then N06 after merging origin/main. N19 is owned elsewhere; N08–N10/N16 are not requested.
+Order: N01, N02, N05, N03, N04, N15, N13, N14, N07, N11, N12, N17, N18,
+then N06 after merging origin/main. Owner decision 2026-11-24: move N15 immediately
+before N13 so local workspace dependency changes receive their actual consumer gate,
+rather than an unrelated full-workspace run. N19 is owned elsewhere; N08–N10/N16 are not requested.
 N02 owner decision: refuse takeover until a site verifier is configured; local counters
 never establish cross-machine exclusion.
 
@@ -263,3 +265,58 @@ changes; all drafts must preserve intervening edits and pass the same required g
 The production change and this commit are N05 only. Continue with N03 after push;
 do not treat preparation as a completed finding. Other worktrees and the live service
 remain intact.
+
+
+### N03 — encrypted upload before sealed acknowledgement
+
+BUILT (native closure). Existing upload ports feed the existing document owner: usable site keys,
+private encrypted digest-addressed content, then sealed document records, then acknowledgement.
+Reuse the existing cipher/store and WAL append, including encrypted excerpts when telemetry
+encryption is disabled. Watched originals stay operator-owned; only verified owned legacy
+plaintext duplicates are retired after durable publication. Ask attachments reuse the same store.
+Acceptance: actual Uploads port, missing/damaged keys and blocked WAL refuse without plaintext;
+owned child is killed after acknowledgement and reopened with exact recoverable bytes; scan every
+owned persisted file for a private marker; preserve older sealed bytes and verify bounded reads.
+No cipher/record format, dependencies or production trust/configuration changes.
+Tutorials: 039-set-up-ask.md and 040-plant-documents.md. Storage quotas/immutable publisher
+concurrency are N04; incremental scanning N11; query allocation/admission N12; queue policy N17.
+
+Focused native proof: `target/audit-fixes-n03-focused.log`, 18 document and 81 screen-owner
+tests passed, including the real child kill/reopen, exact legacy sealed-byte preservation,
+owned plaintext retirement, key-policy damage/refusal and retry after blocked sealing.
+The compiler reported one unused import left by the change; it was removed before Clippy.
+Scoped formatting passed (`target/audit-fixes-n03-fmt.log`). The mandatory affected gate
+is pending; these are normal engine-port fixtures, not a browser/production-device claim.
+N05's hosted run 45303158015 also failed before every matrix job's first step; there are
+no executable platform logs. The owner has been asked for the unavailable failure annotation.
+The first affected run (`target/audit-fixes-n03-proof.log`) FAILED Clippy's question-mark
+lint in the missing-key branch. The branch now uses the equivalent `?` return, with no
+change to refusal behavior. Its owned gate tree was stopped after that diagnosed failure;
+already-exited children needed no termination. No other job/service was stopped. The fresh
+complete proof is `target/audit-fixes-n03-final-proof.log`; not a pass until its final marker.
+That second run passed Clippy but FAILED the numeric-constant architecture check on the
+new KYD1 header/tag/overhead byte constants. They now follow the existing `ENCODED_*`
+format-size convention, with unchanged values/format and no architecture rule or exception
+list change. The exact unchanged numeric-format test passed against the corrected source
+(`target/audit-fixes-n03-format-guard.log`). Its failed gate coordinator was stopped before
+its owned Cargo tree, and exit was observed. The fresh complete gate is now
+`target/audit-fixes-n03-closure-proof.log`; earlier failed runs are not proof.
+That gate passed formatting, Clippy and architecture but FAILED one legacy-preservation
+regression (80/81 screen cases): owner drop could return while the document worker held the
+last read-side Arc, before its close published the final ACKED head. Upload sealing itself
+had succeeded. Owner shutdown now explicitly queues stop, drains admitted work and joins
+the existing worker. Drop reuses the same finish method. The regression deliberately retains
+a second read-side Arc across shutdown; all original count and exact-byte assertions remain.
+The focused native regression passed (`target/audit-fixes-n03-shutdown-regression.log`),
+with no timeout, load or assertion relaxation. The complete fresh proof is
+`target/audit-fixes-n03-shutdown-proof.log`; it is pending, not a pass yet.
+
+Final native proof: `target/audit-fixes-n03-shutdown-proof.log`,
+`python tools/affected.py --base HEAD`, exit 0:
+`== clippy: ok`; `== architecture: ok` (55 passed); `== tests: ok`;
+`AFFECTED RUN PASSED: base HEAD, 5 crates, head 659c37e8`.
+212 cases passed including architecture and the five consumers' active tests; no ignored
+tests ran. The forced shutdown regression passed in this complete run, with exact earlier
+sealed bytes retained. Native Uploads-port/crash/reopen proof is recorded, not a browser or
+production-device rehearsal. Hosted Windows/Linux/macOS jobs failed before executing steps;
+Linux/macOS execution and the unavailable Actions failure annotation remain unverified.

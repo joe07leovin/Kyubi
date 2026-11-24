@@ -42,14 +42,6 @@ struct Shared {
     proposed: usize,
 }
 
-/// The folder a person's uploads of `kind` go to, beside the configuration.
-fn folder_of(kind: Kind) -> &'static str {
-    FOLDERS
-        .iter()
-        .find(|(_, k)| *k == kind)
-        .map_or("datasheets", |(sub, _)| sub)
-}
-
 /// A file's own name: no folder, no control character, not empty, bounded.
 fn plain_name(name: &str) -> bool {
     !name.trim().is_empty()
@@ -68,20 +60,36 @@ struct Attached {
 }
 
 /// A new document version: its records to seal and its passages.
-type NewVersion = (Vec<DocumentRecord>, Vec<(u32, String)>);
+type NewVersion = (Vec<DocumentRecord>, Vec<(u32, String)>, Option<PathBuf>);
 
 /// A record to seal, and where to say whether it was.
 type Seal = (DocumentRecord, mpsc::SyncSender<bool>);
 
+/// Uploaded bytes stay in the bounded worker queue until their encrypted version and
+/// sealed receipt are durable. They never enter the operator's watched folders.
+struct PendingUpload {
+    name: String,
+    kind: Kind,
+    from: Option<String>,
+    content: Vec<u8>,
+    at_ms: i64,
+}
+
+type UploadReply = tokio::sync::oneshot::Sender<Result<api::DocumentUploaded, api::Error>>;
+
+enum Work {
+    Record(Seal),
+    Upload(PendingUpload, UploadReply),
+    Stop,
+}
+
 /// The document engine's read side and its thread.
 pub(crate) struct DocumentSide {
     shared: RwLock<Shared>,
-    seal: Option<mpsc::SyncSender<Seal>>,
+    seal: Option<mpsc::SyncSender<Work>>,
     /// The engine's thread: joined when the side goes, so its log is closed before a next
     /// engine of this process opens it.
     thread: std::sync::Mutex<Option<std::thread::JoinHandle<()>>>,
-    /// The folder uploads are put in (scanned like every document folder).
-    folder: PathBuf,
     /// Largest document kept.
     document_bytes: usize,
 }
@@ -90,27 +98,47 @@ impl Drop for DocumentSide {
     fn drop(&mut self) {
         // Closing the queue ends the engine's loop; it closes its log, then its thread ends.
         drop(self.seal.take());
-        let thread = self.thread.get_mut().ok().and_then(Option::take);
-        // The engine's own thread can hold the last reference for a moment: it never joins
-        // itself (it is already on its way out).
+        self.finish();
+    }
+}
+
+impl DocumentSide {
+    /// Drain admitted work and close the log while its owner is still alive. A worker may
+    /// temporarily hold the last read-side Arc, so dropping an Arc alone is not a barrier.
+    pub(crate) fn finish(&self) {
+        let thread = self.thread.lock().ok().and_then(|mut slot| slot.take());
+        // A worker dropping its last read-side reference never joins itself.
         if let Some(thread) = thread
             && thread.thread().id() != std::thread::current().id()
         {
+            if let Some(seal) = &self.seal {
+                let _ = seal.send(Work::Stop);
+            }
             let _ = thread.join();
         }
     }
 }
 
 /// The site's data keys, when it has them: documents are kept only encrypted.
-fn ring(config: &Path) -> Option<KeyRing> {
+pub(crate) fn ring(config: &Path) -> Option<KeyRing> {
+    // Use the captured site's policy when present. An unreadable/invalid settings
+    // repository is refusal, never permission to fall back to a larger shipped budget.
+    let policy = kyubi_collector::settings::existing(config)
+        .ok()?
+        .map_or_else(kyubi_collector::settings::bootstrap, |snapshot| {
+            snapshot.policy
+        });
     KeyRing::existing(
         &kyubi_collector::at_rest::ring_file(config),
         &kyubi_collector::at_rest::keys(config),
-        kyubi_collector::settings::bootstrap()
-            .runtime
-            .runtime_input_max_bytes,
+        policy.runtime.runtime_input_max_bytes,
     )
     .ok()
+}
+
+/// One encrypted content store for direct uploads, watched copies and Ask attachments.
+pub(crate) fn store_dir(config: &Path) -> PathBuf {
+    kyubi_collector::state::dir(config).join("documents")
 }
 
 impl DocumentSide {
@@ -128,7 +156,7 @@ impl DocumentSide {
         let settings = Settings::for_config(config).map_err(anyhow::Error::msg)?;
         let state = kyubi_collector::state::dir(config);
         let log_dir = state.join("documents-log");
-        let store = Store::open(&state.join("documents")).map_err(|e| anyhow!("{e}"))?;
+        let store = Store::open(&store_dir(config)).map_err(|e| anyhow!("{e}"))?;
         let folder = config.parent().unwrap_or(Path::new(".")).join("documents");
         let state_dir = state.clone();
         let owners: kyubi_core::KindOwners = Arc::new(kyubi_documents::owners());
@@ -137,24 +165,15 @@ impl DocumentSide {
             .enable_all()
             .build()
             .context("cannot start the document engine")?;
-        let wal = kyubi_collector::at_rest::chosen(WalConfig::builder(
-            &log_dir,
-            LogId::derived(edge),
-            LogMode::Sealing,
-            Arc::new(kyubi_collector::log_view::NoAlarms),
-        ))
-        .policy(policy.storage)
-        .owners(owners.clone())
-        .build()
-        .map_err(|e| anyhow!("{e}"))?;
         let rebuild = Rebuild {
-            wal,
+            config: config.to_owned(),
+            log: LogId::derived(edge),
             log_dir,
             policy: policy.storage,
             owners,
             page,
         };
-        let (seal, seals) = mpsc::sync_channel::<Seal>(16);
+        let (seal, seals) = mpsc::sync_channel::<Work>(16);
         let side = Arc::new(Self {
             shared: RwLock::new(Shared {
                 documents: Documents::new(&settings),
@@ -165,7 +184,6 @@ impl DocumentSide {
             }),
             seal: Some(seal),
             thread: std::sync::Mutex::new(None),
-            folder: folder.clone(),
             document_bytes: settings.document_bytes,
         });
         let worker = Arc::downgrade(&side);
@@ -195,38 +213,51 @@ impl DocumentSide {
                         let Some(side) = worker.upgrade() else { break };
                         let records =
                             side.scan(&config, &folder, &state, &settings, &store, now().get());
-                        for (records, version_passages) in records {
+                        for (records, version_passages, legacy) in records {
                             let sealed = match rebuild.writer(&mut wal).await {
                                 Some(writer) => seal_all(writer, &records).await,
                                 None => false,
                             };
-                            if sealed && let Ok(mut shared) = side.shared.write() {
+                            if sealed {
                                 let version = records.first().and_then(version_of);
-                                for r in records {
-                                    shared.documents.take(r);
-                                }
-                                if let Some(version) = version {
-                                    shared.index.add(&version, &version_passages);
+                                let _ = side.publish(records, version_passages);
+                                if let (Some(path), Some(version)) = (legacy, version) {
+                                    let _ = crate::ask_setup::retire_plaintext(
+                                        &path,
+                                        std::num::NonZeroUsize::new(settings.document_bytes)
+                                            .unwrap_or(std::num::NonZeroUsize::MIN),
+                                        &version,
+                                    );
                                 }
                             }
                         }
                         drop(side);
                         match seals.recv_timeout(refresh) {
-                            Ok((record, done)) => {
+                            Ok(Work::Upload(upload, done)) => {
+                                let result = match worker.upgrade() {
+                                    Some(side) => {
+                                        side.keep_upload(
+                                            upload, &settings, &store, &rebuild, &mut wal,
+                                        )
+                                        .await
+                                    }
+                                    None => Err(api::Error::Unavailable),
+                                };
+                                let _ = done.send(result);
+                            }
+                            Ok(Work::Record((record, done))) => {
                                 let sealed = match rebuild.writer(&mut wal).await {
                                     Some(writer) => {
                                         seal_all(writer, std::slice::from_ref(&record)).await
                                     }
                                     None => false,
                                 };
-                                if sealed
-                                    && let Some(side) = worker.upgrade()
-                                    && let Ok(mut shared) = side.shared.write()
-                                {
-                                    shared.documents.take(record);
+                                if sealed && let Some(side) = worker.upgrade() {
+                                    let _ = side.publish(vec![record], Vec::new());
                                 }
                                 let _ = done.send(sealed);
                             }
+                            Ok(Work::Stop) => break,
                             Err(mpsc::RecvTimeoutError::Timeout) => {}
                             Err(mpsc::RecvTimeoutError::Disconnected) => break,
                         }
@@ -262,9 +293,10 @@ impl DocumentSide {
         let ring = ring(config);
         // What `take` could not keep; merged with the folder's refusals below.
         let mut rejected: Vec<(String, String)> = Vec::new();
-        let mut take = |name: String, kind: Kind, bytes: Vec<u8>| {
+        let mut seen = std::collections::BTreeSet::new();
+        let mut take = |name: String, kind: Kind, bytes: Vec<u8>, legacy: Option<PathBuf>| {
             let version = kyubi_documents::version(&bytes);
-            if self.shared.read().is_ok_and(|s| s.documents.has(&version)) {
+            if !seen.insert(version.clone()) {
                 return;
             }
             let Some(ring) = ring.as_ref() else {
@@ -274,6 +306,24 @@ impl DocumentSide {
                 ));
                 return;
             };
+            if self.shared.read().is_ok_and(|s| s.documents.has(&version)) {
+                // A crash after sealing may have left only this owned duplicate to retire.
+                if let Some(path) = legacy {
+                    let limit = std::num::NonZeroUsize::new(settings.document_bytes)
+                        .unwrap_or(std::num::NonZeroUsize::MIN);
+                    match store.get_bounded(ring, &version, limit) {
+                        Ok(_) => {
+                            if let Err(error) =
+                                crate::ask_setup::retire_plaintext(&path, limit, &version)
+                            {
+                                rejected.push((name, error.to_string()));
+                            }
+                        }
+                        Err(error) => rejected.push((name, error.to_string())),
+                    }
+                }
+                return;
+            }
             let read = self.shared.read().map(|s| {
                 s.documents
                     .keep(&name, kind, &bytes, settings, at_ms)
@@ -285,20 +335,16 @@ impl DocumentSide {
                         rejected.push((name, e.to_string()));
                         return;
                     }
-                    found.push((records, version_passages));
+                    found.push((records, version_passages, legacy));
                 }
                 Ok(Err(why)) => rejected.push((name, why.0)),
                 _ => {}
             }
         };
         let read = |path: &Path| -> Result<Vec<u8>, &'static str> {
-            let too_big = std::fs::metadata(path)
-                .map(|m| m.len() > settings.document_bytes as u64)
-                .unwrap_or(true);
-            if too_big {
-                return Err("larger than document_bytes");
-            }
-            std::fs::read(path).map_err(|_| "cannot be read")
+            let limit = std::num::NonZeroUsize::new(settings.document_bytes)
+                .ok_or("invalid document_bytes")?;
+            kyubi_fs::read_bounded(path, limit).map_err(|_| "cannot be read within document_bytes")
         };
         for (sub, kind) in FOLDERS {
             let Ok(entries) = std::fs::read_dir(folder.join(sub)) else {
@@ -319,7 +365,7 @@ impl DocumentSide {
                     continue;
                 }
                 match read(&path) {
-                    Ok(bytes) => take(name, kind, bytes),
+                    Ok(bytes) => take(name, kind, bytes, None),
                     Err(why) => refused.push((name, why.to_owned())),
                 }
             }
@@ -350,6 +396,7 @@ impl DocumentSide {
                 })
                 .collect();
             files.sort();
+            let ask = crate::ask_setup::Settings::load(config);
             for path in files {
                 let digest = path
                     .file_name()
@@ -358,16 +405,64 @@ impl DocumentSide {
                 let name = names
                     .get(&digest)
                     .cloned()
+                    .or_else(|| {
+                        ask.as_ref().ok().and_then(|ask| {
+                            crate::ask_setup::upload_name(&uploads, &ask.uploads, &digest).ok()
+                        })
+                    })
                     .unwrap_or_else(|| digest.clone());
                 match read(&path) {
                     Ok(bytes) if kyubi_documents::version(&bytes) != digest => {
                         refused.push((name, "its bytes do not match its digest".to_owned()));
                     }
                     Ok(bytes) => match kyubi_documents::filing::guess_kind(&name, &bytes) {
-                        Some(kind) => take(name, kind, bytes),
+                        Some(kind) => take(name, kind, bytes, Some(path.clone())),
                         None => refused.push((name, "no reader for this kind of file".to_owned())),
                     },
                     Err(why) => refused.push((name, why.to_owned())),
+                }
+            }
+            // New attachments use the same encrypted store format. Their metadata names
+            // the reader; an unfinished upload without metadata is not silently adopted.
+            if let (Some(ring), Ok(ask)) = (ring.as_ref(), ask) {
+                match crate::ask_setup::attachment_digests(&uploads, &ask.uploads) {
+                    Ok(versions) => {
+                        for version in versions {
+                            let name = match crate::ask_setup::upload_name(
+                                &uploads,
+                                &ask.uploads,
+                                &version,
+                            )
+                            .or_else(|_| names.get(&version).cloned().ok_or(api::Error::NotFound))
+                            {
+                                Ok(name) if plain_name(&name) => name,
+                                _ => {
+                                    refused.push((
+                                        version,
+                                        "attachment metadata is unavailable".into(),
+                                    ));
+                                    continue;
+                                }
+                            };
+                            if !store.has(&version) && uploads.join(&version).is_file() {
+                                // The legacy reader above already reports any damaged raw copy.
+                                continue;
+                            }
+                            let limit = std::num::NonZeroUsize::new(settings.document_bytes)
+                                .unwrap_or(std::num::NonZeroUsize::MIN);
+                            match store.get_bounded(ring, &version, limit) {
+                                Ok(bytes) => {
+                                    match kyubi_documents::filing::guess_kind(&name, &bytes) {
+                                        Some(kind) => take(name, kind, bytes.to_vec(), None),
+                                        None => refused
+                                            .push((name, "no reader for this kind of file".into())),
+                                    }
+                                }
+                                Err(error) => refused.push((name, error.to_string())),
+                            }
+                        }
+                    }
+                    Err(error) => refused.push(("attachments".into(), error.to_string())),
                 }
             }
         }
@@ -379,23 +474,56 @@ impl DocumentSide {
         found
     }
 
-    /// Take one uploaded file: it goes into the documents folder of its kind (said, or guessed
-    /// from its name and first bytes), where the engine keeps it, reads it and proposes where
-    /// it belongs. The same bytes again are known, not stored twice.
-    pub(crate) fn upload(
+    /// Admit one upload to the existing bounded worker; success means its encrypted bytes
+    /// and document records were durably published, not merely queued.
+    pub(crate) async fn upload(
         &self,
-        file: &api::DocumentUpload,
-        content: &[u8],
+        file: api::DocumentUpload,
+        content: Vec<u8>,
+        at_ms: i64,
     ) -> Result<api::DocumentUploaded, api::Error> {
         if !plain_name(&file.name) || content.is_empty() || content.len() > self.document_bytes {
             return Err(api::Error::InvalidRequest);
         }
         let kind = match file.kind.as_deref() {
             Some(word) => Kind::parse(word).ok_or(api::Error::InvalidRequest)?,
-            None => kyubi_documents::filing::guess_kind(&file.name, content)
+            None => kyubi_documents::filing::guess_kind(&file.name, &content)
                 .ok_or(api::Error::InvalidRequest)?,
         };
-        let version = kyubi_documents::version(content);
+        let (done, sealed) = tokio::sync::oneshot::channel();
+        self.seal
+            .as_ref()
+            .ok_or(api::Error::Unavailable)?
+            .try_send(Work::Upload(
+                PendingUpload {
+                    name: file.name,
+                    kind,
+                    from: file.from,
+                    content,
+                    at_ms,
+                },
+                done,
+            ))
+            .map_err(|error| match error {
+                mpsc::TrySendError::Full(_) => api::Error::TryLater,
+                mpsc::TrySendError::Disconnected(_) => api::Error::Unavailable,
+            })?;
+        // The worker owns the decoded bytes; do not retain another base64 copy while waiting.
+        drop(file.content);
+        drop(file.kind);
+        sealed.await.map_err(|_| api::Error::Unavailable)?
+    }
+
+    async fn keep_upload(
+        &self,
+        upload: PendingUpload,
+        settings: &Settings,
+        store: &Store,
+        rebuild: &Rebuild,
+        wal: &mut Option<WalWriter<Sealing>>,
+    ) -> Result<api::DocumentUploaded, api::Error> {
+        let ring = ring(&rebuild.config).ok_or(api::Error::Unavailable)?;
+        let version = kyubi_documents::version(&upload.content);
         let known = self
             .shared
             .read()
@@ -403,22 +531,70 @@ impl DocumentSide {
             .documents
             .has(&version);
         if !known {
-            let dir = self.folder.join(folder_of(kind));
-            std::fs::create_dir_all(&dir).map_err(|_| api::Error::Unavailable)?;
-            let path = dir.join(&file.name);
-            kyubi_fs::save(&path, content).map_err(|_| api::Error::Unavailable)?;
+            let records = self
+                .shared
+                .read()
+                .map_err(|_| api::Error::Unavailable)?
+                .documents
+                .keep(
+                    &upload.name,
+                    upload.kind,
+                    &upload.content,
+                    settings,
+                    upload.at_ms,
+                )
+                .map_err(|_| api::Error::InvalidRequest)?;
+            let version_passages = passages(upload.kind, &upload.content, settings)
+                .map_err(|_| api::Error::InvalidRequest)?;
+            store
+                .put(&ring, &upload.content)
+                .map_err(|_| api::Error::Unavailable)?;
+            let writer = rebuild
+                .writer(wal)
+                .await
+                .ok_or(api::Error::AuditUnavailable)?;
+            if !seal_all(writer, &records).await {
+                return Err(api::Error::AuditUnavailable);
+            }
+            self.publish(records, version_passages)?;
+        } else {
+            store
+                .get_bounded(
+                    &ring,
+                    &version,
+                    std::num::NonZeroUsize::new(settings.document_bytes)
+                        .ok_or(api::Error::Unavailable)?,
+                )
+                .map_err(|_| api::Error::Unavailable)?;
         }
-        if let Some(from) = &file.from
+        if let Some(from) = upload.from
             && let Ok(mut shared) = self.shared.write()
         {
-            shared.hints.insert(file.name.clone(), from.clone());
+            shared.hints.insert(upload.name.clone(), from);
         }
         Ok(api::DocumentUploaded {
             version,
-            name: file.name.clone(),
-            kind: kind.as_str().to_owned(),
+            name: upload.name,
+            kind: upload.kind.as_str().to_owned(),
             known,
         })
+    }
+
+    /// Publish only records whose batch has already been sealed.
+    fn publish(
+        &self,
+        records: Vec<DocumentRecord>,
+        version_passages: Vec<(u32, String)>,
+    ) -> Result<(), api::Error> {
+        let mut shared = self.shared.write().map_err(|_| api::Error::Unavailable)?;
+        let version = records.first().and_then(version_of);
+        for record in records {
+            shared.documents.take(record);
+        }
+        if let Some(version) = version {
+            shared.index.add(&version, &version_passages);
+        }
+        Ok(())
     }
 
     /// Where a kept version is proposed to be filed, among the model's `targets`.
@@ -497,7 +673,7 @@ impl DocumentSide {
             self.seal
                 .as_ref()
                 .ok_or(api::Error::TryLater)?
-                .try_send((record, done))
+                .try_send(Work::Record((record, done)))
                 .map_err(|_| api::Error::TryLater)?;
             if !sealed.recv().unwrap_or(false) {
                 return Err(api::Error::AuditUnavailable);
@@ -608,7 +784,8 @@ impl DocumentSide {
 
 /// What the thread needs to open its log and rebuild from it.
 struct Rebuild {
-    wal: WalConfig,
+    config: PathBuf,
+    log: LogId,
     log_dir: PathBuf,
     policy: kyubi_adapter_contract::configuration::StoragePolicy,
     owners: kyubi_core::KindOwners,
@@ -637,9 +814,10 @@ impl Rebuild {
         let mut wal = None;
         self.writer(&mut wal).await;
         let wal = wal.ok_or_else(|| anyhow!("cannot open the documents log"))?;
-        if let Ok(reader) =
-            kyubi_collector::log_view::open_with_policy(&self.log_dir, self.policy, &self.owners)
         {
+            // Use the writer's verified head and cipher, never silently rebuild an empty
+            // projection when a detached reader cannot open encrypted evidence.
+            let reader = wal.reader();
             let mut follower = Follower::default();
             while !follower
                 .advance(&mut documents, &reader, self.page)
@@ -663,10 +841,24 @@ impl Rebuild {
         wal: &'a mut Option<WalWriter<Sealing>>,
     ) -> Option<&'a mut WalWriter<Sealing>> {
         if wal.is_none() {
+            let ring = ring(&self.config)?;
             if std::fs::create_dir_all(&self.log_dir).is_err() {
                 return None;
             }
-            match WalWriter::<Sealing>::open(self.wal.clone()).await {
+            // Document evidence can contain excerpts: it is always encrypted even when
+            // the site's general telemetry encryption is disabled. Legacy records still open.
+            let config = WalConfig::builder(
+                &self.log_dir,
+                self.log.clone(),
+                LogMode::Sealing,
+                Arc::new(kyubi_collector::log_view::NoAlarms),
+            )
+            .cipher(Arc::new(kyubi_collector::at_rest::AtRest(ring)))
+            .policy(self.policy)
+            .owners(self.owners.clone())
+            .build()
+            .ok()?;
+            match WalWriter::<Sealing>::open(config).await {
                 Ok(opened) => *wal = Some(opened),
                 Err(e) => tracing::warn!("the documents log cannot be opened: {e}"),
             }
