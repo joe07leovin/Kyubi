@@ -1141,3 +1141,65 @@ fn a_draft_changed_between_review_and_apply_refuses_the_open() {
         "the open was not applied"
     );
 }
+
+/// A fresh site (no packs configured) signs a set-up that chose the isa95 schema from a
+/// template: the schema, the template's naming and dictionary are stored as a reviewed
+/// revision from the packs shipped beside the program, and Site › Tags then offers the
+/// schema's levels (it offered only "Ignore": the choice never reached the configuration).
+#[test]
+fn a_signed_schema_choice_reaches_the_site_tags_levels_on_a_fresh_site() {
+    let dir = TempDir::new().unwrap();
+    let config = dir.path().join("channels.toml");
+    std::fs::write(
+        &config,
+        format!(
+            "[edge]\nid='edge-test'\nstate_dir={:?}\nlog_dir={:?}\n",
+            dir.path().join("state").display().to_string(),
+            dir.path().join("log").display().to_string()
+        ),
+    )
+    .unwrap();
+    let before = kyubi_collector::workspace::load(&config).unwrap();
+    assert!(
+        before
+            .context
+            .mapping_schema()
+            .unwrap()
+            .edit_fields()
+            .is_empty()
+    );
+    let ports = ports(&config);
+    let chosen = api::SetupDraft {
+        schema: Some("isa95".into()),
+        template: Some("water-wastewater".into()),
+        ..Default::default()
+    };
+    ports.apply_schema(&chosen, "alice").unwrap();
+    let after = kyubi_collector::workspace::load(&config).unwrap();
+    let schema = after.context.mapping_schema().unwrap();
+    for level in ["site", "area", "equipment", "signal"] {
+        assert!(schema.edit_fields().iter().any(|f| f == level), "{level}");
+    }
+    assert!(!schema.namer().data().fields.is_empty(), "naming pack");
+    assert!(
+        after
+            .ontology
+            .as_ref()
+            .is_some_and(|d| !d.ontology.units().is_empty())
+    );
+    // Signing the same choice again stores nothing new.
+    let head = kyubi_collector::workspace::collection_head(
+        &config,
+        &kyubi_collector::state::store(&config),
+    )
+    .unwrap();
+    ports.apply_schema(&chosen, "alice").unwrap();
+    assert_eq!(
+        kyubi_collector::workspace::collection_head(
+            &config,
+            &kyubi_collector::state::store(&config)
+        )
+        .unwrap(),
+        head
+    );
+}
