@@ -1176,3 +1176,139 @@ mod on_the_bus {
         assert!(again.results().contains("FormulaResult"));
     }
 }
+
+/// The same engine on another asset: a conveyor pack written only in this test (idle, running,
+/// down; availability recomputed from its parts), with the meanings from a site's model. No code
+/// knows either asset.
+mod another_asset {
+    use super::*;
+
+    const HOUR: i64 = DAY + 10 * HOUR_MS;
+
+    const CONVEYOR: &str = r#"
+edition = "conveyor-example-1"
+
+[inputs.mode]
+title = "What the conveyor is doing"
+meanings = ["idle", "running", "down"]
+hold = "1d"
+
+[units.min]
+dimension = "time"
+factor = 60.0
+offset = 0.0
+aliases = []
+display = "minutes"
+
+[[formula]]
+id = "belt_running"
+title = "Running time"
+unit = "min"
+window = "1h"
+expression = "time_in(mode, 'running', window)"
+
+[[formula]]
+id = "belt_down"
+title = "Down time"
+unit = "min"
+window = "1h"
+expression = "time_in(mode, 'down', window)"
+
+[[formula]]
+id = "belt_stops"
+title = "Times it went down"
+unit = "1"
+window = "1h"
+expression = "count_of(mode, 'down', window)"
+
+[[formula]]
+id = "belt_availability"
+title = "Availability: running over running and down, from its parts"
+unit = "%"
+window = "1h"
+expression = "belt_running / (belt_running + belt_down)"
+
+[[formula]]
+id = "line_availability"
+title = "Line availability: all its belts' running over their running and down"
+unit = "%"
+window = "1h"
+expression = "sum(over: things, of: belt_running) / (sum(over: things, of: belt_running) + sum(over: things, of: belt_down))"
+"#;
+
+    fn plant() -> Plant {
+        let catalogue = Catalogue::load(
+            &[("conveyor.toml".into(), CONVEYOR.into())],
+            &units(),
+            &settings(),
+        )
+        .unwrap();
+        Plant {
+            chain: Chain::new(log()),
+            engine: Formulas::new(Arc::new(catalogue), settings(), log()),
+            results: Vec::new(),
+        }
+    }
+
+    /// This site's controller writes 10 idle, 20 running, 99 down.
+    fn belt(plant: &mut Plant, name: &str) {
+        plant
+            .engine
+            .bind(Instance {
+                name: name.into(),
+                inputs: [(
+                    "mode".to_owned(),
+                    Source::Meanings {
+                        channel: channel(name, "mode").id(),
+                        meanings: [("10", "idle"), ("20", "running"), ("99", "down")]
+                            .iter()
+                            .map(|(r, m)| ((*r).to_owned(), (*m).to_owned()))
+                            .collect(),
+                    },
+                )]
+                .into_iter()
+                .collect(),
+                members: Vec::new(),
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn a_conveyor_pack_runs_on_the_same_engine_with_its_own_meanings() {
+        let mut plant = plant();
+        belt(&mut plant, "c1");
+        belt(&mut plant, "c2");
+        plant
+            .engine
+            .bind(Instance {
+                name: "line".into(),
+                inputs: BTreeMap::new(),
+                members: vec!["c1".into(), "c2".into()],
+            })
+            .unwrap();
+        // c1: idle, running from :00 to :45, down :45-:60 -> 45 running, 15 down.
+        plant.read("c1", "mode", HOUR, 20.0);
+        plant.read("c1", "mode", HOUR + 45 * MINUTE_MS, 99.0);
+        // c2: idle :00-:30, running :30-:60 -> 30 running, 0 down.
+        plant.read("c2", "mode", HOUR, 10.0);
+        plant.read("c2", "mode", HOUR + 30 * MINUTE_MS, 20.0);
+        plant.read("c1", "mode", HOUR + 65 * MINUTE_MS, 20.0);
+        plant.read("c2", "mode", HOUR + 65 * MINUTE_MS, 20.0);
+        close(plant.value("belt_running", "c1"), 45.0);
+        close(plant.value("belt_down", "c1"), 15.0);
+        assert_eq!(plant.value("belt_stops", "c1"), 1.0);
+        close(plant.value("belt_availability", "c1"), 75.0);
+        close(plant.value("belt_availability", "c2"), 100.0);
+        // From its parts: 75 running over 90 running and down, not the mean of 75 % and 100 %.
+        close(
+            plant.value("line_availability", "line"),
+            75.0 / 90.0 * 100.0,
+        );
+        // A value this site's model gives no meaning is a gap, as for any asset.
+        belt(&mut plant, "c3");
+        plant.read("c3", "mode", HOUR, 20.0);
+        plant.read("c3", "mode", HOUR + 10 * MINUTE_MS, 1.0);
+        plant.read("c3", "mode", HOUR + 65 * MINUTE_MS, 20.0);
+        assert!(plant.gap("belt_running", "c3").contains("mode reads 1"));
+    }
+}

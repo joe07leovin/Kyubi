@@ -1,16 +1,19 @@
-# Pump statistics: hourly roll-ups as a formula pack, delivered by any output
+# State statistics: any asset with a state signal; pump is the first example pack
 Status: BUILT (review pending)
 
 Branch: main-work/pump-stats, from main. Never push to main.
 
 ## Why
-Milestone 2 (owner-approved): per pump, per hour, how often it started, how long it ran and
+Milestone 2 (owner-approved; owner's naming: generic state statistics, not pump statistics). For
+any asset with a state signal (a pump, a conveyor, a fan), per hour: counts of entries into a
+state, time in each state, shares of time recomputed from their parts, and cross-checks against
+a feedback signal. The first example pack is a pump: per pump, per hour, how often it started, how long it ran and
 stood in fault, its duty cycle and how many faults it had, plus a flag when the run-confirm
 signal disagrees with the status. The figures must reach the customer's own systems (Influx,
 SQL, REST) like any other data, and no pump knowledge may live in code.
 
 ## Covers / does not cover
-Covers: a formula pack (`config/formulas/pump.toml`) run by the existing formula engine
+Covers: the pump as the first example pack (`config/formulas/pump.toml`) run by the existing formula engine
 (kyubi-formula over kyubi-expr, no new evaluator): starts, run minutes, fault minutes, duty cycle,
 fault count, run-confirm mismatch, and a group duty cycle recomputed from its parts. State
 meanings come from the model: the pack names the meanings it needs (stopped, running, fault);
@@ -74,11 +77,12 @@ fmt, clippy, architecture, kyubi-formula and kyubi-collector tests, tutorial fol
 | 2 | 36d96c9f | meanings from the model per binding (`Source::Meanings`, `meanings = [...]`), yes/no seals 1/0, `remember` after restart |
 | 3, 5 | 2c6fa1bf | `config/formulas/pump.toml`; tests: figures, other site's codes, no feedback, group duty, gaps, late, out of order, restart, 10 000 pumps (< 120 s, cap at 10 000 instances), hostile packs and bindings |
 | 4 | 1c7420f0 | `FormulaEngine` on the rules host's bus, results in `formulas/results` (Derived log), outputs in `formula-outputs.toml` via `Pinned::only` |
-| 6 | (this) | tutorial 049 |
+| 6 | a3f5cfc5 | tutorial 049 |
+| rename | (this) | state statistics wording; a second example (conveyor: idle, running, down; availability from its parts) in tests |
 
 | Check | Result |
 |---|---|
-| kyubi-formula | 21 passed (10 000 pumps, 70 000 readings, 60 000 results in the debug run) |
+| kyubi-formula | 22 passed (incl. the conveyor pack on the same engine) (10 000 pumps, 70 000 readings, 60 000 results in the debug run) |
 | kyubi-role-rules | all passed (bindings read, refusals) |
 | workspace clippy, architecture | clean; 55 passed |
 | Not run | `affected.py` (under 6 GB free); a real output adapter delivering `FormulaResult` (how each package encodes the named kind is untested); bindings written by the model (written by hand today) |

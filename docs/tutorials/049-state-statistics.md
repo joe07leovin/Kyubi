@@ -1,6 +1,13 @@
-# Hourly pump statistics, delivered to your own systems
+# State statistics: any asset with a state signal; pump is the first example pack
 
-Kyubi computes, for every pump and every hour:
+Any asset whose controller reports a state (a pump, a conveyor, a fan) gets hourly statistics
+from a formula pack: how often it entered a state, how long it stayed in each, shares of time
+recomputed from their parts, and cross-checks against a feedback signal. The engine knows no
+asset: the pack names the states, and your site's model says which raw value means which.
+
+## The first example pack: pumps
+
+With `config/formulas/pump.toml`, Kyubi computes, for every pump and every hour:
 
 - **Starts**: how often it went from stopped to running.
 - **Run time** and **time in fault**, in minutes.
@@ -11,8 +18,9 @@ Kyubi computes, for every pump and every hour:
 - For a group of pumps (a station), its **duty cycle**: the run time of all its pumps over all
   their hours, never an average of percentages.
 
-The figures are a formula pack (`config/formulas/pump.toml`), not code: change a window or an
-expression there. Each hour's figures are sealed in their own log and delivered by the outputs
+The figures are a formula pack, not code: change a window or an expression there, or write a
+pack for another asset (the tests carry a conveyor: idle, running, down, and availability
+recomputed from its parts). Each hour's figures are sealed in their own log and delivered by the outputs
 you list (Influx, SQL, a webhook), like any other data.
 
 ## Try it
@@ -21,14 +29,16 @@ From the repository root:
 
 ```sh
 cargo test -p kyubi-formula statistics
+cargo test -p kyubi-formula another_asset
 cargo test -p kyubi-formula on_the_bus
 cargo test -p kyubi-role-rules formulas
 ```
 
 The first runs the hourly figures on example pumps (starts 2, run time 40 min, fault 5 min,
 duty cycle 66.7 %, one fault), with gaps, late and out-of-order readings, a restart and 10 000
-pumps. The second runs the engine as the service runs it, sealing results in their own log and
-sealing nothing twice after a restart. The third reads a site's bindings.
+pumps. The second runs the same engine on a conveyor pack (idle, running, down; availability
+recomputed from its parts), with no change to code. The third runs the engine as the service runs it, sealing results in their own log and
+sealing nothing twice after a restart. The last reads a site's bindings.
 
 ## On a real box
 
