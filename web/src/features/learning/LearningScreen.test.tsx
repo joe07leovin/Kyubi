@@ -79,8 +79,10 @@ describe('Teach', () => {
     const { container } = render(node);
     const packs = await screen.findByRole('list', { name: en.teach.packList });
     expect(within(packs).getAllByRole('button')).toHaveLength(3);
-    expect(screen.getByRole('region', { name: en.teach.ask }).textContent).toContain(en.unavailable);
-    expect(screen.getByRole('region', { name: en.teach.own }).textContent).toContain(en.unavailable);
+    // Only what Kyubi has (owner 2026-11-22): no region for asking, templates or your own model.
+    expect(screen.queryByRole('region', { name: en.teach.ask })).toBeNull();
+    expect(screen.queryByRole('region', { name: en.teach.own })).toBeNull();
+    expect(document.body.textContent).not.toMatch(/not available|in this version/iu);
     fireEvent.click(within(packs).getByRole('button', { name: /Pump curve/u }));
     expect(window.location.hash).toBe('#/learning?pack=pump-curve');
     expectAccessible(container);

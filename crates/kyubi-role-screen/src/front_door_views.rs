@@ -146,6 +146,21 @@ pub(super) fn profiles(
         .collect())
 }
 impl Ports {
+    /// The site as the screens settings name it, else as its signed set-up named it (the name a
+    /// person gave in set-up carries into Site; never "not named" once signed).
+    pub(super) fn site_named(&self) -> Option<api::SiteView> {
+        self.screens.site.clone().or_else(|| {
+            let (_, draft) = self.setup_draft().ok()?;
+            let signed = draft.signed.as_ref().is_some_and(|s| s.ok);
+            let name = draft.site_name.filter(|n| signed && !n.trim().is_empty())?;
+            Some(api::SiteView {
+                id: name.clone(),
+                label: name,
+                purpose: String::new(),
+            })
+        })
+    }
+
     pub(super) fn overview(
         &self,
         snapshot: Option<&kyubi_adapter_contract::operations::Snapshot>,
@@ -248,7 +263,7 @@ impl Ports {
         .collect();
         Ok(api::SiteOverview {
             command_help,
-            site: self.screens.site.clone(),
+            site: self.site_named(),
             collector: channels
                 .edge_id(None)
                 .map_err(|_| api::Error::Unavailable)?

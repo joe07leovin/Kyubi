@@ -2,6 +2,7 @@
 // found, why (page and reader), how sure — as proposals. Nothing changes until a person
 // confirms; the decision goes through the Context port's review and apply and is sealed.
 // Search finds passages across every page and always names the page.
+import { Button } from '../../components/Button';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { DocumentFindingView, DocumentView, DocumentsView } from '../../api/types';
@@ -112,7 +113,7 @@ function Document({ document: d, reload }: { readonly document: DocumentView; re
         <footer className="documents-actions">
           <span className="help">{t.unchanged}</span>
           <button type="button" className="btn-2" disabled={busy} onClick={() => { decide(false); }}>{t.decline}</button>
-          <button type="button" className="btn" data-primary disabled={busy || d.findings.length === 0} onClick={() => { decide(true); }}>{busy ? t.working : t.confirm(d.findings.length + d.not_shown)}</button>
+          <Button className="btn" data-primary disabled={d.findings.length === 0} busy={busy} onClick={() => { decide(true); }}>{t.confirm(d.findings.length + d.not_shown)}</Button>
         </footer>
       ) : (
         <StatusBadge tone={d.decision.confirmed ? 'ok' : 'none'} label={d.decision.confirmed ? t.confirmed(d.decision.by) : t.declined(d.decision.by)} />

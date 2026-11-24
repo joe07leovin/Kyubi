@@ -42,6 +42,93 @@ impl Ports {
         Ok((sha(&bytes), draft))
     }
 
+    /// The texts of the schema packs a person uploaded for this site.
+    fn company_packs(&self, limit: std::num::NonZeroUsize) -> Result<Vec<String>, api::Error> {
+        kyubi_context::schema_pack::company_texts(
+            &kyubi_collector::state::schema_packs_dir(&self.config),
+            limit,
+        )
+        .map_err(|e| {
+            tracing::warn!("the uploaded schema packs cannot be read: {e}");
+            api::Error::Unavailable
+        })
+    }
+
+    /// Check a schema pack a person wants to upload against the shipped and uploaded packs: its
+    /// id when a site can use it, else why not. Nothing is kept.
+    pub(super) fn schema_check(&self, text: &str) -> Result<api::SchemaCheck, api::Error> {
+        let channels = kyubi_collector::workspace::load(&self.config).map_err(|e| {
+            tracing::warn!("the schema packs cannot be read: {e}");
+            api::Error::Unavailable
+        })?;
+        let directory = channels
+            .context_choice(&self.config)
+            .directory
+            .ok_or(api::Error::NotFound)?;
+        let limit = kyubi_collector::settings::bootstrap()
+            .runtime
+            .runtime_input_max_bytes;
+        let company = self.company_packs(limit)?;
+        Ok(
+            match kyubi_schema_choices::check_upload(&directory, &company, text, limit) {
+                Ok(id) => api::SchemaCheck {
+                    id: Some(id),
+                    problem: None,
+                },
+                Err(problem) => api::SchemaCheck {
+                    id: None,
+                    problem: Some(
+                        problem
+                            .chars()
+                            .take(self.screens.cell_bytes.get())
+                            .collect(),
+                    ),
+                },
+            },
+        )
+    }
+
+    /// A schema pack's structure and one sample signal as published, from the configured schema
+    /// folder and the box's own captured defaults (same crate as the simulated front door).
+    pub(super) fn schema_preview(
+        &self,
+        pack: &str,
+        levels: Option<&[String]>,
+        _site: Option<&str>,
+    ) -> Result<api::SchemaPreview, api::Error> {
+        let channels = kyubi_collector::workspace::load(&self.config).map_err(|e| {
+            tracing::warn!("the schema preview cannot be read: {e}");
+            api::Error::Unavailable
+        })?;
+        let selection = channels.context_choice(&self.config);
+        let directory = selection.directory.clone().ok_or(api::Error::NotFound)?;
+        let limit = kyubi_collector::settings::bootstrap()
+            .runtime
+            .runtime_input_max_bytes;
+        // The topic and the message carry the site new records are sealed under: the approved
+        // `[edge] site` when one is set, else the box's own edge id; never a display name the
+        // records would not carry. One source for both.
+        let site_id = channels
+            .site
+            .clone()
+            .map(|site| site.to_string())
+            .or_else(|| channels.edge_id(None).ok().map(|id| id.to_string()));
+        let company = self.company_packs(limit)?;
+        kyubi_schema_choices::preview(
+            &directory,
+            &company,
+            pack,
+            levels,
+            site_id.as_deref(),
+            &selection.defaults,
+            limit,
+        )
+        .map_err(|e| {
+            tracing::info!("no schema preview for {pack}: {e}");
+            api::Error::InvalidRequest
+        })
+    }
+
     /// The schema packs a site can keep its context in: every selectable pack in the configured
     /// schema folder, each with its levels and how a value is named, and which one is in use.
     pub(super) fn setup_choices(
@@ -69,60 +156,24 @@ impl Ports {
         let limit = kyubi_collector::settings::bootstrap()
             .runtime
             .runtime_input_max_bytes;
-        let catalog = kyubi_context::schema_pack::Catalog::load(&directory, limit)
+        let company = self.company_packs(limit)?;
+        let catalog = kyubi_context::schema_pack::Catalog::load_with(&directory, &company, limit)
             .map_err(|e| unavailable(&e))?;
-        let mut schemas = Vec::new();
-        for id in catalog.selectable().into_iter().take(budget.items.get()) {
-            let engine = catalog
-                .select(&kyubi_context::schema_pack::Selection {
-                    directory: Some(directory.clone()),
-                    packs: vec![id.clone()],
-                    defaults: selection.defaults.clone(),
-                })
-                .map_err(|e| unavailable(&e))?;
-            let pack = &engine.pack;
-            let header = |field: &str| {
-                pack.columns
-                    .iter()
-                    .find(|c| c.name == field)
-                    .map_or_else(|| field.to_owned(), |c| c.header.clone())
-            };
-            let levels = pack
-                .levels
-                .iter()
-                .flatten()
-                .map(|l| header(l.field.as_deref().unwrap_or(&l.id)))
-                .collect();
-            let mut fields: std::collections::BTreeMap<String, String> = pack
-                .columns
-                .iter()
-                .map(|c| {
-                    let shown = if c.example.is_empty() {
-                        &c.header
-                    } else {
-                        &c.example
-                    };
-                    (c.name.clone(), shown.clone())
-                })
-                .collect();
-            for level in pack.levels.iter().flatten() {
-                fields
-                    .entry(level.field.clone().unwrap_or_else(|| level.id.clone()))
-                    .or_insert_with(|| level.id.clone());
-            }
-            fields.extend(selection.defaults.clone());
-            let example = pack
-                .topic_template
-                .as_deref()
-                .and_then(|t| kyubi_context::schema_pack::render_template(t, &fields, limit).ok())
-                .unwrap_or_default();
-            schemas.push(api::SchemaChoice {
-                in_use: selection.packs.contains(&id),
-                id,
-                levels,
-                example,
-            });
-        }
+        // The packs as cards, built as the simulated front door builds them.
+        let schemas = kyubi_schema_choices::choices(
+            &directory,
+            &company,
+            &selection.packs,
+            channels
+                .edge_id(None)
+                .ok()
+                .map(|id| id.to_string())
+                .as_deref(),
+            &selection.defaults,
+            limit,
+            budget.items.get(),
+        )
+        .map_err(|e| unavailable(&e))?;
         let mut templates = self.site_templates(
             &directory,
             catalog.selectable().into_iter().collect(),
@@ -302,6 +353,7 @@ impl Ports {
                 .collect(),
             test: None,
             replaces: true,
+            certificates: std::collections::BTreeMap::new(),
         };
         draft.opened(direction, connection, person, now)
     }
@@ -448,8 +500,12 @@ impl Ports {
         id: &str,
         browse: bool,
         limit: usize,
+        report: &(dyn Fn(u64) + Sync),
     ) -> Result<Result<Tried, String>, api::Error> {
         let connection = draft.connection(id).ok_or(api::Error::NotFound)?;
+        let what = if browse { "Browse" } else { "Test" };
+        tracing::info!("{what} of source {}: starting the adapter", connection.id);
+        report(0);
         let preview = kyubi_base::connections::Preview::new(self.screens.preview_readings);
         let attempt = || -> anyhow::Result<Vec<api::FoundPoint>> {
             let (candidate, text) = self.candidate(&[connection], browse)?;
@@ -465,6 +521,7 @@ impl Ports {
             let mut collect =
                 |named: &kyubi_adapter_contract::adapter_capabilities::DiscoveredChannel| {
                     if found.len() < limit {
+                        report(found.len() as u64 + 1);
                         found.push(api::FoundPoint {
                             channel: named.channel.clone(),
                             name: Some(named.name.clone()).filter(|n| !n.is_empty()),
@@ -494,6 +551,22 @@ impl Ports {
             Ok(found)
         };
         let outcome = attempt();
+        // Never silent: the outcome is in the program's log as it is on the screen.
+        match &outcome {
+            Ok(found) if browse => {
+                tracing::info!(
+                    "{what} of source {}: {} points found",
+                    connection.id,
+                    found.len()
+                );
+            }
+            Ok(_) => tracing::info!("{what} of source {}: passed", connection.id),
+            Err(error) => tracing::warn!(
+                "{what} of source {}: {}",
+                connection.id,
+                format!("{error:#}").replace(['\r', '\n'], " ")
+            ),
+        }
         let seen = preview
             .newest()
             .into_iter()
@@ -527,6 +600,21 @@ impl Ports {
         if change.candidate.digest != view {
             return Err(api::Error::Conflict);
         }
+        // An uploaded pack is checked here as a shipped one is; the edit becomes choosing it, and
+        // the pack is kept only when the edit is applied.
+        let (edit, upload) = match edit {
+            api::SetupEdit::SchemaUpload { text } => {
+                let id = self
+                    .schema_check(&text)?
+                    .id
+                    .ok_or(api::Error::InvalidRequest)?;
+                (
+                    api::SetupEdit::Schema { pack: id.clone() },
+                    Some((id, text)),
+                )
+            }
+            other => (other, None),
+        };
         // A template must be one offered, with its own schema; a stack only its starters.
         if matches!(
             edit,
@@ -553,6 +641,7 @@ impl Ports {
             }
         }
         if let api::SetupEdit::Schema { pack } = &edit
+            && upload.is_none()
             && !self
                 .setup_choices(api::ReadBudget {
                     items: std::num::NonZeroUsize::MAX,
@@ -594,18 +683,37 @@ impl Ports {
             key,
             caller,
             api::Group::SetUp,
-            Work::Setup { base: view, edit },
+            Work::Setup {
+                base: view,
+                edit,
+                upload,
+            },
         )
     }
 
     /// Store the edit if the draft is still the one it was reviewed on. A secret goes to the
     /// store before the draft keeps its reference; a test or browse runs outside the draft's
     /// lock and is kept only if nobody changed the draft meanwhile.
+    /// Keep an uploaded schema pack for the site, checked again as it is kept.
+    fn keep_schema_pack(&self, id: &str, text: &str) -> Result<(), api::Error> {
+        if self.schema_check(text)?.id.as_deref() != Some(id) {
+            return Err(api::Error::Conflict);
+        }
+        let folder = kyubi_collector::state::schema_packs_dir(&self.config);
+        std::fs::create_dir_all(&folder)
+            .and_then(|()| kyubi_fs::save(&folder.join(format!("{id}.toml")), text.as_bytes()))
+            .map_err(|e| {
+                tracing::warn!("the uploaded schema pack {id} was not kept: {e}");
+                api::Error::Unavailable
+            })
+    }
+
     fn setup_store(
         &self,
         caller: &api::Caller,
         base: api::Digest,
         edit: &api::SetupEdit,
+        report: &(dyn Fn(u64) + Sync),
     ) -> Result<(), api::Error> {
         let person = caller.person.as_ref().ok_or(api::Error::Unauthorized)?;
         if matches!(edit, api::SetupEdit::Sign {}) {
@@ -621,6 +729,12 @@ impl Ports {
                 &[],
             )?;
             let applied = self.apply_signed(&draft, person.as_str());
+            // The signed sources' points go to Site › Tags to be named (never silently skipped).
+            if applied.is_ok()
+                && let Err(e) = self.name_candidates(person.as_str())
+            {
+                tracing::warn!("set-up signed, but the points to name were not added: {e:#}");
+            }
             let _one = self
                 .setup_draft
                 .lock()
@@ -657,7 +771,7 @@ impl Ports {
                     id,
                     browse,
                     settings,
-                    self.try_connection(&draft, id, browse, self.screens.page_items.get())?,
+                    self.try_connection(&draft, id, browse, self.screens.page_items.get(), report)?,
                 ))
             }
             _ => None,
@@ -728,12 +842,71 @@ impl Ports {
                             }
                         }
                     }
+                    api::SetupEdit::Certificate { id, field, pem } => {
+                        return self.keep_certificate(
+                            &next,
+                            id,
+                            field,
+                            &pem.0,
+                            person.as_str(),
+                            now,
+                        );
+                    }
                     _ => {}
                 }
                 next
             }
         };
         self.keep_draft(&next)
+    }
+
+    /// Keep an uploaded certificate or key where the service reads it (its own state folder; a
+    /// key private), then the draft that names it and says what it certifies.
+    fn keep_certificate(
+        &self,
+        next: &api::SetupDraft,
+        id: &str,
+        field: &str,
+        pem: &str,
+        by: &str,
+        now: i64,
+    ) -> Result<(), api::Error> {
+        let read = kyubi_security::pem_file::read(pem).map_err(|why| {
+            tracing::info!("certificate for {field} of {id} refused: {why}");
+            api::Error::InvalidRequest
+        })?;
+        let folder = kyubi_collector::state::dir(&self.config).join("certificates");
+        let path = folder.join(api::certificate_file(id, field));
+        let kept = std::fs::create_dir_all(&folder).and_then(|()| match read {
+            kyubi_security::pem_file::PemFile::Key => kyubi_fs::save_private(&path, pem.as_bytes()),
+            kyubi_security::pem_file::PemFile::Certificate { .. } => {
+                kyubi_fs::save(&path, pem.as_bytes())
+            }
+        });
+        kept.map_err(|e| {
+            tracing::warn!("the certificate for {field} of {id} was not kept: {e}");
+            api::Error::Unavailable
+        })?;
+        let (subject, not_after_ms) = match read {
+            kyubi_security::pem_file::PemFile::Certificate {
+                subject,
+                not_after_ms,
+            } => (subject, Some(not_after_ms)),
+            kyubi_security::pem_file::PemFile::Key => (String::new(), None),
+        };
+        tracing::info!("certificate for {field} of {id} uploaded by {by}");
+        let certified = next.certified(
+            id,
+            field,
+            &path.to_string_lossy(),
+            api::DraftCertificate {
+                subject,
+                not_after_ms,
+                by: by.to_owned(),
+                at_ms: now,
+            },
+        )?;
+        self.keep_draft(&certified)
     }
 
     /// Store the draft at rest (encrypted when the site encrypts).
@@ -778,12 +951,15 @@ impl api::SetUp for Ports {
         reviewed: api::Apply,
     ) -> Result<api::JobHandle, api::Error> {
         let pending = self.take(caller, &reviewed, api::Group::SetUp)?;
-        let Work::Setup { base, edit } = pending.work else {
+        let Work::Setup { base, edit, upload } = pending.work else {
             return Err(api::Error::UnknownReview);
         };
         let owner = caller.clone();
-        self.submit(caller, api::Group::SetUp, move |me| {
-            me.setup_store(&owner, base, &edit)
+        self.submit_reporting(caller, api::Group::SetUp, move |me, report| {
+            if let Some((id, text)) = &upload {
+                me.keep_schema_pack(id, text)?;
+            }
+            me.setup_store(&owner, base, &edit, report)
         })
         .await
     }

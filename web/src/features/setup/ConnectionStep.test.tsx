@@ -4,7 +4,7 @@ import type { DraftConnection, SetupDraft, SetupDraftView } from '../../api/type
 import { en } from '../../strings/en';
 import { expectAccessible } from '../../test/a11y';
 import { engineFor, ok } from '../../test/fakeEngine';
-import { AT, tag, unsure as unsureView } from '../../test/samples';
+import { AT } from '../../test/samples';
 import { SetupScreen } from './SetupScreen';
 
 const t = en.setup;
@@ -12,6 +12,7 @@ const fields = [
   { id: 'host', label: 'Address', help: 'On the plant network.', required: true, max_bytes: 64, kind: { type: 'text' }, default: '127.0.0.1' },
   { id: 'port', label: 'Port', help: '', required: true, max_bytes: 5, kind: { type: 'unsigned', min: 1, max: 65535, unit: '' }, default: '5020' },
   { id: 'password', label: 'Password', help: '', required: false, max_bytes: 64, kind: { type: 'reference' } },
+  { id: 'ca_file', label: 'Broker CA file', help: 'PEM certificate(s) that sign the broker', required: false, max_bytes: 4096, kind: { type: 'text' }, default: '' },
   { id: 'query', label: 'Own SELECT', help: '', required: false, max_bytes: 256, kind: { type: 'text' }, draft: 'One read-only SELECT' },
 ];
 const choices = {
@@ -42,7 +43,7 @@ function stateful(start: SetupDraft) {
     const id = String(e.id);
     switch (e.edit) {
       case 'add': {
-        const c: DraftConnection = { id, adapter: String(e.adapter), version: String(e.version), values: { host: '127.0.0.1', port: '5020' }, secrets: {}, points: [], found: [], test: null, replaces: false };
+        const c: DraftConnection = { id, adapter: String(e.adapter), version: String(e.version), values: { host: '127.0.0.1', port: '5020' }, secrets: {}, points: [], found: [], test: null, replaces: false, certificates: {} };
         draft = e.direction === 'in' ? { ...draft, sources: [...draft.sources, c] } : { ...draft, outputs: [...draft.outputs, c] };
         break;
       }
@@ -62,7 +63,7 @@ function stateful(start: SetupDraft) {
         draft = one(id, (c) => ({ ...c, test: c.values.host === '127.0.0.1' ? { at_ms: AT, ok: true, cause: null, preview: [{ address: 'D:100', value: '1250', at_ms: AT }] } : { at_ms: AT, ok: false, cause: 'connect failed: connection refused', preview: [] } }));
         break;
       case 'open': {
-        const c: DraftConnection = { id, adapter: 'reader', version: '1.0.0', values: { host: '10.1.2.3', port: '5020' }, secrets: {}, points: ['D:100'], found: [point('D:100')], test: null, replaces: true };
+        const c: DraftConnection = { id, adapter: 'reader', version: '1.0.0', values: { host: '10.1.2.3', port: '5020' }, secrets: {}, points: ['D:100'], found: [point('D:100')], test: null, replaces: true, certificates: {} };
         draft = { ...draft, sources: [...draft.sources, c] };
         break;
       }
@@ -91,9 +92,12 @@ function stateful(start: SetupDraft) {
 const go = () => screen.getByRole('button', { name: new RegExp(`^${t.nextTo('')}|^${t.sign}$`) });
 /** Pick a package card, name the new connection and add it; its settings open in place. */
 const addConnection = async (card: RegExp, direction: 'in' | 'out', name: string) => {
-  fireEvent.click(await screen.findByRole('button', { name: card }));
+  // Each row has its own Add; nothing is ticked here.
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${en.catalogue.add} ${card.source}`, 'u') }));
   fireEvent.change(screen.getByLabelText(t.connectionName(direction)), { target: { value: name } });
   fireEvent.click(screen.getByRole('button', { name: t.addToSite }));
+  // The panel closes into this site's row; its Edit opens the same settings again.
+  fireEvent.click(await screen.findByRole('button', { name: t.editOf(name) }));
   return screen.findByRole('region', { name: t.settingsOf(name) });
 };
 const addSource = (name: string) => addConnection(/Press reader/, 'in', name);
@@ -103,26 +107,104 @@ afterEach(() => {
 });
 
 describe('the sources step', () => {
+  for (const template of [{ id: 'line', sources: ['meter'], outputs: ['sender'] }, { id: 'plant', sources: ['reader'], outputs: [] }]) {
+    it(`a chosen template (${template.id}) puts its typical sources first`, async () => {
+      const meter = { ...choices.adapters[0], id: 'meter', setup: { label: 'Energy meter', description: 'Reads the meter.', fields } };
+      const offer = { ...choices, adapters: [...choices.adapters, meter], templates: [{ id: template.id, label: template.id, description: '', card: null, schema: 'isa95', machine_kinds: [], sources: template.sources, outputs: template.outputs, rules: [], stack: [], samples: [] }] };
+      const { node } = engineFor({ ...stateful({ ...base, template: template.id }), 'look:setup_choices': ok(offer) }, <SetupScreen />);
+      render(node);
+      // Suggested first, from the template's own data.
+      const suggested = await screen.findByRole('region', { name: en.catalogue.suggested });
+      expect(within(suggested).getByText(template.sources[0] === 'meter' ? 'Energy meter' : 'Press reader')).toBeTruthy();
+    });
+  }
+
+  it('uploads a certificate instead of a typed path, and refuses a file that is not PEM in plain words', async () => {
+    const { fake, node } = engineFor(stateful(base), <SetupScreen />);
+    render(node);
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${en.catalogue.add} Press reader`, 'u') }));
+    const panel = screen.getByRole('group', { name: t.newSource });
+    // No path to type: a file is chosen.
+    expect(within(panel).queryByRole('textbox', { name: 'Broker CA file' })).toBeNull();
+    const input = within(panel).getByLabelText<HTMLInputElement>('Broker CA file');
+    expect(input.type).toBe('file');
+    fireEvent.change(input, { target: { files: [new File(['hello'], 'ca.txt')] } });
+    expect(await within(panel).findByRole('alert')).toHaveProperty('textContent', t.notPem);
+    const pem = '-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n';
+    fireEvent.change(input, { target: { files: [new File([pem], 'ca.pem')] } });
+    // The chosen file's summary takes the upload's place; Replace opens it again.
+    expect(await within(panel).findByText(t.certificateChosen('ca.pem'))).toBeTruthy();
+    expect(within(panel).queryByLabelText('Broker CA file')).toBeNull();
+    fireEvent.click(within(panel).getByRole('button', { name: t.replace }));
+    expect(within(panel).getByLabelText<HTMLInputElement>('Broker CA file').type).toBe('file');
+    fireEvent.click(within(panel).getByRole('button', { name: t.keepFile }));
+    fireEvent.click(within(panel).getByRole('button', { name: t.addToSite }));
+    await waitFor(() => { expect(fake.calls.some((c) => JSON.stringify(c.body).includes('"edit":"certificate"'))).toBe(true); });
+  });
+
+  it('says why a test was refused, in the engine\'s own words, not the general line', async () => {
+    const engine = stateful(base);
+    let last: Record<string, unknown> = {};
+    const review = engine['/v1/set-up/review'];
+    const apply = engine['/v1/set-up/apply'];
+    const { node } = engineFor({
+      ...engine,
+      '/v1/set-up/review': (body: Record<string, unknown>) => { last = typeof body.edit === 'object' && body.edit !== null ? { ...body.edit } : {}; return review(body); },
+      // The engine keeps the refused test's cause in the draft and refuses the edit.
+      '/v1/set-up/apply': () => { const answer = apply(); return last.edit === 'test' ? { status: 400, body: { error: 'invalid_request', message: '' } } : answer; },
+    }, <SetupScreen />);
+    render(node);
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${en.catalogue.add} Press reader`, 'u') }));
+    const panel = screen.getByRole('group', { name: t.newSource });
+    fireEvent.change(within(panel).getByLabelText('Address'), { target: { value: '10.9.9.9' } });
+    fireEvent.click(within(panel).getByRole('button', { name: t.test }));
+    expect(await within(panel).findByRole('alert')).toHaveProperty('textContent', t.testRefused('connect failed: connection refused'));
+  });
+
+  it('adds from one panel at the clicked card, with every setting, and leaves exactly one row and no open form', async () => {
+    const { node } = engineFor(stateful(base), <SetupScreen />);
+    render(node);
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${en.catalogue.add} Press reader`, 'u') }));
+    const panel = screen.getByRole('group', { name: t.newSource });
+    // The panel sits in the grid right after the card that was clicked, focus on its first field.
+    expect(panel.closest('li')?.classList.contains('pkg-open')).toBe(true);
+    expect(document.activeElement).toBe(within(panel).getByLabelText(t.connectionName('in')));
+    // The name is filled and changeable; every declared setting is there at once.
+    expect(within(panel).getByLabelText<HTMLInputElement>(t.connectionName('in')).value).toMatch(/-1$/u);
+    expect(within(panel).getByLabelText('Address')).toBeTruthy();
+    expect(within(panel).getByLabelText('Password').getAttribute('type')).toBe('password');
+    fireEvent.click(within(panel).getByRole('button', { name: t.addToSite }));
+    expect(await screen.findByText(t.thisSite(1))).toBeTruthy();
+    expect(screen.queryByRole('group', { name: t.newSource })).toBeNull();
+    expect(screen.queryByRole('region', { name: /settings/iu })).toBeNull();
+    expect(screen.getAllByRole('button', { name: /^Edit / })).toHaveLength(1);
+  });
+
   it('lists the packages that read, and adds a source drawn from its package', async () => {
     const { node } = engineFor(stateful(base), <SetupScreen />);
     const { container } = render(node);
     expect(await screen.findByText(t.thisSite(0))).toBeTruthy();
     // Nothing that is not in this version is mentioned.
-    expect(screen.queryByText(t.suggestionsLater('in'))).toBeNull();
-    // Only packages that read a source are offered here, each with its version and state.
-    const cards = screen.getByRole('list', { name: t.adapters('in', 1) });
-    expect(within(cards).getByText(t.pkgVersion('1.0.0'))).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/not available|in this version/iu);
+    // Only packages that read a source are offered here, in the one catalogue, each with its version.
+    const list = screen.getByRole('list', { name: t.adapters('in', 1) });
+    expect(within(list).getByText(t.pkgVersion('1.0.0'))).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Broker sender/ })).toBeNull();
-    // The package's own picture and tags are on its card; its tags find it.
-    const reader = within(cards).getByRole('button', { name: /Press reader/ });
-    expect(within(reader).getByText('Plant')).toBeTruthy();
-    expect(reader.querySelector('.adapter-icon path')?.getAttribute('d')).toBe('M3 3.5h10v9H3z');
-    fireEvent.change(screen.getByRole('searchbox', { name: t.searchLabel('in') }), { target: { value: 'poll' } });
+    // No checkbox in a Sources row: each has its own Add.
+    expect(within(list).queryByRole('checkbox')).toBeNull();
+    expect(list.querySelector('.tick')).toBeNull();
+    // Sources found on the network come first; this build finds none by itself and says so.
+    expect(screen.getByText(t.network.none)).toBeTruthy();
+    // The package's own picture is on its row; its tags find it.
+    const reader = within(list).getByRole('button', { name: /Press reader/ }).closest('li');
+    expect(reader?.querySelector('.adapter-icon path')?.getAttribute('d')).toBe('M3 3.5h10v9H3z');
+    const search = screen.getByRole('searchbox', { name: en.catalogue.search });
+    fireEvent.change(search, { target: { value: 'poll' } });
     expect(within(screen.getByRole('list', { name: t.adapters('in', 1) })).getByRole('button', { name: /Press reader/ })).toBeTruthy();
-    // Search narrows the cards; nothing found says so.
-    fireEvent.change(screen.getByRole('searchbox', { name: t.searchLabel('in') }), { target: { value: 'kafka' } });
-    expect(screen.getByText(t.noMatch)).toBeTruthy();
-    fireEvent.change(screen.getByRole('searchbox', { name: t.searchLabel('in') }), { target: { value: 'press' } });
+    // Search narrows the list; nothing found says so.
+    fireEvent.change(search, { target: { value: 'kafka' } });
+    expect(screen.getByText(en.catalogue.none)).toBeTruthy();
+    fireEvent.change(search, { target: { value: 'press' } });
     const form = await addSource('press-1');
     expect(screen.getByText(t.thisSite(1))).toBeTruthy();
     expect(within(form).getByLabelText('Address')).toHaveProperty('value', '127.0.0.1');
@@ -131,6 +213,14 @@ describe('the sources step', () => {
     expect(screen.getByText(t.notTested)).toBeTruthy();
     expect(go().hasAttribute('disabled')).toBe(true);
     expectAccessible(container);
+  });
+
+  it('shows this site\'s running sources with their live state: connected, rate and tags', async () => {
+    const running: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100', 'D:101', 'D:102', 'D:103', 'D:104', 'D:105', 'D:106'], found: [], test: null, replaces: false, certificates: {} };
+    const flows = { at_ms: AT, sources: [{ source: 'press-1', window_readings: 780, window_s: 60, reconnects_24h: 0, gaps_24h: 0, missing_ms_24h: 0, connected_since_ms: AT - 1000, last_reading_ms: AT }], outputs: [], not_tracked: 0 };
+    render(engineFor({ ...stateful({ ...base, sources: [running] }), 'look:flows': ok(flows) }, <SetupScreen />).node);
+    expect(await screen.findByText(t.live.connected)).toBeTruthy();
+    expect(screen.getByText(t.live.line(13, 7))).toBeTruthy();
   });
 
   it('sends a typed secret once, to the store, and afterwards shows only who stored it and when', async () => {
@@ -179,8 +269,9 @@ describe('the sources step', () => {
       expect(go().hasAttribute('disabled')).toBe(false);
     });
     fireEvent.click(go());
+    // Step 4 is Site › Tags itself, opened with the set-up's step band.
     await waitFor(() => {
-      expect(document.querySelector('.step-title')?.textContent).toBe(t.position(4, 6, t.step.tags));
+      expect(window.location.hash.startsWith('#/site?tab=tags&from=setup')).toBe(true);
     });
   });
 });
@@ -188,7 +279,7 @@ describe('the sources step', () => {
 describe('the outputs step', () => {
   it('adds an output with a sending package, checks its settings, and says it sends once signed', async () => {
     window.location.hash = '#/setup?step=outputs';
-    const tested: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, preview: [] }, replaces: false };
+    const tested: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, preview: [] }, replaces: false, certificates: {} };
     const { container, } = render(engineFor(stateful({ ...base, sources: [tested] }), <SetupScreen />).node);
     expect(await screen.findByText(t.nothingLeaves)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Press reader/ })).toBeNull();
@@ -201,16 +292,13 @@ describe('the outputs step', () => {
 });
 
 describe('the tag names and sign steps', () => {
-  const ready: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, preview: [] }, replaces: false };
+  const ready: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, preview: [] }, replaces: false, certificates: {} };
   const out: DraftConnection = { ...ready, id: 'corporate-uns', adapter: 'sender', version: '2.0.0', points: [], found: [] };
-  const unsure = unsureView([tag('TT100_PV')]);
 
-  it('shows the same Names parts as Model on the tag names step', async () => {
+  it('opens Site › Tags with the step band at the tag names step', async () => {
     window.location.hash = '#/setup?step=tags';
-    render(engineFor({ ...stateful({ ...base, sources: [ready] }), 'look:unsure': ok(unsure), 'look:unknown_words': ok({ items: [], next: null }) }, <SetupScreen />).node);
-    expect(await screen.findByText('TT100_PV')).toBeTruthy();
-    expect(screen.getByText(t.tagsMissing)).toBeTruthy();
-    expect(go().hasAttribute('disabled')).toBe(false);
+    render(engineFor({ ...stateful({ ...base, sources: [ready] }) }, <SetupScreen />).node);
+    await waitFor(() => { expect(window.location.hash.startsWith('#/site?tab=tags&from=setup')).toBe(true); });
   });
 
   it('shows one group per step with who chose it and its Edit, signs, and sends people to the site', async () => {

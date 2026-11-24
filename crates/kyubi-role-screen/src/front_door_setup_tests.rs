@@ -52,7 +52,9 @@ async fn apply_setup(
     tokio::time::timeout(Duration::from_secs(60), async {
         loop {
             match api::Jobs::progress(ports, who, &job).await {
-                Ok(api::Progress::Queued) => tokio::time::sleep(Duration::from_millis(10)).await,
+                Ok(api::Progress::Queued | api::Progress::Running { .. }) => {
+                    tokio::time::sleep(Duration::from_millis(10)).await
+                }
                 other => return other,
             }
         }
@@ -323,7 +325,8 @@ fn a_new_box_with_no_schema_folder_is_offered_the_shipped_packs() {
     let ports = ports(&config);
     let offered = choices(&ports);
     let ids: Vec<_> = offered.schemas.iter().map(|s| s.id.as_str()).collect();
-    assert_eq!(ids, ["isa51", "isa88", "isa95", "isa95-isa88"]);
+    // The recommended pack first (its own card says so), then the others in folder order.
+    assert_eq!(ids, ["isa95", "isa88", "isa95-isa88"]);
     assert!(offered.schemas.iter().all(|s| !s.in_use));
     // The site templates beside the shipped schema folder come with them.
     assert!(!offered.templates.is_empty());
@@ -336,12 +339,29 @@ fn the_schema_step_offers_the_configured_packs_with_their_levels_and_keeps_the_c
     let ports = ports(&config);
     let offered = choices(&ports);
     let ids: Vec<_> = offered.schemas.iter().map(|s| s.id.as_str()).collect();
-    // Every selectable pack of the folder; the abstract ones (common, mapping-format) never.
-    assert_eq!(ids, ["isa51", "isa88", "isa95", "isa95-isa88"]);
+    // Every selectable pack of the folder; the abstract ones (common, mapping-format) never,
+    // nor a naming pack (ISA-5.1: its card's role says so).
+    // The recommended pack first (its own card says so), then the others in folder order.
+    assert_eq!(ids, ["isa95", "isa88", "isa95-isa88"]);
     let isa95 = offered.schemas.iter().find(|s| s.id == "isa95").unwrap();
     assert_eq!(isa95.levels.len(), 6);
     assert_eq!(isa95.example.split('/').count(), 6);
-    assert!(isa95.example.starts_with("gis/pbg/"), "{}", isa95.example);
+    // The line reads as the published topic: the site is the box's own site id, one source.
+    let api::LookReply::SchemaPreview(preview) = ports
+        .look_now(
+            api::LookQuery::SchemaPreview {
+                pack: "isa95".into(),
+                levels: None,
+                site: None,
+            },
+            budget(),
+        )
+        .unwrap()
+    else {
+        panic!("not a schema preview");
+    };
+    assert_eq!(isa95.example, preview.sample.topic);
+    assert!(isa95.example.starts_with("gis/"), "{}", isa95.example);
     assert!(!isa95.in_use);
     assert!(
         offered
@@ -370,6 +390,76 @@ fn the_schema_step_offers_the_configured_packs_with_their_levels_and_keeps_the_c
         apply_setup(&ports, &alice, reviewed).await.unwrap();
     });
     assert_eq!(draft(&ports).draft.schema.as_deref(), Some("isa95"));
+}
+
+#[test]
+fn a_company_schema_is_checked_in_plain_words_then_uploaded_chosen_and_offered_as_the_companys() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    let shipped = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context/schema/isa88.toml"),
+    )
+    .unwrap();
+    // The company's own pack: a shipped one under its own id, its card naming no category.
+    let own = shipped
+        .replacen("id = \"isa88\"", "id = \"company-lines\"", 1)
+        .replace("category = \"Standards\"", "category = \"\"");
+    // Refused in plain words, and nothing kept: not a pack, no id, an id already here.
+    for (text, words) in [
+        ("levels = [", "not a schema pack: line"),
+        ("extends = [\"common\"]", "no id"),
+        (shipped.as_str(), "already here"),
+    ] {
+        let checked = ports.schema_check(text).unwrap();
+        assert_eq!(checked.id, None);
+        assert!(
+            checked.problem.as_deref().unwrap().contains(words),
+            "{checked:?}"
+        );
+    }
+    assert_eq!(
+        ports.schema_check(&own).unwrap().id.as_deref(),
+        Some("company-lines")
+    );
+    let alice = person("alice");
+    run(async {
+        let view = draft(&ports).view;
+        let mut bad = name_it(view, "x");
+        bad.edit = Some(api::SetupEdit::SchemaUpload {
+            text: "levels = [".into(),
+        });
+        assert_eq!(
+            review_setup(&ports, &alice, bad).await,
+            Err(api::Error::InvalidRequest)
+        );
+        let mut upload = name_it(view, "x");
+        upload.edit = Some(api::SetupEdit::SchemaUpload { text: own.clone() });
+        let reviewed = review_setup(&ports, &alice, upload).await.unwrap();
+        apply_setup(&ports, &alice, reviewed).await.unwrap();
+    });
+    assert_eq!(draft(&ports).draft.schema.as_deref(), Some("company-lines"));
+    let offered = choices(&ports);
+    let company = offered
+        .schemas
+        .iter()
+        .find(|s| s.id == "company-lines")
+        .unwrap();
+    assert_eq!(company.category, kyubi_schema_choices::COMPANY);
+    // Kept in the state folder, where the service may write; a second upload of it is refused.
+    assert!(
+        kyubi_collector::state::schema_packs_dir(&config)
+            .join("company-lines.toml")
+            .is_file()
+    );
+    assert!(
+        ports
+            .schema_check(&own)
+            .unwrap()
+            .problem
+            .unwrap()
+            .contains("already here")
+    );
 }
 
 /// One installed source package that declares an address and a password reference. Its file is
@@ -680,6 +770,9 @@ fn a_test_or_browse_that_cannot_reach_the_device_says_why_and_changes_nothing_el
         assert!(browsed.found.is_empty());
         let cause = browsed.test.and_then(|t| t.cause).unwrap_or_default();
         assert!(!cause.is_empty() && !cause.contains('\n'), "{cause}");
+        // Browsed from the draft's own settings, before anything is applied: never looked up
+        // among the applied sources.
+        assert!(!cause.contains("Unknown installed source"), "{cause}");
     });
     assert_eq!(std::fs::read(&config).unwrap(), running);
 }
@@ -845,4 +938,42 @@ fn opening_a_source_that_is_not_configured_is_refused_and_nothing_is_stored() {
         );
     });
     assert_eq!(draft(&ports).view, before.view);
+}
+
+#[test]
+fn the_name_given_in_a_signed_set_up_names_the_site_and_an_unsigned_one_does_not() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    let write = |draft: &api::SetupDraft| {
+        std::fs::write(
+            kyubi_collector::state::dir(&config).join("setup-draft.json"),
+            serde_json::to_vec(draft).unwrap(),
+        )
+        .unwrap();
+    };
+    let mut named = draft(&ports).draft;
+    named.site_name = Some("Cork packaging".into());
+    write(&named);
+    // Named, not signed: the site is not named yet.
+    assert_eq!(ports.site_named(), None);
+    let sign = |ok| api::DraftSign {
+        by: "alice".into(),
+        at_ms: AT,
+        ok,
+        cause: None,
+    };
+    named.signed = Some(sign(false));
+    write(&named);
+    assert_eq!(
+        ports.site_named(),
+        None,
+        "a sign that was not applied names nothing"
+    );
+    named.signed = Some(sign(true));
+    write(&named);
+    assert_eq!(
+        ports.site_named().map(|s| s.label),
+        Some("Cork packaging".to_owned())
+    );
 }

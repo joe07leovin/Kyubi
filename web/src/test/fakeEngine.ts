@@ -7,14 +7,14 @@ import type { ScreenSettings } from '../api/types';
 import { EngineContext, type Engine } from '../app/engine';
 import { NOW } from './samples';
 
-export const settings: ScreenSettings = { refresh_ms: 60_000, page_items: 50, stale_after_ms: 15_000, change_wait_ms: 600_000 };
+export const settings: ScreenSettings = { refresh_ms: 60_000, page_items: 50, stale_after_ms: 15_000, change_wait_ms: 600_000, card_values: 12 };
 
 /** `hang`: the call is never answered until the page gives up on it. */
 export type Handler = (body: Record<string, unknown>) => { status: number; body: unknown } | 'unreachable' | 'hang';
 
 export interface Fake {
   readonly fetcher: Fetch;
-  readonly calls: { path: string; body: Record<string, unknown>; token: string | null }[];
+  readonly calls: { path: string; method: string; body: Record<string, unknown>; token: string | null }[];
 }
 
 export function fakeEngine(routes: Record<string, Handler>): Fake {
@@ -23,7 +23,7 @@ export function fakeEngine(routes: Record<string, Handler>): Fake {
     const parsed: unknown = JSON.parse(typeof init.body === 'string' ? init.body : '{}');
     const body: Record<string, unknown> = typeof parsed === 'object' && parsed !== null ? { ...parsed } : {};
     const headers = new Headers(init.headers);
-    calls.push({ path, body, token: headers.get('Authorization') });
+    calls.push({ path, method: init.method ?? 'GET', body, token: headers.get('Authorization') });
     const key = path === '/v1/look' ? `look:${String(body.operation)}` : path;
     const handler = routes[key] ?? (() => ({ status: 501, body: { error: 'unsupported', message: '' } }));
     const reply = handler(body);

@@ -8,10 +8,12 @@ import type { AskDraftView, AskSetupView, RuleCard, UploadView } from '../../api
 import { useAttention } from '../../app/Faults';
 import { useEngine, usePoll } from '../../app/engine';
 import { useUrlState } from '../../app/url';
+import { CheckedText, type Checked } from '../../app/CheckedText';
 import { en } from '../../strings/en';
 import { queryKeys } from '../../api/queryKeys';
 
 const t = en.rules;
+const c = en.checking;
 /** How often a draft being written is asked for again. */
 const DRAFT_POLL_MS = 400;
 const MS_PER_SECOND = 1000;
@@ -43,6 +45,9 @@ export function AskRule() {
   const [files, setFiles] = useState<readonly UploadView[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // A red name blocks sending the rule; amber and blue are notes.
+  const [checked, setChecked] = useState<Checked>({ errors: 0, notes: 0 });
+  const blocked = busy || sentence.trim() === '' || checked.errors > 0;
   const start = (event: { preventDefault: () => void }) => {
     event.preventDefault();
     setBusy(true);
@@ -73,9 +78,9 @@ export function AskRule() {
         {setup.kind === 'ready' ? <Attach limits={setup.data} files={files} onAttached={setFiles} onProblem={setProblem} /> : null}
       </div>
       <form className="ask-input" onSubmit={start}>
-        <label htmlFor="ask-text" className="sr-only">{t.ask.label}</label>
-        <input className="input" id="ask-text" value={sentence} placeholder={t.ask.placeholder} onChange={(e) => { setSentence(e.target.value); }} />
-        <button type="submit" className="btn-2" disabled={busy || sentence.trim() === ''}>{t.ask.start}</button>
+        <CheckedText id="ask-text" label={t.ask.label} hideLabel context="rule" value={sentence} placeholder={t.ask.placeholder} onChange={setSentence} onChecked={setChecked} onEnter={() => { if (!blocked) { start({ preventDefault: () => undefined }); } }} />
+        {sentence.trim() === '' ? null : <p className="help" role="status">{checked.errors > 0 ? c.toFix(checked.errors) : checked.notes > 0 ? c.readyNotes : c.ready}</p>}
+        <button type="submit" className="btn-2" disabled={blocked}>{t.ask.start}</button>
       </form>
     </>
   );

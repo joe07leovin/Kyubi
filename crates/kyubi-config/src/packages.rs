@@ -28,6 +28,10 @@ struct DistributionCatalog {
 #[serde(deny_unknown_fields)]
 struct BundledPackage {
     directory: String,
+    /// The package's own id (its manifest's), the one name installers and `--set` use; checked
+    /// against the manifest. Catalogues made before 0.3.1 do not carry it.
+    #[serde(default)]
+    id: Option<String>,
     digest: String,
 }
 
@@ -43,6 +47,25 @@ pub struct Bundled {
 #[serde(deny_unknown_fields)]
 struct Registry {
     packages: Vec<InstalledAdapter>,
+}
+
+/// Whether this box may install a package: the one place the installation key will decide.
+/// In 0.3 every bundled package is free ([`AllFree`]).
+pub trait Entitlement {
+    /// `Ok` when `package` (a manifest id) may be installed, else why not.
+    ///
+    /// # Errors
+    /// The package is not covered by this box's entitlement.
+    fn allows(&self, package: &str) -> Result<(), String>;
+}
+
+/// Every bundled package is free (release 0.3; no installation key yet).
+pub struct AllFree;
+
+impl Entitlement for AllFree {
+    fn allows(&self, _package: &str) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// Filesystem implementation of the package port. Budgets are captured by its owner.
@@ -155,6 +178,26 @@ impl DirectoryPackages {
         Ok(())
     }
 
+    /// Unregister the installed package `id` (every version of it). Its stored object is kept,
+    /// so installing it again reconciles the same bytes; nothing is executed or deleted.
+    ///
+    /// # Errors
+    /// The registry cannot be read or written, or `id` is not installed.
+    pub fn unregister(&mut self, id: &str) -> Result<(), String> {
+        ensure_directory(&self.root)?;
+        let registry_path = self.root.join(REGISTRY);
+        let _lease = io(kyubi_fs::FileLease::acquire(&registry_path))?;
+        let (mut registry, _) = self.registry()?;
+        let before = registry.packages.len();
+        registry.packages.retain(|p| p.manifest.id != id);
+        if registry.packages.len() == before {
+            return Err(format!("{id} is not installed"));
+        }
+        let encoded = toml::to_string(&registry).map_err(|_| "Cannot encode package registry")?;
+        kyubi_fs::save_private(&registry_path, encoded.as_bytes())
+            .map_err(|e| format!("Cannot write package registry: {e}"))
+    }
+
     /// The whole bundled catalogue admitted (every pin matches its package) before anything is
     /// offered or installed: each package's folder and its reviewed manifest.
     pub fn bundled(&self, catalog: &Path) -> Result<Vec<Bundled>, String> {
@@ -190,6 +233,13 @@ impl DirectoryPackages {
             let review = self.review(&source).map_err(|error| error.to_string())?;
             if review.package.digest != bundled.digest {
                 return Err("Bundled package differs from its distribution pin".into());
+            }
+            if bundled
+                .id
+                .as_ref()
+                .is_some_and(|id| *id != review.package.manifest.id)
+            {
+                return Err("Bundled package id differs from its manifest's".into());
             }
             candidates.push(Bundled {
                 folder: path,
@@ -232,6 +282,11 @@ impl DirectoryPackages {
                 .join(DIRECTORY),
             limits,
         )
+    }
+
+    /// The folder the installed packages are kept in.
+    pub fn root(&self) -> &Path {
+        &self.root
     }
 
     /// Verify one bounded registry snapshot, returning immutable artifact locations.
@@ -852,10 +907,12 @@ mod tests {
             packages: vec![
                 BundledPackage {
                     directory: "independent-a".into(),
+                    id: None,
                     digest: pin(&a),
                 },
                 BundledPackage {
                     directory: "independent-b".into(),
+                    id: None,
                     digest: pin(&b),
                 },
             ],
@@ -880,6 +937,16 @@ mod tests {
         assert_eq!(installed.len(), 1);
         assert_eq!(installed[0].manifest.id, first);
         assert_eq!(repository.installed().unwrap().len(), 1);
+        // Unticked again (the installer's Modify): unregistered, its object kept; installing it
+        // once more reconciles the same bytes. An id not installed is refused.
+        assert!(AllFree.allows(&first).is_ok());
+        repository.unregister(&first).unwrap();
+        assert!(repository.installed().unwrap().is_empty());
+        assert!(repository.unregister(&first).is_err());
+        let again = repository
+            .install_bundled_chosen(&catalog, &chosen)
+            .unwrap();
+        assert_eq!(again[0].digest, installed[0].digest);
     }
 
     #[test]
@@ -896,10 +963,12 @@ mod tests {
             packages: vec![
                 BundledPackage {
                     directory: "independent-a".into(),
+                    id: None,
                     digest: pin(&a),
                 },
                 BundledPackage {
                     directory: "independent-b".into(),
+                    id: None,
                     digest: "00".repeat(32),
                 },
             ],
@@ -917,6 +986,14 @@ mod tests {
         assert_eq!(installed.len(), 2);
         assert_eq!(repository.install_bundled(&catalog).unwrap().len(), 2);
         assert_eq!(repository.installed().unwrap().len(), 2);
+        // The catalogue's id is the package's own: one that is not refuses the catalogue.
+        data.packages[1].id = Some("not-its-id".into());
+        fs::write(&catalog, toml::to_string(&data).unwrap()).unwrap();
+        assert!(repository.bundled(&catalog).is_err());
+        data.packages[1].id = Some("independent-b".into());
+        fs::write(&catalog, toml::to_string(&data).unwrap()).unwrap();
+        assert_eq!(repository.bundled(&catalog).unwrap().len(), 2);
+        data.packages[1].id = None;
         data.packages[0].directory = "../outside".into();
         fs::write(&catalog, toml::to_string(&data).unwrap()).unwrap();
         assert!(repository.install_bundled(&catalog).is_err());

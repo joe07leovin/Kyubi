@@ -6,6 +6,10 @@ import { en } from '../strings/en';
 import { useReachability, useEngine, usePages, usePoll } from './engine';
 import { useUrlState, useLocationHash } from './url';
 import { outputNodeState, useSite, useReadings } from './site';
+/** Screens that show a fault as a banner (owner 2026-11-22): Home and Site; elsewhere the Site
+ * rail item carries a red dot. Kyubi not answering, or every value old, still shows on every screen. */
+const BANNER_SCREENS = new Set(['#/', '#/site']);
+
 export function useAttention() {
   const [site] = useSite();
   const reach = useReachability();
@@ -40,7 +44,11 @@ export function useAttention() {
   if (reach.offline) { state = { kind: 'offline', lastAnswer: reach.lastAnswer }; }
   const signature = JSON.stringify(state);
   const preferences = usePreferences();
-  const visible = state.kind !== 'clear' && preferences.dismissedFault !== signature;
+  // A fault bands Home and Site only; Kyubi not answering or every value old bands every screen.
+  // A set-up step opened as its own page (from=setup) carries the step band: the only band there.
+  const [from] = useUrlState('from');
+  const here = from !== 'setup' && (BANNER_SCREENS.has(route ?? '') || state.kind !== 'faults');
+  const visible = here && state.kind !== 'clear' && preferences.dismissedFault !== signature;
   return { state, now, visible, ready: site.kind === 'ready', dismiss: () => { preferences.dismissFault(signature); } };
 }
 export function Faults() {

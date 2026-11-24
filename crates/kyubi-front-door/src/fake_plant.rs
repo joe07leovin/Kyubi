@@ -19,6 +19,8 @@ pub(crate) struct PlantSettings {
     pub stale_after_ms: NonZeroU64,
     /// How long a page waits for one change's job before it says the change did not finish.
     pub change_wait_ms: NonZeroU64,
+    /// Values a name-position card shows before "Show all".
+    pub card_values: NonZeroUsize,
     pub review_ms: NonZeroU64,
     pub unsure_tags: NonZeroUsize,
     pub jobs: NonZeroUsize,
@@ -80,6 +82,8 @@ struct State {
     reviews: BTreeMap<[u8; 32], (Caller, MappingEdit, u64, i64)>,
     setup: SetupDraft,
     setup_reviews: BTreeMap<[u8; 32], (Caller, SetupEdit, Digest)>,
+    /// Schema packs a person uploaded (their texts), offered beside the shipped ones.
+    company_schemas: Vec<String>,
     jobs: BTreeMap<Name, (Caller, Progress)>,
     next_job: u64,
     /// Decisions on the EXAMPLE documents: version → (confirmed, by).
@@ -89,7 +93,12 @@ struct State {
     /// The simulated writes: what waits, what ended; changed by the writes port.
     writes: WritesView,
     write_reviews: BTreeMap<[u8; 32], (Caller, WriteChangeRequest)>,
+    /// Site › Tags: the EXAMPLE tags placed so far, by (source, address), with their place.
+    placed: BTreeMap<(String, String), Vec<String>>,
 }
+
+/// One tag a placing places: (source, address) and its place, level by level.
+type Placing = ((String, String), Vec<String>);
 
 /// The simulated tags still to name, grouped as the engine groups them: Sure, Likely (by name
 /// pattern when two or more agree, else by machine), Unknown (biggest machine first).
@@ -255,6 +264,10 @@ fn name_group(
 pub(crate) struct Plant {
     settings: PlantSettings,
     state: Mutex<State>,
+    /// Site › Tags: the EXAMPLE schema's levels, the ways to confirm, the syntax settings.
+    tag_levels: Vec<ColumnView>,
+    tag_evidence: Vec<EvidenceView>,
+    syntax: kyubi_syntax::Settings,
 }
 
 /// The EXAMPLE documents: name, kind, version, pages.
@@ -341,18 +354,36 @@ impl Plant {
             });
         }
         Self {
+            tag_levels: crate::fake_tags::LEVELS
+                .iter()
+                .map(|(c, h)| ColumnView {
+                    column: (*c).into(),
+                    header: (*h).into(),
+                })
+                .collect(),
+            tag_evidence: EVIDENCE
+                .iter()
+                .map(|(id, label, needs_shift)| EvidenceView {
+                    id: (*id).into(),
+                    label: (*label).into(),
+                    needs_shift: *needs_shift,
+                })
+                .collect(),
+            syntax: kyubi_syntax::Settings::shipped(),
             state: Mutex::new(State {
                 version: 1,
                 tags,
                 reviews: BTreeMap::new(),
                 setup: SetupDraft::default(),
                 setup_reviews: BTreeMap::new(),
+                company_schemas: Vec::new(),
                 jobs: BTreeMap::new(),
                 next_job: 1,
                 documents: BTreeMap::new(),
                 document_reviews: BTreeMap::new(),
                 writes: Self::writes(settings.at_ms),
                 write_reviews: BTreeMap::new(),
+                placed: BTreeMap::new(),
             }),
             settings,
         }
@@ -541,6 +572,7 @@ impl Plant {
                 page_items: self.settings.page_items.min(budget.items),
                 stale_after_ms: self.settings.stale_after_ms,
                 change_wait_ms: self.settings.change_wait_ms,
+                card_values: self.settings.card_values,
             })),
             LookQuery::Sources {} => Ok(LookReply::Sources(SourcesView {
                 overview: self.overview(&state),
@@ -674,6 +706,37 @@ impl Plant {
                     },
                     page: page(&children, after.as_ref(), *limit)?,
                 }))
+            }
+            LookQuery::TagPattern {
+                pattern,
+                show,
+                search,
+                after,
+                limit,
+            } => {
+                let items = Self::named(&state, at);
+                let mut ask = self.tags_ask(
+                    &state,
+                    None,
+                    *show,
+                    search.as_deref(),
+                    after.as_ref(),
+                    *limit,
+                );
+                let first;
+                let sent = match pattern {
+                    Some(sent) => sent,
+                    None => {
+                        let mut read = crate::tag_pattern::view(&items, &ask)?.pattern;
+                        crate::fake_tags::suggested(&mut read);
+                        first = read;
+                        &first
+                    }
+                };
+                ask.pattern = Some(sent);
+                Ok(LookReply::TagPattern(crate::tag_pattern::view(
+                    &items, &ask,
+                )?))
             }
             LookQuery::Unsure { after, limit } => {
                 let tags: Vec<UnsureTag> = state
@@ -910,7 +973,25 @@ impl Plant {
                 }];
                 page(&words, after.as_ref(), *limit).map(LookReply::UnknownWords)
             }
-            LookQuery::SetupChoices {} => Ok(LookReply::SetupChoices(Self::choices())),
+            LookQuery::SetupChoices {} => Ok(LookReply::SetupChoices(Self::choices(
+                &state.company_schemas,
+            ))),
+            LookQuery::SchemaCheck { text } => Ok(LookReply::SchemaCheck(Self::schema_check(
+                &state.company_schemas,
+                text,
+            ))),
+            // The shipped packs, previewed exactly as the engine previews them (same crate).
+            LookQuery::SchemaPreview { pack, levels, site } => kyubi_schema_choices::preview(
+                &Self::schema_dir(),
+                &state.company_schemas,
+                pack,
+                levels.as_deref(),
+                site.as_deref(),
+                &std::collections::BTreeMap::new(),
+                std::num::NonZeroUsize::new(1 << 20).unwrap_or(std::num::NonZeroUsize::MIN),
+            )
+            .map(LookReply::SchemaPreview)
+            .map_err(|_| Error::InvalidRequest),
             LookQuery::Flows {} => Ok(LookReply::Flows(self.flows())),
             LookQuery::Learning {} => Ok(LookReply::Learning(Self::learning(self.settings.at_ms))),
             LookQuery::Writes {} => Ok(LookReply::Writes(state.writes.clone())),
@@ -1538,6 +1619,127 @@ impl Plant {
         }
     }
 
+    /// The EXAMPLE tags with what has been placed.
+    fn named(state: &State, at_ms: i64) -> Vec<crate::tag_pattern::Item> {
+        let mut items = crate::fake_tags::items(at_ms);
+        for item in &mut items {
+            if let Some(place) = state
+                .placed
+                .get(&(item.tag.device.clone(), item.tag.address.clone()))
+            {
+                item.placed = true;
+                item.cells = crate::fake_tags::LEVELS
+                    .iter()
+                    .zip(place)
+                    .map(|((level, _), value)| ((*level).to_owned(), value.clone()))
+                    .collect();
+            }
+        }
+        items
+    }
+
+    fn tags_ask<'a>(
+        &'a self,
+        state: &State,
+        pattern: Option<&'a NamePattern>,
+        show: TagShow,
+        search: Option<&'a str>,
+        after: Option<&'a Name>,
+        limit: NonZeroUsize,
+    ) -> crate::tag_pattern::Ask<'a> {
+        crate::tag_pattern::Ask {
+            pattern,
+            show,
+            search,
+            after,
+            limit,
+            levels: &self.tag_levels,
+            evidence: &self.tag_evidence,
+            settings: &self.syntax,
+            view: Self::view(state),
+        }
+    }
+
+    /// What a placing places: each tag with its place, checked as the engine checks it.
+    fn placing(&self, state: &State, edit: &MappingEdit) -> Result<Vec<Placing>, Error> {
+        let items = Self::named(state, self.settings.at_ms);
+        match edit {
+            MappingEdit::Place {
+                pattern,
+                tags,
+                count,
+                digest: shown,
+                cells,
+                evidence: kind,
+            } => {
+                if !kind.is_empty() && !EVIDENCE.iter().any(|e| e.0 == kind) {
+                    return Err(Error::InvalidRequest);
+                }
+                let pattern = crate::tag_pattern::pattern(pattern, &self.syntax)?;
+                if cells
+                    .keys()
+                    .any(|c| !crate::fake_tags::LEVELS.iter().any(|(k, _)| k == c))
+                    || cells
+                        .values()
+                        .any(|v| v.trim().is_empty() || v.chars().any(char::is_control))
+                {
+                    return Err(Error::InvalidRequest);
+                }
+                let chosen: Vec<&crate::tag_pattern::Item> = if tags.is_empty() {
+                    crate::tag_pattern::fitting(&items, &pattern)
+                } else {
+                    tags.iter()
+                        .map(|t| {
+                            items
+                                .iter()
+                                .find(|i| &i.tag == t && !i.placed)
+                                .ok_or(Error::NotFound)
+                        })
+                        .collect::<Result<_, _>>()?
+                };
+                // Exactly the tags shown, or nothing.
+                if chosen.is_empty()
+                    || chosen.len() as u64 != *count
+                    || &crate::tag_pattern::digest(chosen.iter().map(|i| &i.tag)) != shown
+                {
+                    return Err(Error::Conflict);
+                }
+                chosen
+                    .into_iter()
+                    .map(|i| {
+                        let place = if !cells.is_empty() {
+                            crate::fake_tags::LEVELS
+                                .iter()
+                                .filter_map(|(k, _)| cells.get(*k).cloned())
+                                .collect()
+                        } else {
+                            match pattern.place(&i.name) {
+                                Ok(at) => at.into_iter().map(|(_, m)| m).collect(),
+                                Err(_) if !i.place.is_empty() => i.place.clone(),
+                                Err(_) => return Err(Error::InvalidRequest),
+                            }
+                        };
+                        Ok(((i.tag.device.clone(), i.tag.address.clone()), place))
+                    })
+                    .collect()
+            }
+            MappingEdit::Unplace { tags } => {
+                let undone: Vec<_> = tags
+                    .iter()
+                    .filter_map(|t| {
+                        let key = (t.device.clone(), t.address.clone());
+                        state.placed.contains_key(&key).then_some((key, Vec::new()))
+                    })
+                    .collect();
+                if undone.is_empty() {
+                    return Err(Error::NotFound);
+                }
+                Ok(undone)
+            }
+            _ => Ok(Vec::new()),
+        }
+    }
+
     fn edited(&self, state: &State, edit: &MappingEdit) -> Result<Vec<usize>, Error> {
         let find = |tag: &TagRef| {
             state
@@ -1559,6 +1761,10 @@ impl Plant {
         let of_machine =
             |machine: &str, tag: &Tag| tag.cells.get("equipment").is_some_and(|m| m == machine);
         match edit {
+            MappingEdit::Place { .. } | MappingEdit::Unplace { .. } => {
+                self.placing(state, edit)?;
+                Ok(Vec::new())
+            }
             MappingEdit::Confirm {
                 tag,
                 evidence: kind,
@@ -1750,6 +1956,13 @@ impl Plant {
             }
         } else {
             let touched = self.edited(&state, &edit)?;
+            for (key, place) in self.placing(&state, &edit)? {
+                if matches!(edit, MappingEdit::Unplace { .. }) {
+                    state.placed.remove(&key);
+                } else {
+                    state.placed.insert(key, place);
+                }
+            }
             if let MappingEdit::Correct { cells, .. } = &edit
                 && let Some(&at) = touched.first()
             {
@@ -1776,28 +1989,45 @@ impl Plant {
         Ok(JobHandle { id })
     }
 
+    /// The shipped schema packs of the repository.
+    fn schema_dir() -> std::path::PathBuf {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context/schema")
+    }
+
+    /// An uploaded pack checked exactly as the engine checks it (same crate).
+    fn schema_check(company: &[String], text: &str) -> SchemaCheck {
+        match kyubi_schema_choices::check_upload(
+            &Self::schema_dir(),
+            company,
+            text,
+            std::num::NonZeroUsize::new(1 << 20).unwrap_or(std::num::NonZeroUsize::MIN),
+        ) {
+            Ok(id) => SchemaCheck {
+                id: Some(id),
+                problem: None,
+            },
+            Err(problem) => SchemaCheck {
+                id: None,
+                problem: Some(problem),
+            },
+        }
+    }
+
     /// Fixture schema packs; fixture words only.
-    fn choices() -> SetupChoices {
+    fn choices(company: &[String]) -> SetupChoices {
         SetupChoices {
-            schemas: vec![
-                SchemaChoice {
-                    id: "simulated-plant".into(),
-                    levels: vec![
-                        "Site".into(),
-                        "Area".into(),
-                        "Machine".into(),
-                        "Signal".into(),
-                    ],
-                    example: "simulated-site/press-hall/press-1/temperature".into(),
-                    in_use: true,
-                },
-                SchemaChoice {
-                    id: "simulated-flat".into(),
-                    levels: vec![],
-                    example: "D:100".into(),
-                    in_use: false,
-                },
-            ],
+            // The shipped schema packs, built exactly as the engine builds them (same cards); none when the repository's packs are not beside it.
+            schemas: kyubi_schema_choices::choices(
+                &Self::schema_dir(),
+                company,
+                &[],
+                None,
+                &std::collections::BTreeMap::new(),
+                // A pack file is read up to 1 MiB; every shipped pack is offered.
+                std::num::NonZeroUsize::new(1 << 20).unwrap_or(std::num::NonZeroUsize::MIN),
+                usize::MAX,
+            )
+            .unwrap_or_default(),
             adapters: [
                 (
                     Direction::In,
@@ -1902,7 +2132,7 @@ impl Plant {
             .collect()
     }
 
-    /// Fixture setup fields: an address, a port and a password reference.
+    /// Fixture setup fields: an address, a port, topic filters (a list) and a password reference.
     #[allow(clippy::expect_used, reason = "fixed fixture data")]
     fn fixture_setup(
         id: &str,
@@ -1914,6 +2144,7 @@ impl Plant {
             "fields": [
                 {"id": "host", "label": "Address", "help": "The device's address on the plant network.", "required": true, "max_bytes": 64, "kind": {"type": "text"}, "default": "127.0.0.1"},
                 {"id": "port", "label": "Port", "help": "", "required": true, "max_bytes": 5, "kind": {"type": "unsigned", "min": 1, "max": 65535, "unit": ""}, "default": "5020"},
+                {"id": "topics", "label": "Topic filters", "help": "JSON array; never # or $SYS", "required": false, "max_bytes": 512, "kind": {"type": "text"}, "default": "[\"plant/#\"]"},
                 {"id": "password", "label": "Password", "help": "Kept in Kyubi's secret store; never shown again.", "required": false, "max_bytes": 128, "kind": {"type": "reference"}}
             ]
         }))
@@ -1961,16 +2192,28 @@ impl Plant {
             return Err(Error::Conflict);
         }
         if let SetupEdit::Schema { pack } = edit
-            && !Self::choices().schemas.iter().any(|s| &s.id == pack)
+            && !Self::choices(&state.company_schemas)
+                .schemas
+                .iter()
+                .any(|s| &s.id == pack)
         {
             return Err(Error::NotFound);
         }
+        // An uploaded pack is checked as the engine checks it; the edit is choosing it.
+        let chosen = match edit {
+            SetupEdit::SchemaUpload { text } => SetupEdit::Schema {
+                pack: Self::schema_check(&state.company_schemas, text)
+                    .id
+                    .ok_or(Error::InvalidRequest)?,
+            },
+            other => other.clone(),
+        };
         state.setup.edited(
-            edit,
+            &chosen,
             person,
             self.settings.at_ms,
             self.settings.cell_bytes,
-            &Self::choices().adapters,
+            &Self::choices(&state.company_schemas).adapters,
         )?;
         if state.setup_reviews.len() >= self.settings.jobs.get() {
             return Err(Error::TryLater);
@@ -2054,7 +2297,7 @@ impl Plant {
                         person,
                         self.settings.at_ms,
                         self.settings.cell_bytes,
-                        &Self::choices().adapters,
+                        &Self::choices(&state.company_schemas).adapters,
                     )?;
                     state.setup.signing(DraftSign {
                         by: person.as_str().to_owned(),
@@ -2063,12 +2306,25 @@ impl Plant {
                         cause: None,
                     })
                 }
+                SetupEdit::SchemaUpload { text } => {
+                    let pack = Self::schema_check(&state.company_schemas, text)
+                        .id
+                        .ok_or(Error::Conflict)?;
+                    state.company_schemas.push(text.clone());
+                    state.setup.edited(
+                        &SetupEdit::Schema { pack },
+                        person,
+                        self.settings.at_ms,
+                        self.settings.cell_bytes,
+                        &Self::choices(&state.company_schemas).adapters,
+                    )?
+                }
                 _ => state.setup.edited(
                     &edit,
                     person,
                     self.settings.at_ms,
                     self.settings.cell_bytes,
-                    &Self::choices().adapters,
+                    &Self::choices(&state.company_schemas).adapters,
                 )?,
             };
             Progress::Complete { result: None }

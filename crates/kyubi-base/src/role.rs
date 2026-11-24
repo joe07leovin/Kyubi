@@ -231,6 +231,23 @@ pub trait RuleBook: Send + Sync {
         file: &[u8],
         at_ms: i64,
     ) -> Result<(String, u32), kyubi_engine_api::Error>;
+    /// Hold the running `rule` until every name in `waiting_for` is in the model, or, with none,
+    /// start it again when Kyubi held it for names. Sealed as the rule's run state by Kyubi, at
+    /// `at_ms`. True when a record was sealed.
+    ///
+    /// # Errors
+    /// An unknown rule (`NotFound`), one that does not run (`InvalidRequest`), a log that cannot
+    /// be written (`Unavailable`); a book without holds (`Unsupported`).
+    fn hold(
+        &self,
+        log: &kyubi_collector::definitions_log::Writing,
+        rule: &str,
+        waiting_for: &[String],
+        at_ms: i64,
+    ) -> Result<bool, kyubi_engine_api::Error> {
+        let _ = (log, rule, waiting_for, at_ms);
+        Err(kyubi_engine_api::Error::Unsupported)
+    }
 }
 
 /// The cards of a rule draft, as a person reads it: For each / When / Only if / Do. While the

@@ -9,6 +9,13 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $binary = (Resolve-Path -LiteralPath $Executable).Path
+# The program must carry the screens of the commit being released (web/vite.config.ts writes the
+# commit into every page); an old web/dist would ship old screens while every other check passes.
+$release = if ($env:KYUBI_BUILD_ID) { $env:KYUBI_BUILD_ID } else { (git -C (Join-Path $PSScriptRoot '..') rev-parse HEAD).Trim() }
+$embedded = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($binary))
+$mark = [regex]::Match($embedded, 'name="kyubi-build" content="([^"]*)"')
+if (-not $mark.Success) { throw "$binary carries no screens built with a build marker; run npm --prefix web ci; npm --prefix web run build, then build kyubi again" }
+if ($mark.Groups[1].Value -ne $release) { throw "$binary carries screens built from $($mark.Groups[1].Value), not $release; rebuild the web (npm --prefix web run build) and kyubi" }
 $packages = (Resolve-Path -LiteralPath $Packages).Path
 $packages_root = $packages
 if (-not (Test-Path -LiteralPath (Join-Path $packages 'catalog.toml') -PathType Leaf)) {

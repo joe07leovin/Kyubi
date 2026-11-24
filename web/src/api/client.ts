@@ -2,12 +2,19 @@
 // is sent as a bearer header and never stored beyond this browser tab.
 import * as d from './decode';
 import type {
+  SchemaCheck,
+  TagPatternRequest,
+  TagPatternView,
+  SyntaxContext,
+  SyntaxView,
+  SchemaPreview,
   SchemaChange,
   SchemaDraftView,
   DataAnswerView,
   DataViewsView,
   AskProvider,
   AskSetupView,
+  PackagesView,
   UploadView,
   SchemaNamesView,
   SchemasView,
@@ -149,6 +156,16 @@ export class Client {
     return this.look({ operation: 'unsure', ...page }, d.unsureView, signal);
   }
 
+  /** Site › Tags: the naming pattern and a page of tags. */
+  tagPattern(request: TagPatternRequest, signal: AbortSignal | null = null): Promise<TagPatternView> {
+    return this.look({ operation: 'tag_pattern', ...request }, d.tagPatternView, signal);
+  }
+
+  /** A text checked against its place's grammar, with what may come next at the cursor. */
+  syntaxCheck(text: string, context: SyntaxContext, cursor: number, signal: AbortSignal | null = null): Promise<SyntaxView> {
+    return this.look({ operation: 'syntax_check', text, context, cursor }, d.syntaxView, signal);
+  }
+
   unknownWords(page: PageRequest, signal: AbortSignal | null = null): Promise<Page<UnknownWord>> {
     return this.look({ operation: 'unknown_words', ...page }, d.unknownWords, signal);
   }
@@ -185,6 +202,16 @@ export class Client {
 
   flows(signal: AbortSignal | null = null): Promise<FlowsView> {
     return this.look({ operation: 'flows' }, d.flowsView, signal);
+  }
+
+  /** Check a schema pack a person wants to upload: its id, or why a site cannot use it. */
+  schemaCheck(text: string, signal: AbortSignal | null = null): Promise<SchemaCheck> {
+    return this.look({ operation: 'schema_check', text }, d.schemaCheck, signal);
+  }
+
+  /** A schema pack's structure and one sample signal as published; `levels` when customised. */
+  schemaPreview(pack: string, levels: readonly string[] | null, site: string | null, signal: AbortSignal | null = null): Promise<SchemaPreview> {
+    return this.look({ operation: 'schema_preview', pack, levels, site }, d.schemaPreview, signal);
   }
 
   setupChoices(signal: AbortSignal | null = null): Promise<SetupChoices> {
@@ -277,6 +304,11 @@ export class Client {
 
   applyAskSetup(review: Review): Promise<JobHandle> {
     return this.call('/v1/ask/setup/apply', { digest: review.digest, approvals: [] }, (v) => d.decode(d.jobHandle, v));
+  }
+
+  /** The packages that came with Kyubi and which are installed (the installers install them). */
+  packages(signal: AbortSignal | null = null): Promise<PackagesView> {
+    return this.look({ operation: 'packages' }, d.packagesView, signal);
   }
 
   /** Keep a text file for the document store; Ask can send it with a question. */

@@ -2,6 +2,7 @@
 // cannot answer now, and what is still the owner's to do. Choosing is one reviewed change on the
 // site settings this page read; a key is sent once, kept in the engine's secret store, and never
 // shown again (the field is write-only and emptied after saving).
+import { Button } from '../../components/Button';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import type { AskProvider, AskSetupView } from '../../api/types';
@@ -94,7 +95,7 @@ function AskSetupForm({ view }: { readonly view: AskSetupView }) {
         ? <p role="status">{t.saved}</p>
         : <p className="field-problem" role="alert">{said.kind === 'unreachable' ? en.unreachable.title : t.refused(said.code)}</p>}
       <div className="acts">
-        <button type="submit" className="btn" data-primary disabled={busy || needsKey || same}>{busy ? t.applying : t.apply}</button>
+        <Button type="submit" className="btn" data-primary disabled={needsKey || same} busy={busy}>{t.apply}</Button>
       </div>
     </form>
   );

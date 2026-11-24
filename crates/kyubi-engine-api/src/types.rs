@@ -267,6 +267,22 @@ pub enum LookQuery {
         /// Maximum tags.
         limit: NonZeroUsize,
     },
+    /// The site's naming pattern read from its tag names (Site › Tags): each position with its
+    /// values, how many tags fit, and a page of tags with where each would be placed.
+    TagPattern {
+        /// The pattern as the person has it on screen; absent: as Kyubi read it.
+        #[serde(default)]
+        pattern: Option<crate::views::NamePattern>,
+        /// Which tags the page lists.
+        show: crate::views::TagShow,
+        /// Words a listed tag's name or place holds.
+        #[serde(default)]
+        search: Option<String>,
+        /// Opaque engine-owned continuation.
+        after: Option<Name>,
+        /// Maximum tags.
+        limit: NonZeroUsize,
+    },
     /// Every tag still to name, grouped to confirm many at once: Sure, Likely groups, Unknown.
     NameGroups {
         /// Most Likely groups and Unknown tags returned (each list).
@@ -285,8 +301,28 @@ pub enum LookQuery {
     Viewer {},
     /// What the set-up form can offer: schema packs (and later packages).
     SetupChoices {},
+    /// A schema pack's structure and one sample signal as published; `levels` when the person
+    /// has renamed, added or removed levels.
+    SchemaPreview {
+        /// The pack.
+        pack: String,
+        /// The levels as customised, outermost first.
+        #[serde(default)]
+        levels: Option<Vec<String>>,
+        /// The site's name as the person gave it, shown where the pack names its site.
+        #[serde(default)]
+        site: Option<String>,
+    },
+    /// Check a schema pack a person wants to upload, read only: its id when a site can use it,
+    /// else why not, in plain words. Nothing is kept.
+    SchemaCheck {
+        /// The pack file's text.
+        text: String,
+    },
     /// Which provider Ask uses and why it cannot answer.
     AskSetup {},
+    /// The packages that came with the program, and the last install of some of them.
+    Packages {},
     /// The site's rules, bounded by the page budget.
     Rules {},
     /// What the learning engine learned: each pack's ranges, curve, versions and decisions.
@@ -376,6 +412,7 @@ impl LookQuery {
             | Self::Measures { limit, .. }
             | Self::Unsure { limit, .. }
             | Self::EvidenceConflicts { limit, .. }
+            | Self::TagPattern { limit, .. }
             | Self::NameGroups { limit }
             | Self::UnknownWords { limit, .. }
             | Self::Schema { limit, .. }
@@ -397,7 +434,10 @@ impl LookQuery {
             | Self::SetupDraft {}
             | Self::Viewer {}
             | Self::SetupChoices {}
+            | Self::SchemaPreview { .. }
+            | Self::SchemaCheck { .. }
             | Self::AskSetup {}
+            | Self::Packages {}
             | Self::Schemas {}
             | Self::SignalNames { .. }
             | Self::Rules {}
@@ -498,8 +538,14 @@ pub enum LookReply {
     Viewer(ViewerView),
     /// What the set-up form can offer.
     SetupChoices(SetupChoices),
+    /// A schema pack's structure and one sample signal as published.
+    SchemaPreview(crate::SchemaPreview),
+    /// An uploaded schema pack checked.
+    SchemaCheck(crate::SchemaCheck),
     /// Ask's setup.
     AskSetup(crate::AskSetupView),
+    /// The packages that came with the program.
+    Packages(crate::PackagesView),
     /// The site's rules.
     Rules(RulesView),
     /// What the learning engine learned.
@@ -524,6 +570,8 @@ pub enum LookReply {
     EvidenceConflicts(crate::views::ConflictsView),
     /// The health guard.
     Guard(crate::views::GuardView),
+    /// The site's naming pattern and its tags.
+    TagPattern(crate::views::TagPatternView),
     /// A text checked against its place's grammar.
     Syntax(crate::views::SyntaxView),
     /// Writes.
@@ -549,12 +597,16 @@ impl LookReply {
                 | (LookQuery::Machines { .. }, Self::Machines(_))
                 | (LookQuery::Measures { .. }, Self::Measures(_))
                 | (LookQuery::Unsure { .. }, Self::Unsure(_))
+                | (LookQuery::TagPattern { .. }, Self::TagPattern(_))
                 | (LookQuery::NameGroups { .. }, Self::NameGroups(_))
                 | (LookQuery::UnknownWords { .. }, Self::UnknownWords(_))
                 | (LookQuery::SetupDraft {}, Self::SetupDraft(_))
                 | (LookQuery::Viewer {}, Self::Viewer(_))
                 | (LookQuery::SetupChoices {}, Self::SetupChoices(_))
+                | (LookQuery::SchemaPreview { .. }, Self::SchemaPreview(_))
+                | (LookQuery::SchemaCheck { .. }, Self::SchemaCheck(_))
                 | (LookQuery::AskSetup {}, Self::AskSetup(_))
+                | (LookQuery::Packages {}, Self::Packages(_))
                 | (LookQuery::Rules {}, Self::Rules(_))
                 | (LookQuery::Learning {}, Self::Learning(_))
                 | (LookQuery::Rule { .. }, Self::Rule(_))
@@ -593,6 +645,8 @@ impl LookReply {
             Self::UnknownWords(p) => p.items.len(),
             Self::Viewer(v) => v.roles.len(),
             Self::SetupChoices(v) => v.schemas.len(),
+            Self::SchemaPreview(v) => v.tree.levels.len().max(v.tree.machine_types.len()),
+            Self::SchemaCheck(_) => 1,
             Self::Rules(v) => v.items.len(),
             Self::Learning(v) => v.packs.len(),
             Self::Rule(v) => v.versions.len().max(v.sites.len()),
@@ -606,8 +660,10 @@ impl LookReply {
             Self::Why(v) => v.claims.len(),
             Self::EvidenceConflicts(v) => v.page.items.len(),
             Self::Syntax(v) => v.suggestions.len().max(v.diagnostics.len()),
+            Self::TagPattern(v) => v.rows.items.len().max(v.positions.len()),
             Self::Writes(v) => v.points.len().max(v.waiting.len()).max(v.last.len()),
             Self::AskSetup(v) => v.owner_steps.len().max(v.upload_types.len()),
+            Self::Packages(v) => v.bundled.len().max(v.last.len()),
             Self::Documents(v) => v.documents.len().max(v.passages.len()),
             Self::Health(_) | Self::Screens(_) | Self::SetupDraft(_) => 0,
         }

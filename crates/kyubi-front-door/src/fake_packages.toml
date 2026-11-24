@@ -1,0 +1,19 @@
+# The simulator's EXAMPLE packages (data, not code: the shared layers name no protocol). Listed
+# only: the installers install packages.
+[[package]]
+id = "simulated-mqtt-in"
+group = "plant"
+line = "Reads JSON readings from an MQTT broker."
+tags = ["Plant", "MQTT"]
+
+[[package]]
+id = "simulated-opcua-in"
+group = "plant"
+line = "Reads an OPC UA server's variables."
+tags = ["Plant", "OPC UA"]
+
+[[package]]
+id = "simulated-sql-out"
+group = "out"
+line = "Sends sealed readings to a SQL table."
+tags = ["Out", "SQL"]

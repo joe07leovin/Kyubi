@@ -8,6 +8,26 @@ use std::sync::Mutex as StdMutex;
 #[derive(Default)]
 struct Book {
     recorded: StdMutex<Vec<(String, api::RuleChange)>>,
+    /// The sentence the waiting version was asked with; the default rule's when empty.
+    sentence: StdMutex<String>,
+    /// Holds sealed by Kyubi: the tags each waits for, empty for a start.
+    held: StdMutex<Vec<Vec<String>>>,
+}
+
+impl Book {
+    fn asking(sentence: &str) -> Self {
+        let book = Self::default();
+        *book.sentence.lock().unwrap() = sentence.into();
+        book
+    }
+    fn waiting_for(&self) -> Vec<String> {
+        self.held
+            .lock()
+            .unwrap()
+            .last()
+            .cloned()
+            .unwrap_or_default()
+    }
 }
 
 const VIEW: &str = "abababababababababababababababababababababababababababababababab";
@@ -24,21 +44,51 @@ impl kyubi_base::role::RuleBook for Book {
                 api::RuleSummary {
                     id: "hot-tank".into(),
                     name: "Hot tank".into(),
-                    state: api::RuleState::Running,
+                    state: if self.waiting_for().is_empty() {
+                        api::RuleState::Running
+                    } else {
+                        api::RuleState::Waiting
+                    },
                     since_ms: None,
                     summary: "For each tank, raise a flag when temperature is above 80.".into(),
                     cross_site: false,
                     waiting: true,
+                    waiting_for: self.waiting_for(),
                 };
                 items.min(3)
             ],
         })
     }
-    fn rule(&self, _: &Path, id: &str) -> Result<api::RuleView, api::Error> {
-        Err(if id == "hot-tank" {
-            api::Error::Unavailable
-        } else {
-            api::Error::NotFound
+    fn rule(&self, config: &Path, id: &str) -> Result<api::RuleView, api::Error> {
+        if id != "hot-tank" {
+            return Err(api::Error::NotFound);
+        }
+        let mut sentence = self.sentence.lock().unwrap().clone();
+        if sentence.is_empty() {
+            sentence = "For each tank, raise a flag when temperature is above 80".into();
+        }
+        Ok(api::RuleView {
+            view: view(),
+            rule: self.rules(config, 1)?.items.remove(0),
+            site: "edge-test".into(),
+            origin: api::RuleOrigin::Ask,
+            version: 1,
+            approved_by: Some("bob".into()),
+            asked: None,
+            when: vec![],
+            only_if: vec![],
+            then: vec![],
+            would_have_fired: None,
+            proposed: Some(api::RuleProposed {
+                version: 2,
+                asked: sentence,
+                before: vec![],
+                after: vec![],
+            }),
+            versions: vec![],
+            git: None,
+            file: None,
+            sites: vec![],
         })
     }
     fn check(
@@ -77,6 +127,22 @@ impl kyubi_base::role::RuleBook for Book {
         _: i64,
     ) -> Result<(String, u32), api::Error> {
         Err(api::Error::Unsupported)
+    }
+    fn hold(
+        &self,
+        _: &kyubi_collector::definitions_log::Writing,
+        rule: &str,
+        waiting_for: &[String],
+        _: i64,
+    ) -> Result<bool, api::Error> {
+        assert_eq!(rule, "hot-tank");
+        let mut held = self.held.lock().unwrap();
+        let now = held.last().cloned().unwrap_or_default();
+        if waiting_for.is_empty() && now.is_empty() || now == waiting_for {
+            return Ok(false);
+        }
+        held.push(waiting_for.to_vec());
+        Ok(true)
     }
 }
 
@@ -242,4 +308,64 @@ fn a_rule_change_is_reviewed_on_its_view_and_recorded_by_its_job() {
         *book.recorded.lock().unwrap(),
         [("bob".to_owned(), api::RuleChange::Pause {})]
     );
+}
+
+/// A rule sent with a red name is refused by the engine; with an amber one (a valid name not
+/// in the model yet) it is kept, held by Kyubi as waiting, and starts on its own once the
+/// model has the name.
+#[test]
+fn the_engine_refuses_red_names_and_holds_a_rule_until_its_amber_names_exist() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    let ports = ports(&config);
+    let bob = person("bob");
+    let send = || change(view(), api::RuleChange::Send { version: 2 });
+    // Red: not a tag name of this site's pattern. Refused at review, nothing recorded.
+    let red = Arc::new(Book::asking("flag ZZZZZZ-1 above 6 bar"));
+    ports.use_rule_book(red.clone());
+    assert!(
+        !ports
+            .rule_names("flag ZZZZZZ-1 above 6 bar")
+            .unwrap()
+            .errors
+            .is_empty()
+    );
+    run(async {
+        assert_eq!(
+            api::Rules::review(&*ports, &bob, send()).await.err(),
+            Some(api::Error::InvalidRequest)
+        );
+    });
+    assert!(red.recorded.lock().unwrap().is_empty());
+    // Amber: kept, and held until PT-205 exists; the rules list says what it waits for.
+    let amber = Arc::new(Book::asking("flag PT-205 above 6 bar"));
+    ports.use_rule_book(amber.clone());
+    run(async {
+        let review = ready(api::Rules::review(&*ports, &bob, send()).await.unwrap());
+        assert_eq!(
+            apply_rule(&ports, &bob, review.digest).await,
+            Ok(api::Progress::Complete { result: None })
+        );
+    });
+    assert_eq!(amber.recorded.lock().unwrap().len(), 1);
+    assert_eq!(amber.waiting_for(), vec!["PT-205".to_owned()]);
+    match ports.look_now(api::LookQuery::Rules {}, budget()).unwrap() {
+        api::LookReply::Rules(view) => {
+            assert_eq!(view.items[0].state, api::RuleState::Waiting);
+            assert_eq!(view.items[0].waiting_for, vec!["PT-205".to_owned()]);
+        }
+        other => panic!("{other:?}"),
+    }
+    // Not in the model yet: it stays held.
+    assert_eq!(ports.wake_waiting_rules(), Ok(0));
+    assert_eq!(amber.waiting_for(), vec!["PT-205".to_owned()]);
+    // Held for a name the model has: it starts on its own, and the start is the book's record.
+    let real = unsure(&ports).page.items[0].name.clone();
+    let present = Arc::new(Book::asking(&format!("flag {real} above 6 bar")));
+    present.held.lock().unwrap().push(vec![real.clone()]);
+    ports.use_rule_book(present.clone());
+    assert_eq!(ports.wake_waiting_rules(), Ok(1));
+    assert!(present.waiting_for().is_empty());
+    assert_eq!(present.held.lock().unwrap().len(), 2);
+    assert_eq!(ports.wake_waiting_rules(), Ok(0));
 }

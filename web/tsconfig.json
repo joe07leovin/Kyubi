@@ -33,6 +33,7 @@
     "vite.config.ts",
     "eslint.config.js",
     "tools",
-    "cypress.config.ts"
+    "cypress.config.ts",
+    "cypress.real.config.ts"
   ]
 }

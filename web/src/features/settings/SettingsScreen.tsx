@@ -40,7 +40,7 @@ export function SettingsScreen() {
               <DetailList rows={c.adapters.map((a) => ({ label: a.id, value: t.packageLine(a.version, a.direction) }))} />
             )}
           </Show>
-          <p className="help">{t.installRemove}</p>
+          <p className="help">{en.setup.modifyToAdd}</p>
         </div>
       </Panel>
       <Panel title={t.theme}>

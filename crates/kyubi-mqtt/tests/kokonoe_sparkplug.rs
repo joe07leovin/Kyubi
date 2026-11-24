@@ -20,10 +20,11 @@ use kyubi_core::{
 use kyubi_mqtt::kokonoe_sparkplug::Payload;
 use kyubi_mqtt::sparkplug_proto::{self, metric};
 use kyubi_mqtt::{
-    BdSeq, KokonoeTransport, KokonoeTransportError, MappingVersion, PointPath, PublishToken,
-    SparkplugFace, SparkplugId, SparkplugMap, SparkplugPoint,
+    BdSeq, KokonoeTransport, KokonoeTransportError, PointPath, PublishToken, SparkplugFace,
+    SparkplugId, SparkplugMap, SparkplugPoint,
 };
 use kyubi_mqtt::{BdSeqFile, PositionFile, PublisherConfig, SparkplugPublisher};
+use kyubi_payload::MappingVersion;
 use prost::Message;
 use prost_reflect::{DescriptorPool, DynamicMessage, Value};
 

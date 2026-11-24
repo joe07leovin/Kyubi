@@ -6,6 +6,8 @@ and moves on only after Kyubi confirmed the last one sealed, so the sealed numbe
 """
 
 import json
+import os
+import re
 import subprocess
 import time
 import tomllib
@@ -14,6 +16,27 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 PLACES = tomllib.loads((ROOT / "packaging/places.toml").read_text())
 TIMES = []
+# The page marker the web build writes (web/vite.config.ts): the commit the screens came from.
+BUILD_MARK = re.compile(rb'<meta name="kyubi-build" content="([^"]*)">')
+
+
+def release_commit():
+    """The commit being released: KYUBI_BUILD_ID if the release set it, else this checkout's HEAD."""
+    given = os.environ.get("KYUBI_BUILD_ID")
+    if given:
+        return given
+    return run(["git", "-C", str(ROOT), "rev-parse", "HEAD"]).stdout.strip()
+
+
+def screens_are_from(page, expected):
+    """The served or embedded page names the commit `expected`; else why not, in plain words."""
+    found = BUILD_MARK.search(page)
+    if found is None:
+        raise AssertionError("the screens carry no build marker: they were built before it, or not at all")
+    built = found.group(1).decode()
+    if built != expected:
+        raise AssertionError(f"the screens were built from {built}, the release is {expected}: stale web build")
+    return built
 
 
 def run(argv, *, check=True, capture=True, timeout=600, env=None):

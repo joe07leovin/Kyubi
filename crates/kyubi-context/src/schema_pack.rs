@@ -32,6 +32,9 @@ pub struct LevelRule {
     pub id: String,
     /// Mapping column; absence means the identifier itself.
     pub field: Option<String>,
+    /// How people name the level where it has no column of its own ("Enterprise").
+    #[serde(default)]
+    pub label: Option<String>,
 }
 /// Segment validation and normalization, owned by data rather than a named standard.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -133,6 +136,41 @@ pub struct ReviewColumn {
     #[serde(default)]
     pub wide: bool,
 }
+/// How a schema pack is offered (owner 2026-11-22: packs chosen as cards like the plugin cards).
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct PackCard {
+    /// Its name as people say it ("ISA-95").
+    pub title: String,
+    /// One line: what it is for.
+    pub line: String,
+    /// Line icon as path data on a 16 grid (same form as a package card's).
+    #[serde(default)]
+    pub icon: Vec<String>,
+    /// Offered first and chosen to start with when nothing is in use.
+    #[serde(default)]
+    pub recommended: bool,
+    /// Machine types a site starts with under this pack.
+    #[serde(default)]
+    pub machine_types: Vec<String>,
+    /// What each machine type measures ("Pump" → speed, pressure, flow); data, never code.
+    #[serde(default)]
+    pub measures: BTreeMap<String, Vec<String>>,
+    /// The field the site's own name fills in a preview ("site"); data, never code.
+    #[serde(default)]
+    pub site_field: String,
+    /// One example value per level or column, used to show how a name reads under the pack.
+    #[serde(default)]
+    pub example: BTreeMap<String, String>,
+    /// The catalogue category it is filed under ("Standards"); data, never code.
+    #[serde(default)]
+    pub category: String,
+    /// What the pack is for: empty for a structure a site is built in; `naming` for a pack that
+    /// only reads tag names (ISA-5.1), used by the tag names step, never offered as a structure.
+    #[serde(default)]
+    pub role: String,
+}
+
 /// Schema pack as stored. Parent composition is resolved before any consumer sees it.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -164,6 +202,10 @@ pub struct SchemaPack {
     pub mapping_path_fields: Option<Vec<String>>,
     /// Segment rules.
     pub segment: Option<SegmentRule>,
+    /// How the pack is offered where a person chooses one: its card (title, one line, icon,
+    /// whether recommended, machine types it starts with, and an example name). Data, never code.
+    #[serde(default)]
+    pub card: Option<PackCard>,
     /// Rendered publication path.
     pub topic_template: Option<String>,
     /// Owning entity level used for grouping.
@@ -216,11 +258,30 @@ fn invalid(field: impl Into<String>, reason: impl Into<String>) -> ContextError 
         reason: reason.into(),
     }
 }
+/// The texts of the packs a person uploaded, kept in `directory`; none when it does not exist.
+///
+/// # Errors
+/// The folder cannot be read.
+pub fn company_texts(directory: &FsPath, limit: NonZeroUsize) -> Result<Vec<String>, ContextError> {
+    if !directory.is_dir() {
+        return Ok(Vec::new());
+    }
+    Ok(
+        crate::pack_files::documents(directory, limit, "company schema")
+            .map_err(|reason| invalid("company packs", reason))?
+            .into_iter()
+            .map(|(_, text)| text)
+            .collect(),
+    )
+}
+
 /// An immutable catalog captured at configuration load.
 #[derive(Clone, Debug)]
 pub struct Catalog {
     packs: BTreeMap<String, SchemaPack>,
     limit: NonZeroUsize,
+    /// Packs a person uploaded for this site (the company's own), beside the shipped ones.
+    company: BTreeSet<String>,
 }
 impl Catalog {
     /// Discover every regular TOML file under a total byte budget, without executing code.
@@ -233,8 +294,91 @@ impl Catalog {
                 return Err(invalid("pack", "empty or repeated pack identifier"));
             }
         }
-        Ok(Self { packs, limit })
+        Ok(Self {
+            packs,
+            limit,
+            company: BTreeSet::new(),
+        })
     }
+    /// The shipped packs in `directory`, then each of `company` (the texts of packs a person
+    /// uploaded for this site). A company pack never replaces a shipped one.
+    ///
+    /// # Errors
+    /// As [`Catalog::load`], or a company pack does not read or repeats an identifier.
+    pub fn load_with(
+        directory: &FsPath,
+        company: &[String],
+        limit: NonZeroUsize,
+    ) -> Result<Self, ContextError> {
+        let mut catalog = Self::load(directory, limit)?;
+        for text in company {
+            catalog
+                .insert_company(text)
+                .map_err(|reason| invalid("company pack", reason))?;
+        }
+        Ok(catalog)
+    }
+
+    /// Whether `id` is a pack a person uploaded for this site.
+    pub fn is_company(&self, id: &str) -> bool {
+        self.company.contains(id)
+    }
+
+    /// Check an uploaded pack's text as the catalog would use it: it reads as a schema pack,
+    /// its identifier is new, it can be chosen, and it composes with the packs it extends. The
+    /// reason is said in plain words; nothing is kept.
+    ///
+    /// # Errors
+    /// Why the text is not a pack a site can use.
+    pub fn check_upload(&self, text: &str) -> Result<String, String> {
+        let mut next = self.clone();
+        let id = next.insert_company(text)?;
+        if next.packs[&id].abstract_pack {
+            return Err(format!(
+                "\"{id}\" is marked abstract: a site cannot use it on its own"
+            ));
+        }
+        next.select(&Selection {
+            directory: None,
+            packs: vec![id.clone()],
+            defaults: BTreeMap::new(),
+        })
+        .map_err(|e| format!("\"{id}\" does not fit together: {}", e.reason))?;
+        Ok(id)
+    }
+
+    fn insert_company(&mut self, text: &str) -> Result<String, String> {
+        if text.len() > self.limit.get() {
+            return Err("The file is too large for a schema pack".into());
+        }
+        let pack: SchemaPack = toml::from_str(text).map_err(|e| {
+            if e.message().contains("missing field `id`") {
+                return "The pack has no id: add id = \"your-schema\" at the top".to_owned();
+            }
+            let first = e.message().lines().next().unwrap_or("").trim().to_owned();
+            match e.span() {
+                Some(span) => {
+                    let line = text[..span.start.min(text.len())].lines().count().max(1);
+                    format!("The file is not a schema pack: line {line}: {first}")
+                }
+                None => format!("The file is not a schema pack: {first}"),
+            }
+        })?;
+        if pack.id.trim().is_empty() {
+            return Err("The pack has no id: add id = \"your-schema\" at the top".into());
+        }
+        if self.packs.contains_key(&pack.id) {
+            return Err(format!(
+                "A pack called \"{}\" is already here: give yours another id",
+                pack.id
+            ));
+        }
+        let id = pack.id.clone();
+        self.packs.insert(id.clone(), pack);
+        self.company.insert(id.clone());
+        Ok(id)
+    }
+
     /// Identifiers of the packs a person can choose, in name order; abstract packs are left out.
     pub fn selectable(&self) -> Vec<String> {
         self.packs
@@ -277,6 +421,9 @@ impl Catalog {
                     }
                     if next.segment.is_some() {
                         merged.segment.clone_from(&next.segment);
+                    }
+                    if next.card.is_some() {
+                        merged.card.clone_from(&next.card);
                     }
                     if next.topic_template.is_some() {
                         merged.topic_template.clone_from(&next.topic_template);

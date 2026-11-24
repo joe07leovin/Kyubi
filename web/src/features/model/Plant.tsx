@@ -12,7 +12,6 @@ import { CursorControls } from '../../components/CursorControls';
 import { Panel } from '../../components/Panel';
 import { Upload } from '../../components/Upload';
 import { Table } from '../../components/Table';
-import { Unavailable } from '../../components/Unavailable';
 import { en } from '../../strings/en';
 
 const m = en.model;
@@ -30,7 +29,7 @@ function Selected({ id }: { readonly id: string }) {
       { key: 'from', header: c.from, cell: (item) => item.tag.device },
       { key: 'now', align: 'end', header: c.now, cell: (item) => <span className="stack"><Quantity value={item.reading?.value ?? null} unit={item.unit} />{item.reading?.at_ms === null || item.reading?.at_ms === undefined ? null : <Freshness at={item.reading.at_ms} now={at} staleAfter={settings.stale_after_ms} />}{item.reading?.gap?.cause}</span> },
     ]} /><CursorControls label={m.measures} previous={pages.index === 0 ? null : pages.previous} next={view.page.next === null ? null : () => { if (view.page.next !== null) { pages.next(view.page.next); } }} /></Panel>
-    <div className="columns"><Panel title={m.relations}><div className="panel-body"><DetailList rows={view.parent === null ? [] : [{ label: en.r2.partOf, value: view.parent.label }]} /><Unavailable /></div></Panel><Panel title={m.context}><Unavailable /></Panel></div>
+    {view.parent === null ? null : <Panel title={m.relations}><div className="panel-body"><DetailList rows={[{ label: en.r2.partOf, value: view.parent.label }]} /></div></Panel>}
   </>}</Show>;
 }
 
@@ -47,7 +46,7 @@ export function Plant() {
       {view.total === 0 ? <EmptyState text={m.treeEmpty} /> : <MachineGroups machines={view.page.items} selected={selected} select={setSelected} />}
       <CursorControls label={m.tree} previous={pages.index === 0 ? null : pages.previous} next={view.page.next === null ? null : () => { if (view.page.next !== null) { pages.next(view.page.next); } }} />
     </>}</Show>
-  </Panel>} detail={selected === '' ? <><Panel title={m.measures}><EmptyState text={m.selectMachine} /></Panel><div className="columns"><Panel title={m.relations}><Unavailable /></Panel><Panel title={m.context}><Unavailable /></Panel></div></> : <Selected key={selected} id={selected} />} />;
+  </Panel>} detail={selected === '' ? <Panel title={m.measures}><EmptyState text={m.selectMachine} /></Panel> : <Selected key={selected} id={selected} />} />;
 }
 function MachineGroups({ machines, selected, select }: { readonly machines: readonly MachineView[]; readonly selected: string; readonly select: (id: string) => void }) {
   const places = new Map<string, MachineView[]>();

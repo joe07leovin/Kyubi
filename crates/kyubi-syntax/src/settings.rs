@@ -23,6 +23,8 @@ pub struct Settings {
     pub suggestions: usize,
     /// Largest edit distance of a did-you-mean name.
     pub distance: usize,
+    /// Edits within which a valid name the site does not have reads as a typo of a real one.
+    pub typo: usize,
     /// Most trie nodes one search may visit.
     pub search_nodes: usize,
     /// Most model names held.
@@ -37,6 +39,10 @@ pub struct Settings {
     pub segments: usize,
     /// Most entries one table may have.
     pub table_entries: usize,
+    /// Most values a naming pattern shows per position.
+    pub pattern_values: usize,
+    /// Distinct values above which a letters-and-digits position reads as type and number.
+    pub typed_distinct: usize,
     /// The grammar of each place (`setup`, `rule`, `ask`), by pack name.
     pub contexts: BTreeMap<String, String>,
 }
@@ -64,6 +70,7 @@ impl Settings {
             ("tokens", settings.tokens),
             ("suggestions", settings.suggestions),
             ("distance", settings.distance),
+            ("typo", settings.typo),
             ("search_nodes", settings.search_nodes),
             ("names", settings.names),
             ("name_chars", settings.name_chars),
@@ -71,6 +78,8 @@ impl Settings {
             ("pack_bytes", settings.pack_bytes),
             ("segments", settings.segments),
             ("table_entries", settings.table_entries),
+            ("pattern_values", settings.pattern_values),
+            ("typed_distinct", settings.typed_distinct),
         ];
         if let Some((key, _)) = numbers.iter().find(|(_, v)| *v == 0) {
             return Err(Refused(format!("syntax settings: {key} must be above 0")));

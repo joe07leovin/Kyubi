@@ -400,3 +400,18 @@ enabled_for = []
 required_always = false
 required_for = []
 order = 26
+
+# How this pack is offered where a schema is chosen (owner 2026-11-22).
+[card]
+# The catalogue category it is filed under.
+category = "Standards"
+# A naming pack (instrument tags), not a structure: the tag names step reads with it; the
+# schema step does not offer it.
+role = "naming"
+title = "ISA-5.1"
+line = "Instrument tags as the drawings name them"
+icon = ["M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z", "M2.5 8h11"]
+machine_types = ["Transmitter", "Controller", "Valve", "Switch"]
+# What each machine type measures.
+measures = { Transmitter = ["value", "status"], Controller = ["setpoint", "output", "mode"], Valve = ["position", "command"], Switch = ["state"] }
+example = { address = "TT-101" }

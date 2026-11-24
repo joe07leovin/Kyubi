@@ -49,12 +49,14 @@ kyubi-promotion = { path = "crates/kyubi-promotion" }
 kyubi-credentials = { path = "crates/kyubi-credentials" }
 kyubi-adapter-contract = { path = "crates/kyubi-adapter-contract" }
 kyubi-presentation = { path = "crates/kyubi-presentation" }
+kyubi-payload = { path = "crates/kyubi-payload" }
 kyubi-context-contract = { path = "crates/kyubi-context-contract" }
 kyubi-rules-contract = { path = "crates/kyubi-rules-contract" }
 kyubi-core = { path = "crates/kyubi-core" }
 kyubi-context = { path = "crates/kyubi-context" }
 kyubi-profiler = { path = "crates/kyubi-profiler" }
 kyubi-trend = { path = "crates/kyubi-trend" }
+kyubi-schema-choices = { path = "crates/kyubi-schema-choices" }
 kyubi-data-sql = { path = "crates/kyubi-data-sql" }
 kyubi-ask = { path = "crates/kyubi-ask" }
 kyubi-documents = { path = "crates/kyubi-documents" }

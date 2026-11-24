@@ -1,13 +1,17 @@
 # What this package's card shows in the screens (its picture and tags); packed with the
 # package by tools/package_card.py and checked by the screens before they show it.
+# Its name as people say it; the cards show this, the id only in details.
+title = "MySQL"
 icon = ["M3 4.5c0-1.1 2.2-2 5-2s5 .9 5 2v7c0 1.1-2.2 2-5 2s-5-.9-5-2z", "M3 4.5c0 1.1 2.2 2 5 2s5-.9 5-2", "M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"]
 tags = ["Output", "SQL", "MySQL"]
 # One line for the first run's "Choose what to connect".
-description = "Sends sealed readings to a MySQL table."
+description = "Kyubi writes readings into a MySQL table."
 
 # How the release packages it (tools/package_adapters.py): one package per entry.
 
 [[packages]]
 name = "native-mysql"
+# Its own id (the manifest's): the one name installers and `adapters bundled --set` use.
+id = "native-mysql"
 crate = "native-mysql"
 binary = "native-mysql"

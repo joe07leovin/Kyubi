@@ -1,9 +1,13 @@
 # What this package's card shows in the screens (its picture and tags).
+# Its name as people say it; the cards show this, the id only in details.
+title = "Write suggestions"
 icon = ["M3 12.5h10", "M8 3.5v7", "M5 7.5l3 3 3-3"]
 tags = ["Output", "Rules", "Writes"]
 # One line for the first run's "Choose what to connect".
-description = "Turns a rule's write suggestion into a request a person approves on the Writes screen."
+description = "A rule suggests a value; a person approves it on Writes."
 [[packages]]
 name = "native-write-suggest"
+# Its own id (the manifest's): the one name installers and `adapters bundled --set` use.
+id = "native-write-suggest"
 crate = "native-write-suggest"
 binary = "native-write-suggest"

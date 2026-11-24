@@ -39,6 +39,12 @@ def plan(connectors=ROOT / "connectors"):
             profiles.append((folder, data["profile"]["of"]))
         if "packages" not in data and "profile" not in data:
             raise SystemExit(f"{card} says neither how it is packaged nor which package carries it")
+    for p in packages:
+        if not p.get("id"):
+            raise SystemExit(f"{p['card']}: package {p['name']} has no id (its manifest's id)")
+    ids = [p["id"] for p in packages]
+    if len(ids) != len(set(ids)):
+        raise SystemExit(f"two cards give the same package id: {sorted(ids)}")
     names = [p["name"] for p in packages]
     if len(names) != len(set(names)):
         raise SystemExit(f"two cards name the same package: {sorted(names)}")
@@ -94,15 +100,32 @@ def make(entry, built, out):
             key = f"profile-{folder.name}-{document.stem}"
             package_card.add_document(package, key, f"profiles/{folder.name}/{document.name}", document.read_bytes())
     package_card.add(package, entry["card"])
-    tomllib.loads(manifest.read_text(encoding="utf-8"))
+    made = tomllib.loads(manifest.read_text(encoding="utf-8")).get("id")
+    # One identity: the card's id is the package's own, the name installers and --set use.
+    if made != entry["id"]:
+        raise SystemExit(f"{entry['card']}: package {entry['name']} says id {entry['id']!r}, its manifest {made!r}")
     return hashlib.sha256(manifest.read_bytes()).hexdigest()
 
 
 def catalogue(pins):
-    lines = ["# Every shipped adapter package, made by tools/package_adapters.py from the cards.", "version = 1", ""]
-    for name, digest in pins:
-        lines += ["[[packages]]", f'directory = "{name}"', f'digest = "{digest}"', ""]
+    lines = ["# Every shipped adapter package, made by tools/package_adapters.py from the cards.",
+             "# id is the package's own (its manifest's): the one name installers and --set use.",
+             "version = 1", ""]
+    for name, package_id, digest in pins:
+        lines += ["[[packages]]", f'directory = "{name}"', f'id = "{package_id}"', f'digest = "{digest}"', ""]
     return "\n".join(lines)
+
+
+def only(packages, ids):
+    """The packages whose ids are listed, in plan order; every package when no list is given."""
+    if not ids:
+        return packages
+    wanted = [i.strip() for i in ids.split(",") if i.strip()]
+    known = {p["id"] for p in packages}
+    unknown = [i for i in wanted if i not in known]
+    if unknown:
+        raise SystemExit(f"not shipped package ids: {', '.join(unknown)}; valid: {', '.join(sorted(known))}")
+    return [p for p in packages if p["id"] in wanted]
 
 
 def main():
@@ -113,13 +136,14 @@ def main():
     parser.add_argument("--built", type=Path, help="the folder of built binaries")
     parser.add_argument("--build", action="store_true", help="cargo build the crates first")
     parser.add_argument("--target-dir", type=Path, help="CARGO_TARGET_DIR for --build")
+    parser.add_argument("--only", help="comma-separated package ids: make only these (tests); unknown ids are refused")
     args = parser.parse_args()
-    packages = plan()
+    packages = only(plan(), args.only)
     if args.crates:
         print(" ".join(f"-p {crate}" for crate in sorted({p["crate"] for p in packages})))
         return
     if args.plan:
-        print(json.dumps([{"name": p["name"], "crate": p["crate"], "binary": p["binary"],
+        print(json.dumps([{"name": p["name"], "id": p["id"], "crate": p["crate"], "binary": p["binary"],
                            "card": p["card"].parent.name,
                            "profiles": [f.name for f in p["profiles"]]} for p in packages], indent=1))
         return
@@ -130,7 +154,7 @@ def main():
     if args.build:
         build(packages, args.target_dir)
     args.out.mkdir(parents=True, exist_ok=True)
-    pins = [(p["name"], make(p, args.built, args.out)) for p in packages]
+    pins = [(p["name"], p["id"], make(p, args.built, args.out)) for p in packages]
     (args.out / "catalog.toml").write_text(catalogue(pins), encoding="utf-8")
     print(f"PACKAGED {len(pins)} packages into {args.out}")
 

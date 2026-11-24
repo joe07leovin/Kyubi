@@ -170,12 +170,6 @@ impl Application {
         }
         self
     }
-    /// Offer the program's packages in the first run ("Choose what to connect").
-    pub fn offer_plugins(&self, plugins: Arc<dyn crate::first_run::Plugins>) {
-        if let Some(door) = &self.shared.first_run {
-            door.offer_plugins(plugins);
-        }
-    }
     /// The same routed checks used by the live server; the guarded listener is the public entrance.
     pub(crate) fn router(&self) -> Router {
         Router::new()
@@ -247,10 +241,6 @@ impl Server {
             listener,
             tls,
         })
-    }
-    /// Offer the program's packages in the first run ("Choose what to connect").
-    pub fn offer_plugins(&self, plugins: Arc<dyn crate::first_run::Plugins>) {
-        self.application.offer_plugins(plugins);
     }
     /// Clone an admission monitor, without an engine control or transport bypass.
     pub fn monitor(&self) -> Application {
@@ -1047,6 +1037,17 @@ mod schema_routes {
             );
         }
         assert!(route("/v1/set-up/ask/keep", &Method::POST).is_err());
+    }
+
+    #[test]
+    fn packages_are_installed_by_the_installers_never_through_the_front_door() {
+        for path in [
+            "/v1/packages/review",
+            "/v1/packages/apply",
+            "/v1/first-run/plugins",
+        ] {
+            assert_eq!(route(path, &Method::POST), Err(Error::NotFound));
+        }
     }
 
     #[test]

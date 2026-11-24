@@ -2,10 +2,22 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const fontRoot = join(import.meta.dirname, 'src/fonts');
+// The commit this build was made from, written into every page as <meta name="kyubi-build">, so a
+// release check can prove the program serves the screens of the commit it was built from.
+function buildId(): string {
+  const given = process.env.KYUBI_BUILD_ID;
+  if (given !== undefined && given !== '') return given;
+  try {
+    return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: import.meta.dirname, encoding: 'utf8' }).trim();
+  } catch {
+    return 'unknown';
+  }
+}
 // Visualisers shipped with Kyubi: each folder in visualisers/ (but shared/) is a package with a
 // visualiser.json manifest and its own page, built here like any other page.
 const visualiserRoot = join(import.meta.dirname, 'visualisers');
@@ -13,6 +25,11 @@ const visualisers = readdirSync(visualiserRoot, { withFileTypes: true }).filter(
 
 export default defineConfig({
   plugins: [react(), {
+    name: 'kyubi-build-id',
+    transformIndexHtml(html) {
+      return html.replace('</head>', `  <meta name="kyubi-build" content="${buildId()}">\n  </head>`);
+    },
+  }, {
     // The installed-visualisers catalogue: each manifest with the SHA-256 of its built page, which
     // pins the content-hashed scripts and styles the page loads.
     name: 'visualiser-catalogue',

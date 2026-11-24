@@ -62,6 +62,22 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Kyubi's mark (icons and installer images, made from the logo)
+        # tools/brand_images.py draws docs/designs/logo/kyubi-light.svg with Pillow; on Windows the
+        # .ico goes into kyubi.exe (crates/kyubi-bin/build.rs, the SDK's rc.exe).
+        run: |
+          $python = if ($IsWindows) { 'python' } else { 'python3' }
+          & $python -m pip install --user pillow==12.3.0
+          if ($LASTEXITCODE) { throw 'Could not install Pillow' }
+          & $python tools/brand_images.py build/brand
+          if ($LASTEXITCODE) { throw 'Could not make the mark' }
+          if ($IsWindows) {
+            $rc = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter rc.exe |
+              Where-Object { $_.FullName -match '\\x64\\' } | Sort-Object FullName -Descending | Select-Object -First 1
+            if (-not $rc) { throw 'The Windows SDK rc.exe was not found' }
+            "KYUBI_RC=$($rc.FullName)" >> $env:GITHUB_ENV
+            "KYUBI_ICON=$((Resolve-Path build/brand/kyubi.ico).Path)" >> $env:GITHUB_ENV
+          }
       - name: Build the web screens the executable embeds (web/dist)
         # The front door embeds web/dist when it is compiled; without this step a release carries
         # no screens, or whatever stale build the runner holds (owner 2026-11-22: Segoe, not Jost).

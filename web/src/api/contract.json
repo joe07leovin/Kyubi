@@ -208,6 +208,103 @@
     {
       "edit": "maintenance",
       "machine": "Press 1"
+    },
+    {
+      "cells": {},
+      "count": 1198,
+      "digest": "abababababababababababababababababababababababababababababababab",
+      "edit": "place",
+      "pattern": {
+        "positions": [
+          {
+            "meanings": {
+              "DUB": "Dublin"
+            },
+            "role": "",
+            "typed": false
+          },
+          {
+            "meanings": {
+              "PK2": "Packing 2"
+            },
+            "role": "area",
+            "typed": false
+          },
+          {
+            "meanings": {
+              "P": "Pump"
+            },
+            "role": "equipment",
+            "typed": true
+          },
+          {
+            "meanings": {
+              "SPD": "speed"
+            },
+            "role": "signal",
+            "typed": false
+          }
+        ],
+        "separator": "-"
+      },
+      "tags": []
+    },
+    {
+      "cells": {
+        "area": "Utilities"
+      },
+      "count": 1,
+      "digest": "abababababababababababababababababababababababababababababababab",
+      "edit": "place",
+      "evidence": "drawing",
+      "pattern": {
+        "positions": [
+          {
+            "meanings": {
+              "DUB": "Dublin"
+            },
+            "role": "",
+            "typed": false
+          },
+          {
+            "meanings": {
+              "PK2": "Packing 2"
+            },
+            "role": "area",
+            "typed": false
+          },
+          {
+            "meanings": {
+              "P": "Pump"
+            },
+            "role": "equipment",
+            "typed": true
+          },
+          {
+            "meanings": {
+              "SPD": "speed"
+            },
+            "role": "signal",
+            "typed": false
+          }
+        ],
+        "separator": "-"
+      },
+      "tags": [
+        {
+          "address": "D:100",
+          "device": "press-1"
+        }
+      ]
+    },
+    {
+      "edit": "unplace",
+      "tags": [
+        {
+          "address": "D:100",
+          "device": "press-1"
+        }
+      ]
     }
   ],
   "errors": [
@@ -571,6 +668,35 @@
     "unknown_total": 1,
     "view": "abababababababababababababababababababababababababababababababab"
   },
+  "packages": {
+    "bundled": [
+      {
+        "description": "Reads JSON readings from an MQTT broker.",
+        "group": "plant",
+        "icon": [
+          "M2 2h4"
+        ],
+        "id": "native-mqtt-in",
+        "installed": false,
+        "suggested": true,
+        "tags": [
+          "Plant",
+          "MQTT"
+        ],
+        "title": "MQTT in",
+        "version": "1.0.0"
+      }
+    ],
+    "installing": false,
+    "last": [
+      {
+        "id": "native-opcua-in",
+        "reason": "does not match its pin",
+        "result": "failed"
+      }
+    ],
+    "view": "abababababababababababababababababababababababababababababababab"
+  },
   "plant": {
     "page": {
       "items": [
@@ -663,6 +789,15 @@
     },
     {
       "operation": "setup_choices"
+    },
+    {
+      "levels": [
+        "Enterprise",
+        "Site"
+      ],
+      "operation": "schema_preview",
+      "pack": "isa95",
+      "site": "Cork packaging"
     },
     {
       "operation": "rules"
@@ -763,7 +898,8 @@
       "since_ms": 10,
       "state": "running",
       "summary": "For each tank, flag when temperature is above 80 °C",
-      "waiting": true
+      "waiting": true,
+      "waiting_for": []
     },
     "site": "Cork packaging",
     "sites": [
@@ -864,7 +1000,8 @@
         "since_ms": 10,
         "state": "running",
         "summary": "For each tank, flag when temperature is above 80 °C",
-        "waiting": true
+        "waiting": true,
+        "waiting_for": []
       },
       {
         "cross_site": false,
@@ -873,7 +1010,20 @@
         "since_ms": null,
         "state": "draft",
         "summary": "For each tank, flag when level is below 5 %",
-        "waiting": false
+        "waiting": false,
+        "waiting_for": []
+      },
+      {
+        "cross_site": false,
+        "id": "pt-205-high",
+        "name": "PT-205 high",
+        "since_ms": 1800000000000,
+        "state": "waiting",
+        "summary": "Flag PT-205 above 6 bar",
+        "waiting": false,
+        "waiting_for": [
+          "PT-205"
+        ]
       }
     ],
     "view": "abababababababababababababababababababababababababababababababab"
@@ -924,6 +1074,20 @@
       }
     }
   ],
+  "schema_check": [
+    {
+      "id": "company-lines",
+      "problem": null
+    },
+    {
+      "id": null,
+      "problem": "The file is not a schema pack: line 2: invalid string"
+    }
+  ],
+  "schema_check_query": {
+    "operation": "schema_check",
+    "text": "id = \"company-lines\""
+  },
   "schema_drafts": [
     {
       "elapsed_ms": 400,
@@ -950,6 +1114,26 @@
       "text": null
     }
   ],
+  "schema_preview": {
+    "pack": "isa95",
+    "sample": {
+      "lead": [
+        "value",
+        "quality"
+      ],
+      "payload": "{\"schemaVersion\":1,\"value\":1482,\"quality\":\"good\"}",
+      "topic": "Group/Site A"
+    },
+    "tree": {
+      "levels": [
+        "Enterprise",
+        "Site"
+      ],
+      "machine_types": [
+        "Pump"
+      ]
+    }
+  },
   "schema_queries": [
     {
       "operation": "schemas"
@@ -992,6 +1176,7 @@
     "view": "abababababababababababababababababababababababababababababababab"
   },
   "screens": {
+    "card_values": 12,
     "change_wait_ms": 600000,
     "page_items": 100,
     "refresh_ms": 2000,
@@ -1118,13 +1303,30 @@
     "collector": "edge-1",
     "schemas": [
       {
+        "category": "Standards",
         "example": "demo-company/site",
+        "icon": [
+          "M3 3.5h10v3H3z"
+        ],
         "id": "isa95",
         "in_use": true,
         "levels": [
           "Enterprise",
           "Site"
-        ]
+        ],
+        "line": "Plant hierarchy",
+        "machine_types": [
+          "Pump"
+        ],
+        "measures": {
+          "Pump": [
+            "speed",
+            "pressure",
+            "flow"
+          ]
+        },
+        "recommended": true,
+        "title": "ISA-95"
       }
     ],
     "templates": [
@@ -1298,6 +1500,10 @@
     {
       "edit": "schema",
       "pack": "isa95"
+    },
+    {
+      "edit": "schema_upload",
+      "text": "id = \"company-lines\""
     },
     {
       "adapter": "reader",
@@ -1532,6 +1738,244 @@
         "state": "unknown"
       }
     ]
+  },
+  "syntax": {
+    "diagnostics": [
+      {
+        "did_you_mean": [
+          "PT-101"
+        ],
+        "end": 11,
+        "fix": "PT-101",
+        "message": "not in this site; did you mean PT-101?",
+        "severity": "error",
+        "start": 5
+      },
+      {
+        "did_you_mean": [],
+        "end": 36,
+        "fix": null,
+        "message": "a valid name, not in this site yet: kept as a placeholder",
+        "severity": "warning",
+        "start": 30
+      },
+      {
+        "did_you_mean": [],
+        "end": 27,
+        "fix": "kPa",
+        "message": "the site writes this unit as kPa",
+        "severity": "info",
+        "start": 24
+      }
+    ],
+    "grammar": "names-in-text",
+    "not_shown": 0,
+    "suggestions": [
+      {
+        "insert": "PT-102",
+        "label": "Pressure, Pump 102 discharge · bar",
+        "offer": "name"
+      }
+    ],
+    "tokens": [
+      {
+        "end": 11,
+        "meaning": "Pressure, Pump 101 discharge · bar",
+        "segment": "name",
+        "start": 5,
+        "text": "PT-101"
+      }
+    ]
+  },
+  "syntax_query": {
+    "context": "rule",
+    "cursor": 11,
+    "operation": "syntax_check",
+    "text": "When PT-10l is above 6 KPA"
+  },
+  "tag_pattern": {
+    "evidence": [
+      {
+        "id": "drawing",
+        "label": "Matches a drawing",
+        "needs_shift": false
+      }
+    ],
+    "example": "DUB-PK2-P101-SPD",
+    "fit": 1198,
+    "fit_digest": "abababababababababababababababababababababababababababababababab",
+    "levels": [
+      {
+        "column": "area",
+        "header": "Area"
+      },
+      {
+        "column": "equipment",
+        "header": "Equipment"
+      }
+    ],
+    "listed": 1240,
+    "misfit": 42,
+    "pattern": {
+      "positions": [
+        {
+          "meanings": {
+            "DUB": "Dublin"
+          },
+          "role": "",
+          "typed": false
+        },
+        {
+          "meanings": {
+            "PK2": "Packing 2"
+          },
+          "role": "area",
+          "typed": false
+        },
+        {
+          "meanings": {
+            "P": "Pump"
+          },
+          "role": "equipment",
+          "typed": true
+        },
+        {
+          "meanings": {
+            "SPD": "speed"
+          },
+          "role": "signal",
+          "typed": false
+        }
+      ],
+      "separator": "-"
+    },
+    "patterned": 1198,
+    "placed": 0,
+    "positions": [
+      {
+        "distinct": 1,
+        "not_shown": 0,
+        "role": "area",
+        "typed": false,
+        "values": [
+          {
+            "count": 298,
+            "meaning": "Packing 2",
+            "unit": null,
+            "value": "PK2"
+          }
+        ]
+      },
+      {
+        "distinct": 186,
+        "not_shown": 3,
+        "role": "equipment",
+        "typed": true,
+        "values": [
+          {
+            "count": 64,
+            "meaning": "Pump",
+            "unit": null,
+            "value": "P"
+          }
+        ]
+      },
+      {
+        "distinct": 9,
+        "not_shown": 0,
+        "role": "signal",
+        "typed": false,
+        "values": [
+          {
+            "count": 120,
+            "meaning": "speed",
+            "unit": "rpm",
+            "value": "SPD"
+          }
+        ]
+      }
+    ],
+    "rows": {
+      "items": [
+        {
+          "at_ms": 1800000000000,
+          "fits": true,
+          "last": "1,482 rpm",
+          "name": "DUB-PK2-P101-SPD",
+          "place": [
+            "Packing 2",
+            "Pump 101",
+            "speed"
+          ],
+          "placed": false,
+          "tag": {
+            "address": "DB10.0",
+            "device": "plc-packing"
+          },
+          "why": "fits pattern"
+        },
+        {
+          "at_ms": null,
+          "fits": false,
+          "last": null,
+          "name": "FLOW_TOTAL_1",
+          "place": [],
+          "placed": false,
+          "tag": {
+            "address": "DB90.0",
+            "device": "plc-packing"
+          },
+          "why": "1 parts, not the pattern's"
+        }
+      ],
+      "next": "2"
+    },
+    "sources": [
+      "plc-packing"
+    ],
+    "total": 1240,
+    "view": "abababababababababababababababababababababababababababababababab",
+    "waiting": 1240
+  },
+  "tag_pattern_query": {
+    "after": null,
+    "limit": 50,
+    "operation": "tag_pattern",
+    "pattern": {
+      "positions": [
+        {
+          "meanings": {
+            "DUB": "Dublin"
+          },
+          "role": "",
+          "typed": false
+        },
+        {
+          "meanings": {
+            "PK2": "Packing 2"
+          },
+          "role": "area",
+          "typed": false
+        },
+        {
+          "meanings": {
+            "P": "Pump"
+          },
+          "role": "equipment",
+          "typed": true
+        },
+        {
+          "meanings": {
+            "SPD": "speed"
+          },
+          "role": "signal",
+          "typed": false
+        }
+      ],
+      "separator": "-"
+    },
+    "search": "flow",
+    "show": "misfit"
   },
   "trend": {
     "series": [

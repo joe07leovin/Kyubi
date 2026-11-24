@@ -2,6 +2,7 @@
 // approval, and the last writes with how each ended. A requester asks for a value on a point; an
 // approver approves or refuses a waiting request. The page only hands the command to the write
 // gateway, which checks every limit again, writes once, reads back and seals the outcome.
+import { Button } from '../../components/Button';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEngineChange, type Outcome } from '../../app/change';
@@ -164,7 +165,7 @@ function Ask({ view, policy, decide }: { readonly view: WritesView; readonly pol
         </label>
       ) : null}
       <p className="help">{waiting && !replace ? w.busy : w.askMeans}</p>
-      <button type="submit" className="btn-2" disabled={!ready || decide.busy}>{w.send}</button>
+      <Button type="submit" className="btn-2" disabled={!ready} busy={decide.busy}>{w.send}</Button>
     </form>
   );
 }

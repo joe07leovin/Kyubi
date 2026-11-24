@@ -40,6 +40,10 @@ pub(crate) struct Screens {
     pub stale_after_ms: NonZeroU64,
     /// How long a page waits for one change's job before it says the change did not finish.
     pub change_wait_ms: NonZeroU64,
+    /// Values a name-position card shows before "Show all".
+    pub card_values: NonZeroUsize,
+    /// How often the rules Kyubi holds for their tags are checked against the model.
+    pub rule_wait_check_ms: NonZeroU64,
     /// Points whose latest reading is kept; more are counted as not tracked.
     pub tracked_points: NonZeroUsize,
     /// Records read back from the log's head at start for latest readings.
@@ -58,6 +62,8 @@ pub(crate) struct Screens {
     pub audit_queue: NonZeroUsize,
     /// Name the mapping history records for a change made on a page.
     pub change_file: String,
+    /// The reason kept with tags whose placing was undone (Site › Tags).
+    pub placing_undone: String,
     /// Largest package card file read (its picture and tags).
     pub card_bytes: NonZeroUsize,
     /// Tags shown in a name group's preview.
@@ -71,6 +77,9 @@ pub(crate) struct Screens {
     /// Longest sentence a person may give Ask for a rule, in bytes.
     #[serde(default = "sentence_bytes")]
     pub sentence_bytes: usize,
+    /// How package cards are worded: checked on the shipped cards (tests), not read at run time.
+    #[serde(default, rename = "cards")]
+    _cards: Option<serde::de::IgnoredAny>,
     /// Rule drafts kept at once; the oldest finished one makes room.
     #[serde(default = "drafts")]
     pub drafts: usize,
@@ -734,6 +743,8 @@ enum Work {
     Setup {
         base: api::Digest,
         edit: api::SetupEdit,
+        /// An uploaded schema pack (its id and text), kept when the edit is applied.
+        upload: Option<(String, String)>,
     },
     /// A schema change, checked on the schemas view with this digest.
     Schema {
@@ -838,6 +849,8 @@ pub(crate) struct Ports {
     presentations: crate::presentation::Cache,
     /// One writer of the uploads folder at a time.
     uploads: Mutex<()>,
+    /// The packages that came with the program and the last install of some.
+    packages: packages_port::Packages,
 }
 
 impl Ports {
@@ -940,6 +953,7 @@ impl Ports {
             learning: context.learning.clone(),
             presentations: crate::presentation::Cache::default(),
             uploads: Mutex::new(()),
+            packages: packages_port::Packages::default(),
         });
         // Prepare the stored mapping once off the request path, so the first screen to open
         // does not pay for reading and checking every row. A request that arrives earlier
@@ -949,10 +963,34 @@ impl Ports {
             .name("screens-prepare".into())
             .spawn(move || {
                 if let Some(ports) = warm.upgrade() {
+                    // Sources set up before this start whose points were never offered to name
+                    // (the demo plant's points are the demo's own, never added).
+                    if !ports.demo
+                        && let Err(e) = ports.name_candidates(ENGINE)
+                    {
+                        tracing::warn!("the points to name were not added: {e:#}");
+                    }
                     let _ = ports.prepared();
                 }
             })
             .context("cannot start the screens' mapping preparation")?;
+        // Rules held for tags the model does not have yet start on their own once it has them.
+        let watch = Arc::downgrade(&ports);
+        let every = Duration::from_millis(ports.screens.rule_wait_check_ms.get());
+        std::thread::Builder::new()
+            .name("screens-rule-waits".into())
+            .spawn(move || {
+                loop {
+                    std::thread::sleep(every);
+                    let Some(ports) = watch.upgrade() else {
+                        return;
+                    };
+                    if let Err(e) = ports.wake_waiting_rules() {
+                        tracing::debug!("rules held for their tags not checked: {e:?}");
+                    }
+                }
+            })
+            .context("cannot start the check of rules held for their tags")?;
         Ok(ports)
     }
 
@@ -1840,6 +1878,21 @@ impl Ports {
             return Err(api::Error::Budget);
         }
         match query {
+            Q::TagPattern {
+                pattern,
+                show,
+                search,
+                after,
+                limit,
+            } => self
+                .tag_pattern(
+                    pattern.as_ref(),
+                    show,
+                    search.as_deref(),
+                    after.as_ref(),
+                    limit,
+                )
+                .map(R::TagPattern),
             Q::SyntaxCheck {
                 text,
                 context,
@@ -1908,6 +1961,7 @@ impl Ports {
                 page_items: self.screens.page_items.min(budget.items),
                 stale_after_ms: self.screens.stale_after_ms,
                 change_wait_ms: self.screens.change_wait_ms,
+                card_values: self.screens.card_values,
             })),
             Q::Status {} => {
                 let policy = kyubi_collector::settings::effective(&self.config)
@@ -1977,7 +2031,12 @@ impl Ports {
                 .setup_draft()
                 .map(|(view, draft)| R::SetupDraft(api::SetupDraftView { view, draft })),
             Q::SetupChoices {} => self.setup_choices(budget).map(R::SetupChoices),
+            Q::SchemaPreview { pack, levels, site } => self
+                .schema_preview(&pack, levels.as_deref(), site.as_deref())
+                .map(R::SchemaPreview),
             Q::AskSetup {} => self.ask_setup_view().map(R::AskSetup),
+            Q::SchemaCheck { text } => self.schema_check(&text).map(R::SchemaCheck),
+            Q::Packages {} => self.packages_view().map(R::Packages),
             Q::Schemas {} => self.schemas_view().map(R::Schemas),
             Q::Schema { id, after, limit } => self
                 .schema_names(id.as_str(), after.as_deref(), limit)
@@ -2022,6 +2081,9 @@ impl Ports {
         };
         let mut rows = p.rows.clone();
         match edit {
+            api::MappingEdit::Place { .. } | api::MappingEdit::Unplace { .. } => {
+                self.placed_rows(p, edit, &mut rows)?;
+            }
             api::MappingEdit::Confirm {
                 tag,
                 evidence,
@@ -2349,6 +2411,37 @@ impl Ports {
                 }
                 Some(confirmed)
             }
+            // A placing is sealed as one confirmed group, named by its pattern's levels.
+            api::MappingEdit::Place { pattern, .. } => {
+                let members = self.placed_rows(&p, edit, &mut p.rows.clone())?;
+                let confirmed = Confirmed {
+                    group: pattern
+                        .positions
+                        .iter()
+                        .map(|q| {
+                            if q.role.is_empty() {
+                                "*"
+                            } else {
+                                q.role.as_str()
+                            }
+                        })
+                        .collect::<Vec<_>>()
+                        .join(&pattern.separator),
+                    tags: members
+                        .iter()
+                        .map(|&i| (p.rows[i].device.clone(), p.rows[i].address.clone()))
+                        .collect(),
+                    fix_past_from: None,
+                };
+                if !self
+                    .behaviour
+                    .part_limits()
+                    .admits(&confirmed.tags, &confirmed.group)
+                {
+                    return Err(api::Error::InvalidRequest);
+                }
+                Some(confirmed)
+            }
             _ => None,
         };
         self.pend(
@@ -2480,6 +2573,18 @@ impl Ports {
         group: api::Group,
         work: impl FnOnce(&Ports) -> Result<(), api::Error> + Send + 'static,
     ) -> Result<api::JobHandle, api::Error> {
+        self.submit_reporting(caller, group, move |me, _| work(me))
+            .await
+    }
+
+    /// Like `submit`, and the work says how far it got (`Running`, units done so far) while
+    /// it runs, so a long test or browse is never a silent wait.
+    pub(crate) async fn submit_reporting(
+        &self,
+        caller: &api::Caller,
+        group: api::Group,
+        work: impl FnOnce(&Ports, &(dyn Fn(u64) + Sync)) -> Result<(), api::Error> + Send + 'static,
+    ) -> Result<api::JobHandle, api::Error> {
         self.seal(caller, group).await?;
         let id = format!("change-{}", self.next_job.fetch_add(1, Ordering::Relaxed));
         let handle = api::JobHandle {
@@ -2489,7 +2594,17 @@ impl Ports {
         let me = self.me.upgrade().ok_or(api::Error::Unavailable)?;
         let owner = caller.clone();
         tokio::task::spawn_blocking(move || {
-            let progress = match work(&me) {
+            let report = |completed: u64| {
+                me.finish(
+                    &owner,
+                    &id,
+                    api::Progress::Running {
+                        completed,
+                        total: None,
+                    },
+                );
+            };
+            let progress = match work(&me, &report) {
                 Ok(()) => api::Progress::Complete { result: None },
                 Err(error) => api::Progress::Failed { error },
             };
@@ -2724,6 +2839,9 @@ mod tests;
 mod hub;
 #[path = "front_door_syntax.rs"]
 mod syntax;
+pub(crate) use syntax::RuleNames;
+#[path = "front_door_tags.rs"]
+mod tags;
 #[path = "front_door_views.rs"]
 mod views;
 
@@ -2734,6 +2852,12 @@ mod setup;
 mod ask_setup_port;
 #[path = "front_door_learning_port.rs"]
 mod learning_port;
+#[path = "front_door_naming.rs"]
+mod naming;
+/// Who the engine itself is in the mapping's history, for the points it offers to name.
+const ENGINE: &str = "kyubi";
+#[path = "front_door_packages.rs"]
+mod packages_port;
 #[path = "front_door_rules.rs"]
 mod rules;
 #[path = "front_door_schemas.rs"]

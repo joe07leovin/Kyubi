@@ -6,8 +6,8 @@ description = "MTConnect machine tools: spindles, axes, programs and part counts
 schema = "isa95"
 naming = "industrial"
 ontology = "ONT-001"
-sources = ["native-mtconnect", "native-opcua"]
-outputs = ["native-postgres", "native-mqtt"]
+sources = ["native-mtconnect", "kyubi-opcua-native"]
+outputs = ["native-postgres", "kyubi-mqtt-json"]
 stack = ["historian", "dashboards"]
 samples = ["Machining/Cell 4/Mill M-12/spindle speed", "Machining/Cell 4/Lathe L-3/part count"]
 

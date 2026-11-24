@@ -20,6 +20,7 @@ kyubi-engine-api.workspace = true
 kyubi-health.workspace = true
 kyubi-syntax.workspace = true
 kyubi-context.workspace = true
+kyubi-schema-choices.workspace = true
 kyubi-ask = { path = "../kyubi-ask" }
 kyubi-core.workspace = true
 kyubi-profiler.workspace = true

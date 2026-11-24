@@ -272,6 +272,7 @@ fn the_shared_contract_suite_runs_unchanged_against_the_real_engine() {
                 page_items: screens.page_items,
                 stale_after_ms: screens.stale_after_ms,
                 change_wait_ms: screens.change_wait_ms,
+                card_values: screens.card_values,
             }),
         },
         api::conformance::LookCase {
@@ -2041,6 +2042,8 @@ fn trend_history_is_answered_from_the_sealed_log_and_hostile_queries_are_refused
 
 #[path = "front_door_ask_setup_tests.rs"]
 mod ask_setup_tests;
+#[path = "front_door_packages_tests.rs"]
+mod packages_tests;
 #[path = "front_door_rules_tests.rs"]
 mod rules;
 #[path = "front_door_schemas_tests.rs"]
@@ -2824,9 +2827,11 @@ fn syntax_check_reads_a_tag_against_the_places_grammar_and_completes_real_names(
         "{real}: {:?}",
         next.suggestions
     );
-    let rule = syntax(&ports, "whne", api::SyntaxContext::Rule);
-    assert_eq!(rule.grammar, "rule-sentence");
-    assert_eq!(rule.diagnostics[0].did_you_mean, ["when"]);
+    // Rules and Ask read free text: a unit written another way is said, with the fix.
+    let rule = syntax(&ports, "when it is above 6 KPA", api::SyntaxContext::Rule);
+    assert_eq!(rule.grammar, "names-in-text");
+    assert_eq!(rule.diagnostics[0].severity, api::SyntaxSeverity::Info);
+    assert_eq!(rule.diagnostics[0].fix.as_deref(), Some("kPa"));
     // A site's own grammar beside its configuration is used for the place its settings name.
     let shipped = std::fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../syntax/packs/isa-5.1-tags.toml"),
@@ -3093,4 +3098,197 @@ fn every_producers_evidence_reaches_the_hub_through_its_adapter_and_is_sealed() 
         ),
         Err(api::Error::Budget)
     );
+}
+
+fn tag_pattern(
+    ports: &Ports,
+    pattern: Option<api::NamePattern>,
+    show: api::TagShow,
+) -> api::TagPatternView {
+    match ports
+        .look_now(
+            api::LookQuery::TagPattern {
+                pattern,
+                show,
+                search: None,
+                after: None,
+                limit: NonZeroUsize::new(100).unwrap(),
+            },
+            budget(),
+        )
+        .unwrap()
+    {
+        api::LookReply::TagPattern(view) => view,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn site_tags_reads_the_naming_pattern_places_all_that_fit_as_one_group_and_undoes_it() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    let schema = kyubi_collector::workspace::load(&config)
+        .unwrap()
+        .context
+        .mapping_schema()
+        .unwrap();
+    let mut rows = kyubi_mapping_csv::read_mapping_with(&schema, &mapping_bytes(&config)).unwrap();
+    // The demo plant's 18 configured channels, renamed as a Dublin PLC would name them.
+    let mut names = Vec::new();
+    // Machine numbers are the site's: P101 is one machine, in one area.
+    for (area, from) in [("PK1", 101), ("PK2", 201)] {
+        for machine in from..from + 4 {
+            for (signal, unit) in [("SPD", "rpm"), ("PRS", "bar")] {
+                names.push((format!("DUB-{area}-U1-P{machine}-{signal}"), unit));
+            }
+        }
+    }
+    names.push(("FLOW_TOTAL_1".into(), "m3"));
+    names.push(("TMP_AMB".into(), "Cel"));
+    assert_eq!(rows.len(), names.len());
+    for (row, (name, unit)) in rows.iter_mut().zip(&names) {
+        row.tag_name.clone_from(name);
+        row.uom = (*unit).to_owned();
+        "pump".clone_into(&mut row.equipment_class);
+    }
+    let file = dir.path().join("pattern.csv");
+    let metadata = kyubi_context::mapping_revision::ExportMetadata {
+        base_digest: kyubi_collector::mapping_commit::head_digest(&kyubi_collector::state::store(
+            &config,
+        ))
+        .unwrap(),
+        captured_at: "2025-11-17T00:00:00Z".into(),
+    };
+    std::fs::write(
+        &file,
+        kyubi_mapping_csv::write_mapping_with_metadata(&schema, &rows, Some(&metadata)).unwrap(),
+    )
+    .unwrap();
+    import(&config, &file, "setup");
+    let ports = ports(&config);
+    let first = tag_pattern(&ports, None, api::TagShow::Waiting);
+    assert_eq!(
+        (first.total, first.waiting, first.fit, first.misfit),
+        (18, 18, 16, 2)
+    );
+    assert_eq!(first.positions.len(), 5);
+    assert_eq!(
+        first.positions[4]
+            .values
+            .iter()
+            .find(|v| v.value == "SPD")
+            .unwrap()
+            .unit
+            .as_deref(),
+        Some("rpm")
+    );
+    // The person's meanings: what fits is placed where its name says.
+    assert!(
+        first.pattern.positions.iter().all(|p| p.role.is_empty()),
+        "only a person says which level"
+    );
+    let mut pattern = first.pattern.clone();
+    for (position, level) in
+        pattern
+            .positions
+            .iter_mut()
+            .zip(["site", "area", "unit", "equipment", "signal"])
+    {
+        position.role = level.into();
+    }
+    pattern.positions[0]
+        .meanings
+        .insert("DUB".into(), "Dublin".into());
+    let view = tag_pattern(&ports, Some(pattern.clone()), api::TagShow::Fit);
+    let row = view
+        .rows
+        .items
+        .iter()
+        .find(|r| r.name == "DUB-PK1-U1-P101-SPD")
+        .unwrap();
+    assert_eq!(row.place.first().map(String::as_str), Some("Dublin"));
+    assert_eq!(row.why, "fits pattern");
+    let evidence = view
+        .evidence
+        .iter()
+        .find(|e| !e.needs_shift)
+        .map(|e| e.id.clone())
+        .unwrap_or_default();
+    let place = |count: u64, digest: api::Digest| api::MappingEdit::Place {
+        pattern: pattern.clone(),
+        tags: vec![],
+        count,
+        digest,
+        cells: Default::default(),
+        evidence: evidence.clone(),
+    };
+    let tester = person("tester");
+    run(async {
+        // Not exactly the tags shown: refused, nothing stored.
+        let before = history(&config);
+        assert_eq!(
+            review(
+                &ports,
+                &tester,
+                change(view.view, place(view.fit + 1, view.fit_digest))
+            )
+            .await,
+            Err(api::Error::Conflict)
+        );
+        assert_eq!(history(&config), before);
+        let reviewed = review(
+            &ports,
+            &tester,
+            change(view.view, place(view.fit, view.fit_digest)),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            apply(&ports, &tester, reviewed).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
+        // One sealed group, then the one mapping change.
+        assert_eq!(history(&config).len(), before.len() + 2);
+        let after = tag_pattern(&ports, Some(pattern.clone()), api::TagShow::Placed);
+        assert_eq!((after.placed, after.waiting, after.fit), (16, 2, 0));
+        assert!(
+            after
+                .rows
+                .items
+                .iter()
+                .all(|r| r.placed && r.place.first().map(String::as_str) == Some("Dublin"))
+        );
+        // Undo as a group: the tags wait again.
+        let undo = api::MappingEdit::Unplace {
+            tags: after.rows.items.iter().map(|r| r.tag.clone()).collect(),
+        };
+        let reviewed = review(&ports, &tester, change(after.view, undo))
+            .await
+            .unwrap();
+        assert_eq!(
+            apply(&ports, &tester, reviewed).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
+        let undone = tag_pattern(&ports, Some(pattern.clone()), api::TagShow::Waiting);
+        assert_eq!((undone.placed, undone.waiting), (0, 18));
+    });
+}
+
+/// A source set up and running whose points were never offered to name: its points enter the
+/// naming queue (unsure rows), the syntax engine reads their pattern, and nothing is added twice.
+#[test]
+fn every_configured_point_without_a_row_is_offered_to_name() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    assert_eq!(unsure(&ports).total, 0);
+    let added = ports.name_candidates("setup").unwrap() as u64;
+    let offered = unsure(&ports).total;
+    assert_eq!(added, offered);
+    let channels = kyubi_collector::workspace::load(&config).unwrap();
+    let configured = kyubi_base::mapping_import::configured_channels(&channels, true).unwrap();
+    assert_eq!(offered, configured.len() as u64);
+    assert_eq!(ports.name_candidates("setup").unwrap(), 0, "added twice");
+    let pattern = tag_pattern(&ports, None, api::TagShow::All);
+    assert!(pattern.total > 0, "{pattern:?}");
 }

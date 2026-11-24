@@ -359,6 +359,198 @@ fn a_grammar_is_proposed_from_examples_with_its_coverage_and_never_from_too_few(
     );
 }
 
+fn scan_pack() -> Grammar {
+    Grammar::named(&packs(), "names-in-text", &settings()).unwrap()
+}
+
+fn labelled() -> Model {
+    struct Site;
+    impl kyubi_syntax::Names for Site {
+        fn names(&self) -> Vec<(String, Option<String>)> {
+            [
+                ("PT-101", "Pressure, Pump 101 discharge · bar"),
+                ("PT-102", "Pressure, Pump 102 discharge · bar"),
+                ("FT-101", "Flow, Pump 101 · m³/h"),
+                ("P-101", "Pump 101, Packing 2"),
+            ]
+            .iter()
+            .map(|(n, l)| ((*n).to_owned(), Some((*l).to_owned())))
+            .collect()
+        }
+    }
+    Model::from_names(&Site, &settings())
+}
+
+#[test]
+fn free_text_marks_bad_names_red_new_ones_amber_and_units_blue_with_fixes() {
+    let text = "When PT-10l is above 6 KPA for 5 min and PT-205 is running, raise an alarm on P-101. Also PT-103 and pt-101 a s";
+    let read = kyubi_syntax::scan(&scan_pack(), &isa(), &labelled(), &settings(), text, 0);
+    let found: Vec<(Severity, &str, Option<&str>)> = read
+        .diagnostics
+        .iter()
+        .map(|d| {
+            (
+                d.severity,
+                &text[d.span.start..d.span.end],
+                d.fix.as_deref(),
+            )
+        })
+        .collect();
+    assert!(
+        found.contains(&(Severity::Error, "PT-10l", Some("PT-101"))),
+        "{found:?}"
+    );
+    assert!(
+        found.contains(&(Severity::Error, "PT-103", Some("PT-101"))),
+        "a typo of a real tag: {found:?}"
+    );
+    assert!(
+        found.contains(&(Severity::Warning, "PT-205", None)),
+        "{found:?}"
+    );
+    assert!(
+        found.contains(&(Severity::Info, "KPA", Some("kPa"))),
+        "{found:?}"
+    );
+    // P-101 is real; plain words, numbers and the one-letter words are not findings.
+    assert_eq!(found.len(), 4, "{found:?}");
+    // A name typed in another case is the name: no finding, the token in the site's own case.
+    assert!(
+        read.tokens
+            .iter()
+            .any(|t| t.text == "PT-101" && &text[t.span.start..t.span.end] == "pt-101")
+    );
+    assert_eq!(
+        read.tokens
+            .iter()
+            .find(|t| t.text == "P-101")
+            .unwrap()
+            .meaning
+            .as_deref(),
+        Some("Pump 101, Packing 2")
+    );
+    // Completion of the word at the cursor, with what each name is.
+    let typing = "how fast is pt-1";
+    let next = kyubi_syntax::scan(
+        &scan_pack(),
+        &isa(),
+        &labelled(),
+        &settings(),
+        typing,
+        typing.len(),
+    );
+    let offered: Vec<(&str, &str)> = next
+        .suggestions
+        .iter()
+        .map(|s| (s.insert.as_str(), s.label.as_str()))
+        .collect();
+    assert_eq!(
+        offered,
+        [
+            ("PT-101", "Pressure, Pump 101 discharge · bar"),
+            ("PT-102", "Pressure, Pump 102 discharge · bar")
+        ]
+    );
+    let clean = kyubi_syntax::scan(
+        &scan_pack(),
+        &isa(),
+        &labelled(),
+        &settings(),
+        "average pressure on PT-102 last shift",
+        0,
+    );
+    assert!(clean.diagnostics.is_empty(), "{:?}", clean.diagnostics);
+    // Hostile text is bounded here too.
+    let huge = "PT-1 ".repeat(settings().text_bytes);
+    assert_eq!(
+        kyubi_syntax::scan(&scan_pack(), &isa(), &labelled(), &settings(), &huge, 3).work,
+        0
+    );
+}
+
+#[test]
+fn a_naming_pattern_is_read_from_names_and_places_each_tag_that_fits() {
+    use kyubi_syntax::pattern::{Misfit, Named, read};
+    let mut names = Vec::new();
+    for (area, machines) in [("PK1", 30), ("PK2", 25), ("UT1", 20)] {
+        for m in 0..machines {
+            let machine = format!("{}{}", ["P", "V", "M"][m % 3], 100 + m);
+            for (signal, unit) in [("SPD", "rpm"), ("PRS", "bar")] {
+                names.push((format!("DUB-{area}-{machine}-{signal}"), unit));
+            }
+        }
+    }
+    names.push(("FLOW_TOTAL_1".to_owned(), "m³"));
+    let named: Vec<Named<'_>> = names
+        .iter()
+        .map(|(n, u)| Named {
+            name: n,
+            unit: Some(u),
+        })
+        .collect();
+    let reading = read(&named, &settings()).unwrap();
+    assert_eq!(reading.separator, "-");
+    assert_eq!(reading.positions.len(), 4);
+    assert_eq!(reading.positions[0].values.len(), 1);
+    assert!(!reading.positions[1].typed && reading.positions[2].typed);
+    assert_eq!(reading.positions[2].distinct, 30);
+    let letters: Vec<&str> = reading.positions[2]
+        .values
+        .iter()
+        .map(|v| v.value.as_str())
+        .collect();
+    assert_eq!(letters, ["P", "V", "M"], "most common first");
+    assert_eq!(
+        reading.positions[3]
+            .values
+            .iter()
+            .find(|v| v.value == "SPD")
+            .unwrap()
+            .unit
+            .as_deref(),
+        Some("rpm")
+    );
+    let mut pattern = reading.proposed();
+    for (at, role) in ["site", "area", "machine", "signal"].iter().enumerate() {
+        pattern.positions[at].role = (*role).to_owned();
+    }
+    pattern.positions[0]
+        .meanings
+        .insert("DUB".into(), "Dublin".into());
+    pattern.positions[2]
+        .meanings
+        .insert("P".into(), "Pump".into());
+    pattern.positions[3]
+        .meanings
+        .insert("SPD".into(), "speed".into());
+    pattern.check(&settings()).unwrap();
+    let placed = pattern.place("DUB-PK2-P101-SPD").unwrap();
+    let path: Vec<&str> = placed.iter().map(|(_, m)| m.as_str()).collect();
+    assert_eq!(path, ["Dublin", "PK2", "Pump 101", "speed"]);
+    assert_eq!(pattern.place("FLOW_TOTAL_1"), Err(Misfit::Parts(1)));
+    assert_eq!(
+        pattern.place("DUB-XX9-P101-SPD"),
+        Err(Misfit::Unknown(2, "XX9".into()))
+    );
+    // Ignored positions are read but not placed.
+    pattern.positions[0].role.clear();
+    assert_eq!(pattern.place("DUB-PK2-P101-SPD").unwrap().len(), 3);
+    pattern.positions[1]
+        .meanings
+        .insert("PK1".into(), "\u{7}".into());
+    assert!(pattern.check(&settings()).is_err());
+    assert!(
+        read(
+            &[Named {
+                name: "plain",
+                unit: None
+            }],
+            &settings()
+        )
+        .is_none()
+    );
+}
+
 #[test]
 fn every_shipped_grammar_reads_the_same_from_toml_and_from_strict_yaml() {
     let settings = settings();

@@ -11,9 +11,10 @@ mod rights;
 mod server;
 /// Captured settings and typed startup refusals.
 pub mod settings;
+pub mod tag_pattern;
 mod web;
 mod wire;
-pub use first_run::{Outcome, PluginCard, PluginResult, Plugins};
+pub use first_run::{PluginCard, Plugins};
 pub use limiter::Clock;
 pub use server::{Application, Engine, Server, Usage};
 pub use wire::look_json;
@@ -26,7 +27,11 @@ mod fake_ask;
 #[cfg(any(test, feature = "test-support"))]
 mod fake_data;
 #[cfg(any(test, feature = "test-support"))]
+mod fake_packages;
+#[cfg(any(test, feature = "test-support"))]
 mod fake_plant;
+#[cfg(any(test, feature = "test-support"))]
+mod fake_tags;
 
 #[cfg(test)]
 mod ask_tests;

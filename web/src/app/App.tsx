@@ -8,14 +8,11 @@ import { useEngine } from './engine';
 import { AskRule } from '../features/rules/AskRule';
 import { AskData } from '../features/ask-data/AskData';
 import { TopBar, type Crumb } from '../components/TopBar';
-import { Faults } from './Faults';
+import { Faults, useAttention } from './Faults';
 import { PreferencesContext, usePreferences } from '../components/Preferences';
 import { useViewerPreferences } from './preferences';
 import { useLocationHash } from './url';
-import { EmptyState } from '../components/EmptyState';
 import { Nav, type NavItem } from '../components/Nav';
-import { Panel } from '../components/Panel';
-import { ScreenHeader } from '../components/ScreenHeader';
 import { Login, type Session } from '../features/auth/Login';
 import { FirstRun } from '../features/auth/FirstRun';
 import { firstRunState, type FirstRunState } from '../api/firstRun';
@@ -179,7 +176,9 @@ function Workspace() {
   const [site] = useSite();
   const entry = screenFor(hash);
   const waiting = useDecisionCount();
-  const item = (s: (typeof screens)[number]): NavItem => ({ id: s.id, label: en.nav[s.id], href: s.route, icon: icon(s), state: s.Screen === null ? 'later' : 'ready', soon: en.site.soon, countDescription: s.id === 'decisions' && waiting !== undefined ? en.shell.decisions(waiting) : undefined, count: s.id === 'decisions' ? waiting : undefined });
+  const attention = useAttention();
+  const faultHere = attention.state.kind === 'faults' && entry.id !== 'home' && entry.id !== 'site';
+  const item = (s: (typeof screens)[number]): NavItem => ({ id: s.id, label: en.nav[s.id], href: s.route, icon: icon(s), state: s.Screen === null ? 'later' : 'ready', soon: en.site.soon, fault: s.id === 'site' && faultHere ? en.r2.faultTitle : undefined, countDescription: s.id === 'decisions' && waiting !== undefined ? en.shell.decisions(waiting) : undefined });
   const Screen = entry.Screen;
   const siteLabel = site.kind === 'ready' ? siteName(site.data) : null;
   const crumb: Crumb[] = entry.id === 'home' ? [{ label: en.r2.allSites }] : [
@@ -198,16 +197,7 @@ function Workspace() {
       <main id="view">
         <DropAnywhere client={client}>
         <Faults />
-        {Screen === null ? (
-          <>
-            <ScreenHeader key={entry.id} title={en.nav[entry.id]} />
-            <Panel title={en.notInVersion.title}>
-              <EmptyState text={en.notInVersion.body} />
-            </Panel>
-          </>
-        ) : (
-          <Screen key={entry.route} />
-        )}
+        {Screen === null ? null : <Screen key={entry.route} />}
         </DropAnywhere>
       </main>
       {!askOpen && !askLeaving ? null : <AskPanelOf leaving={askLeaving} upload={<Upload client={client} />} screen={en.nav[entry.id]} onClose={() => { setAskOpen(false); }}>{entry.id === 'rules' ? <AskRule /> : <AskData />}</AskPanelOf>}

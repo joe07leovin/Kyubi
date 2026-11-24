@@ -20,6 +20,15 @@ class PackageAdapters(unittest.TestCase):
         self.assertEqual(cards - landed, set())
         self.assertEqual(len({p["name"] for p in planned}), len(planned))
 
+    def test_only_keeps_the_listed_ids_and_refuses_unknown_ones(self):
+        planned = package_adapters.plan()
+        kept = package_adapters.only(planned, "native-mqtt-in")
+        self.assertEqual([p["id"] for p in kept], ["native-mqtt-in"])
+        self.assertEqual(package_adapters.only(planned, None), planned)
+        with self.assertRaises(SystemExit) as refused:
+            package_adapters.only(planned, "native-mqtt-in,no-such-adapter")
+        self.assertIn("no-such-adapter", str(refused.exception))
+
     def test_the_catalogue_fits_the_install_limit(self):
         limit = tomllib.loads((ROOT / "config/host-defaults.toml").read_text())["packages"]["versions"]
         self.assertLessEqual(len(package_adapters.plan()), limit)
@@ -66,6 +75,47 @@ class PackageAdapters(unittest.TestCase):
             self.assertEqual(done.returncode, 0, done.stderr)
             installed = list((workspace / "state").rglob("adapter.toml"))
             self.assertGreaterEqual(len(installed), len(package_adapters.plan()), done.stdout)
+
+            # One identity: the catalogue's id is each package's own (its manifest's), and the
+            # installer's "everything" ticks exactly every shipped id.
+            catalogue = tomllib.loads((dist / "adapters/catalog.toml").read_text(encoding="utf-8"))
+            ids = []
+            for entry in catalogue["packages"]:
+                made = tomllib.loads((dist / "adapters" / entry["directory"] / "adapter.toml").read_text())
+                self.assertEqual(entry["id"], made["id"], entry["directory"])
+                ids.append(entry["id"])
+            from tools import package_install
+            keys = list(tomllib.loads((ROOT / "crates/kyubi-bin/profiles.toml").read_text())["profiles"])
+            everything = sorted({p for c in package_install.adapter_choices(dist / "adapters/catalog.toml", keys)
+                                 if "everything" in c["roles"] for p in c["packages"]})
+            self.assertEqual(everything, sorted(ids))
+
+            # The installer's Modify as an administrator: the settings and keys the service owns
+            # cannot be opened here (both unreadable as stored); packages still install.
+            used = work / "used"
+            (used / "raw").mkdir(parents=True)
+            (used / "state").mkdir()
+            config = used / "channels.toml"
+            config.write_text(
+                "[edge]\nid = 'used'\n"
+                f"state_dir = {str(used / 'state')!r}\nlog_dir = {str(used / 'raw')!r}\n".replace("\\", "/"),
+                encoding="utf-8")
+            state = used / "state"
+            (state / "settings.db").write_bytes(b"not a settings database")
+            (state / "keyring.json").write_text("not a key ring")
+            kyubi = [str(dist / ("kyubi" + suffix)), "--config", str(config), "adapters", "bundled"]
+            # One name this program does not ship: the others are installed, it is named with
+            # the ids that are, and the exit says not all went in.
+            done = subprocess.run(kyubi + ["--set", ",".join(ids + ["not-shipped"])],
+                                  capture_output=True, text=True, env=environment)
+            self.assertNotEqual(done.returncode, 0, done.stdout)
+            self.assertIn("failed not-shipped", done.stdout)
+            self.assertIn(ids[0], done.stdout.split("these are:")[1])
+            listed = subprocess.run(kyubi + ["--json"], capture_output=True, text=True, env=environment)
+            self.assertEqual(listed.returncode, 0, listed.stderr)
+            import json
+            rows = json.loads(listed.stdout)
+            self.assertEqual(sorted(r["id"] for r in rows if r["installed"]), sorted(ids))
 
 
 if __name__ == "__main__":

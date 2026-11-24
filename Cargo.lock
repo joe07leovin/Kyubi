@@ -2756,7 +2756,9 @@ dependencies = [
  "kyubi-fs",
  "kyubi-http-authorization",
  "kyubi-process",
+ "kyubi-schema-choices",
  "kyubi-security",
+ "kyubi-syntax",
  "reqwest",
  "rustls-pemfile",
  "serde",
@@ -3070,6 +3072,7 @@ dependencies = [
  "kyubi-history-contract",
  "kyubi-mapping-csv",
  "kyubi-mapping-xlsx",
+ "kyubi-payload",
  "kyubi-presentation",
  "kyubi-process",
  "kyubi-protocol",
@@ -3202,6 +3205,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-payload"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "kyubi-fs",
+ "kyubi-history-contract",
+ "kyubi-presentation",
+ "proptest",
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-plant-source"
 version = "0.1.0"
 dependencies = [
@@ -3259,6 +3276,7 @@ name = "kyubi-profiler"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "kyubi-adapter-contract",
  "kyubi-context",
  "kyubi-core",
  "serde",
@@ -3466,6 +3484,7 @@ dependencies = [
  "kyubi-learning",
  "kyubi-mapping-csv",
  "kyubi-profiler",
+ "kyubi-schema-choices",
  "kyubi-screen-reads",
  "kyubi-security",
  "kyubi-syntax",
@@ -3556,6 +3575,19 @@ dependencies = [
  "seccompiler",
  "serde",
  "thiserror",
+]
+
+[[package]]
+name = "kyubi-schema-choices"
+version = "0.1.0"
+dependencies = [
+ "kyubi-context",
+ "kyubi-core",
+ "kyubi-engine-api",
+ "kyubi-payload",
+ "serde",
+ "serde_json",
+ "toml",
 ]
 
 [[package]]
@@ -4517,6 +4549,7 @@ dependencies = [
  "kyubi-config",
  "kyubi-core",
  "kyubi-credentials",
+ "kyubi-fs",
  "kyubi-http-sink",
  "kyubi-process",
  "kyubi-sink-context",

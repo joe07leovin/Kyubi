@@ -34,7 +34,8 @@ describe('the engine contract', () => {
     expect(contract.setup_drafts.map((v) => d.decode(d.setupDraftView, v).draft.site_name)).toEqual([null, 'Cork packaging']);
     expect(d.decode(d.setupDraftView, contract.setup_drafts[1]).draft.changed?.by).toBe('engineer');
     expect(contract.progress.map((p) => d.decode(d.progress, p).state)).toEqual(['queued', 'running', 'complete', 'failed']);
-    expect(d.decode(d.rulesView, contract.rules).items.map((r) => r.state)).toEqual(['running', 'draft']);
+    expect(d.decode(d.rulesView, contract.rules).items.map((r) => r.state)).toEqual(['running', 'draft', 'waiting']);
+    expect(d.decode(d.rulesView, contract.rules).items[2]?.waiting_for).toEqual(['PT-205']);
     const rule = d.decode(d.ruleView, contract.rule);
     expect(rule.sites[0]?.box).toBe('edge-1');
     expect(rule.proposed?.after[0]?.was).toBe('temperature is above 80 °C');
@@ -54,6 +55,13 @@ describe('the engine contract', () => {
     expect(learning.packs[2]?.versions[1]?.decision?.by).toBe('engineer');
     expect(contract.learning_changes.map((c) => c.change.change)).toEqual(['train', 'approve', 'refuse']);
     expect(contract.learning_query).toEqual({ operation: 'learning' });
+    const tags = d.decode(d.tagPatternView, contract.tag_pattern);
+    expect(tags.positions[1]?.typed).toBe(true);
+    expect(tags.rows.items[0]?.place).toEqual(['Packing 2', 'Pump 101', 'speed']);
+    expect(tags.pattern.positions[0]?.meanings).toEqual({ DUB: 'Dublin' });
+    const checked = d.decode(d.syntaxView, contract.syntax);
+    expect(checked.diagnostics.map((x) => x.severity)).toEqual(['error', 'warning', 'info']);
+    expect(checked.diagnostics[0]?.fix).toBe('PT-101');
     const writes = d.decode(d.writesView, contract.writes);
     expect(writes.waiting[0]?.value).toBe(-5.5);
     expect(writes.last[0]?.outcome).toBe('manual_check');
@@ -70,6 +78,7 @@ describe('the engine contract', () => {
       'look:setup_draft': ok(contract.setup_drafts[0]),
       'look:viewer': ok(contract.viewer),
       'look:setup_choices': ok(contract.setup_choices),
+      'look:schema_preview': ok(contract.schema_preview),
       'look:rules': ok(contract.rules),
       'look:rule': ok(contract.rule),
       '/v1/rules/review': ok(contract.review),
@@ -92,7 +101,8 @@ describe('the engine contract', () => {
     await client.setupDraft();
     expect((await client.viewer()).roles).toEqual(['operator', 'viewer']);
     expect((await client.setupChoices()).schemas[0]?.levels).toEqual(['Enterprise', 'Site']);
-    expect((await client.rules()).items).toHaveLength(2);
+    expect((await client.schemaPreview('isa95', ['Enterprise', 'Site'], 'Cork packaging')).sample.topic).toBe('Group/Site A');
+    expect((await client.rules()).items).toHaveLength(3);
     expect((await client.rule('hot-tank')).versions[1]?.running).toBe(true);
     const edit = contract.edits[0];
     if (edit?.edit !== 'confirm' || edit.tag === undefined) {
@@ -131,10 +141,21 @@ describe('the engine contract', () => {
       { edit: 'confirm_sure', machine: 'Press 1', evidence: 'drawing' },
       { edit: 'reject', tag, reason: 'not on this machine' },
       { edit: 'maintenance', machine: 'Press 1' },
+      { edit: 'place', pattern: d.decode(d.namePattern, contract.tag_pattern.pattern), tags: [], count: 1198, digest: 'ab'.repeat(32), cells: {} },
+      { edit: 'place', pattern: d.decode(d.namePattern, contract.tag_pattern.pattern), tags: [tag], count: 1, digest: 'ab'.repeat(32), cells: { area: 'Utilities' }, evidence: 'drawing' },
+      { edit: 'unplace', tags: [tag] },
     ];
     for (const edit of edits) { await client.review('v', edit); }
     const sent = fake.calls.map((c) => c.body.edit);
     for (const sample of contract.edits) { expect(sent).toContainEqual(sample); }
+  });
+  it('sends the tag pattern and syntax queries exactly as the engine reads them', async () => {
+    const fake = fakeEngine({ 'look:tag_pattern': ok(contract.tag_pattern), 'look:syntax_check': ok(contract.syntax) });
+    const client = new Client('t', fake.fetcher);
+    const q = contract.tag_pattern_query;
+    await client.tagPattern({ pattern: d.decode(d.namePattern, q.pattern), show: 'misfit', search: q.search, after: q.after, limit: q.limit });
+    await client.syntaxCheck(contract.syntax_query.text, 'rule', contract.syntax_query.cursor);
+    expect(fake.calls.map((c) => c.body)).toEqual([q, contract.syntax_query]);
   });
   it('decodes the trend view and sends the trend query exactly as the engine reads it', async () => {
     const view = d.decode(d.trendView, contract.trend);
@@ -186,6 +207,18 @@ describe('custom schemas in the engine contract', () => {
       await client.applySchema(review);
     }
     expect(fake.calls.slice(3).filter((c) => c.path === '/v1/schemas/review').map((c) => c.body)).toEqual(contract.schema_changes);
+  });
+});
+
+describe('Packages that came with Kyubi in the engine contract', () => {
+  it('decodes the cards, listed only (the installers install them)', async () => {
+    const view = d.decode(d.packagesView, contract.packages);
+    expect(view.bundled.map((b) => [b.id, b.group, b.suggested, b.installed])).toEqual([['native-mqtt-in', 'plant', true, false]]);
+    const fake = fakeEngine({ 'look:packages': ok(contract.packages) });
+    const client = new Client('t', fake.fetcher);
+    await client.packages();
+    expect(fake.calls[0]?.body).toEqual({ operation: 'packages' });
+    expect(fake.calls.some((c) => c.path.startsWith('/v1/packages/'))).toBe(false);
   });
 });
 

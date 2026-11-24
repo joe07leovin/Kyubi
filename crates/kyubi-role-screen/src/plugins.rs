@@ -1,15 +1,14 @@
-//! The first run's "Choose what to connect": the packages that came with the program (the
-//! catalogue beside it, `adapters/catalog.toml`, each pinned by digest), shown as their cards,
-//! some ticked for this box's install profile (`suggested_for` in each card, data); only the
-//! ticked ones are installed, through the same pinned, reviewed install as every package. No
-//! package list is in this code.
+//! The packages that came with the program (the catalogue beside it, `adapters/catalog.toml`,
+//! each pinned by digest), listed as their cards, some suggested for this box's install profile
+//! (`suggested_for` in each card, data). The installers install them; no package list is in
+//! this code.
 
 use std::collections::BTreeSet;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 
 use kyubi_adapter_contract::adapter::ResourceKind;
-use kyubi_front_door::{Outcome, PluginCard, PluginResult, Plugins};
+use kyubi_front_door::{PluginCard, Plugins};
 
 use crate::presentation;
 
@@ -96,13 +95,9 @@ impl Bundled {
         }
     }
 
+    /// The one store of installed packages the set-up and Settings read too.
     fn repository(&self) -> Result<kyubi_config::packages::DirectoryPackages, String> {
-        let policy =
-            kyubi_collector::settings::effective(&self.config).map_err(|e| format!("{e:#}"))?;
-        kyubi_config::packages::DirectoryPackages::in_state(
-            &kyubi_collector::state::dir(&self.config),
-            policy.packages,
-        )
+        kyubi_collector::adapter_settings::repository(&self.config).map_err(|e| format!("{e:#}"))
     }
 }
 
@@ -134,87 +129,30 @@ impl Plugins for Bundled {
                         .is_some_and(|p| c.suggested_for.iter().any(|s| s == p))
                 });
                 let is_installed = installed.contains(&manifest.id);
-                let (icon, tags, description) = card.map_or_else(
-                    || (Vec::new(), Vec::new(), String::new()),
-                    |c| (c.presentation.icon, c.presentation.tags, c.description),
+                let (icon, tags, title, description) = card.map_or_else(
+                    || (Vec::new(), Vec::new(), String::new(), String::new()),
+                    |c| {
+                        (
+                            c.presentation.icon,
+                            c.presentation.tags,
+                            c.title,
+                            c.description,
+                        )
+                    },
                 );
                 Some(PluginCard {
                     id: manifest.id.clone(),
+                    title,
                     version: manifest.version.clone(),
                     group: group.to_owned(),
                     description,
                     icon,
                     tags,
-                    ticked: suggested || is_installed,
+                    ticked: suggested,
                     installed: is_installed,
                 })
             })
             .collect())
-    }
-
-    fn install(&self, ids: &[String], each: &mut dyn FnMut(PluginResult)) {
-        let result = |id: &str, result: Outcome, reason: Option<String>| PluginResult {
-            id: id.to_owned(),
-            result,
-            reason,
-        };
-        // Only what is offered, once each; one already installed is not installed again.
-        let offered = match self.offer() {
-            Ok(offered) => offered,
-            Err(e) => {
-                for id in ids {
-                    each(result(
-                        id,
-                        Outcome::Failed,
-                        Some(format!(
-                            "the packages that came with the program cannot be read: {e}"
-                        )),
-                    ));
-                }
-                return;
-            }
-        };
-        let mut new = Vec::new();
-        let mut seen = BTreeSet::new();
-        for id in ids {
-            match offered.iter().find(|o| &o.id == id) {
-                _ if !seen.insert(id.clone()) => {
-                    each(result(id, Outcome::Refused, Some("chosen twice".into())));
-                }
-                None => each(result(
-                    id,
-                    Outcome::Refused,
-                    Some("not one of the packages offered".into()),
-                )),
-                Some(card) if card.installed => each(result(id, Outcome::AlreadyInstalled, None)),
-                Some(_) => new.push(id.clone()),
-            }
-        }
-        if new.is_empty() {
-            return;
-        }
-        let mut answered = BTreeSet::new();
-        let ran = self.repository().and_then(|mut repository| {
-            repository.install_bundled_each(&self.catalog, &new, &mut |id, installed| {
-                answered.insert(id.to_owned());
-                match installed {
-                    Ok(_) => {
-                        tracing::info!(package = id, "installed in the first run");
-                        each(result(id, Outcome::Installed, None));
-                    }
-                    Err(e) => {
-                        tracing::warn!(package = id, "not installed in the first run: {e}");
-                        each(result(id, Outcome::Failed, Some(e)));
-                    }
-                }
-            })
-        });
-        if let Err(e) = ran {
-            tracing::warn!("the chosen packages were not installed: {e}");
-            for id in new.iter().filter(|id| !answered.contains(*id)) {
-                each(result(id, Outcome::Failed, Some(e.clone())));
-            }
-        }
     }
 }
 
@@ -322,16 +260,18 @@ mod tests {
         ))
     }
 
-    /// Every result `install` gives, in order.
-    fn results(bundled: &Bundled, ids: &[&str]) -> Vec<PluginResult> {
+    /// Install as the installers do (`kyubi adapters bundled --set`): each id's result, in order.
+    fn results(bundled: &Bundled, ids: &[&str]) -> Vec<(String, bool)> {
         let ids: Vec<String> = ids.iter().map(|id| (*id).to_owned()).collect();
         let mut out = Vec::new();
-        bundled.install(&ids, &mut |r| out.push(r));
+        bundled
+            .repository()
+            .unwrap()
+            .install_bundled_each(&bundled.catalog, &ids, &mut |id, r| {
+                out.push((id.to_owned(), r.is_ok()));
+            })
+            .unwrap();
         out
-    }
-
-    fn outcomes(results: &[PluginResult]) -> Vec<(&str, Outcome)> {
-        results.iter().map(|r| (r.id.as_str(), r.result)).collect()
     }
 
     fn config(dir: &Path) -> PathBuf {
@@ -349,7 +289,7 @@ mod tests {
     }
 
     #[test]
-    fn the_cards_are_offered_ticked_for_the_role_and_only_the_chosen_are_installed() {
+    fn the_cards_are_offered_ticked_for_the_role_and_list_what_the_installer_installed() {
         let dir = tempfile::tempdir().unwrap();
         let catalog = distribution(dir.path());
         let config = config(dir.path());
@@ -383,25 +323,17 @@ mod tests {
             chars,
         );
         assert!(bundled.offer().unwrap()[0].ticked);
-        // Not offered: refused with its reason; the offered one is still installed.
-        let first = results(&bundled, &["other", "fixture-reader"]);
+        // Not shipped: refused; the shipped one is still installed, then listed as installed.
         assert_eq!(
-            outcomes(&first),
-            [
-                ("other", Outcome::Refused),
-                ("fixture-reader", Outcome::Installed)
-            ]
-        );
-        assert_eq!(
-            first[0].reason.as_deref(),
-            Some("not one of the packages offered")
+            results(&bundled, &["other", "fixture-reader"]),
+            [("other".into(), false), ("fixture-reader".into(), true)]
         );
         let after = bundled.offer().unwrap();
         assert!(after[0].installed && after[0].ticked);
-        // Already installed: not installed again.
+        // Installed again: the same package, nothing doubled.
         assert_eq!(
-            outcomes(&results(&bundled, &["fixture-reader"])),
-            [("fixture-reader", Outcome::AlreadyInstalled)]
+            results(&bundled, &["fixture-reader"]),
+            [("fixture-reader".into(), true)]
         );
         assert_eq!(
             kyubi_collector::adapter_settings::all_installed(&config)
@@ -409,6 +341,11 @@ mod tests {
                 .len(),
             1
         );
+        // One store: the one the set-up reads, in the configured state (data) folder.
+        let store = kyubi_collector::adapter_settings::repository(&config).unwrap();
+        assert_eq!(bundled.repository().unwrap().root(), store.root());
+        assert!(store.root().starts_with(dir.path().join("state")));
+        assert!(store.root().is_dir());
     }
 
     #[test]
@@ -429,6 +366,17 @@ mod tests {
         )
         .unwrap();
         let known = profiles["profiles"].as_table().unwrap();
+        let screens: toml::Table =
+            toml::from_str(&std::fs::read_to_string(root.join("config/screens.toml")).unwrap())
+                .unwrap();
+        let words = &screens["cards"];
+        let longest = usize::try_from(words["one_line_chars"].as_integer().unwrap()).unwrap();
+        let banned: Vec<String> = words["banned_words"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|w| w.as_str().unwrap().to_lowercase())
+            .collect();
         let mut ticked = 0;
         for entry in std::fs::read_dir(root.join("connectors")).unwrap() {
             let card = entry.unwrap().path().join("card.toml");
@@ -438,6 +386,20 @@ mod tests {
             let offer = presentation::offer(&text, limits(), NonZeroUsize::new(120).unwrap())
                 .unwrap_or_else(|why| panic!("{}: {why}", card.display()));
             assert!(!offer.description.is_empty(), "{}", card.display());
+            assert!(!offer.title.is_empty(), "{} has no title", card.display());
+            assert!(
+                offer.description.chars().count() <= longest,
+                "{}: one line longer than {longest}",
+                card.display()
+            );
+            for word in &banned {
+                let said = format!("{} {}", offer.title, offer.description).to_lowercase();
+                assert!(
+                    !said.contains(word.as_str()),
+                    "{}: says {word:?}",
+                    card.display()
+                );
+            }
             for profile in &offer.suggested_for {
                 assert!(known.contains_key(profile), "{}: {profile}", card.display());
             }
@@ -445,6 +407,45 @@ mod tests {
         }
         // A few, not all.
         assert!((1..=4).contains(&ticked), "{ticked}");
+    }
+
+    /// Every site template names packages by the id the installer and set-up know them by (the
+    /// card's own id), so choosing a template suggests real cards in Sources and Outputs.
+    #[test]
+    fn every_template_names_shipped_packages_by_their_id() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut ids = std::collections::BTreeSet::new();
+        for entry in std::fs::read_dir(root.join("connectors")).unwrap() {
+            let Ok(text) = std::fs::read_to_string(entry.unwrap().path().join("card.toml")) else {
+                continue;
+            };
+            let card: toml::Table = toml::from_str(&text).unwrap();
+            for package in card
+                .get("packages")
+                .and_then(toml::Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                if let Some(id) = package.get("id").and_then(toml::Value::as_str) {
+                    ids.insert(id.to_owned());
+                }
+            }
+        }
+        for entry in std::fs::read_dir(root.join("context/templates")).unwrap() {
+            let path = entry.unwrap().path();
+            let template: toml::Table =
+                toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            for side in ["sources", "outputs"] {
+                for id in template[side].as_array().unwrap() {
+                    let id = id.as_str().unwrap();
+                    assert!(
+                        ids.contains(id),
+                        "{}: {side} names {id}, no shipped card has it",
+                        path.display()
+                    );
+                }
+            }
+        }
     }
 
     /// The reviewer's choice on the Windows installer: five packages, the program-file (native)
@@ -473,13 +474,8 @@ mod tests {
         chosen.insert(2, "not-shipped");
         let got = results(&bundled, &chosen);
         assert_eq!(got.len(), 6, "one result each: {got:?}");
-        for r in &got {
-            if r.id == "not-shipped" {
-                assert_eq!(r.result, Outcome::Refused);
-                assert!(r.reason.is_some());
-            } else {
-                assert_eq!(r.result, Outcome::Installed, "{r:?}");
-            }
+        for (id, ok) in &got {
+            assert_eq!(*ok, id != "not-shipped", "{id}");
         }
         let installed = kyubi_collector::adapter_settings::all_installed(&config).unwrap();
         assert_eq!(installed.len(), 5);

@@ -20,6 +20,8 @@ pub struct ScreenSettings {
     pub stale_after_ms: NonZeroU64,
     /// How long a page waits for one change's job before it says the change did not finish.
     pub change_wait_ms: NonZeroU64,
+    /// Values a name-position card shows before "Show all".
+    pub card_values: NonZeroUsize,
 }
 
 /// What the engine knows about whether a source is reading.
@@ -770,6 +772,32 @@ pub enum MappingEdit {
         /// The machine, as the view names it.
         machine: String,
     },
+    /// Place tags by the naming pattern, as one audited group: with no tags, every waiting tag
+    /// that fits (exactly `count` of them with `digest`, as the view showed); with tags, those
+    /// (each by the pattern when it fits, else as Kyubi guessed); `cells` set the same place for
+    /// every tag instead ("Change place").
+    Place {
+        /// The pattern as the person confirmed it.
+        pattern: NamePattern,
+        /// The tags; empty for every waiting tag that fits.
+        #[serde(default)]
+        tags: Vec<TagRef>,
+        /// How many tags, as the view showed.
+        count: u64,
+        /// Digest of exactly those tags, as the view showed.
+        digest: Digest,
+        /// One place for every tag, by schema column; empty: the pattern's or the guess.
+        #[serde(default)]
+        cells: BTreeMap<String, String>,
+        /// Evidence kind, from the view's list; empty when the view lists none.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        evidence: String,
+    },
+    /// Undo a placing: the tags wait again (their names are kept, marked for a new look).
+    Unplace {
+        /// The tags the placing placed.
+        tags: Vec<TagRef>,
+    },
     /// Answer Yes for this tag and every unsure tag of the same shape.
     ConfirmLookAlikes {
         /// The example tag.
@@ -1029,6 +1057,23 @@ pub struct DraftConnection {
     /// A configured connection being changed: signing replaces it instead of adding one.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub replaces: bool,
+    /// Certificate files uploaded for fields that take one: what each certifies and until when.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub certificates: BTreeMap<String, DraftCertificate>,
+}
+
+/// A certificate (or key) a person uploaded for a field; the file is kept by the engine.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DraftCertificate {
+    /// Whom the first certificate names (its subject); empty for a key.
+    pub subject: String,
+    /// Until when the first certificate is valid (ms); None for a key.
+    pub not_after_ms: Option<i64>,
+    /// Who uploaded it.
+    pub by: String,
+    /// When.
+    pub at_ms: i64,
 }
 
 /// A point a browse found.
@@ -1137,6 +1182,12 @@ pub enum SetupEdit {
         /// Starter ids, each one the template offers.
         starters: Vec<String>,
     },
+    /// Upload the company's own schema pack and choose it: the engine checks the text as a
+    /// pack (the same checks as a shipped one), keeps it for the site and takes its id.
+    SchemaUpload {
+        /// The pack file's text.
+        text: String,
+    },
     /// Choose the schema pack that holds the site's context, by its identifier.
     Schema {
         /// One of the engine's offered packs; the engine checks it is offered.
@@ -1174,6 +1225,16 @@ pub enum SetupEdit {
         field: String,
         /// The value, or None to remove it.
         value: Option<SecretText>,
+    },
+    /// Upload a certificate or key (PEM text) for a field that takes a file: the engine keeps
+    /// the file where the service reads it and the field then names that file.
+    Certificate {
+        /// Connection name.
+        id: String,
+        /// Field identifier.
+        field: String,
+        /// The PEM text.
+        pem: SecretText,
     },
     /// Choose the points to read from what the last browse found.
     Points {
@@ -1313,16 +1374,79 @@ impl PartialEq for AdapterChoice {
 }
 impl Eq for AdapterChoice {}
 
+/// An uploaded schema pack as checked: its id when a site can use it, else why not.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SchemaCheck {
+    /// The pack's id when it can be used.
+    pub id: Option<String>,
+    /// Why it cannot, in plain words.
+    pub problem: Option<String>,
+}
+
+/// The chosen schema as the Schema step shows it, read only: its structure and one sample signal
+/// as it will be published, from the real payload encoder (`kyubi-payload`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SchemaPreview {
+    /// The pack shown.
+    pub pack: String,
+    /// The levels in order, then the machine types hung under the last one.
+    pub tree: SchemaTree,
+    /// One sample signal as published.
+    pub sample: SchemaSample,
+}
+
+/// A schema's structure: its levels in order, and the machine types under them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SchemaTree {
+    /// The levels, outermost first.
+    pub levels: Vec<String>,
+    /// The machine types a site starts with.
+    pub machine_types: Vec<String>,
+}
+
+/// One sample signal as it will be published.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SchemaSample {
+    /// Its topic below the output's root (the root is the output's own setting).
+    pub topic: String,
+    /// The message, as published (compact JSON).
+    pub payload: String,
+    /// The message's keys a person reads first, in order (from the preview settings); the
+    /// others are shown folded.
+    #[serde(default)]
+    pub lead: Vec<String>,
+}
+
 /// One schema pack a site can keep its context in.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SchemaChoice {
     /// Pack identifier.
     pub id: String,
+    /// Its name as people say it, from the pack's card.
+    pub title: String,
+    /// One line: what it is for.
+    pub line: String,
+    /// Its line icon, path data on a 16 grid.
+    pub icon: Vec<String>,
+    /// Offered first and chosen when none is in use.
+    pub recommended: bool,
+    /// Machine types a site starts with under it.
+    pub machine_types: Vec<String>,
+    /// What each of those machine types measures, from the pack's card.
+    #[serde(default)]
+    pub measures: std::collections::BTreeMap<String, Vec<String>>,
     /// Its levels in order, by the pack's own column headers.
     pub levels: Vec<String>,
     /// How a value is named under it, from the pack's template and column examples.
     pub example: String,
+    /// The catalogue category the pack files itself under, from its card.
+    #[serde(default)]
+    pub category: String,
     /// Whether this engine's configuration uses it now.
     pub in_use: bool,
 }
@@ -1338,6 +1462,51 @@ pub fn secret_reference(connection: &str, field: &str) -> String {
             .collect()
     };
     format!("{SECRET_SCHEME}:{}__{}", clean(connection), clean(field))
+}
+
+/// The file name (under the engine's certificates folder) a connection's uploaded file keeps.
+pub fn certificate_file(connection: &str, field: &str) -> String {
+    let clean = |s: &str| -> String {
+        s.chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect()
+    };
+    format!("{}__{}.pem", clean(connection), clean(field))
+}
+
+/// Whether `text` is PEM: one or more `-----BEGIN …-----` / `-----END …-----` blocks.
+pub fn is_pem(text: &str) -> bool {
+    let body = text.trim();
+    body.starts_with("-----BEGIN ") && body.ends_with("-----") && body.contains("-----END ")
+}
+
+impl SetupDraft {
+    /// The draft after the engine kept an uploaded file: the field names the kept file and the
+    /// connection says what it certifies.
+    ///
+    /// # Errors
+    /// No such connection.
+    pub fn certified(
+        &self,
+        id: &str,
+        field: &str,
+        path: &str,
+        certificate: DraftCertificate,
+    ) -> Result<Self, crate::Error> {
+        let mut next = self.clone();
+        let connection = next.connection_mut(id)?;
+        connection.values.insert(field.to_owned(), path.to_owned());
+        connection
+            .certificates
+            .insert(field.to_owned(), certificate);
+        Ok(next)
+    }
 }
 
 fn plain_text(value: &str, max_bytes: usize) -> bool {
@@ -1445,6 +1614,8 @@ impl SetupDraft {
                 chosen.dedup();
                 next.stack = chosen;
             }
+            // The engine checks and keeps the pack, then records it as the pack it chose.
+            SetupEdit::SchemaUpload { .. } => return Err(invalid),
             SetupEdit::Schema { pack } => {
                 if pack.is_empty()
                     || pack.len() > max_bytes.get()
@@ -1472,6 +1643,7 @@ impl SetupDraft {
                 }
                 let connection = DraftConnection {
                     replaces: false,
+                    certificates: BTreeMap::new(),
                     id: id.clone(),
                     adapter: adapter.clone(),
                     version: version.clone(),
@@ -1557,6 +1729,28 @@ impl SetupDraft {
                 }
                 connection.test = None;
             }
+            SetupEdit::Certificate { id, field, pem } => {
+                let connection = next.connection_mut(id)?;
+                let declared = package(&connection.adapter, &connection.version)?;
+                let field = declared
+                    .setup
+                    .fields
+                    .iter()
+                    .find(|f| &f.id == field)
+                    .ok_or(invalid)?;
+                // A file field (text), never a secret reference; the text must be PEM.
+                if !matches!(
+                    field.kind,
+                    kyubi_adapter_contract::connection_setup::SetupValueKind::Text
+                ) || !is_pem(&pem.0)
+                {
+                    return Err(invalid);
+                }
+                connection
+                    .values
+                    .insert(field.id.clone(), certificate_file(id, &field.id));
+                connection.test = None;
+            }
             SetupEdit::Points { id, points } => {
                 let connection = next.connection_mut(id)?;
                 if points
@@ -1595,7 +1789,7 @@ impl SetupDraft {
             SetupEdit::SiteName { .. } | SetupEdit::Template { .. } | SetupEdit::Stack { .. } => {
                 "name"
             }
-            SetupEdit::Schema { .. } => "schema",
+            SetupEdit::Schema { .. } | SetupEdit::SchemaUpload { .. } => "schema",
             SetupEdit::Add {
                 direction: Direction::Out,
                 ..
@@ -1604,6 +1798,7 @@ impl SetupDraft {
             SetupEdit::Remove { id }
             | SetupEdit::Settings { id, .. }
             | SetupEdit::Secret { id, .. }
+            | SetupEdit::Certificate { id, .. }
             | SetupEdit::Points { id, .. } => {
                 if self.outputs.iter().any(|c| &c.id == id) {
                     "outputs"
@@ -1664,6 +1859,7 @@ impl SetupDraft {
             Direction::In => {
                 next.sources.push(DraftConnection {
                     replaces: true,
+                    certificates: BTreeMap::new(),
                     ..connection
                 });
                 "sources"
@@ -1671,6 +1867,7 @@ impl SetupDraft {
             Direction::Out => {
                 next.outputs.push(DraftConnection {
                     replaces: true,
+                    certificates: BTreeMap::new(),
                     ..connection
                 });
                 "outputs"
@@ -1714,6 +1911,7 @@ mod setup_tests {
             found: vec![],
             test: None,
             replaces: false,
+            certificates: BTreeMap::new(),
         }
     }
 
@@ -1998,6 +2196,8 @@ pub enum RuleState {
     Running,
     /// Approved and paused.
     Paused,
+    /// Approved, held by Kyubi until the tags it names exist; it starts on its own then.
+    Waiting,
     /// Asked for, not approved, never run.
     Draft,
 }
@@ -2020,6 +2220,9 @@ pub struct RuleSummary {
     pub cross_site: bool,
     /// A new version of it waits for approval.
     pub waiting: bool,
+    /// The tags it waits for before it runs (valid names not in the model yet); empty when none.
+    #[serde(default)]
+    pub waiting_for: Vec<String>,
 }
 
 /// The site's rules, with the digest a change must be made on.
@@ -2756,6 +2959,8 @@ pub struct SyntaxToken {
     pub end: usize,
     /// The grammar's part it fills.
     pub segment: String,
+    /// The part as the site writes it (a name typed in another case comes back in its own).
+    pub text: String,
     /// What it means, from the grammar's table.
     pub meaning: Option<String>,
 }
@@ -2774,6 +2979,8 @@ pub struct SyntaxDiagnostic {
     pub message: String,
     /// Close real names or words.
     pub did_you_mean: Vec<String>,
+    /// The text to put in its place, when there is one clear fix.
+    pub fix: Option<String>,
 }
 
 /// What may come next at the cursor.
@@ -2880,4 +3087,132 @@ pub struct ConflictsView {
     pub page: crate::Page<ConflictView>,
     /// How many there are.
     pub total: u64,
+}
+
+/// What a person says one position of the tag names is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PatternPosition {
+    /// The level it fills (a schema column), or empty to ignore it.
+    pub role: String,
+    /// Letters for the type, digits for which one (P101).
+    pub typed: bool,
+    /// Value (or type letters) to meaning.
+    pub meanings: BTreeMap<String, String>,
+}
+
+/// A naming pattern: the separator and the positions in order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NamePattern {
+    /// The separator between positions.
+    pub separator: String,
+    /// The positions.
+    pub positions: Vec<PatternPosition>,
+}
+
+/// Which tags Site › Tags lists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TagShow {
+    /// Every tag.
+    All,
+    /// Tags with a confirmed place.
+    Placed,
+    /// Tags still to place.
+    Waiting,
+    /// Waiting tags that fit the pattern.
+    Fit,
+    /// Waiting tags that do not.
+    Misfit,
+}
+
+/// One value of a position, with its meaning in the pattern.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PatternValue {
+    /// The value (for a type-and-number position, its letters).
+    pub value: String,
+    /// What it means.
+    pub meaning: String,
+    /// Tags that carry it.
+    pub count: u64,
+    /// The unit most of them have.
+    pub unit: Option<String>,
+}
+
+/// One position as read from the names.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PatternColumn {
+    /// The level it fills, or empty.
+    pub role: String,
+    /// Letters for the type, digits for which one.
+    pub typed: bool,
+    /// Distinct values (for a typed position: machines).
+    pub distinct: u64,
+    /// Values, most common first.
+    pub values: Vec<PatternValue>,
+    /// Values past the bound.
+    pub not_shown: u64,
+}
+
+/// One tag on Site › Tags.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PatternRow {
+    /// The tag.
+    pub tag: TagRef,
+    /// The source's own name.
+    pub name: String,
+    /// Whether its place is confirmed.
+    pub placed: bool,
+    /// Whether it fits the pattern.
+    pub fits: bool,
+    /// Where it is or would be placed, level by level; empty when nowhere yet.
+    pub place: Vec<String>,
+    /// Why: `fits pattern`, or what does not fit and what Kyubi guessed from.
+    pub why: String,
+    /// Its newest value as text, with its unit.
+    pub last: Option<String>,
+    /// When that value was read.
+    pub at_ms: Option<i64>,
+}
+
+/// Site › Tags: the naming pattern read from the tag names and the tags with their places.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TagPatternView {
+    /// The mapping view a placing is reviewed against.
+    pub view: Digest,
+    /// One name with every position.
+    pub example: String,
+    /// Names that have the pattern's positions (each value's count is of these).
+    pub patterned: u64,
+    /// Who sent the names (the sources), for the sentence above the pattern.
+    pub sources: Vec<String>,
+    /// The levels a position can fill (the schema's columns).
+    pub levels: Vec<ColumnView>,
+    /// The pattern in use (as sent, or as Kyubi read it).
+    pub pattern: NamePattern,
+    /// The positions with their values.
+    pub positions: Vec<PatternColumn>,
+    /// Every tag.
+    pub total: u64,
+    /// Placed tags.
+    pub placed: u64,
+    /// Tags waiting.
+    pub waiting: u64,
+    /// Waiting tags that fit.
+    pub fit: u64,
+    /// Digest of exactly the waiting tags that fit (for placing them all).
+    pub fit_digest: Digest,
+    /// Waiting tags that do not fit.
+    pub misfit: u64,
+    /// Ways a place can be confirmed, strongest first.
+    pub evidence: Vec<EvidenceView>,
+    /// Tags listed.
+    pub rows: Page<PatternRow>,
+    /// Tags the list holds in all.
+    pub listed: u64,
 }

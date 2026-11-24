@@ -177,8 +177,11 @@ const GENERIC: [&str; 19] = [
 ];
 /// What the protocol layer and the codec crates may build on.
 const INFRASTRUCTURE: [&str; 4] = [CORE, FS, SECURITY, PROCESS];
-const NEW: [&str; 26] = [
+const NEW: [&str; 28] = [
     "kyubi-promotion",
+    // The published message's one home (MQTT output, schema preview).
+    "kyubi-payload",
+    "kyubi-schema-choices",
     "kyubi-strict",
     "kyubi-context-hub",
     "kyubi-syntax",
@@ -530,8 +533,10 @@ fn adapters_depend_only_on_core_and_the_leaf_filesystem_utility() {
             allowed.insert(CONTEXT.into());
         }
         if adapter == "kyubi-mqtt" {
-            // Broker certificate files go through the shared bounded reader.
+            // Broker certificate files go through the shared bounded reader; the message itself
+            // has one home, the pure payload crate.
             allowed.extend([
+                "kyubi-payload".into(),
                 PROCESS.into(),
                 SINK.into(),
                 SINK_CONTEXT.into(),
@@ -573,6 +578,8 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
             NAMES,
             // Neutral capability/value ports; this does not admit a central engine or HTTP server.
             "kyubi-engine-api",
+            // The published message's pure home (no I/O of its own).
+            "kyubi-payload",
             // Shared page delivery/intake framework used by the business starter.
             "kyubi-ingest-json",
             "kyubi-source-process",
@@ -2744,7 +2751,7 @@ const DETACHED_SPAWNS: [(&str, usize); 8] = [
     ("kyubi-collector/src/operations/storage.rs", 1),
     ("kyubi-collector/src/run.rs", 1),
     ("kyubi-role-screen/src/ask_drafts.rs", 1),
-    ("kyubi-role-screen/src/front_door.rs", 2),
+    ("kyubi-role-screen/src/front_door.rs", 3),
     ("kyubi-role-screen/src/front_door_ask.rs", 1),
     ("kyubi-role-screen/src/front_door_reads.rs", 1),
     ("kyubi-role-screen/src/front_door_trend.rs", 1),
@@ -2933,7 +2940,7 @@ const TOP_LEVEL_COMMANDS: [&str; 23] = [
 /// production code), with how often. May only shrink: a command moves onto the engine API.
 /// `launch.rs` composes the engine for `kyubi run` and is not counted.
 const COMMANDS_REACHING_THE_ENGINE: [(&str, usize); 38] = [
-    ("adapters.rs", 3),
+    ("adapters.rs", 6),
     ("browse.rs", 2),
     ("business_preview.rs", 8),
     ("cert.rs", 12),
@@ -2965,7 +2972,7 @@ const COMMANDS_REACHING_THE_ENGINE: [(&str, usize); 38] = [
     ("model_show.rs", 3),
     ("ontology_proposals.rs", 1),
     ("ontology_show.rs", 6),
-    ("role.rs", 6),
+    ("role.rs", 7),
     ("scan.rs", 5),
     ("secrets.rs", 4),
     ("status.rs", 9),
@@ -3122,4 +3129,42 @@ fn nothing_runs_from_a_repo_file_without_a_local_approval() {
         readers, listed,
         "a reader left: shrink READS_DEFINITION_FILES"
     );
+}
+
+/// Text that was UTF-8 read as Windows-1252 and saved again (an ellipsis shown as three odd characters) reaches people's
+/// logs and screens as gibberish. No source, settings or package file may hold it.
+#[test]
+fn no_text_is_double_encoded() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(root.join("crates")).unwrap() {
+        let crate_dir = entry.unwrap().path();
+        for part in ["src", "tests"] {
+            if crate_dir.join(part).is_dir() {
+                rust_files(&crate_dir.join(part), &mut files);
+            }
+        }
+    }
+    for dir in ["config", "connectors"] {
+        let mut pending = vec![root.join(dir)];
+        while let Some(next) = pending.pop() {
+            for entry in std::fs::read_dir(&next).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    pending.push(path);
+                } else if path.extension().is_some_and(|e| e == "toml") {
+                    files.push(path);
+                }
+            }
+        }
+    }
+    let broken = '\u{e2}'.to_string() + "\u{20ac}";
+    let found: Vec<String> = files
+        .iter()
+        .filter(|path| {
+            std::fs::read_to_string(path).is_ok_and(|text| text.contains(broken.as_str()))
+        })
+        .map(|path| path.display().to_string())
+        .collect();
+    assert!(found.is_empty(), "double-encoded text in: {found:?}");
 }

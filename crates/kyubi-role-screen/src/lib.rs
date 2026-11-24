@@ -93,12 +93,21 @@ impl Start for Prepared {
             }
             // Ask: rule drafts through the rules role's port, when this build carries it.
             let mut engine = ports.engine();
-            engine.ask = Some(Arc::new(front_door_ask::AskJobs::new(
-                self.config.clone(),
-                self.credentials.clone(),
-                &self.context.ports,
-                self.context.definitions.clone(),
-            )));
+            let checking = Arc::downgrade(&ports);
+            engine.ask = Some(Arc::new(
+                front_door_ask::AskJobs::new(
+                    self.config.clone(),
+                    self.credentials.clone(),
+                    &self.context.ports,
+                    self.context.definitions.clone(),
+                )
+                .with_names(Arc::new(move |sentence: &str| {
+                    checking
+                        .upgrade()
+                        .ok_or(kyubi_engine_api::Error::Unavailable)?
+                        .rule_names(sentence)
+                })),
+            ));
             // Ask for a schema: a draft, checked against the model, saved only by a person.
             engine.ask_schemas = Some(Arc::new(front_door_schema_ask::SchemaAskJobs::new(
                 self.config.clone(),
@@ -128,7 +137,6 @@ impl Start for Prepared {
                 Ok(None) => {}
                 Err(why) => tracing::warn!("asking the data is off: {why}"),
             }
-            let first_run_open = wizard.is_some();
             let server = kyubi_front_door::Server::bind_with(
                 self.settings,
                 engine,
@@ -137,8 +145,9 @@ impl Start for Prepared {
             )
             .await
             .map_err(|e| anyhow!("cannot start: {e}"))?;
-            // The first run's "Choose what to connect": the packages beside the program.
-            if first_run_open {
+            // The packages beside the program: offered in the first run's "Choose what to
+            // connect" and, after it, through the reviewed packages change; one install at a time.
+            {
                 let screens = front_door::Screens::load(&self.config)?;
                 if let Some(bundled) = plugins::Bundled::beside_program(
                     &self.config,
@@ -151,7 +160,13 @@ impl Start for Prepared {
                     },
                     screens.description_chars,
                 ) {
-                    server.offer_plugins(Arc::new(bundled));
+                    let bundled: Arc<dyn kyubi_front_door::Plugins> = Arc::new(bundled);
+                    ports.offer_packages(bundled);
+                } else {
+                    tracing::warn!(
+                        "no packages are offered to install: no {} beside the program",
+                        kyubi_config::packages::DISTRIBUTION_CATALOG
+                    );
                 }
             }
             let address = server

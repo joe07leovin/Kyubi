@@ -27,8 +27,8 @@ use std::pin::Pin;
 use std::time::Duration;
 
 use crate::{
-    CompactedView, KokonoeProjection, KokonoeTransport, Latest, MessageKind, Projected, Projection,
-    PublishToken, status_json,
+    CompactedView, KokonoeProjection, KokonoeTransport, Projected, Projection, PublishToken,
+    status_json,
 };
 use async_trait::async_trait;
 use futures_core::Stream;
@@ -36,6 +36,7 @@ use kyubi_adapter_contract::{AckTracker, KokonoePosition};
 use kyubi_core::{
     BoxFuture, Envelope, LogId, LogReplay, LogStoreError, Record, SeqId, Sink, SinkError,
 };
+use kyubi_payload::{Latest, MessageKind};
 use tokio::time::{Instant, sleep, timeout};
 
 use crate::position::{PositionFile, PositionLoad};
@@ -101,8 +102,7 @@ where
 #[async_trait]
 impl KokonoeEncoder for KokonoeProjection {
     fn status_payload(&self, online: bool) -> Vec<u8> {
-        crate::kokonoe_payload::status_json_with_layout(online, self.map().tree().layout())
-            .into_bytes()
+        crate::payload::status_json_with_layout(online, self.map().tree().layout()).into_bytes()
     }
 
     fn encode(&mut self, envelope: &Envelope) -> Option<OutgoingMessage> {

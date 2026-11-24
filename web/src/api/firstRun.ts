@@ -1,7 +1,6 @@
 // The first run of a box and password sign-in: the only calls made before a session exists.
 // Same origin; the browser keeps the session token only in this tab.
 import { Unreachable, type Fetch } from './client';
-import { after } from '../lib/timers';
 
 /** Where the first run is: a step of the wizard, finished, or not offered on this box. */
 /** Where the box is: in the wizard (admin, recovery), set up by it (finished), never set up by
@@ -22,7 +21,6 @@ export interface Signed {
 }
 
 const OK = 200;
-const ACCEPTED = 202;
 const GONE = 410;
 const NOT_HERE = 404;
 const NOT_KNOWN = 501;
@@ -59,8 +57,8 @@ function field(value: unknown, key: string): string {
   throw new FirstRunRefused('unavailable');
 }
 
-async function ok(fetcher: Fetch, path: string, body: unknown, token: string | null): Promise<unknown> {
-  const answer = await send(fetcher, 'POST', path, body, token);
+async function ok(fetcher: Fetch, path: string, body: unknown, token: string | null, method: 'GET' | 'POST' = 'POST'): Promise<unknown> {
+  const answer = await send(fetcher, method, path, body, token);
   if (answer.status !== OK) {
     let word = 'unavailable';
     try {
@@ -100,130 +98,23 @@ export async function createAdmin(code: string, name: string, password: string, 
   return { token: field(value, 'token'), name: field(value, 'name') };
 }
 
-export async function recoveryKey(token: string, fetcher: Fetch = defaultFetch): Promise<string> {
-  return field(await ok(fetcher, '/v1/first-run/recovery', null, token), 'key');
+/** The recovery key, read: the engine gives the same key on every read until set-up ends. */
+export async function readRecoveryKey(token: string, fetcher: Fetch = defaultFetch): Promise<string> {
+  return field(await ok(fetcher, '/v1/first-run/recovery', null, token, 'GET'), 'key');
 }
 
-/** A package that came with the program, as the first run offers it (its card is data). */
-export interface PluginCard {
-  readonly id: string;
-  readonly version: string;
-  /** What it connects: plant, business or out. */
-  readonly group: 'plant' | 'business' | 'out';
-  readonly description: string;
-  readonly icon: readonly string[];
-  readonly tags: readonly string[];
-  /** Ticked to start with: suggested for this box's role, or already installed. */
-  readonly ticked: boolean;
-  readonly installed: boolean;
-}
-
-function cards(value: unknown): readonly PluginCard[] {
-  const list: unknown = typeof value === 'object' && value !== null ? Reflect.get(value, 'plugins') : null;
-  if (!Array.isArray(list)) {
-    throw new FirstRunRefused('unavailable');
-  }
-  return list.filter((c): c is PluginCard => typeof c === 'object' && c !== null && typeof Reflect.get(c, 'id') === 'string');
-}
-
-/** The packages offered; null when this box offers none (the step is left out). */
-export async function plugins(token: string, fetcher: Fetch = defaultFetch): Promise<readonly PluginCard[] | null> {
-  const answer = await send(fetcher, 'GET', '/v1/first-run/plugins', null, token);
-  if (answer.status === NOT_HERE || answer.status === NOT_KNOWN) {
+/** How many digits the one-time code has (the first run's settings); null when not told. */
+export async function codeDigits(fetcher: Fetch = defaultFetch): Promise<number | null> {
+  try {
+    const answer = await send(fetcher, 'GET', '/v1/first-run', null, null);
+    if (answer.status !== OK || typeof answer.value !== 'object' || answer.value === null) {
+      return null;
+    }
+    const digits: unknown = Reflect.get(answer.value, 'code_digits');
+    return typeof digits === 'number' && Number.isInteger(digits) && digits > 0 ? digits : null;
+  } catch {
     return null;
   }
-  if (answer.status !== OK) {
-    let word = 'unavailable';
-    try {
-      word = field(answer.value, 'error');
-    } catch {
-      // As "not available".
-    }
-    throw new FirstRunRefused(word);
-  }
-  return cards(answer.value);
-}
-
-/** What became of one chosen package. */
-export type PluginOutcome = 'waiting' | 'installed' | 'already_installed' | 'refused' | 'failed';
-export interface PluginResult {
-  readonly id: string;
-  readonly result: PluginOutcome;
-  /** Why, for refused and failed. */
-  readonly reason: string | null;
-}
-/** The first run's install job: one result per chosen package. */
-export interface InstallJob {
-  readonly job: string;
-  readonly done: boolean;
-  readonly results: readonly PluginResult[];
-}
-
-const OUTCOMES: readonly PluginOutcome[] = ['waiting', 'installed', 'already_installed', 'refused', 'failed'];
-
-function installJob(value: unknown): InstallJob {
-  const get = (key: string): unknown => (typeof value === 'object' && value !== null ? Reflect.get(value, key) : null);
-  const list = get('results');
-  const job = get('job');
-  const done = get('done');
-  if (typeof job !== 'string' || typeof done !== 'boolean' || !Array.isArray(list)) {
-    throw new FirstRunRefused('unavailable');
-  }
-  const results = list.map((item: unknown): PluginResult => {
-    const id: unknown = typeof item === 'object' && item !== null ? Reflect.get(item, 'id') : null;
-    const result: unknown = typeof item === 'object' && item !== null ? Reflect.get(item, 'result') : null;
-    const reason: unknown = typeof item === 'object' && item !== null ? Reflect.get(item, 'reason') : null;
-    const outcome = OUTCOMES.find((o) => o === result);
-    if (typeof id !== 'string' || outcome === undefined) {
-      throw new FirstRunRefused('unavailable');
-    }
-    return { id, result: outcome, reason: typeof reason === 'string' ? reason : null };
-  });
-  return { job, done, results };
-}
-
-/** How often the install job is asked about, and how many times at most (ten minutes). */
-const JOB_POLL_MS = 500;
-const JOB_POLLS = 1200;
-
-const pause = (ms: number) => new Promise<void>((resolve) => { after(ms, resolve); });
-
-/**
- * Install the ticked packages (only those). The front door answers at once with a job; it is
- * asked about until it is done, `onProgress` seeing each state. The results, one per package.
- */
-export async function installPlugins(token: string, ids: readonly string[], fetcher: Fetch = defaultFetch, onProgress: (job: InstallJob) => void = () => undefined, wait: (ms: number) => Promise<void> = pause): Promise<readonly PluginResult[]> {
-  const started = await send(fetcher, 'POST', '/v1/first-run/plugins', { install: ids }, token);
-  if (started.status !== ACCEPTED) {
-    let word = 'unavailable';
-    try {
-      word = field(started.value, 'error');
-    } catch {
-      // As "not available".
-    }
-    throw new FirstRunRefused(word);
-  }
-  let job = installJob(started.value);
-  onProgress(job);
-  for (let asked = 0; !job.done; asked += 1) {
-    if (asked >= JOB_POLLS) {
-      throw new FirstRunRefused('unavailable');
-    }
-    await wait(JOB_POLL_MS);
-    const answer = await send(fetcher, 'GET', '/v1/first-run/plugins/job', null, token);
-    if (answer.status !== OK) {
-      let word = 'unavailable';
-      try {
-        word = field(answer.value, 'error');
-      } catch {
-        // As "not available".
-      }
-      throw new FirstRunRefused(word);
-    }
-    job = installJob(answer.value);
-    onProgress(job);
-  }
-  return job.results;
 }
 
 export async function finishFirstRun(token: string, fetcher: Fetch = defaultFetch): Promise<void> {

@@ -112,6 +112,8 @@ struct Entry {
     defined_at: Option<(u64, [u8; 32])>,
     paused: bool,
     since_ms: Option<i64>,
+    /// Kyubi holds it until these tags exist (a pause of its own, sealed); empty when not held.
+    held_for: Vec<String>,
     offered: BTreeSet<String>,
     /// A binding to this site is sealed (the engine runs the rule here).
     bound: bool,
@@ -132,6 +134,7 @@ impl Entry {
     }
     fn state(&self) -> api::RuleState {
         match self.running {
+            Some(_) if self.paused && !self.held_for.is_empty() => api::RuleState::Waiting,
             Some(_) if self.paused => api::RuleState::Paused,
             Some(_) => api::RuleState::Running,
             None => api::RuleState::Draft,
@@ -256,6 +259,7 @@ impl Book {
                 entry.running = Some(v.running);
                 entry.paused = v.paused;
                 entry.since_ms = Some(v.at_ms);
+                entry.held_for = held_for(&v);
             }
             RulesRecord::RuleOffer(v) => {
                 entry
@@ -304,6 +308,7 @@ impl Book {
             }),
             cross_site: false,
             waiting: entry.running.is_some() && entry.waiting().is_some(),
+            waiting_for: entry.held_for.clone(),
         }
     }
 
@@ -393,12 +398,12 @@ impl Book {
                     .unwrap_or_default()
             }),
             state: match entry.state() {
-                _ if refused.is_some() => "can't run yet",
-                api::RuleState::Paused => "paused",
-                api::RuleState::Draft => "waiting for approval",
-                _ => "running",
-            }
-            .into(),
+                _ if refused.is_some() => "can't run yet".into(),
+                api::RuleState::Waiting => format!("{WAITING_FOR}{}", entry.held_for.join(", ")),
+                api::RuleState::Paused => "paused".into(),
+                api::RuleState::Draft => "waiting for approval".into(),
+                _ => "running".into(),
+            },
         }];
         sites.extend(entry.offered.iter().map(|other| api::RuleSiteFit {
             site: other.clone(),
@@ -622,6 +627,29 @@ impl Book {
             }
         })
     }
+}
+
+/// Who seals the run state when Kyubi itself holds or starts a rule.
+const HELD_BY: &str = "kyubi";
+/// How a hold's reason begins; the tags follow, comma separated.
+const WAITING_FOR: &str = "waiting for ";
+
+/// The tags a run state holds the rule for: Kyubi's own pause, read from its reason.
+fn held_for(state: &RuleRunState) -> Vec<String> {
+    if !state.paused || state.by != HELD_BY {
+        return Vec::new();
+    }
+    state
+        .reason
+        .strip_prefix(WAITING_FOR)
+        .map(|names| {
+            names
+                .split(", ")
+                .filter(|n| !n.is_empty())
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn unreadable() -> String {
@@ -1114,6 +1142,68 @@ impl kyubi_base::role::RuleBook for Kept {
             },
             unavailable,
         )
+    }
+
+    fn hold(
+        &self,
+        log: &kyubi_collector::definitions_log::Writing,
+        rule: &str,
+        waiting_for: &[String],
+        at_ms: i64,
+    ) -> Result<bool, api::Error> {
+        let rule_id = RuleId::new(rule).map_err(|_| api::Error::InvalidRequest)?;
+        if waiting_for
+            .iter()
+            .any(|n| n.is_empty() || n.contains(", ") || n.chars().any(char::is_control))
+        {
+            return Err(api::Error::InvalidRequest);
+        }
+        // `None`: nothing to seal (no change); `Some`: refused.
+        let sealed = log.seal_if(
+            || {
+                let book = Book::read(log.config()).map_err(Some)?;
+                let entry = book.rules.get(rule).ok_or(Some(api::Error::NotFound))?;
+                let running = entry.running.ok_or(Some(api::Error::InvalidRequest))?;
+                let held = !entry.held_for.is_empty();
+                let state = if waiting_for.is_empty() {
+                    // Only Kyubi's own hold is lifted here; a person's pause stays theirs.
+                    if !held {
+                        return Err(None);
+                    }
+                    RuleRunState {
+                        rule_id,
+                        running,
+                        paused: false,
+                        by: HELD_BY.into(),
+                        reason: format!("started: {} now in the model", entry.held_for.join(", ")),
+                        at_ms,
+                    }
+                } else {
+                    // A person's pause is not turned into a hold; the same hold is not sealed twice.
+                    if (entry.paused && !held) || entry.held_for == waiting_for {
+                        return Err(None);
+                    }
+                    RuleRunState {
+                        rule_id,
+                        running,
+                        paused: true,
+                        by: HELD_BY.into(),
+                        reason: format!("{WAITING_FOR}{}", waiting_for.join(", ")),
+                        at_ms,
+                    }
+                };
+                Ok((
+                    records(vec![RulesRecord::RuleRunState(state)]).map_err(Some)?,
+                    (),
+                ))
+            },
+            |e| Some(unavailable(e)),
+        );
+        match sealed {
+            Ok(()) => Ok(true),
+            Err(None) => Ok(false),
+            Err(Some(e)) => Err(e),
+        }
     }
 
     fn propose(

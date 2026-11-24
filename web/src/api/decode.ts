@@ -1,6 +1,7 @@
 // The one checked boundary: every byte from the engine is parsed here into the types in
 // types.ts or refused. Type assertions are allowed in this file only, and only after a check.
-import type {
+import type { DraftCertificate,
+  NamePattern, PatternPosition, PatternValue, PatternColumn, PatternRow, TagPatternView, SyntaxToken, SyntaxDiagnostic, SyntaxSuggestion, SyntaxView,
   GroupBy,
   NameGroup,
   NameGroupsView,
@@ -8,6 +9,10 @@ import type {
   UnknownName,
   AskProvider,
   AskSetupView,
+  BundledPackageView,
+  InstallOutcome,
+  InstallResultView,
+  PackagesView,
   UploadView,
   SchemaDraftView,
   SchemaName,
@@ -50,6 +55,8 @@ import type {
   DraftTest,
   SeenReading,
   SetupChoices,
+  SchemaCheck,
+  SchemaPreview,
   SetupDraftView,
   SetupField,
   SourceState,
@@ -169,6 +176,7 @@ export const screenSettings = object<ScreenSettings>({
   page_items: count,
   stale_after_ms: count,
   change_wait_ms: count,
+  card_values: count,
 });
 
 const sourceStates: readonly SourceState[] = ['up', 'stale', 'retrying', 'stopped', 'unknown'];
@@ -294,6 +302,40 @@ const nameGroup = object<NameGroup>({
   preview: list(object<NamePreview>({ tag: tagRef, name: text, proposed: text })),
   digest: text,
 });
+
+const meanings: Decoder<Readonly<Record<string, string>>> = (value, path) => {
+  if (!isRecord(value)) { throw new ShapeError(path); }
+  const out: Record<string, string> = {};
+  for (const [key, meaning] of Object.entries(value)) { out[key] = text(meaning, `${path}.${key}`); }
+  return out;
+};
+const patternPosition = object<PatternPosition>({ role: text, typed: flag, meanings });
+export const namePattern = object<NamePattern>({ separator: text, positions: list(patternPosition) });
+const patternValue = object<PatternValue>({ value: text, meaning: text, count, unit: nullable(text) });
+const patternColumn = object<PatternColumn>({ role: text, typed: flag, distinct: count, values: list(patternValue), not_shown: count });
+const patternRow = object<PatternRow>({ tag: tagRef, name: text, placed: flag, fits: flag, place: list(text), why: text, last: nullable(text), at_ms: nullable(count) });
+export const tagPatternView = object<TagPatternView>({
+  view: text,
+  example: text,
+  patterned: count,
+  sources: list(text),
+  levels: list(columnView),
+  pattern: namePattern,
+  positions: list(patternColumn),
+  total: count,
+  placed: count,
+  waiting: count,
+  fit: count,
+  fit_digest: text,
+  misfit: count,
+  evidence: list(evidenceKind),
+  rows: page(patternRow),
+  listed: count,
+});
+const syntaxToken = object<SyntaxToken>({ start: count, end: count, segment: text, text, meaning: nullable(text) });
+const syntaxDiagnostic = object<SyntaxDiagnostic>({ severity: oneOf(['error', 'warning', 'info'] as const), start: count, end: count, message: text, did_you_mean: list(text), fix: nullable(text) });
+const syntaxSuggestion = object<SyntaxSuggestion>({ offer: text, insert: text, label: text });
+export const syntaxView = object<SyntaxView>({ grammar: text, tokens: list(syntaxToken), diagnostics: list(syntaxDiagnostic), suggestions: list(syntaxSuggestion), not_shown: count });
 
 export const nameGroupsView = object<NameGroupsView>({
   view: text,
@@ -453,8 +495,16 @@ export const keptView = object<KeptView>({
   check: chainCheck,
 });
 
+export const schemaCheck = object<SchemaCheck>({ id: nullable(text), problem: nullable(text) });
+
+export const schemaPreview = object<SchemaPreview>({
+  pack: text,
+  tree: object({ levels: list(text), machine_types: list(text) }),
+  sample: object({ topic: text, payload: text, lead: (value, path) => (value === undefined ? [] : list(text)(value, path)) }),
+});
+
 export const setupChoices = object<SetupChoices>({
-  schemas: list(object({ id: text, levels: list(text), example: text, in_use: flag })),
+  schemas: list(object({ id: text, title: text, line: text, icon: list(text), recommended: flag, machine_types: list(text), measures: (value, path) => (value === undefined ? {} : record(list(text))(value, path)), levels: list(text), example: text, category: text, in_use: flag })),
   adapters: list(object<AdapterChoice>({ direction: oneOf<Direction>(['in', 'out']), id: text, version: text, setup: object({ label: text, description: text, fields: list(setupField) }), presentation: nullable(presentation) })),
   collector: nullable(text),
   templates: list(object<TemplateChoice>({
@@ -485,6 +535,8 @@ const draftConnection = object<DraftConnection>({
   })),
   // Left out by the engine for a new connection.
   replaces: (value, path) => (value === undefined ? false : flag(value, path)),
+  // Left out by the engine when no file was uploaded.
+  certificates: (value, path) => (value === undefined ? {} : record(object<DraftCertificate>({ subject: text, not_after_ms: nullable(count), by: text, at_ms: count }))(value, path)),
 });
 
 export const setupDraftView = object<SetupDraftView>({
@@ -533,7 +585,7 @@ export const machinesView = object<MachinesView>({ view: text, total: count, pla
 export const measuresView = object<MeasuresView>({ machine: nullable(machineView), view: text, node: plantNode, parent: nullable(plantNode), total: count, page: page(measureView) });
 
 // ---- Rules: the shapes the v27 Rules screen needs (not served by the front door yet).
-const ruleSummary = object<RuleSummary>({ id: text, name: text, state: oneOf(['firing', 'running', 'paused', 'draft'] as const), since_ms: nullable(count), summary: text, cross_site: flag, waiting: flag });
+const ruleSummary = object<RuleSummary>({ id: text, name: text, state: oneOf(['firing', 'running', 'paused', 'waiting', 'draft'] as const), since_ms: nullable(count), summary: text, cross_site: flag, waiting: flag, waiting_for: list(text) });
 export const rulesView = object<RulesView>({ view: text, items: list(ruleSummary) });
 const ruleCard = object<RuleCard>({ text, detail: nullable(text), now: nullable(text), state: oneOf(['met', 'not_met', 'done', 'waiting', 'alarm', 'idle'] as const) });
 const ruleVersion = object<RuleVersion>({ version: count, summary: text, asked_by: nullable(text), approved_by: nullable(text), commit: nullable(text), at_ms: count, running: flag, from_git: flag });
@@ -590,5 +642,13 @@ export const askSetupView = object<AskSetupView>({
   upload_bytes: count,
   upload_types: list(text),
   upload_per_question: count,
+});
+const packageGroups: readonly BundledPackageView['group'][] = ['plant', 'business', 'out'];
+const installOutcomes: readonly InstallOutcome[] = ['waiting', 'installed', 'already_installed', 'refused', 'failed'];
+export const packagesView = object<PackagesView>({
+  view: text,
+  bundled: list(object<BundledPackageView>({ id: text, title: (value, path) => (value === undefined ? '' : text(value, path)), version: text, group: oneOf(packageGroups), description: text, icon: list(text), tags: list(text), suggested: flag, installed: flag })),
+  installing: flag,
+  last: list(object<InstallResultView>({ id: text, result: oneOf(installOutcomes), reason: nullable(text) })),
 });
 export const uploadView = object<UploadView>({ digest: text, name: text, media_type: text, bytes: count, by: text, at_ms: count });

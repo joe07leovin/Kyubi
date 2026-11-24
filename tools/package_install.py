@@ -93,6 +93,7 @@ def values_for(form: str, profile: str) -> dict:
         if values.get(name) not in keys:
             values[name] = keys[0]
     values["role_roles"] = "\n".join(f'        {c["key"]}) echo "{" ".join(c["roles"])}" ;;' for c in choices)
+    values["adapter_choices"] = shell_adapters(adapter_choices(None, [c["key"] for c in choices]))
     values["choose_role"] = render((PACKAGING / "common/choose-role.sh").read_text(encoding="utf-8"), values)
     return values
 
@@ -138,6 +139,16 @@ def digest(path: Path) -> None:
     path.with_name(path.name + ".sha256").write_text(f"{sha}  {path.name}\n", encoding="ascii")
 
 
+def brand(into: Path) -> Path:
+    """Kyubi's mark, made from the logo now (tools/brand_images.py): icons and installer images."""
+    subprocess.run([sys.executable, str(ROOT / "tools/brand_images.py"), str(into)], check=True,
+                   stdout=subprocess.DEVNULL)
+    for name in ("kyubi.ico", "kyubi.icns", "side.bmp", "header.bmp", "hicolor/scalable/apps/kyubi.svg"):
+        if not (into / name).is_file():
+            raise SystemExit(f"package_install: the mark was not made: {into / name} is missing")
+    return into
+
+
 def stage_linux(archive: Path, root: Path, values: dict) -> None:
     """The installed file tree, as it will be on the machine."""
     program = root / values["program"].lstrip("/")
@@ -156,6 +167,18 @@ def stage_linux(archive: Path, root: Path, values: dict) -> None:
     docs.mkdir(parents=True, exist_ok=True)
     install = program / "install.md"
     shutil.copy2(install if install.exists() else ROOT / "docs/install.md", docs / "install.md")
+    # Kyubi's mark in the icon theme, and a menu entry that opens Kyubi's page in the browser.
+    marks = brand(Path(tempfile.mkdtemp(prefix="kyubi-brand-")))
+    try:
+        shutil.copytree(marks / "hicolor", root / "usr/share/icons/hicolor", dirs_exist_ok=True)
+    finally:
+        shutil.rmtree(marks)
+    entry = root / "usr/share/applications" / f"{values['name']}.desktop"
+    entry.parent.mkdir(parents=True, exist_ok=True)
+    entry.write_text(
+        "[Desktop Entry]\nType=Application\nName=Kyubi\n"
+        f"Comment={values['summary']}\nExec=xdg-open {values['sign_in']}\n"
+        "Icon=kyubi\nTerminal=false\nCategories=Utility;\n", encoding="utf-8")
 
 
 def scripts(values: dict) -> dict:
@@ -310,6 +333,149 @@ def chart(args) -> None:
     print(out)
 
 
+UNSHOWABLE = "|\n\r\"$`\\{}<>&"
+
+
+def adapter_choices(catalogue: Path | None, profile_keys: list[str]) -> list[dict]:
+    """The adapters a box can be installed with: one choice per connector card
+    (connectors/*/card.toml, data) whose packages this build ships (its adapters/catalog.toml;
+    every card's packages when no catalogue is given, for previews and tests). Each has its
+    card key, title, one line, group (in, out or other, from its tags), packages, and the
+    roles it is ticked for: every role for "everything", else the card's suggested_for."""
+    cards = [(card, tomllib.loads(card.read_text(encoding="utf-8")))
+             for card in sorted((ROOT / "connectors").glob("*/card.toml"))]
+    # One identity: a package is named by its own id (its manifest's, on its card), never by
+    # the folder it is packed in; the folder name only finds the card's entry.
+    ids = {}
+    for card, data in cards:
+        for entry in data.get("packages", []):
+            if not entry.get("id"):
+                raise SystemExit(f"package_install: {card}: package {entry['name']} has no id")
+            ids[entry["name"]] = entry["id"]
+    shipped = None
+    if catalogue is not None:
+        data = tomllib.loads(catalogue.read_text(encoding="utf-8")) if catalogue.is_file() else {"packages": []}
+        shipped = set()
+        for entry in data.get("packages", []):
+            known = ids.get(entry["directory"])
+            if known is None or entry.get("id", known) != known:
+                raise SystemExit(f"package_install: {catalogue}: {entry['directory']} is not the package its card names")
+            shipped.add(known)
+    choices = []
+    for card, data in cards:
+        # A vendor profile card (openMAINT, SAP ...) ships inside the package it is a profile of.
+        own = [p["id"] for p in data.get("packages", [])] or [ids.get(data.get("profile", {}).get("of", ""), "")]
+        packages = [p for p in own if p and (shipped is None or p in shipped)]
+        if not packages:
+            continue
+        key = card.parent.name
+        tags = data.get("tags", [])
+        group = "out" if "Output" in tags else "in" if {"Plant", "Business"} & set(tags) else "other"
+        title = data.get("title", key)
+        about = data.get("description", "")
+        for name, text in (("title", title), ("description", about)):
+            if any(c in text for c in UNSHOWABLE):
+                raise SystemExit(f"package_install: {card}: {name} holds a character installers cannot show")
+        for name in [key, *packages]:
+            checked(name, "adapter")
+        suggested = set(data.get("suggested_for", []))
+        roles = [k for k in profile_keys if k == "everything" or k in suggested]
+        choices.append({"key": key, "title": title, "about": about, "group": group,
+                        "packages": packages, "roles": roles, "profile": not data.get("packages")})
+    return choices
+
+
+ADAPTER_GROUPS = [("in", "Reads from the plant and business systems"),
+                  ("out", "Sends to other systems"),
+                  ("other", "Other")]
+
+
+def nsis_adapters(choices: list[dict], role_keys: list[str]) -> str:
+    """The installer's Adapters page (an NSIS components page) and its helpers: one section per
+    adapter, grouped In / Out, its one line as the description; defaults by role; /ADAPTERS."""
+    lines = ["; The adapters, generated by tools/package_install.py from connectors/*/card.toml and",
+             "; the packages this build ships. Each section only records a choice; the main section",
+             "; installs the ticked packages with kyubi adapters bundled --set.", ""]
+    if not choices:
+        # A build that ships no adapters: nothing to tick, and any /ADAPTERS name is unknown.
+        return "\n".join(lines + [
+            "Function AdapterDefaults", "FunctionEnd", "",
+            "Function AdapterPick", "  StrCpy $1 0", '  ${If} $0 != ",,"', "    StrCpy $1 1",
+            "  ${EndIf}", "FunctionEnd", "",
+            'Function AdapterList', '  StrCpy $Adapters ""', '  StrCpy $AdapterCards ""', "FunctionEnd", ""]) + "\n"
+    lines += ["${StrStr}", ""]
+    index = {}
+    for group, heading in ADAPTER_GROUPS:
+        members = [c for c in choices if c["group"] == group]
+        if not members:
+            continue
+        lines.append(f'SectionGroup /e "{heading}"')
+        for c in members:
+            at = len(index)
+            index[c["key"]] = at
+            lines += [f'  Section /o "{c["title"]}" SecAdapter{at}', "  SectionEnd"]
+        lines.append("SectionGroupEnd")
+    lines += ["", "!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN"]
+    for c in choices:
+        lines.append(f'  !insertmacro MUI_DESCRIPTION_TEXT ${{SecAdapter{index[c["key"]]}}} "{c["about"]}"')
+    lines += ["!insertmacro MUI_FUNCTION_DESCRIPTION_END", ""]
+
+    def tick(at: int, on: bool) -> list[str]:
+        if on:
+            return [f"  SectionGetFlags ${{SecAdapter{at}}} $1", "  IntOp $1 $1 | ${SF_SELECTED}",
+                    f"  SectionSetFlags ${{SecAdapter{at}}} $1"]
+        return [f"  SectionGetFlags ${{SecAdapter{at}}} $1", "  IntOp $1 $1 & ${SECTION_OFF}",
+                f"  SectionSetFlags ${{SecAdapter{at}}} $1"]
+
+    lines += ["; $Role: tick the adapters of that role, untick the others.", "Function AdapterDefaults"]
+    for c in choices:
+        at = index[c["key"]]
+        lines += tick(at, False)
+        for role in c["roles"]:
+            lines.append(f'  ${{If}} $Role == "{role}"')
+            lines += ["  " + l for l in tick(at, True)]
+            lines.append("  ${EndIf}")
+    lines += ["FunctionEnd", "",
+              '; $0: ",a,b," card keys or package ids. Ticks exactly those; $1 is the number of',
+              "; names in $0 that are no adapter of this installer (then nothing is ticked).",
+              "Function AdapterPick", "  Push $0", "  StrCpy $2 0", "  StrCpy $3 1", "  ${Do}",
+              '    ${WordFind} $0 "," "E+$3" $4', "    ${If} ${Errors}", "      ${Break}", "    ${EndIf}",
+              "    IntOp $3 $3 + 1", '    ${If} $4 == ""', "      ${Continue}", "    ${EndIf}",
+              "    StrCpy $5 0"]
+    for c in choices:
+        for name in [c["key"], *c["packages"]]:
+            lines += [f'    ${{If}} $4 == "{name}"', "      StrCpy $5 1", "    ${EndIf}"]
+    lines += ["    ${If} $5 == 0", "      IntOp $2 $2 + 1", "    ${EndIf}",
+              "  ${Loop}", "  Pop $0", "  StrCpy $1 $2", "  ${If} $1 != 0", "    Return", "  ${EndIf}"]
+    for c in choices:
+        at = index[c["key"]]
+        lines += tick(at, False)
+        # A package id ticks the card that ships it, not the vendor profiles inside it.
+        for name in [c["key"], *([] if c["profile"] else c["packages"])]:
+            lines.append(f'  ${{StrStr}} $6 $0 ",{name},"')
+            lines.append('  ${If} $6 != ""')
+            lines += ["  " + l for l in tick(at, True)]
+            lines.append("  ${EndIf}")
+    lines += ["  StrCpy $1 0", "FunctionEnd", "",
+              "; The ticked adapters: $Adapters (package ids) and $AdapterCards (card keys), comma-separated.",
+              "Function AdapterList", '  StrCpy $Adapters ""', '  StrCpy $AdapterCards ""']
+    for c in choices:
+        at = index[c["key"]]
+        lines += [f"  SectionGetFlags ${{SecAdapter{at}}} $1", "  IntOp $1 $1 & ${SF_SELECTED}",
+                  "  ${If} $1 != 0", f'    StrCpy $AdapterCards "$AdapterCards{c["key"]},"']
+        lines += [f'    StrCpy $Adapters "$Adapters{p},"' for p in c["packages"]]
+        lines.append("  ${EndIf}")
+    lines += ["FunctionEnd", ""]
+    return "\n".join(lines) + "\n"
+
+
+def shell_adapters(choices: list[dict]) -> str:
+    """One "card|group|packages(space)|roles(space)" line per adapter, for the Linux and macOS
+    install scripts."""
+    return "\n".join(f"{c['key']}|{c['group']}|{' '.join(c['packages'])}|{' '.join(c['roles'])}"
+                     for c in choices)
+
+
 def nsis_roles(values: dict) -> str:
     """The installer's role page and checks for this build's choices (an NSIS include)."""
     choices = role_choices(values["profile"])
@@ -371,13 +537,21 @@ def windows(args) -> None:
     result = out / f"Kyubi-Setup-{args.profile}-{args.version}.exe"
     roles = Path(tempfile.mkdtemp(prefix="kyubi-nsis-")) / "roles.nsh"
     roles.write_text(nsis_roles(values), encoding="utf-8")
+    keys = [c["key"] for c in role_choices(values["profile"])]
+    choices = adapter_choices(folder / "adapters/catalog.toml", keys)
+    adapters = roles.parent / "adapters.nsh"
+    adapters.write_text(nsis_adapters(choices, keys), encoding="utf-8")
+    marks = brand(roles.parent / "brand")
     defines = {
         "SOURCE": folder, "OUTFILE": result, "VERSION": args.version, "PROFILE": args.profile,
         "PROFILE_TITLE": values["profile_title"], "NAME": values["name"],
         "SUMMARY": values["summary"], "PROGRAM": values["program"], "DATA": values["data"],
         "SETTINGS": values["settings"], "LOGS": values["logs"],
-        "TEMPLATE": PACKAGING / "windows/kyubi.toml", "ROLES": roles,
+        "TEMPLATE": PACKAGING / "windows/kyubi.toml", "ROLES": roles, "ADAPTERS": adapters,
         "FIRST_RUN": values["first_run"],
+        "LOGIN": values["sign_in"],
+        "START_WAIT": values["start_wait_seconds"], "CODE_WAIT": values["code_wait_seconds"],
+        "BRAND": marks,
     }
     command = [args.makensis, "-V2", "-WX", "-INPUTCHARSET", "UTF8"]
     command += [f"-D{name}={value}" for name, value in defines.items()]
@@ -446,6 +620,9 @@ def macos(args) -> None:
     uninstall.write_text(render((PACKAGING / "macos/uninstall.sh").read_text(encoding="utf-8"), values),
                          encoding="utf-8")
     uninstall.chmod(0o755)
+    marks = brand(stage / "brand")
+    shutil.copy2(marks / "kyubi.icns", program / "kyubi.icns")
+    shutil.rmtree(marks)
     scripts_folder = stage / "scripts"
     scripts_folder.mkdir(parents=True)
     for name in ("preinstall", "postinstall"):

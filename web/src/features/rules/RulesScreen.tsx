@@ -3,6 +3,7 @@
 // / Do as Kyubi reads it with how each stands now. Change, History and Sites are tabs of the
 // picked rule, shown only when the rule has something there. Rules are made and changed by
 // asking; every change is reviewed and approved like any other.
+import { tone } from '../../components/State';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { RuleCard, RuleChange, RuleDiffLine, RuleSummary, RuleView } from '../../api/types';
@@ -10,6 +11,7 @@ import { useEngineChange, type Outcome } from '../../app/change';
 import { useAttention } from '../../app/Faults';
 import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
+import { RuleEditor } from './RuleEditor';
 import { useUrlState } from '../../app/url';
 import { EmptyState } from '../../components/EmptyState';
 import { usePreferences } from '../../components/Preferences';
@@ -22,7 +24,7 @@ import { queryKeys } from '../../api/queryKeys';
 const t = en.rules;
 type Filter = 'all' | 'firing' | 'running' | 'paused' | 'cross';
 type RuleTab = 'now' | 'change' | 'history' | 'sites';
-const marks = { firing: 'fault', running: 'ok', paused: 'none', draft: 'none' } as const;
+const marks = { firing: 'fault', running: 'ok', paused: 'none', waiting: 'warn', draft: 'none' } as const;
 const cardMarks = { met: 'ok', not_met: 'none', done: 'ok', waiting: 'none', alarm: 'fault', idle: 'none' } as const;
 
 const fits = (rule: RuleSummary, filter: Filter) => filter === 'all' || (filter === 'cross' ? rule.cross_site : rule.state === filter);
@@ -37,15 +39,23 @@ export function RulesScreen() {
   const [tab] = useUrlState('tab', 'now');
   // The rule's own action (send, offer) is the primary one while its tab is open.
   // A draft from Ask brings its own primary (send for approval).
-  const headPrimary = !attention.visible && tab !== 'change' && tab !== 'sites' && asking.draft === null;
+  // The rule list leads; the new-rule box opens only from New rule, empty (owner 2026-11-23).
+  const [opened, setOpened] = useUrlState('new');
+  const editing = asking.draft === null && opened === '1';
+  // One primary: the box's Save while it is open, else New rule, while nothing else claims it.
+  const free = !attention.visible && tab !== 'change' && tab !== 'sites' && asking.draft === null;
   // The draft shows whether or not the site's rules are listed yet.
   const alone = asking.draft !== null && (state.kind !== 'ready' || state.data.items.length === 0);
   return <>
     <ScreenHeader
       title={t.title}
-      actions={<button type="button" className={headPrimary ? 'btn' : 'btn-2'} data-primary={headPrimary ? true : undefined} onClick={() => { setAskOpen(true); }}>{t.newByAsking}</button>}
+      actions={<>
+        <button type="button" className="btn-2" onClick={() => { setAskOpen(true); }}>{t.newByAsking}</button>
+        {editing ? null : <button type="button" className={free ? 'btn' : 'btn-2'} data-primary={free ? true : undefined} onClick={() => { setOpened('1'); }}>{en.checking.newRule}</button>}
+      </>}
     />
-    {alone ? <AskDraftReview cards={Cards} /> : <Show state={state}>
+    {editing ? <RuleEditor primary={free} onClose={() => { setOpened(''); }} /> : null}
+    {alone ? <AskDraftReview cards={Cards} /> : state.kind === 'refused' && state.code === 'unsupported' ? null : <Show state={state}>
       {(view) => {
         if (view.items.length === 0) {
           return <EmptyState text={t.none} />;
@@ -87,7 +97,8 @@ export function RulesScreen() {
 function StateWord({ rule }: { readonly rule: RuleSummary }) {
   const { now } = useEngine();
   const since = rule.since_ms === null ? null : en.age.ago(now() - rule.since_ms);
-  return <span className="state"><span className={`mark mark-${marks[rule.state]}`} aria-hidden="true" />{t.stateFor(t.states[rule.state], since)}</span>;
+  const word = rule.state === 'waiting' ? t.waitingFor(rule.waiting_for) : t.states[rule.state];
+  return <span className="state"><span className={`mark mark-${marks[rule.state]}`} aria-hidden="true" />{t.stateFor(word, since)}</span>;
 }
 
 /** One rule in full, with its tabs. */
@@ -153,7 +164,9 @@ function useRuleChange(): Decide {
 function RuleHead({ view, onAsk, decide }: { readonly view: RuleView; readonly onAsk: () => void; readonly decide: Decide }) {
   const rule = view.rule;
   const draft = rule.state === 'draft';
-  const on = rule.state !== 'paused';
+  const on = rule.state !== 'paused' && rule.state !== 'waiting';
+  // Kyubi holds a waiting rule until its tags exist; it starts on its own, so no switch.
+  const held = rule.state === 'waiting';
   return (
     <div className="detail-head rule-head">
       <div>
@@ -166,7 +179,7 @@ function RuleHead({ view, onAsk, decide }: { readonly view: RuleView; readonly o
           <button type="button" className="btn" data-primary disabled={decide.busy} onClick={() => { decide.run(view, { change: 'send', version: view.version }); }}>{t.send}</button>
         </> : <>
           <StateWord rule={rule} />
-          <button type="button" className="switch" role="switch" aria-checked={on} aria-label={t.runs(rule.name)} title={on ? t.pause(rule.name) : t.resume(rule.name)} disabled={decide.busy} onClick={() => { decide.run(view, { change: on ? 'pause' : 'resume' }); }}><span /></button>
+          <button type="button" className="switch" role="switch" aria-checked={on} aria-label={t.runs(rule.name)} title={held ? t.waitingFor(rule.waiting_for) : on ? t.pause(rule.name) : t.resume(rule.name)} disabled={decide.busy || held} onClick={() => { decide.run(view, { change: on ? 'pause' : 'resume' }); }}><span /></button>
           <button type="button" className="btn-2" onClick={onAsk}>{t.changeByAsking}</button>
         </>}
       </div>
@@ -200,7 +213,7 @@ function Cards({ title, cards }: { readonly title: string; readonly cards: reado
       <h3 className="caption">{title}</h3>
       <ul className="plain">
         {cards.map((card) => (
-          <li key={card.text} className="rule-card" data-state={card.state}>
+          <li key={card.text} className="rule-card" data-state={card.state} {...tone(card.state === 'alarm' ? 'fault' : 'none')}>
             <span className="rule-card-text">{card.text}{card.detail === null ? null : <small>{card.detail}</small>}</span>
             {card.now === null ? null : <span className="rule-card-now"><span className={`mark mark-${cardMarks[card.state]}`} aria-hidden="true" />{card.now}<span className="sr-only">{t.cardStates[card.state]}</span></span>}
           </li>
@@ -220,7 +233,7 @@ function Change({ view, decide }: { readonly view: RuleView; readonly decide: De
       <h3 className="caption">{title}</h3>
       <ul className="plain">
         {rows.map((line) => (
-          <li key={`${line.change}:${line.text}`} className="diff-line" data-change={line.change}>
+          <li key={`${line.change}:${line.text}`} className="diff-line" data-change={line.change} {...tone(line.change === 'added' ? 'ok' : line.change === 'changed' ? 'warn' : 'none')}>
             {line.text}
             {line.detail === null && line.was === null ? null : <small>{line.was === null ? null : <span className="was">{t.was(line.was)}</span>}{line.detail}</small>}
           </li>

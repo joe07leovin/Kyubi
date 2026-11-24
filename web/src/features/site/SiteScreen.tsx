@@ -3,7 +3,7 @@
 // every arrow with its own state; the machines below; the selected box at the right. In and Out:
 // the boxes at the left, the picked one in full at the right. Kept: the sealed log on this box.
 // Writes is not in this version: one tab, marked soon.
-import { icons } from '../../app/icons';
+import { Icon } from '../../components/Icon';
 import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { siteName, useSite } from '../../app/site';
@@ -22,6 +22,7 @@ import { en } from '../../strings/en';
 import { outputEnd, sideSummary, sourceEnd, tone } from './flow';
 import { Kept, Outbound, Inbound } from './SiteParts';
 import { Writes } from './Writes';
+import { Tags } from './Tags';
 
 const t = en.site;
 type TabId = keyof typeof t.tabs;
@@ -43,8 +44,9 @@ export function SiteScreen() {
         { id: 'overview', label: t.tabs.overview },
         { id: 'in', label: t.tabs.in, count: view === null ? undefined : view.sources.length + view.not_shown },
         { id: 'out', label: t.tabs.out, count: view === null ? undefined : view.overview.outputs.length + view.overview.outputs_not_shown },
-        // Kept shows the sealed log's size: without a measurement there is nothing to show.
-        ...(view !== null && view.overview.log_bytes === null ? [] : [{ id: 'kept' as const, label: t.tabs.kept }]),
+        { id: 'tags', label: t.tabs.tags },
+        // Kept is always there: the sealed log's account stands without a size measurement.
+        { id: 'kept', label: t.tabs.kept },
         { id: 'writes', label: t.tabs.writes },
       ]}
     />
@@ -53,6 +55,7 @@ export function SiteScreen() {
         : tab === 'out' ? <Outbound view={data} at={at} />
         : tab === 'kept' ? <Kept view={data} at={at} />
         : tab === 'writes' ? <Writes />
+        : tab === 'tags' ? <Tags />
         : <Overview view={data} at={at} />}
     </Show>
   </>;
@@ -85,11 +88,11 @@ function Hub({ view }: { readonly view: SourcesView }) {
   return <>
     <div className="hub-head"><strong>{t.kyubi}</strong><span className="mono">{en.list([o.collector, siteName(view)])}</span></div>
     <ul className="plain hub-parts">
-      <li>{icons.model}<span>{t.model}<small>{t.modelLine(o.assets, o.named)}</small></span>{o.needs_naming > 0 ? <a href="#/model?tab=naming">{t.uncertain(o.needs_naming)}</a> : <span />}</li>
+      <li><Icon name="model" /><span>{t.model}<small>{t.modelLine(o.assets, o.named)}</small></span>{o.needs_naming > 0 ? <a href="#/model?tab=naming">{t.uncertain(o.needs_naming)}</a> : <span />}</li>
     </ul>
     <p className="hub-sec">{t.kept}</p>
     <ul className="plain hub-parts">
-      <li>{icons.site}<span>{t.log}<small>{t.logHere}</small></span>{o.log_bytes === null || o.capacity_bytes === null ? <span /> : <a className="figure" href="#/site?tab=kept">{en.r2.storage(o.log_bytes, o.capacity_bytes)}</a>}</li>
+      <li><Icon name="log" /><span>{t.log}<small>{t.logHere}</small></span>{o.log_bytes === null || o.capacity_bytes === null ? <span /> : <a className="figure" href="#/site?tab=kept">{en.r2.storage(o.log_bytes, o.capacity_bytes)}</a>}</li>
     </ul>
   </>;
 }

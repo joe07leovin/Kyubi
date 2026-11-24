@@ -8,6 +8,8 @@ esac
 {choose_role}
 # The box's role first, so a refused or unanswered choice changes nothing.
 kyubi_choose_role {program}/install.toml
+# The adapters next, still before anything is changed: KYUBI_ADAPTERS, the kept list, or the role's.
+kyubi_choose_adapters "$KYUBI_CHOSEN" {program}/adapters.list
 if ! getent passwd {user} >/dev/null; then
     useradd --system --user-group --no-create-home --home-dir {data} \
         --shell /usr/sbin/nologin --comment "Kyubi service" {user}
@@ -38,6 +40,7 @@ if kyubi_role_opens_browser "$KYUBI_CHOSEN" && {program}/kyubi --config {setting
     chown {user}:{user} "{settings}/front-door.toml" "{data}/first-run.json" 2>/dev/null || true
     rm -f "$code_file"
 fi
+kyubi_install_adapters {program} {settings} {data} {user} {program}/adapters.list
 first_run=""
 if [ -d /run/systemd/system ]; then
     systemctl daemon-reload >/dev/null || true
@@ -67,4 +70,8 @@ elif [ -n "$browser" ]; then
     echo "The service made no one-time code yet; see: journalctl -u {name}. Then: kyubi first-run start"
 else
     echo "Set up a source, then: systemctl start {name}"
+fi
+# Any adapter not installed or removed: the install reports a failure (the lines above say which).
+if [ "${KYUBI_ADAPTERS_FAILED:-0}" = 1 ]; then
+    exit 1
 fi

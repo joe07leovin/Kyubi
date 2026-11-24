@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -151,6 +152,36 @@ class Packages(unittest.TestCase):
         self.assertEqual(done.returncode, 3, done.stderr)
 
 
+    def test_purge_deletes_the_data_only_when_asked(self):
+        values = dict(package_install.values_for("linux", "everything"))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for key in ("data", "settings", "logs", "program"):
+                values[key] = str(root / key)
+            # A user that does not exist: the account part is skipped, the folders are what count.
+            values["user"] = "kyubi-test-nobody"
+            text = package_install.render(
+                (package_install.PACKAGING / "linux" / "postrm").read_text(encoding="utf-8"), values)
+            def make():
+                for key in ("data", "settings", "logs", "program"):
+                    (root / key / "secrets").mkdir(parents=True, exist_ok=True)
+                    (root / key / "secrets" / "x").write_text("s")
+            env = {"PATH": os.environ["PATH"]}
+            make()
+            kept = subprocess.run(["sh", "-c", text, "postrm", "purge"], env=env,
+                                  capture_output=True, text=True)
+            self.assertEqual(kept.returncode, 0, kept.stderr)
+            self.assertTrue((root / "data" / "secrets" / "x").exists(), "purge without asking deleted data")
+            gone = subprocess.run(["sh", "-c", text, "postrm", "purge"],
+                                  env={**env, "KYUBI_DELETE_DATA": "1"}, capture_output=True, text=True)
+            self.assertEqual(gone.returncode, 0, gone.stderr)
+            self.assertEqual([k for k in ("data", "settings", "logs", "program") if (root / k).exists()], [])
+            make()
+            rpm = subprocess.run(["sh", "-c", text, "postun", "0"],
+                                 env={**env, "KYUBI_DELETE_DATA": "1"}, capture_output=True, text=True)
+            self.assertEqual(rpm.returncode, 0, rpm.stderr)
+            self.assertFalse((root / "data").exists(), "rpm erase with KYUBI_DELETE_DATA kept the data")
+
 
 class Windows(unittest.TestCase):
     def test_the_role_page_lists_exactly_the_build_s_roles(self):
@@ -233,3 +264,115 @@ class Mac(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Adapters(unittest.TestCase):
+    """The adapters a box is installed with (release 0.3: chosen in the installer)."""
+
+    keys = [c["key"] for c in package_install.role_choices("everything")]
+
+    def choices(self, shipped=None):
+        if shipped is None:
+            return package_install.adapter_choices(None, self.keys)
+        folder = Path(tempfile.mkdtemp())
+        catalogue = folder / "catalog.toml"
+        catalogue.write_text("version = 1\n" + "".join(
+            f'\n[[packages]]\ndirectory = "{p}"\ndigest = "x"\n' for p in shipped))
+        return package_install.adapter_choices(catalogue, self.keys)
+
+    def test_everything_ticks_every_adapter_and_other_roles_their_cards(self):
+        choices = self.choices()
+        self.assertTrue(all("everything" in c["roles"] for c in choices))
+        ticked = {c["key"] for c in choices if "edge-screen" in c["roles"]}
+        self.assertEqual(ticked, {"native-mqtt", "native-mqtt-in", "native-opcua"})
+        self.assertFalse([c for c in choices if "edge" in c["roles"]])
+        groups = {c["key"]: c["group"] for c in choices}
+        self.assertEqual(groups["native-opcua"], "in")
+        self.assertEqual(groups["native-postgres"], "out")
+        self.assertEqual(groups["native-openmaint"], "in")
+
+    def test_only_what_the_build_ships_is_offered(self):
+        choices = self.choices(["native-opcua", "native-mqtt-json"])
+        # Named by the packages' own ids, never the folders they are packed in.
+        self.assertEqual([(c["key"], c["packages"]) for c in choices],
+                         [("native-mqtt", ["kyubi-mqtt-json"]), ("native-opcua", ["kyubi-opcua-native"])])
+
+    def test_a_catalogue_whose_id_is_not_its_card_s_is_refused(self):
+        folder = Path(tempfile.mkdtemp())
+        catalogue = folder / "catalog.toml"
+        catalogue.write_text('version = 1\n\n[[packages]]\ndirectory = "native-opcua"\n'
+                             'id = "native-opcua"\ndigest = "x"\n')
+        with self.assertRaises(SystemExit):
+            package_install.adapter_choices(catalogue, self.keys)
+        catalogue.write_text('version = 1\n\n[[packages]]\ndirectory = "native-opcua"\n'
+                             'id = "kyubi-opcua-native"\ndigest = "x"\n')
+        self.assertEqual(package_install.adapter_choices(catalogue, self.keys)[0]["packages"], ["kyubi-opcua-native"])
+
+    def test_every_card_package_has_its_own_id(self):
+        for card in sorted((ROOT / "connectors").glob("*/card.toml")):
+            for entry in tomllib.loads(card.read_text())["packages"] if "packages" in tomllib.loads(card.read_text()) else []:
+                self.assertTrue(entry.get("id"), f"{card}: {entry['name']}")
+
+    def test_the_adapters_page_has_one_section_per_adapter_with_its_title_and_line(self):
+        choices = self.choices()
+        text = package_install.nsis_adapters(choices, self.keys)
+        for c in choices:
+            self.assertIn(f'"{c["title"]}"', text)
+            self.assertIn(c["about"], text)
+            for p in c["packages"]:
+                self.assertIn(f'StrCpy $Adapters "$Adapters{p},"', text)
+        defaults = text.split("Function AdapterDefaults")[1].split("FunctionEnd")[0]
+        self.assertEqual(defaults.count('$Role == "everything"'), len(choices))
+        self.assertIn('SectionGroup /e "Sends to other systems"', text)
+
+    @unittest.skipUnless(shutil.which("makensis"), "makensis is not installed here")
+    def test_the_installer_with_adapters_compiles_with_warnings_as_errors(self):
+        folder = Path(tempfile.mkdtemp())
+        (folder / "kyubi.exe").write_text("stub")
+        (folder / "adapters").mkdir()
+        (folder / "adapters/catalog.toml").write_text(
+            'version = 1\n\n[[packages]]\ndirectory = "native-opcua"\ndigest = "x"\n'
+            '\n[[packages]]\ndirectory = "native-postgres"\ndigest = "y"\n')
+        done = subprocess.run([sys.executable, str(ROOT / "tools/package_install.py"), "windows",
+                               "--folder", str(folder), "--profile", "everything", "--version", "0.9.0",
+                               "--out", str(folder / "out")], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def shell(self, env: dict, kept: str | None = None):
+        values = package_install.values_for("linux", "everything")
+        folder = Path(tempfile.mkdtemp())
+        kept_file = folder / "adapters.list"
+        if kept is not None:
+            kept_file.write_text(kept)
+        body = (f'kyubi_choose_adapters "${{ROLE}}" "{kept_file}"\n'
+                'echo "chosen=$KYUBI_ADAPTERS_CHOSEN"\n')
+        path = folder / "choose.sh"
+        path.write_text(script(body, values))
+        done = subprocess.run(["sh", str(path)], env={"PATH": os.environ["PATH"], "KYUBI_NO_TTY": "1", **env},
+                              capture_output=True, text=True, stdin=subprocess.DEVNULL, start_new_session=True)
+        return done.returncode, done.stdout + done.stderr
+
+    def test_linux_and_macos_take_the_role_s_adapters_kyubi_adapters_or_the_kept_list(self):
+        code, out = self.shell({"ROLE": "edge-screen"})
+        self.assertEqual(code, 0, out)
+        self.assertIn("kyubi-mqtt-json", out)
+        self.assertIn("kyubi-opcua-native", out)
+        code, out = self.shell({"ROLE": "everything"})
+        self.assertIn("native-http-json", out)
+        self.assertIn("native-timescaledb", out)
+        # openMAINT is a profile of the HTTP JSON package: ticking it installs that package.
+        code, out = self.shell({"ROLE": "edge", "KYUBI_ADAPTERS": "native-openmaint"})
+        self.assertEqual(out.strip().split("chosen=")[1].split(), ["native-http-json"])
+        code, out = self.shell({"ROLE": "everything", "KYUBI_ADAPTERS": "native-postgres,native-bacnet"})
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out.strip().split("chosen=")[1].split(), ["native-postgres", "native-bacnet"])
+        code, out = self.shell({"ROLE": "everything"}, kept="native-kafka\n")
+        self.assertEqual(out.strip().split("chosen=")[1].split(), ["kyubi-kafka-native"])
+        # A package id names that package; a card key all the card's.
+        code, out = self.shell({"ROLE": "edge", "KYUBI_ADAPTERS": "kyubi-mqtt-sparkplug"})
+        self.assertEqual(out.strip().split("chosen=")[1].split(), ["kyubi-mqtt-sparkplug"])
+
+    def test_an_unknown_or_hostile_adapter_is_refused_before_anything_changes(self):
+        for name in ("nope", "a;rm", "../x"):
+            code, out = self.shell({"ROLE": "everything", "KYUBI_ADAPTERS": name})
+            self.assertEqual(code, 3, out)

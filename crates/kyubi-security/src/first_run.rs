@@ -317,6 +317,11 @@ impl FirstRun {
         result
     }
 
+    /// How many digits the one-time code has (its settings), so a page can format it as typed.
+    pub fn code_digits(&self) -> u32 {
+        self.policy.code_digits
+    }
+
     /// Where the first run is.
     ///
     /// # Errors

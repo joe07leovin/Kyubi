@@ -12,19 +12,26 @@ CTA conversion, SEO, bento grids) apply only to a future marketing site, never t
 ## Tokens
 - Colour by role only, from the NOMOS dial (owner 2026-11-20; supersedes v26's values; swatches
   and screens in docs/designs/v27/tokens.html):
-  - Grounds, back to front: --bg-1 dial (page) #f6f6f4, --bg-2 sub-dial (boxes, rail) #ebeceb,
-    --bg-3 inset (selected, focus) #dfe1e2. Cool silver-white, never warm cream.
+  - Grounds, back to front: --bg-1 dial (page) #f7f7f5, --bg-2 sub-dial (boxes, rail) #e7e9e8,
+    --bg-3 inset (selected, focus) #d8dbdd. Cool silver-white, never warm cream. The steps are wide
+    enough to read as three layers at a glance (owner 2026-11-22: "everything looks the same, no
+    order or depth").
   - Inks, strong to quiet: --fg-1 hands (titles, values) #111213, --fg-2 indexes (labels, body)
     #46494c, --fg-3 minute track (units, raw tags, captions) #8a8e92.
-  - Box borders are a darker tone of the box's own ground (--edge-1 #e4e6e5 rules on the bg-1
-    page, --edge-2 #d5d7d7 on bg-2, --edge-3 #c4c8cb on bg-3), never black or a solid colour. Selected items are one step darker than the box,
-    galvanised blue-grey --sel-bg #d3d9df with ink --sel-fg #14243d (dark: #24395a / #eef2f8); no
-    inner line. An alarm shows as a --signal border on that box only.
+  - Box borders are a darker tone of the box's own ground (--edge-1 #e3e5e4 rules on the bg-1
+    page, --edge-2 #d0d3d3 on bg-2, --edge-3 #bcc1c4 on bg-3), never black or a solid colour. Selected items are one step darker than the box,
+    galvanised blue-grey --sel-bg #c8d2dd with ink --sel-fg #14243d (dark: #2b4a76 / #eef2f8); no
+    inner line.
+  - States are a tinted ground, never a border (owner 2026-11-22: "errors don't need borders,
+    rather background changes"): --tint-error #f5d9d5, --tint-warning #f2e3c4, --tint-ok #d6e8de
+    (dark #44232b / #3d3420 / #183d3a), selected --sel-bg. A part gets its tint only through
+    data-tone from components/State.tsx; borders take edge tokens only (stylelint
+    kyubi/edge-borders, tools/states.test.ts).
   - Markers, meaning only: --blued #1f3c88 (links, selection, the one primary action), --signal
     #d0342c (alarm, loss, down; never decoration), --gilt #a8700f (stale, uncertain), --sage
     #2f6a55 (confirmed, verified).
-  - Dark is a midnight dial: bg #0e1a2b / #142338 / #1c2f4a, fg #eeeae0 / #b9bcc2 / #7d8796,
-    edges #1a2a40 / #22344f / #2c4466, markers #a9bff0 / #ff8a70 / #e2bf68 / #86c7b0.
+  - Dark is a midnight dial: bg #0b1625 / #15253b / #1f3554, fg #eeeae0 / #b9bcc2 / #7d8796,
+    edges #172638 / #23374f / #2f4a6e, markers #a9bff0 / #ff8a70 / #e2bf68 / #86c7b0.
   Categorical --cat-1..7 stay for charts only. No raw colour in a component.
 - Type, two families: Jost for headings, Atkinson Hyperlegible Next for body and UI, with its mono
   sibling for tags, addresses, codes and figures. Shipped as local files (OFL), never fetched.
@@ -42,8 +49,11 @@ CTA conversion, SEO, bento grids) apply only to a future marketing site, never t
   (--layer-page), panels and cards on bg-2 (--layer-panel) with an edge-2 border, insets and the
   selected thing on bg-3 / --sel-bg (--layer-inset) with edge-3; rules on the page in edge-1.
   Every titled panel is a plate on the page, so regions read as layers without shadows.
-- Actions in three roles: primary filled blued (--action-primary, one per screen), secondary an
-  fg-2 outline with fg-1 text (.btn-2), tertiary a quiet blued text link (links, .linkish).
+- Actions in three roles: primary filled blued (--action-primary, one per screen), secondary a
+  blued outline with blued text on the ground (.btn-2, owner 2026-11-23), tertiary a quiet blued
+  text link (links, .linkish). A field is never styled as a button: bg-1 with an edge-3 border,
+  padding --field-pad-block / --field-pad-inline (8px 12px), the body type, text top left, one
+  height on one line; focus is one 2px blued outline 2px off it, the border unchanged.
   --signal, --gilt and --sage mark state only, never an action.
 - Type in five steps by size and weight, not colour alone: page title 24 regular Jost
   (--type-title), section 16 medium Jost (--type-section), label 12 medium (--type-label, fg-2),
@@ -53,6 +63,17 @@ CTA conversion, SEO, bento grids) apply only to a future marketing site, never t
 - Every clickable element defines default, hover, focus-visible, active and disabled.
 - Forms: labels above inputs, never floating labels; errors under the field.
 - Header (top bar) one row, under 80px. Text never wraps inside a button.
+- Only what Kyubi has (owner 2026-11-22: "no 'Not available in this version': hide what isn't
+  there"): a region, tab, column, sentence or control for a feature Kyubi does not have is not
+  drawn. This replaces keeping such regions with a "not available" state.
+- The fault banner shows on Home and Site only; elsewhere a small red dot on the Site rail item
+  (owner 2026-11-22). Kyubi not answering, or every value old, still bands every screen.
+- No number in the rail; how many decisions wait is said to screen readers and shown on Decisions.
+- Icons (owner 2026-11-22, "the icons still look the same"): Lucide (lucide-react 1.70.0, ISC,
+  bundled), every one through components/Icon.tsx at 16 px (--icon) or 20 px in the rail
+  (--icon-rail) with a 1.5 px stroke (--icon-stroke) at any size; no hand-drawn icon
+  (tools/icons.test.ts). Adapter pictures stay package data (card.toml), drawn by AdapterIcon in
+  the same stroke, caps and sizes.
 - Colour only where it adds meaning. No gradients, no decorative shadows, no em dashes in text
   (commas, colons, parentheses or hyphens instead).
 

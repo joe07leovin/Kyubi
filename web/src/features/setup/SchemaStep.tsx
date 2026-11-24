@@ -1,9 +1,12 @@
-import { useState } from 'react';
-import type { MachineTypeDraft, SchemaChoice, SetupDraftView, SetupEdit } from '../../api/types';
-import { usePoll } from '../../app/engine';
+import { useDeferredValue, useState } from 'react';
+import type { SchemaChoice, SetupDraftView, SetupEdit } from '../../api/types';
+import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
-import { ChoiceCards } from '../../components/ChoiceCards';
+import { Catalogue } from '../../components/Catalogue';
+import { Icon } from '../../components/Icon';
 import { EmptyState } from '../../components/EmptyState';
+import { Plate } from '../../components/Plate';
+import { ViewTabs } from '../../components/ViewTabs';
 import { en } from '../../strings/en';
 import { StepFoot } from './StepPage';
 import { useDraftEdit } from './useDraftEdit';
@@ -29,18 +32,26 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
   readonly onDone: () => void;
   readonly label: string;
 }) {
-  const [choices] = usePoll((client, signal) => client.setupChoices(signal), 'setup_choices');
+  const { settings } = useEngine();
+  const [choices, refreshChoices] = usePoll((client, signal) => client.setupChoices(signal), 'setup_choices');
   const [picked, setPicked] = useState<string | null>(null);
   const [levels, setLevels] = useState<Level[] | null>(null);
-  const [types, setTypes] = useState<readonly MachineTypeDraft[]>([]);
+  // Two tabs (owner 2026-11-22): set up the schema, then preview it full width. The choices are
+  // held here, so switching tabs keeps them.
+  const [tab, setTab] = useState<'setup' | 'preview'>('setup');
   const edit = useDraftEdit(view, reload);
-  const selected = picked ?? view.draft.schema;
   const offer = choices.kind === 'ready' ? choices.data : null;
+  // Nothing chosen yet: the pack its own card recommends is chosen to start with (owner 2026-11-22).
   const template = offer?.templates.find((x) => x.id === view.draft.template) ?? null;
+  // A chosen template's schema first (if this box has it), else the recommended one.
+  const fromTemplate = template?.schema != null && offer?.schemas.some((s) => s.id === template.schema) === true ? template.schema : null;
+  const selected = picked ?? view.draft.schema ?? fromTemplate ?? offer?.schemas.find((s) => s.recommended)?.id ?? null;
   const pack = offer?.schemas.find((s) => s.id === selected) ?? null;
   const shown = levels ?? levelsOf(pack);
-  const shaped = !same(shown.map((l) => l.name), pack?.levels ?? []) || types.length > 0;
-  const reset = () => { edit.clear(); setLevels(null); setTypes([]); };
+  // The pack's own machine types (edited under Model, not here: none is found before a source).
+  const types = (pack?.machine_types ?? []).map((name) => ({ name, measures: [...(pack?.measures[name] ?? [])] }));
+  const shaped = !same(shown.map((l) => l.name), pack?.levels ?? []);
+  const reset = () => { edit.clear(); setLevels(null); };
   const save = (event: { preventDefault: () => void }) => {
     event.preventDefault();
     if (selected === null) {
@@ -65,44 +76,73 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
   const noPack = offer !== null && offer.schemas.length === 0;
   const problem = noPack ? t.noSchemasBlocked : shaped && edit.problem === t.badValue ? t.shapeRefused : edit.problem;
   const blank = shown.some((l) => l.name.trim() === '') || types.some((m) => m.name.trim() === '');
+  // The engine's preview of the chosen pack (its real encoder): levels sent only when customised.
+  // Typing is deferred, each pack and level list is its own query (a stale answer is never
+  // shown), and a query no longer shown is aborted.
+  const asked = useDeferredValue(same(shown.map((l) => l.name), pack?.levels ?? []) || shown.some((l) => l.name.trim() === '') ? null : shown.map((l) => l.name));
+  const [preview] = usePoll(
+    (client, signal) => client.schemaPreview(selected ?? '', asked, view.draft.site_name, signal),
+    `schema_preview:${selected ?? ''}:${asked === null ? '' : JSON.stringify(asked)}:${view.draft.site_name ?? ''}`,
+    selected !== null,
+  );
   return (
     <form className="step-form" onSubmit={save} aria-label={t.step.schema}>
       <Show state={choices}>
         {(data) => data.schemas.length === 0 ? <EmptyState text={t.noSchemas} /> : <>
-          <ChoiceCards
+          <ViewTabs label={t.schemaTabs.label} tabs={[{ id: 'setup', label: t.schemaTabs.setup }, { id: 'preview', label: t.schemaTabs.preview }]} selected={tab} onSelect={setTab} />
+          {tab === 'preview' ? (pack === null ? <p className="help">{t.schemaTabs.pickFirst}</p> : (
+            <div className="plates schema-preview">
+              <Plate title={t.structure}>
+                <Show state={preview}>
+                  {(shownPreview) => <SchemaTree levels={shownPreview.tree.levels} types={shownPreview.tree.machine_types} />}
+                </Show>
+              </Plate>
+              <Plate title={t.publishedAs}>
+                <Show state={preview}>
+                  {(shownPreview) => <Published topic={shownPreview.sample.topic} payload={shownPreview.sample.payload} lead={shownPreview.sample.lead} />}
+                </Show>
+              </Plate>
+            </div>
+          )) : (
+          /* Packs as a grid of cards, the same grid as the adapters' (owner 2026-11-23): icon, name,
+             one line and its tag, all from the pack's own data; search and category chips above. */
+          <><Plate title={t.schemaTiles}><Catalogue
+            grid
+            id="schemas"
             label={t.schemaTiles}
-            name="schema"
+            size={settings.page_items}
             selected={selected}
-            onSelect={(id) => { reset(); setPicked(id); }}
-            choices={data.schemas.map((s) => ({ id: s.id, title: s.id, flag: s.in_use ? t.inUse : null, detail: null }))}
-          />
-          {pack === null ? null : <>
-            <div className="step-block">
-              <div className="region-head">
-                <h3 id="schema-levels" className="caption">{t.levelsInOrder}</h3>
-                {shaped ? <button type="button" className="linkish" onClick={reset}>{t.reset}</button> : null}
-              </div>
-              <Levels levels={shown} onChange={(next) => { edit.clear(); setLevels(next); }} />
-            </div>
-            <div className="step-block">
-              <h3 className="caption">{t.valueNamed}</h3>
-              <p className="mono path">{same(shown.map((l) => l.name), pack.levels) ? pack.example : shown.map((l) => l.name).join(t.levelJoin)}</p>
-            </div>
-            {template === null || template.machine_kinds.length === 0 ? null : (
-              <div className="step-block">
-                <h3 className="caption">{t.fromTemplate(template.label)}</h3>
-                <ul className="plain template-kinds">{template.machine_kinds.map((k) => <li key={k.name}><strong>{k.name}</strong> <span className="help">{k.measures.join(', ')}</span></li>)}</ul>
-                {template.samples.length === 0 ? null : <><h3 className="caption">{t.samplesTitle}</h3>{template.samples.map((sample) => <p key={sample} className="mono path">{sample}</p>)}</>}
-              </div>
-            )}
-            <div className="step-block">
-              <h3 id="schema-types" className="caption">{t.machineTypes}</h3>
-              <Types types={types} onChange={(next) => { edit.clear(); setTypes(next); }} />
-            </div>
-          </>}
+            onPick={(id) => { reset(); setPicked(id); }}
+            items={data.schemas.map((s) => ({
+              id: s.id, title: s.title, line: s.line, icon: s.icon,
+              // The pack's own category (card data); a pack that files itself nowhere is the company's own.
+              category: s.category === '' ? t.company : s.category,
+              badge: s.in_use ? t.inUse : s.recommended ? t.recommended : '',
+              // No schema evidence is gathered yet: the pack's recommended flag suggests it.
+              suggested: s.recommended ? 0 : null,
+            }))}
+            last={<UploadSchema busy={edit.busy} upload={(text, id) => { reset(); edit.submit({ edit: 'schema_upload', text }, () => { refreshChoices(); setPicked(id); }); }} />}
+          /></Plate>
+            {pack === null ? null : <>
+              {template === null || template.machine_kinds.length === 0 ? null : (
+                <Plate title={t.fromTemplate(template.label)}>
+                  <ul className="plain template-kinds">{template.machine_kinds.map((k) => <li key={k.name}><strong>{k.name}</strong> <span className="help">{k.measures.join(', ')}</span></li>)}</ul>
+                  {template.samples.length === 0 ? null : <><h4 className="caption">{t.samplesTitle}</h4>{template.samples.map((sample) => <p key={sample} className="mono path">{sample}</p>)}</>}
+                </Plate>
+              )}
+              {/* The chosen pack's levels as chips in order and its machine types with what each
+                  measures: shown, changed in place (v27), never hidden behind a disclosure. */}
+              <Plate title={t.levelsInOrder} action={shaped ? <button type="button" className="linkish" onClick={reset}>{t.reset}</button> : undefined}>
+                <Levels levels={shown} onChange={(next) => { edit.clear(); setLevels(next); }} />
+                {/* One form everywhere: the line reads as the published topic (the engine's preview). */}
+                <p className="help">{t.valueNamed} <span className="mono path">{preview.kind === 'ready' ? preview.data.sample.topic : pack.example}</span></p>
+              </Plate>
+            </>}
+          </>
+          )}
         </>}
       </Show>
-      <StepFoot back={back} label={edit.busy ? t.saving : label} disabled={noPack || selected === null || blank || edit.busy} problem={problem} />
+      <StepFoot back={back} label={label} disabled={noPack || selected === null || blank} busy={edit.busy} problem={problem} />
     </form>
   );
 }
@@ -113,7 +153,7 @@ function Levels({ levels, onChange }: { readonly levels: readonly Level[]; reado
   const [added, setAdded] = useState(0);
   const put = (key: string, name: string) => { onChange(levels.map((l) => (l.key === key ? { ...l, name } : l))); };
   return (
-    <ol className="levels" aria-labelledby="schema-levels">
+    <ol className="levels" aria-label={t.levelsInOrder}>
       {levels.map((level) => (
         <li key={level.key}>
           {editing === level.key ? (
@@ -148,43 +188,80 @@ function Levels({ levels, onChange }: { readonly levels: readonly Level[]; reado
   );
 }
 
-/** Machine types and what each measures: one row each, changed in place, one more at the foot. */
-function Types({ types, onChange }: { readonly types: readonly MachineTypeDraft[]; readonly onChange: (next: MachineTypeDraft[]) => void }) {
-  const [editing, setEditing] = useState<number | null>(null);
-  // What the person types in the measures field, kept as typed (commas, spaces) and split on Done.
-  const [measures, setMeasures] = useState('');
-  // A stable id per row: a removed row never hands its id (and its field state) to the next one.
-  const [ids, setIds] = useState<readonly number[]>(() => types.map((_, at) => at));
-  // Rows the draft gained elsewhere get ids no kept row holds (below zero).
-  const rowIds = types.map((_, at) => ids[at] ?? -1 - at);
-  const fresh = () => Math.max(0, ...rowIds) + 1;
-  const put = (at: number, next: MachineTypeDraft) => { onChange(types.map((m, i) => (i === at ? next : m))); };
-  const split = (text: string) => text.split(',').map((x) => x.trim()).filter((x) => x !== '');
-  const edit = (at: number) => { setMeasures((types[at]?.measures ?? []).join(', ')); setEditing(at); };
-  const done = (at: number, type: MachineTypeDraft) => { put(at, { ...type, measures: split(measures) }); setEditing(null); };
-  const remove = (at: number) => { setEditing(null); setIds(rowIds.filter((_, i) => i !== at)); onChange(types.filter((_, i) => i !== at)); };
-  const add = () => { setIds([...rowIds, fresh()]); onChange([...types, { name: '', measures: [] }]); setMeasures(''); setEditing(types.length); };
-  const rows = types.map((type, at) => ({ type, at, id: rowIds[at] ?? at }));
+/** One sample signal as the engine publishes it under the chosen schema: its topic (below the
+ * output's own root) and its message, read only. */
+function Published({ topic, payload, lead }: { readonly topic: string; readonly payload: string; readonly lead: readonly string[] }) {
+  const { first, rest } = split(payload, lead);
+  return <div className="published">
+    <p className="mono path topic">{topic}</p>
+    <pre className="mono payload" aria-label={t.payload}>{first}</pre>
+    {rest === null ? null : <details className="more-fields"><summary>{t.moreFields}</summary><pre className="mono payload">{rest}</pre></details>}
+  </div>;
+}
+
+/** The message as sent, its `lead` keys first (in that order) and the others apart; display only:
+ * the payload itself is never changed. Not JSON: shown as sent. */
+function split(payload: string, lead: readonly string[]): { readonly first: string; readonly rest: string | null } {
+  let parsed: unknown;
+  try { parsed = JSON.parse(payload); } catch { return { first: payload, rest: null }; }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed) || lead.length === 0) {
+    return { first: JSON.stringify(parsed, null, '  '), rest: null };
+  }
+  const entries = Object.entries(parsed);
+  const shownFirst = lead.flatMap((key) => entries.filter(([k]) => k === key));
+  const others = entries.filter(([k]) => !lead.includes(k));
+  return {
+    first: JSON.stringify(Object.fromEntries(shownFirst), null, '  '),
+    rest: others.length === 0 ? null : JSON.stringify(Object.fromEntries(others), null, '  '),
+  };
+}
+
+/** The deepest level the tree draws apart; deeper ones line up with it (no runaway indent). */
+/** The last card of the schema grid: a person's own pack file, checked by the engine as a shipped
+ * pack is (its reason in plain words when it cannot be used), then uploaded and chosen. */
+function UploadSchema({ busy, upload }: { readonly busy: boolean; readonly upload: (text: string, id: string) => void }) {
+  const { client } = useEngine();
+  const [checking, setChecking] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const picked = (file: File | undefined) => {
+    if (file === undefined) { return; }
+    setProblem(null);
+    setChecking(true);
+    void file.text()
+      .then((text) => client.schemaCheck(text).then((checked) => {
+        if (checked.id === null) { setProblem(checked.problem ?? t.uploadUnreadable); return; }
+        upload(text, checked.id);
+      }))
+      .catch(() => { setProblem(t.uploadUnreadable); })
+      .finally(() => { setChecking(false); });
+  };
   return (
-    <table className="types"><caption className="sr-only">{t.machineTypes}</caption>
-      <thead><tr><th>{t.typeColumns.type}</th><th>{t.typeColumns.measures}</th><th className="end"><span className="sr-only">{t.typeColumns.change}</span></th></tr></thead>
-      <tbody>
-        {rows.length === 0 ? <tr><td colSpan={3} className="help">{t.noTypes}</td></tr> : null}
-        {rows.map(({ type, at, id }) => editing === at ? (
-          <tr key={`type-${String(id)}`} className="types-edit">
-            <td><label className="sr-only" htmlFor={`type-name-${String(id)}`}>{t.typeName}</label><input id={`type-name-${String(id)}`} className="input" value={type.name} onChange={(e) => { put(at, { ...type, name: e.target.value }); }} /></td>
-            <td><label className="sr-only" htmlFor={`type-measures-${String(id)}`}>{t.typeMeasures}</label><input id={`type-measures-${String(id)}`} className="input" value={measures} onChange={(e) => { setMeasures(e.target.value); }} /></td>
-            <td className="end"><span className="acts"><button type="button" className="linkish" onClick={() => { done(at, type); }}>{t.typeDone}</button><button type="button" className="linkish" aria-label={t.removeType(type.name)} onClick={() => { remove(at); }}>{t.removeLabel}</button></span></td>
-          </tr>
-        ) : (
-          <tr key={`type-${String(id)}`}>
-            <td>{type.name}</td>
-            <td className="help">{type.measures.join(' · ')}</td>
-            <td className="end"><button type="button" className="linkish" aria-label={t.editType(type.name)} onClick={() => { edit(at); }}>{t.edit}</button></td>
-          </tr>
-        ))}
-        <tr className="types-add"><td colSpan={3}><button type="button" className="linkish" onClick={add}>{t.addType}</button></td></tr>
-      </tbody>
-    </table>
+    <div className="pkg pkg-upload">
+      <span className="pkg-icon"><Icon name="upload" /></span>
+      <span className="pkg-top"><span className="pkg-title">{t.uploadSchema}</span></span>
+      <span className="pkg-text">{checking ? t.uploadChecking : t.uploadSchemaLine}</span>
+      <input id="schema-upload" className="sr-only" type="file" accept=".toml,text/plain" aria-label={t.uploadSchema} disabled={busy || checking} onChange={(event) => { picked(event.target.files?.[0]); event.target.value = ''; }} />
+      <label className="btn-2 pkg-pick" htmlFor="schema-upload">{t.chooseFile}</label>
+      {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}
+    </div>
   );
+}
+
+const DEEPEST = 8;
+
+/** The chosen schema as a compact tree, read only: one column, each level one step in with a
+ * connector. The machine types sit on one muted line beside the machine level (the last level but
+ * one), so the signal follows it directly. Labels are the pack's own. */
+function SchemaTree({ levels, types }: { readonly levels: readonly string[]; readonly types: readonly string[] }) {
+  if (levels.length === 0) { return <p className="help">{t.flat}</p>; }
+  // The machine level is the one above the signal, the last level.
+  const machineAt = levels.findLastIndex((_, at) => at < levels.length - 1);
+  return <ol className="schema-tree" aria-label={t.structure}>
+    {levels.map((name, at) => (
+      <li key={`level-${String(at)}`} data-depth={Math.min(at, DEEPEST)}>
+        <span>{name}</span>
+        {at === machineAt && types.length > 0 ? <span className="schema-types">{t.typesBeside(types)}</span> : null}
+      </li>
+    ))}
+  </ol>;
 }

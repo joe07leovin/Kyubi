@@ -45,13 +45,13 @@ describe('Decisions', () => {
     expect(screen.queryByRole('combobox')).toBeNull();
     expect(screen.getByRole('button', { name: d.confirm(2) })).toBeTruthy();
     expect(container.querySelectorAll('[data-primary]')).toHaveLength(1);
-    // Filters with counts; kinds Kyubi does not hold yet are shown once, marked soon.
+    // Filters with counts; kinds Kyubi does not hold yet are not drawn.
     const filters = screen.getByRole('group', { name: d.filters });
     expect(within(filters).getByRole('button', { name: `${d.all}4` })).toBeTruthy();
     expect(within(filters).getByRole('button', { name: `${d.kinds.names}3` })).toBeTruthy();
     expect(within(filters).getByRole('button', { name: `${d.kinds.rules}1` })).toBeTruthy();
     for (const kind of [d.kinds.ontology, d.kinds.writes, d.kinds.learning]) {
-      expect(within(filters).getByRole('button', { name: `${kind}${en.site.soon}` }).getAttribute('aria-disabled')).toBe('true');
+      expect(within(filters).queryByRole('button', { name: new RegExp(`^${kind}`, 'u') })).toBeNull();
     }
     expectAccessible(container);
   });

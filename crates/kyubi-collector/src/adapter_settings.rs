@@ -11,15 +11,21 @@ pub fn all_installed(
     config: &Path,
 ) -> Result<Vec<kyubi_adapter_contract::adapter::InstalledAdapter>> {
     use kyubi_adapter_contract::adapter::PackageRepository as _;
+    repository(config)?.installed().map_err(anyhow::Error::msg)
+}
+
+/// The one store of installed packages for `config`: `adapter-packages` in the state folder the
+/// configuration names (`[edge] state_dir`, the data folder of a service install). The first
+/// run, Settings and the set-up all install into and read from this one.
+///
+/// # Errors
+/// The configuration cannot be read (never a fallback folder), or the store cannot be opened.
+pub fn repository(config: &Path) -> Result<kyubi_config::packages::DirectoryPackages> {
     // Refuse invalid configuration instead of falling back to diagnostic state.
     crate::channels::Channels::load(config)?;
     let policy = crate::settings::effective(config)?;
-    let repository = kyubi_config::packages::DirectoryPackages::in_state(
-        &crate::state::dir(config),
-        policy.packages,
-    )
-    .map_err(anyhow::Error::msg)?;
-    repository.installed().map_err(anyhow::Error::msg)
+    kyubi_config::packages::DirectoryPackages::in_state(&crate::state::dir(config), policy.packages)
+        .map_err(anyhow::Error::msg)
 }
 /// Only verified installed packages advertising setup enter this metadata list.
 /// An arbitrary descriptor file never installs or registers an implementation.
@@ -130,4 +136,34 @@ pub fn component_owner(config: &Path, id: &str) -> Result<RegisteredSettings> {
     component_settings(config)?.remove(id).context(
         "Settings owner is unavailable; use a registered owner or restore a supported revision",
     )
+}
+
+#[cfg(test)]
+mod repository_tests {
+    use super::repository;
+
+    #[test]
+    fn the_installed_packages_live_in_the_configured_data_folder_and_nowhere_else() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("ProgramData").join("Kyubi").join("data");
+        let config = dir.path().join("kyubi.toml");
+        std::fs::write(
+            &config,
+            format!(
+                "[edge]\nid='edge-test'\nstate_dir={:?}\nlog_dir={:?}\n",
+                data.display().to_string(),
+                data.join("raw").display().to_string()
+            ),
+        )
+        .unwrap();
+        let store = repository(&config).unwrap();
+        // Absolute, in the service's data folder: never a working-folder or profile path.
+        assert!(store.root().is_absolute());
+        assert_eq!(
+            store.root(),
+            data.join(kyubi_config::packages::DIRECTORY).as_path()
+        );
+        // A configuration that cannot be read is refused, never a fallback folder.
+        assert!(repository(&dir.path().join("missing.toml")).is_err());
+    }
 }

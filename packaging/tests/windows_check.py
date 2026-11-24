@@ -33,7 +33,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from common import PLACES, ROOT, nothing_missing, report, run, sealed_values, sealing, step, until  # noqa: E402
+from common import PLACES, ROOT, nothing_missing, release_commit, report, run, screens_are_from, sealed_values, sealing, step, until  # noqa: E402
 
 PACKAGE = PLACES["package"]
 NAME = PACKAGE["name"]
@@ -159,9 +159,12 @@ def first_run_get(door):
         return e.code, json.loads(e.read() or b"{}")
 
 
-def first_run_post(door, path, body):
+def first_run_post(door, path, body, token=None):
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
     request = urllib.request.Request(f"http://{door}{path}", data=json.dumps(body).encode(),
-                                     headers={"Content-Type": "application/json"}, method="POST")
+                                     headers=headers, method="POST")
     try:
         with urllib.request.urlopen(request, timeout=10) as answer:
             return answer.status, answer.read()
@@ -169,8 +172,55 @@ def first_run_post(door, path, body):
         return e.code, e.read()
 
 
+def door_call(door, method, path, body=None, token=None):
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    data = None if body is None else json.dumps(body).encode()
+    request = urllib.request.Request(f"http://{door}{path}", data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(request, timeout=30) as answer:
+            return answer.status, json.loads(answer.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"{}")
+
+
+def expected_adapters(chosen):
+    """The packages the installer ticks for a role: every adapter it ships for "everything",
+    else the role's cards (tools/package_install.py, from the cards)."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    import package_install  # noqa: E402
+    keys = list(tomllib.loads((ROOT / "crates/kyubi-bin/profiles.toml").read_text())["profiles"])
+    choices = package_install.adapter_choices(PROGRAM / "adapters/catalog.toml", keys)
+    return sorted({p for c in choices if chosen in c["roles"] for p in c["packages"]})
+
+
+def installed_adapters(machine):
+    """The adapters `kyubi adapters bundled` says are installed (the data folder's registry)."""
+    rows = json.loads(machine.kyubi("adapters", "bundled", "--json").stdout)
+    return sorted(r["id"] for r in rows if r["installed"])
+
+
+def wizard(door, code, chosen):
+    """The first run as a person walks it (Code, Admin, Recovery key, Done; no adapter step):
+    the set-up's own list of adapters is exactly what the installer ticked for the role."""
+    status, body = door_call(door, "POST", "/v1/first-run/admin",
+                             {"code": code, "name": "check", "password": "check-" + "x" * 16})
+    assert status == 200, (status, body)
+    token = body["token"]
+    status, choices = door_call(door, "POST", "/v1/look", {"operation": "setup_choices"}, token)
+    assert status == 200, (status, choices)
+    listed = sorted({a["id"] for a in choices["adapters"]})
+    expected = expected_adapters(chosen)
+    assert listed == expected, f"set-up lists {listed}, the installer ticked {expected}"
+    # The packages are in the data folder, never elsewhere.
+    assert (DATA / "adapter-packages").is_dir(), "no adapter-packages in the data folder"
+    print(f"    /ROLE={chosen}: the set-up lists the {len(listed)} adapters the installer ticked")
+    return token
+
+
 @step("role (/S /ROLE=<role>) after uninstall keeps the data")
-def role(machine, installer, chosen):
+def role(machine, installer, chosen, walk=False):
     run([installer, "/S", f"/ROLE={chosen}"], timeout=600)
     until(lambda: KYUBI.is_file(), "the program", 60)
     assert installed_role() == chosen, installed_role()
@@ -179,16 +229,26 @@ def role(machine, installer, chosen):
     profiles = tomllib.loads((ROOT / "crates/kyubi-bin/profiles.toml").read_text())["profiles"]
     if PACKAGE["first_run_role"] in profiles[chosen]["roles"]:
         assert (SETTINGS / "front-door.toml").is_file(), "the front door was not set up"
-        until(lambda: machine.state() == "RUNNING", "the service to run for the set-up", 60)
+        # The installer started the service and waited for it: running when it returns.
+        assert machine.state() == "RUNNING", f"the installer left the service {machine.state()}"
+        waited = machine.kyubi("first-run", "wait", "--seconds", "30").stdout.strip()
+        assert waited == "open", waited
         # The installer waited for the service's code and put it on its last page.
         text = (DATA / "first-run-code.txt").read_text(encoding="utf-8")
         code = re.search(r"^One-time code: (\d{4}-\d{4})\s*$", text, re.M)
         assert code and "/#/first-run" in text, f"no one-time code for the last page: {text!r}"
+        # A silent install writes the code it read to its install log: the file's code, exactly.
+        logged = (LOGS / "install.log").read_text(encoding="utf-8", errors="replace")
+        last = re.findall(r"with the one-time code (\S+)", logged)
+        assert last and last[-1] == code.group(1), f"install log {last[-1:]} != file {code.group(1)}"
         assert (DATA / "first-run.json").is_file(), "the service made no first-run state"
         # The service reads its own state: the wizard, never "the set-up state is not available".
         door = tomllib.loads((SETTINGS / "front-door.toml").read_text())["bind"]
         status, body = first_run_get(door)
         assert status == 200 and body.get("step") == "admin", (status, body)
+        # The program serves the screens of the commit being released, never an older web build.
+        with urllib.request.urlopen(f"http://{door}/", timeout=10) as answer:
+            screens_are_from(answer.read(), release_commit())
         # Administrators, the system and the service's account only.
         acl = run(["icacls", str(DATA / "first-run-code.txt")]).stdout
         assert "Everyone" not in acl and "BUILTIN\\Users" not in acl, acl
@@ -197,8 +257,144 @@ def role(machine, installer, chosen):
         status, _ = first_run_post(door, "/v1/first-run/admin", {"code": "0000-0000", "name": "check", "password": "x" * 16})
         assert status == 401, status
         print(f"    /v1/first-run 200 step admin; code {code.group(1)[:2]}..-.... on the last page")
+        # Set up, then installed again over the kept data: running, and "already set up".
+        if walk:
+            token = wizard(door, code.group(1), chosen)
+        else:
+            status, body = first_run_post(door, "/v1/first-run/admin", {"code": code.group(1), "name": "check", "password": "check-password-" + "x" * 8})
+            assert status == 200, (status, body)
+            token = json.loads(body)["token"]
+        status, _ = first_run_post(door, "/v1/first-run/recovery", {}, token)
+        assert status == 200, status
+        status, _ = first_run_post(door, "/v1/first-run/finish", {"stored": True}, token)
+        assert status == 200, status
+        run([installer, "/S", f"/ROLE={chosen}"], timeout=600)
+        assert machine.state() == "RUNNING", f"the reinstall left the service {machine.state()}"
+        waited = machine.kyubi("first-run", "wait", "--seconds", "30").stdout.strip()
+        assert waited == "finished", waited
+        assert first_run_get(door)[0] == 410
+        assert not (DATA / "first-run-code.txt").exists(), "a code was shown for a box set up already"
+        assert (LOGS / "install.log").read_text(encoding="utf-8", errors="replace").rstrip().endswith(
+            "Already set up: sign in with your name and password."), "the reinstall did not say it was set up"
+        print("    reinstall over a finished set-up: running, /v1/first-run 410, no code")
     run([str(PROGRAM / "Uninstall.exe"), "/S"], timeout=600)
     until(lambda: machine.state() == "MISSING" and not KYUBI.exists(), "the service and program to go", 120)
+
+
+@step("reset a test box (uninstall /S /DELETEDATA deletes everything, secrets included)")
+def reset(machine, installer, chosen):
+    run([installer, "/S", f"/ROLE={chosen}"], timeout=600)
+    until(lambda: KYUBI.is_file(), "the program", 60)
+    # The secrets folder the service's account alone holds (made by the first run above).
+    secrets = DATA / "secrets"
+    profiles = tomllib.loads((ROOT / "crates/kyubi-bin/profiles.toml").read_text())["profiles"]
+    if PACKAGE["first_run_role"] in profiles[chosen]["roles"]:
+        assert secrets.is_dir(), "the first run left no secrets to delete"
+    run([str(PROGRAM / "Uninstall.exe"), "/S", "/DELETEDATA"], timeout=600)
+    until(lambda: machine.state() == "MISSING" and not KYUBI.exists(), "the service and program to go", 120)
+    until(lambda: not DATA.exists() and not SETTINGS.exists() and not LOGS.exists(),
+          "the data, settings and logs to be deleted", 120)
+
+
+@step("adapters (/S /ADAPTERS=a,b), then Modify unticks one")
+def adapters(machine, installer):
+    shipped = expected_adapters("everything")
+    assert len(shipped) >= 2, f"this installer ships {shipped}"
+    two = shipped[:2]
+    run([installer, "/S", "/ROLE=edge", f"/ADAPTERS={','.join(two)}"], timeout=600)
+    until(lambda: KYUBI.is_file(), "the program", 60)
+    assert installed_adapters(machine) == sorted(two), installed_adapters(machine)
+    # Modify (the installer kept beside the program, as Apps & features runs it): one unticked.
+    assert (PROGRAM / "Kyubi-Setup.exe").is_file(), "no installer kept for Modify"
+    run([str(PROGRAM / "Kyubi-Setup.exe"), "/S", f"/ADAPTERS={two[0]}"], timeout=600)
+    assert installed_adapters(machine) == [two[0]], installed_adapters(machine)
+    # An adapter this installer does not carry: refused (exit 3) before anything changes.
+    done = run([installer, "/S", "/ADAPTERS=not-an-adapter"], check=False, timeout=600)
+    assert done.returncode == 3, done.returncode
+    assert installed_adapters(machine) == [two[0]], installed_adapters(machine)
+    print(f"    /ADAPTERS installed {two}; Modify left {two[0]}; an unknown one refused")
+    run([str(PROGRAM / "Uninstall.exe"), "/S", "/DELETEDATA"], timeout=600)
+    until(lambda: machine.state() == "MISSING" and not KYUBI.exists(), "the service and program to go", 120)
+
+
+def setup_edit(door, token, edit):
+    """One set-up draft edit as the screens make it: review on the draft, apply, wait for its job.
+    Returns the job's last progress."""
+    status, current = door_call(door, "POST", "/v1/look", {"operation": "setup_draft"}, token)
+    assert status == 200, (status, current)
+    status, review = door_call(door, "POST", "/v1/set-up/review",
+                               {"resource": "draft", "candidate": {"id": "setup-draft", "digest": current["view"]},
+                                "edit": edit}, token)
+    assert status == 200, (status, review)
+    digest = review.get("digest") or review.get("review", {}).get("digest")
+    status, job = door_call(door, "POST", "/v1/set-up/apply", {"digest": digest, "approvals": []}, token)
+    assert status == 200, (status, job)
+    progress = {}
+    def ended():
+        nonlocal progress
+        progress = door_call(door, "POST", "/v1/jobs/progress", job, token)[1]
+        return progress.get("state") in ("complete", "failed")
+    until(ended, f"the set-up edit {edit['edit']}", 180)
+    return progress
+
+
+@step("an MQTT TLS source in set-up (service account): Choose points lists what the broker has")
+def mqtt_tls_browse(machine, installer, mosquitto, tls):
+    """The owner's case: the service, a set-up draft only (nothing applied), an MQTT source over
+    TLS with its CA under the settings folder and its login in the secret store. Choose points
+    starts the adapter as the service's account and lists the points a publisher sends."""
+    mosquitto, tls = Path(mosquitto), Path(tls)
+    for needed in [mosquitto / "mosquitto.exe", mosquitto / "mosquitto_pub.exe",
+                   tls / "ca.pem", tls / "server.pem", tls / "server.key"]:
+        assert needed.is_file(), f"missing {needed}"
+    work = Path(tempfile.mkdtemp(prefix="kyubi-mqtt-tls-"))
+    (work / "mosquitto.conf").write_text(
+        "listener 8883 127.0.0.1\n"
+        f"cafile {tls / 'ca.pem'}\ncertfile {tls / 'server.pem'}\nkeyfile {tls / 'server.key'}\n"
+        "allow_anonymous true\n", encoding="utf-8")
+    broker = subprocess.Popen([str(mosquitto / "mosquitto.exe"), "-c", str(work / "mosquitto.conf")])
+    publisher = None
+    try:
+        run([installer, "/S", "/ROLE=everything"], timeout=600)
+        until(lambda: KYUBI.is_file(), "the program", 60)
+        door = tomllib.loads((SETTINGS / "front-door.toml").read_text())["bind"]
+        text = (DATA / "first-run-code.txt").read_text(encoding="utf-8")
+        code = re.search(r"^One-time code: (\d{4}-\d{4})\s*$", text, re.M).group(1)
+        status, body = first_run_post(door, "/v1/first-run/admin", {"code": code, "name": "check", "password": "check-password-" + "x" * 8})
+        assert status == 200, (status, body)
+        token = json.loads(body)["token"]
+        # The CA where the owner put it: the settings folder, readable by the service.
+        ca = SETTINGS / "broker-ca.pem"
+        ca.write_bytes((tls / "ca.pem").read_bytes())
+        status, choices = door_call(door, "POST", "/v1/look", {"operation": "setup_choices"}, token)
+        mqtt = next(a for a in choices["adapters"] if a["id"] == "native-mqtt-in")
+        assert setup_edit(door, token, {"edit": "add", "direction": "in", "id": "broker-1",
+                                        "adapter": mqtt["id"], "version": mqtt["version"]})["state"] == "complete"
+        assert setup_edit(door, token, {"edit": "settings", "id": "broker-1", "values": {
+            "host": "localhost", "port": "8883", "tls": "true", "ca_file": str(ca),
+            "language": "topic-value.json", "topics": '["plant/#"]', "client_id_prefix": "kyubi-check-"}})["state"] == "complete"
+        publisher = subprocess.Popen(
+            ["cmd", "/c", f"for /L %i in (1,1,200) do @\"{mosquitto / 'mosquitto_pub.exe'}\" -h localhost -p 8883 "
+             f"--cafile \"{tls / 'ca.pem'}\" -t plant/line1/pump3/speed -m %i & timeout /t 1 >nul"])
+        assert setup_edit(door, token, {"edit": "browse", "id": "broker-1"})["state"] == "complete"
+        status, current = door_call(door, "POST", "/v1/look", {"operation": "setup_draft"}, token)
+        source = next(c for c in current["draft"]["sources"] if c["id"] == "broker-1")
+        found = [p["channel"]["address"] for p in source["found"]]
+        cause = (source.get("test") or {}).get("cause")
+        assert "plant/line1/pump3/speed" in found, f"browse found {found}; said {cause!r}"
+        # Nothing was applied: the source lives only in the draft.
+        status, flows = door_call(door, "POST", "/v1/look", {"operation": "sources"}, token)
+        assert "broker-1" not in json.dumps(flows), "the browse applied the source"
+        # Never silent: the browse and its outcome are in the program's log.
+        logged = host_log()
+        assert "Browse of source broker-1" in logged, "the browse left nothing in the log"
+        assert "\u00e2\u20ac" not in logged, "the log holds double-encoded text"
+        print(f"    TLS browse as the service found {len(found)} point(s) before anything was applied")
+    finally:
+        if publisher:
+            publisher.kill()
+        broker.kill()
+        run([str(PROGRAM / "Uninstall.exe"), "/S", "/DELETEDATA"], check=False, timeout=600)
 
 
 def main():
@@ -206,6 +402,12 @@ def main():
     parser.add_argument("--installer", required=True)
     parser.add_argument("--role", default=PACKAGE["role_default"],
                         help="a role this installer offers, for the last step")
+    parser.add_argument("--mosquitto", help="a folder with mosquitto.exe and mosquitto_pub.exe: "
+                        "adds the MQTT TLS browse step (with --tls)")
+    parser.add_argument("--tls", help="a folder with ca.pem, server.pem and server.key for that broker")
+    parser.add_argument("--wizard", action="store_true",
+                        help="walk the first run (uses the code): admin, and the set-up lists the "
+                             "adapters the installer ticked for the role")
     args = parser.parse_args()
     if os.name != "nt":
         raise SystemExit("windows_check.py installs a Windows service; run it on Windows")
@@ -220,7 +422,11 @@ def main():
         stop(machine)
         kill(machine)
         uninstall(machine)
-        role(machine, str(Path(args.installer).resolve()), args.role)
+        role(machine, str(Path(args.installer).resolve()), args.role, args.wizard)
+        reset(machine, str(Path(args.installer).resolve()), args.role)
+        adapters(machine, str(Path(args.installer).resolve()))
+        if args.mosquitto and args.tls:
+            mqtt_tls_browse(machine, str(Path(args.installer).resolve()), args.mosquitto, args.tls)
     finally:
         if producer:
             producer.kill()

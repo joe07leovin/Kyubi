@@ -585,7 +585,7 @@ reason = "alias of the settings default"
 
 [[accepted]]
 name = "MAX_JSON_DEPTH"
-file = "kyubi-mqtt/src/kokonoe_payload.rs"
+file = "kyubi-payload/src/lib.rs"
 reason = "alias of the settings default PAYLOAD_JSON_DEPTH"
 
 [[accepted]]

@@ -8,21 +8,24 @@
 :root,
 [data-theme='light'] {
   color-scheme: light;
-  --bg-1: #f6f6f4;
-  --bg-2: #ebeceb;
-  --bg-3: #dfe1e2;
-  --edge-1: #e4e6e5;
+  --bg-1: #f7f7f5;
+  --bg-2: #e7e9e8;
+  --bg-3: #d8dbdd;
+  --edge-1: #e3e5e4;
   --fg-1: #111213;
   --fg-2: #46494c;
   --fg-3: #8a8e92;
-  --edge-2: #d5d7d7;
-  --edge-3: #c4c8cb;
-  --sel-bg: #d3d9df;
+  --edge-2: #d0d3d3;
+  --edge-3: #bcc1c4;
+  --sel-bg: #c8d2dd;
   --sel-fg: #14243d;
   --blued: #1f3c88;
   --signal: #d0342c;
   --gilt: #a8700f;
   --sage: #2f6a55;
+  --tint-error: #f5d9d5;
+  --tint-warning: #f2e3c4;
+  --tint-ok: #d6e8de;
   --cat-1: #005b9c;
   --cat-2: #017862;
   --cat-3: #e26922;
@@ -35,21 +38,24 @@
 /* ---------- The midnight dial, dark ---------- */
 [data-theme='dark'] {
   color-scheme: dark;
-  --bg-1: #0e1a2b;
-  --bg-2: #142338;
-  --bg-3: #1c2f4a;
-  --edge-1: #1a2a40;
+  --bg-1: #0b1625;
+  --bg-2: #15253b;
+  --bg-3: #1f3554;
+  --edge-1: #172638;
   --fg-1: #eeeae0;
   --fg-2: #b9bcc2;
   --fg-3: #7d8796;
-  --edge-2: #22344f;
-  --edge-3: #2c4466;
-  --sel-bg: #24395a;
+  --edge-2: #23374f;
+  --edge-3: #2f4a6e;
+  --sel-bg: #2b4a76;
   --sel-fg: #eef2f8;
   --blued: #a9bff0;
   --signal: #ff8a70;
   --gilt: #e2bf68;
   --sage: #86c7b0;
+  --tint-error: #44232b;
+  --tint-warning: #3d3420;
+  --tint-ok: #183d3a;
   --cat-1: #5fa0d6;
   --cat-2: #3fb39b;
   --cat-3: #f2884a;
@@ -61,21 +67,24 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
-    --bg-1: #0e1a2b;
-    --bg-2: #142338;
-    --bg-3: #1c2f4a;
-    --edge-1: #1a2a40;
+    --bg-1: #0b1625;
+    --bg-2: #15253b;
+    --bg-3: #1f3554;
+    --edge-1: #172638;
     --fg-1: #eeeae0;
     --fg-2: #b9bcc2;
     --fg-3: #7d8796;
-    --edge-2: #22344f;
-    --edge-3: #2c4466;
-    --sel-bg: #24395a;
+    --edge-2: #23374f;
+    --edge-3: #2f4a6e;
+    --sel-bg: #2b4a76;
     --sel-fg: #eef2f8;
     --blued: #a9bff0;
     --signal: #ff8a70;
     --gilt: #e2bf68;
     --sage: #86c7b0;
+    --tint-error: #44232b;
+    --tint-warning: #3d3420;
+    --tint-ok: #183d3a;
     --cat-1: #5fa0d6;
     --cat-2: #3fb39b;
     --cat-3: #f2884a;
@@ -99,11 +108,15 @@
   /* Quiet text is the indexes ink: the minute track (--fg-3) is below WCAG AA as text on the
      sub-dial, so it draws rules, wires and idle marks only. */
   --text-secondary: var(--fg-2);
+  /* Connector lines that are read (the schema tree): secondary-text contrast in both themes. */
+  --line-read: var(--fg-2);
   --text-muted: var(--fg-2);
   --accent-primary: var(--blued);
   --accent-primary-hover: var(--blued);
   --on-accent: var(--bg-1);
-  /* State colour is for marks, lines and borders only; words stay in the inks. */
+  /* State (owner 2026-11-22): a state is a tinted ground (--tint-*), never a border; marks and
+     wires keep the solid marker; words stay in the inks. */
+  --tint-selected: var(--sel-bg);
   --status-success: var(--sage);
   --status-error: var(--signal);
   --status-warning: var(--gilt);
@@ -118,8 +131,8 @@
   --edge-inset: var(--edge-3);
   /* Actions in three roles: primary filled (one per screen), secondary outlined, tertiary a quiet link. */
   --action-primary: var(--blued);
-  --action-secondary-edge: var(--fg-2);
-  --action-secondary-ink: var(--fg-1);
+  --action-secondary-edge: var(--blued);
+  --action-secondary-ink: var(--blued);
   --action-tertiary: var(--blued);
 }
 
@@ -185,12 +198,21 @@
   --icon: 16px;
   /* The rail's icons, one step larger than inline icons. */
   --icon-rail: 20px;
-  --icon-stroke: 1.25;
+  --icon-stroke: 1.5;
   --mark: 6px;
   --rule: 1px;
   --focus: 2px;
+  /* Every field (input, textarea, select, file): 8px above and below, 12px at the sides. */
+  --field-pad-block: var(--space-2);
+  --field-pad-inline: 12px;
   --disabled: 0.5;
   --column-min: 440px;
+  /* A card in a row of cards (Site › Tags positions): four fit at 1280 px. */
+  --card-min: 216px;
+  /* A card's corners (Site › Tags positions, the design's cards). */
+  --radius-card: 8px;
+  /* A column of checkboxes. */
+  --check-col: 40px;
   --plant-width: 296px;
   --detail-grow: 2;
   --map-height: 256px;
@@ -198,6 +220,7 @@
   --flow-arrow: '\2192';
   --dialog-width: 560px;
   --login-width: 416px;
+  --wizard-wide-width: 880px;
   --ask-width: 320px;
   --link-dash: 4 4;
   --flow-gap: var(--space-6);
@@ -215,8 +238,16 @@
   /* Site fit names and the trend page's side column and frame height (were rem, outside the scale). */
   --fit-name: 192px;
   --trend-side: 320px;
+  --reading-tag-min: 12ch; /* a tag column never narrower */
+  --reading-tag-max: 36ch; /* a tag name's room before its ellipsis */
+  --chip-text: 32ch; /* a chip's words before they end in an ellipsis */
   --trend-frame: 352px;
   --adapter-icon: 22px;
+  /* A catalogue's list and details sit side by side down to this width each, then stack. */
+  --catalogue-min: 340px;
+  /* A suggested card is never narrower than this; fewer per row instead. */
+  --catalogue-card-min: 200px;
+  --adapter-columns: 3;
   --pkg-columns: 3;
   --field-columns: 3;
   --step-num-width: 64px;
@@ -225,6 +256,15 @@
   --radius-sm: 3px;
   --radius-md: 3px;
   --radius-pill: 9999px;
+  /* A plate: a titled region of a step (owner 2026-11-23): a panel ground, edge-2, radius 8,
+     padding 24, 16 between its parts. An inset inside it: bg-3, edge-3, radius 8, padding 16. */
+  --radius-plate: 8px;
+  --plate-pad: var(--space-4);
+  --plate-gap: var(--space-3);
+  --inset-pad: var(--space-3);
+  /* The schema tree: 16 in per level, 32 per row. */
+  --indent-tree: 16px;
+  --row-tree: 32px;
 
   --border: var(--rule) solid var(--border-subtle);
 
@@ -237,6 +277,9 @@
   --slide-offset: 16px; /* how far a slide-out travels while it fades */
   --rise-offset: 8px; /* how far a dialog rises while it fades in */
   --press-scale: 0.98;
+  /* The busy dial inside a button: its size and one sweep of its hand. */
+  --loader-size: 12px;
+  --dur-sweep: 1200ms;
 }
 @media (prefers-reduced-motion: reduce) {
   :root {
@@ -244,5 +287,6 @@
     --dur-base: 0ms;
     --dur-slow: 0ms;
     --press-scale: 1;
+    --dur-sweep: 0ms;
   }
 }

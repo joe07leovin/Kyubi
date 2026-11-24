@@ -1,32 +1,11 @@
 //! Package-owned publication layout, admitted as runtime data.
 use std::collections::{BTreeMap, BTreeSet};
-/// Topic segment spellings selected by the site.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Topics {
-    /// Values root.
-    pub values: String,
-    /// Metadata root.
-    pub meta: String,
-    /// Unmapped namespace.
-    pub unmapped: String,
-    /// Raw-address namespace.
-    pub raw: String,
-    /// State leaf.
-    pub state: String,
-    /// Recovery leaf.
-    pub recovery: String,
-    /// Equipment metadata leaf.
-    pub equipment: String,
-    /// Collector status leaf.
-    pub status: String,
-}
 /// Complete output spelling table; roles and domain values remain independent.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Layout {
     /// Topic names, not transport semantics.
-    pub topics: Topics,
+    pub topics: kyubi_payload::Topics,
     /// Optional neutral context document spelling for installed publishers.
     pub context: Option<kyubi_sink_context::publication::Layout>,
     /// Installed context capability adds a join identity; standalone legacy encoders keep their bytes.
