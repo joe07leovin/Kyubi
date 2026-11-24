@@ -63,6 +63,11 @@ def environment(require_java=False, docker=False):
         maven_user.mkdir(parents=True, exist_ok=True)
         env["MAVEN_USER_HOME"] = str(maven_user)
     env.update(POLICY["environment"])
+    # sccache shares compiled dependencies between worktrees and runs when it is installed;
+    # without it nothing changes and nothing is said (build diet).
+    sccache = shutil.which("sccache", path=env.get("PATH"))
+    if sccache and not env.get("RUSTC_WRAPPER"):
+        env["RUSTC_WRAPPER"] = sccache
     if docker:
         env.update(POLICY["docker_environment"])
     env["KYUBI_TEST_PLUGIN_PYTHON"] = sys.executable
