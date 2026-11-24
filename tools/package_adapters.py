@@ -116,6 +116,18 @@ def catalogue(pins):
     return "\n".join(lines)
 
 
+def only(packages, ids):
+    """The packages whose ids are listed, in plan order; every package when no list is given."""
+    if not ids:
+        return packages
+    wanted = [i.strip() for i in ids.split(",") if i.strip()]
+    known = {p["id"] for p in packages}
+    unknown = [i for i in wanted if i not in known]
+    if unknown:
+        raise SystemExit(f"not shipped package ids: {', '.join(unknown)}; valid: {', '.join(sorted(known))}")
+    return [p for p in packages if p["id"] in wanted]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--plan", action="store_true", help="print what would be made, as JSON")
@@ -124,8 +136,9 @@ def main():
     parser.add_argument("--built", type=Path, help="the folder of built binaries")
     parser.add_argument("--build", action="store_true", help="cargo build the crates first")
     parser.add_argument("--target-dir", type=Path, help="CARGO_TARGET_DIR for --build")
+    parser.add_argument("--only", help="comma-separated package ids: make only these (tests); unknown ids are refused")
     args = parser.parse_args()
-    packages = plan()
+    packages = only(plan(), args.only)
     if args.crates:
         print(" ".join(f"-p {crate}" for crate in sorted({p["crate"] for p in packages})))
         return

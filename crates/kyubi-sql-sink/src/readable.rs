@@ -31,6 +31,8 @@ pub struct Readable {
     pub quality: Option<u8>,
     /// Native status bits.
     pub native_status: Option<u32>,
+    /// Engineering unit, when the source described one.
+    pub unit: Option<String>,
 }
 impl Readable {
     /// Project only fields present in the immutable raw record.
@@ -50,6 +52,7 @@ impl Readable {
             value_text: None,
             quality: None,
             native_status: None,
+            unit: None,
         };
         if let Record::RawPayload(v) = e.record() {
             r.source_time_ms = v.t_origin.map(|t| t.get());
@@ -60,6 +63,26 @@ impl Readable {
             r.value_type = Some(v.channel.encoding.name().into());
             r.quality = v.source_quality.map(|q| q.class.code());
             r.native_status = v.source_quality.and_then(|q| q.native);
+            if v.channel.encoding == PayloadEncoding::Json
+                && let Some(reading) =
+                    kyubi_adapter_contract::sample_reading::read(v.payload.as_bytes())
+            {
+                // A self-describing source's sample document: its typed value and stamps.
+                use kyubi_adapter_contract::sample_reading::Value as V;
+                r.value_type = Some(reading.value.type_name().into());
+                r.source_time_ms = r.source_time_ms.or(reading.time_ms);
+                r.quality = r.quality.or(reading.quality);
+                r.unit = reading.unit;
+                match reading.value {
+                    V::Scalar(ScalarValue::Signed(x)) => r.value_i64 = Some(x),
+                    V::Scalar(ScalarValue::Unsigned(x)) => r.value_u64 = Some(x),
+                    V::Scalar(ScalarValue::Boolean(x)) => r.value_bool = Some(x),
+                    V::Scalar(ScalarValue::Float32(x)) => r.value_f64 = Some(f64::from(x)),
+                    V::Scalar(ScalarValue::Float64(x)) => r.value_f64 = Some(x),
+                    V::Text(x) | V::Json(x) => r.value_text = Some(x),
+                }
+                return r;
+            }
             match v.channel.encoding.decode_scalar(v.payload.as_bytes()) {
                 Some(ScalarValue::Signed(x)) => r.value_i64 = Some(x),
                 Some(ScalarValue::Unsigned(x)) => r.value_u64 = Some(x),

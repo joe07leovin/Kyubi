@@ -874,6 +874,9 @@ pub(crate) struct Ports {
     presentations: crate::presentation::Cache,
     /// One writer of the uploads folder at a time.
     uploads: Mutex<()>,
+    /// Who signed a set-up whose points could not be offered to name yet (the mapping was busy);
+    /// the check of held rules tries again until they are.
+    naming_pending: Mutex<Option<String>>,
     /// The packages that came with the program and the last install of some.
     packages: packages_port::Packages,
 }
@@ -978,6 +981,7 @@ impl Ports {
             learning: context.learning.clone(),
             presentations: crate::presentation::Cache::default(),
             uploads: Mutex::new(()),
+            naming_pending: Mutex::new(None),
             packages: packages_port::Packages::default(),
         });
         // Prepare the stored mapping once off the request path, so the first screen to open
@@ -988,6 +992,13 @@ impl Ports {
             .name("screens-prepare".into())
             .spawn(move || {
                 if let Some(ports) = warm.upgrade() {
+                    // Sources set up before this start whose points were never offered to name
+                    // (the demo plant's points are the demo's own, never added).
+                    if !ports.demo
+                        && let Err(e) = ports.name_candidates(ENGINE)
+                    {
+                        tracing::warn!("the points to name were not added: {e:#}");
+                    }
                     let _ = ports.prepared();
                 }
             })
@@ -1006,6 +1017,7 @@ impl Ports {
                     if let Err(e) = ports.wake_waiting_rules() {
                         tracing::debug!("rules held for their tags not checked: {e:?}");
                     }
+                    ports.retry_naming();
                 }
             })
             .context("cannot start the check of rules held for their tags")?;
@@ -2969,6 +2981,10 @@ mod setup;
 mod ask_setup_port;
 #[path = "front_door_learning_port.rs"]
 mod learning_port;
+#[path = "front_door_naming.rs"]
+mod naming;
+/// Who the engine itself is in the mapping's history, for the points it offers to name.
+const ENGINE: &str = "kyubi";
 #[path = "front_door_packages.rs"]
 mod packages_port;
 #[path = "front_door_rules.rs"]

@@ -63,15 +63,17 @@ export function Tags() {
         <a href="#/setup?step=outputs">{t.footNext}</a>
       </div>
     ) : null}
-    <Show state={state}>
-      {(view) => view.total === 0 && search === '' && selectedRows.size === 0 ? <EmptyState text={t.none} /> : (
-        <TagsBody view={view} pattern={pattern ?? view.pattern} pages={pages}
-          onPattern={(value) => { pages.first(); setPattern(value); }} show={show}
-          onShow={(value) => { pages.first(); setShow(value); }} search={search}
-          onSearch={(value) => { pages.first(); setSearch(value); }}
-          selectedRows={selectedRows} setSelectedRows={setSelectedRows} skipped={skipped} setSkipped={setSkipped} />
-      )}
-    </Show>
+    {state.kind === 'refused' && state.code === 'not_found' ? <EmptyState text={t.noneYet} /> : (
+      <Show state={state}>
+        {(view) => view.total === 0 && search === '' && selectedRows.size === 0 ? <EmptyState text={t.none} /> : (
+          <TagsBody view={view} pattern={pattern ?? view.pattern} pages={pages}
+            onPattern={(value) => { pages.first(); setPattern(value); }} show={show}
+            onShow={(value) => { pages.first(); setShow(value); }} search={search}
+            onSearch={(value) => { pages.first(); setSearch(value); }}
+            selectedRows={selectedRows} setSelectedRows={setSelectedRows} skipped={skipped} setSkipped={setSkipped} />
+        )}
+      </Show>
+    )}
     {setup ? (
       <div className="step-foot">
         <a className="btn-2" href="#/setup?step=sources">{t.footBack}</a>
@@ -322,6 +324,7 @@ function PositionCard({ at, column, view, role, meanings, onRole, onMeaning }: {
         {view.levels.map((l) => <option key={l.column} value={l.column}>{l.header}</option>)}
         <option value="">{t.ignore}</option>
       </select>
+      {column.proposed !== null && role === column.role && role !== '' ? <p className="help">{t.proposed(column.proposed)}</p> : null}
       <p className="help">{column.typed ? t.typed(n, column.distinct) : t.position(n, column.distinct)}</p>
       {long && all ? <TextField id={`position-find-${String(n)}`} label={t.findValue(n)} value={find} onChange={setFind} /> : null}
       <div className="position-values" role="group" aria-label={t.valuesOf(n)}>

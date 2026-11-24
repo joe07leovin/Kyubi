@@ -20,6 +20,15 @@ class PackageAdapters(unittest.TestCase):
         self.assertEqual(cards - landed, set())
         self.assertEqual(len({p["name"] for p in planned}), len(planned))
 
+    def test_only_keeps_the_listed_ids_and_refuses_unknown_ones(self):
+        planned = package_adapters.plan()
+        kept = package_adapters.only(planned, "native-mqtt-in")
+        self.assertEqual([p["id"] for p in kept], ["native-mqtt-in"])
+        self.assertEqual(package_adapters.only(planned, None), planned)
+        with self.assertRaises(SystemExit) as refused:
+            package_adapters.only(planned, "native-mqtt-in,no-such-adapter")
+        self.assertIn("no-such-adapter", str(refused.exception))
+
     def test_the_catalogue_fits_the_install_limit(self):
         limit = tomllib.loads((ROOT / "config/host-defaults.toml").read_text())["packages"]["versions"]
         self.assertLessEqual(len(package_adapters.plan()), limit)
