@@ -30,3 +30,8 @@ Points (choose from what Browse found), then Check and sign.
   (and the choices served with each field settled).
 - web: decoders and fixtures carry `essential` and `field`; the fake front door names `host` in its
   simulated refusal.
+
+## Proof
+
+Affected run at 6175ca9c (base origin/main-work/test, 113 crates): fmt, clippy, architecture, web
+ok; tests fail only on the collector NTFS test (fixed on main-work/collector-test-fs).
