@@ -205,6 +205,8 @@
   /* Every field (input, textarea, select, file): 8px above and below, 12px at the sides. */
   --field-pad-block: var(--space-2);
   --field-pad-inline: 12px;
+  /* A row in a list (a source in the flow, a version): 12px at the sides. */
+  --row-pad-inline: 12px;
   --disabled: 0.5;
   --column-min: 440px;
   /* A card in a row of cards (Site › Tags positions): four fit at 1280 px. */

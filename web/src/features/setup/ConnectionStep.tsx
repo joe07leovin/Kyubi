@@ -14,6 +14,7 @@ import { AdapterIcon } from '../../components/AdapterIcon';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Table } from '../../components/Table';
 import { TECHNICAL, TextField } from '../../components/TextField';
+import { Truncate } from '../../components/Truncate';
 import { InlineAsk } from '../../components/InlineAsk';
 import { useTextDraft } from '../../app/textDraft';
 import { en } from '../../strings/en';
@@ -412,7 +413,7 @@ function CertificateField({ id, field, kept, picked = false, busy, upload }: {
       <span className="caption" id={`${id}-label`}>{field.label}</span>
       {has && !replacing ? (
         <div className="certificate-summary">
-          <p>{fileName === null || kept === null ? null : <span className="mono">{fileName}</span>}<span>{summary}</span></p>
+          <p>{fileName === null || kept === null ? null : <Truncate text={fileName} mono />}<Truncate text={summary} /></p>
           <button type="button" className="btn-2" disabled={busy} onClick={() => { setReplacing(true); }}>{t.replace}</button>
         </div>
       ) : <>

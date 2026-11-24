@@ -7,6 +7,7 @@
 import { createRequire } from 'node:module';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { layoutProblems, longTextProblems, lengthened } from './layout.mjs';
 
 // Playwright as installed on the machine (a global install resolves through require only).
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -48,6 +49,8 @@ const packages = { ...contract.packages, installing: false, last: [], bundled: c
 /** Set while a Sources or Outputs shot is taken: the box's installed adapters are the real bundled
  * cards (In for Sources, Out for Outputs), each with the simulator's own set-up form shape. */
 let realCatalogue = false;
+/** Set for the long-text pass: every free-text value the engine answers is 500 characters. */
+let longText = false;
 const claude = { ...contract.ask_setup, provider: 'claude', ready: true, reason: null, key_stored: true };
 
 async function stub(page, { ask = false } = {}) {
@@ -67,8 +70,11 @@ async function stub(page, { ask = false } = {}) {
     }
     const sample = looks[body.operation];
     const real = await route.fetch();
-    if (real.status() < 400 || sample === undefined) { return route.fulfill({ response: real }); }
-    return route.fulfill({ json: sample });
+    if (real.status() < 400 || sample === undefined) {
+      if (!longText || real.status() >= 400) { return route.fulfill({ response: real }); }
+      return route.fulfill({ json: lengthened(await real.json()) });
+    }
+    return route.fulfill({ json: longText ? lengthened(sample) : sample });
   });
 }
 
@@ -113,13 +119,22 @@ async function setupAt(page, target) {
   const name = page.getByLabel('Site name');
   if (await name.count() > 0 && (await name.inputValue()) === '') { await name.fill('Site A'); }
   for (let tries = 0; tries < 16; tries += 1) {
+    // Tag names opens Site › Tags with the step band: its Next goes on.
+    if (await page.locator('[aria-current="step"]').count() === 0) {
+      if (target === 'Tag names') { break; }
+      const onward = page.locator('.step-band').getByRole('link', { name: /^Next/u }).or(page.locator('.step-band').getByRole('button', { name: /^Next/u }));
+      if (await onward.count() === 0) { break; }
+      await onward.first().click();
+      await page.waitForTimeout(2000);
+      continue;
+    }
     const at = ((await page.locator('[aria-current="step"]').first().textContent()) ?? '').replace(/^\d+/u, '').trim();
     if (at === target) { break; }
     const next = main.getByRole('button', { name: /^Next/u }).last();
     if (await next.count() === 0) { break; }
     if (await next.isDisabled()) {
-      if (await button(/^Edit$/u).count() > 0) {
-        await button(/^Edit$/u).click();
+      if (await button(/^Edit\b/u).count() > 0) {
+        await button(/^Edit\b/u).click();
       } else if (await button(/^Add Simulated (reader|sender)/u).count() > 0) {
         await button(/^Add Simulated (reader|sender)/u).click();
         await page.waitForTimeout(600);
@@ -128,7 +143,7 @@ async function setupAt(page, target) {
         await button(/Add to site/u).click();
       }
       await page.waitForTimeout(1200);
-      await button(/^Test$/u).click().catch(() => {});
+      await button(/^(Test|Check settings)$/u).click().catch(() => {});
       await page.waitForTimeout(2500);
       continue;
     }
@@ -196,7 +211,7 @@ async function wizard(page, theme, w, h, only) {
   await page.evaluate((t) => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme: t, askOpen: false, dismissedFault: null })); }, theme);
   await page.reload();
   await page.waitForSelector('#first-run-code');
-  const shot = async (name) => { if (name.includes(only)) { await page.screenshot({ path: join(V27, `${name}.png`) }); made += 1; } };
+  const shot = async (name) => { if (name.includes(only)) { await page.screenshot({ path: join(V27, `${name}.png`) }); await checked(page, name); made += 1; } };
   if (w === 1280) { await shot(`install-wizard.built-step1-why-${w}x${h}-${theme}`); }
   await page.fill('#first-run-code', '4821-7736');
   await page.fill('#first-run-name', 'Anna');
@@ -224,6 +239,11 @@ const polish = { home: '#/', site: '#/site', model: '#/model', rules: '#/rules',
 const only = process.argv[2] ?? '';
 const browser = await chromium.launch();
 let made = 0;
+/** Every screen shot passes the layout check (tools/screens/layout.mjs); a failure fails the run. */
+const failures = [];
+async function checked(page, shot) {
+  for (const problem of await layoutProblems(page)) { failures.push(`${shot}: ${problem}`); }
+}
 for (const theme of THEMES) {
   for (const [w, h] of SIZES) {
     const context = await browser.newContext({ viewport: { width: w, height: h } });
@@ -232,8 +252,13 @@ for (const theme of THEMES) {
     await signIn(page, theme);
     for (const [name, reach] of Object.entries(shots)) {
       if (!name.includes(only)) { continue; }
-      await reach(page);
+      try { await reach(page); } catch (error) {
+        failures.push(`${name}-${w}x${h}-${theme}: could not be reached: ${String(error).split('\n')[0]}`);
+        if (process.env.KYUBI_SHOTS_FAILED !== undefined) { await page.screenshot({ path: join(process.env.KYUBI_SHOTS_FAILED, `${name}-${w}x${h}-${theme}.png`) }); }
+        continue;
+      }
       await page.screenshot({ path: join(V27, `${name}-${w}x${h}-${theme}.png`) });
+      await checked(page, `${name}-${w}x${h}-${theme}`);
       made += 1;
     }
     if ('install-wizard'.includes(only) || only.startsWith('install-wizard')) {
@@ -245,6 +270,7 @@ for (const theme of THEMES) {
       if (!`polish-${name}`.includes(only)) { continue; }
       await open(page, route);
       await page.screenshot({ path: join(V27, 'ux-polish', `${name}.after-${w}x${h}-${theme}.png`) });
+      await checked(page, `polish-${name}-${w}x${h}-${theme}`);
       made += 1;
     }
     await context.close();
@@ -275,5 +301,27 @@ if ('ask-setup'.includes(only) || only.startsWith('ask-setup')) {
     await context.close();
   }
 }
+// The long-text pass (owner 2026-11-23): every screen again with 500-character values, at the
+// smallest size: nothing wraps mid-word, overflows its box or widens the page.
+if (process.env.KYUBI_SHOTS_LONG === '1') {
+  // Opt-in until every screen truncates its values (tasks/lanes/layout-check.md lists what fails).
+  longText = true;
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const page = await context.newPage();
+  await stub(page, { ask: true });
+  await signIn(page, 'light');
+  for (const [name, reach] of [...Object.entries(shots).filter(([n]) => !n.startsWith('setup')), ...Object.entries(polish).map(([n, route]) => [`polish-${n}`, (p) => open(p, route)])]) {
+    if (!name.includes(only)) { continue; }
+    try { await reach(page); } catch (error) { failures.push(`${name} long text: could not be reached: ${String(error).split('\n')[0]}`); continue; }
+    for (const problem of await longTextProblems(page)) { failures.push(`${name} long text: ${problem}`); }
+  }
+  await context.close();
+  longText = false;
+}
 await browser.close();
 console.log(`made ${made} screenshots`);
+if (failures.length > 0) {
+  console.error(`layout check failed on ${failures.length} point(s):`);
+  for (const failure of failures) { console.error(`  ${failure}`); }
+  process.exitCode = 1;
+}

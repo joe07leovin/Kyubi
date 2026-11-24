@@ -30,7 +30,7 @@ export function HomeScreen() {
     return <>
       <ScreenHeader title={r.allSites} sub={r.siteSummary(view.sources.length + view.not_shown, faults, warningCount)} actions={<a className="btn-2" href="#/setup">{en.setup.newSite}</a>} />
       <ListDetail variant="overview" list={<>
-        <Panel title={h.map} actions={<p className="help">{en.r3.pickSite}</p>}><FlowMap columns={flow.columns} links={flow.links} selected={selected || `site:${o.site?.id ?? o.collector}`} onSelect={setSelected}></FlowMap></Panel>
+        <Panel title={h.map} actions={<p className="help">{en.r3.pickSite}</p>}><div className="panel-body"><FlowMap columns={flow.columns} links={flow.links} selected={selected || `site:${o.site?.id ?? o.collector}`} onSelect={setSelected}></FlowMap></div></Panel>
         <Panel title={r.sites}><Table caption={r.sites} rows={[view]} rowKey={() => o.site?.id ?? o.collector} columns={[
           { key: 'site', header: r.siteColumns.site, cell: () => <SourceCell name={name} detail={o.site?.purpose ?? r.siteSetup} /> }, { key: 'sources', header: r.siteColumns.sources, align: 'end', cell: () => en.r3.sourcesStopped(view.sources.length + view.not_shown, stopped.length) }, { key: 'outputs', header: r.siteColumns.outputs, align: 'end', cell: () => en.count(o.outputs.length + o.outputs_not_shown) },
         ]} /></Panel>

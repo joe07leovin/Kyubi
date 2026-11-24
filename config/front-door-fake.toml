@@ -3,7 +3,8 @@ at_ms = 1763140000000
 rows = 2
 lag_records = 3
 audit_entries = 4096
-jobs = 8
+# Changes kept per run: enough for the screenshot tool to walk set-up at every size and theme.
+jobs = 64
 job_steps = 20
 job_step_ms = 10
 # Screen views of the simulated plant (slice 1): numbers the page reads, and fixture size.

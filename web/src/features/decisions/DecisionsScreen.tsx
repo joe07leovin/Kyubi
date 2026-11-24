@@ -20,7 +20,8 @@ import { DecisionTable, confirmable } from '../../components/DecisionTable';
 import { EmptyState } from '../../components/EmptyState';
 import { Pager } from '../../components/Pager';
 import { ScreenHeader } from '../../components/ScreenHeader';
-import { ViewTabs, type Tab } from '../../components/ViewTabs';
+import { TabPanel } from '../../components/TabPanel';
+import type { Tab } from '../../components/ViewTabs';
 import { en } from '../../strings/en';
 import { queryKeys } from '../../api/queryKeys';
 
@@ -58,7 +59,7 @@ export function DecisionsScreen() {
   const shown: Filter = tabs.find((x) => x.id === filter && x.soon === undefined)?.id ?? 'all';
   return <>
     <ScreenHeader title={en.nav.decisions} />
-    <ViewTabs label={d.filters} tabs={tabs} selected={shown} onSelect={setFilter} />
+    <TabPanel label={d.filters} tabs={tabs} selected={shown} onSelect={setFilter}>
     {decide.said === null ? null : <p className={decide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{decide.said.kind === 'done' ? en.model.done : decide.said.kind === 'refused' ? en.refused[decide.said.code] : en.unreachable.title}</p>}
     {pending === null || state.kind !== 'ready' ? null : (
       <Question pending={pending} kinds={state.data.evidence} busy={decide.busy} onCancel={() => { setPending(null); }} onConfirm={(evidence) => { decide.run(pending.view, pending.edits(evidence), () => { setPending(null); }); }} />
@@ -103,6 +104,7 @@ export function DecisionsScreen() {
         </tbody>
       </table>
     )}
+    </TabPanel>
   </>;
 }
 

@@ -27,6 +27,7 @@ export function Drawings() {
   const [state, reload] = usePoll((client, signal) => client.documents(search, settings.page_items, signal), `documents:${search ?? ''}`);
   return (
     <Panel title={en.model.tabs.drawings}>
+      <div className="panel-body">
       <Upload client={client} />
       <form className="documents-search" role="search" onSubmit={(e) => { e.preventDefault(); setSearch(words.trim() === '' ? null : words.trim()); }}>
         <label htmlFor="documents-find" className="caption">{t.search}</label>
@@ -35,6 +36,7 @@ export function Drawings() {
         <span className="help">{t.searchHelp}</span>
       </form>
       <Show state={state}>{(view) => <Body view={view} searched={search !== null} reload={reload} />}</Show>
+      </div>
     </Panel>
   );
 }
