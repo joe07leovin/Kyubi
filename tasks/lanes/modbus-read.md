@@ -15,3 +15,9 @@ SCADA/HMI project reader; map cross-check; S7, CIP and OPC DA read adapters.
 ## Result
 | Part | Commit | What |
 |---|---|---|
+| 1 package | 85c866e4 | native-modbus-read: TCP and RTU-over-TCP, functions 1-4 only, batches, polling groups, limits in policy.toml; in-process simulator tests, installed contract, wire probe (simulate.py) |
+| 2 maps, identity, physics | 40b42cd4 | kyubi-register-map: packs as strict TOML, choose() by identity or model register, shape fingerprints and type/order proposals, physics checks as data (context/register-maps/physics.toml); EXAMPLE meter and drive packs; `the_physics_proves_a_right_meter_map_and_finds_a_wrong_one` |
+| 1+4 identity, probe | 953f2159 | Browse with a probe: FC 43/14 identity, bounded rounds, browse names with values; `identity_first_then_a_bounded_probe_reports_what_it_saw` |
+| 3 import | 138da0b4 | kyubi-documents registers: CSV/text tables and manual PDF rows to register findings (row as evidence); proposed_pack; kind registers |
+| 5 coverage | (this commit) | packaging/must-ship.toml; `package_adapters.py --coverage`; bundle's last line; `test_the_bundle_reports_which_must_ship_read_adapters_are_missing` (S7, EtherNet/IP, OPC DA missing) |
+| waits | | Excel register lists (save as CSV; no xlsx reader in the documents engine); real makers' maps with licences; the engine side of discovery (turning probe names into proposals in the screens); SCADA reader, cross-check, S7, CIP, OPC DA next |

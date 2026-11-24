@@ -7,6 +7,7 @@ inside the generic package it names. There is no list here.
     python3 tools/package_adapters.py --plan                     # what would be made, no build
     python3 tools/package_adapters.py --out target/release/packages --built target/release
     python3 tools/package_adapters.py --out ... --built ... --build  # cargo build them first
+    python3 tools/package_adapters.py --coverage                 # the must-ship reads missing
 """
 import argparse
 import hashlib
@@ -48,6 +49,13 @@ def plan(connectors=ROOT / "connectors"):
             raise SystemExit(f"{folder.name} ships in {of}, which no card packages")
         carrier["profiles"].append(folder)
     return packages
+
+
+def coverage(packages, must=ROOT / "packaging/must-ship.toml"):
+    """The must-ship read protocols no planned package covers (packaging/must-ship.toml)."""
+    names = {p["name"] for p in packages}
+    wanted = tomllib.loads(Path(must).read_text(encoding="utf-8"))["read"]
+    return [w["protocol"] for w in wanted if not names & set(w["packages"])]
 
 
 def build(packages, target_dir):
@@ -113,8 +121,15 @@ def main():
     parser.add_argument("--built", type=Path, help="the folder of built binaries")
     parser.add_argument("--build", action="store_true", help="cargo build the crates first")
     parser.add_argument("--target-dir", type=Path, help="CARGO_TARGET_DIR for --build")
+    parser.add_argument("--coverage", action="store_true", help="say which must-ship read adapters are missing; exit 1 if any")
     args = parser.parse_args()
     packages = plan()
+    if args.coverage:
+        missing = coverage(packages)
+        for protocol in missing:
+            print(f"missing read adapter: {protocol}")
+        print("every must-ship read adapter is in the bundle" if not missing else f"{len(missing)} must-ship read adapters missing")
+        raise SystemExit(1 if missing else 0)
     if args.crates:
         print(" ".join(f"-p {crate}" for crate in sorted({p["crate"] for p in packages})))
         return
@@ -133,6 +148,9 @@ def main():
     pins = [(p["name"], make(p, args.built, args.out)) for p in packages]
     (args.out / "catalog.toml").write_text(catalogue(pins), encoding="utf-8")
     print(f"PACKAGED {len(pins)} packages into {args.out}")
+    missing = coverage(packages)
+    print("COVERAGE every must-ship read adapter is in the bundle" if not missing
+          else "COVERAGE missing read adapters: " + "; ".join(missing))
 
 
 if __name__ == "__main__":
