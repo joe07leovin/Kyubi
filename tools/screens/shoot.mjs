@@ -245,6 +245,26 @@ const shots = {
     await details.scrollIntoViewIfNeeded();
     await p.getByText('I reviewed this draft revision.', { exact: true }).waitFor();
   },
+  'sign-review-unavailable.built': async (p) => {
+    await p.route('**/v1/look', async (route) => {
+      if (route.request().postDataJSON()?.operation !== 'setup_draft') { return route.fallback(); }
+      const response = await route.fetch();
+      if (!response.ok()) { return route.fulfill({ response }); }
+      const view = await response.json();
+      const connection = (id, adapter, address, points) => ({
+        id, adapter, version: '1.0.0', values: { address }, points, secrets: {}, found: [],
+        test: { at_ms: Date.now(), ok: true, cause: null }, replaces: false, certificates: {},
+      });
+      const draft = { ...view.draft, site_name: 'Packaging hall', schema: 'isa95', signed: null,
+        sources: [{ ...connection('press', 'simulated-reader', 'press.local', ['D:100']), replaces: true }],
+        outputs: [connection('broker', 'simulated-sender', 'broker.local', [])],
+      };
+      const shown = { ...view, draft, active: null };
+      return route.fulfill({ json: longText ? lengthened(shown) : shown });
+    });
+    await open(p, '#/setup?step=sign');
+    await p.getByText('Signing still applies the new settings.', { exact: false }).scrollIntoViewIfNeeded();
+  },
   'duration-editor.built': async (p) => {
     await p.route('**/v1/look', async (route) => {
       if (route.request().postDataJSON()?.operation !== 'setup_choices') { return route.fallback(); }
