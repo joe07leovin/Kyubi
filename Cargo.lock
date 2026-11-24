@@ -2645,6 +2645,7 @@ dependencies = [
  "kyubi-fs",
  "kyubi-names",
  "kyubi-profiler",
+ "kyubi-register-map",
  "kyubi-security",
  "regex",
  "serde",
