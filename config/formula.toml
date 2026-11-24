@@ -42,3 +42,7 @@ source_skew_ms = 300000
 
 # Results waiting to be sealed; beyond it a window stays pending and is retried.
 max_pending = 10000
+
+# Meanings one input may name (stopped, running, fault), and raw values a site's binding may map
+# to them from its model.
+max_meanings = 64

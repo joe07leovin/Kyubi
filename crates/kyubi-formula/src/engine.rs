@@ -36,6 +36,14 @@ pub enum Source {
         /// JSON pointer to the field.
         field: String,
     },
+    /// A source channel whose raw values mean these states, as the site's model says (raw value
+    /// as written, `1`, `true`, `RUN`, to a meaning the pack's input names).
+    Meanings {
+        /// The channel.
+        channel: ChannelId,
+        /// Raw value to meaning.
+        meanings: BTreeMap<String, String>,
+    },
 }
 
 /// A machine, a line, a site: a name, its inputs and its members. The engine knows no levels.
@@ -113,6 +121,8 @@ enum Bind {
 struct Bound {
     inputs: BTreeMap<String, Bind>,
     members: Vec<String>,
+    /// Input name to the model's raw value to meaning map, for inputs bound with meanings.
+    states: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 #[derive(Debug, Clone)]
@@ -245,6 +255,7 @@ impl Formulas {
         let mut bound = Bound {
             inputs: BTreeMap::new(),
             members: instance.members.clone(),
+            states: BTreeMap::new(),
         };
         for (name, source) in &instance.inputs {
             let Some(input) = self.catalogue.input(name) else {
@@ -259,7 +270,42 @@ impl Formulas {
                     }
                     Bind::Fixed(*v)
                 }
-                Source::Channel(id) => Bind::History(format!("c\0{id}\0{name}")),
+                Source::Channel(id) => {
+                    if !input.meanings.is_empty() {
+                        return Err(fail(format!(
+                            "{name}: its meanings come from the model; bind it with them"
+                        )));
+                    }
+                    Bind::History(format!("c\0{id}\0{name}"))
+                }
+                Source::Meanings { channel, meanings } => {
+                    if !matches!(input.kind, InputKind::State(_)) {
+                        return Err(fail(format!("{name}: only a state input takes meanings")));
+                    }
+                    if meanings.is_empty() || meanings.len() > self.settings.max_meanings {
+                        return Err(fail(format!(
+                            "{name}: 1 to {} raw values with their meanings",
+                            self.settings.max_meanings
+                        )));
+                    }
+                    let named: Vec<&String> = match &input.kind {
+                        InputKind::State(states) if input.meanings.is_empty() => {
+                            states.values().collect()
+                        }
+                        _ => input.meanings.iter().collect(),
+                    };
+                    if let Some((raw, meaning)) = meanings.iter().find(|(raw, meaning)| {
+                        raw.is_empty()
+                            || raw.chars().count() > self.settings.name_chars
+                            || !named.contains(meaning)
+                    }) {
+                        return Err(fail(format!(
+                            "{name}: {raw:?} means {meaning:?}, which is not one of its meanings"
+                        )));
+                    }
+                    bound.states.insert(name.clone(), meanings.clone());
+                    Bind::History(format!("c\0{channel}\0{name}"))
+                }
                 Source::Business {
                     scope,
                     entity_kind,
@@ -301,7 +347,7 @@ impl Formulas {
                 users.push((changed.name.clone(), name.clone()));
             }
             match source {
-                Source::Channel(id) => {
+                Source::Channel(id) | Source::Meanings { channel: id, .. } => {
                     let keys = self.channels.entry(*id).or_default();
                     if !keys.contains(&key) {
                         keys.push(key);
@@ -338,6 +384,34 @@ impl Formulas {
     /// Results to seal, oldest first; the queue is empty afterwards.
     pub fn take(&mut self) -> Vec<FormulaRecord> {
         self.results.drain(..).collect()
+    }
+
+    /// A result already sealed (read back from the results' log after a restart): the same
+    /// figure for the same window is not sealed again, a changed one becomes the next revision.
+    /// A result of a formula no longer loaded, or of another version of it, is ignored.
+    pub fn remember(&mut self, result: &FormulaResult) {
+        let Some(i) = self.catalogue.position(&result.formula) else {
+            return;
+        };
+        if self.catalogue.formulas()[i].digest != result.digest {
+            return;
+        }
+        let key = (i, result.instance.clone(), result.from_ms);
+        if self
+            .sealed
+            .get(&key)
+            .is_some_and(|s| s.revision > result.revision)
+        {
+            return;
+        }
+        self.sealed.insert(
+            key,
+            Sealed {
+                outcome: result.outcome.clone(),
+                revision: result.revision,
+                result: result.clone(),
+            },
+        );
     }
 
     /// The last record taken in.
@@ -908,7 +982,7 @@ impl Formulas {
                 r.reference.seq.get()
             ));
         }
-        if let Some(InputKind::State(states)) = self.catalogue.input(input).map(|i| &i.kind)
+        if let Some(states) = view.states(input)
             && let Some(r) = inside
                 .clone()
                 .find(|r| !states.contains_key(&raw_text(&r.value.value)))
@@ -973,10 +1047,12 @@ impl kyubi_profiler::read::Feed for Formulas {
     }
 }
 
+/// A result as a number: a yes/no result seals 1 or 0.
 fn number(value: &Value) -> Option<(f64, &str)> {
     match value {
         Value::Integer(v, u) => Some((*v as f64, u)),
         Value::Quantity(v, u) => Some((v.get(), u)),
+        Value::Bool(b) => Some((f64::from(u8::from(*b)), "")),
         _ => None,
     }
 }
@@ -1065,6 +1141,18 @@ impl Window<'_> {
             .sealed
             .get(&(j, instance.to_owned(), self.from))
             .map(|s| s.outcome.clone())
+    }
+
+    /// What each raw value of a state input means here: the model's map from the binding, or
+    /// the pack's own list.
+    fn states(&self, name: &str) -> Option<&BTreeMap<String, String>> {
+        if let Some(states) = self.bound.states.get(name) {
+            return Some(states);
+        }
+        match &self.engine.catalogue.input(name)?.kind {
+            InputKind::State(states) => Some(states),
+            InputKind::Number(_) => None,
+        }
     }
 
     fn history(&self, name: &str) -> Option<(&History, i64)> {
@@ -1182,9 +1270,6 @@ impl View for Window<'_> {
         ))
     }
     fn state(&self, name: &str, value: &Value) -> Option<String> {
-        match &self.engine.catalogue.input(name)?.kind {
-            InputKind::State(states) => states.get(&raw_text(value)).cloned(),
-            InputKind::Number(_) => None,
-        }
+        self.states(name)?.get(&raw_text(value)).cloned()
     }
 }
