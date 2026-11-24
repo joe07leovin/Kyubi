@@ -414,6 +414,11 @@ impl Formulas {
         );
     }
 
+    /// Readings held in all input histories (what grows with the plant).
+    pub fn samples(&self) -> usize {
+        self.histories.values().map(|h| h.readings().len()).sum()
+    }
+
     /// The last record taken in.
     pub fn checkpoint(&self) -> Option<u64> {
         self.position

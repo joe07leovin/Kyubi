@@ -48,6 +48,9 @@ pub struct Settings {
     pub max_pending: usize,
     /// Meanings one input may name, and raw values one binding may map to them.
     pub max_meanings: usize,
+    /// The engine's budget on the engine bus, when it runs there.
+    #[serde(default)]
+    pub bus: Option<crate::bus::BusSettings>,
 }
 
 impl Settings {

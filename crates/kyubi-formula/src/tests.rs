@@ -1058,3 +1058,121 @@ mod statistics {
         assert!(error.contains("more than 10000 instances"), "{error}");
     }
 }
+
+/// The formula engine on the engine bus: results sealed in its own log; after a restart the
+/// log is read back first and nothing already sealed is sealed again.
+mod on_the_bus {
+    use super::*;
+    use kyubi_core::testing::InMemoryLogStore;
+    use kyubi_core::{LogStore, RowReader};
+    use kyubi_engine::Engine as _;
+
+    const HOUR: i64 = DAY + 10 * HOUR_MS;
+
+    fn bus_settings() -> BusSettings {
+        settings().bus.expect("config/formula.toml has [bus]")
+    }
+
+    fn engine() -> FormulaEngine {
+        let mut formulas = Formulas::new(Arc::new(shipped()), settings(), log());
+        formulas
+            .bind(Instance {
+                name: "p1".into(),
+                inputs: [(
+                    "status".to_owned(),
+                    Source::Meanings {
+                        channel: channel("p1", "status").id(),
+                        meanings: [("0", "stopped"), ("1", "running"), ("2", "fault")]
+                            .iter()
+                            .map(|(r, m)| ((*r).to_owned(), (*m).to_owned()))
+                            .collect(),
+                    },
+                )]
+                .into_iter()
+                .collect(),
+                members: Vec::new(),
+            })
+            .unwrap();
+        FormulaEngine::new(formulas, log(), &bus_settings()).unwrap()
+    }
+
+    fn reading(at: i64, value: f64) -> Record {
+        Record::RawPayload(RawReading {
+            channel: channel("p1", "status"),
+            payload: value.to_be_bytes().to_vec().into(),
+            run: RunId::new(1),
+            t_wall: TimestampMs::new(at),
+            t_origin: Some(TimestampMs::new(at)),
+            t_mono: MonoNs::new(0),
+            source_id: None,
+            source_quality: None,
+            late: None,
+        })
+    }
+
+    async fn raw() -> kyubi_engine::Logs {
+        let mut store = InMemoryLogStore::new(log());
+        let rows = [
+            (0, 0.0),
+            (10, 1.0),
+            (20, 2.0),
+            (25, 0.0),
+            (30, 1.0),
+            (65, 1.0),
+        ]
+        .iter()
+        .map(|(m, v)| reading(HOUR + m * MINUTE_MS, *v))
+        .collect();
+        store.append(rows).await.unwrap();
+        kyubi_engine::Logs::from([(log(), Arc::new(store) as Arc<dyn RowReader>)])
+    }
+
+    async fn results(out: &InMemoryLogStore) -> Vec<FormulaResult> {
+        out.rows_since(None, kyubi_core::Limit::new(10_000).unwrap())
+            .await
+            .unwrap()
+            .iter()
+            .filter_map(|e| match e.open::<FormulaRecord>() {
+                Some(Ok(FormulaRecord::Result(r))) => Some(r),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn results_are_sealed_in_its_own_log_and_never_twice_after_a_restart() {
+        let logs = raw().await;
+        let mut out = InMemoryLogStore::new(LogId::derived(EdgeId::new("edge-a").unwrap()));
+        let mut first = engine();
+        first.start(&logs, &mut out).await.unwrap();
+        let sealed = first
+            .step(TimestampMs::new(HOUR + 2 * HOUR_MS), &logs, &mut out)
+            .await
+            .unwrap();
+        assert!(sealed >= 5, "{sealed}");
+        let before = results(&out).await;
+        assert!(before.iter().any(|r| r.formula == "pump_starts"
+            && r.outcome
+                == Outcome::Value {
+                    value: 2.0,
+                    unit: "1".into(),
+                    uncertain: false
+                }));
+        // Restart: a new engine over the same raw log and its own log.
+        let mut again = engine();
+        again.start(&logs, &mut out).await.unwrap();
+        let resealed = again
+            .step(TimestampMs::new(HOUR + 2 * HOUR_MS), &logs, &mut out)
+            .await
+            .unwrap();
+        assert_eq!(
+            resealed,
+            0,
+            "sealed twice: {:?}",
+            &results(&out).await[before.len()..]
+        );
+        assert!(again.held_bytes() > 0);
+        assert_eq!(again.name(), "formulas");
+        assert!(again.results().contains("FormulaResult"));
+    }
+}

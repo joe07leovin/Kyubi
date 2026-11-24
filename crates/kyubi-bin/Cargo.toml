@@ -35,6 +35,7 @@ kyubi-business.workspace = true
 kyubi-command-contract.workspace = true
 kyubi-history-contract.workspace = true
 kyubi-health.workspace = true
+kyubi-formula = { path = "../kyubi-formula" }
 anyhow.workspace = true
 clap.workspace = true
 kyubi-base = { path = "../kyubi-base" }
