@@ -2,7 +2,7 @@
 //! (its sealed DocumentKept, DocumentEvidence, DocumentDecision and DocumentLinked records): at
 //! start it rebuilds the read side from that log (its checkpoint is the log position) and the
 //! passage index from the encrypted store; then it looks in the documents folder beside the
-//! configuration (`documents/dexpi`, `datasheets`, `logbooks`, `pids`) each refresh, stores
+//! configuration (`documents/dexpi`, `datasheets`, `logbooks`, `pids`, `plc`) each refresh, stores
 //! and seals each new version, and seals the decisions a person applies through the Context
 //! port. Settings: config/documents.toml or the site's copy.
 
@@ -22,12 +22,66 @@ use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 use sha2::{Digest as _, Sha256};
 
 /// The folders a document kind is put in, beside the configuration.
-const FOLDERS: [(&str, Kind); 4] = [
+const FOLDERS: [(&str, Kind); 5] = [
     ("dexpi", Kind::Dexpi),
     ("datasheets", Kind::Datasheet),
     ("logbooks", Kind::Logbook),
     ("pids", Kind::Pid),
+    ("plc", Kind::Plc),
 ];
+
+/// Read one document: a PLC program in a confined child of this program (no network, bounded
+/// memory, time and answer), every other kind here.
+fn read_document(
+    kind: Kind,
+    bytes: &[u8],
+    settings: &Settings,
+) -> Result<kyubi_documents::Read, kyubi_documents::Refused> {
+    if kind != Kind::Plc {
+        return kyubi_documents::read(kind, bytes, settings);
+    }
+    if bytes.len() > settings.document_bytes {
+        return Err(kyubi_documents::Refused(
+            "the document is larger than document_bytes".into(),
+        ));
+    }
+    let failed = |e: &dyn std::fmt::Display| kyubi_documents::Refused(e.to_string());
+    let program = std::env::current_exe().map_err(|e| failed(&e))?;
+    let limits = kyubi_sandbox::Limits::shipped().map_err(|e| failed(&e))?;
+    let answer = kyubi_sandbox::run(
+        &program,
+        kyubi_documents::plc::CONFINED_TASK,
+        &kyubi_documents::plc::confined_input(settings, bytes),
+        limits,
+    )
+    .map_err(|e| failed(&e))?;
+    kyubi_documents::Read::of(
+        1,
+        kyubi_documents::plc::confined_findings(&answer)?,
+        settings,
+    )
+}
+
+/// The confined child's side: when this program was started to read a PLC program, do it and
+/// return the exit code; `None` when it was started for anything else.
+pub fn confined_child(args: &[std::ffi::OsString]) -> Option<i32> {
+    if args.get(1).and_then(|a| a.to_str()) != Some(kyubi_sandbox::CHILD_ARGUMENT)
+        || args.get(2).and_then(|a| a.to_str()) != Some(kyubi_documents::plc::CONFINED_TASK)
+    {
+        return None;
+    }
+    let limits = match kyubi_sandbox::Limits::shipped() {
+        Ok(limits) => limits,
+        Err(e) => {
+            eprintln!("{e}");
+            return Some(3);
+        }
+    };
+    Some(kyubi_sandbox::child(
+        limits,
+        kyubi_documents::plc::confined_read,
+    ))
+}
 
 /// What the thread holds and the Look reads.
 struct Shared {
@@ -276,7 +330,7 @@ impl DocumentSide {
             };
             let read = self.shared.read().map(|s| {
                 s.documents
-                    .keep(&name, kind, &bytes, settings, at_ms)
+                    .keep_with(&name, kind, &bytes, settings, at_ms, read_document)
                     .and_then(|records| passages(kind, &bytes, settings).map(|p| (records, p)))
             });
             match read {

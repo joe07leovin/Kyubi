@@ -1,9 +1,9 @@
 //! The document engine's bounds and choices: config/documents.toml, or the site's copy beside its
 //! configuration. Data, never code.
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// Bounds and choices of the document engine.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
     /// Largest document read.
