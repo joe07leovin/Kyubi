@@ -72,10 +72,7 @@ function Body({ view, open }: { readonly view: RelationshipsView; readonly open:
             {view.has_part.length === 0 ? null : <><dt>{t.hasPart}</dt><dd>{view.has_part.map((n, i) => <span key={n.id}>{i === 0 ? null : t.and}<button type="button" className="linkish" onClick={() => { open(n.id); }}><Truncate text={n.label} /></button></span>)}{view.has_part_not_shown > 0 ? <span className="help">{t.more(view.has_part_not_shown)}</span> : null}</dd></>}
             {[...byWord(view.links_out), ...byWord(view.links_in)].map(([word, nodes]) => <Linked key={word} word={word} nodes={nodes} open={open} />)}
           </dl>
-          {view.links_in.length === 0 && view.links_out.length === 0 ? null : <div className="acts">
-            <button className="btn-2" type="button" disabled aria-describedby="relationship-removal-status">{t.remove}</button>
-            <span id="relationship-removal-status" className="help">{en.model.machineTabs.unavailable}</span>
-          </div>}
+          <RemoveLinks key={view.machine.id} view={view} />
         </section>
         {kind === null || view.rules.length === 0 ? null : (
           <section className="rel-section" aria-labelledby="rel-rules">
@@ -122,6 +119,57 @@ function byWord(links: readonly LinkedNode[]): readonly (readonly [string, reado
 
 function Linked({ word, nodes, open }: { readonly word: string; readonly nodes: readonly PlantNode[]; readonly open: (id: string) => void }) {
   return <><dt>{word}</dt><dd>{nodes.map((n, i) => <span key={n.id}>{i === 0 ? null : t.and}<button type="button" className="linkish" onClick={() => { open(n.id); }}><Truncate text={n.label} /></button></span>)}</dd></>;
+}
+
+function RemoveLinks({ view }: { readonly view: RelationshipsView }) {
+  const { client } = useEngine();
+  const change = useEngineChange();
+  const cache = useQueryClient();
+  const [target, choose] = useState<{ from: string; relation: string; to: string; label: string } | null>(null);
+  const [why, setWhy] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<Outcome | null>(null);
+  const removal = (link: LinkedNode, incoming: boolean) => {
+    const from = incoming ? link.node : view.machine;
+    const to = incoming ? view.machine : link.node;
+    const word = view.link_kinds.find((kind) => kind.id === link.relation)?.forward ?? link.word;
+    return { from: from.id, relation: link.relation, to: to.id, label: `${from.label} ${word} ${to.label}` };
+  };
+  const links = [...view.links_out.map((link) => removal(link, false)), ...view.links_in.map((link) => removal(link, true))];
+  return <>
+    {links.length === 0 ? null : <ul className="plain stack stack-rows">{links.map((link) =>
+      <li key={JSON.stringify([link.from, link.relation, link.to])}>
+        <button className="linkish" type="button" disabled={busy} onClick={() => { choose(link); setWhy(''); setResult(null); }}>
+          <Truncate text={t.removeLink(link.label)} />
+        </button>
+      </li>,
+    )}</ul>}
+    {target === null ? null : <form className="rel-ask" onSubmit={(event) => {
+      event.preventDefault();
+      const reason = why.trim();
+      if (busy || reason === '') { return; }
+      setBusy(true);
+      setResult(null);
+      const { from, relation, to } = target;
+      void change(async () => {
+        const { digest } = await client.linkProposals();
+        const review = await client.reviewRelationship(digest, { operation: 'remove_relationship', from, relation, to, why: reason });
+        return client.apply(review);
+      }).then((outcome) => {
+        setBusy(false);
+        setResult(outcome);
+        if (outcome.kind === 'done') { choose(null); setWhy(''); }
+        void cache.invalidateQueries({ queryKey: queryKeys.engine });
+      });
+    }}>
+      <label htmlFor="remove-relationship-why">{t.removeWhy}</label>
+      <input id="remove-relationship-why" className="input" value={why} onChange={(event) => { setWhy(event.target.value); }} disabled={busy} required />
+      <Button type="submit" className="btn-2" busy={busy} disabled={why.trim() === ''}>{t.remove}</Button>
+      <button className="linkish" type="button" disabled={busy} onClick={() => { choose(null); }}>{t.cancelRemoval}</button>
+    </form>}
+    {result === null ? null : result.kind === 'done' ? <p role="status">{t.removalWaiting} <a href="#/decisions">{en.nav.decisions}</a></p>
+      : <p role="alert" className="field-problem">{result.kind === 'refused' ? en.refused[result.code] : en.unreachable.title}</p>}
+  </>;
 }
 
 /** Change a relationship (docs/designs/relationships.html): a sentence in the packs' words is

@@ -409,6 +409,19 @@ const shots = {
   'machine.built-now': async (p) => { await oneMachine(p); await open(p, '#/model?tab=plant&node=machine'); },
   'machine.built-documents': async (p) => { await oneMachine(p); await open(p, '#/model?tab=plant&node=machine&machine=documents'); },
   'machine.built-history': async (p) => { await oneMachine(p); await open(p, '#/model?tab=plant&node=machine&machine=history'); },
+  'relationship-remove.built': async (p) => {
+    await p.route('**/v1/look', (route) => {
+      const operation = route.request().postDataJSON()?.operation;
+      if (operation !== 'relationships' && operation !== 'measures') { return route.fallback(); }
+      const view = operation === 'relationships' ? contract.relationships
+        : { ...contract.measures, machine: contract.machines.page.items[0] };
+      return route.fulfill({ json: longText ? lengthened(view) : view });
+    });
+    await open(p, '#/model?tab=plant&node=machine&machine=relationships');
+    const remove = p.getByRole('button', { name: /^Remove /u }).first();
+    if (longText) { await remove.press('Enter'); } else { await remove.click(); }
+    await p.getByLabel('Why remove this relationship?').scrollIntoViewIfNeeded();
+  },
   'relationships.built': async (p) => { await oneMachine(p); await open(p, '#/model?tab=plant&node=machine&machine=relationships'); },
   // The operator journey of a relationship: said on the machine, waiting on Decisions, approved
   // there, then drawn on the machine (the fake engine keeps what it was told).

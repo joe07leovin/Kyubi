@@ -27,9 +27,6 @@ describe('a machine\'s relationships', () => {
     // A confirmed relation, in the pack's own words.
     expect(within(words).getByText('feeds')).toBeTruthy();
     expect(within(words).getByRole('button', { name: 'Tank 2' })).toBeTruthy();
-    const remove = within(words).getByRole('button', { name: t.remove });
-    expect(remove instanceof HTMLButtonElement && remove.disabled).toBe(true);
-    expect(within(words).getByText(en.model.machineTabs.unavailable)).toBeTruthy();
     const rules = screen.getByRole('region', { name: t.shouldHave('centrifugal pump') });
     expect(within(rules).getByText('PT-101 · bar')).toBeTruthy();
     expect(within(rules).getByRole('link', { name: t.findIt }).getAttribute('href')).toBe('#/site?tab=tags&q=P-101');
@@ -57,6 +54,26 @@ describe('a machine\'s relationships', () => {
     expect(fake.calls.find((c) => c.path === '/v1/context/review')?.body).toEqual({
       resource: 'model', candidate: { id: 'relationships', digest: contract.link_proposals.digest },
       relationship: { operation: 'propose_relationship', from: 'n1', relation: 'feeds', to: 'n5', why: 'P-101 feeds Tank 2' },
+    });
+  });
+
+  it('requests removal of a confirmed link with a reason and shows the decision receipt', async () => {
+    const { node, fake } = engineFor({
+      'look:relationships': ok(view), 'look:link_proposals': ok(contract.link_proposals),
+      '/v1/context/review': ok(contract.review), '/v1/context/apply': ok({ id: 'remove-1' }),
+      '/v1/jobs/progress': ok({ state: 'complete', result: null }),
+    }, <Relationships machine="n1" open={() => undefined} />);
+    render(node);
+    const user = userEvent.setup();
+    const link = view.links_out[0];
+    if (link === undefined) { throw new Error('Expected a confirmed outgoing link'); }
+    await user.click(await screen.findByRole('button', { name: t.removeLink(`${view.machine.label} ${link.word} ${link.node.label}`) }));
+    await user.type(screen.getByLabelText(t.removeWhy), 'The line was cut');
+    await user.click(screen.getByRole('button', { name: t.remove }));
+    expect(await screen.findByText(t.removalWaiting)).toBeTruthy();
+    expect(fake.calls.find((call) => call.path === '/v1/context/review')?.body).toEqual({
+      resource: 'model', candidate: { id: 'relationships', digest: contract.link_proposals.digest },
+      relationship: { operation: 'remove_relationship', from: view.machine.id, relation: link.relation, to: link.node.id, why: 'The line was cut' },
     });
   });
 
