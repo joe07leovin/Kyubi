@@ -58,7 +58,8 @@ fb_types = { element = "AddOnInstructionDefinition", name = "Name" }
 variables = { element = "Tag", name = "Name", type_attr = "DataType", comment_child = "Description" }
 rungs = { element = "Rung", text = "Text", outputs = ["OTE", "OTL", "OTU"], open = ["XIC"], closed = ["XIO"] }
 
-# Siemens TIA Portal Openness XML exports of blocks and tag tables.
+# Siemens TIA Portal (S7-1200/1500) Openness XML exports of blocks and PLC tag tables; SCL
+# sources are read by the structured-text profile.
 [[profile]]
 name = "tia-openness"
 extensions = [".xml"]
@@ -67,6 +68,32 @@ units = ["SW.Blocks.FB", "SW.Blocks.FC", "SW.Blocks.OB", "SW.Blocks.GlobalDB", "
 unit_name = "ID"
 variables = { element = "Member", name = "Name", type_attr = "Datatype", comment_child = "Comment" }
 tags = { element = "SW.Tags.PlcTag", name = "Name", type_child = "DataTypeName", address_child = "LogicalAddress", comment_child = "Comment" }
+
+# Schneider EcoStruxure Control Expert (Unity Pro) XML exchange files (.XEF, .ZEF unpacked).
+[[profile]]
+name = "schneider-control-expert"
+extensions = [".xef"]
+root = "FEFExchangeFile"
+units = ["program", "FBSource", "DDTSource"]
+unit_name = "name"
+code = ["STSource"]
+fb_types = { element = "FBSource", name = "nameOfFBType" }
+variables = { element = "variables", name = "name", type_attr = "typeName", address_attr = "topologicalAddress", comment_child = "comment" }
+
+# Mitsubishi GX Works2/3 label and device-comment exports (CSV or tab-separated).
+[[profile]]
+name = "mitsubishi-gxworks"
+extensions = [".csv", ".txt"]
+text = true
+table = { delimiters = ["\t", ",", ";"], name = ["Label Name", "Device Name", "Device"], type = ["Data Type"], address = ["Assign (Device/Label)", "Device Name", "Device"], comment = ["Comment", "Comment1"], initial = ["Initial Value"], marker = ["Label Name", "Device Name"] }
+
+# Omron Sysmac Studio variable tables (copied or exported as tab-separated text); Sysmac
+# programs export as PLCopen XML (plcopen-tc6).
+[[profile]]
+name = "omron-sysmac"
+extensions = [".csv", ".txt"]
+text = true
+table = { delimiters = ["\t", ","], name = ["Name"], type = ["Data Type"], address = ["AT"], comment = ["Comment"], initial = ["Initial Value"], marker = ["Network Publish", "Retain", "AT"] }
 
 # Plain Structured Text sources: Siemens SCL, CODESYS/OpenPLC .st, IEC text exports.
 [[profile]]

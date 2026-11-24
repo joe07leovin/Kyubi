@@ -341,3 +341,121 @@ fn the_shipped_profiles_are_valid_and_a_profile_without_xml_or_text_is_refused()
     let bad = SHIPPED.replace("root = \"svg\"", "");
     assert!(Profiles::parse(&bad).is_err());
 }
+
+#[test]
+fn tia_plc_tag_tables_and_scl_sources() {
+    let tags = text(
+        "Tags.xml",
+        r#"<?xml version="1.0" encoding="utf-8"?>
+<Document>
+<SW.Tags.PlcTagTable ID="0"><ObjectList>
+<SW.Tags.PlcTag ID="1"><AttributeList>
+<DataTypeName>Bool</DataTypeName>
+<LogicalAddress>%I0.0</LogicalAddress>
+<Name>EXAMPLE_Start</Name>
+</AttributeList></SW.Tags.PlcTag>
+</ObjectList></SW.Tags.PlcTagTable>
+</Document>"#,
+    );
+    assert!(has(&tags, "tag", "EXAMPLE_Start", "Bool at %I0.0", 4));
+    let scl = text(
+        "Pump.scl",
+        "FUNCTION_BLOCK \"FB_ExamplePump\"
+VAR_INPUT
+    Start : Bool; // start request
+    Pressure : Real; // discharge pressure in bar
+END_VAR
+BEGIN
+    IF #Pressure > 6.5 THEN
+        #Trip := TRUE;
+    END_IF;
+END_FUNCTION_BLOCK",
+    );
+    assert!(scl.iter().all(|f| f.how == "plc:structured-text"));
+    assert!(has(
+        &scl,
+        "tag",
+        "Pressure",
+        "Real — discharge pressure in bar",
+        4
+    ));
+    assert!(has(&scl, "unit", "Pressure", "bar", 4));
+}
+
+#[test]
+fn schneider_mitsubishi_and_omron_profiles() {
+    let xef = text(
+        "station.xef",
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<FEFExchangeFile>
+<FBSource nameOfFBType="FB_ExampleValve"/>
+<dataBlock>
+<variables name="Valve_12" typeName="FB_ExampleValve"><comment>EXAMPLE valve</comment></variables>
+<variables name="Flow" typeName="REAL" topologicalAddress="%MW100"><comment>flow [m3/h]</comment></variables>
+</dataBlock>
+<program><identProgram name="Main" type="section" task="MAST"></identProgram>
+<STSource>IF Flow &gt; 120.0 THEN
+    Alarm := TRUE;
+END_IF;</STSource>
+</program>
+</FEFExchangeFile>"#,
+    );
+    assert!(xef.iter().all(|f| f.how == "plc:schneider-control-expert"));
+    assert!(has(&xef, "machine", "Valve_12", "FB_ExampleValve", 5));
+    assert!(has(&xef, "tag", "Flow", "REAL at %MW100 — flow [m3/h]", 6));
+    assert!(has(&xef, "unit", "Flow", "m3/h", 6));
+    assert!(has(&xef, "limit", "Flow", "> 120.0", 9));
+    let gx = text(
+        "labels.csv",
+        "Label Name,Data Type,Class,Assign (Device/Label),Initial Value,Constant,Comment
+EXAMPLE_Run,Bit,VAR_GLOBAL,M100,,,\"run, latched\"
+EXAMPLE_Speed_SP,Word [Signed],VAR_GLOBAL,D200,1500,,speed setpoint rpm",
+    );
+    assert!(gx.iter().all(|f| f.how == "plc:mitsubishi-gxworks"));
+    assert!(has(
+        &gx,
+        "tag",
+        "EXAMPLE_Run",
+        "Bit at M100 — run, latched",
+        2
+    ));
+    assert!(has(&gx, "limit", "EXAMPLE_Speed_SP", "= 1500", 3));
+    assert!(has(&gx, "unit", "EXAMPLE_Speed_SP", "rpm", 3));
+    let comments = text(
+        "comments.csv",
+        "Device Name\tComment\nX0\tEXAMPLE start button\n",
+    );
+    assert!(has(
+        &comments,
+        "tag",
+        "X0",
+        "at X0 — EXAMPLE start button",
+        2
+    ));
+    let sysmac = text(
+        "variables.txt",
+        "Name\tData Type\tInitial Value\tAT\tRetain\tConstant\tNetwork Publish\tComment
+EXAMPLE_Level\tREAL\t\t\tFALSE\tFALSE\tDo not publish\ttank level in mm
+EXAMPLE_Mixer\tFB_Mixer\t\t\tFALSE\tFALSE\tDo not publish\t",
+    );
+    assert!(sysmac.iter().all(|f| f.how == "plc:omron-sysmac"));
+    assert!(has(
+        &sysmac,
+        "tag",
+        "EXAMPLE_Level",
+        "REAL — tank level in mm",
+        2
+    ));
+    assert!(has(&sysmac, "unit", "EXAMPLE_Level", "mm", 2));
+    assert!(has(&sysmac, "machine", "EXAMPLE_Mixer", "FB_Mixer", 3));
+    // A logbook is not a symbol table.
+    assert!(!is_program(
+        "shift log.csv",
+        b"time,event\n2026-11-24,EXAMPLE tripped"
+    ));
+    assert!(is_program("labels.csv", gx_header().as_bytes()));
+}
+
+fn gx_header() -> &'static str {
+    "Label Name,Data Type,Comment\nA,Bit,x"
+}

@@ -12,6 +12,7 @@
 //! (no recursion over the program text), bounded by the document settings, and runs confined
 //! (the screen role parses in a sandboxed child).
 mod st;
+mod table;
 mod xml;
 
 use crate::{Finding, Refused, Settings, Sure, refused};
@@ -113,6 +114,28 @@ pub struct Rungs {
     closed: Vec<String>,
 }
 
+/// A symbol table as delimited text (label and device-comment exports): the columns by their
+/// header names, any of several spellings.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Table {
+    /// Column separators tried, in order (`\t`, `,`, `;`).
+    delimiters: Vec<String>,
+    /// The name column (required to know the table).
+    name: Vec<String>,
+    #[serde(default, rename = "type")]
+    type_: Vec<String>,
+    #[serde(default)]
+    address: Vec<String>,
+    #[serde(default)]
+    comment: Vec<String>,
+    #[serde(default)]
+    initial: Vec<String>,
+    /// A column only this vendor's table has, so the right profile takes it.
+    #[serde(default)]
+    marker: Vec<String>,
+}
+
 /// HMI widgets bound to variables, with their states.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -160,6 +183,8 @@ pub struct Profile {
     rungs: Option<Rungs>,
     #[serde(default)]
     hmi: Option<Hmi>,
+    #[serde(default)]
+    table: Option<Table>,
 }
 
 /// The profiles and words.
@@ -191,6 +216,15 @@ impl Profiles {
             if let Some(hmi) = &p.hmi {
                 regex::Regex::new(&hmi.widget).map_err(|e| format!("{}: {e}", p.name))?;
             }
+            if p.table
+                .as_ref()
+                .is_some_and(|t| t.name.is_empty() || t.delimiters.is_empty())
+            {
+                return Err(format!(
+                    "{}: a table names its name column and delimiters",
+                    p.name
+                ));
+            }
             if p.root.is_none() && !p.text {
                 return Err(format!("{}: a profile is XML (root) or text", p.name));
             }
@@ -215,15 +249,23 @@ impl Profiles {
         {
             return None;
         }
+        // A symbol table is known by its header, whatever the file is called.
+        if let Some(table) = self.profile.iter().find(|p| {
+            p.table
+                .as_ref()
+                .is_some_and(|t| table::header(t, text).is_some())
+        }) {
+            return Some(table);
+        }
         let by_extension = self
             .profile
             .iter()
-            .filter(|p| p.text)
+            .filter(|p| p.text && p.table.is_none())
             .find(|p| p.extensions.iter().any(|e| lower.ends_with(e.as_str())));
         // A file of unknown name (the kind was said, not guessed) is read as text.
         by_extension.or_else(|| {
             (lower.is_empty() || !lower.contains('.'))
-                .then(|| self.profile.iter().find(|p| p.text))
+                .then(|| self.profile.iter().find(|p| p.text && p.table.is_none()))
                 .flatten()
         })
     }
@@ -245,10 +287,18 @@ pub fn is_program(name: &str, bytes: &[u8]) -> bool {
             .profile
             .iter()
             .any(|p| p.root.as_deref() == Some(root.as_str())),
+        None if profiles.profile.iter().any(|p| {
+            p.table
+                .as_ref()
+                .is_some_and(|t| table::header(t, text).is_some())
+        }) =>
+        {
+            true
+        }
         None => profiles
             .profile
             .iter()
-            .filter(|p| p.text)
+            .filter(|p| p.text && p.table.is_none())
             .flat_map(|p| &p.extensions)
             .filter(|e| e.as_str() != ".txt")
             .any(|e| lower.ends_with(e.as_str())),
@@ -496,6 +546,10 @@ pub fn read_with(
     if profile.text {
         if text.lines().count() > settings.lines {
             return Err(refused("the program has more lines than lines allows"));
+        }
+        if let Some(t) = &profile.table {
+            table::read(t, text, &mut out)?;
+            return Ok(out.findings);
         }
         out.fb_types = st::declared_blocks(text);
         st::read(text, 1, "", &mut out)?;
