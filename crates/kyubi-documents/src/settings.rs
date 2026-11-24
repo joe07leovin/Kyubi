@@ -28,6 +28,10 @@ pub struct Settings {
     pub tag_pattern: String,
     /// Documents kept at most by the read side (older versions of a name stay sealed).
     pub documents: usize,
+    /// Most encrypted versions/unfinished files admitted to the application-owned store.
+    pub store_versions: std::num::NonZeroUsize,
+    /// Logical encrypted-store byte budget, including framing and unfinished files.
+    pub store_bytes: std::num::NonZeroU64,
     /// The embedding model of the passage index (a pack name).
     pub embedding: String,
     /// Dimensions of a passage vector.
@@ -56,7 +60,25 @@ impl Settings {
     /// # Errors
     /// The text is not valid settings.
     pub fn parse(text: &str) -> Result<Self, String> {
-        let settings: Self = toml::from_str(text).map_err(|e| e.to_string())?;
+        // A site's older settings inherit only newly introduced storage policy from the
+        // shipped data. Existing required fields and unknown-field refusal remain intact.
+        let mut values: toml::Table = toml::from_str(text).map_err(|e| e.to_string())?;
+        let shipped: toml::Table = toml::from_str(include_str!("../../../config/documents.toml"))
+            .map_err(|e| e.to_string())?;
+        for name in ["store_versions", "store_bytes"] {
+            if !values.contains_key(name) {
+                values.insert(
+                    name.into(),
+                    shipped
+                        .get(name)
+                        .cloned()
+                        .ok_or_else(|| format!("shipped {name} missing"))?,
+                );
+            }
+        }
+        let settings: Self = toml::Value::Table(values)
+            .try_into()
+            .map_err(|e: toml::de::Error| e.to_string())?;
         regex::Regex::new(&settings.tag_pattern).map_err(|e| format!("tag_pattern: {e}"))?;
         if settings.document_bytes == 0 || settings.pages == 0 || settings.findings == 0 {
             return Err("document_bytes, pages and findings must be above zero".into());
@@ -68,6 +90,14 @@ impl Settings {
             return Err(format!("embedding: no model named {}", settings.embedding));
         }
         Ok(settings)
+    }
+
+    /// Storage policy for every owned content publisher, independent of read-side retention.
+    pub fn storage_budget(&self) -> crate::store::StorageBudget {
+        crate::store::StorageBudget {
+            versions: self.store_versions,
+            bytes: self.store_bytes,
+        }
     }
 
     /// The site's copy beside the configuration, else the shipped one.

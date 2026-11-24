@@ -106,6 +106,84 @@ fn bounded_reads_and_repeated_puts_refuse_oversized_or_damaged_existing_content(
 }
 
 #[test]
+fn immutable_publication_serializes_retries_and_refuses_each_storage_bound_before_writing() {
+    use crate::store::StorageBudget;
+    use std::num::NonZeroU64;
+    let dir = tempfile::tempdir().unwrap();
+    let ring = ring(dir.path());
+    let folder = dir.path().join("documents");
+    let store = Store::open(&folder).unwrap();
+    let first = b"first accepted immutable document";
+    let second = b"other accepted immutable document";
+    let budget = StorageBudget {
+        versions: NonZeroUsize::new(2).unwrap(),
+        bytes: NonZeroU64::new(4096).unwrap(),
+    };
+    let lease = kyubi_fs::FileLease::acquire(&folder.join("publication")).unwrap();
+    assert_eq!(
+        store.put_with_budget(&ring, first, budget),
+        Err(StoreError::Busy)
+    );
+    assert!(store.versions().unwrap().is_empty());
+    drop(lease);
+    let (version, _) = store.put_with_budget(&ring, first, budget).unwrap();
+    let path = folder.join(format!("{version}.kyd"));
+    let original = std::fs::read(&path).unwrap();
+    let count_bound = StorageBudget {
+        versions: NonZeroUsize::MIN,
+        ..budget
+    };
+    assert_eq!(
+        store.put_with_budget(&ring, second, count_bound),
+        Err(StoreError::Budget)
+    );
+    let byte_bound = StorageBudget {
+        bytes: NonZeroU64::new(original.len() as u64).unwrap(),
+        ..budget
+    };
+    assert_eq!(
+        store.put_with_budget(&ring, second, byte_bound),
+        Err(StoreError::Budget)
+    );
+    assert_eq!(
+        store.put_with_budget(&ring, first, byte_bound).unwrap(),
+        (version.clone(), false)
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), original);
+    let pending = folder.join("interrupted-publication.tmp");
+    std::fs::write(&pending, b"unfinished encrypted-frame fixture").unwrap();
+    assert_eq!(
+        store.put_with_budget(&ring, second, budget),
+        Err(StoreError::Budget)
+    );
+    assert!(!store.has(&crate::version(second)));
+    // Only this disposable fixture's unfinished file is removed; accepted evidence stays.
+    std::fs::remove_file(pending).unwrap();
+    let (other, _) = store.put_with_budget(&ring, second, budget).unwrap();
+    let reopened = Store::open(&folder).unwrap();
+    assert_eq!(reopened.get(&ring, &version).unwrap().as_slice(), first);
+    assert_eq!(reopened.get(&ring, &other).unwrap().as_slice(), second);
+    assert_eq!(std::fs::read(&path).unwrap(), original);
+    assert_eq!(reopened.versions().unwrap().len(), 2);
+}
+
+#[test]
+fn old_document_settings_inherit_the_shipped_storage_policy_but_zero_refuses() {
+    let shipped = include_str!("../../../config/documents.toml");
+    let mut older: toml::Table = toml::from_str(shipped).unwrap();
+    older.remove("store_versions");
+    older.remove("store_bytes");
+    let inherited = Settings::parse(&toml::to_string(&older).unwrap()).unwrap();
+    assert_eq!(inherited.store_versions, settings().store_versions);
+    assert_eq!(inherited.store_bytes, settings().store_bytes);
+    for name in ["store_versions", "store_bytes"] {
+        let mut invalid = older.clone();
+        invalid.insert(name.into(), toml::Value::Integer(0));
+        assert!(Settings::parse(&toml::to_string(&invalid).unwrap()).is_err());
+    }
+}
+
+#[test]
 fn a_name_keeps_its_versions_in_order_and_folders_are_views_over_links() {
     let mut side = Documents::new(&settings());
     let first = keep(

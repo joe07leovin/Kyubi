@@ -4,7 +4,7 @@
 //! version is and what it is linked to; this keeps only its bytes. Nothing here is a folder:
 //! folders are views over links ([`crate::Documents::folder`]).
 use kyubi_security::keyring::{Algorithm, KeyRing, Sealed};
-use std::num::NonZeroUsize;
+use std::num::{NonZeroU64, NonZeroUsize};
 use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
 
@@ -21,6 +21,10 @@ const ENCODED_OVERHEAD_BYTES: usize = ENCODED_HEADER_BYTES + ENCODED_TAG_BYTES;
 /// Why the store refused.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StoreError {
+    /// Another local publisher owns the store; retry without acknowledging this attempt.
+    Busy,
+    /// Keeping another version would exceed the captured storage policy.
+    Budget,
     /// No such version is stored.
     Missing(String),
     /// The bytes were changed, moved or are under a key this ring lacks.
@@ -32,6 +36,8 @@ pub enum StoreError {
 impl std::fmt::Display for StoreError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::Busy => f.write_str("document store publication is busy"),
+            Self::Budget => f.write_str("document store storage budget reached"),
             Self::Missing(v) => write!(f, "document version {v} is not stored"),
             Self::Damaged(v) => write!(f, "document version {v} does not open"),
             Self::Disk(e) => write!(f, "document store: {e}"),
@@ -45,6 +51,15 @@ impl std::error::Error for StoreError {}
 #[derive(Debug, Clone)]
 pub struct Store {
     dir: PathBuf,
+}
+
+/// Captured limits for all application-owned encrypted versions, not just a read-side cache.
+#[derive(Debug, Clone, Copy)]
+pub struct StorageBudget {
+    /// Most persisted versions/unfinished publication files admitted.
+    pub versions: NonZeroUsize,
+    /// Most logical file bytes persisted, including encrypted framing and unfinished files.
+    pub bytes: NonZeroU64,
 }
 
 /// What a stored version is bound to: its own digest, so a file renamed to another version
@@ -85,8 +100,45 @@ impl Store {
     /// # Errors
     /// The key ring or the disk refused.
     pub fn put(&self, ring: &KeyRing, bytes: &[u8]) -> Result<(String, bool), StoreError> {
+        self.publish(ring, bytes, None)
+    }
+
+    /// Publish under the caller's captured storage policy. Existing, verified versions remain
+    /// readable/retryable when a later policy is smaller; accepted evidence is never pruned.
+    ///
+    /// # Errors
+    /// Busy publication, exhausted storage, unavailable keys, damaged content or a disk fault.
+    pub fn put_with_budget(
+        &self,
+        ring: &KeyRing,
+        bytes: &[u8],
+        budget: StorageBudget,
+    ) -> Result<(String, bool), StoreError> {
+        self.publish(ring, bytes, Some(budget))
+    }
+
+    fn publish(
+        &self,
+        ring: &KeyRing,
+        bytes: &[u8],
+        budget: Option<StorageBudget>,
+    ) -> Result<(String, bool), StoreError> {
+        // One local publisher owns both the quota decision and immutable publication.
+        // Recheck after acquiring: concurrent equal-version retries adopt the durable winner.
+        let _lease = kyubi_fs::FileLease::acquire(&self.dir.join("publication")).map_err(
+            |error| match error.kind() {
+                std::io::ErrorKind::WouldBlock => StoreError::Busy,
+                _ => StoreError::Disk(error.to_string()),
+            },
+        )?;
         let version = crate::version(bytes);
-        if self.has(&version) {
+        let present = match std::fs::symlink_metadata(self.path(&version)) {
+            Ok(metadata) if metadata.file_type().is_file() => true,
+            Ok(_) => return Err(StoreError::Damaged(version)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+            Err(error) => return Err(StoreError::Disk(error.to_string())),
+        };
+        if present {
             // Presence alone is not recoverability: never acknowledge damaged existing bytes.
             self.get_bounded(
                 ring,
@@ -104,9 +156,41 @@ impl Store {
         file.push(sealed.algorithm.code());
         file.extend_from_slice(&sealed.nonce);
         file.extend_from_slice(&sealed.ciphertext);
+        if let Some(budget) = budget {
+            self.admit(file.len(), budget)?;
+        }
         let disk = |e: std::io::Error| StoreError::Disk(e.to_string());
         kyubi_fs::save_private(&self.path(&version), &file).map_err(disk)?;
         Ok((version, true))
+    }
+
+    /// Count in place, without materializing the directory. Unfinished or unknown files consume
+    /// storage too; links/directories refuse rather than escaping ownership or hiding growth.
+    fn admit(&self, added: usize, budget: StorageBudget) -> Result<(), StoreError> {
+        let disk = |error: std::io::Error| StoreError::Disk(error.to_string());
+        let mut versions = 0usize;
+        let mut bytes = u64::try_from(added).map_err(|_| StoreError::Budget)?;
+        for entry in std::fs::read_dir(&self.dir).map_err(disk)? {
+            let entry = entry.map_err(disk)?;
+            if entry.file_name() == "publication.lock" {
+                continue;
+            }
+            let metadata = std::fs::symlink_metadata(entry.path()).map_err(disk)?;
+            if !metadata.file_type().is_file() {
+                return Err(StoreError::Disk("unowned entry in document storage".into()));
+            }
+            versions = versions.checked_add(1).ok_or(StoreError::Budget)?;
+            bytes = bytes
+                .checked_add(metadata.len())
+                .ok_or(StoreError::Budget)?;
+            if versions >= budget.versions.get() || bytes > budget.bytes.get() {
+                return Err(StoreError::Budget);
+            }
+        }
+        if bytes > budget.bytes.get() {
+            return Err(StoreError::Budget);
+        }
+        Ok(())
     }
 
     /// A version's bytes, decrypted and checked against their digest.

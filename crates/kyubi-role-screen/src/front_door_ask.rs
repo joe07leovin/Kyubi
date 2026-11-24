@@ -22,6 +22,7 @@ struct Entry {
 /// The drafts of this front door.
 pub(crate) struct AskJobs {
     config: PathBuf,
+    storage_budget: kyubi_documents::store::StorageBudget,
     credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
     drafts: Arc<Mutex<BTreeMap<String, Entry>>>,
     next: AtomicU64,
@@ -41,8 +42,10 @@ impl AskJobs {
         credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
         roles: &kyubi_base::role::RolePorts,
         definitions: Arc<kyubi_collector::definitions_log::Writing>,
+        storage_budget: kyubi_documents::store::StorageBudget,
     ) -> Self {
         Self {
+            storage_budget,
             definitions,
             config,
             credentials,
@@ -77,6 +80,7 @@ impl AskJobs {
             return Ok(Vec::new());
         }
         let config = self.config.clone();
+        let storage_budget = self.storage_budget;
         tokio::task::spawn_blocking(move || {
             let settings = crate::ask_setup::Settings::load(&config).map_err(|e| {
                 tracing::warn!("ask setup: {e:#}");
@@ -90,7 +94,9 @@ impl AskJobs {
             }
             unique
                 .iter()
-                .map(|d| crate::ask_setup::read_upload(&config, &settings.uploads, d))
+                .map(|d| {
+                    crate::ask_setup::read_upload(&config, &settings.uploads, d, storage_budget)
+                })
                 .collect()
         })
         .await
@@ -466,6 +472,9 @@ mod tests {
             Arc::new(kyubi_collector::definitions_log::Writing::definitions(
                 &config,
             )),
+            kyubi_documents::Settings::for_config(&config)
+                .unwrap()
+                .storage_budget(),
         )
         .with_port(Arc::new(Scripted {
             go: go.clone(),
@@ -529,14 +538,18 @@ mod tests {
     #[tokio::test]
     async fn a_failed_draft_says_why_and_cannot_be_kept() {
         let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("kyubi.toml");
         let go = Arc::new(tokio::sync::Notify::new());
         let jobs = AskJobs::new(
-            dir.path().join("kyubi.toml").clone(),
+            config.clone(),
             Arc::new(NoKeys),
             &kyubi_base::role::RolePorts::default(),
             Arc::new(kyubi_collector::definitions_log::Writing::definitions(
-                &dir.path().join("kyubi.toml"),
+                &config,
             )),
+            kyubi_documents::Settings::for_config(&config)
+                .unwrap()
+                .storage_budget(),
         )
         .with_port(Arc::new(Scripted {
             go: go.clone(),
@@ -566,14 +579,18 @@ mod tests {
     #[tokio::test]
     async fn hostile_sentences_and_ids_are_refused() {
         let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("kyubi.toml");
         let go = Arc::new(tokio::sync::Notify::new());
         let jobs = AskJobs::new(
-            dir.path().join("kyubi.toml").clone(),
+            config.clone(),
             Arc::new(NoKeys),
             &kyubi_base::role::RolePorts::default(),
             Arc::new(kyubi_collector::definitions_log::Writing::definitions(
-                &dir.path().join("kyubi.toml"),
+                &config,
             )),
+            kyubi_documents::Settings::for_config(&config)
+                .unwrap()
+                .storage_budget(),
         )
         .with_port(Arc::new(Scripted {
             go: go.clone(),
@@ -605,13 +622,17 @@ mod tests {
     #[tokio::test]
     async fn without_a_rules_role_asking_is_unsupported() {
         let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("kyubi.toml");
         let jobs = AskJobs::new(
-            dir.path().join("kyubi.toml").clone(),
+            config.clone(),
             Arc::new(NoKeys),
             &kyubi_base::role::RolePorts::default(),
             Arc::new(kyubi_collector::definitions_log::Writing::definitions(
-                &dir.path().join("kyubi.toml"),
+                &config,
             )),
+            kyubi_documents::Settings::for_config(&config)
+                .unwrap()
+                .storage_budget(),
         );
         assert_eq!(
             jobs.start(&caller("anna"), sentence("Flag a hot pump"))
@@ -645,6 +666,9 @@ mod tests {
             },
             "anna",
             1,
+            kyubi_documents::Settings::for_config(&config)
+                .unwrap()
+                .storage_budget(),
         )
         .unwrap();
         let port = Arc::new(Reading::default());
@@ -655,6 +679,9 @@ mod tests {
             Arc::new(kyubi_collector::definitions_log::Writing::definitions(
                 &config,
             )),
+            kyubi_documents::Settings::for_config(&config)
+                .unwrap()
+                .storage_budget(),
         )
         .with_port(port.clone());
         let anna = caller("anna");

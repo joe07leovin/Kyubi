@@ -486,6 +486,7 @@ pub(crate) fn keep_upload(
     upload: &api::Upload,
     by: &str,
     at_ms: i64,
+    storage: kyubi_documents::store::StorageBudget,
 ) -> Result<api::UploadView, api::Error> {
     check_upload(upload, settings)?;
     let ring = crate::front_door_documents::ring(config).ok_or(api::Error::Unavailable)?;
@@ -504,8 +505,8 @@ pub(crate) fn keep_upload(
     }
     // Reuse the document cipher/store, never a plaintext staging file.
     store
-        .put(&ring, upload.text.as_bytes())
-        .map_err(unavailable)?;
+        .put_with_budget(&ring, upload.text.as_bytes(), storage)
+        .map_err(crate::front_door_documents::store_error)?;
     let view = api::UploadView {
         digest: api::Digest(kyubi_core::Hash32::from_bytes(digest)),
         name: upload.name.trim().to_owned(),
@@ -557,6 +558,7 @@ pub(crate) fn read_upload(
     config: &Path,
     settings: &UploadSettings,
     digest: &api::Digest,
+    storage: kyubi_documents::store::StorageBudget,
 ) -> Result<kyubi_base::role::AskDocument, api::Error> {
     let dir = uploads_dir(config);
     let name = digest.0.to_string();
@@ -578,7 +580,9 @@ pub(crate) fn read_upload(
         if sha(&legacy) != *digest.0.as_bytes() {
             return Err(api::Error::Unavailable);
         }
-        store.put(&ring, &legacy).map_err(unavailable)?;
+        store
+            .put_with_budget(&ring, &legacy, storage)
+            .map_err(crate::front_door_documents::store_error)?;
     }
     let mut bytes = store
         .get_bounded(&ring, &name, settings.max_bytes)

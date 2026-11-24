@@ -98,6 +98,7 @@ impl Start for Prepared {
                 self.credentials.clone(),
                 &self.context.ports,
                 self.context.definitions.clone(),
+                ports.document_storage_budget(),
             )));
             // Ask for a schema: a draft, checked against the model, saved only by a person.
             engine.ask_schemas = Some(Arc::new(front_door_schema_ask::SchemaAskJobs::new(

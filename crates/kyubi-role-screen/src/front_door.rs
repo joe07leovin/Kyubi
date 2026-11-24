@@ -1836,6 +1836,11 @@ impl Ports {
         })
     }
 
+    /// One captured content-store policy for the upload API and attached-file reader.
+    pub(crate) fn document_storage_budget(&self) -> kyubi_documents::store::StorageBudget {
+        self.documents.storage_budget()
+    }
+
     fn look_now(
         &self,
         query: api::LookQuery,

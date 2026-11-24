@@ -115,7 +115,14 @@ impl api::AskUploads for Ports {
         let me = self.me.upgrade().ok_or(api::Error::Unavailable)?;
         tokio::task::spawn_blocking(move || {
             let _one = me.uploads.lock().map_err(|_| api::Error::Unavailable)?;
-            ask_setup::keep_upload(&me.config, &bounds, &upload, &by, (me.now)().get())
+            ask_setup::keep_upload(
+                &me.config,
+                &bounds,
+                &upload,
+                &by,
+                (me.now)().get(),
+                me.document_storage_budget(),
+            )
         })
         .await
         .map_err(|_| api::Error::Unavailable)?

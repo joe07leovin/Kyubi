@@ -92,6 +92,7 @@ pub(crate) struct DocumentSide {
     thread: std::sync::Mutex<Option<std::thread::JoinHandle<()>>>,
     /// Largest document kept.
     document_bytes: usize,
+    storage_budget: kyubi_documents::store::StorageBudget,
 }
 
 impl Drop for DocumentSide {
@@ -141,7 +142,19 @@ pub(crate) fn store_dir(config: &Path) -> PathBuf {
     kyubi_collector::state::dir(config).join("documents")
 }
 
+pub(crate) fn store_error(error: kyubi_documents::store::StoreError) -> api::Error {
+    match error {
+        kyubi_documents::store::StoreError::Busy => api::Error::TryLater,
+        kyubi_documents::store::StoreError::Budget => api::Error::Budget,
+        _ => api::Error::Unavailable,
+    }
+}
+
 impl DocumentSide {
+    pub(crate) fn storage_budget(&self) -> kyubi_documents::store::StorageBudget {
+        self.storage_budget
+    }
+
     /// Rebuild from the documents log and start the thread; it ends when the side is dropped.
     ///
     /// # Errors
@@ -185,6 +198,7 @@ impl DocumentSide {
             seal: Some(seal),
             thread: std::sync::Mutex::new(None),
             document_bytes: settings.document_bytes,
+            storage_budget: settings.storage_budget(),
         });
         let worker = Arc::downgrade(&side);
         let config = config.to_owned();
@@ -331,7 +345,7 @@ impl DocumentSide {
             });
             match read {
                 Ok(Ok((records, version_passages))) if !records.is_empty() => {
-                    if let Err(e) = store.put(ring, &bytes) {
+                    if let Err(e) = store.put_with_budget(ring, &bytes, self.storage_budget) {
                         rejected.push((name, e.to_string()));
                         return;
                     }
@@ -547,8 +561,8 @@ impl DocumentSide {
             let version_passages = passages(upload.kind, &upload.content, settings)
                 .map_err(|_| api::Error::InvalidRequest)?;
             store
-                .put(&ring, &upload.content)
-                .map_err(|_| api::Error::Unavailable)?;
+                .put_with_budget(&ring, &upload.content, self.storage_budget)
+                .map_err(store_error)?;
             let writer = rebuild
                 .writer(wal)
                 .await

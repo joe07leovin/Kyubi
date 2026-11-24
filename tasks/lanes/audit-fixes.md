@@ -320,3 +320,35 @@ tests ran. The forced shutdown regression passed in this complete run, with exac
 sealed bytes retained. Native Uploads-port/crash/reopen proof is recorded, not a browser or
 production-device rehearsal. Hosted Windows/Linux/macOS jobs failed before executing steps;
 Linux/macOS execution and the unavailable Actions failure annotation remain unverified.
+
+### N04 — immutable content publication and captured storage admission
+
+BUILT (native closure). Reuse the existing private encrypted store and FileLease: serialize the
+existing-version check, storage admission and publication; verify an existing digest rather
+than replacing its bytes. Keep direct uploads, watched imports, Ask attachments and legacy
+adoption on one startup-captured storage policy. No accepted evidence is pruned.
+Settings: documents.toml store_versions (entries) and store_bytes (logical encrypted bytes,
+including framing and unfinished files); positive typed bounds, older configurations inherit
+only the new shipped settings, activation on restart. Existing verified retries remain valid.
+Acceptance: two same-name versions remain exact after receipt, hard process death and reopen;
+third-version quota refusal precedes acknowledgement; byte/count limits, unfinished debris,
+corrupt-existing refusal, publication contention and desired-policy edits before restart.
+Use the actual Uploads/Ask ports and disposable encrypted stores. Reuse the N03 shutdown
+barrier and crash fixture. Tutorial: docs/tutorials/040-plant-documents.md. Scoped consumer
+gate required before commit; no cipher/record format, dependency or production-data change.
+The first gate FAILED to compile three Ask unit fixtures: the added captured-budget
+argument referred to `config` where those fixtures built the path inline. Each now binds
+and reuses its actual fixture configuration path for the job, definitions and policy.
+No product limit or test assertion changed. A fresh complete gate is required;
+`target/audit-fixes-n04-proof.log` is failed evidence, not a pass.
+
+Final native proof: `target/audit-fixes-n04-final-proof.log`, exit 0,
+`== clippy: ok`; `== architecture: ok` (55 passed); `== tests: ok`;
+`AFFECTED RUN PASSED: base HEAD, 5 crates, head 32aaabdd`.
+216 cases passed, including 20 document and 83 screen cases. The same-name two-version
+process-death/reopen, third-version refusal, captured policy, byte/count quota and immutable
+retry checks passed; original N03 shutdown/legacy-byte and plaintext scans remain green.
+No ignored tests ran, and no accepted version was removed or rewritten to fit a quota.
+N03 is committed and pushed as `32aaabdd`; its hosted run 45319310294 also failed before
+all three platforms' first step. Linux/macOS execution and browser/production-state proof
+remain unverified. Continue with N15 before the local process dependency in N13.

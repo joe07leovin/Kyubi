@@ -64,6 +64,10 @@ reported for recovery; no watched original is removed.
 
 An upload must fit `document_bytes` in `documents.toml` and the front door's
 `limits.body_bytes`, including the base64 request overhead.
+The owned store also has `store_versions` and `store_bytes` limits. They count encrypted
+versions and unfinished files, including framing bytes; they do not silently delete old
+evidence. A full store refuses a new version before a receipt is returned. An already-kept,
+verified version can still be retried, even after a site lowers its storage policy.
 
 ## Try it
 
@@ -74,6 +78,7 @@ cargo test -p kyubi-role-screen one_upload_flow
 cargo test -p kyubi-role-screen --lib document_upload_refuses
 cargo test -p kyubi-role-screen --lib encrypted_upload_and_sealed_excerpts
 cargo test -p kyubi-role-screen --lib old_plain_document_records
+cargo test -p kyubi-role-screen --lib two_same_name_receipts
 ```
 
 The fixtures are in `testdata/documents` (all EXAMPLE): a DEXPI file of a small pumping area, a
@@ -82,6 +87,9 @@ The upload checks must pass: no keys or damaged keys refuse before content is ke
 fixture process is killed after a successful upload, reopened and killed again; every owned
 persisted file is checked for the private fixture phrase. Encrypted content and excerpts
 remain recoverable after restart, and earlier sealed records retain their original bytes.
+The same-name check accepts two different versions of one filename, confirms both receipts,
+kills the owned process, then checks both versions again after restart. Its explicit two-version
+quota refuses the third before acknowledgement; retrying the first keeps its original ciphertext.
 
 If upload reports unavailable keys, restore the site's keys before retrying. If storage or
 sealing fails, success is not acknowledged; reconcile by the document digest before retrying.
@@ -94,6 +102,10 @@ with the site owner rather than deleting them automatically.
 pages, characters per page, XML elements and depth, PDF inflate ratio and stream size, findings
 per document, logbook lines, the tag pattern, documents kept by the read side, and the passage
 index (model, dimensions, passage size, passages kept).
+`store_versions` and `store_bytes` bound the owned encrypted store independently of the
+read-side cache. Older site copies inherit those two values from the shipped settings.
+Zero is invalid. Storage accounting covers logical file bytes, not filesystem allocation
+overhead or the sealed evidence log. Retention of that log follows its own storage policy.
 
 ## Not read (yet)
 

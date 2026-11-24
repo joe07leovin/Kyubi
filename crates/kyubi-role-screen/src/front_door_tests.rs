@@ -2088,6 +2088,9 @@ fn documents_kept(ports: &Ports, count: usize) -> api::DocumentsView {
 const PRIVATE_DOCUMENT: &str =
     "2026-11-23 09:00 P-101 N03-private-document-phrase-before-restart\n";
 
+const SECOND_PRIVATE_DOCUMENT: &str =
+    "2026-11-23 09:01 P-101 N04-second-private-document-version\n";
+
 fn private_upload() -> api::DocumentUpload {
     use base64::Engine as _;
     api::DocumentUpload {
@@ -2099,15 +2102,17 @@ fn private_upload() -> api::DocumentUpload {
 }
 
 fn assert_no_owned_plaintext(dir: &Path) {
-    let marker = PRIVATE_DOCUMENT.split_whitespace().last().unwrap();
     for (path, bytes) in ask_setup_tests::files(dir) {
-        assert!(
-            !bytes
-                .windows(marker.len())
-                .any(|part| part == marker.as_bytes()),
-            "plaintext document in {}",
-            path.display()
-        );
+        for phrase in [PRIVATE_DOCUMENT, SECOND_PRIVATE_DOCUMENT] {
+            let marker = phrase.split_whitespace().last().unwrap();
+            assert!(
+                !bytes
+                    .windows(marker.len())
+                    .any(|part| part == marker.as_bytes()),
+                "plaintext document in {}",
+                path.display()
+            );
+        }
     }
 }
 
@@ -2209,25 +2214,48 @@ fn document_crash_process_fixture() {
     };
     let config = PathBuf::from(config);
     let ports = ports(&config);
-    let expected = kyubi_documents::version(PRIVATE_DOCUMENT.as_bytes());
-    if std::env::var_os("KYUBI_DOCUMENT_CRASH_REOPEN").is_none() {
-        let kept =
-            run(async { ports.upload(&person("engineer"), private_upload()).await }).unwrap();
-        assert_eq!(kept.version, expected);
-        assert!(!kept.known);
-    }
-    let view = documents(&ports, None);
-    assert_eq!(view.documents.len(), 1);
-    assert_eq!(view.documents[0].version, expected);
+    use base64::Engine as _;
+    let count: usize = std::env::var("KYUBI_DOCUMENT_CRASH_VERSIONS")
+        .ok()
+        .map(|value| value.parse().unwrap())
+        .unwrap_or(1);
+    let texts = [PRIVATE_DOCUMENT, SECOND_PRIVATE_DOCUMENT];
     let ring = crate::front_door_documents::ring(&config).unwrap();
     let store = kyubi_documents::store::Store::open(
         &kyubi_collector::state::dir(&config).join("documents"),
     )
     .unwrap();
-    assert_eq!(
-        store.get(&ring, &expected).unwrap().as_slice(),
-        PRIVATE_DOCUMENT.as_bytes()
-    );
+    for text in texts.iter().take(count) {
+        let expected = kyubi_documents::version(text.as_bytes());
+        if std::env::var_os("KYUBI_DOCUMENT_CRASH_REOPEN").is_none() {
+            let mut upload = private_upload();
+            upload.content = base64::engine::general_purpose::STANDARD.encode(text.as_bytes());
+            let kept = run(async { ports.upload(&person("engineer"), upload).await }).unwrap();
+            assert_eq!(kept.version, expected);
+            assert!(!kept.known);
+        }
+        assert_eq!(
+            store.get(&ring, &expected).unwrap().as_slice(),
+            text.as_bytes()
+        );
+    }
+    let view = documents(&ports, None);
+    assert_eq!(view.documents.len(), 1);
+    assert_eq!(view.documents[0].name, "private-log.txt");
+    assert_eq!(view.documents[0].versions as usize, count);
+    if count == 2 {
+        let retry =
+            run(async { ports.upload(&person("engineer"), private_upload()).await }).unwrap();
+        assert!(retry.known);
+        let mut third = private_upload();
+        let refused = b"2026-11-23 09:02 P-101 third version must refuse at quota\n";
+        third.content = base64::engine::general_purpose::STANDARD.encode(refused);
+        assert_eq!(
+            run(async { ports.upload(&person("engineer"), third).await }),
+            Err(api::Error::Budget)
+        );
+        assert!(!store.has(&kyubi_documents::version(refused)));
+    }
     println!("DOCUMENT_READY");
     std::io::stdout().flush().unwrap();
     let mut line = String::new();
@@ -2237,8 +2265,6 @@ fn document_crash_process_fixture() {
 
 #[test]
 fn encrypted_upload_and_sealed_excerpts_survive_process_death_and_reopen_without_plaintext() {
-    use std::io::{BufRead as _, BufReader};
-    use std::process::{Command, Stdio};
     let dir = TempDir::new().unwrap();
     let config = config_in(dir.path());
     document_keys(&config);
@@ -2249,54 +2275,138 @@ fn encrypted_upload_and_sealed_excerpts_survive_process_death_and_reopen_without
     )
     .unwrap();
     for reopen in [false, true] {
-        let mut command = Command::new(std::env::current_exe().unwrap());
-        command
-            .args([
-                "--exact",
-                "front_door::tests::document_crash_process_fixture",
-                "--nocapture",
-            ])
-            .env("KYUBI_DOCUMENT_CRASH_FIXTURE", &config)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::inherit());
-        if reopen {
-            command.env("KYUBI_DOCUMENT_CRASH_REOPEN", "1");
-        }
-        let mut child = command.spawn().unwrap();
-        let output = child.stdout.take().unwrap();
-        let (ready, waiting) = std::sync::mpsc::sync_channel(1);
-        let reading = std::thread::spawn(move || {
-            let mut output = BufReader::new(output);
-            loop {
-                let mut line = String::new();
-                match output.read_line(&mut line) {
-                    Ok(0) | Err(_) => {
-                        let _ = ready.send(false);
-                        break;
-                    }
-                    Ok(_) if line.trim_end().ends_with("DOCUMENT_READY") => {
-                        let _ = ready.send(true);
-                        break;
-                    }
-                    Ok(_) => {}
+        kill_document_fixture_after_receipt(&config, reopen, 1);
+    }
+}
+
+fn kill_document_fixture_after_receipt(config: &Path, reopen: bool, versions: usize) {
+    use std::io::{BufRead as _, BufReader};
+    use std::process::{Command, Stdio};
+    let mut command = Command::new(std::env::current_exe().unwrap());
+    command
+        .args([
+            "--exact",
+            "front_door::tests::document_crash_process_fixture",
+            "--nocapture",
+        ])
+        .env("KYUBI_DOCUMENT_CRASH_FIXTURE", config)
+        .env("KYUBI_DOCUMENT_CRASH_VERSIONS", versions.to_string())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit());
+    if reopen {
+        command.env("KYUBI_DOCUMENT_CRASH_REOPEN", "1");
+    }
+    let mut child = command.spawn().unwrap();
+    let output = child.stdout.take().unwrap();
+    let (ready, waiting) = std::sync::mpsc::sync_channel(1);
+    let reading = std::thread::spawn(move || {
+        let mut output = BufReader::new(output);
+        loop {
+            let mut line = String::new();
+            match output.read_line(&mut line) {
+                Ok(0) | Err(_) => {
+                    let _ = ready.send(false);
+                    break;
                 }
+                Ok(_) if line.trim_end().ends_with("DOCUMENT_READY") => {
+                    let _ = ready.send(true);
+                    break;
+                }
+                Ok(_) => {}
             }
-        });
-        let ready = waiting.recv_timeout(Duration::from_secs(30));
-        let _ = child.kill();
-        let ended = child.wait().unwrap();
-        reading.join().unwrap();
+        }
+    });
+    let ready = waiting.recv_timeout(Duration::from_secs(30));
+    let _ = child.kill();
+    let ended = child.wait().unwrap();
+    reading.join().unwrap();
+    assert_eq!(
+        ready,
+        Ok(true),
+        "fixture failed before publication: {ended}"
+    );
+    assert!(
+        !config.parent().unwrap().join("documents").exists(),
+        "no owned copy in watched originals"
+    );
+    assert_no_owned_plaintext(config.parent().unwrap());
+}
+
+fn document_policy(config: &Path, updates: &[(&str, i64)]) {
+    let mut settings: toml::Table =
+        toml::from_str(include_str!("../../../config/documents.toml")).unwrap();
+    for (name, value) in updates {
+        settings.insert((*name).into(), toml::Value::Integer(*value));
+    }
+    std::fs::write(
+        config.with_file_name("documents.toml"),
+        toml::to_string(&settings).unwrap(),
+    )
+    .unwrap();
+}
+
+#[test]
+fn both_upload_ports_keep_the_same_captured_storage_policy_until_restart() {
+    use base64::Engine as _;
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    document_policy(&config, &[("store_versions", 1)]);
+    let ring = document_keys(&config);
+    let ports = ports(&config);
+    let first = api::Upload {
+        name: "first.txt".into(),
+        media_type: "text/plain".into(),
+        text: PRIVATE_DOCUMENT.into(),
+    };
+    let second = api::Upload {
+        name: "second.txt".into(),
+        media_type: "text/plain".into(),
+        text: SECOND_PRIVATE_DOCUMENT.into(),
+    };
+    let kept = run(async {
+        let kept = api::AskUploads::upload(&*ports, &person("engineer"), first)
+            .await
+            .unwrap();
+        // Editing a desired file is not runtime activation. Both consumers retain the
+        // same captured policy instead of one silently reloading a larger quota.
+        document_policy(&config, &[("store_versions", 2)]);
         assert_eq!(
-            ready,
-            Ok(true),
-            "fixture failed before publication: {ended}"
+            api::AskUploads::upload(&*ports, &person("engineer"), second).await,
+            Err(api::Error::Budget)
         );
-        assert!(
-            !dir.path().join("documents").exists(),
-            "no owned copy in watched originals"
+        let mut document = private_upload();
+        document.content =
+            base64::engine::general_purpose::STANDARD.encode(SECOND_PRIVATE_DOCUMENT.as_bytes());
+        assert_eq!(
+            api::Uploads::upload(&*ports, &person("engineer"), document).await,
+            Err(api::Error::Budget)
         );
-        assert_no_owned_plaintext(dir.path());
+        kept
+    });
+    let store =
+        kyubi_documents::store::Store::open(&crate::front_door_documents::store_dir(&config))
+            .unwrap();
+    assert_eq!(
+        store
+            .get(&ring, &kept.digest.0.to_string())
+            .unwrap()
+            .as_slice(),
+        PRIVATE_DOCUMENT.as_bytes()
+    );
+    assert!(!store.has(&kyubi_documents::version(
+        SECOND_PRIVATE_DOCUMENT.as_bytes()
+    )));
+}
+
+#[test]
+fn two_same_name_receipts_survive_crash_and_quota_refuses_the_third_before_acknowledgement() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    document_keys(&config);
+    document_policy(&config, &[("store_versions", 2)]);
+    for reopen in [false, true] {
+        kill_document_fixture_after_receipt(&config, reopen, 2);
     }
 }
 

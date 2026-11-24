@@ -357,9 +357,16 @@ fn uploads_are_bounded_and_kept_by_their_digest_with_an_entry_each() {
         );
         let settings = ask_setup::Settings::load(&config).unwrap();
         assert_eq!(
-            ask_setup::read_upload(&config, &settings.uploads, &kept.digest)
-                .unwrap()
-                .text,
+            ask_setup::read_upload(
+                &config,
+                &settings.uploads,
+                &kept.digest,
+                kyubi_documents::Settings::for_config(&config)
+                    .unwrap()
+                    .storage_budget(),
+            )
+            .unwrap()
+            .text,
             text
         );
         let entries: Vec<api::UploadView> =
@@ -372,7 +379,15 @@ fn uploads_are_bounded_and_kept_by_their_digest_with_an_entry_each() {
         // Bytes changed on disk are never sent as the upload.
         std::fs::write(&encrypted, "changed").unwrap();
         assert_eq!(
-            ask_setup::read_upload(&config, &settings.uploads, &kept.digest).err(),
+            ask_setup::read_upload(
+                &config,
+                &settings.uploads,
+                &kept.digest,
+                kyubi_documents::Settings::for_config(&config)
+                    .unwrap()
+                    .storage_budget(),
+            )
+            .err(),
             Some(api::Error::Unavailable)
         );
     });
@@ -413,7 +428,15 @@ fn legacy_attachments_reopen_from_the_shared_encrypted_store_after_plaintext_ret
     let metadata = folder.join(format!("{name}.json"));
     std::fs::write(&metadata, &original).unwrap();
     for _ in 0..2 {
-        let opened = ask_setup::read_upload(&config, &settings.uploads, &digest).unwrap();
+        let opened = ask_setup::read_upload(
+            &config,
+            &settings.uploads,
+            &digest,
+            kyubi_documents::Settings::for_config(&config)
+                .unwrap()
+                .storage_budget(),
+        )
+        .unwrap();
         assert_eq!(opened.text, PRIVATE_DOCUMENT);
         assert_eq!(opened.name, "legacy-log.txt");
         assert!(!folder.join(&name).exists());
