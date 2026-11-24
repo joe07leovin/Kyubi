@@ -27,12 +27,27 @@ pub struct Check {
     pub quantity: Option<String>,
 }
 
+/// A plausible range of engineering values for a unit.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Range {
+    /// The unit.
+    pub unit: String,
+    /// Lowest plausible value.
+    pub min: f64,
+    /// Highest plausible value.
+    pub max: f64,
+}
+
 /// The checks of a rule pack.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Checks {
     /// The checks.
     pub check: Vec<Check>,
+    /// Plausible ranges per unit.
+    #[serde(default)]
+    pub range: Vec<Range>,
 }
 
 const KINDS: [&str; 5] = [
@@ -63,6 +78,13 @@ impl Checks {
             kyubi_strict::Limits::shipped(),
         )
         .map_err(|e| refused(e.to_string()))?;
+        if checks
+            .range
+            .iter()
+            .any(|r| !(r.min.is_finite() && r.max.is_finite() && r.min < r.max))
+        {
+            return Err(refused("a range is min below max, both finite"));
+        }
         for c in &checks.check {
             if !KINDS.contains(&c.kind.as_str()) || !(0.0..=1.0).contains(&c.tolerance) {
                 return Err(refused(format!(
@@ -300,4 +322,63 @@ fn rises_with_state(pack: &Pack, c: &Check, samples: &Samples) -> Option<Evidenc
         r > s * (1.0 + c.tolerance),
         format!("current {r:.2} running, {s:.2} stopped"),
     ))
+}
+
+/// Each point whose observed values contradict what the map claims for it: values outside its
+/// unit's plausible range (a wrong scale, type or word order), non-finite values, or raw values
+/// its meanings do not name. Evidence against, with what was seen.
+pub fn cross_check(pack: &Pack, checks: &Checks, samples: &Samples) -> Vec<Evidence> {
+    let mut out = Vec::new();
+    for p in &pack.point {
+        let raws: Vec<f64> = samples
+            .iter()
+            .filter_map(|(_, s)| s.get(&p.name).copied())
+            .collect();
+        if raws.is_empty() {
+            continue;
+        }
+        let against = |words: String| Evidence {
+            check: "claimed-type-scale-unit".into(),
+            points: vec![p.name.clone()],
+            verdict: Verdict::Against,
+            words,
+        };
+        if raws.iter().any(|r| !r.is_finite()) {
+            out.push(against(format!(
+                "{} read values that are not numbers: its type or word order is wrong",
+                p.name
+            )));
+            continue;
+        }
+        let values: Vec<f64> = raws.iter().map(|r| p.engineering(*r)).collect();
+        if let Some(unit) = &p.unit
+            && let Some(r) = checks.range.iter().find(|r| &r.unit == unit)
+        {
+            let (lo, hi) = values
+                .iter()
+                .fold((f64::MAX, f64::MIN), |(lo, hi), v| (lo.min(*v), hi.max(*v)));
+            if lo < r.min || hi > r.max {
+                out.push(against(format!(
+                    "{} read {lo} to {hi} {unit}, outside {} to {}: its scale, type or word order is wrong",
+                    p.name, r.min, r.max
+                )));
+                continue;
+            }
+        }
+        if !p.meanings.is_empty() {
+            let unnamed: Vec<f64> = raws
+                .iter()
+                .copied()
+                .filter(|r| p.meaning(*r).is_none())
+                .collect();
+            if !unnamed.is_empty() {
+                out.push(against(format!(
+                    "{} read {:?}, which its meanings do not name",
+                    p.name,
+                    unnamed.iter().take(5).collect::<Vec<_>>()
+                )));
+            }
+        }
+    }
+    out
 }

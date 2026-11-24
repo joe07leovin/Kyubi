@@ -33,3 +33,40 @@ id = "current-rises-when-running"
 words = "Motor current is higher while the drive runs than while it is stopped"
 kind = "rises_with_state"
 tolerance = 0.0
+
+# Plausible engineering ranges per unit: a register whose observed values fall outside its
+# claimed unit's range contradicts its claimed type, scale or unit (cross_check).
+[[range]]
+unit = "V"
+min = 0.0
+max = 40000.0
+
+[[range]]
+unit = "A"
+min = -10000.0
+max = 10000.0
+
+[[range]]
+unit = "Hz"
+min = 0.0
+max = 500.0
+
+[[range]]
+unit = "%"
+min = -1.0
+max = 101.0
+
+[[range]]
+unit = "degC"
+min = -60.0
+max = 1800.0
+
+[[range]]
+unit = "rpm"
+min = -100000.0
+max = 100000.0
+
+[[range]]
+unit = "bar"
+min = -1.0
+max = 2000.0

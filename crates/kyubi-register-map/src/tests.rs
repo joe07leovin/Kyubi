@@ -292,3 +292,33 @@ fn shapes_and_proposals_from_a_probe_of_a_meter() {
     partial[1] = None;
     assert!(fingerprint(100, &partial).iter().all(|s| !s.present));
 }
+
+#[test]
+fn observed_values_that_contradict_a_claimed_type_scale_or_unit_are_flagged() {
+    let meter = pack("example-energy-meter.toml");
+    let checks = Checks::shipped().unwrap();
+    assert!(super::physics::cross_check(&meter, &checks, &meter_samples(false)).is_empty());
+    // A voltage read with the wrong word order: huge or not a number.
+    let mut samples = meter_samples(false);
+    for (_, s) in &mut samples {
+        s.insert("Voltage L1-N".into(), 1.7e38);
+        s.insert("Frequency".into(), f64::NAN);
+    }
+    let found = super::physics::cross_check(&meter, &checks, &samples);
+    assert!(
+        found
+            .iter()
+            .any(|e| e.points == ["Voltage L1-N"] && e.words.contains("outside")),
+        "{found:#?}"
+    );
+    assert!(
+        found
+            .iter()
+            .any(|e| e.points == ["Frequency"] && e.words.contains("not numbers"))
+    );
+    // A drive state taking a value its meanings do not name.
+    let vfd = pack("example-vfd.toml");
+    let s: Samples = vec![(0, BTreeMap::from([("Drive state".to_owned(), 7.0)]))];
+    let found = super::physics::cross_check(&vfd, &checks, &s);
+    assert!(found[0].words.contains("do not name"), "{found:#?}");
+}
