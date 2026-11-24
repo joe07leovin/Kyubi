@@ -846,3 +846,166 @@ fn opening_a_source_that_is_not_configured_is_refused_and_nothing_is_stored() {
     });
     assert_eq!(draft(&ports).view, before.view);
 }
+
+/// A source configured and running (its connection in the configuration), and a draft that was
+/// signed with it: what the set-up looks like after a first sign.
+fn signed_with_a_running_source(dir: &Path) -> PathBuf {
+    use kyubi_adapter_contract::installed_sources::InstalledConnection;
+    let config = config_in(dir);
+    let running = InstalledConnection {
+        resource: Default::default(),
+        id: "press-1".into(),
+        adapter: "reader".into(),
+        version: "1.0.0".into(),
+        digest: "00".repeat(32),
+        runtime: None,
+        enabled: true,
+        settings: kyubi_adapter_contract::connection_setup::SetupDraft {
+            adapter: "reader".into(),
+            values: BTreeMap::from([("host".to_owned(), "10.0.0.2".to_owned())]),
+        },
+        channels: vec![],
+        policy: toml::from_str(kyubi_config::installed_sources::DEFAULTS).unwrap(),
+    };
+    #[derive(serde::Serialize)]
+    struct Sources {
+        source: Vec<InstalledConnection>,
+    }
+    let mut text = std::fs::read_to_string(&config).unwrap();
+    text.push('\n');
+    text.push_str(
+        &toml::to_string(&Sources {
+            source: vec![running],
+        })
+        .unwrap(),
+    );
+    std::fs::write(&config, text).unwrap();
+    let draft = api::SetupDraft {
+        site_name: Some("Cork packaging".into()),
+        sources: vec![api::DraftConnection {
+            replaces: false,
+            id: "press-1".into(),
+            adapter: "reader".into(),
+            version: "1.0.0".into(),
+            values: BTreeMap::from([("host".to_owned(), "10.0.0.1".to_owned())]),
+            secrets: BTreeMap::new(),
+            points: vec![],
+            found: vec![],
+            test: None,
+        }],
+        changed: Some(api::DraftChange {
+            by: "alice".into(),
+            at_ms: AT - 10,
+        }),
+        signed: Some(api::DraftSign {
+            by: "alice".into(),
+            at_ms: AT - 5,
+            ok: true,
+            cause: None,
+        }),
+        ..Default::default()
+    };
+    let state = kyubi_collector::state::dir(&config);
+    std::fs::create_dir_all(&state).unwrap();
+    std::fs::write(
+        state.join("setup-draft.json"),
+        serde_json::to_vec(&draft).unwrap(),
+    )
+    .unwrap();
+    config
+}
+
+/// The set-up "open" of a source a signed draft holds succeeds, with that source reading at a
+/// high rate the whole time: the review covers the draft and the configuration, never live
+/// readings. (It was refused every time: the signed draft still held the source.)
+#[test]
+fn opening_a_signed_source_succeeds_while_it_streams() {
+    let dir = TempDir::new().unwrap();
+    let config = signed_with_a_running_source(dir.path());
+    let ports = ports(&config);
+    let streaming = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let writer = {
+        let (config, streaming) = (config.clone(), streaming.clone());
+        std::thread::spawn(move || {
+            let mut n = 0u16;
+            while streaming.load(std::sync::atomic::Ordering::Relaxed) {
+                n = n.wrapping_add(1);
+                run(seal(&config, vec![reading(0, n, None)]));
+                std::thread::sleep(Duration::from_millis(30));
+            }
+        })
+    };
+    let who = person("alice");
+    run(async {
+        let reviewed = review_setup(
+            &ports,
+            &who,
+            edit_it(
+                draft(&ports).view,
+                api::SetupEdit::Open {
+                    id: "press-1".into(),
+                },
+            ),
+        )
+        .await
+        .unwrap();
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(matches!(
+            apply_setup(&ports, &who, reviewed).await,
+            Ok(api::Progress::Complete { .. })
+        ));
+    });
+    streaming.store(false, std::sync::atomic::Ordering::Relaxed);
+    writer.join().unwrap();
+    let opened = draft(&ports).draft;
+    assert_eq!(opened.sources.len(), 1);
+    assert_eq!(
+        opened.sources[0].values["host"], "10.0.0.2",
+        "what runs now"
+    );
+    assert!(opened.sources[0].replaces);
+}
+
+/// A real change between review and apply is still refused: the draft the open was reviewed on
+/// is not the draft any more.
+#[test]
+fn a_draft_changed_between_review_and_apply_refuses_the_open() {
+    let dir = TempDir::new().unwrap();
+    let config = signed_with_a_running_source(dir.path());
+    let ports = ports(&config);
+    let (alice, bob) = (person("alice"), person("bob"));
+    run(async {
+        let open = review_setup(
+            &ports,
+            &alice,
+            edit_it(
+                draft(&ports).view,
+                api::SetupEdit::Open {
+                    id: "press-1".into(),
+                },
+            ),
+        )
+        .await
+        .unwrap();
+        let rename = review_setup(&ports, &bob, name_it(draft(&ports).view, "Cork line 2"))
+            .await
+            .unwrap();
+        assert!(matches!(
+            apply_setup(&ports, &bob, rename).await,
+            Ok(api::Progress::Complete { .. })
+        ));
+        let refused = apply_setup(&ports, &alice, open).await;
+        assert!(
+            matches!(
+                refused,
+                Err(api::Error::Conflict) | Ok(api::Progress::Failed { .. })
+            ),
+            "{refused:?}"
+        );
+    });
+    let after = draft(&ports).draft;
+    assert_eq!(
+        after.sources[0].values["host"], "10.0.0.1",
+        "the open was not applied"
+    );
+}
