@@ -6,59 +6,25 @@
 use crate::{Finding, Refused, Sure, refused};
 use std::collections::BTreeMap;
 
-/// Header words of each column (any case).
-const ADDRESS: &[&str] = &[
-    "address",
-    "register",
-    "reg",
-    "register address",
-    "modbus address",
-    "addr",
-    "start address",
-    "offset",
-];
-const NAME: &[&str] = &[
-    "name",
-    "description",
-    "parameter",
-    "quantity",
-    "point",
-    "signal",
-    "measurement",
-];
-const TYPE: &[&str] = &[
-    "type",
-    "data type",
-    "datatype",
-    "format",
-    "data format",
-    "value type",
-];
-const UNIT: &[&str] = &["unit", "units", "eng. unit", "engineering unit"];
-const SCALE: &[&str] = &[
-    "scale",
-    "scaling",
-    "multiplier",
-    "factor",
-    "resolution",
-    "gain",
-];
-const TABLE: &[&str] = &[
-    "function",
-    "function code",
-    "fc",
-    "table",
-    "register type",
-    "area",
-];
-const ORDER: &[&str] = &["word order", "byte order", "endianness", "order"];
-const MEANING: &[&str] = &[
-    "values",
-    "meaning",
-    "states",
-    "value meaning",
-    "enumeration",
-];
+/// The header words of each column (config/register-tables.toml), any case.
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Words {
+    address: Vec<String>,
+    name: Vec<String>,
+    #[serde(rename = "type")]
+    kind: Vec<String>,
+    unit: Vec<String>,
+    scale: Vec<String>,
+    table: Vec<String>,
+    order: Vec<String>,
+    meaning: Vec<String>,
+}
+
+fn words() -> Result<Words, Refused> {
+    toml::from_str(include_str!("../../../config/register-tables.toml"))
+        .map_err(|e| refused(format!("register-tables.toml: {e}")))
+}
 
 fn cells(row: &str) -> Vec<String> {
     cells_of(row, false)
@@ -107,7 +73,7 @@ fn cells_of(row: &str, page: bool) -> Vec<String> {
     out.into_iter().map(|c| c.trim().to_owned()).collect()
 }
 
-fn find(header: &[String], words: &[&str]) -> Option<usize> {
+fn find(header: &[String], words: &[String]) -> Option<usize> {
     header
         .iter()
         .position(|h| words.iter().any(|w| h.trim().eq_ignore_ascii_case(w)))
@@ -124,22 +90,25 @@ struct Columns {
     meaning: Option<usize>,
 }
 
-fn columns(header: &[String]) -> Option<Columns> {
+fn columns(header: &[String], w: &Words) -> Option<Columns> {
     Some(Columns {
-        address: find(header, ADDRESS)?,
-        name: find(header, NAME)?,
-        kind: find(header, TYPE),
-        unit: find(header, UNIT),
-        scale: find(header, SCALE),
-        table: find(header, TABLE),
-        order: find(header, ORDER),
-        meaning: find(header, MEANING),
+        address: find(header, &w.address)?,
+        name: find(header, &w.name)?,
+        kind: find(header, &w.kind),
+        unit: find(header, &w.unit),
+        scale: find(header, &w.scale),
+        table: find(header, &w.table),
+        order: find(header, &w.order),
+        meaning: find(header, &w.meaning),
     })
 }
 
 /// Whether a text holds a register table (its header among the first lines).
 pub fn is_map(text: &str) -> bool {
-    text.lines().take(20).any(|l| columns(&cells(l)).is_some())
+    let Ok(w) = words() else { return false };
+    text.lines()
+        .take(20)
+        .any(|l| columns(&cells(l), &w).is_some())
 }
 
 /// `40101` -> holding 100; `30001` -> input 0; `0x0010` -> 16 in the table the row names.
@@ -273,11 +242,12 @@ fn meanings(text: &str) -> Vec<(String, String)> {
 /// # Errors
 /// More rows than `limit` findings.
 pub fn read(text: &str, page: u32, how: &str, limit: usize) -> Result<Vec<Finding>, Refused> {
+    let w = words()?;
     let mut out = Vec::new();
     let mut columns_now: Option<Columns> = None;
     for (i, line) in text.lines().enumerate() {
         let row = cells_of(line, page != 0);
-        if let Some(c) = columns(&row) {
+        if let Some(c) = columns(&row, &w) {
             columns_now = Some(c);
             continue;
         }

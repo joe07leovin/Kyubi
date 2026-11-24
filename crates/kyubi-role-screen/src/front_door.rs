@@ -1383,7 +1383,7 @@ impl Ports {
     }
 
     /// Each proposed register's latest reading, from the readings read side (never a second
-    /// store): the Modbus point whose address, without its unit id, is the proposal's, when
+    /// store): the point whose address, without its leading unit id, is the proposal's, when
     /// exactly one source reads it.
     fn register_readings(&self, view: &mut api::RegisterMapView) -> Result<(), api::Error> {
         let policy = kyubi_collector::settings::effective(&self.config)
@@ -1412,11 +1412,10 @@ impl Ports {
                 .values()
                 .filter(|envelope| {
                     names.channel_of(envelope).is_some_and(|c| {
-                        c.adapter == "modbus"
-                            && c.address
-                                .as_str()
-                                .split_once('/')
-                                .is_some_and(|(_, rest)| rest == address)
+                        c.address
+                            .as_str()
+                            .split_once('/')
+                            .is_some_and(|(_, rest)| rest == address)
                     })
                 })
                 .collect();
