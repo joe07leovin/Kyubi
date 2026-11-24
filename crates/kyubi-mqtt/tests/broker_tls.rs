@@ -100,7 +100,9 @@ async fn broker(chain: &[&Identity], key: &Identity) -> Broker {
         )
         .unwrap();
     let acceptor = TlsAcceptor::from(Arc::new(config));
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    // Listen on the advertised host: forcing IPv4 while connecting to localhost
+    // makes each fixture connection wait for an unrelated IPv6 refusal on Windows.
+    let listener = tokio::net::TcpListener::bind("localhost:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let (full, resumed, open) = Default::default();
     let broker = Broker {

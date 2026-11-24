@@ -98,3 +98,23 @@ door's `body_bytes`), `media_types`, `per_question`, `max_files`, `name_chars`, 
   `site.toml`; the page reads it again, choose again.
 - **An upload is refused as too large.** `max_bytes` in `ask-setup.toml`; the folder holds at
   most `max_files` files until the document store takes them over.
+
+## Two processes opening the secret store
+
+The store has one cabinet key, shared by every process that opens it. First use now takes
+an exclusive local lease before creating that key and checks again after taking the lease.
+A competing initializer refuses with `WouldBlock` until the winner finishes; reopening then
+uses the winning key. Reading an existing store never creates a key or changes permissions.
+Damaged key bytes, or a missing key beside retained encrypted secrets, refuse without replacement.
+Restore the complete verified store backup; generating a new key cannot open the old values.
+
+Try the disposable process fixtures:
+
+```text
+cargo test -p kyubi-security --lib secret_store
+```
+
+Expect both processes' different secrets to decrypt after reopening. The fixture also kills
+its own initializer before publication: a partial temporary file is preserved and never
+treated as a key. Windows exercises a real key-read sharing denial; Unix checks private modes.
+No existing credentials or production directory are used.

@@ -40,6 +40,14 @@ fn a_box(admin_role: Option<&str>) -> Box {
 }
 
 fn a_box_with(admin_role: Option<&str>, session_ms: Option<u64>) -> Box {
+    a_box_with_clock(admin_role, session_ms, Arc::new(limiter::Monotonic::new()))
+}
+
+fn a_box_with_clock(
+    admin_role: Option<&str>,
+    session_ms: Option<u64>,
+    clock: Arc<dyn limiter::Clock>,
+) -> Box {
     let dir = tempfile::tempdir().unwrap();
     let keys = Arc::new(StoreKeys::with_rounds(
         dir.path().join("secrets"),
@@ -54,7 +62,7 @@ fn a_box_with(admin_role: Option<&str>, session_ms: Option<u64>) -> Box {
         settings.limits.session_ms = std::num::NonZeroU64::new(ms).unwrap();
     }
     let engine = FakeEngine::new(FakeSettings::bundled().unwrap()).unwrap();
-    let app = Application::new(settings, engine.ports(), &NoSecrets)
+    let app = Application::with_clock(settings, engine.ports(), &NoSecrets, clock)
         .unwrap()
         .with_first_run(run.clone());
     Box {
@@ -360,7 +368,8 @@ fn an_admin_role_the_settings_do_not_have_is_refused() {
 
 #[tokio::test]
 async fn a_session_ends_after_session_ms() {
-    let b = a_box_with(Some("operator"), Some(20));
+    let clock = Arc::new(crate::tests::Time::default());
+    let b = a_box_with_clock(Some("operator"), Some(20), clock.clone());
     let code = b.run.new_code(now()).unwrap();
     let (_, body) = call(
         &b.app,
@@ -380,7 +389,7 @@ async fn a_session_ends_after_session_ms() {
     )
     .await;
     assert_eq!(status, 200);
-    tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+    clock.0.store(20, std::sync::atomic::Ordering::Relaxed);
     let (status, _) = call(
         &b.app,
         "POST",

@@ -19,6 +19,9 @@ jobs:
     env:
       CARGO_INCREMENTAL: '0'
       CARGO_BUILD_JOBS: '2'
+      # Qualify the unchanged crypto work at an optimized test code-generation level.
+      # Debug assertions, iteration counts, application deadlines and tests stay intact.
+      CARGO_PROFILE_TEST_OPT_LEVEL: '1'
       KYUBI_SKIP_DOCKER_TESTS: '1'
       # Independent expensive fixtures share runner CPU; concurrency cases create their
       # own simultaneous attempts and retain all assertions and application deadlines.

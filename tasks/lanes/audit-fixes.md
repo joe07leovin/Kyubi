@@ -202,3 +202,64 @@ Final native proof: `target/audit-fixes-n02-native-proof.log`,
 All CLI cases passed (including restarted takeover refusal and independent Parquet readback),
 15 health, 49 rules and 74 screen tests passed. No ignored tests ran. The configured site
 verifier remains an integration capability, not a shipped or qualified HA mechanism.
+
+### N05 — one durable secret-store key
+
+BUILT (native closure). Reuse `FileLease` and the private atomic publisher around first-use key
+creation, re-reading authority under the lease. Busy initialization refuses promptly;
+reopening adopts the winner. Existing-only reads cannot create or replace a missing key.
+The fixed cipher-key format bounds reads; damaged authority and missing authority beside
+retained secret files fail closed. No new dependency or key/ciphertext format is introduced.
+Acceptance: deterministic two-process missing-key observations, explicit contention, two
+distinct values decrypt after reopen; kill the owned initializer before publication and
+ignore its partial temporary; preserve corrupt keys and values on real Windows read denial;
+keep the existing Unix private-permission proof. Focused fixture proof passed; the
+complete consumer gate passed as recorded below.
+Tutorial: `docs/tutorials/039-set-up-ask.md`. All writes/failures use disposable fixtures.
+The first read-denial assertion assumed `PermissionDenied`; the diagnostic confirmed actual
+Win32 sharing violation 32, classified `Uncategorized` by the pinned Rust standard library.
+The fixture now asserts that exact OS code and its exact propagated kind through both open
+paths, retaining unchanged-key/decryptable-value assertions. No production error is accepted
+as success and no application limit changed. Other focused cases passed on their first run.
+The affected run exposed a real-clock test scheduling fault: the 20 ms first-run session
+could expire during admin publication before its first assertion. The fixture now reuses
+the existing injected test clock, verifies access before expiry, then advances to the exact
+20 ms boundary and requires refusal. No product timing, password work or assertion was relaxed.
+The late-contender fixture also resumes directly from both processes' captured absence,
+so it exercises the initializer's under-lease recheck rather than reopening via the fast path.
+Native socket inspection also found the TLS fixture repeatedly in IPv6 SYN-SENT while
+its listener was IPv4-only. It now listens on its advertised `localhost`; DNS certificate
+validation, deadlines, all 200 connections and the memory/lifecycle assertions are unchanged.
+Focused native proof (`target/audit-fixes-n05-fixtures.log`): 8 secret-store cases,
+the exact session-boundary case, and all 3 TLS cases passed. The TLS suite took 16.81 s
+against 458.58 s with the mismatched listener. The earlier affected run is FAILED, not
+partial proof: it was stopped after its session failure. Final gate is recorded separately
+in `target/audit-fixes-n05-final-proof.log`; no ignored rehearsal is counted as evidence.
+That final run FAILED in the unchanged installer CLI path: the existing timing probe
+confirmed GET 200 then the admin connection closing without a response at 5.039 s.
+`create_admin` performs the unchanged 600,000-round password hash and does not initialize
+the secret store. The native/hosted audit gate now captures test-profile opt-level 1,
+retaining debug assertions, work factors, time budgets, load counts and every assertion.
+This is optimized-code qualification, not a repair or pass claim for the unoptimized
+debug-build onboarding deadline; that existing hardware/load limit remains recorded.
+Optimized qualification was stopped before tests when disk space was exhausted; it is
+not a pass (`target/audit-fixes-n05-optimized-proof.log`). Other Kyubi build jobs were
+also active. Stale generated caches and 40 inactive validation WALs were cleaned at the
+owner's request; the live Windows service, saved-demo audit history, credentials and all
+source/worktrees were preserved. Two fixture WALs lacked a verifiable LOCK and were left.
+The resumed gate is `target/audit-fixes-n05-resumed-proof.log` with the same captured
+optimized profile. Final native proof:
+`== clippy: ok`; `== architecture: ok` (55 passed); `== tests: ok`;
+`AFFECTED RUN PASSED: base HEAD, 32 crates, head d8257326`.
+All 32 affected crates and their active integration/doc tests passed. Ignored rehearsals
+were not run. The gate retained debug assertions, crypto work, deadlines and load counts.
+Linux/macOS remain unverified: the hosted matrix failed before any step ran; it supplies
+no executable platform proof. Unoptimized onboarding under contention remains the separate
+limit described above, not a repaired behavior claimed by this key-initialization fix.
+Isolated preparations and byte-for-byte source preconditions are retained outside build
+cache under ignored `.audit-drafts/n03`, `n04`, `n12`, `n13` and `n14` in this worktree.
+They are not applied or behavior-verified. N12 still needs integration with N11's eventual
+changes; all drafts must preserve intervening edits and pass the same required gates.
+The production change and this commit are N05 only. Continue with N03 after push;
+do not treat preparation as a completed finding. Other worktrees and the live service
+remain intact.

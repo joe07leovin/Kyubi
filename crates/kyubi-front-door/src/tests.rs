@@ -40,7 +40,7 @@ impl CredentialProvider for Secrets {
     }
 }
 #[derive(Default)]
-struct Time(AtomicU64);
+pub(super) struct Time(pub(super) AtomicU64);
 impl Clock for Time {
     fn now_ms(&self) -> u64 {
         self.0.load(Ordering::Relaxed)
