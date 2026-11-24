@@ -3135,10 +3135,33 @@ fn register_proposals_are_confirmed_changed_and_kept_as_a_pack() {
         "Register,Description,Data type,Unit,Word order\n30001,Voltage L1-N,FLOAT32,V,ABCD\n30007,Current L1,FLOAT32,A,CDAB\n40001,Spare,UINT16,,\n",
     )
     .unwrap();
+    // A meter at unit 1 already read: its voltage register is sealed in the raw log.
+    run(seal(
+        &config,
+        vec![Record::RawPayload(RawReading {
+            channel: SourceChannel {
+                device: DeviceId::new("EXAMPLE-meter").unwrap(),
+                adapter: "modbus".into(),
+                address: ChannelAddress::new("1/input/0/float32/ABCD").unwrap(),
+                encoding: PayloadEncoding::F32Be,
+            },
+            payload: 230.5f32.to_be_bytes().to_vec().into(),
+            run: RunId::new(1),
+            t_wall: TimestampMs::new(AT),
+            t_mono: MonoNs::new(1),
+            t_origin: None,
+            source_id: None,
+            source_quality: Some(SourceQuality {
+                class: QualityClass::Good,
+                native: None,
+            }),
+            late: None,
+        })],
+    ));
     let ports = ports(&config);
     let mut view = register_map(&ports);
     for _ in 0..600 {
-        if view.proposals.len() == 3 {
+        if view.proposals.len() == 3 && view.proposals.iter().any(|p| p.reading.is_some()) {
             break;
         }
         std::thread::sleep(Duration::from_millis(50));
@@ -3149,6 +3172,37 @@ fn register_proposals_are_confirmed_changed_and_kept_as_a_pack() {
         view.proposals
             .iter()
             .all(|p| p.state == "proposed" && p.document == "EXAMPLE-EM3.csv")
+    );
+    // The latest value comes from the readings read side, by the point it names.
+    let voltage = view
+        .proposals
+        .iter()
+        .find(|p| p.name == "Voltage L1-N")
+        .unwrap();
+    let reading = voltage.reading.as_ref().unwrap();
+    assert_eq!(
+        (
+            reading.source.as_str(),
+            reading.address.as_str(),
+            reading.value.as_deref(),
+            reading.unit.as_deref()
+        ),
+        (
+            "EXAMPLE-meter",
+            "1/input/0/float32/ABCD",
+            Some("230.5"),
+            Some("V")
+        )
+    );
+    assert!(reading.quality.is_some() && reading.at_ms.is_some());
+    assert!(
+        view.proposals
+            .iter()
+            .find(|p| p.name == "Current L1")
+            .unwrap()
+            .reading
+            .is_none(),
+        "nothing reads it"
     );
     let id = |name: &str| {
         view.proposals

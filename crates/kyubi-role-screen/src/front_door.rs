@@ -1382,6 +1382,64 @@ impl Ports {
         })
     }
 
+    /// Each proposed register's latest reading, from the readings read side (never a second
+    /// store): the Modbus point whose address, without its unit id, is the proposal's, when
+    /// exactly one source reads it.
+    fn register_readings(&self, view: &mut api::RegisterMapView) -> Result<(), api::Error> {
+        let policy = kyubi_collector::settings::effective(&self.config)
+            .map_err(|_| api::Error::Unavailable)?;
+        let names = self
+            .tracker
+            .names
+            .read()
+            .map_err(|_| api::Error::Unavailable)?
+            .clone();
+        let points = self
+            .tracker
+            .points
+            .read()
+            .map_err(|_| api::Error::Unavailable)?;
+        self.visit(points.len());
+        for proposal in &mut view.proposals {
+            let address = proposal.point.split(' ').next().unwrap_or("");
+            let unit = proposal
+                .point
+                .split(' ')
+                .skip_while(|w| *w != "unit")
+                .nth(1)
+                .map(str::to_owned);
+            let matching: Vec<_> = points
+                .values()
+                .filter(|envelope| {
+                    names.channel_of(envelope).is_some_and(|c| {
+                        c.adapter == "modbus"
+                            && c.address
+                                .as_str()
+                                .split_once('/')
+                                .is_some_and(|(_, rest)| rest == address)
+                    })
+                })
+                .collect();
+            let [envelope] = matching.as_slice() else {
+                continue;
+            };
+            let Some(channel) = names.channel_of(envelope) else {
+                continue;
+            };
+            if let Some(l) = names.latest_of(envelope, policy.inspection) {
+                proposal.reading = Some(api::RegisterReading {
+                    source: channel.device.to_string(),
+                    address: channel.address.to_string(),
+                    value: l.value,
+                    unit: l.unit.or(unit),
+                    quality: l.quality,
+                    at_ms: l.at_ms,
+                });
+            }
+        }
+        Ok(())
+    }
+
     fn readings(
         &self,
         source: Option<&str>,
@@ -1877,7 +1935,9 @@ impl Ports {
                 .look(search.as_deref(), limit.get(), &self.filing_targets())
                 .map(R::Documents),
             Q::RegisterMap { limit } => {
-                self.documents.register_map(limit.get()).map(R::RegisterMap)
+                let mut view = self.documents.register_map(limit.get())?;
+                self.register_readings(&mut view)?;
+                Ok(R::RegisterMap(view))
             }
             Q::Kept {} => self
                 .reads

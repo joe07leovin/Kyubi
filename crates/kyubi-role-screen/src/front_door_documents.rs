@@ -604,7 +604,7 @@ impl DocumentSide {
                     document: p.document,
                     place: p.place,
                     state: p.state,
-                    value: None,
+                    reading: None,
                 })
                 .collect(),
             more,
