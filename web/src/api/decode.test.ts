@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { fakeEngine, ok } from '../test/fakeEngine';
 import { Client } from './client';
-import type { MappingEdit, RuleChange, SchemaChange } from './types';
+import type { MappingEdit, RelationshipChange, RuleChange, SchemaChange } from './types';
 import contract from './contract.json';
 import * as d from './decode';
 
@@ -81,6 +81,9 @@ describe('the engine contract', () => {
       'look:schema_preview': ok(contract.schema_preview),
       'look:rules': ok(contract.rules),
       'look:rule': ok(contract.rule),
+      'look:relationships': ok(contract.relationships),
+      'look:link_proposals': ok(contract.link_proposals),
+      'look:link_draft': ok(contract.link_draft),
       '/v1/rules/review': ok(contract.review),
       '/v1/rules/apply': ok(contract.job),
       '/v1/context/review': ok(contract.review),
@@ -96,6 +99,9 @@ describe('the engine contract', () => {
     await client.plant('n1', { after: null, limit: 1 });
     await client.machines({ after: null, limit: 1 });
     await client.measures('n1', { after: null, limit: 1 });
+    expect((await client.relationships('n1')).is_a).toEqual(['centrifugal pump', 'pump']);
+    expect((await client.linkProposals()).items[0]?.word).toBe('feeds');
+    expect((await client.linkDraft('P-101 feeds Tank 2')).to.label).toBe('Tank 2');
     await client.unsure({ after: null, limit: 1 });
     await client.unknownWords({ after: null, limit: 1 });
     await client.setupDraft();
@@ -126,6 +132,11 @@ describe('the engine contract', () => {
     const decided = contract.document_change;
     await client.reviewDocument(decided.candidate.digest, 'ab'.repeat(32), true);
     expect(fake.calls[contract.queries.length + 6]?.body).toEqual(decided);
+    const linked = contract.link_change;
+    await client.reviewRelationship(linked.candidate.digest, { operation: 'propose_relationship', from: 'n1', relation: 'feeds', to: 'n5', why: 'the drawing shows the line' });
+    expect(fake.calls[contract.queries.length + 7]?.body).toEqual(linked);
+    const decision: RelationshipChange = { operation: 'decide_relationship', proposal: 'l1', approve: true };
+    expect(decision).toEqual(contract.link_decision);
     const changes: RuleChange[] = [{ change: 'pause' }, { change: 'resume' }, { change: 'send', version: 2 }, { change: 'discard', version: 2 }, { change: 'restore', version: 1 }, { change: 'offer', sites: ['Dublin bottling'] }];
     expect(changes).toEqual(contract.rule_changes);
   });

@@ -332,6 +332,18 @@ pub enum LookQuery {
         /// The rule's identity.
         id: Name,
     },
+    /// The relations waiting for a person.
+    LinkProposals {},
+    /// A sentence read as a relation between two machines, with the packs' words.
+    LinkDraft {
+        /// The sentence.
+        sentence: String,
+    },
+    /// One machine's relationships and its kind's rules.
+    Relationships {
+        /// The machine, by its plant node id.
+        machine: Name,
+    },
     /// Downsampled history of named signals over a range, from the trend read side.
     Trend {
         /// The signals, by exact source identity and address.
@@ -442,7 +454,10 @@ impl LookQuery {
             | Self::SignalNames { .. }
             | Self::Rules {}
             | Self::Learning {}
-            | Self::Rule { .. } => None,
+            | Self::Rule { .. }
+            | Self::Relationships { .. }
+            | Self::LinkProposals {}
+            | Self::LinkDraft { .. } => None,
         }
     }
 }
@@ -552,6 +567,12 @@ pub enum LookReply {
     Learning(crate::views::LearningView),
     /// One rule.
     Rule(Box<RuleView>),
+    /// One machine's relationships.
+    Relationships(Box<crate::views::RelationshipsView>),
+    /// The relations waiting for a person.
+    LinkProposals(crate::views::LinkProposalsView),
+    /// A sentence read as a relation.
+    LinkDraft(Box<crate::views::LinkDraftView>),
     /// Downsampled history.
     Trend(crate::views::TrendView),
     /// The site's schemas.
@@ -610,6 +631,9 @@ impl LookReply {
                 | (LookQuery::Rules {}, Self::Rules(_))
                 | (LookQuery::Learning {}, Self::Learning(_))
                 | (LookQuery::Rule { .. }, Self::Rule(_))
+                | (LookQuery::Relationships { .. }, Self::Relationships(_))
+                | (LookQuery::LinkProposals {}, Self::LinkProposals(_))
+                | (LookQuery::LinkDraft { .. }, Self::LinkDraft(_))
                 | (LookQuery::Trend { .. }, Self::Trend(_))
                 | (LookQuery::Flows {}, Self::Flows(_))
                 | (LookQuery::Schemas {}, Self::Schemas(_))
@@ -650,6 +674,9 @@ impl LookReply {
             Self::Rules(v) => v.items.len(),
             Self::Learning(v) => v.packs.len(),
             Self::Rule(v) => v.versions.len().max(v.sites.len()),
+            Self::Relationships(v) => v.has_part.len().max(v.rules.len()),
+            Self::LinkProposals(v) => v.items.len(),
+            Self::LinkDraft(_) => 1,
             Self::Trend(v) => v.series.len(),
             Self::Flows(v) => v.sources.len().max(v.outputs.len()),
             Self::Schemas(v) => v.items.len(),
@@ -785,6 +812,35 @@ pub struct ContextChange {
     /// A person's edit on that view; None for a prepared candidate.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edit: Option<crate::MappingEdit>,
+    /// A relation between two machines proposed or decided (resource Model, candidate
+    /// `relationships` with the proposals' digest).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relationship: Option<RelationshipChange>,
+}
+/// A relation between two machines: proposed by a person (it waits as a decision), then
+/// approved (sealed as a confirmed relation in the context hub, with who) or turned down.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
+pub enum RelationshipChange {
+    /// Propose `from` `relation` `to` ("Pump 1 feeds Tank 2"); the relation is one the packs
+    /// declare.
+    ProposeRelationship {
+        /// The first machine.
+        from: Name,
+        /// The pack's relation id.
+        relation: String,
+        /// The second machine.
+        to: Name,
+        /// Why, in the person's words.
+        why: String,
+    },
+    /// Approve or turn down a waiting proposal.
+    DecideRelationship {
+        /// The proposal.
+        proposal: Name,
+        /// Approve it (else turn it down).
+        approve: bool,
+    },
 }
 impl ContextChange {
     /// A confirm or decline of a document version's findings: a prepared Model candidate named

@@ -3716,6 +3716,7 @@ dependencies = [
  "chrono",
  "kyubi-adapter-contract",
  "kyubi-config",
+ "kyubi-context",
  "kyubi-context-contract",
  "kyubi-core",
  "kyubi-credentials",

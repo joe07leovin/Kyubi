@@ -172,6 +172,13 @@ fn samples() -> serde_json::Value {
             after: None,
             limit: NonZeroUsize::MIN,
         },
+        LookQuery::Relationships {
+            machine: name("n1"),
+        },
+        LookQuery::LinkProposals {},
+        LookQuery::LinkDraft {
+            sentence: "P-101 feeds Tank 2".into(),
+        },
         LookQuery::Unsure {
             after: None,
             limit: NonZeroUsize::MIN,
@@ -329,6 +336,35 @@ fn samples() -> serde_json::Value {
             page: Page { items: vec![PlantNode { measures: 1, id: name("n1"), level: Some("site".into()), label: "Plant".into(), class: None, children: 1 }], next: None },
         },
         "machines": MachinesView { view: digest(), total: 1, places: 1, page: Page { items: vec![MachineView { node: PlantNode { id: name("n1"), label: "Press 1".into(), level: Some("custom-owner".into()), class: Some("press".into()), children: 0, measures: 1 }, place: "Packaging".into(), schema: "company-schema".into(), kind: Some("press".into()), requirements: vec!["press must have temperature".into()], sources: vec!["press-1".into()], last: None }], next: None } },
+        "link_proposals": LinkProposalsView {
+            items: vec![LinkProposalView { id: name("l1"), from: PlantNode { id: name("n1"), label: "P-101".into(), level: Some("equipment".into()), class: Some("pump".into()), children: 0, measures: 1 }, relation: "feeds".into(), word: "feeds".into(), to: PlantNode { id: name("n5"), label: "Tank 2".into(), level: Some("equipment".into()), class: Some("tank".into()), children: 0, measures: 1 }, why: "the drawing shows the line".into(), by: "operator".into(), at_ms: 1 }],
+            total: 1,
+            digest: digest(),
+        },
+        "link_draft": LinkDraftView { from: PlantNode { id: name("n1"), label: "P-101".into(), level: Some("equipment".into()), class: Some("pump".into()), children: 0, measures: 1 }, relation: "feeds".into(), word: "feeds".into(), to: PlantNode { id: name("n5"), label: "Tank 2".into(), level: Some("equipment".into()), class: Some("tank".into()), children: 0, measures: 1 } },
+        "link_change": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name("relationships"), digest: digest() }, edit: None, relationship: Some(RelationshipChange::ProposeRelationship { from: name("n1"), relation: "feeds".into(), to: name("n5"), why: "the drawing shows the line".into() }) },
+        "link_decision": RelationshipChange::DecideRelationship { proposal: name("l1"), approve: true },
+        "relationships": RelationshipsView {
+            machine: PlantNode { id: name("n1"), label: "P-101".into(), level: Some("equipment".into()), class: Some("centrifugal pump".into()), children: 0, measures: 1 },
+            schema: "isa95-isa88".into(),
+            is_a: vec!["centrifugal pump".into(), "pump".into()],
+            part_of: vec![PlantNode { id: name("n2"), label: "Line 1".into(), level: Some("unit".into()), class: None, children: 0, measures: 1 }, PlantNode { id: name("n3"), label: "Packing 2".into(), level: Some("area".into()), class: None, children: 0, measures: 1 }],
+            has_part: vec![PlantNode { id: name("n4"), label: "Seal S-101".into(), level: Some("equipment".into()), class: Some("seal".into()), children: 0, measures: 1 }],
+            has_part_not_shown: 0,
+            links_out: vec![LinkedNode { relation: "feeds".into(), word: "feeds".into(), node: PlantNode { id: name("n5"), label: "Tank 2".into(), level: Some("equipment".into()), class: Some("tank".into()), children: 0, measures: 1 } }],
+            links_in: vec![],
+            link_kinds: vec![LinkKindView { id: "feeds".into(), forward: "feeds".into(), back: "fed by".into() }],
+            proposed: vec![],
+            rules: vec![
+                KindRuleView { effect: KindRuleEffect::Must, measures: vec!["pressure".into()], sentence: "pump must have pressure".into(), kind: "pump".into(), found: vec![RuleSignal { tag: tag.clone(), name: "PT-101".into(), unit: Some("bar".into()) }] },
+                KindRuleView { effect: KindRuleEffect::Must, measures: vec!["flow".into()], sentence: "pump must have flow".into(), kind: "pump".into(), found: vec![] },
+                KindRuleView { effect: KindRuleEffect::MustNot, measures: vec!["level".into()], sentence: "pump must not have level".into(), kind: "pump".into(), found: vec![] },
+            ],
+            tables: vec![
+                ModelTableView { entity: "asset".into(), columns: vec!["kind".into(), "label".into(), "level".into()], references: vec![] },
+                ModelTableView { entity: "part".into(), columns: vec!["child".into(), "parent".into()], references: vec![("child".into(), "asset".into()), ("parent".into(), "asset".into())] },
+            ],
+        },
         "measures": MeasuresView { machine: None, view: digest(), node: PlantNode { id: name("n1"), label: "Press 1".into(), level: None, class: None, children: 0, measures: 1 }, parent: None, total: 1, page: Page { items: vec![MeasureView { tag: tag.clone(), measure: "oil temperature".into(), kind: Some("reading".into()), unit: Some("degC".into()), reading: Some(ReadingView { source: Some("press-1".into()), address: Some("D:100".into()), point: "press-1 D:100".into(), meaning: None, value: Some("41".into()), unit: Some("degC".into()), quality: Some("good".into()), at_ms: Some(1), gap: None, unconfirmed: false, parts: vec![] }) }], next: None } },
         "name_groups": NameGroupsView {
             view: digest(),
@@ -351,7 +387,7 @@ fn samples() -> serde_json::Value {
         },
         "unknown_words": page(serde_json::to_value(vec![UnknownWord { column: "Machine type".into(), word: "glorbinator".into() }]).unwrap()),
         "queries": queries,
-        "change": ContextChange { resource: ContextResource::Mapping, candidate: Artifact { id: name("mapping"), digest: digest() }, edit: Some(edits[0].clone()) },
+        "change": ContextChange { resource: ContextResource::Mapping, candidate: Artifact { id: name("mapping"), digest: digest() }, edit: Some(edits[0].clone()), relationship: None },
         "edits": edits,
         "tag_pattern": TagPatternView {
             view: digest(),
@@ -471,7 +507,7 @@ fn samples() -> serde_json::Value {
             indexed: 14,
             index_bytes: 26_880,
         },
-        "document_change": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name(&format!("documents.confirm.{}", "ab".repeat(32))), digest: digest() }, edit: None },
+        "document_change": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name(&format!("documents.confirm.{}", "ab".repeat(32))), digest: digest() }, edit: None, relationship: None },
         "learning": LearningView { view: digest(), packs: vec![
             LearningPackView { id: "drive-behaviour".into(), label: "Drive behaviour".into(), description: "Normal range per state".into(), kind: "normal-range".into(), inputs: vec!["frequency".into()], state: Some("state".into()), target: None, ranges: vec![LearnedRange { input: "frequency".into(), state: 1, count: 1_200, mean: 49.9, spread: 0.2, low: 49.1, high: 50.6 }], outside: 3, curve: None, samples: 2_400, versions: vec![], last_run: None },
             LearningPackView { id: "pump-curve".into(), label: "Pump curve".into(), description: "Flow against speed".into(), kind: "relation-curve".into(), inputs: vec!["speed".into()], state: None, target: Some("flow".into()), ranges: vec![], outside: 0, curve: Some(LearnedCurve { a: 1.0, b: 2.0, c: 0.02, r2: 0.98, samples: 800, bins: vec![(10.0, 22.0, 40)] }), samples: 800, versions: vec![], last_run: None },

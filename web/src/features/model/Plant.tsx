@@ -12,10 +12,27 @@ import { CursorControls } from '../../components/CursorControls';
 import { Panel } from '../../components/Panel';
 import { Upload } from '../../components/Upload';
 import { Table } from '../../components/Table';
+import { Truncate } from '../../components/Truncate';
 import { en } from '../../strings/en';
+import { TabPanel } from '../../components/TabPanel';
+import { Relationships } from './Relationships';
 
 const m = en.model;
-function Selected({ id }: { readonly id: string }) {
+function Selected({ id, open }: { readonly id: string; readonly open: (id: string) => void }) {
+  const [asked, setTab] = useUrlState('machine', 'signals');
+  const [machines] = usePoll((client, signal) => client.measures(id, { after: null, limit: 1 }, signal), JSON.stringify(['measures-head', id]));
+  const isMachine = machines.kind === 'ready' && machines.data.machine !== null;
+  const tab = isMachine && asked === 'relationships' ? 'relationships' : 'signals';
+  const total = machines.kind === 'ready' ? machines.data.total : 0;
+  if (!isMachine) { return <Signals id={id} />; }
+  return (
+    <TabPanel label={m.machineSections} tabs={[{ id: 'signals', label: m.machineTabs.signals(total) }, { id: 'relationships', label: m.machineTabs.relationships }]} selected={tab} onSelect={setTab}>
+      {tab === 'relationships' ? <Relationships machine={id} open={open} /> : <Signals id={id} />}
+    </TabPanel>
+  );
+}
+
+function Signals({ id }: { readonly id: string }) {
   const { client, settings } = useEngine();
   const pages = usePages('measures');
   const [state] = usePoll((client, signal) => client.measures(id, { after: pages.after, limit: settings.page_items }, signal), JSON.stringify(['measures', id, pages.after, settings.page_items]));
@@ -46,10 +63,10 @@ export function Plant() {
       {view.total === 0 ? <EmptyState text={m.treeEmpty} /> : <MachineGroups machines={view.page.items} selected={selected} select={setSelected} />}
       <CursorControls label={m.tree} previous={pages.index === 0 ? null : pages.previous} next={view.page.next === null ? null : () => { if (view.page.next !== null) { pages.next(view.page.next); } }} />
     </>}</Show>
-  </Panel>} detail={selected === '' ? <Panel title={m.measures}><EmptyState text={m.selectMachine} /></Panel> : <Selected key={selected} id={selected} />} />;
+  </Panel>} detail={selected === '' ? <Panel title={m.measures}><EmptyState text={m.selectMachine} /></Panel> : <Selected key={selected} id={selected} open={setSelected} />} />;
 }
 function MachineGroups({ machines, selected, select }: { readonly machines: readonly MachineView[]; readonly selected: string; readonly select: (id: string) => void }) {
   const places = new Map<string, MachineView[]>();
   for (const machine of machines) { const list = places.get(machine.place); if (list === undefined) { places.set(machine.place, [machine]); } else { list.push(machine); } }
-  return <ul className="machine-list">{[...places].map(([place, members]) => <li key={place}><h3 className="group-heading">{place || en.r3.noPlace}</h3><ul className="plain">{members.map((machine) => <li key={machine.node.id}><button type="button" className="machine-select" aria-current={selected === machine.node.id ? 'true' : undefined} aria-label={m.select(machine.node.label)} onClick={() => { select(machine.node.id); }}><span>{machine.node.label}</span><small>{en.r2.measures(machine.node.measures)}</small></button></li>)}</ul></li>)}</ul>;
+  return <ul className="machine-list">{[...places].map(([place, members]) => <li key={place}><h3 className="group-heading">{place || en.r3.noPlace}</h3><ul className="plain">{members.map((machine) => <li key={machine.node.id}><button type="button" className="machine-select" aria-current={selected === machine.node.id ? 'true' : undefined} aria-label={m.select(machine.node.label)} onClick={() => { select(machine.node.id); }}><Truncate text={machine.node.label} /><small>{en.r2.measures(machine.node.measures)}</small></button></li>)}</ul></li>)}</ul>;
 }

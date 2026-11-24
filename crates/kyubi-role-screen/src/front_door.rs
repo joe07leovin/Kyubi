@@ -83,6 +83,10 @@ pub(crate) struct Screens {
     /// Rule drafts kept at once; the oldest finished one makes room.
     #[serde(default = "drafts")]
     pub drafts: usize,
+    /// Relations between machines waiting for a person at once; more are refused until some
+    /// are decided.
+    #[serde(default = "link_proposals")]
+    pub link_proposals: usize,
     /// Points a connection's browse found that go to Ask with a set-up field.
     #[serde(default = "found")]
     pub found: usize,
@@ -152,6 +156,9 @@ fn description_chars() -> NonZeroUsize {
 }
 fn drafts() -> usize {
     16
+}
+fn link_proposals() -> usize {
+    256
 }
 fn found() -> usize {
     200
@@ -329,6 +336,8 @@ struct Prepared {
     machines: Vec<api::MachineView>,
     bindings: HashMap<api::Name, Vec<usize>>,
     nodes: HashMap<api::Name, (api::PlantNode, Option<api::PlantNode>)>,
+    /// Each node's path in the model, the identity a relation between machines is kept by.
+    paths: Paths,
     /// What the engine already knows about measures on machine types, for weighing behaviour.
     weights: kyubi_context::mapping_evidence::EvidenceWeights,
     /// The schema's names for the cells behaviour speaks about.
@@ -353,16 +362,23 @@ fn node_id(path: &str) -> Result<api::Name, api::Error> {
     api::Name::new(format!("n{}", kyubi_fs::hex::encode(&hash[..12])))
 }
 
+/// Each node's path in the model, as (level, segment) pairs from the outermost.
+type Paths = HashMap<api::Name, Vec<(String, String)>>;
+
 fn flatten(
     parent: Option<api::Name>,
     path: &str,
+    levels: &[(String, String)],
     nodes: &BTreeMap<String, kyubi_base::model_show::Node>,
     tree: &mut HashMap<Option<api::Name>, Vec<api::PlantNode>>,
+    paths: &mut Paths,
 ) -> Result<(), api::Error> {
     let mut level = Vec::with_capacity(nodes.len());
     for (key, node) in nodes {
         let here = format!("{path}/{key}");
         let id = node_id(&here)?;
+        let mut at = levels.to_vec();
+        at.push(node.level.clone());
         let mut signals = Vec::with_capacity(node.details.len());
         for (at, detail) in node.details.iter().enumerate() {
             signals.push(api::PlantNode {
@@ -382,7 +398,8 @@ fn flatten(
             class: node.class.clone().filter(|c| !c.is_empty()),
             children: (node.children.len() + signals.len()) as u64,
         });
-        flatten(Some(id.clone()), &here, &node.children, tree)?;
+        flatten(Some(id.clone()), &here, &at, &node.children, tree, paths)?;
+        paths.insert(id.clone(), at);
         tree.entry(Some(id)).or_default().extend(signals);
     }
     tree.insert(parent, level);
@@ -441,7 +458,8 @@ fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
     let model =
         kyubi_base::model_show::Model::build(&stored, &configured, None, &channels.context)?;
     let mut tree = HashMap::new();
-    flatten(None, "", &model.nodes, &mut tree).map_err(|e| anyhow!("{e}"))?;
+    let mut paths = HashMap::new();
+    flatten(None, "", &[], &model.nodes, &mut tree, &mut paths).map_err(|e| anyhow!("{e}"))?;
     let mut bindings = HashMap::new();
     views::bindings("", &model.nodes, &rows, &mut bindings).map_err(|e| anyhow!("{e}"))?;
     let flat_nodes: HashMap<_, _> = tree
@@ -490,6 +508,7 @@ fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
         machines,
         bindings,
         nodes,
+        paths,
     })
 }
 
@@ -773,6 +792,12 @@ enum Work {
     },
     /// A learning change (train, approve, refuse), checked again on the view it names.
     Learning(api::LearningChangeRequest),
+    /// A relation between two machines proposed or decided, checked on the proposals with this
+    /// digest.
+    Link {
+        change: api::RelationshipChange,
+        digest: api::Digest,
+    },
     /// A write command for the gateway's inbox, and the review's key (its file name part).
     Write {
         command: kyubi_adapter_contract::adapter_write::InboxCommand,
@@ -2030,6 +2055,13 @@ impl Ports {
             } => self
                 .measures(&parent, after.as_ref(), limit)
                 .map(R::Measures),
+            Q::LinkProposals {} => self.link_proposals(budget.items).map(R::LinkProposals),
+            Q::LinkDraft { sentence } => self
+                .link_draft(&sentence)
+                .map(|view| R::LinkDraft(Box::new(view))),
+            Q::Relationships { machine } => self
+                .relationships(&machine, budget.items)
+                .map(|view| R::Relationships(Box::new(view))),
             Q::Plant {
                 parent,
                 after,
@@ -2335,6 +2367,15 @@ impl Ports {
                     view,
                 },
             );
+        }
+        if let Some(relationship) = &change.relationship {
+            if change.edit.is_some()
+                || change.resource != api::ContextResource::Model
+                || change.candidate.id.as_str() != "relationships"
+            {
+                return Err(api::Error::InvalidRequest);
+            }
+            return self.review_link(caller, &change.candidate.digest, relationship);
         }
         let edit = change.edit.as_ref().ok_or(api::Error::Unsupported)?;
         if change.resource != api::ContextResource::Mapping
@@ -2816,6 +2857,19 @@ impl api::Context for Ports {
                 })
                 .await;
         }
+        if let Work::Link { change, digest } = pending.work {
+            let by = caller
+                .person
+                .as_ref()
+                .ok_or(api::Error::Unauthorized)?
+                .as_str()
+                .to_owned();
+            return self
+                .submit(caller, api::Group::Context, move |me| {
+                    me.apply_link(&change, &digest, &by)
+                })
+                .await;
+        }
         let Work::Mapping(draft, confirmed) = pending.work else {
             return Err(api::Error::UnknownReview);
         };
@@ -2862,6 +2916,10 @@ mod hub;
 #[path = "front_door_syntax.rs"]
 mod syntax;
 pub(crate) use syntax::RuleNames;
+#[path = "front_door_links.rs"]
+mod links;
+#[path = "front_door_relationships.rs"]
+mod relationships;
 #[path = "front_door_tags.rs"]
 mod tags;
 #[path = "front_door_views.rs"]

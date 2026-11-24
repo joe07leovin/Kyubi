@@ -502,6 +502,164 @@ pub struct PlantNode {
     pub children: u64,
 }
 
+/// What a machine's kind should have, from the packs, checked on its own signals.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KindRuleEffect {
+    /// "must have".
+    Must,
+    /// "usually has".
+    Usual,
+    /// "can have".
+    Can,
+    /// "must not have".
+    MustNot,
+}
+
+/// One signal of the machine that answers a rule.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleSignal {
+    /// The tag, by its source identity.
+    pub tag: TagRef,
+    /// Its name at the source.
+    pub name: String,
+    /// Its unit, when the mapping knows it.
+    pub unit: Option<String>,
+}
+
+/// One rule of the machine's kind and the signals that answer it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KindRuleView {
+    /// How strong the rule is.
+    pub effect: KindRuleEffect,
+    /// The measures that would answer it (any one), as the pack words them.
+    pub measures: Vec<String>,
+    /// The pack's own sentence.
+    pub sentence: String,
+    /// The kind that declares it (the machine's own, or one it is a kind of).
+    pub kind: String,
+    /// This machine's signals that answer it; empty when none does.
+    pub found: Vec<RuleSignal>,
+}
+
+/// One entity of the model as a SQL output lays it out: its columns and what they refer to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModelTableView {
+    /// The entity (assets, parts, points), as the schema pack names it.
+    pub entity: String,
+    /// Its columns, in the pack's order.
+    pub columns: Vec<String>,
+    /// Columns that refer to another entity: (column, entity).
+    pub references: Vec<(String, String)>,
+}
+
+/// A relation the packs declare between two machines, with its words both ways.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LinkKindView {
+    /// The pack's id, which a proposal names.
+    pub id: String,
+    /// From the first machine: "feeds".
+    pub forward: String,
+    /// From the second: "fed by".
+    pub back: String,
+}
+
+/// Another machine at the end of a confirmed relation, with the words read from this one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LinkedNode {
+    /// The pack's relation id.
+    pub relation: String,
+    /// Its words read from this machine ("feeds" or "fed by").
+    pub word: String,
+    /// The other machine.
+    pub node: PlantNode,
+}
+
+/// A relation a person proposed, waiting for a person to approve or turn it down.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LinkProposalView {
+    /// Its id, which a decision names.
+    pub id: Name,
+    /// The first machine.
+    pub from: PlantNode,
+    /// The pack's relation id.
+    pub relation: String,
+    /// Its words: "feeds".
+    pub word: String,
+    /// The second machine.
+    pub to: PlantNode,
+    /// Why, as the person wrote it.
+    pub why: String,
+    /// Who proposed it.
+    pub by: String,
+    /// When, ms since the epoch.
+    pub at_ms: i64,
+}
+
+/// The relations waiting for a person, and the digest a proposal or decision is made on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LinkProposalsView {
+    /// The proposals, oldest first, at most the screen's page.
+    pub items: Vec<LinkProposalView>,
+    /// How many wait in all.
+    pub total: u64,
+    /// What a change is made on: a proposal or decision on an older list is refused.
+    pub digest: Digest,
+}
+
+/// A sentence read as a relation between two machines ("Pump 1 feeds Tank 2"): a draft a
+/// person checks and proposes, never applied by itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LinkDraftView {
+    /// The first machine.
+    pub from: PlantNode,
+    /// The pack's relation id.
+    pub relation: String,
+    /// Its words: "feeds".
+    pub word: String,
+    /// The second machine.
+    pub to: PlantNode,
+}
+
+/// One machine's neighbourhood in the confirmed model, its kind's rules checked live, and how
+/// a SQL output lays the model out. Vocabulary comes from the packs only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RelationshipsView {
+    /// The machine.
+    pub machine: PlantNode,
+    /// The schema pack it is read with.
+    pub schema: String,
+    /// "is a": its kind, then what that is a kind of, nearest first.
+    pub is_a: Vec<String>,
+    /// "part of": what holds it, nearest first.
+    pub part_of: Vec<PlantNode>,
+    /// "has part": what it holds, at most the screen's page.
+    pub has_part: Vec<PlantNode>,
+    /// Parts past that page.
+    pub has_part_not_shown: u64,
+    /// Relations people confirmed from this machine to another ("feeds"), the pack's words.
+    pub links_out: Vec<LinkedNode>,
+    /// Relations people confirmed from another machine to this one ("fed by").
+    pub links_in: Vec<LinkedNode>,
+    /// The relations a person may propose, as the packs declare them.
+    pub link_kinds: Vec<LinkKindView>,
+    /// Proposals waiting for a person that name this machine.
+    pub proposed: Vec<LinkProposalView>,
+    /// Its kind's rules, each with the signals that answer it.
+    pub rules: Vec<KindRuleView>,
+    /// The model's entities as a SQL output lays them out.
+    pub tables: Vec<ModelTableView>,
+}
+
 /// Tags the plant tree does not hold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

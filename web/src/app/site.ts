@@ -1,13 +1,14 @@
 import type { DestinationView, SourcesView, SourceState } from '../api/types';
 import type { FlowColumn, FlowLink, NodeState } from '../components/FlowMap';
 import { en } from '../strings/en';
+import { outputLive, type LiveState } from './liveState';
 import { usePoll, useEngine, type Pages } from './engine';
 const nodeStates: Record<SourceState, NodeState> = { up: 'ok', stale: 'warning', retrying: 'stopped', stopped: 'stopped', unknown: 'not_set_up' };
 export const sourceNodeState = (state: SourceState): NodeState => nodeStates[state];
-export function outputNodeState(output: DestinationView): NodeState {
-  if (!output.profile.enabled) { return 'testing'; }
-  if (output.cause !== null || output.state === 'down' || output.state === 'stopped') { return 'stopped'; }
-  return output.state === null ? 'not_set_up' : output.backlog !== null && output.backlog > 0 ? 'warning' : 'ok';
+/** An output's node state, from the one state model (app/liveState.ts). */
+const nodeOf = { flowing: 'ok', stale: 'warning', down: 'stopped', unknown: 'not_set_up', off: 'testing' } as const satisfies Record<LiveState, NodeState>;
+export function outputNodeState(output: DestinationView, now: number, staleAfter: number): NodeState {
+  return nodeOf[outputLive(output, now, staleAfter)];
 }
 export function useSite() { return usePoll((client, signal) => client.sources(signal), 'sources'); }
 export function useReadings(source: string, pages: Pages, enabled = true) {
@@ -15,9 +16,9 @@ export function useReadings(source: string, pages: Pages, enabled = true) {
   return usePoll((client, signal) => client.readings({ after: pages.after, limit: settings.page_items }, signal, source), JSON.stringify(['readings', source, pages.after, settings.page_items]), enabled);
 }
 export function siteName(view: SourcesView): string { return view.overview.site?.label ?? en.r2.unnamedSite; }
-export function siteFlow(view: SourcesView, variant: 'sources' | 'sites'): { columns: readonly FlowColumn[]; links: readonly FlowLink[] } {
+export function siteFlow(view: SourcesView, variant: 'sources' | 'sites', now: number, staleAfter: number): { columns: readonly FlowColumn[]; links: readonly FlowLink[] } {
   const o = view.overview;
-  const outputs = o.outputs.map((output) => ({ id: `output:${output.id}`, name: output.id, subtitle: en.r2.outputSubtitle(output.profile.protocol, output.profile.address ?? en.r2.addressMissing), state: outputNodeState(output), warning: output.cause }));
+  const outputs = o.outputs.map((output) => ({ id: `output:${output.id}`, name: output.id, subtitle: en.r2.outputSubtitle(output.profile.protocol, output.profile.address ?? en.r2.addressMissing), state: outputNodeState(output, now, staleAfter), warning: output.cause }));
   if (variant === 'sites') {
     const site = { id: `site:${o.site?.id ?? o.collector}`, name: siteName(view), subtitle: o.site?.purpose ?? en.r2.siteSetup, state: view.sources.some((source) => source.state !== 'up') || outputs.some((output) => output.state === 'stopped' || output.state === 'warning') ? 'warning' : 'ok' } satisfies import('../components/FlowMap').FlowNode;
     return { columns: [{ id: 'sites', title: en.r2.sites, nodes: [site] }, { id: 'shared', title: en.r2.shared, nodes: outputs }], links: outputs.map((output) => ({ id: output.id, from: site.id, to: output.id, state: output.state === 'stopped' ? 'broken' : output.state === 'testing' ? 'testing' : output.state === 'warning' ? 'late' : 'ok' })) };

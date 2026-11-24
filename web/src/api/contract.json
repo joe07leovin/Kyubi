@@ -551,6 +551,75 @@
   "learning_query": {
     "operation": "learning"
   },
+  "link_change": {
+    "candidate": {
+      "digest": "abababababababababababababababababababababababababababababababab",
+      "id": "relationships"
+    },
+    "relationship": {
+      "from": "n1",
+      "operation": "propose_relationship",
+      "relation": "feeds",
+      "to": "n5",
+      "why": "the drawing shows the line"
+    },
+    "resource": "model"
+  },
+  "link_decision": {
+    "approve": true,
+    "operation": "decide_relationship",
+    "proposal": "l1"
+  },
+  "link_draft": {
+    "from": {
+      "children": 0,
+      "class": "pump",
+      "id": "n1",
+      "label": "P-101",
+      "level": "equipment",
+      "measures": 1
+    },
+    "relation": "feeds",
+    "to": {
+      "children": 0,
+      "class": "tank",
+      "id": "n5",
+      "label": "Tank 2",
+      "level": "equipment",
+      "measures": 1
+    },
+    "word": "feeds"
+  },
+  "link_proposals": {
+    "digest": "abababababababababababababababababababababababababababababababab",
+    "items": [
+      {
+        "at_ms": 1,
+        "by": "operator",
+        "from": {
+          "children": 0,
+          "class": "pump",
+          "id": "n1",
+          "label": "P-101",
+          "level": "equipment",
+          "measures": 1
+        },
+        "id": "l1",
+        "relation": "feeds",
+        "to": {
+          "children": 0,
+          "class": "tank",
+          "id": "n5",
+          "label": "Tank 2",
+          "level": "equipment",
+          "measures": 1
+        },
+        "why": "the drawing shows the line",
+        "word": "feeds"
+      }
+    ],
+    "total": 1
+  },
   "machines": {
     "page": {
       "items": [
@@ -773,6 +842,17 @@
       "parent": "n1"
     },
     {
+      "machine": "n1",
+      "operation": "relationships"
+    },
+    {
+      "operation": "link_proposals"
+    },
+    {
+      "operation": "link_draft",
+      "sentence": "P-101 feeds Tank 2"
+    },
+    {
       "after": null,
       "limit": 1,
       "operation": "unsure"
@@ -851,6 +931,139 @@
       "next": "2"
     },
     "total": 2
+  },
+  "relationships": {
+    "has_part": [
+      {
+        "children": 0,
+        "class": "seal",
+        "id": "n4",
+        "label": "Seal S-101",
+        "level": "equipment",
+        "measures": 1
+      }
+    ],
+    "has_part_not_shown": 0,
+    "is_a": [
+      "centrifugal pump",
+      "pump"
+    ],
+    "link_kinds": [
+      {
+        "back": "fed by",
+        "forward": "feeds",
+        "id": "feeds"
+      }
+    ],
+    "links_in": [],
+    "links_out": [
+      {
+        "node": {
+          "children": 0,
+          "class": "tank",
+          "id": "n5",
+          "label": "Tank 2",
+          "level": "equipment",
+          "measures": 1
+        },
+        "relation": "feeds",
+        "word": "feeds"
+      }
+    ],
+    "machine": {
+      "children": 0,
+      "class": "centrifugal pump",
+      "id": "n1",
+      "label": "P-101",
+      "level": "equipment",
+      "measures": 1
+    },
+    "part_of": [
+      {
+        "children": 0,
+        "class": null,
+        "id": "n2",
+        "label": "Line 1",
+        "level": "unit",
+        "measures": 1
+      },
+      {
+        "children": 0,
+        "class": null,
+        "id": "n3",
+        "label": "Packing 2",
+        "level": "area",
+        "measures": 1
+      }
+    ],
+    "proposed": [],
+    "rules": [
+      {
+        "effect": "must",
+        "found": [
+          {
+            "name": "PT-101",
+            "tag": {
+              "address": "D:100",
+              "device": "press-1"
+            },
+            "unit": "bar"
+          }
+        ],
+        "kind": "pump",
+        "measures": [
+          "pressure"
+        ],
+        "sentence": "pump must have pressure"
+      },
+      {
+        "effect": "must",
+        "found": [],
+        "kind": "pump",
+        "measures": [
+          "flow"
+        ],
+        "sentence": "pump must have flow"
+      },
+      {
+        "effect": "must_not",
+        "found": [],
+        "kind": "pump",
+        "measures": [
+          "level"
+        ],
+        "sentence": "pump must not have level"
+      }
+    ],
+    "schema": "isa95-isa88",
+    "tables": [
+      {
+        "columns": [
+          "kind",
+          "label",
+          "level"
+        ],
+        "entity": "asset",
+        "references": []
+      },
+      {
+        "columns": [
+          "child",
+          "parent"
+        ],
+        "entity": "part",
+        "references": [
+          [
+            "child",
+            "asset"
+          ],
+          [
+            "parent",
+            "asset"
+          ]
+        ]
+      }
+    ]
   },
   "review": {
     "state": "ready",

@@ -197,6 +197,22 @@ async function readingsAt(page) {
   await page.waitForTimeout(1500);
 }
 
+/** One tag confirmed through the front door, as a person does on Model › Names, so the simulator
+ * has a machine (once per run: a confirmed tag stays confirmed). */
+async function oneMachine(page) {
+  const auth = { Authorization: `Bearer ${TOKEN}` };
+  const machines = await (await page.request.post(`${BASE}/v1/look`, { headers: auth, data: { operation: 'machines', after: null, limit: 1 } })).json();
+  if (machines.total > 0) { return; }
+  const unsure = await (await page.request.post(`${BASE}/v1/look`, { headers: auth, data: { operation: 'unsure', after: null, limit: 20 } })).json();
+  // A tag with nothing to fix, confirmed as matching a drawing (an evidence kind the view lists).
+  const tag = unsure.page.items.find((item) => item.problems.length === 0)?.tag;
+  if (tag === undefined) { return; }
+  const evidence = unsure.evidence.find((e) => !e.needs_shift)?.id ?? '';
+  const review = await (await page.request.post(`${BASE}/v1/context/review`, { headers: auth, data: { resource: 'mapping', candidate: { id: 'mapping', digest: unsure.view }, edit: { edit: 'confirm', tag, evidence } } })).json();
+  await page.request.post(`${BASE}/v1/context/apply`, { headers: auth, data: { digest: review.value.digest, approvals: [] } });
+  await page.waitForTimeout(500);
+}
+
 /** name → how to reach it (signed in, theme set). */
 const shots = {
   'site.built': (p) => open(p, '#/site'),
@@ -207,6 +223,36 @@ const shots = {
   'site-kept.built': async (p) => { await open(p, '#/site?tab=kept'); await p.waitForTimeout(1500); },
   'site-kept-log.built': async (p) => { await open(p, '#/site?tab=kept'); await p.locator('#kept-chain').scrollIntoViewIfNeeded(); await p.waitForTimeout(500); },
   'drawings.built': (p) => open(p, '#/model?tab=drawings'),
+  'relationships.built': async (p) => { await oneMachine(p); await open(p, '#/model?tab=plant&node=machine&machine=relationships'); },
+  // The operator journey of a relationship: said on the machine, waiting on Decisions, approved
+  // there, then drawn on the machine (the fake engine keeps what it was told).
+  // Each size and theme runs the journey again on the same engine: a relation not yet said is
+  // chosen each time (the four that name press-1).
+  'relationships-proposed.built': async (p) => {
+    await oneMachine(p);
+    await open(p, '#/model?tab=plant&node=machine&machine=relationships');
+    const say = p.getByLabel('Say a relationship');
+    await say.waitFor();
+    if (await p.getByText('waits on Decisions', { exact: false }).count() > 0) { return; }
+    for (const sentence of ['feed-pump feeds press-1', 'press-1 feeds oil-tank', 'press-1 feeds feed-pump', 'oil-tank feeds press-1']) {
+      await say.fill(sentence);
+      await p.getByRole('button', { name: 'Propose' }).click();
+      const said = p.locator('[role="status"], [role="alert"]').filter({ hasText: /waits on Decisions|Kyubi|machine|already/u });
+      await said.first().waitFor();
+      if (await p.getByText('It waits on Decisions', { exact: false }).count() > 0) { return; }
+    }
+  },
+  'decisions-relationships.built': (p) => open(p, '#/decisions?filter=relationships'),
+  'relationships-confirmed.built': async (p) => {
+    await open(p, '#/decisions?filter=relationships');
+    const approve = p.getByRole('button', { name: /^Approve .* feeds /u });
+    if (await approve.count() > 0) {
+      await approve.first().click();
+      await p.getByText('Approved relationships are in the model', { exact: false }).waitFor();
+    }
+    await open(p, '#/model?tab=plant&node=machine&machine=relationships');
+    await p.getByRole('button', { name: /^(feeds|fed by): /u }).first().waitFor();
+  },
   'decisions.built': (p) => open(p, '#/decisions'),
   'decisions-learning.built': (p) => open(p, '#/decisions?filter=learning'),
   'learning.built': (p) => open(p, '#/learning'),
@@ -338,8 +384,10 @@ if ('ask-setup'.includes(only) || only.startsWith('ask-setup')) {
 }
 // The long-text pass (owner 2026-11-23): every screen again with 500-character values, at the
 // smallest size: nothing wraps mid-word, overflows its box or widens the page.
-if (process.env.KYUBI_SHOTS_LONG === '1') {
-  // Opt-in until every screen truncates its values (tasks/lanes/layout-check.md lists what fails).
+// A ratchet (review 2026-11-23): each screen's count of long-text findings may only go down from
+// tools/screens/long-text-baseline.json; a screen not in it must have none. KYUBI_SHOTS_LONG=0 skips.
+const baseline = JSON.parse(readFileSync(join(import.meta.dirname, 'long-text-baseline.json'), 'utf8'));
+if (process.env.KYUBI_SHOTS_LONG !== '0') {
   longText = true;
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await context.newPage();
@@ -348,7 +396,14 @@ if (process.env.KYUBI_SHOTS_LONG === '1') {
   for (const [name, reach] of [...Object.entries(shots).filter(([n]) => !n.startsWith('setup')), ...Object.entries(polish).map(([n, route]) => [`polish-${n}`, (p) => open(p, route)])]) {
     if (!name.includes(only)) { continue; }
     try { await reach(page); } catch (error) { failures.push(`${name} long text: could not be reached: ${String(error).split('\n')[0]}`); continue; }
-    for (const problem of await longTextProblems(page)) { failures.push(`${name} long text: ${problem}`); }
+    const found = await longTextProblems(page);
+    const allowed = baseline[name] ?? 0;
+    if (found.length > allowed) {
+      failures.push(`${name} long text: ${String(found.length)} findings, the baseline allows ${String(allowed)}:`);
+      for (const problem of found) { failures.push(`  ${name} long text: ${problem}`); }
+    } else if (found.length < allowed) {
+      console.log(`${name}: long-text findings down to ${String(found.length)} from ${String(allowed)}; lower its baseline`);
+    }
   }
   await context.close();
   longText = false;

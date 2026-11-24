@@ -71,6 +71,15 @@ import type { DraftCertificate,
   RuleCard,
   RuleDiffLine,
   RuleSiteFit,
+  RuleSignal,
+  KindRuleView,
+  ModelTableView,
+  RelationshipsView,
+  LinkKindView,
+  LinkedNode,
+  LinkProposalView,
+  LinkProposalsView,
+  LinkDraftView,
   RuleSummary,
   RuleVersion,
   RuleView,
@@ -584,6 +593,25 @@ export const runtimeView = object<RuntimeView>({
 const measureView = object<MeasureView>({ tag: tagRef, measure: text, kind: nullable(text), unit: nullable(text), reading: nullable(readingView) });
 const machineView = object<MachineView>({ node: plantNode, place: text, schema: text, kind: nullable(text), requirements: list(text), sources: list(text), last: nullable(readingView) });
 export const machinesView = object<MachinesView>({ view: text, total: count, places: count, page: page(machineView) });
+/** A pair's length. */
+const PAIR = 2;
+const pairOfText: Decoder<readonly [string, string]> = (value, path) => {
+  if (!Array.isArray(value) || value.length !== PAIR || typeof value[0] !== 'string' || typeof value[1] !== 'string') { throw new ShapeError(path); }
+  return [value[0], value[1]];
+};
+const ruleSignal = object<RuleSignal>({ tag: tagRef, name: text, unit: nullable(text) });
+const kindRuleView = object<KindRuleView>({ effect: oneOf(['must', 'usual', 'can', 'must_not'] as const), measures: list(text), sentence: text, kind: text, found: list(ruleSignal) });
+const modelTableView = object<ModelTableView>({ entity: text, columns: list(text), references: list(pairOfText) });
+const linkKindView = object<LinkKindView>({ id: text, forward: text, back: text });
+const linkedNode = object<LinkedNode>({ relation: text, word: text, node: plantNode });
+const linkProposalView = object<LinkProposalView>({ id: text, from: plantNode, relation: text, word: text, to: plantNode, why: text, by: text, at_ms: count });
+export const linkProposalsView = object<LinkProposalsView>({ items: list(linkProposalView), total: count, digest: text });
+export const linkDraftView = object<LinkDraftView>({ from: plantNode, relation: text, word: text, to: plantNode });
+export const relationshipsView = object<RelationshipsView>({
+  machine: plantNode, schema: text, is_a: list(text), part_of: list(plantNode), has_part: list(plantNode), has_part_not_shown: count,
+  links_out: list(linkedNode), links_in: list(linkedNode), link_kinds: list(linkKindView), proposed: list(linkProposalView),
+  rules: list(kindRuleView), tables: list(modelTableView),
+});
 export const measuresView = object<MeasuresView>({ machine: nullable(machineView), view: text, node: plantNode, parent: nullable(plantNode), total: count, page: page(measureView) });
 
 // ---- Rules: the shapes the v27 Rules screen needs (not served by the front door yet).

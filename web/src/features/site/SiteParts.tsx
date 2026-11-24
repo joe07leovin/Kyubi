@@ -117,7 +117,8 @@ function Source({ source, end, at }: { readonly source: SourceView; readonly end
 }
 
 export function Outbound({ view, at }: { readonly view: SourcesView; readonly at: number }) {
-  const ends = view.overview.outputs.map((o) => outputEnd(o, at));
+  const { settings } = useEngine();
+  const ends = view.overview.outputs.map((o) => outputEnd(o, at, settings.stale_after_ms));
   return (
     <Split ends={ends} empty={t.noOutputs} add={{ label: t.addOutput, href: '#/setup?step=outputs' }}>
       {(id) => {
