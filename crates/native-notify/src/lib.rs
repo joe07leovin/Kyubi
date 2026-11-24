@@ -23,6 +23,7 @@ use std::collections::{HashSet, VecDeque};
 /// Reviewed package documents.
 pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Documents {
     sql: None,
+    credentials: include_str!("../../../connectors/native-notify/credentials.toml"),
     setup: include_str!("../../../connectors/native-notify/setup.toml"),
     delivery: include_str!("../../../connectors/native-notify/delivery.toml"),
     versions: include_str!("../../../connectors/native-notify/versions.toml"),

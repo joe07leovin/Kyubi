@@ -69,13 +69,10 @@ pub(crate) struct Screens {
     /// Longest path data in one icon path.
     pub icon_path_bytes: NonZeroUsize,
     /// Longest sentence a person may give Ask for a rule, in bytes.
-    #[serde(default = "sentence_bytes")]
     pub sentence_bytes: usize,
     /// Rule drafts kept at once; the oldest finished one makes room.
-    #[serde(default = "drafts")]
     pub drafts: usize,
     /// Points a connection's browse found that go to Ask with a set-up field.
-    #[serde(default = "found")]
     pub found: usize,
     /// Package fields that name where an output's messages go (topic, table).
     pub send_fields: Vec<String>,
@@ -83,6 +80,8 @@ pub(crate) struct Screens {
     pub flows: kyubi_screen_reads::FlowSettings,
     /// Bytes read from one folder of site templates.
     pub template_bytes: NonZeroUsize,
+    /// Aggregate bytes read from one learning-pack folder; captured at startup.
+    pub learning_pack_bytes: NonZeroUsize,
     /// Site templates in one folder.
     pub templates: NonZeroUsize,
     /// Items in any one list of a template.
@@ -104,7 +103,6 @@ pub(crate) struct Screens {
     /// Longest tag, in characters.
     pub tag_chars: NonZeroUsize,
     /// Longest card description, in characters (the first run's package cards).
-    #[serde(default = "description_chars")]
     pub description_chars: NonZeroUsize,
     /// Optional explicit site assignment, independent of schema level names.
     #[serde(default)]
@@ -134,20 +132,6 @@ fn gateway_declared(
     }
 }
 
-/// Today's defaults of the Ask settings in screens.toml (a site's older copy may not name them).
-fn sentence_bytes() -> usize {
-    1024
-}
-fn description_chars() -> NonZeroUsize {
-    NonZeroUsize::MIN.saturating_add(119)
-}
-fn drafts() -> usize {
-    16
-}
-fn found() -> usize {
-    200
-}
-
 pub(crate) fn beside(config: &Path, name: &str) -> PathBuf {
     config
         .parent()
@@ -170,8 +154,28 @@ impl Screens {
             }
             Err(e) => return Err(e).with_context(|| format!("cannot read {}", path.display())),
         };
-        let screens: Self =
-            toml::from_str(&text).with_context(|| format!("{} is not valid", path.display()))?;
+        let mut table: toml::Table = toml::from_str(&text)?;
+        let shipped: toml::Table = toml::from_str(include_str!("../../../config/screens.toml"))?;
+        for name in [
+            "sentence_bytes",
+            "drafts",
+            "found",
+            "description_chars",
+            "learning_pack_bytes",
+        ] {
+            if !table.contains_key(name) {
+                table.insert(
+                    name.into(),
+                    shipped
+                        .get(name)
+                        .cloned()
+                        .ok_or_else(|| anyhow!("shipped {name} missing"))?,
+                );
+            }
+        }
+        let screens: Self = toml::Value::Table(table)
+            .try_into()
+            .with_context(|| format!("{} is not valid", path.display()))?;
         if screens.change_file.is_empty()
             || !screens
                 .change_file

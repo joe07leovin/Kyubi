@@ -114,11 +114,6 @@ file = "kyubi-collector/src/channels.rs"
 reason = "limit that predates this check (2026-11-22); to move into settings with its own lane"
 
 [[accepted]]
-name = "SLICE"
-file = "kyubi-base/src/launch.rs"
-reason = "stop-check tick of the run loop; moving it needs an adapter-contract field"
-
-[[accepted]]
 name = "BYTES"
 file = "kyubi-bin/src/install.rs"
 reason = "size bound of the install.toml format"

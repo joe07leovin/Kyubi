@@ -635,3 +635,60 @@ The only dependency change is the existing local utility edge; external lock ent
 sealed data, installed service and production connections are unchanged. Native Windows
 only; Linux/macOS hosted execution, browser assets and plant-scale query capacity remain
 unverified. Index bytes are logical payload estimates, not measured resident memory.
+
+### N17 — captured operating policy and declared credential purposes
+
+BUILT. N12 is committed and pushed as `aa6de069`. Close the audited fixed global
+dispatch rate and field-name credential guessing with typed owner settings/declarations.
+The document sealing queue and child-probe polling were already addressed in N11/N13.
+Reuse the gateway limiter, declaration validator, credential resolver, shipped settings and
+existing learning-pack reader. Capture rate/pack/read limits at start; older settings inherit
+new policy from shipped data, while explicit zero/invalid declarations refuse.
+Every consumer of the shared package description declares credential roles as data, with exact reference
+field coverage and original per-field byte limits. A profile may override roles explicitly;
+renaming a field must not change its purpose or grant a default password role.
+Remove the fixed no-source sleep using the existing configured reload interval and cancellable
+runtime timer, preserving synchronous preparation outside the runtime context.
+Acceptance: non-default rate and target limits stay independent; loaded policy is captured;
+renamed credential fields preserve purpose/limits; missing/unknown/duplicate roles refuse;
+legacy read defaults and configurable learning input limits work; stop/setup remains usable.
+Run focused tests, then the affected gate. No new dependency, protocol branch, live write,
+production restart or credential/data migration. Extend the relevant existing tutorial.
+The first lint build found two further metadata-helper consumers (notifications and write
+suggestions) missing the new declaration. Both now declare their exact uses as package data;
+the no-credential package has an explicit empty role map. No name-based fallback was added.
+Focused proof `target/audit-fixes-n17-focus-r2.log` exited 0: all 19 affected crates passed
+all-target Clippy, and 20 focused case executions passed. These include all seven metadata
+consumers, renamed/missing/unknown/duplicate credential declarations, inherited/captured rate
+with zero/negative/overflow refusal, independent global/point limits, actual pack byte limits,
+legacy screen defaults, captured revisions, and all five first-run handover/cancellation cases.
+Existing legacy policy-byte assertions and target/safety ceilings are preserved. The only
+test changes outside these regressions supply the newly required declaration fields.
+Tutorial: docs/tutorials/039-write-path.md. No external dependency or stored-log change.
+Final proof is pending in `target/audit-fixes-n17-final-proof.log`; it selects 19 crates.
+Build space was recovered only from two verified idle compiler-fixture output profiles,
+under the existing Cargo leases and timestamp/no-link checks; fixture sources, active debug,
+production installation and all WAL/data remain intact.
+The first gate passed all 447 affected-suite cases, but its architecture guard rejected the
+obsolete numeric-constant exemption for the removed SLICE timer. Removed only that stale
+exemption; the guard and its predicates are unchanged. Review also found that a legacy
+profile removing a reference retained its inherited purpose. Inherited declarations are now
+validated against the original form and projected onto retained reference fields; explicit
+overrides remain exact and new reference fields require a declaration. The existing profile
+inventory regression now covers removal, explicit unused roles and renamed references.
+That gate is superseded; the corrected source requires fresh focused and final proof.
+
+Final native proof `target/audit-fixes-n17-final-proof-r2.log` exited 0:
+`== clippy: ok`, `== architecture: ok`, `== tests: ok`,
+`AFFECTED RUN PASSED: base HEAD, 23 crates, head aa6de069`.
+1118 Rust harness case executions passed; 32 existing ignored cases stayed ignored.
+The 55 architecture cases ran twice; compile-time read-only fixtures, native first-run/setup,
+company/no-pack schemas, real PLC4X Modbus host, publishing outage/restart, audited writes,
+all 92 role cases, all 28 SQL helper cases and installed native destinations passed.
+The focused legacy-profile regression also passed (`audit-fixes-n17-profile-focus.log`).
+No assertion, timeout or architecture predicate was widened; no dependency or stored format changed.
+The guard's obsolete removed-timer exemption was deleted, not expanded.
+Known simulator wait_closed connection-reset diagnostics remained visible during forced disconnects.
+Only idle compiler caches were reclaimed under locks; production, source, logs and WAL/data stayed intact.
+Windows native only: latest hosted run `45391071129` failed all three platform jobs before any steps.
+Linux/macOS, real Docker databases, browser assets and production capacity remain unverified.

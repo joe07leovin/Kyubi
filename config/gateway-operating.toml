@@ -1,0 +1,2 @@
+# Shipped global gateway dispatch budget; a gateway configuration may select a lower or higher positive value.
+dispatch_per_second = 10

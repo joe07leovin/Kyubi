@@ -41,6 +41,9 @@ pub(crate) struct Config {
     /// The installed command-intake package requests and results travel through.
     pub intake: IntakePin,
     pub points: Vec<Point>,
+    /// Global dispatches per second, captured at startup; old files inherit shipped data.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dispatch_per_second: Option<std::num::NonZeroU32>,
     /// Warm standby: the file holding this box's fencing number (written by
     /// `kyubi standby take-over`), sent with every write; absent or missing file: 0, no takeover
     /// yet. A file that cannot be read stops the gateway: never a guess at the number.
@@ -309,7 +312,7 @@ impl Config {
             kyubi_config::input::read_bounded(path, policy.runtime.runtime_input_max_bytes)?;
         let text = std::str::from_utf8(&bytes)
             .map_err(|_| anyhow::anyhow!("Gateway configuration must be UTF-8"))?;
-        let mut c: Self = kyubi_config::input::parse_toml(text)?;
+        let mut c = Self::parse(text)?;
         EdgeId::new(&c.edge)?;
         ensure!(
             topic_name(&c.edge) && topic_name(&c.gateway_user),
@@ -598,6 +601,22 @@ impl Config {
             Err(error) => Err(anyhow!("fence file {}: {error}", file.display())),
         }
     }
+    /// Capture missing operating policy from shipped data before resolving live resources.
+    fn parse(text: &str) -> Result<Self> {
+        let mut config: Self = kyubi_config::input::parse_toml(text)?;
+        if config.dispatch_per_second.is_none() {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Operating {
+                dispatch_per_second: std::num::NonZeroU32,
+            }
+            let shipped: Operating =
+                toml::from_str(include_str!("../../../config/gateway-operating.toml"))?;
+            config.dispatch_per_second = Some(shipped.dispatch_per_second);
+        }
+        Ok(config)
+    }
+
     fn policy_bytes(&self) -> Result<Vec<u8>> {
         #[derive(Serialize)]
         struct Bound<'a> {
@@ -696,10 +715,35 @@ mod tests {
                 settings: toml::Table::new(),
             },
             points: vec![],
+            dispatch_per_second: None,
             fence_file: None,
             resolved_operating: None,
             launches: None,
         };
+        let mut table: toml::Table = toml::from_str(&toml::to_string(&config).unwrap()).unwrap();
+        let shipped: toml::Table =
+            toml::from_str(include_str!("../../../config/gateway-operating.toml")).unwrap();
+        let inherited = Config::parse(&toml::to_string(&table).unwrap()).unwrap();
+        assert_eq!(
+            i64::from(inherited.dispatch_per_second.unwrap().get()),
+            shipped["dispatch_per_second"].as_integer().unwrap()
+        );
+        table.insert("dispatch_per_second".into(), toml::Value::Integer(2));
+        let captured = Config::parse(&toml::to_string(&table).unwrap()).unwrap();
+        table.insert("dispatch_per_second".into(), toml::Value::Integer(3));
+        assert_eq!(captured.dispatch_per_second.unwrap().get(), 2);
+        assert_eq!(
+            Config::parse(&toml::to_string(&table).unwrap())
+                .unwrap()
+                .dispatch_per_second
+                .unwrap()
+                .get(),
+            3
+        );
+        for invalid in [0, -1, i64::MAX] {
+            table.insert("dispatch_per_second".into(), toml::Value::Integer(invalid));
+            assert!(Config::parse(&toml::to_string(&table).unwrap()).is_err());
+        }
         assert_eq!(config.fence().unwrap(), 0);
         let mut fenced = config.clone();
         fenced.fence_file = Some(root.path().join("fence"));

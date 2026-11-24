@@ -62,7 +62,7 @@ impl ScreenReads {
             u32::try_from(screens.follow_records.get()).unwrap_or(u32::MAX),
         )?;
         let (flows, writes): (FlowSettings, WriteSettings) = (screens.flows, screens.writes);
-        let packs = crate::front_door_learning::packs(config);
+        let packs = crate::front_door_learning::packs(config, screens.learning_pack_bytes);
         let max_versions = screens.learning_versions.get();
         let reads = Arc::new(Self {
             learning: RwLock::new(LearningSide {

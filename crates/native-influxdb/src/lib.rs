@@ -7,6 +7,7 @@ use kyubi_sink_process::{Error, server::Backend};
 use kyubi_sql_sink::{credential, failure};
 /// Reviewed package documents.
 pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Documents {
+    credentials: include_str!("../../../connectors/native-influxdb/credentials.toml"),
     sql: None,
     setup: include_str!("../../../connectors/native-influxdb/setup.toml"),
     delivery: include_str!("../../../connectors/native-influxdb/delivery.toml"),

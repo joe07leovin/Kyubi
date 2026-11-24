@@ -135,7 +135,7 @@ pub(crate) fn run(
                         }
                         moved
                     };
-                    match until_sources(&stop, every, changed, || {
+                    match until_sources(&runtime, &stop, every, changed, || {
                         prepare_setup(config, &options, credentials.clone(), owners, clock, logs)
                     }) {
                         Some(setup) => {
@@ -209,25 +209,27 @@ fn reload_interval(config: &Path) -> std::num::NonZeroU64 {
 /// says the set-up moved: the prepared run, or none when the run is stopped first. A set-up that
 /// is still being edited (another refusal) is said once and waited on, never ended on.
 fn until_sources<T>(
+    runtime: &tokio::runtime::Runtime,
     stop: &CancellationToken,
     every: Duration,
     mut changed: impl FnMut() -> bool,
     mut prepare: impl FnMut() -> anyhow::Result<T>,
 ) -> Option<T> {
-    // Slices short enough that Ctrl+C or a service stop is answered at once.
-    const SLICE: Duration = Duration::from_millis(100);
     let mut said = None;
     loop {
-        let until = std::time::Instant::now() + every;
-        loop {
-            if stop.is_cancelled() {
-                return None;
+        let cancelled = runtime.block_on(async {
+            tokio::select! {
+                biased;
+                _ = stop.cancelled() => true,
+                _ = tokio::time::sleep(every) => false,
             }
-            let left = until.saturating_duration_since(std::time::Instant::now());
-            if left.is_zero() {
-                break;
-            }
-            std::thread::sleep(left.min(SLICE));
+        });
+        // Preparation stays outside the runtime: existing synchronous ports may own one.
+        if cancelled {
+            return None;
+        }
+        if stop.is_cancelled() {
+            return None;
         }
         if !changed() {
             continue;
@@ -274,12 +276,39 @@ mod hand_over_tests {
     use std::path::PathBuf;
 
     #[test]
+    fn waiting_does_not_enter_a_runtime_around_existing_synchronous_preparation_ports() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let stop = CancellationToken::new();
+        let result = until_sources(
+            &runtime,
+            &stop,
+            Duration::from_millis(1),
+            || true,
+            || {
+                let owned = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .unwrap();
+                Ok(owned.block_on(async { "prepared" }))
+            },
+        );
+        assert_eq!(result, Some("prepared"));
+    }
+
+    #[test]
     fn a_source_set_up_while_serving_continues_in_this_run() {
         let stop = CancellationToken::new();
         let looked = Cell::new(0);
         let prepared = Cell::new(0);
         // The set-up changes on the third look and has a source on the second preparation.
         let setup = until_sources(
+            &tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap(),
             &stop,
             Duration::from_millis(1),
             || {
@@ -306,6 +335,10 @@ mod hand_over_tests {
         let stop = CancellationToken::new();
         let prepared = Cell::new(0);
         let setup = until_sources(
+            &tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap(),
             &stop,
             Duration::from_millis(1),
             || true,
@@ -326,6 +359,10 @@ mod hand_over_tests {
         let stop = CancellationToken::new();
         stop.cancel();
         let setup: Option<()> = until_sources(
+            &tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap(),
             &stop,
             Duration::from_secs(3600),
             || panic!("looked after the stop"),

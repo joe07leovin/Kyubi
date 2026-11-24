@@ -584,6 +584,7 @@ struct Definition {
     #[serde(default)]
     fields: Vec<SetupField>,
     compatibility: Compatibility,
+    credentials: Option<super::CredentialPlan>,
     sql: SqlPlan,
 }
 /// Captured profile bytes and their derived metadata, owned for the process lifetime.
@@ -594,6 +595,7 @@ pub struct Profile {
     versions: String,
     delivery: String,
     rating: String,
+    credentials: String,
 }
 impl Profile {
     /// Read an explicit package-assembly input, never an installed runtime path.
@@ -634,6 +636,13 @@ impl Profile {
             .compatibility
             .validate()
             .map_err(|error| error.to_string())?;
+        let mut credentials = definition.credentials.clone().map_or_else(
+            || kyubi_sink_process::data::toml("credentials.toml", base.credentials),
+            Ok,
+        )?;
+        if definition.credentials.is_none() {
+            credentials.declarations(&setup)?;
+        }
         setup.id = definition.id.clone();
         setup.label = definition.label.clone();
         setup.description = definition.description.clone();
@@ -654,6 +663,20 @@ impl Profile {
                 .ok_or("Profile default has no declared field")?;
             field.default = Some(value.clone());
         }
+        if definition.credentials.is_none() {
+            credentials.roles.retain(|id, _| {
+                setup.fields.iter().any(|field| {
+                    &field.id == id
+                        && matches!(
+                            field.kind,
+                            kyubi_adapter_contract::connection_setup::SetupValueKind::Reference
+                        )
+                })
+            });
+        }
+        credentials.declarations(&setup)?;
+        let credentials =
+            toml::to_string(&credentials).map_err(|_| "Cannot capture credential declarations")?;
         let setup = toml::to_string(&setup).map_err(|_| "Cannot capture profile descriptor")?;
         let versions = toml::to_string(&definition.compatibility)
             .map_err(|_| "Cannot capture compatibility")?;
@@ -664,6 +687,7 @@ impl Profile {
             versions,
             delivery: base.delivery.into(),
             rating: base.rating.into(),
+            credentials,
         };
         let docs = captured.documents();
         if captured.plan().verify_wait_ms > docs.delivery()?.ack_timeout_ms.get() {
@@ -687,6 +711,7 @@ impl Profile {
     /// Borrow the owned descriptor without leaking its strings.
     pub fn documents(&self) -> Documents<'_> {
         Documents {
+            credentials: &self.credentials,
             sql: None,
             setup: &self.setup,
             versions: &self.versions,
@@ -983,6 +1008,7 @@ timestamp="TIMESTAMP"
     #[test]
     fn inventory_binds_captured_profile_and_runtime_requires_bundle_local_path() {
         let base = Documents {
+            credentials: "[roles]",
             sql: None,
             setup: r#"id="generic"
 label="Generic"
@@ -1029,6 +1055,59 @@ mode="bound"
 placeholder="$"
 "#;
         std::fs::write(&path, text).unwrap();
+        // A legacy profile can remove a credential field without having to invent an
+        // explicit empty role map. New references still require their own declaration.
+        let setup_with_reference = format!(
+            "{}\n[[fields]]\nid='retired_key'\nlabel='Key'\nhelp='Key'\nrequired=false\nmax_bytes=128\n[fields.kind]\ntype='reference'\n",
+            base.setup
+        );
+        let referenced = Documents {
+            setup: &setup_with_reference,
+            credentials: "[roles]\nretired_key='token'\n",
+            ..base
+        };
+        let removed = text.replace("[defaults]", "remove_fields=['retired_key']\n[defaults]");
+        let capture = |source: &str| {
+            Profile::from_default(
+                &referenced,
+                source,
+                NonZeroUsize::new(source.len()).unwrap(),
+            )
+        };
+        let inherited = capture(&removed).unwrap();
+        assert!(
+            inherited
+                .documents()
+                .manifest("adapter.exe".into(), "0".repeat(64), 1)
+                .unwrap()
+                .credentials
+                .is_empty()
+        );
+        let extra = format!("{removed}\n[credentials.roles]\nretired_key='token'\n");
+        assert!(
+            capture(&extra).is_err(),
+            "explicit unused roles must not be silently removed"
+        );
+        let renamed = removed.replace(
+            "[defaults]",
+            "[[fields]]\nid='new_key'\nlabel='Key'\nhelp='Key'\nrequired=false\nmax_bytes=128\n[fields.kind]\ntype='reference'\n[defaults]",
+        );
+        assert!(
+            capture(&renamed).is_err(),
+            "a new reference must never inherit a guessed purpose"
+        );
+        let declared = format!("{renamed}\n[credentials.roles]\nnew_key='password'\n");
+        let declared = capture(&declared).unwrap();
+        let declared = declared
+            .documents()
+            .manifest("adapter.exe".into(), "0".repeat(64), 1)
+            .unwrap();
+        assert_eq!(declared.credentials.len(), 1);
+        assert_eq!(declared.credentials[0].field, "new_key");
+        assert_eq!(
+            declared.credentials[0].purpose,
+            kyubi_credentials::CredentialPurpose::Password
+        );
         let profile = Profile::load(&base, &path, NonZeroUsize::new(text.len()).unwrap()).unwrap();
         let manifest = profile
             .manifest("adapter.exe".into(), "0".repeat(64), 1)

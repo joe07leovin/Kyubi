@@ -7,6 +7,7 @@ use kyubi_sql_sink::{Connect, Database, Param, credential, failure};
 use mysql_async::prelude::Queryable;
 /// Package-owned contract documents.
 pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Documents {
+    credentials: include_str!("../../../connectors/native-mysql/credentials.toml"),
     sql: Some(include_str!("../../../connectors/native-mysql/sql.toml")),
     setup: include_str!("../../../connectors/native-mysql/setup.toml"),
     delivery: include_str!("../../../connectors/native-mysql/delivery.toml"),

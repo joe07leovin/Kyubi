@@ -32,6 +32,7 @@ pub const WORK_ORDER: &str = "suggest_work_order";
 /// Reviewed package documents.
 pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Documents {
     sql: None,
+    credentials: include_str!("../../../connectors/native-write-suggest/credentials.toml"),
     setup: include_str!("../../../connectors/native-write-suggest/setup.toml"),
     delivery: include_str!("../../../connectors/native-write-suggest/delivery.toml"),
     versions: include_str!("../../../connectors/native-write-suggest/versions.toml"),

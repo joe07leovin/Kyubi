@@ -24,6 +24,7 @@ type Coordinator = CommandCoordinator<WalWriter<Sealing>>;
 #[derive(Clone)]
 struct Shared {
     uncertain_release_ms: std::num::NonZeroU64,
+    dispatch_per_second: std::num::NonZeroU32,
     config: Arc<Config>,
     policy: kyubi_adapter_contract::configuration::GatewayPolicy,
     digest: Hash32,
@@ -184,6 +185,9 @@ pub(crate) async fn run(
     )
     .await?;
     let shared = Shared {
+        dispatch_per_second: config
+            .dispatch_per_second
+            .ok_or_else(|| anyhow!("gateway dispatch policy was not captured"))?,
         uncertain_release_ms: settings.fault_controls.uncertain_release_ms,
         config: Arc::new(config),
         policy,
@@ -474,12 +478,13 @@ async fn intake(
             .lookup(&id)
             .is_some_and(|r| r.state == CommandState::Pending)
         {
-            state.rate_limit_ok = admit(rates, "gateway-dispatch", 10)
-                && admit(
-                    rates,
-                    &format!("target:{}", point.alias),
-                    point.writes_per_s,
-                );
+            state.rate_limit_ok =
+                admit(rates, "gateway-dispatch", shared.dispatch_per_second.get())
+                    && admit(
+                        rates,
+                        &format!("target:{}", point.alias),
+                        point.writes_per_s,
+                    );
         }
         let policy = point.policy(&shared.config, shared.digest)?;
         let receipt = shared
@@ -906,5 +911,20 @@ mod tests {
         assert!(admit(&mut rates, "target:b", 1));
         rates.get_mut("target:a").unwrap().0 = Instant::now() - Duration::from_secs(2);
         assert!(admit(&mut rates, "target:a", 1));
+    }
+}
+
+#[cfg(test)]
+mod dispatch_policy_tests {
+    use super::*;
+    #[test]
+    fn non_default_global_budget_and_each_target_remain_independent() {
+        let mut rates = HashMap::new();
+        assert!(admit(&mut rates, "gateway-dispatch", 2));
+        assert!(admit(&mut rates, "gateway-dispatch", 2));
+        assert!(!admit(&mut rates, "gateway-dispatch", 2));
+        assert!(admit(&mut rates, "target:a", 1));
+        assert!(!admit(&mut rates, "target:a", 1));
+        assert!(admit(&mut rates, "target:b", 1));
     }
 }

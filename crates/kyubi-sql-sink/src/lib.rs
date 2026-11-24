@@ -203,8 +203,52 @@ async fn transaction(
     Ok(())
 }
 
+/// Reviewed credential purposes, independent of a field's spelling or display label.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CredentialPlan {
+    /// Every Reference field exactly once; no non-reference field is permitted.
+    pub roles: std::collections::BTreeMap<String, kyubi_credentials::CredentialPurpose>,
+}
+impl CredentialPlan {
+    /// Validate exact coverage and reuse each setup field's declared value budget.
+    ///
+    /// # Errors
+    /// A reference is missing or a role names a non-reference/unknown field.
+    pub fn declarations(
+        &self,
+        setup: &kyubi_adapter_contract::connection_setup::SetupAdapter,
+    ) -> Result<Vec<kyubi_credentials::CredentialDeclaration>, String> {
+        use kyubi_adapter_contract::connection_setup::SetupValueKind;
+        let references = setup
+            .fields
+            .iter()
+            .filter(|field| matches!(field.kind, SetupValueKind::Reference))
+            .collect::<Vec<_>>();
+        if references.len() != self.roles.len() {
+            return Err("Credential purposes must cover exactly the declared references".into());
+        }
+        references
+            .into_iter()
+            .map(|field| {
+                Ok(kyubi_credentials::CredentialDeclaration {
+                    field: field.id.clone(),
+                    purpose: self
+                        .roles
+                        .get(&field.id)
+                        .cloned()
+                        .ok_or("Reference field has no declared credential purpose")?,
+                    value_max_bytes: field.max_bytes,
+                })
+            })
+            .collect()
+    }
+}
+
 /// Package-owned documents passed explicitly; no registry of adapter identities.
 pub struct Documents<'a> {
+    /// Explicit purposes for every reference field, provided by reviewed package data.
+    pub credentials: &'a str,
     /// Optional generic SQL lifecycle data.
     pub sql: Option<&'a str>,
     /// Form declaration.
@@ -269,23 +313,11 @@ impl Documents<'_> {
         sha256: String,
         bytes: u64,
     ) -> Result<kyubi_adapter_contract::adapter::AdapterManifest, String> {
-        use kyubi_adapter_contract::{adapter::PackageFile, connection_setup::SetupValueKind};
-        use kyubi_credentials::{CredentialDeclaration, CredentialPurpose};
+        use kyubi_adapter_contract::adapter::PackageFile;
         let declaration = self.declaration()?;
-        let credentials = declaration
-            .fields
-            .iter()
-            .filter(|f| matches!(f.kind, SetupValueKind::Reference))
-            .map(|f| CredentialDeclaration {
-                field: f.id.clone(),
-                purpose: match f.id.as_str() {
-                    "username" => CredentialPurpose::Username,
-                    "token" => CredentialPurpose::Token,
-                    _ => CredentialPurpose::Password,
-                },
-                value_max_bytes: f.max_bytes,
-            })
-            .collect();
+        let plan: CredentialPlan =
+            kyubi_sink_process::data::toml("credentials.toml", self.credentials)?;
+        let credentials = plan.declarations(&declaration)?;
         let mut manifest = kyubi_sink_process::package::manifest(
             kyubi_sink_process::package::NativeArtifact {
                 file: PackageFile {
@@ -1161,5 +1193,106 @@ mod tests {
                 .is_err()
         );
         assert_eq!(db.events, vec!["begin", "put", "commit", "rollback"]);
+    }
+}
+
+#[cfg(test)]
+mod declaration_tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+    #[test]
+    fn all_metadata_consumers_have_explicit_roles_including_empty_and_secret_endpoint_uses() {
+        use kyubi_credentials::CredentialPurpose::{Password, Token, Username};
+        let cases: [(&str, &str, &[kyubi_credentials::CredentialPurpose]); 7] = [
+            (
+                include_str!("../../../connectors/native-postgres/setup.toml"),
+                include_str!("../../../connectors/native-postgres/credentials.toml"),
+                &[Username, Password],
+            ),
+            (
+                include_str!("../../../connectors/native-mysql/setup.toml"),
+                include_str!("../../../connectors/native-mysql/credentials.toml"),
+                &[Username, Password],
+            ),
+            (
+                include_str!("../../../connectors/native-sqlserver/setup.toml"),
+                include_str!("../../../connectors/native-sqlserver/credentials.toml"),
+                &[Username, Password],
+            ),
+            (
+                include_str!("../../../connectors/native-influxdb/setup.toml"),
+                include_str!("../../../connectors/native-influxdb/credentials.toml"),
+                &[Token],
+            ),
+            (
+                include_str!("../../../connectors/native-webhook/setup.toml"),
+                include_str!("../../../connectors/native-webhook/credentials.toml"),
+                &[Token],
+            ),
+            (
+                include_str!("../../../connectors/native-notify/setup.toml"),
+                include_str!("../../../connectors/native-notify/credentials.toml"),
+                &[Token, Username, Password],
+            ),
+            (
+                include_str!("../../../connectors/native-write-suggest/setup.toml"),
+                include_str!("../../../connectors/native-write-suggest/credentials.toml"),
+                &[],
+            ),
+        ];
+        for (setup, roles, expected) in cases {
+            let setup = toml::from_str(setup).unwrap();
+            let roles: CredentialPlan = toml::from_str(roles).unwrap();
+            let declarations = roles.declarations(&setup).unwrap();
+            assert_eq!(
+                declarations
+                    .iter()
+                    .map(|item| item.purpose)
+                    .collect::<Vec<_>>(),
+                expected
+            );
+        }
+    }
+    #[test]
+    fn credential_purpose_survives_renamed_fields_and_invalid_coverage_refuses() {
+        let mut setup: kyubi_adapter_contract::connection_setup::SetupAdapter = toml::from_str(
+            include_str!("../../../connectors/native-postgres/setup.toml"),
+        )
+        .unwrap();
+        let plan: CredentialPlan = toml::from_str(include_str!(
+            "../../../connectors/native-postgres/credentials.toml"
+        ))
+        .unwrap();
+        let before = plan.declarations(&setup).unwrap();
+        let mut renamed = CredentialPlan {
+            roles: Default::default(),
+        };
+        for (index, field) in setup.fields.iter_mut().enumerate() {
+            if let Some(purpose) = plan.roles.get(&field.id) {
+                field.id = format!("site_slot_{index}");
+                renamed.roles.insert(field.id.clone(), *purpose);
+            }
+        }
+        let after = renamed.declarations(&setup).unwrap();
+        assert_eq!(before.len(), after.len());
+        for (old, new) in before.iter().zip(&after) {
+            assert_ne!(old.field, new.field);
+            assert_eq!(old.purpose, new.purpose);
+            assert_eq!(old.value_max_bytes, new.value_max_bytes);
+        }
+        let mut missing = renamed.clone();
+        missing.roles.pop_first();
+        assert!(missing.declarations(&setup).is_err());
+        let mut extra = renamed.clone();
+        extra.roles.insert(
+            "unknown".into(),
+            kyubi_credentials::CredentialPurpose::Token,
+        );
+        assert!(extra.declarations(&setup).is_err());
+        assert!(toml::from_str::<CredentialPlan>("[roles]\nrenamed='guessed-purpose'").is_err());
+        assert!(
+            toml::from_str::<CredentialPlan>("[roles]\nrenamed='token'\nrenamed='password'")
+                .is_err()
+        );
     }
 }

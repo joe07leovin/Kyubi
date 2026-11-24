@@ -1,3 +1,4 @@
+learning_pack_bytes = 1048576
 # Numbers the web screens use and the engine's bounds behind them. The page gets the first
 # four (refresh_ms to change_wait_ms) through the engine API; it holds none of its own.
 refresh_ms = 2000

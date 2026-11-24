@@ -7,6 +7,7 @@ use kyubi_sql_sink::{Connect, Database, Param, credential, failure};
 use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
 /// Reviewed package metadata.
 pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Documents {
+    credentials: include_str!("../../../connectors/native-sqlserver/credentials.toml"),
     sql: Some(include_str!(
         "../../../connectors/native-sqlserver/sql.toml"
     )),

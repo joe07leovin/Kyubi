@@ -10,7 +10,7 @@ use std::path::Path;
 
 /// The learning packs: `learning/` beside the configuration, else beside the program, else the
 /// repository's; a pack that fails its checks is left out and logged.
-pub(crate) fn packs(config: &Path) -> Vec<Pack> {
+pub(crate) fn packs(config: &Path, limit: std::num::NonZeroUsize) -> Vec<Pack> {
     let candidates = [
         Some(super::front_door::beside(config, "learning")),
         kyubi_collector::deploy_folder::data_folder("config", "learning")
@@ -19,7 +19,6 @@ pub(crate) fn packs(config: &Path) -> Vec<Pack> {
     let Some(folder) = candidates.into_iter().flatten().find(|f| f.is_dir()) else {
         return Vec::new();
     };
-    let limit = std::num::NonZeroUsize::new(1 << 20).unwrap_or(std::num::NonZeroUsize::MIN);
     let documents = kyubi_context::pack_files::documents(&folder, limit, "learning")
         .unwrap_or_else(|e| {
             tracing::warn!("learning packs are not read: {e}");
@@ -138,5 +137,65 @@ pub(crate) fn view(looked: &[PackLook]) -> api::LearningView {
     api::LearningView {
         view: api::Digest(kyubi_core::Hash32::from_bytes(digest.finalize().into())),
         packs,
+    }
+}
+
+#[cfg(test)]
+mod policy_tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+    use crate::front_door::Screens;
+    use std::num::NonZeroUsize;
+
+    #[test]
+    fn learning_pack_reads_honor_the_captured_non_default_byte_budget() {
+        let root = tempfile::tempdir().unwrap();
+        let config = root.path().join("site.toml");
+        let folder = root.path().join("learning");
+        std::fs::create_dir(&folder).unwrap();
+        let content = include_str!("../../../config/learning/pump-curve.toml");
+        let path = folder.join("pack.toml");
+        std::fs::write(&path, content).unwrap();
+        let enough = NonZeroUsize::new(content.len()).unwrap();
+        assert_eq!(packs(&config, enough).len(), 1);
+        assert!(packs(&config, NonZeroUsize::MIN).is_empty());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), content);
+        assert_eq!(packs(&config, enough).len(), 1);
+    }
+
+    #[test]
+    fn legacy_screen_defaults_are_data_and_explicit_pack_limits_are_captured() {
+        let root = tempfile::tempdir().unwrap();
+        let config = root.path().join("site.toml");
+        let shipped = Screens::load(&config).unwrap();
+        let mut table: toml::Table =
+            toml::from_str(include_str!("../../../config/screens.toml")).unwrap();
+        for key in [
+            "sentence_bytes",
+            "drafts",
+            "found",
+            "description_chars",
+            "learning_pack_bytes",
+        ] {
+            table.remove(key);
+        }
+        let path = root.path().join("screens.toml");
+        std::fs::write(&path, toml::to_string(&table).unwrap()).unwrap();
+        let legacy = Screens::load(&config).unwrap();
+        assert_eq!(legacy.sentence_bytes, shipped.sentence_bytes);
+        assert_eq!(legacy.drafts, shipped.drafts);
+        assert_eq!(legacy.found, shipped.found);
+        assert_eq!(legacy.description_chars, shipped.description_chars);
+        assert_eq!(legacy.learning_pack_bytes, shipped.learning_pack_bytes);
+        table.insert("learning_pack_bytes".into(), toml::Value::Integer(1));
+        std::fs::write(&path, toml::to_string(&table).unwrap()).unwrap();
+        let captured = Screens::load(&config).unwrap();
+        table.insert("learning_pack_bytes".into(), toml::Value::Integer(2));
+        std::fs::write(&path, toml::to_string(&table).unwrap()).unwrap();
+        assert_eq!(captured.learning_pack_bytes.get(), 1);
+        assert_eq!(Screens::load(&config).unwrap().learning_pack_bytes.get(), 2);
+        table.insert("learning_pack_bytes".into(), toml::Value::Integer(0));
+        std::fs::write(&path, toml::to_string(&table).unwrap()).unwrap();
+        assert!(Screens::load(&config).is_err());
     }
 }

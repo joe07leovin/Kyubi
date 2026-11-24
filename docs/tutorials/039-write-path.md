@@ -14,6 +14,8 @@ Only simulators are used here. Nothing writes to a plant device.
 A writable point lives in the gateway's settings file:
 
 ```toml
+dispatch_per_second = 2       # shared ceiling across all points; top level, before tables
+
 [[points]]
 alias = "speed"
 device = "pump-1"
@@ -33,6 +35,22 @@ alarm_not_reached = true
 The screens name the gateway's inbox (`write_inbox` in screens.toml), and the gateway's intake
 is the Writes screen intake (`kyubi-command-inbox`) reading that folder. Only Kyubi may open
 the folder; the intake refuses one other users can open.
+
+The shared dispatch ceiling and each point's `writes_per_s` both apply. Omitting the new
+field inherits the value in `config/gateway-operating.toml`; zero and invalid values refuse
+startup. The gateway captures it when loading its policy. Review and restart a disposable
+gateway to activate a change, then use fresh requests and approvals for that policy digest.
+Editing desired settings does not enlarge the running gateway's allowance.
+
+Reader limits are captured too: `learning_pack_bytes` in `screens.toml` bounds aggregate
+learning-pack input. Older site settings inherit newly introduced fields from shipped data;
+an explicit zero byte budget refuses. A pack beyond its captured budget is left out with its
+cause, and its file is not changed.
+
+For SQL-family packages, credential purposes come from the package's `credentials.toml`
+declaration or an explicit profile override. Field names never imply password, username or
+token. A renamed reference keeps its declared purpose and byte limit; missing, unknown or
+conflicting declarations refuse. Secret values remain in the existing referenced store.
 
 ## Try it
 
@@ -57,6 +75,17 @@ It ends with `test result: ok. 1 passed`. What it walks through, in order:
 | Approved while the point is busy, then too late | not sent: expired |
 | The gateway crashes with an approval waiting | after the restart: not sent (an old approval is never a permit) |
 | The same request after the restart | the same answer; the device got exactly three writes |
+
+The policy boundaries can also be checked without a device:
+
+```powershell
+python tools/build_setup.py -- cargo test -p kyubi-gateway dispatch_policy_tests
+python tools/build_setup.py -- cargo test -p kyubi-sql-sink declaration_tests
+python tools/build_setup.py -- cargo test -p kyubi-role-screen front_door_learning::policy_tests
+```
+
+Expect the non-default global/target budget, renamed credential-purpose, captured pack-byte
+budget and legacy-settings cases to report `ok`. None opens a production connection.
 
 To see the screen itself, start the fake engine (`python tools/first-slice/check_web.py`
 serves it) and open Site › Writes: Approve and write, Refuse, and Ask for a value with the

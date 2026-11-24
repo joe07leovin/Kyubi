@@ -242,6 +242,7 @@ mod tests {
         let config = Config {
             fence_file: None,
             resolved_operating: None,
+            dispatch_per_second: None,
             launches: Some(crate::config::Launches {
                 driver: launch.clone(),
                 intake: launch,
