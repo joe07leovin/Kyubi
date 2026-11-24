@@ -12,10 +12,11 @@ clap.workspace = true
 # Self-update (src/update): the signed release check, and owner-only folders and replacements.
 kyubi-security.workspace = true
 kyubi-fs.workspace = true
+kyubi-process.workspace = true
 serde_json.workspace = true
 # An https update source: the workspace's client, a one-thread runtime for the download.
 reqwest.workspace = true
-tokio = { workspace = true, features = ["rt"] }
+tokio = { workspace = true, features = ["rt", "time", "process", "io-util", "macros"] }
 serde.workspace = true
 toml.workspace = true
 

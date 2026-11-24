@@ -12,8 +12,16 @@ SHA-256 and size), `release.sig` (the signature over it) and the program. The up
 `update.toml` (beside the program) is a folder or an https address; with no network, a person
 brings the release folder and runs `kyubi update apply --file`.
 
+The health answer has two independent bounds in that same file:
+`probe_every_seconds` is the deadline for one answer, and `probe_output_bytes` is the
+largest captured answer. Kyubi reads stdout while the probe runs, so a valid answer
+larger than an operating-system pipe can finish. If the probe stalls, exceeds the
+byte budget or fails, Kyubi stops and reaps that child before returning failure.
+Existing settings without the new byte setting inherit its shipped value; an explicit
+zero or unrepresentable value refuses rather than turning off the bound.
+
 ## Try it (Linux, a scratch folder; stand-in versions are tiny scripts)
-Build Kyubi (`cargo build --locked -p kyubi-bin`), then in an empty folder:
+Build Kyubi (`cargo build --locked --bin kyubi`), then in an empty folder:
 
 ```bash
 mkdir program && cp <repository>/target/debug/kyubi program/kyubi
@@ -33,12 +41,17 @@ cp <repository>/crates/kyubi-host/update.toml program/update.toml
 printf '[edge]\nid = "tutorial"\n' > kyubi.toml
 ```
 
-A healthy stand-in version answers the health probe (`status --json`) as a running Kyubi does;
-a bad one fails it:
+A healthy stand-in answers the health probe (`status --json`) with several pipe capacities
+of valid JSON; a bad one fails it. The padding size below is disposable fixture data:
 ```bash
 cat > good.sh <<'EOF'
 #!/bin/sh
-if [ "$1" = status ]; then printf '{"phase":"running","at_ms":%s,"instance":7}' "$(date +%s%3N)"; exit 0; fi
+if [ "$1" = status ]; then
+  printf '{"phase":"running","at_ms":%s,"instance":7,"padding":"' "$(date +%s%3N)"
+  head -c 3145728 /dev/zero | tr '\000' x
+  printf '"}'
+  exit 0
+fi
 echo "this is Kyubi 9.0.0"
 EOF
 printf '#!/bin/sh\nexit 1\n' > bad.sh
@@ -74,3 +87,13 @@ roll themselves).
   and the service log says `alarm: the update to … was rolled back: it stopped before it was
   proven healthy`.
 - `kyubi update rollback` with nothing to go back to: `there is no previous version to go back to`.
+- A stalled probe says `the probe did not answer in time`; one exceeding its captured
+  limit says `probe output exceeds its configured byte budget`. Its output is not echoed
+  into the error. These failures do not count as a healthy update.
+
+To see byte refusal in the scratch installation, set `probe_output_bytes = 4096`, sign the
+same padded stand-in as `9.2.0`, then apply that release. Expected: an alarm containing
+`probe output exceeds its configured byte budget`, with the active version still `9.0.0`.
+Restore the shipped byte budget after this trial. To see timeout, sign a stand-in that runs
+`sleep 60` when asked for status: it must roll back with `the probe did not answer in time`.
+These are local process fixtures; they do not certify a plant's service manager or network.

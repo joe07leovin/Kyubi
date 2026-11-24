@@ -408,3 +408,30 @@ production data/command path or engine dependency. Existing data and credentials
 N04 hosted run 45321734212 failed on Windows, Linux and macOS before any step ran; annotations
 are unavailable through the connector. Linux/macOS execution, Unix installer integration and
 cluster/production-state proof remain unverified. Continue directly with N13.
+
+### N13 — bounded concurrent update health output
+
+BUILT. N15 is committed and pushed as `257a6960`; its local-lock owner selection was used.
+Replace wait-before-drain with concurrent bounded stdout draining and child wait under one
+captured deadline. Reuse the existing managed-child lifecycle, admission and no-shell launch;
+kill and reap failed, oversized or timed-out probes before the synchronous runtime closes.
+The new positive `probe_output_bytes` policy comes from update.toml; older installed settings
+inherit only the new field, while invalid explicit limits refuse. No service or production
+installation is changed by the fixtures. The meaning of retained status is N07, not this fix.
+Acceptance: a valid answer larger than the pipe; overflow at two captured bounds; silent hang;
+failed exit; malformed JSON without stdout disclosure; cancellation with owned PID reaping;
+old settings and zero refusal. Normal update/rollback callers and active/data preservation
+remain covered by the host suite. Tutorial: docs/tutorials/self-update.md, padded disposable
+version through normal signed update/apply; literal Linux walkthrough remains unverified here.
+Native final proof `target/audit-fixes-n13-proof.log` exited 0: `== clippy: ok`,
+`== architecture: ok` (55), `== tests: ok`,
+`AFFECTED RUN PASSED: base HEAD, 2 crates, head 257a6960`.
+136 cases passed, including all 34 host tests; no ignored/full-workspace test ran. The
+3 MiB valid answer finished; excessive output at both byte bounds, silence and failed exit
+refused with the child absent; cancellation also killed/reaped its owned PID. Malformed JSON
+never echoed its secret marker. Existing signed-update/rollback, kill-at-each-step, preserved
+data and version-retention cases stayed green. Cargo.lock changed only the host's local
+process-library edge; no external package or engine dependency changed. Storage/production
+service managers were untouched. A bounded read-only Docker version check again timed out
+after 10 seconds; Linux/macOS and the literal Linux tutorial remain unverified. No service
+restart is claimed as a pipe regression test. Continue directly with N14.
