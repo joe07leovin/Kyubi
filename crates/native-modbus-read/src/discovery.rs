@@ -133,6 +133,9 @@ impl Peer {
             limits.max_registers
         };
         let mut rounds = Vec::new();
+        // One read per tick: the probe never asks faster than the policy's pause.
+        let pause = Duration::from_millis(limits.probe_pause_ms.max(1));
+        let mut pace = tokio::time::interval_at(tokio::time::Instant::now() + pause, pause);
         for _ in 0..limits.probe_rounds {
             let mut words = Vec::with_capacity(usize::from(probe.count));
             let mut refused = false;
@@ -164,7 +167,7 @@ impl Peer {
                     Err(e) => return Err(e),
                 }
                 at = at.saturating_add(count);
-                tokio::time::sleep(Duration::from_millis(limits.probe_pause_ms)).await;
+                pace.tick().await;
                 if at == u16::MAX {
                     break;
                 }

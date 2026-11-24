@@ -6,7 +6,7 @@ use crate::{MapPoint, Pack, Refused, refused};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
-/// One check.
+/// One check: a formula over named inputs.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Check {
@@ -14,17 +14,14 @@ pub struct Check {
     pub id: String,
     /// What it checks, in plain words.
     pub words: String,
-    /// `power_product`, `energy_integral`, `near_nominal`, `phases_balanced`,
-    /// `rises_with_state`.
-    pub kind: String,
-    /// Allowed relative difference.
-    pub tolerance: f64,
-    /// Nominal values (`near_nominal`).
-    #[serde(default)]
-    pub nominal: Vec<f64>,
-    /// The quantity (`phases_balanced`).
-    #[serde(default)]
-    pub quantity: Option<String>,
+    /// Input name to the point it reads: `quantity`, `quantity phase`, or
+    /// `quantity when other_quantity meaning` (the quantity's mean while the other point
+    /// means that state).
+    pub inputs: BTreeMap<String, String>,
+    /// The rules-language formula that is true when the observations agree.
+    pub holds: String,
+    /// `each` sample, or `all` the observation at once (window `observed`).
+    pub over: String,
 }
 
 /// A plausible range of engineering values for a unit.
@@ -43,20 +40,14 @@ pub struct Range {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Checks {
+    /// Formula bounds.
+    pub bounds: Bounds,
     /// The checks.
     pub check: Vec<Check>,
     /// Plausible ranges per unit.
     #[serde(default)]
     pub range: Vec<Range>,
 }
-
-const KINDS: [&str; 5] = [
-    "power_product",
-    "energy_integral",
-    "near_nominal",
-    "phases_balanced",
-    "rises_with_state",
-];
 
 impl Checks {
     /// The shipped checks.
@@ -86,12 +77,10 @@ impl Checks {
             return Err(refused("a range is min below max, both finite"));
         }
         for c in &checks.check {
-            if !KINDS.contains(&c.kind.as_str()) || !(0.0..=1.0).contains(&c.tolerance) {
-                return Err(refused(format!(
-                    "{}: unknown kind or tolerance outside 0..1",
-                    c.id
-                )));
+            if !matches!(c.over.as_str(), "each" | "all") {
+                return Err(refused(format!("{}: over is each or all", c.id)));
             }
+            formula(&c.holds).map_err(|e| refused(format!("{}: {e}", c.id)))?;
         }
         Ok(checks)
     }
@@ -122,206 +111,202 @@ pub struct Evidence {
     pub words: String,
 }
 
-fn with<'p>(pack: &'p Pack, quantity: &str) -> Vec<&'p MapPoint> {
-    pack.point
-        .iter()
-        .filter(|p| p.quantity.as_deref() == Some(quantity))
-        .collect()
+/// How large a check's formula may be and how much work its evaluation may do
+/// (physics.toml `[bounds]`).
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Bounds {
+    /// Longest formula, bytes.
+    pub formula_bytes: usize,
+    /// Deepest nesting of a formula.
+    pub formula_depth: usize,
+    /// Work one evaluation may do.
+    pub cost: usize,
 }
 
-fn value(sample: &BTreeMap<String, f64>, p: &MapPoint) -> Option<f64> {
-    sample
-        .get(&p.name)
-        .map(|raw| p.engineering(*raw))
-        .filter(|v| v.is_finite())
+fn bounds() -> Bounds {
+    #[derive(Deserialize)]
+    struct File {
+        bounds: Bounds,
+    }
+    #[expect(clippy::expect_used, reason = "the shipped file is checked by a test")]
+    let file: File = toml::from_str(include_str!("../../../context/register-maps/physics.toml"))
+        .expect("the shipped physics bounds");
+    file.bounds
 }
 
-fn close(a: f64, b: f64, tolerance: f64) -> bool {
-    let scale = a.abs().max(b.abs()).max(f64::EPSILON);
-    (a - b).abs() / scale <= tolerance
+fn formula(text: &str) -> Result<kyubi_rules_lang::expression::Expression, String> {
+    let b = bounds();
+    kyubi_rules_lang::expression::parse(text, b.formula_bytes, b.formula_depth)
+        .map_err(|e| e.to_string())
 }
 
-fn names(points: &[&MapPoint]) -> Vec<String> {
-    points.iter().map(|p| p.name.clone()).collect()
+/// The point an input names: by claimed quantity, and phase when given.
+fn point<'p>(pack: &'p Pack, quantity: &str, phase: Option<&str>) -> Option<&'p MapPoint> {
+    pack.point.iter().find(|p| {
+        p.quantity.as_deref() == Some(quantity) && (phase.is_none() || p.phase.as_deref() == phase)
+    })
 }
 
-/// Run the checks over the observations. A check whose quantities the map lacks, or that saw
-/// too little, says nothing.
+/// The inputs a formula reads: per name, a series of engineering values.
+struct Inputs {
+    series: BTreeMap<String, Vec<(i64, f64)>>,
+    first: i64,
+}
+
+impl kyubi_expr::evaluate::View for Inputs {
+    fn value(&self, name: &str, at: i64) -> kyubi_expr::evaluate::Evaluated {
+        let held = self
+            .series
+            .get(name)
+            .and_then(|s| s.iter().rev().find(|(t, _)| *t <= at).or_else(|| s.first()))
+            .map(|(_, v)| *v);
+        number(held)
+    }
+    fn samples(&self, name: &str, start: i64, end: i64) -> Vec<kyubi_expr::evaluate::Sample> {
+        self.series
+            .get(name)
+            .map(|s| {
+                s.iter()
+                    .enumerate()
+                    .filter(|(_, (t, _))| (start..=end).contains(t))
+                    .map(|(i, (t, v))| kyubi_expr::evaluate::Sample {
+                        at: *t,
+                        order: u64::try_from(i).unwrap_or(u64::MAX),
+                        value: number(Some(*v)),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+    fn boundaries(&self, start: i64, end: i64) -> Vec<i64> {
+        let mut times: Vec<i64> = self
+            .series
+            .values()
+            .flat_map(|s| s.iter().map(|(t, _)| *t))
+            .filter(|t| (start..=end).contains(t))
+            .collect();
+        times.sort_unstable();
+        times.dedup();
+        times
+    }
+    fn window(&self, name: &str, at: i64) -> Option<(i64, i64)> {
+        (name == "observed").then_some((self.first, at))
+    }
+    fn counter(
+        &self,
+        _name: &str,
+    ) -> Option<(
+        kyubi_rules_contract::rules::Value,
+        kyubi_rules_contract::rules::Value,
+    )> {
+        None
+    }
+    fn state(&self, _name: &str, _value: &kyubi_rules_contract::rules::Value) -> Option<String> {
+        None
+    }
+}
+
+fn number(v: Option<f64>) -> kyubi_expr::evaluate::Evaluated {
+    v.and_then(|v| kyubi_rules_contract::rules::Finite::new(v).ok())
+        .map(|v| {
+            kyubi_expr::evaluate::Evaluated::good(kyubi_rules_contract::rules::Value::Quantity(
+                v,
+                String::new(),
+            ))
+        })
+        .unwrap_or_else(kyubi_expr::evaluate::Evaluated::unknown)
+}
+
+/// The series each input of a check reads, and the points they come from; `None` when the map
+/// lacks a point the check needs.
+fn inputs(pack: &Pack, check: &Check, samples: &Samples) -> Option<(Inputs, Vec<String>)> {
+    let mut series = BTreeMap::new();
+    let mut points = Vec::new();
+    let first = samples.first().map_or(0, |(t, _)| *t);
+    for (name, selector) in &check.inputs {
+        let words: Vec<&str> = selector.split_whitespace().collect();
+        let values: Vec<(i64, f64)> = match words.as_slice() {
+            [quantity, "when", other, state] => {
+                let p = point(pack, quantity, None)?;
+                let by = point(pack, other, None)?;
+                points.extend([p.name.clone(), by.name.clone()]);
+                let picked: Vec<f64> = samples
+                    .iter()
+                    .filter(|(_, s)| {
+                        s.get(&by.name)
+                            .is_some_and(|raw| by.meaning(*raw) == Some(*state))
+                    })
+                    .filter_map(|(_, s)| s.get(&p.name).map(|raw| p.engineering(*raw)))
+                    .collect();
+                if picked.is_empty() {
+                    return None;
+                }
+                vec![(first, picked.iter().sum::<f64>() / picked.len() as f64)]
+            }
+            [quantity] | [quantity, _] => {
+                let p = point(pack, quantity, words.get(1).copied())?;
+                points.push(p.name.clone());
+                samples
+                    .iter()
+                    .filter_map(|(t, s)| s.get(&p.name).map(|raw| (*t, p.engineering(*raw))))
+                    .collect()
+            }
+            _ => return None,
+        };
+        series.insert(name.clone(), values);
+    }
+    points.dedup();
+    Some((Inputs { series, first }, points))
+}
+
+/// Run the checks over the observations through kyubi-expr. A check whose points the map
+/// lacks, or that decided nothing, says nothing.
 pub fn verify(pack: &Pack, checks: &Checks, samples: &Samples) -> Vec<Evidence> {
+    let units = kyubi_rules_lang::pack::Pack::default();
     let mut out = Vec::new();
     for c in &checks.check {
-        let found = match c.kind.as_str() {
-            "power_product" => power_product(pack, c, samples),
-            "energy_integral" => energy_integral(pack, c, samples),
-            "near_nominal" => near_nominal(pack, c, samples),
-            "phases_balanced" => phases_balanced(pack, c, samples),
-            _ => rises_with_state(pack, c, samples),
-        };
-        out.extend(found);
-    }
-    out
-}
-
-fn evidence(c: &Check, points: Vec<String>, agree: bool, words: String) -> Evidence {
-    Evidence {
-        check: c.id.clone(),
-        points,
-        verdict: if agree {
-            Verdict::For
-        } else {
-            Verdict::Against
-        },
-        words: format!("{}: {words}", c.words),
-    }
-}
-
-fn power_product(pack: &Pack, c: &Check, samples: &Samples) -> Option<Evidence> {
-    let (volts, amps, pf, power) = (
-        with(pack, "voltage"),
-        with(pack, "current"),
-        with(pack, "power_factor"),
-        with(pack, "power"),
-    );
-    let total = *power.first()?;
-    let pf = *pf.first()?;
-    // Pair each phase's voltage with its current.
-    let pairs: Vec<(&MapPoint, &MapPoint)> = volts
-        .iter()
-        .filter_map(|v| amps.iter().find(|a| a.phase == v.phase).map(|a| (*v, *a)))
-        .collect();
-    if pairs.is_empty() {
-        return None;
-    }
-    let (mut agree, mut seen) = (0, 0);
-    let mut worst = 0.0f64;
-    for (_, s) in samples {
-        let Some(p) = value(s, total) else { continue };
-        let Some(f) = value(s, pf) else { continue };
-        let sum: Option<f64> = pairs
-            .iter()
-            .map(|(v, a)| Some(value(s, v)? * value(s, a)? * f))
-            .sum();
-        let Some(sum) = sum else { continue };
-        seen += 1;
-        if close(sum, p, c.tolerance) {
-            agree += 1;
-        }
-        worst = worst.max((sum - p).abs() / p.abs().max(f64::EPSILON));
-    }
-    if seen == 0 {
-        return None;
-    }
-    let mut points: Vec<&MapPoint> = pairs.iter().flat_map(|(v, a)| [*v, *a]).collect();
-    points.extend([pf, total]);
-    Some(evidence(
-        c,
-        names(&points),
-        agree == seen,
-        format!(
-            "{agree} of {seen} samples within {:.0}% (worst {:.1}%)",
-            c.tolerance * 100.0,
-            worst * 100.0
-        ),
-    ))
-}
-
-fn energy_integral(pack: &Pack, c: &Check, samples: &Samples) -> Option<Evidence> {
-    let power = *with(pack, "power").first()?;
-    let energy = *with(pack, "energy").first()?;
-    let rows: Vec<(i64, f64, f64)> = samples
-        .iter()
-        .filter_map(|(t, s)| Some((*t, value(s, power)?, value(s, energy)?)))
-        .collect();
-    if rows.len() < 3 {
-        return None;
-    }
-    // Trapezoids of power (W) over hours give Wh; the energy point is in kWh.
-    let mut integral_wh = 0.0;
-    for w in rows.windows(2) {
-        let hours = (w[1].0 - w[0].0) as f64 / 3_600_000.0;
-        integral_wh += (w[0].1 + w[1].1) / 2.0 * hours;
-    }
-    let grown_kwh = rows[rows.len() - 1].2 - rows[0].2;
-    let unit = energy.unit.as_deref().unwrap_or("kWh");
-    let integral = if unit.eq_ignore_ascii_case("Wh") {
-        integral_wh
-    } else {
-        integral_wh / 1000.0
-    };
-    Some(evidence(
-        c,
-        vec![power.name.clone(), energy.name.clone()],
-        close(grown_kwh, integral, c.tolerance) && grown_kwh >= 0.0,
-        format!(
-            "energy grew {grown_kwh:.4} {unit}, power over the time gives {integral:.4} {unit}"
-        ),
-    ))
-}
-
-fn near_nominal(pack: &Pack, c: &Check, samples: &Samples) -> Option<Evidence> {
-    let f = *with(pack, "frequency").first()?;
-    let values: Vec<f64> = samples.iter().filter_map(|(_, s)| value(s, f)).collect();
-    if values.is_empty() || c.nominal.is_empty() {
-        return None;
-    }
-    let mean = values.iter().sum::<f64>() / values.len() as f64;
-    let agree = c.nominal.iter().any(|n| close(mean, *n, c.tolerance));
-    Some(evidence(
-        c,
-        vec![f.name.clone()],
-        agree,
-        format!("mean {mean:.2} against {:?}", c.nominal),
-    ))
-}
-
-fn phases_balanced(pack: &Pack, c: &Check, samples: &Samples) -> Option<Evidence> {
-    let points = with(pack, c.quantity.as_deref()?);
-    if points.len() < 2 {
-        return None;
-    }
-    let means: Vec<f64> = points
-        .iter()
-        .map(|p| {
-            let v: Vec<f64> = samples.iter().filter_map(|(_, s)| value(s, p)).collect();
-            (!v.is_empty()).then(|| v.iter().sum::<f64>() / v.len() as f64)
-        })
-        .collect::<Option<Vec<f64>>>()?;
-    let (lo, hi) = means
-        .iter()
-        .fold((f64::MAX, f64::MIN), |(lo, hi), m| (lo.min(*m), hi.max(*m)));
-    Some(evidence(
-        c,
-        names(&points),
-        close(lo, hi, c.tolerance),
-        format!("phase means from {lo:.1} to {hi:.1}"),
-    ))
-}
-
-fn rises_with_state(pack: &Pack, c: &Check, samples: &Samples) -> Option<Evidence> {
-    let state = *with(pack, "run_state").first()?;
-    let current = *with(pack, "current").first()?;
-    let (mut running, mut stopped) = (Vec::new(), Vec::new());
-    for (_, s) in samples {
-        let (Some(raw), Some(i)) = (s.get(&state.name), value(s, current)) else {
+        let Ok(tree) = formula(&c.holds) else {
             continue;
         };
-        match state.meaning(*raw) {
-            Some("running") => running.push(i),
-            Some("stopped") => stopped.push(i),
-            _ => {}
+        let Some((view, points)) = inputs(pack, c, samples) else {
+            continue;
+        };
+        let times: Vec<i64> = if c.over == "all" {
+            samples.last().map(|(t, _)| vec![*t]).unwrap_or_default()
+        } else {
+            samples.iter().map(|(t, _)| *t).collect()
+        };
+        let (mut agree, mut disagree) = (0usize, 0usize);
+        for at in times {
+            let mut cost = bounds().cost;
+            match kyubi_expr::evaluate::evaluate(&tree, &view, &units, at, &mut cost)
+                .map(|e| e.truth())
+            {
+                Ok(kyubi_rules_contract::rules::Truth::True) => agree += 1,
+                Ok(kyubi_rules_contract::rules::Truth::False) => disagree += 1,
+                _ => {}
+            }
         }
+        if agree + disagree == 0 {
+            continue;
+        }
+        out.push(Evidence {
+            check: c.id.clone(),
+            points,
+            verdict: if disagree == 0 {
+                Verdict::For
+            } else {
+                Verdict::Against
+            },
+            words: format!(
+                "{}: holds at {agree} of {} evaluations",
+                c.words,
+                agree + disagree
+            ),
+        });
     }
-    if running.is_empty() || stopped.is_empty() {
-        return None;
-    }
-    let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
-    let (r, s) = (mean(&running), mean(&stopped));
-    Some(evidence(
-        c,
-        vec![state.name.clone(), current.name.clone()],
-        r > s * (1.0 + c.tolerance),
-        format!("current {r:.2} running, {s:.2} stopped"),
-    ))
+    out
 }
 
 /// Each point whose observed values contradict what the map claims for it: values outside its
@@ -357,7 +342,28 @@ pub fn cross_check(pack: &Pack, checks: &Checks, samples: &Samples) -> Vec<Evide
             let (lo, hi) = values
                 .iter()
                 .fold((f64::MAX, f64::MIN), |(lo, hi), v| (lo.min(*v), hi.max(*v)));
-            if lo < r.min || hi > r.max {
+            // The range is a formula like every other check, evaluated by kyubi-expr.
+            let inside = format!("lo >= {} and hi <= {}", r.min, r.max);
+            let view = Inputs {
+                series: BTreeMap::from([
+                    ("lo".to_owned(), vec![(0, lo)]),
+                    ("hi".to_owned(), vec![(0, hi)]),
+                ]),
+                first: 0,
+            };
+            let mut cost = bounds().cost;
+            let truth = formula(&inside).ok().and_then(|tree| {
+                kyubi_expr::evaluate::evaluate(
+                    &tree,
+                    &view,
+                    &kyubi_rules_lang::pack::Pack::default(),
+                    0,
+                    &mut cost,
+                )
+                .ok()
+                .map(|e| e.truth())
+            });
+            if truth == Some(kyubi_rules_contract::rules::Truth::False) {
                 out.push(against(format!(
                     "{} read {lo} to {hi} {unit}, outside {} to {}: its scale, type or word order is wrong",
                     p.name, r.min, r.max

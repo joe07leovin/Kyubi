@@ -228,9 +228,17 @@ fn a_drive_draws_more_current_running_than_stopped() {
 #[test]
 fn hostile_checks_are_refused() {
     let text = include_str!("../../../context/register-maps/physics.toml");
-    assert!(Checks::parse(&text.replace("power_product", "run_shell")).is_err());
-    assert!(Checks::parse(&text.replace("tolerance = 0.10", "tolerance = 7.0")).is_err());
+    assert!(
+        Checks::parse(&text.replace("holds = \"running > stopped\"", "holds = \"((running\""))
+            .is_err()
+    );
+    assert!(Checks::parse(&text.replace("over = \"all\"", "over = \"sometimes\"")).is_err());
     assert!(Checks::parse(&format!("{text}\n[extra]\n")).is_err());
+    let long = format!("holds = \"{}\"", "1 + ".repeat(2000) + "1");
+    assert!(
+        Checks::parse(&text.replace("holds = \"running > stopped\"", &long)).is_err(),
+        "bounded formulas"
+    );
 }
 
 fn words_of(v: f32, cdab: bool) -> [u16; 2] {

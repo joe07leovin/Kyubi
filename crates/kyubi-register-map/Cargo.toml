@@ -8,7 +8,11 @@ publish.workspace = true
 
 [dependencies]
 kyubi-strict.workspace = true
+kyubi-expr = { path = "../kyubi-expr" }
+kyubi-rules-lang = { path = "../kyubi-rules-lang" }
+kyubi-rules-contract.workspace = true
 serde.workspace = true
+toml.workspace = true
 thiserror.workspace = true
 
 [lints]

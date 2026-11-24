@@ -3319,9 +3319,13 @@ dependencies = [
 name = "kyubi-register-map"
 version = "0.1.0"
 dependencies = [
+ "kyubi-expr",
+ "kyubi-rules-contract",
+ "kyubi-rules-lang",
  "kyubi-strict",
  "serde",
  "thiserror",
+ "toml",
 ]
 
 [[package]]

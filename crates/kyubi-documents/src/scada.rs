@@ -126,7 +126,10 @@ fn states(v: &serde_json::Value) -> Vec<String> {
     }
 }
 
-#[allow(clippy::too_many_arguments, reason = "one walk's bounded state, passed down")]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one walk's bounded state, passed down"
+)]
 fn walk(
     v: &serde_json::Value,
     p: &JsonProfile,
