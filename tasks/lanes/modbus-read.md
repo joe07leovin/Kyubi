@@ -22,4 +22,8 @@ SCADA/HMI project reader; map cross-check; S7, CIP and OPC DA read adapters.
 | 5 coverage | (this commit) | packaging/must-ship.toml; `package_adapters.py --coverage`; bundle's last line; `test_the_bundle_reports_which_must_ship_read_adapters_are_missing` (S7, EtherNet/IP, OPC DA missing) |
 | cross-check | c2d9bf62 | physics.toml ranges per unit; `cross_check`: values outside the unit's range, not numbers, or unnamed by meanings; `observed_values_that_contradict_a_claimed_type_scale_or_unit_are_flagged` |
 | SCADA reader | 39c42498 | kyubi-documents scada: Ignition, FUXA, JSON tag lists, WinCC, any tag table (config/scada-profiles.toml); kind scada |
-| waits | | Excel register lists (save as CSV; no xlsx reader in the documents engine); real makers' maps with licences; the engine side of discovery (turning probe names into proposals in the screens); SCADA reader, cross-check, S7, CIP, OPC DA next |
+| physics in kyubi-expr | 4bea25a9 | checks are rules-language formulas evaluated by kyubi-expr; the crate supplies inputs and records verdicts |
+| Excel | 24152400 | .xlsx/.xls/.ods through calamine in a kyubi-sandbox child, sheets/rows/cells bounded |
+| Map ops | 029380f5 | LookQuery::RegisterMap; registers.confirm/change/decline/keep-pack through review and apply, sealed (RegisterDecision, RegisterPackKept) |
+| S7 | (this commit) | native-s7-read: S7comm Read Var only; DB/M/I/Q; symbols from TIA tag tables; PUT/GET off, optimized DBs, S7comm-plus only explained; in-process and Python simulators, installed contract |
+| waits | | real makers' maps with licences; the engine side of discovery (turning probe names into proposals in the screens); SCADA reader, cross-check, S7, CIP, OPC DA next |

@@ -21,10 +21,10 @@ class PackageAdapters(unittest.TestCase):
         self.assertEqual(len({p["name"] for p in planned}), len(planned))
 
     def test_the_bundle_reports_which_must_ship_read_adapters_are_missing(self):
-        """Modbus, OPC UA, MQTT/Sparkplug and SQL reads ship; S7, EtherNet/IP and OPC DA are
+        """Modbus, OPC UA, MQTT/Sparkplug, S7 and SQL reads ship; EtherNet/IP and OPC DA are
         the ones still to build (packaging/must-ship.toml)."""
         missing = package_adapters.coverage(package_adapters.plan())
-        self.assertEqual(missing, ["Siemens S7", "Rockwell EtherNet/IP (CIP)", "OPC DA (Windows)"])
+        self.assertEqual(missing, ["Rockwell EtherNet/IP (CIP)", "OPC DA (Windows)"])
         # A bundle with every package named is whole; without the Modbus read it is not.
         must = tomllib.loads((ROOT / "packaging/must-ship.toml").read_text())["read"]
         every = [{"name": n} for w in must for n in w["packages"]]
@@ -34,7 +34,7 @@ class PackageAdapters(unittest.TestCase):
         said = subprocess.run(["python3", str(ROOT / "tools/package_adapters.py"), "--coverage"],
                               capture_output=True, text=True)
         self.assertEqual(said.returncode, 1)
-        self.assertIn("missing read adapter: Siemens S7", said.stdout)
+        self.assertIn("missing read adapter: Rockwell EtherNet/IP (CIP)", said.stdout)
 
     def test_the_catalogue_fits_the_install_limit(self):
         limit = tomllib.loads((ROOT / "config/host-defaults.toml").read_text())["packages"]["versions"]

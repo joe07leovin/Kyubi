@@ -4460,6 +4460,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "native-s7-read"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "kyubi-adapter-contract",
+ "kyubi-clr",
+ "kyubi-config",
+ "kyubi-core",
+ "kyubi-credentials",
+ "kyubi-package",
+ "kyubi-plant-source",
+ "kyubi-source-process",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "toml",
+]
+
+[[package]]
 name = "native-sql-in"
 version = "0.1.0"
 dependencies = [
