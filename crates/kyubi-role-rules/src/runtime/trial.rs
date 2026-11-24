@@ -12,7 +12,7 @@ use kyubi_core::{
     RunId, ScalarValue, SeqId, SourceChannel, TimestampMs,
 };
 use kyubi_engine_api as api;
-use std::{collections::BTreeMap, path::Path, sync::Mutex};
+use std::path::Path;
 
 /// The tests as they are sealed: canonical JSON, keys in order.
 pub(crate) fn canonical(cases: &[api::RuleTestCase]) -> Result<Vec<u8>, api::Error> {
@@ -154,8 +154,8 @@ fn fired(
     live::fired_over(config, settings, raw, id, rule, rows)
 }
 
-type Ran = ((Hash32, Hash32, u64), Vec<api::RuleTestResult>);
-static RAN: Mutex<BTreeMap<String, Ran>> = Mutex::new(BTreeMap::new());
+/// Test results with what they were worked out from: the rule, its tests, the raw log head.
+pub(crate) type Ran = ((Hash32, Hash32, u64), Vec<api::RuleTestResult>);
 
 /// How each of `cases` does against rule `id` (`rule`, its canonical document). Remembered
 /// per rule, document, tests and raw log head, so a screen that asks again does not run again.
@@ -197,11 +197,13 @@ pub(crate) fn run(
         }),
         head,
     );
-    if let Ok(ran) = RAN.lock()
-        && let Some((at, results)) = ran.get(id)
-        && *at == key
-    {
-        return results.clone();
+    if let Some(results) = live::recall(id, |r| {
+        r.tests
+            .as_ref()
+            .filter(|(at, _)| *at == key)
+            .map(|(_, results)| results.clone())
+    }) {
+        return results;
     }
     // The site's model as it is now: the newest context snapshot the raw log keeps.
     let Some(context) = live::raw_tail(&settings, &reader)
@@ -234,14 +236,7 @@ pub(crate) fn run(
             },
         )
         .collect();
-    let kept = settings
-        .reads
-        .replays_kept
-        .or(Settings::shipped().reads.replays_kept)
-        .map_or(0, std::num::NonZeroUsize::get);
-    if let Ok(mut ran) = RAN.lock() {
-        live::remember(&mut ran, kept, id, (key, results.clone()));
-    }
+    live::keep(&settings, id, |r| r.tests = Some((key, results.clone())));
     results
 }
 

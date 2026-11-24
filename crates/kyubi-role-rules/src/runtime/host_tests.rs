@@ -385,10 +385,7 @@ fn a_version_whose_tests_do_not_all_pass_is_not_approved_and_its_tests_go_into_i
     )
     .unwrap();
     let tests = |view: &api::RuleView, tests: Vec<api::RuleTestCase>| {
-        change(
-            view.view,
-            api::RuleChange::Tests { version: 1, tests },
-        )
+        change(view.view, api::RuleChange::Tests { version: 1, tests })
     };
     let passing = vec![
         test_case("hot", &[(T0, 70), (T0 + 2_000, 90)], Fires),

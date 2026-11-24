@@ -154,8 +154,37 @@ pub(crate) fn read(config: &Path) -> BTreeMap<String, Live> {
     )
 }
 
-type Remembered = Option<((Hash32, u64), Option<(u32, Vec<i64>)>)>;
+/// A draft's replay with what it was worked out from: the document and the raw log head.
+type Replayed = ((Hash32, u64), Option<(u32, Vec<i64>)>);
+
+/// What the Rules screen asked about one rule before, so asking again does not run again: a
+/// draft's replay, and a version's test results, each with what it was worked out from.
+#[derive(Debug, Default)]
+pub(crate) struct Remembered {
+    replay: Option<Replayed>,
+    pub(crate) tests: Option<super::trial::Ran>,
+}
 static REMEMBERED: Mutex<BTreeMap<String, Remembered>> = Mutex::new(BTreeMap::new());
+
+/// What is remembered about rule `id`, read by `read`.
+pub(crate) fn recall<T>(id: &str, read: impl FnOnce(&Remembered) -> Option<T>) -> Option<T> {
+    REMEMBERED.lock().ok()?.get(id).and_then(read)
+}
+
+/// Change what is remembered about rule `id` with `write`, keeping at most the site's
+/// `replays_kept` rules.
+pub(crate) fn keep(settings: &super::Settings, id: &str, write: impl FnOnce(&mut Remembered)) {
+    let kept = settings
+        .reads
+        .replays_kept
+        .or(super::Settings::shipped().reads.replays_kept)
+        .map_or(0, std::num::NonZeroUsize::get);
+    if let Ok(mut remembered) = REMEMBERED.lock()
+        && let Some(entry) = room(&mut remembered, kept, id)
+    {
+        write(entry);
+    }
+}
 
 /// When the draft `canonical` of rule `id` would have become true over the site's recent raw
 /// readings: the days covered and the times. None when it cannot be worked out (no raw log or
@@ -172,37 +201,36 @@ pub(crate) fn would_have_fired(
         kyubi_rules_contract::rules::definition_hash(canonical),
         head,
     );
-    if let Ok(remembered) = REMEMBERED.lock()
-        && let Some(Some((at, answer))) = remembered.get(id)
-        && *at == key
-    {
-        return answer.clone();
+    if let Some(answer) = recall(id, |r| {
+        r.replay
+            .as_ref()
+            .filter(|(at, _)| *at == key)
+            .map(|(_, answer)| answer.clone())
+    }) {
+        return answer;
     }
     let answer = replay(config, &settings, &reader, raw, id, canonical);
-    let kept = settings
-        .reads
-        .replays_kept
-        .or(super::Settings::shipped().reads.replays_kept)
-        .map_or(0, std::num::NonZeroUsize::get);
-    if let Ok(mut remembered) = REMEMBERED.lock() {
-        remember(&mut remembered, kept, id, Some((key, answer.clone())));
-    }
+    keep(&settings, id, |r| r.replay = Some((key, answer.clone())));
     answer
 }
 
-/// Keep `answer` for `id`, at most `kept` drafts: one forgotten (the first by id) to make room.
-pub(crate) fn remember<T>(remembered: &mut BTreeMap<String, T>, kept: usize, id: &str, answer: T) {
+/// The entry for `id`, at most `kept` rules: one forgotten (the first by id) to make room. None
+/// when nothing is kept.
+fn room<'a, T: Default>(
+    remembered: &'a mut BTreeMap<String, T>,
+    kept: usize,
+    id: &str,
+) -> Option<&'a mut T> {
+    if kept == 0 {
+        return None;
+    }
     if !remembered.contains_key(id) {
         while remembered.len() >= kept {
-            let Some(first) = remembered.keys().next().cloned() else {
-                return;
-            };
+            let first = remembered.keys().next().cloned()?;
             remembered.remove(&first);
         }
     }
-    if kept > 0 {
-        remembered.insert(id.to_owned(), answer);
-    }
+    Some(remembered.entry(id.to_owned()).or_default())
 }
 
 fn replay(
@@ -353,16 +381,16 @@ mod tests {
     fn remembered_replays_stay_within_their_setting() {
         let mut remembered = BTreeMap::<String, Remembered>::new();
         for n in 0..10 {
-            remember(&mut remembered, 3, &format!("rule-{n}"), None);
+            assert!(room(&mut remembered, 3, &format!("rule-{n}")).is_some());
             assert!(remembered.len() <= 3);
         }
-        // The same draft again replaces its own entry, nothing else is forgotten.
+        // The same rule again keeps its own entry, nothing else is forgotten.
         let before: Vec<_> = remembered.keys().cloned().collect();
-        remember(&mut remembered, 3, &before[1], None);
+        assert!(room(&mut remembered, 3, &before[1]).is_some());
         assert_eq!(remembered.keys().cloned().collect::<Vec<_>>(), before);
         // None kept: nothing is remembered.
         let mut none = BTreeMap::<String, Remembered>::new();
-        remember(&mut none, 0, "rule", None);
+        assert!(room(&mut none, 0, "rule").is_none());
         assert!(none.is_empty());
     }
 
