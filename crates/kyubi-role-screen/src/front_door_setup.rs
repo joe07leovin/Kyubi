@@ -83,7 +83,7 @@ impl Ports {
                     .setup
                     .fields
                     .iter()
-                    .filter(|field| !matches!(field.kind, SetupValueKind::Reference { .. }))
+                    .filter(|field| !matches!(field.kind, SetupValueKind::Reference))
                     .filter_map(|field| {
                         connection
                             .settings
@@ -793,6 +793,17 @@ impl Ports {
                 &[],
             )?;
             let applied = self.apply_signed(&draft, person.as_str());
+            // The signed sources' points go to Site › Tags to be named (never silently skipped).
+            if applied.is_ok()
+                && let Err(e) = self.name_candidates(person.as_str())
+            {
+                tracing::warn!(
+                    "set-up signed, but the points to name were not added yet (tried again): {e:#}"
+                );
+                if let Ok(mut pending) = self.naming_pending.lock() {
+                    *pending = Some(person.as_str().to_owned());
+                }
+            }
             let _one = self
                 .setup_draft
                 .lock()

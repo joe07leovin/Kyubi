@@ -44,6 +44,8 @@ pub struct Ask<'a> {
     pub limit: NonZeroUsize,
     /// The schema's levels.
     pub levels: &'a [api::ColumnView],
+    /// How the sources' packages build their names, when one profile covers every tag.
+    pub profile: Option<&'a kyubi_syntax::roles::Profile>,
     /// Ways to confirm.
     pub evidence: &'a [api::EvidenceView],
     /// Syntax settings (bounds).
@@ -126,18 +128,35 @@ pub fn view(items: &[Item], ask: &Ask<'_>) -> Result<api::TagPatternView, api::E
         })
         .collect();
     let reading = read(&named, ask.settings).ok_or(api::Error::NotFound)?;
+    // Kyubi's first reading: each value meaning itself, and each position the level proposed
+    // for it (the sources' naming profile, else its shape); only a person's placing confirms.
+    let mut proposals: Vec<Option<String>> = vec![None; reading.positions.len()];
     let pattern = match ask.pattern {
         Some(sent) => pattern(sent, ask.settings)?,
-        // Kyubi's first reading: each value meaning itself, no position placed yet (which level
-        // a position is, only a person knows).
-        None => reading.proposed(),
+        None => {
+            let mut first = reading.proposed();
+            let levels: Vec<String> = ask.levels.iter().map(|l| l.column.clone()).collect();
+            let proposed =
+                kyubi_syntax::roles::propose(&reading, &levels, ask.profile, &ask.settings.roles);
+            for ((position, slot), p) in
+                first.positions.iter_mut().zip(&mut proposals).zip(proposed)
+            {
+                if !p.role.is_empty() {
+                    position.role = p.role;
+                    *slot = Some(p.why);
+                }
+            }
+            first
+        }
     };
     let positions = reading
         .positions
         .iter()
         .zip(&pattern.positions)
-        .map(|(learned, chosen)| api::PatternColumn {
+        .zip(&proposals)
+        .map(|((learned, chosen), why)| api::PatternColumn {
             role: chosen.role.clone(),
+            proposed: why.clone(),
             typed: learned.typed,
             distinct: learned.distinct,
             values: learned

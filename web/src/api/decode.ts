@@ -323,7 +323,7 @@ const meanings: Decoder<Readonly<Record<string, string>>> = (value, path) => {
 const patternPosition = object<PatternPosition>({ role: text, typed: flag, meanings });
 export const namePattern = object<NamePattern>({ separator: text, positions: list(patternPosition) });
 const patternValue = object<PatternValue>({ value: text, meaning: text, count, unit: nullable(text) });
-const patternColumn = object<PatternColumn>({ role: text, typed: flag, distinct: count, values: list(patternValue), not_shown: count });
+const patternColumn = object<PatternColumn>({ role: text, proposed: nullable(text), typed: flag, distinct: count, values: list(patternValue), not_shown: count });
 const patternRow = object<PatternRow>({ tag: tagRef, name: text, placed: flag, fits: flag, place: list(text), why: text, last: nullable(text), at_ms: nullable(count) });
 export const tagPatternView = object<TagPatternView>({
   view: text,

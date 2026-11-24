@@ -482,6 +482,10 @@ pub struct Status {
     pub empty_subscription: Option<Vec<String>>,
     /// Connection outcomes, by fixed word.
     pub connections: BTreeMap<String, u64>,
+    /// Messages held raw, per node, waiting for the birth that names their aliases; they are
+    /// read into typed values once it arrives.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub waiting_for_birth: BTreeMap<String, u64>,
 }
 
 struct Active {
@@ -614,7 +618,7 @@ impl Native {
                             quality: point.model.quality,
                             unit: point.model.unit.as_deref(),
                             status: flags,
-                            topic,
+                            topic: point.topic.as_deref().unwrap_or(topic),
                         },
                         policy.sample_bytes.get(),
                     );
@@ -730,6 +734,9 @@ impl Native {
             .reader
             .accept(&publish.topic, &publish.payload, &mut out);
         let events = Self::events(active, &self.status, out, &publish.topic, policy);
+        if let Ok(mut s) = self.status.lock() {
+            s.waiting_for_birth = active.reader.waiting_for_birth().into_iter().collect();
+        }
         Self::admit(active, events, release, bounds);
     }
 

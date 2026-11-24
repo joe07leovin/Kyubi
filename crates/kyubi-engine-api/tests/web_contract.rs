@@ -398,9 +398,9 @@ fn samples() -> serde_json::Value {
             levels: vec![ColumnView { column: "area".into(), header: "Area".into() }, ColumnView { column: "equipment".into(), header: "Equipment".into() }],
             pattern: name_pattern(),
             positions: vec![
-                PatternColumn { role: "area".into(), typed: false, distinct: 1, values: vec![PatternValue { value: "PK2".into(), meaning: "Packing 2".into(), count: 298, unit: None }], not_shown: 0 },
-                PatternColumn { role: "equipment".into(), typed: true, distinct: 186, values: vec![PatternValue { value: "P".into(), meaning: "Pump".into(), count: 64, unit: None }], not_shown: 3 },
-                PatternColumn { role: "signal".into(), typed: false, distinct: 9, values: vec![PatternValue { value: "SPD".into(), meaning: "speed".into(), count: 120, unit: Some("rpm".into()) }], not_shown: 0 },
+                PatternColumn { role: "area".into(), proposed: Some("the same in every name".into()), typed: false, distinct: 1, values: vec![PatternValue { value: "PK2".into(), meaning: "Packing 2".into(), count: 298, unit: None }], not_shown: 0 },
+                PatternColumn { role: "equipment".into(), proposed: None, typed: true, distinct: 186, values: vec![PatternValue { value: "P".into(), meaning: "Pump".into(), count: 64, unit: None }], not_shown: 3 },
+                PatternColumn { role: "signal".into(), proposed: None, typed: false, distinct: 9, values: vec![PatternValue { value: "SPD".into(), meaning: "speed".into(), count: 120, unit: Some("rpm".into()) }], not_shown: 0 },
             ],
             total: 1240,
             placed: 0,

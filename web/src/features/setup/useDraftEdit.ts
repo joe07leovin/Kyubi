@@ -38,6 +38,8 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
   // A finished edit goes on only once this screen holds the draft it left: the step it opens
   // must be one that draft can reach. Waits for the new draft, never for a timer.
   const waiting = useRef<{ readonly from: string; readonly done: () => void } | null>(null);
+  // The draft this screen holds now: a poll can bring the new draft before the edit's job has
+  // ended, and the step must then go on at once rather than wait for a change that already came.
   const current = useRef(view.view);
   useEffect(() => { current.current = view.view; }, [view.view]);
   useEffect(() => {
@@ -75,8 +77,11 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
       return one(on, edit);
     }).then(async ({ outcome, completed }) => {
       if (outcome.kind === 'done') {
-        if (current.current !== view.view) { done(); }
-        else { waiting.current = { from: view.view, done }; }
+        if (current.current !== view.view) {
+          done();
+        } else {
+          waiting.current = { from: view.view, done };
+        }
       }
       setRunning(null);
       setProgress(null);
