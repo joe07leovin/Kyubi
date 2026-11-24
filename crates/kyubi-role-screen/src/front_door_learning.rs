@@ -6,17 +6,15 @@ use kyubi_engine_api as api;
 use kyubi_learning::{Kind, Pack, PackLook};
 use sha2::{Digest as _, Sha256};
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// The learning packs: `learning/` beside the configuration, else beside the program, else the
 /// repository's; a pack that fails its checks is left out and logged.
 pub(crate) fn packs(config: &Path) -> Vec<Pack> {
     let candidates = [
         Some(super::front_door::beside(config, "learning")),
-        std::env::current_exe()
-            .ok()
-            .and_then(|exe| exe.parent().map(|p| p.join("config").join("learning"))),
-        Some(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config/learning")),
+        kyubi_collector::deploy_folder::data_folder("config", "learning")
+            .map(|folder| folder.join("learning")),
     ];
     let Some(folder) = candidates.into_iter().flatten().find(|f| f.is_dir()) else {
         return Vec::new();

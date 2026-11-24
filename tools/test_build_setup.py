@@ -60,7 +60,11 @@ class BuildSetup(unittest.TestCase):
     def test_prior_task_and_temporary_tools_are_not_a_build_dependency(self):
         setup = runpy.run_path(str(SCRIPT))
         with tempfile.TemporaryDirectory() as root:
-            with patch.dict(setup["os"].environ, {"TEMP": root}):
+            # Windows putenv removes an empty value from the native environment. Restoring
+            # the real environ can therefore break later Git children even when its Python
+            # mapping looks unchanged. This path-only fixture needs no process mutation.
+            with patch.dict(setup["temporary_tool"].__globals__,
+                            {"os": SimpleNamespace(environ={"TEMP": root})}):
                 self.assertTrue(setup["temporary_tool"](Path(root) / "cmake.exe"))
         self.assertTrue(setup["temporary_tool"](SCRIPT.parents[1] / "target/task-017-cmake/bin/cmake.exe"))
         self.assertFalse(setup["temporary_tool"](SCRIPT.parents[1] / ".build-tools/cmake/bin/cmake.exe"))

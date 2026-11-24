@@ -2,7 +2,7 @@
 # program, as in the repository: tools/package-release.ps1 copies them into the archive that the
 # .deb, .rpm, Kyubi-Setup.exe, the macOS .pkg, the container image and so the Helm chart are
 # all made from (tools/data_folders.py). The program finds them with one lookup,
-# kyubi_base::deploy_folder::data_folder: beside itself, else the repository's.
+# kyubi_collector::deploy_folder::data_folder: beside itself, else the repository's.
 #
 # tools/tests/test_data_folders.py finds every folder the code looks up at run time and refuses
 # one that is not named here, or a named one that is missing.
@@ -30,3 +30,8 @@ why = "generator packs and limits: kyubi generate set, generate import"
 [[folders]]
 path = "syntax"
 why = "grammar packs: the syntax engine's tag and sentence grammars (syntax_check)"
+
+[[folders]]
+path = "config"
+why = "learning packs used when the site selects no replacement folder"
+only = ["learning"]

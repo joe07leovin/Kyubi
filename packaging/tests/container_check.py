@@ -140,11 +140,14 @@ def helm(args, work):
     run([sys.executable, str(ROOT / "tools/package_install.py"), "chart", "--profile", args.profile,
          "--version", args.version, "--out", str(charts)])
     name = PACKAGE["name"]
+    chart = str(charts / name) if args.helm_program else f"/charts/{name}"
 
     def helm_run(*words, check=True):
-        return run(["podman", "run", "--rm", "-v", f"{charts}:/charts:ro", HELM, *words], check=check)
-    helm_run("lint", "--strict", f"/charts/{name}")
-    rendered = helm_run("template", "site", f"/charts/{name}").stdout
+        if args.helm_program:
+            return run([args.helm_program, *words], check=check)
+        return run([args.container_runtime, *args.container_arg, "run", "--rm", "-v", f"{charts}:/charts:ro", HELM, *words], check=check)
+    helm_run("lint", "--strict", chart)
+    rendered = helm_run("template", "site", chart).stdout
     for expected in ("kind: StatefulSet", "readOnlyRootFilesystem: true", "runAsNonRoot: true",
                      f"mountPath: {CONTAINER['data']}", "terminationGracePeriodSeconds"):
         assert expected in rendered, expected
@@ -152,7 +155,7 @@ def helm(args, work):
     assert "kind: Service\n" not in rendered
     nexo = ["--set", "role=nexo", "--set-string", "settings=role = 'central'",
             "--set-string", "settingsFiles.ca\\.pem=PUBLIC"]
-    central = helm_run("template", "central", f"/charts/{name}", *nexo).stdout
+    central = helm_run("template", "central", chart, *nexo).stdout
     for expected in ("kind: Service", "type: LoadBalancer", "port: 443", "targetPort: link",
                      "containerPort: 8443", '"nexo"', "tcpSocket:", "ca.pem: |"):
         assert expected in central, expected
@@ -161,20 +164,33 @@ def helm(args, work):
                     ["--set", "role=other"], ["--set", "role=nexo"],
                     ["--set", "role=nexo", "--set-string", "settings=x", "--set", "nexo.port=443"],
                     ["--set-string", "settingsFiles.../key=x"]):
-        refused = helm_run("template", "site", f"/charts/{name}", *hostile, check=False)
+        refused = helm_run("template", "site", chart, *hostile, check=False)
         assert refused.returncode != 0, f"helm accepted {hostile}"
     print("    chart lints, renders both roles, and refuses 8 forbidden values")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--archive", required=True)
+    parser.add_argument("--archive")
+    parser.add_argument("--helm-only", action="store_true", help="Run the existing chart assertions without installing or starting Kyubi")
+    parser.add_argument("--helm-program", help="Explicit native Helm executable instead of the pinned container renderer")
+    parser.add_argument("--container-runtime", default="podman", help="OCI command used only by the pinned Helm renderer")
+    parser.add_argument("--container-arg", action="append", default=[], help="One explicit argument before the renderer's run command")
     parser.add_argument("--profile", default="edge")
     parser.add_argument("--version", default="0.1.0")
     parser.add_argument("--tag", default="localhost/kyubi-edge:check")
-    parser.add_argument("--disk", default=str(ROOT / "target"),
+    parser.add_argument("--disk", default=os.environ.get("CARGO_TARGET_DIR", str(ROOT / "target")),
                         help="a folder on a disk the log accepts (ext4, xfs, ...) for the volumes")
     args = parser.parse_args()
+    if not args.helm_only and not args.archive:
+        parser.error("--archive is required for the complete container check")
+    if args.helm_only:
+        # One managed temporary directory; no application image, source, service or volume.
+        with tempfile.TemporaryDirectory(prefix="kyubi-helm-check-") as temporary:
+            helm(args, Path(temporary))
+        report()
+        print("HELM CHECK PASSED")
+        return
     work = Path(tempfile.mkdtemp(prefix="kyubi-container-check-", dir=args.disk))
     producer = None
     container = None

@@ -15,8 +15,10 @@ class LineEndings(unittest.TestCase):
             root.mkdir()
 
             def git(*args, cwd=root):
-                return subprocess.run(['git', *map(str, args)], cwd=cwd, check=True,
-                                      text=True, capture_output=True).stdout
+                result = subprocess.run(['git', *map(str, args)], cwd=cwd,
+                                        text=True, capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                return result.stdout
 
             git('init', '-q')
             git('config', 'user.name', 'Line ending fixture')

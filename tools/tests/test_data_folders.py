@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import data_folders  # noqa: E402
 
 # The one run-time lookup of a data folder, beside the program else the repository's.
-LOOKUP = ROOT / "crates/kyubi-base/src/deploy_folder.rs"
+LOOKUP = ROOT / "crates/kyubi-collector/src/deploy_folder.rs"
 # Crates that are not part of the program (benches and test support).
 NOT_SHIPPED = {"kyubi-context-bench"}
 # The simulated plant (the `test-support` feature only, never in a release).
@@ -53,7 +53,7 @@ class DataFolders(unittest.TestCase):
             for top in re.findall(r'CARGO_MANIFEST_DIR"\)\)?\s*\.join\(\s*"\.\./\.\./([A-Za-z0-9_-]+)', text):
                 if top in tops:
                     found.append(f"{path.relative_to(ROOT)}: {top}")
-        self.assertEqual(found, [], "use kyubi_base::deploy_folder::data_folder and name it in data-folders.toml")
+        self.assertEqual(found, [], "use kyubi_collector::deploy_folder::data_folder and name it in data-folders.toml")
 
     def test_the_copy_holds_the_schema_packs_and_the_ask_providers_and_leaves_tests_out(self):
         into = Path(tempfile.mkdtemp())
@@ -62,6 +62,8 @@ class DataFolders(unittest.TestCase):
         self.assertTrue((into / "context/templates").is_dir())
         self.assertTrue((into / "deploy/packs").is_dir())
         self.assertTrue((into / "connectors/ask-claude/provider.toml").is_file())
+        self.assertTrue(any((into / "config/learning").glob("*.toml")))
+        self.assertFalse((into / "config/runtime-defaults.toml").exists())
         self.assertFalse((into / "context/bench").exists())
         self.assertFalse((into / "connectors/native-mqtt").exists())
 

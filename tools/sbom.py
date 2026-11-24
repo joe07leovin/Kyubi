@@ -153,10 +153,12 @@ def bom(profile: str, target: str) -> dict:
 
 def write(profile: str, target: str, out: Path) -> Path:
     document = json.dumps(bom(profile, target), indent=1, sort_keys=True) + "\n"
+    encoded = document.encode("utf-8")
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(document, encoding="utf-8")
+    out.write_bytes(encoded)
     checksum = out.with_name(out.name + ".sha256")
-    checksum.write_text(f"{hashlib.sha256(document.encode()).hexdigest()}  {out.name}\n", encoding="ascii")
+    checksum.write_text(f"{hashlib.sha256(encoded).hexdigest()}  {out.name}\n",
+                        encoding="ascii", newline="\n")
     return out
 
 

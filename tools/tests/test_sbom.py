@@ -27,9 +27,11 @@ class Sbom(unittest.TestCase):
         if change:
             change(document)
         text = json.dumps(document, indent=1, sort_keys=True) + "\n"
-        path.write_text(text)
-        sbom_sum = __import__("hashlib").sha256(text.encode()).hexdigest()
-        path.with_name(path.name + ".sha256").write_text(f"{sbom_sum}  {path.name}\n")
+        encoded = text.encode("utf-8")
+        path.write_bytes(encoded)
+        sbom_sum = __import__("hashlib").sha256(encoded).hexdigest()
+        path.with_name(path.name + ".sha256").write_text(f"{sbom_sum}  {path.name}\n",
+                                                       encoding="ascii", newline="\n")
         return path
 
     def test_it_lists_the_program_every_package_and_the_screens_npm_parts(self):

@@ -352,3 +352,59 @@ No ignored tests ran, and no accepted version was removed or rewritten to fit a 
 N03 is committed and pushed as `32aaabdd`; its hosted run 45319310294 also failed before
 all three platforms' first step. Linux/macOS execution and browser/production-state proof
 remain unverified. Continue with N15 before the local process dependency in N13.
+
+### N15 — explicit ownership of non-Cargo inputs
+
+BUILT (owner-approved prerequisite before N13). Added a reviewed ownership/check map
+for settings, packaging, deployment, workflows and maintained tools; include every Rust
+consumer transitively. Unknown behavior inputs, missing owners or empty checks refuse.
+Only structurally identical external lock records plus existing local dependency-edge edits
+qualify for narrow owner selection; external/unknown lock changes retain conservative scope.
+Keep Git paths lossless (NUL separated, UTF-8), documentation-only edits free of unrelated
+runtime checks, and fmt scoped to actual consumers. No production engine dependency changes.
+Reuse the existing Helm assertions in a native Helm-only rehearsal, without starting a
+service/container. Move existing portable role/NSIS assertions out of the Unix-only module;
+retain its Unix integration cases. Keep catalogue builds on catalogue-owned changes.
+Acceptance: actual document/screen config, installer, Helm, workflow and deploy selections;
+unknown input refused through the normal command; local/external lock distinction, mixed
+web/Rust, platform commands, Unicode/spaced/deleted paths and malformed maps. Tutorial:
+docs/tutorials/047-check-a-change.md. Draft selector proof: 18 tests passed; native Helm
+preflight passed both roles and eight forbidden values. Applied-tree proof is below.
+The first applied gate FAILED existing packaging/tool checks: SBOM text was translated to
+CRLF on Windows after hashing its LF representation; the data-folder guard found a copied
+learning lookup and a test dictionary's direct lookup. Use byte-exact SBOM output/fixtures,
+the existing collector data-folder helper, and actually ship only config/learning. The guard's
+assertions/exemptions remain unchanged; its canonical-helper path is corrected after the
+existing helper's earlier move out of base. No new engine dependency is introduced.
+Git init also returned 128 without stderr in the fixture; standalone native init and the
+exact line-ending fixture under build setup both passed. Its diagnostic now reports the
+same strict zero-exit assertion with stderr, to diagnose the combined-suite failure.
+The existing learning-file byte literal remains an explicit N17 policy item; N15 adds no
+operating limit. The small folder fixes now select their genuine Rust consumers as well.
+Confirmed Git cause: the build-setup fixture's patch/restore of real os.environ removes
+empty native Windows values. A disposable probe observed native child True before,
+Python mapping True after, native child False after for the presence of GIT_CONFIG_VALUE_0;
+no value was printed. The fixture now injects an isolated environment object, preserving
+all path assertions and the strict Git exit check. No Git configuration is changed.
+Focused native proof: `target/audit-fixes-n15-components.log`, 53 Python/packaging cases
+passed. The stale helper label now names collector; no guard assertion was removed or
+weakened. SBOM verification/tamper checks pass with exact persisted-byte checksums.
+The actual selector reports 11 Rust consumers plus helm/packaging/python; complete proof
+is recorded in `target/audit-fixes-n15-final-proof.log`, not the earlier failed gate.
+Final native proof exited 0: `== clippy: ok`, `== architecture: ok` (55), `== tests: ok`,
+`== helm: ok`, `== packaging: ok` (11), `== python: ok` (43),
+`AFFECTED RUN PASSED: base HEAD, 11 crates, head 2ec1c6a4`.
+Totals: 523 Rust cases passed (including architecture); two existing ignored cases stayed
+ignored. Python and packaging passed 54 cases; neither full-workspace nor ignored tests ran.
+Final review preserved CR bytes in Unix Git paths and moved four strict nightly test IDs
+with their unchanged assertions/statuses to the portable installer module; a regression
+keeps their accounting intact. These Python changes ran in the final gate after Rust tests;
+its Rust inputs stayed unchanged. An additional 25-case focused run passed, and the final
+selector confirmed all 19 files still select those same 11 crates and three check groups.
+Actual input selection rehearsal passed document/screen settings, installer/chart, workflow,
+deployment and documentation-only cases. Helm lint/render covered both roles and eight hostile
+values, with no service/container started; no ignored test was executed. There is no new
+production data/command path or engine dependency. Existing data and credentials are untouched.
+N04 hosted run 45321734212 failed on Windows, Linux and macOS before any step ran; annotations
+are unavailable through the connector. Linux/macOS execution, Unix installer integration and
+cluster/production-state proof remain unverified. Continue directly with N13.

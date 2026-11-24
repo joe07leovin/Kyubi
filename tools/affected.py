@@ -3,7 +3,7 @@
 Finds the crates a branch touches since its merge base with the base branch, adds every
 workspace crate that depends on one of them (normal, dev or build dependency, transitively),
 and runs on that set: cargo fmt --check, clippy -D warnings, the architecture tests, and the
-tests. A change to the workspace manifest or lock file affects every crate. A change under
+tests. A workspace manifest or external lock change affects every crate; local-only dependency edges select their owners. A change under
 connectors/<name>/ affects the crates whose sources name that folder. A change under web/ runs
 the web checks. Nothing here names a crate: the map comes from `cargo metadata`.
 
@@ -17,20 +17,26 @@ import json
 import pathlib
 import subprocess
 import sys
+if __package__:
+    from .affected_inputs import Unowned, commands, policy, select
+else:
+    from affected_inputs import Unowned, commands, policy, select
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 def run(cmd: list[str], **kw) -> str:
-    return subprocess.run(cmd, cwd=ROOT, check=True, capture_output=True, text=True, **kw).stdout
+    # Decode after capture: text mode would normalize CR/LF in valid Unix Git paths.
+    return subprocess.run(cmd, cwd=ROOT, check=True, capture_output=True,
+                          **kw).stdout.decode("utf-8")
 
 
 def changed_files(base: str) -> list[str]:
     merge_base = run(["git", "merge-base", base, "HEAD"]).strip()
-    committed = run(["git", "diff", "--name-only", merge_base, "HEAD"]).split()
-    working = run(["git", "diff", "--name-only", "HEAD"]).split()
-    untracked = run(["git", "ls-files", "--others", "--exclude-standard"]).split()
-    return sorted(set(committed + working + untracked))
+    committed = run(["git", "diff", "--name-only", merge_base, "HEAD", "-z"]).split("\0")
+    working = run(["git", "diff", "--name-only", "HEAD", "-z"]).split("\0")
+    untracked = run(["git", "ls-files", "--others", "--exclude-standard", "-z"]).split("\0")
+    return sorted(set(committed + working + untracked) - {""})
 
 
 def workspace() -> tuple[dict[str, pathlib.Path], dict[str, set[str]]]:
@@ -45,28 +51,8 @@ def workspace() -> tuple[dict[str, pathlib.Path], dict[str, set[str]]]:
 
 
 def touched_crates(files: list[str], dirs: dict[str, pathlib.Path]) -> tuple[set[str], bool]:
-    crates: set[str] = set()
-    web = False
-    everything = False
-    for name in files:
-        path = (ROOT / name).resolve()
-        parts = pathlib.Path(name).parts
-        if name in ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml") or parts[:1] == (".cargo",):
-            # Every crate is affected, but keep looking: a web change still needs the web checks.
-            everything = True
-            continue
-        if parts[:1] == ("web",):
-            web = True
-        owner = [c for c, d in dirs.items() if d in path.parents or d == path]
-        if owner:
-            crates.add(max(owner, key=lambda c: len(dirs[c].parts)))
-        elif parts[:1] == ("connectors",) and len(parts) > 1:
-            needle = f"connectors/{parts[1]}"
-            for crate, folder in dirs.items():
-                if any(needle in f.read_text(encoding="utf-8", errors="ignore")
-                       for f in folder.rglob("*.rs")):
-                    crates.add(crate)
-    return (set(dirs) if everything else crates), web
+    selection = select(files, ROOT, dirs, policy(ROOT))
+    return selection.crates, selection.web
 
 
 def with_dependents(crates: set[str], dependents: dict[str, set[str]]) -> set[str]:
@@ -87,11 +73,11 @@ def step(title: str, cmd: list[str]) -> bool:
 
 
 def format_workspace(dirs: dict[str, pathlib.Path]) -> bool:
-    """Check the same whole workspace, one package invocation at a time.
+    """Check every selected package, one invocation at a time.
 
     cargo fmt --all expands every target into one rustfmt command line, which
-    exceeds Windows' argument limit in this workspace. Do not omit packages or
-    change formatter options to work around that operating-system limit.
+    exceeds Windows' argument limit in this workspace. All affected packages keep
+    the original formatter options; unaffected packages are outside this pass.
     """
     results = [step(f"fmt {crate}", ["cargo", "fmt", "-p", crate, "--check"])
                for crate in sorted(dirs)]
@@ -109,24 +95,41 @@ def main() -> int:
         return 2
     files = changed_files(args.base)
     dirs, dependents = workspace()
-    touched, web = touched_crates(files, dirs)
+    try:
+        rules = policy(ROOT)
+        lock_base = run(["git", "merge-base", args.base, "HEAD"]).strip()
+        selection = select(files, ROOT, dirs, rules, lock_base)
+        additional = {check: commands(rules["check"][check]) for check in selection.checks}
+    except (Unowned, OSError, ValueError, subprocess.CalledProcessError) as error:
+        print(f"AFFECTED RUN REFUSED: {error}")
+        return 2
+    touched, web = selection.crates, selection.web
     affected = sorted(with_dependents(touched, dependents))
     print(f"changed files: {len(files)}; touched crates: {len(touched)}; affected: {len(affected)}")
     print("affected: " + (", ".join(affected) or "none"))
+    print("additional checks: " + (", ".join(sorted(selection.checks)) or "none"))
     if args.list:
         return 0
     packages = [arg for crate in affected for arg in ("-p", crate)]
     results = []
-    results.append(format_workspace(dirs))
+    if affected:
+        results.append(format_workspace({crate: dirs[crate] for crate in affected}))
     if packages:
         results.append(step("clippy", ["cargo", "clippy", "--locked", "--all-targets", *packages,
                                        "--", "-D", "warnings"]))
-    results.append(step("architecture", ["cargo", "test", "--locked", "-p", "kyubi-connectors",
-                                         "--test", "architecture"]))
+    if affected:
+        results.append(step("architecture", ["cargo", "test", "--locked", "-p", "kyubi-connectors",
+                                             "--test", "architecture"]))
     if packages:
         results.append(step("tests", ["cargo", "test", "--locked", "--no-fail-fast", *packages]))
     if web:
         results.append(step("web", [sys.executable, "tools/checks.py", "web"]))
+    for check in sorted(selection.checks):
+        for command in additional[check]:
+            results.append(step(check, [sys.executable if arg == "{python}" else arg
+                                        for arg in command]))
+    if not results:
+        print("No executable checks: classified inputs change no executable behavior.")
     passed = all(results)
     print(f"AFFECTED RUN {'PASSED' if passed else 'FAILED'}: base {args.base}, "
           f"{len(affected)} crates, head {run(['git', 'rev-parse', '--short', 'HEAD']).strip()}")
