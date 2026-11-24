@@ -483,3 +483,51 @@ The production installation/service and existing data were untouched. Native Win
 Docker's client timed out, so no Linux container or macOS run is claimed. Latest hosted jobs
 for N13 (`45334061029`) failed on all three platforms before any steps; these are not platform
 proof. Literal Linux tutorial and production HTTPS deployment remain unverified.
+
+### N07 — current runtime probes, separate from retained inspection
+
+BUILT. N14 is committed and pushed as `3886e347`. Reuse private bounded framing,
+immediate admission, existing filesystem-volume observation and the actual engine owners.
+Expose an opt-in, read-only loopback observation through `kyubi service probe` with distinct
+startup, liveness and readiness decisions; retain ordinary status/old update protocols.
+Collector progress comes from its sealing loop and checked checkpoint outcome. Nexo checks
+its actual bounded owner, registry and copy stores; an open sender/listener is insufficient.
+Known storage failures refuse readiness and remain diagnosable without restart-as-repair;
+terminated owners and listeners cannot revive from retained snapshots or late observations.
+All probe/input/concurrency/progress/recovery/storage budgets are installation data. Helm
+captures these in a ConfigMap and uses three typed exec probes, including startup recovery.
+No public service port, engine-to-engine edge, evidence mutation or production restart.
+Acceptance: real CLI malformed/oversized/stopped/stale replies and closed channel; valid slow
+recovery vs hung owner; healthy idle sealer without invented readings; unavailable/full copy
+store and registry save failure; bounded admission/cancellation through actual blocking work;
+Helm both roles, separate probes and hostile values. Final affected proof passed below.
+Tutorial: docs/tutorials/048-runtime-probes.md. Linux/macOS and real Kubernetes remain unverified.
+Focused proof: all 8 shared supervision cases passed; Helm lint/render for both roles and
+12 forbidden values passed. The Nexo suite passed 6 cases but its new failure fixture failed
+before fault injection: the secondary SQLite connection used DELETE mode against the owner's
+TRUNCATE journal (Windows I/O error 2570). Matching the actual journal mode fixed the fixture;
+the unchanged refusal/persisted-state assertions passed in its focused rerun. No production
+storage rule, deadline or assertion was relaxed. A raw workspace-wide fmt invocation hit the
+Win32 command-length limit before formatting; use the existing affected driver's batching.
+The existing real CLI first-run fixture now checks the live blocked setup process, kills and
+reaps its owned child, then verifies readable stopped/stale-running status is never a probe
+fallback. Its policy/command fixture is shared with the adversarial CLI wire cases.
+The first complete gate was deliberately interrupted before test completion: review found
+Tokio can poll ready work before an expired timer after a scheduling stall. The channel now
+captures the deadline at acceptance, checks it before replying and after completion, and
+refuses already-expired work without polling it. All nine focused supervision tests passed,
+including a deterministic non-yielding late-result regression; no timeout was widened.
+Final native proof `target/audit-fixes-n07-final-proof.log` exited 0:
+`== clippy: ok`, `== architecture: ok`, `== tests: ok`, `== helm: ok`,
+`== packaging: ok`, `== python: ok`,
+`AFFECTED RUN PASSED: base HEAD, 78 crates, head 3886e347`.
+2,083 passing Rust case executions include the 55 architecture cases executed twice;
+53 existing ignored cases remained ignored. The 78 crates are the actual reverse consumers,
+not a full-workspace run. All 54 Python/packaging cases passed; Helm lint/render passed both
+roles and refused 12 forbidden values. Live first-run and adversarial CLI probes, healthy
+idle WAL, slow recovery, stalled/stopped owners and unavailable storage passed unchanged.
+The SQL simulator printed connection-reset diagnostics at wait_closed during deliberate
+disconnects; its Rust contracts passed. Existing optional OpenSSL PDB linker warnings also
+remain visible. No assertion, deadline or architecture predicate was widened or suppressed.
+No installed executable/service, production connection or existing WAL/data was changed.
+Windows native proof only; Linux/macOS, real Kubernetes and the Linux tutorial are unverified.

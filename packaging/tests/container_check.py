@@ -157,16 +157,29 @@ def helm(args, work):
             "--set-string", "settingsFiles.ca\\.pem=PUBLIC"]
     central = helm_run("template", "central", chart, *nexo).stdout
     for expected in ("kind: Service", "type: LoadBalancer", "port: 443", "targetPort: link",
-                     "containerPort: 8443", '"nexo"', "tcpSocket:", "ca.pem: |"):
+                     "containerPort: 8443", '"nexo"', "ca.pem: |"):
         assert expected in central, expected
+    for output in (rendered, central):
+        assert "tcpSocket:" not in output
+        assert "- status" not in output
+        for mode in ("startup", "liveness", "readiness"):
+            assert f'{mode}Probe:' in output
+            assert f'"service", "probe", "{mode}"' in output
+        assert "KYUBI_PROBE_SETTINGS_BYTES" in output
+        assert "runtime-probes.toml: |" in output
+        assert 'bind = "127.0.0.1:9473"' in output
+        assert 'recovery_ms = 600000' in output
     for hostile in (["--set", "replicas=2"], ["--set", "image.digest=latest; rm -rf /"],
                     ["--set", "places.data=relative/path"], ["--set", "unknown=1"],
                     ["--set", "role=other"], ["--set", "role=nexo"],
                     ["--set", "role=nexo", "--set-string", "settings=x", "--set", "nexo.port=443"],
-                    ["--set-string", "settingsFiles.../key=x"]):
+                    ["--set-string", "settingsFiles.../key=x"],
+                    ["--set", "probes.connections=0"], ["--set", "probes.port=65536"],
+                    ["--set", "probes.startupFailureThreshold=0"],
+                    ["--set-string", "settingsFiles.runtime-probes\\.toml=x"]):
         refused = helm_run("template", "site", chart, *hostile, check=False)
         assert refused.returncode != 0, f"helm accepted {hostile}"
-    print("    chart lints, renders both roles, and refuses 8 forbidden values")
+    print("    chart lints, renders both roles, and refuses 12 forbidden values")
 
 
 def main():

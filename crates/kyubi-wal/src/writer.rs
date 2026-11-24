@@ -488,13 +488,19 @@ impl Core {
     }
 
     fn tick(&mut self) {
+        let _ = self.tick_checked();
+    }
+
+    fn tick_checked(&mut self) -> Result<bool, WalError> {
         if self.acked.batches_since > 0
             && self
                 .acked
                 .interval_elapsed((self.config.clock)(), self.config.acked_interval)
         {
-            let _ = self.write_acked();
+            self.write_acked()?;
+            return Ok(true);
         }
+        Ok(false)
     }
 }
 
@@ -565,6 +571,19 @@ impl<M> WalWriter<M> {
     pub async fn tick(&self) {
         let core = self.core.clone();
         let _ = tokio::task::spawn_blocking(move || lock(&core).tick()).await;
+    }
+
+    /// The same policy-timed checkpoint, retaining its outcome for current supervision.
+    /// `true` means a pending checkpoint was recorded; `false` means none was due.
+    /// A no-op cannot establish recovery from an earlier checkpoint failure.
+    ///
+    /// # Errors
+    /// The due checkpoint failed, or the owned blocking worker could not complete.
+    pub async fn tick_checked(&self) -> Result<bool, WalError> {
+        let core = self.core.clone();
+        tokio::task::spawn_blocking(move || lock(&core).tick_checked())
+            .await
+            .map_err(|e| WalError::Worker(e.to_string()))?
     }
 
     /// Records the current head in `ACKED` now, for example before reporting
