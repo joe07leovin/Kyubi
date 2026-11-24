@@ -1,0 +1,35 @@
+{
+  "format_version": 1,
+  "adapter": {
+    "id": "kyubi-schema",
+    "label": "Site schema",
+    "description": "The schema pack the site's tags are named in, with its naming and dictionary packs",
+    "actions": [],
+    "fields": [
+      {
+        "id": "schema",
+        "label": "Schema pack",
+        "help": "The schema pack's id (isa95): its levels are the places a tag can have. Empty selects none.",
+        "required": false,
+        "max_bytes": 64,
+        "kind": { "type": "text" }
+      },
+      {
+        "id": "naming",
+        "label": "Naming pack",
+        "help": "The naming pack's id (industrial): the words and patterns Kyubi proposes names from. Empty selects none.",
+        "required": false,
+        "max_bytes": 64,
+        "kind": { "type": "text" }
+      },
+      {
+        "id": "dictionary",
+        "label": "Dictionary pack",
+        "help": "The dictionary pack's id (ONT-001): the measures, units and machine kinds. Empty selects none.",
+        "required": false,
+        "max_bytes": 64,
+        "kind": { "type": "text" }
+      }
+    ]
+  }
+}

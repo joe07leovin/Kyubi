@@ -17,6 +17,9 @@ const DRAFT: &str = "setup-draft";
 /// What a test or browse of one connection found and the readings it saw.
 type Tried = (Vec<api::FoundPoint>, Vec<api::SeenReading>);
 
+/// The settings owner of the site's schema, naming and dictionary packs.
+const SCHEMA_OWNER: &str = "kyubi-schema";
+
 impl Ports {
     fn setup_path(&self) -> PathBuf {
         kyubi_collector::state::dir(&self.config).join("setup-draft.json")
@@ -197,6 +200,52 @@ impl Ports {
         schemas: std::collections::BTreeSet<String>,
         limit: std::num::NonZeroUsize,
     ) -> Vec<api::TemplateChoice> {
+        let card_limits = self.card_limits();
+        self.loaded_templates(directory, schemas, limit)
+            .into_values()
+            .map(|template| api::TemplateChoice {
+                card: template.card.and_then(|card| {
+                    crate::presentation::checked(card.icon, card.tags, card_limits)
+                        .map_err(|why| {
+                            tracing::warn!(template = %template.id, "its card is not shown: {why}");
+                        })
+                        .ok()
+                }),
+                id: template.id,
+                label: template.label,
+                description: template.description,
+                schema: template.schema,
+                machine_kinds: template
+                    .machine_kinds
+                    .into_iter()
+                    .map(|k| api::TemplateKind {
+                        name: k.name,
+                        measures: k.measures,
+                    })
+                    .collect(),
+                sources: template.sources,
+                outputs: template.outputs,
+                rules: template
+                    .rules
+                    .into_iter()
+                    .map(|r| api::StarterRule {
+                        name: r.name,
+                        sentence: r.sentence,
+                    })
+                    .collect(),
+                stack: template.stack,
+                samples: template.samples,
+            })
+            .collect()
+    }
+
+    /// The site templates this Kyubi offers, checked, by id.
+    fn loaded_templates(
+        &self,
+        directory: &std::path::Path,
+        schemas: std::collections::BTreeSet<String>,
+        limit: std::num::NonZeroUsize,
+    ) -> std::collections::BTreeMap<String, kyubi_context::site_template::SiteTemplate> {
         use kyubi_context::site_template as t;
         let ids = |folder: std::path::PathBuf, kind: &str| -> std::collections::BTreeSet<String> {
             kyubi_context::pack_files::documents(&folder, limit, kind)
@@ -241,43 +290,7 @@ impl Ports {
         for (name, why) in left_out {
             tracing::warn!("the site template {name} is not offered: {why}");
         }
-        let card_limits = self.card_limits();
         templates
-            .into_values()
-            .map(|template| api::TemplateChoice {
-                card: template.card.and_then(|card| {
-                    crate::presentation::checked(card.icon, card.tags, card_limits)
-                        .map_err(|why| {
-                            tracing::warn!(template = %template.id, "its card is not shown: {why}");
-                        })
-                        .ok()
-                }),
-                id: template.id,
-                label: template.label,
-                description: template.description,
-                schema: template.schema,
-                machine_kinds: template
-                    .machine_kinds
-                    .into_iter()
-                    .map(|k| api::TemplateKind {
-                        name: k.name,
-                        measures: k.measures,
-                    })
-                    .collect(),
-                sources: template.sources,
-                outputs: template.outputs,
-                rules: template
-                    .rules
-                    .into_iter()
-                    .map(|r| api::StarterRule {
-                        name: r.name,
-                        sentence: r.sentence,
-                    })
-                    .collect(),
-                stack: template.stack,
-                samples: template.samples,
-            })
-            .collect()
     }
 
     /// Installed packages that read a source or send to an output, with their declared fields.
@@ -483,12 +496,60 @@ impl Ports {
                 Some(by),
             )?;
             tracing::info!("set-up signed by {by}: {outcome}");
+            self.apply_schema(draft, by)?;
             Ok(())
         };
         attempt().map_err(|e| {
             let cause: String = format!("{e:#}").replace(['\r', '\n'], " ");
             cause.chars().take(self.screens.cell_bytes.get()).collect()
         })
+    }
+
+    /// Store the schema the signed draft chose, with its template's naming and dictionary packs,
+    /// as a reviewed settings revision: Site > Tags offers the schema's levels and the names
+    /// are proposed from its packs. A draft that names no schema keeps the configured one.
+    pub(super) fn apply_schema(&self, draft: &api::SetupDraft, by: &str) -> anyhow::Result<()> {
+        let Some(schema) = draft.schema.as_ref().filter(|s| !s.trim().is_empty()) else {
+            return Ok(());
+        };
+        let channels = kyubi_collector::workspace::load(&self.config)?;
+        let (editing, _) = kyubi_collector::workspace::component_edit(&self.config, SCHEMA_OWNER)?;
+        let mut next = editing.opening.clone();
+        next.values.insert("schema".into(), schema.clone());
+        if let Some(id) = &draft.template
+            && let Some(directory) = channels.context_choice(&self.config).directory
+        {
+            let limit = kyubi_collector::settings::bootstrap()
+                .runtime
+                .runtime_input_max_bytes;
+            let company = self
+                .company_packs(limit)
+                .map_err(|e| anyhow::anyhow!("the company schema packs cannot be read: {e:?}"))?;
+            let schemas =
+                kyubi_context::schema_pack::Catalog::load_with(&directory, &company, limit)?
+                    .selectable()
+                    .into_iter()
+                    .collect();
+            if let Some(template) = self.loaded_templates(&directory, schemas, limit).get(id) {
+                for (field, pack) in [
+                    ("naming", &template.naming),
+                    ("dictionary", &template.ontology),
+                ] {
+                    if let Some(pack) = pack {
+                        next.values.insert(field.into(), pack.clone());
+                    }
+                }
+            }
+        }
+        if kyubi_collector::workspace::apply_settings(
+            &self.config,
+            &next,
+            kyubi_base::connections::retained_connection_guard,
+            Some(by),
+        )? {
+            tracing::info!("set-up signed by {by}: the site's schema is {schema}");
+        }
+        Ok(())
     }
 
     /// Test or browse one draft connection through the same steps as `connections template`,
