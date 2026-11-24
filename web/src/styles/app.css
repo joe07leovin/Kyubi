@@ -639,7 +639,7 @@ th:first-child, td:first-child, .table-compact th:first-child, .table-compact td
 th:last-child, td:last-child, .table-compact th:last-child, .table-compact td:last-child { padding-right: 0; }
 caption { padding: var(--space-2) 0; }
 .pager { padding: var(--space-2) 0; }
-.machine-list .group-heading, .machine-select { padding-left: 0; padding-right: 0; }
+.machine-list .group-heading { padding-left: 0; padding-right: 0; }
 .discovery-strip { padding: var(--space-2) var(--space-3); }
 .stats-card .facts dd { white-space: nowrap; }
 .arrow path { fill: var(--border-strong); }
@@ -868,6 +868,12 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .seg { align-self: start; }
 .shell, .shell-ask-closed, .shell-ask-open { align-items: stretch; }
 .cols3 .help + .caption { margin-top: var(--space-3); }
+.cols3 .fact-pair:has(.age-first) { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.cols3 .fact-pair:has(.age-first) dt { grid-area: 1 / 1; z-index: 1; border-bottom: 0; }
+.cols3 .fact-pair:has(.age-first) dd { display: grid; grid-area: 1 / 1 / span 2 / -1; grid-template-columns: subgrid; padding-inline-start: 0; }
+.cols3 .age-first { display: contents; }
+.cols3 .age-first > span { grid-area: 1 / 2; }
+.cols3 .facts dd .age-first time { grid-area: 2 / 1 / 3 / -1; justify-self: end; white-space: nowrap; }
 /* The arrows sit under the boxes, so every box's text lies on its own ground. */
 .site-flow .flow-wires { z-index: 0; }
 .flow-side, .flow-hub { position: relative; z-index: 1; }
@@ -1251,7 +1257,7 @@ h3.caption, .flow-heading, .flow-heading:last-child, .field-label, th, dt, .fact
 .positions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(var(--card-min), 100%), 1fr)); gap: var(--space-3); align-items: start; }
 .position-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-3); border: var(--rule) solid var(--edge-3); border-radius: var(--radius-card); background: var(--bg-3); min-width: 0; }
 .position-role { width: auto; max-width: 100%; font-weight: var(--weight-strong); }
-.position-values { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; gap: var(--space-1) var(--space-2); align-items: center; width: 100%; }
+.position-values { display: grid; grid-template-columns: fit-content(calc(100% / 3)) minmax(0, 1fr) max-content; gap: var(--space-1) var(--space-2); align-items: center; width: 100%; }
 .position-value { display: contents; }
 .position-value .input { width: 100%; min-width: 0; min-height: var(--control); }
 .position-value .figure { text-align: end; }

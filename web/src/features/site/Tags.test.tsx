@@ -70,6 +70,8 @@ describe('Site › Tags', () => {
     expect(await screen.findByText(t.pattern)).toBeTruthy();
     expect(screen.getByText('DUB-PK2-P101-SPD', { selector: '.lead .mono' })).toBeTruthy();
     expect(screen.getByLabelText<HTMLSelectElement>(t.positionIs(3)).value).toBe('equipment');
+    expect(screen.getByText('P', { selector: '.position-value > .truncate' }).getAttribute('title')).toBe('P');
+    expect(screen.queryByText('P…')).toBeNull();
     expect(screen.getByText(t.typed(3, 186))).toBeTruthy();
     // A level Kyubi only proposed says so; a person's placing confirms it.
     expect(screen.getByText(t.proposed('the same in every name'))).toBeTruthy();

@@ -236,6 +236,30 @@ async function openNotifications(page) {
     }
   });
 }
+
+async function checkSourceDates(page) {
+  for (const label of ['Last reading', 'Connected since']) {
+    const fact = page.locator('.fact-pair').filter({ has: page.getByText(label, { exact: true }) });
+    const date = fact.locator('time');
+    await date.waitFor();
+    const fits = await date.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const value = element.closest('dd');
+      return range.getClientRects().length === 1 && element.scrollWidth <= element.clientWidth + 1
+        && value !== null && element.getBoundingClientRect().width <= value.clientWidth;
+    });
+    if (!fits) { throw new Error(`${label} must show its full date on one line`); }
+  }
+}
+
+async function checkEquipmentCodes(page) {
+  const codes = page.locator('.position-card:has(option[value="equipment"]:checked) .position-value > .mono');
+  await codes.first().waitFor();
+  const visible = await codes.evaluateAll((elements) => ['P', 'M'].every((code) => elements.some((element) =>
+    element.textContent === code && element.scrollWidth <= element.clientWidth + 1)));
+  if (!visible) { throw new Error('Equipment must display its one-letter codes in full'); }
+}
 /** name → how to reach it (signed in, theme set). */
 const shots = {
   'sources-no-discovery.built': async (p) => {
@@ -391,7 +415,7 @@ const shots = {
     failed = true;
     await p.locator('.notification-toast').waitFor();
   },
-  'site-in.built': (p) => open(p, '#/site?tab=in'),
+  'site-in.built': async (p) => { await open(p, '#/site?tab=in'); await checkSourceDates(p); },
   'site-readings.built': async (p) => { await readingsAt(p); await p.locator('.readings').scrollIntoViewIfNeeded(); await p.waitForTimeout(800); },
   'site-out.built': (p) => open(p, '#/site?tab=out'),
   'write-receipt.built': async (p) => {
@@ -453,6 +477,15 @@ const shots = {
     const name = await p.locator('.machine-select[aria-current="true"] .truncate').textContent();
     if (!name) { throw new Error('The selected machine is missing from the list'); }
     await p.getByRole('heading', { name, exact: true }).waitFor();
+    const padded = await p.locator('.machine-select[aria-current="true"]').evaluate((row) => {
+      const bounds = row.getBoundingClientRect();
+      const label = row.querySelector('.truncate')?.getBoundingClientRect();
+      const count = row.querySelector('small')?.getBoundingClientRect();
+      const padding = parseFloat(getComputedStyle(row).getPropertyValue('--space-3'));
+      return label !== undefined && count !== undefined
+        && label.left - bounds.left >= padding && bounds.right - count.right >= padding;
+    });
+    if (!padded) { throw new Error('The highlighted machine row must pad both sides'); }
   },
   'machine.built-documents': async (p) => { await oneMachine(p); await open(p, '#/model?tab=plant&node=machine&machine=documents'); },
   'machine.built-history': async (p) => { await oneMachine(p); await open(p, '#/model?tab=plant&node=machine&machine=history'); },
@@ -504,7 +537,7 @@ const shots = {
   'teach.built': (p) => open(p, '#/learning/teach'),
   'rules.built': (p) => open(p, '#/rules'),
   'rules-new.built': async (p) => { await open(p, '#/rules'); await clickFirst(p, /^New rule$/u); },
-  'site-tags.built': (p) => open(p, '#/site?tab=tags'),
+  'site-tags.built': async (p) => { await open(p, '#/site?tab=tags'); await checkEquipmentCodes(p); },
   'rule-edit.built': (p) => open(p, '#/rules?rule=hot-tank&tab=change'),
   'rule-history.built': (p) => open(p, '#/rules?rule=hot-tank&tab=history'),
   'rule-promote.built': (p) => open(p, '#/rules?rule=hot-tank&tab=sites'),
@@ -534,7 +567,7 @@ const shots = {
   'setup-2.built': (p) => setupAt(p, 'Schema'),
   'setup-2-preview.built': async (p) => { await setupAt(p, 'Schema'); await clickFirst(p, /^Preview$/u); await p.waitForTimeout(800); },
   'setup-3.built': async (p) => { await setupAt(p, 'Sources'); await realCards(p); },
-  'setup-4.built': (p) => setupAt(p, 'Tag names'),
+  'setup-4.built': async (p) => { await setupAt(p, 'Tag names'); await checkEquipmentCodes(p); },
   'setup-5.built': async (p) => { await setupAt(p, 'Outputs'); await realCards(p); },
   'setup-6.built': (p) => setupAt(p, 'Check and sign'),
 };

@@ -102,6 +102,11 @@ describe('Site tabs', () => {
     expect(await screen.findByText(f.rateOver(600, 60))).toBeTruthy();
     expect(screen.getByText(f.missingFor(42_000))).toBeTruthy();
     expect(screen.getByText(f.reconnects)).toBeTruthy();
+    for (const label of [f.last, f.connectedSince]) {
+      const date = screen.getByText(label).parentElement?.querySelector('.age-first time');
+      expect(date?.textContent).toBe(date?.getAttribute('title'));
+      expect(date?.getAttribute('datetime')).toBeTruthy();
+    }
     expectAccessible(container);
     fireEvent.click(within(screen.getByRole('group', { name: t.sections })).getByRole('button', { name: /^Out/ }));
     expect(await screen.findByText('kokonoe-json')).toBeTruthy();

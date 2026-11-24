@@ -336,7 +336,6 @@ export const en = {
     showAll: (n: number) => `Show all ${count(n)}`, showFewer: (n: number) => `Show the first ${count(n)}`,
     findValue: (n: number) => `Find a value of position ${count(n)}`,
     meaningOf: (value: string) => `What ${value} means`,
-    typedValue: (letters: string) => `${letters}…`,
     waiting: (n: number) => `Waiting · ${count(n)}`,
     fit: (n: number) => `${count(n)} fit the pattern`, ready: 'Ready', fitLead: 'Each goes where its name says.', placeAll: (n: number) => `Place all ${count(n)}`,
     misfit: (n: number) => `${count(n)} don’t fit`, needLook: 'Need a look', misfitLead: 'Kyubi suggests a place from values and drawings.', review: (n: number) => `Review ${count(n)}`,

@@ -83,13 +83,13 @@ function Source({ source, end, at }: { readonly source: SourceView; readonly end
       <section aria-labelledby="source-now">
         <h3 id="source-now" className="caption">{s.now}</h3>
         <DetailList rows={[
-          { label: f.last, value: source.last_received_ms === null ? null : <Age at={source.last_received_ms} now={at} /> },
+          { label: f.last, value: source.last_received_ms === null ? null : <Age at={source.last_received_ms} now={at} ageFirst /> },
           { label: f.received, value: <span className="figure">{en.count(source.received)}</span> },
           ...(source.down_since_ms === null ? [] : [{ label: f.downSince, value: <Age at={source.down_since_ms} now={at} /> }]),
           ...(source.next_try_ms === null ? [] : [{ label: f.nextTry, value: <span className="figure">{en.when(source.next_try_ms, at)}</span> }]),
           ...(flow === undefined ? [] : [
             { label: f.rate, value: <span className="figure" title={f.rateHelp(flow.window_s)}>{f.rateOver(flow.window_readings, flow.window_s)}</span> },
-            ...(flow.connected_since_ms === null ? [] : [{ label: f.connectedSince, value: <Age at={flow.connected_since_ms} now={at} /> }]),
+            ...(flow.connected_since_ms === null ? [] : [{ label: f.connectedSince, value: <Age at={flow.connected_since_ms} now={at} ageFirst /> }]),
             { label: f.reconnects, value: <span className="figure">{en.count(flow.reconnects_24h)}</span> },
             { label: f.gaps, value: <span className="line"><span className="figure">{en.count(flow.gaps_24h)}</span>{flow.missing_ms_24h === 0 ? null : <span className="help">{f.missingFor(flow.missing_ms_24h)}</span>}</span> },
           ]),

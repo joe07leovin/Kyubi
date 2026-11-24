@@ -330,7 +330,7 @@ function PositionCard({ at, column, view, role, meanings, onRole, onMeaning }: {
       <div className="position-values" role="group" aria-label={t.valuesOf(n)}>
         {shown.map((v) => (
           <div key={v.value} className="position-value">
-            <span className="mono">{column.typed ? t.typedValue(v.value) : v.value}</span>
+            <Truncate text={v.value} mono />
             <input className="input" aria-label={t.meaningOf(v.value)} value={meanings[v.value] ?? v.meaning} onChange={(e) => { onMeaning(v.value, e.target.value); }} />
             <span className="figure">{units ? (v.unit ?? '') : en.count(v.count)}</span>
           </div>
