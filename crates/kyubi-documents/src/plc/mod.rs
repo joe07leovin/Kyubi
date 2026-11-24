@@ -229,6 +229,32 @@ impl Profiles {
     }
 }
 
+/// Whether a file is a PLC program or HMI export: its XML root is a PLC profile's (an SVG only
+/// with HMI widgets), or its extension a program's.
+pub fn is_program(name: &str, bytes: &[u8]) -> bool {
+    let Ok(profiles) = Profiles::shipped() else {
+        return false;
+    };
+    let lower = name.to_ascii_lowercase();
+    let Ok(text) = std::str::from_utf8(strip_bom(bytes)) else {
+        return false;
+    };
+    match root_name(text) {
+        Some(root) if root == "svg" => text.contains("HMI:"),
+        Some(root) => profiles
+            .profile
+            .iter()
+            .any(|p| p.root.as_deref() == Some(root.as_str())),
+        None => profiles
+            .profile
+            .iter()
+            .filter(|p| p.text)
+            .flat_map(|p| &p.extensions)
+            .filter(|e| e.as_str() != ".txt")
+            .any(|e| lower.ends_with(e.as_str())),
+    }
+}
+
 /// The local name of an XML document's root element, when the text is XML.
 fn root_name(text: &str) -> Option<String> {
     let mut rest = text.trim_start();
@@ -503,6 +529,80 @@ pub fn confirmed_by_hmi(program: &mut [Finding], hmi: &[Finding]) -> Vec<String>
         confirmed.insert(f.subject.clone());
     }
     confirmed.into_iter().collect()
+}
+
+/// The task name of a confined PLC read (the sandboxed child of the program).
+pub const CONFINED_TASK: &str = "read-plc-program";
+
+/// What the confined child is handed: the site's bounds, then the program's bytes.
+pub fn confined_input(settings: &Settings, bytes: &[u8]) -> Vec<u8> {
+    let bounds = serde_json::to_vec(settings).unwrap_or_default();
+    let mut out = Vec::with_capacity(4 + bounds.len() + bytes.len());
+    out.extend_from_slice(
+        &u32::try_from(bounds.len())
+            .unwrap_or(u32::MAX)
+            .to_be_bytes(),
+    );
+    out.extend_from_slice(&bounds);
+    out.extend_from_slice(bytes);
+    out
+}
+
+/// The confined child's work: read the program within the bounds it was handed; answer its
+/// findings.
+///
+/// # Errors
+/// The input is not [`confined_input`], or the program is refused (the reason).
+pub fn confined_read(input: &[u8]) -> Result<Vec<u8>, String> {
+    let len = input
+        .get(..4)
+        .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize)
+        .ok_or("no bounds")?;
+    let end = 4usize.checked_add(len).ok_or("no bounds")?;
+    let settings: Settings =
+        serde_json::from_slice(input.get(4..end).ok_or("no bounds")?).map_err(|e| e.to_string())?;
+    let found = read("", input.get(end..).unwrap_or(&[]), &settings).map_err(|e| e.0)?;
+    let rows: Vec<(&str, &str, &str, u32, &str, &str, &str)> = found
+        .iter()
+        .map(|f| {
+            (
+                f.kind.as_str(),
+                f.subject.as_str(),
+                f.value.as_str(),
+                f.page,
+                f.place.as_str(),
+                f.sure.as_str(),
+                f.how.as_str(),
+            )
+        })
+        .collect();
+    serde_json::to_vec(&rows).map_err(|e| e.to_string())
+}
+
+/// The findings a confined child answered.
+///
+/// # Errors
+/// The answer is not findings.
+pub fn confined_findings(answer: &[u8]) -> Result<Vec<Finding>, Refused> {
+    let rows: Vec<(String, String, String, u32, String, String, String)> =
+        serde_json::from_slice(answer)
+            .map_err(|_| refused("the confined reader answered nothing readable"))?;
+    Ok(rows
+        .into_iter()
+        .map(|(kind, subject, value, page, place, sure, how)| Finding {
+            kind,
+            subject,
+            value,
+            page,
+            place,
+            sure: match sure.as_str() {
+                "high" => Sure::High,
+                "medium" => Sure::Medium,
+                _ => Sure::Low,
+            },
+            how,
+        })
+        .collect())
 }
 
 #[cfg(test)]

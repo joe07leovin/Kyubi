@@ -371,7 +371,7 @@ pub fn read(kind: Kind, bytes: &[u8], settings: &Settings) -> Result<Read, Refus
     if bytes.len() > settings.document_bytes {
         return Err(refused("the document is larger than document_bytes"));
     }
-    let (pages, mut findings) = match kind {
+    let (pages, findings) = match kind {
         Kind::Dexpi => (1, dexpi::read(bytes, settings)?),
         Kind::Datasheet => {
             let pages = pdf::pages(bytes, settings)?;
@@ -388,17 +388,7 @@ pub fn read(kind: Kind, bytes: &[u8], settings: &Settings) -> Result<Read, Refus
             (pages.len(), findings)
         }
     };
-    findings.sort();
-    findings.dedup();
-    if findings.len() > settings.findings {
-        return Err(refused(
-            "the document holds more findings than findings allows",
-        ));
-    }
-    Ok(Read {
-        pages: u32::try_from(pages).unwrap_or(u32::MAX),
-        findings,
-    })
+    Read::of(pages, findings, settings)
 }
 
 /// A document read: its pages and findings.
@@ -408,6 +398,30 @@ pub struct Read {
     pub pages: u32,
     /// What it says, in order.
     pub findings: Vec<Finding>,
+}
+
+impl Read {
+    /// A document's pages and findings, in order, each once, within the settings' bound.
+    ///
+    /// # Errors
+    /// More findings than the settings allow.
+    pub fn of(
+        pages: usize,
+        mut findings: Vec<Finding>,
+        settings: &Settings,
+    ) -> Result<Self, Refused> {
+        findings.sort();
+        findings.dedup();
+        if findings.len() > settings.findings {
+            return Err(refused(
+                "the document holds more findings than findings allows",
+            ));
+        }
+        Ok(Self {
+            pages: u32::try_from(pages).unwrap_or(u32::MAX),
+            findings,
+        })
+    }
 }
 
 #[cfg(test)]
