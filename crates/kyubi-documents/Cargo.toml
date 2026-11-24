@@ -13,6 +13,7 @@ kyubi-profiler.workspace = true
 kyubi-names.workspace = true
 kyubi-security.workspace = true
 kyubi-fs.workspace = true
+kyubi-register-map.workspace = true
 zeroize.workspace = true
 flate2.workspace = true
 regex.workspace = true

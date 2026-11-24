@@ -23,6 +23,12 @@ pub fn guess_kind(name: &str, bytes: &[u8]) -> Option<Kind> {
             .any(|word| lower.contains(word));
         return Some(if drawing { Kind::Pid } else { Kind::Datasheet });
     }
+    if let Ok(t) = std::str::from_utf8(bytes)
+        && [".csv", ".txt", ".tsv"].iter().any(|e| lower.ends_with(e))
+        && crate::registers::is_map(t)
+    {
+        return Some(Kind::Registers);
+    }
     let text = [".txt", ".log", ".csv", ".md"]
         .iter()
         .any(|ext| lower.ends_with(ext));

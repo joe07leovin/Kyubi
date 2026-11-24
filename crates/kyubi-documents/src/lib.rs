@@ -16,6 +16,7 @@ pub mod index;
 pub mod logbook;
 pub mod pdf;
 pub mod pid;
+pub mod registers;
 pub mod settings;
 pub mod side;
 pub mod store;
@@ -37,6 +38,8 @@ pub enum Kind {
     Logbook,
     /// A P&ID as PDF.
     Pid,
+    /// A Modbus register map as a table (CSV or text).
+    Registers,
 }
 
 impl Kind {
@@ -47,6 +50,7 @@ impl Kind {
             Self::Datasheet => "datasheet",
             Self::Logbook => "logbook",
             Self::Pid => "pid",
+            Self::Registers => "registers",
         }
     }
 
@@ -57,6 +61,7 @@ impl Kind {
             "datasheet" => Self::Datasheet,
             "logbook" => Self::Logbook,
             "pid" => Self::Pid,
+            "registers" => Self::Registers,
             _ => return None,
         })
     }
@@ -370,10 +375,28 @@ pub fn read(kind: Kind, bytes: &[u8], settings: &Settings) -> Result<Read, Refus
         Kind::Datasheet => {
             let pages = pdf::pages(bytes, settings)?;
             let mut findings = datasheet::rules(&pages);
+            // A manual's register tables, page by page.
+            for (i, page) in pages.iter().enumerate() {
+                let n = u32::try_from(i + 1).unwrap_or(u32::MAX);
+                findings.extend(registers::read(
+                    &page.text,
+                    n,
+                    "registers",
+                    settings.findings,
+                )?);
+            }
             findings.extend(annotation::read(&pages, settings)?);
             (pages.len(), findings)
         }
         Kind::Logbook => (1, logbook::read(bytes, settings)?),
+        Kind::Registers => {
+            let text = std::str::from_utf8(bytes)
+                .map_err(|_| refused("a register table is UTF-8 text"))?;
+            if text.lines().count() > settings.lines {
+                return Err(refused("the table has more lines than lines allows"));
+            }
+            (1, registers::read(text, 0, "registers", settings.findings)?)
+        }
         Kind::Pid => {
             let pages = pdf::pages(bytes, settings)?;
             let mut findings = pid::read(&pages, settings)?;
