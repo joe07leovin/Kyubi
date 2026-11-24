@@ -956,6 +956,10 @@
       "centrifugal pump",
       "pump"
     ],
+    "kinds": [
+      "centrifugal pump",
+      "tank"
+    ],
     "link_kinds": [
       {
         "back": "fed by",
@@ -986,6 +990,24 @@
       "level": "equipment",
       "measures": 1
     },
+    "outputs": [
+      {
+        "id": "plant-db",
+        "kind_views": [
+          [
+            "centrifugal pump",
+            "plant_kind_centrifugal_pump"
+          ],
+          [
+            "tank",
+            "plant_kind_tank"
+          ]
+        ],
+        "layout": "context",
+        "register": "plant_point_register",
+        "table": "plant"
+      }
+    ],
     "part_of": [
       {
         "children": 0,

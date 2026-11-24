@@ -75,6 +75,7 @@ import type { DraftCertificate,
   KindRuleView,
   ModelTableView,
   RelationshipsView,
+  ModelOutputView,
   LinkKindView,
   LinkedNode,
   LinkProposalView,
@@ -607,10 +608,12 @@ const linkedNode = object<LinkedNode>({ relation: text, word: text, node: plantN
 const linkProposalView = object<LinkProposalView>({ id: text, from: plantNode, relation: text, word: text, to: plantNode, why: text, by: text, at_ms: count, remove: flag });
 export const linkProposalsView = object<LinkProposalsView>({ items: list(linkProposalView), total: count, digest: text });
 export const linkDraftView = object<LinkDraftView>({ from: plantNode, relation: text, word: text, to: plantNode });
+const modelOutputView = object<ModelOutputView>({ id: text, table: nullable(text), layout: text, register: nullable(text), kind_views: list(pairOfText) });
 export const relationshipsView = object<RelationshipsView>({
   machine: plantNode, schema: text, is_a: list(text), part_of: list(plantNode), has_part: list(plantNode), has_part_not_shown: count,
   links_out: list(linkedNode), links_in: list(linkedNode), link_kinds: list(linkKindView), proposed: list(linkProposalView),
   rules: list(kindRuleView), tables: list(modelTableView),
+  kinds: list(text), outputs: list(modelOutputView),
 });
 export const measuresView = object<MeasuresView>({ machine: nullable(machineView), view: text, node: plantNode, parent: nullable(plantNode), total: count, page: page(measureView) });
 

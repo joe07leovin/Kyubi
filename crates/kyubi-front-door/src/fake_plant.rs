@@ -952,6 +952,17 @@ impl Plant {
                             ],
                         },
                     ],
+                    kinds: vec!["press".into(), "pump".into(), "tank".into()],
+                    outputs: vec![ModelOutputView {
+                        id: "simulated-output".into(),
+                        table: Some("plant".into()),
+                        layout: "context".into(),
+                        register: Some("plant_point_register".into()),
+                        kind_views: ["press", "pump", "tank"]
+                            .into_iter()
+                            .map(|k| (k.to_owned(), format!("plant_kind_{k}")))
+                            .collect(),
+                    }],
                 };
                 state.links.fill(machine.as_str(), &mut view)?;
                 Ok(LookReply::Relationships(Box::new(view)))

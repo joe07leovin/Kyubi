@@ -661,6 +661,29 @@ pub struct RelationshipsView {
     pub rules: Vec<KindRuleView>,
     /// The model's entities as a SQL output lays them out.
     pub tables: Vec<ModelTableView>,
+    /// The machine kinds in the model: a SQL output on the model layout keeps a view per kind.
+    #[serde(default)]
+    pub kinds: Vec<String>,
+    /// The configured outputs that write the model to SQL, with the names they use.
+    #[serde(default)]
+    pub outputs: Vec<ModelOutputView>,
+}
+
+/// A configured output that writes the model to SQL, as its settings and layout name it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModelOutputView {
+    /// The output's connection name.
+    pub id: String,
+    /// Its base table, as set.
+    pub table: Option<String>,
+    /// Its layout, as set (`context`: the shipped model layout).
+    pub layout: String,
+    /// The point register the readings refer to, when the layout names it.
+    pub register: Option<String>,
+    /// One view per kind in the model, when the layout names them: (kind, view).
+    #[serde(default)]
+    pub kind_views: Vec<(String, String)>,
 }
 
 /// Tags the plant tree does not hold.

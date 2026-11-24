@@ -541,7 +541,13 @@ export interface RelationshipsView {
   readonly proposed: readonly LinkProposalView[];
   readonly rules: readonly KindRuleView[];
   readonly tables: readonly ModelTableView[];
+  /** Machine kinds in the model: an output on the model layout keeps a view per kind. */
+  readonly kinds: readonly string[];
+  /** Configured outputs that write the model to SQL, with the names their layout gives. */
+  readonly outputs: readonly ModelOutputView[];
 }
+/** A configured SQL output of the model: its base table, layout, register and per-kind views. */
+export interface ModelOutputView { readonly id: string; readonly table: string | null; readonly layout: string; readonly register: string | null; readonly kind_views: readonly (readonly [string, string])[] }
 export interface MeasuresView { readonly machine: MachineView | null; readonly view: string; readonly node: PlantNode; readonly parent: PlantNode | null; readonly total: number; readonly page: Page<MeasureView> }
 
 /** How a source flows, from the sealed log (flows read side). */
