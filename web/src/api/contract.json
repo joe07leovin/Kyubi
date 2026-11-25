@@ -2104,6 +2104,23 @@
     {
       "edit": "contract_proposal",
       "output": "example-db"
+    },
+    {
+      "edit": "source_contract_line",
+      "field": "device",
+      "part": "machine",
+      "source": "example-plc"
+    },
+    {
+      "edit": "source_contract_line",
+      "field": "device=D7",
+      "part": "machine=P-101",
+      "source": "example-plc"
+    },
+    {
+      "digest": "1212121212121212121212121212121212121212121212121212121212121212",
+      "edit": "source_contract_proposal",
+      "source": "example-plc"
     }
   ],
   "signal_names": {
@@ -2121,6 +2138,100 @@
       "address": "D:100",
       "source": "plc-1"
     }
+  },
+  "source_contracts": {
+    "sources": [
+      {
+        "broken": [
+          {
+            "name": "G/N/D8/speed",
+            "why": "contract broken: `G/N/D8/speed`: device `D8` is not in the contract"
+          }
+        ],
+        "broken_total": 1,
+        "contract": {
+          "base": "source-example-plc@1",
+          "cite": "example-plc@1",
+          "digest": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",
+          "lines": [
+            {
+              "by": "proposed",
+              "field": "device",
+              "part": "machine"
+            },
+            {
+              "by": "alice",
+              "field": "device=D7",
+              "part": "machine=P-101"
+            }
+          ],
+          "losses": []
+        },
+        "fields": [
+          {
+            "kind": "text",
+            "name": "device",
+            "required": false
+          }
+        ],
+        "kept": 1,
+        "parts": [
+          {
+            "group": "tree",
+            "name": "machine"
+          }
+        ],
+        "placed": 41,
+        "proposal": null,
+        "rows": [
+          {
+            "decided": true,
+            "example": "P-101",
+            "field": "device",
+            "group": "tree",
+            "names": 1,
+            "part": "machine"
+          },
+          {
+            "decided": false,
+            "example": null,
+            "field": null,
+            "group": "reading",
+            "names": 0,
+            "part": "unit"
+          }
+        ],
+        "source": "example-plc",
+        "verdict": {
+          "state": "some_wait",
+          "waiting": 1
+        }
+      },
+      {
+        "broken": [],
+        "broken_total": 0,
+        "contract": null,
+        "fields": [],
+        "kept": 0,
+        "parts": [],
+        "placed": 0,
+        "proposal": {
+          "base": "source-example-mqtt@1",
+          "cite": "example-mqtt@1",
+          "digest": "1212121212121212121212121212121212121212121212121212121212121212",
+          "lines": [],
+          "losses": []
+        },
+        "rows": [],
+        "source": "example-mqtt",
+        "verdict": {
+          "state": "not_signed"
+        }
+      }
+    ]
+  },
+  "source_contracts_query": {
+    "operation": "source_contracts"
   },
   "sources": {
     "at_ms": 1,

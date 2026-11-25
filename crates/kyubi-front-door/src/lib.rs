@@ -35,6 +35,8 @@ mod fake_packages;
 #[cfg(any(test, feature = "test-support"))]
 mod fake_plant;
 #[cfg(any(test, feature = "test-support"))]
+mod fake_source_contracts;
+#[cfg(any(test, feature = "test-support"))]
 mod fake_tags;
 
 #[cfg(test)]

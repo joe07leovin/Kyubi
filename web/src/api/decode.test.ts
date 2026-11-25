@@ -61,6 +61,11 @@ describe('the engine contract', () => {
     expect(contracts.outputs.map((o) => o.fit.state)).toEqual(['loses', 'unknown', 'cant_take', 'takes_everything']);
     expect(contracts.outputs[0]?.contract?.cite).toBe('example-db@2');
     expect(contract.output_contracts_query).toEqual({ operation: 'output_contracts' });
+    const sources = d.decode(d.sourceContractsView, contract.source_contracts);
+    expect(sources.sources.map((s) => s.verdict.state)).toEqual(['some_wait', 'not_signed']);
+    expect(sources.sources[0]?.rows.map((r) => [r.group, r.part, r.field, r.example, r.decided])).toEqual([['tree', 'machine', 'device', 'P-101', true], ['reading', 'unit', null, null, false]]);
+    expect(sources.sources[0]?.broken[0]?.why).toMatch(/^contract broken:/);
+    expect(contract.source_contracts_query).toEqual({ operation: 'source_contracts' });
     const arrived = d.decode(d.outputArrivedView, contract.output_arrived);
     expect([arrived.items.length, arrived.next, arrived.unavailable]).toEqual([1, '100', null]);
     expect(d.decode(d.outputArrivedView, contract.output_arrived_unavailable).unavailable).toMatch(/no history/);

@@ -378,6 +378,8 @@ pub enum LookQuery {
     Screens {},
     /// Every output's mapping contract, fit, map and pause.
     OutputContracts {},
+    /// Every source's inbound contract, map, proposal and the tags it does not read.
+    SourceContracts {},
     /// What actually landed at one output's target, newest first, bounded and paged.
     OutputArrived {
         /// The output.
@@ -619,6 +621,7 @@ impl LookQuery {
             | Self::Lag {}
             | Self::Screens {}
             | Self::OutputContracts {}
+            | Self::SourceContracts {}
             | Self::OutputArrived { .. }
             | Self::Sources {}
             | Self::SetupDraft {}
@@ -712,6 +715,8 @@ pub enum LookReply {
     Screens(ScreenSettings),
     /// Every output's mapping contract.
     OutputContracts(crate::OutputContractsView),
+    /// Every source's inbound contract.
+    SourceContracts(crate::SourceContractsView),
     /// What landed at one output.
     OutputArrived(crate::OutputArrivedView),
     /// Sources.
@@ -800,6 +805,7 @@ impl LookReply {
                 | (LookQuery::ReadLog { .. }, Self::Log(_))
                 | (LookQuery::Screens {}, Self::Screens(_))
                 | (LookQuery::OutputContracts {}, Self::OutputContracts(_))
+                | (LookQuery::SourceContracts {}, Self::SourceContracts(_))
                 | (LookQuery::OutputArrived { .. }, Self::OutputArrived(_))
                 | (LookQuery::Sources {}, Self::Sources(_))
                 | (LookQuery::Readings { .. }, Self::Readings(_))
@@ -885,6 +891,7 @@ impl LookReply {
             Self::Packages(v) => v.bundled.len().max(v.last.len()),
             Self::Documents(v) => v.documents.len().max(v.passages.len()),
             Self::OutputContracts(v) => v.outputs.len(),
+            Self::SourceContracts(v) => v.sources.len(),
             Self::OutputArrived(v) => v.items.len(),
             Self::RegisterMap(v) => v.proposals.len(),
             Self::Health(_) | Self::Screens(_) | Self::SetupDraft(_) => 0,

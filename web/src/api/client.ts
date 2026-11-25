@@ -16,6 +16,7 @@ import type {
   AskSetupView,
   PackagesView,
   OutputContractsView,
+  SourceContractsView,
   OutputArrivedView,
   UploadView,
   SchemaNamesView,
@@ -350,6 +351,10 @@ export class Client {
   }
   outputContracts(signal: AbortSignal | null = null): Promise<OutputContractsView> {
     return this.look({ operation: 'output_contracts' }, d.outputContractsView, signal);
+  }
+  /** Every source's inbound contract: its map rows, verdict, proposal and the tags it does not read. */
+  sourceContracts(signal: AbortSignal | null = null): Promise<SourceContractsView> {
+    return this.look({ operation: 'source_contracts' }, d.sourceContractsView, signal);
   }
 
   /** The packages that came with Kyubi and which are installed (the installers install them). */

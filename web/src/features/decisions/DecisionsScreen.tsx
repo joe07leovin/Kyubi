@@ -9,7 +9,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { EvidenceKind, LinkProposalsView, MappingEdit, UnsureTag, UnsureView, WaitingWrite } from '../../api/types';
 import { sequence, useEngineChange, type Outcome, refusedText } from '../../app/change';
-import { useDecisionCount, useWaitingContracts, useWaitingWrites } from '../../app/decisions';
+import { useBrokenSources, useDecisionCount, useWaitingContracts, useWaitingWrites } from '../../app/decisions';
 import { useUnsure } from '../../app/Naming';
 import { useEngine, usePoll } from '../../app/engine';
 import { Said, useLearning, useLearningChange, waitingVersions, type Waiting } from '../../app/learning';
@@ -31,7 +31,7 @@ import { en } from '../../strings/en';
 import { queryKeys } from '../../api/queryKeys';
 
 const d = en.decisions;
-type Filter = 'all' | 'names' | 'rules' | 'relationships' | 'ontology' | 'writes' | 'learning' | 'outputs';
+type Filter = 'all' | 'names' | 'rules' | 'relationships' | 'ontology' | 'writes' | 'learning' | 'outputs' | 'sources';
 
 interface Pending {
   readonly title: string;
@@ -57,6 +57,7 @@ export function DecisionsScreen() {
   const all = useDecisionCount();
   const waitingWrites = useWaitingWrites();
   const waitingContracts = useWaitingContracts();
+  const brokenSources = useBrokenSources();
   const writeTab: Tab<Filter> = { id: 'writes', label: d.kinds.writes, count: waitingWrites?.length };
   const tabs: Tab<Filter>[] = [
     { id: 'all', label: d.all, count: all },
@@ -67,6 +68,7 @@ export function DecisionsScreen() {
     ...(waitingWrites === undefined ? [] : [writeTab]),
     ...(learning.kind === 'ready' ? [{ id: 'learning' as const, label: d.kinds.learning, count: waitingModels.length }] : [{ id: 'learning' as const, label: d.kinds.learning, soon: en.site.soon }]),
     ...(waitingContracts === undefined ? [] : [{ id: 'outputs' as const, label: d.kinds.outputs, count: waitingContracts.length }]),
+    ...(brokenSources === undefined ? [] : [{ id: 'sources' as const, label: d.kinds.sources, count: brokenSources.length }]),
   ];
   const shown: Filter = tabs.find((x) => x.id === filter && x.soon === undefined)?.id ?? 'all';
   return <>
@@ -76,13 +78,13 @@ export function DecisionsScreen() {
     {pending === null || state.kind !== 'ready' ? null : (
       <Question pending={pending} kinds={state.data.evidence} busy={decide.busy} onCancel={() => { setPending(null); }} onConfirm={(evidence) => { decide.run(pending.view, pending.edits(evidence), () => { setPending(null); }); }} />
     )}
-    {shown === 'rules' || shown === 'learning' || shown === 'relationships' || shown === 'writes' || shown === 'outputs' ? null : (
+    {shown === 'rules' || shown === 'learning' || shown === 'relationships' || shown === 'writes' || shown === 'outputs' || shown === 'sources' ? null : (
       <Show state={state}>
         {(view) => {
           const ready = view.page.items.filter(confirmable);
           const next = view.page.next;
           if (view.total === 0) {
-            return shown === 'names' || waitingRules.length + waitingModels.length + (waitingLinks?.total ?? 0) + (waitingWrites?.length ?? 0) + (waitingContracts?.length ?? 0) === 0 ? <EmptyState text={d.empty} /> : null;
+            return shown === 'names' || waitingRules.length + waitingModels.length + (waitingLinks?.total ?? 0) + (waitingWrites?.length ?? 0) + (waitingContracts?.length ?? 0) + (brokenSources?.length ?? 0) === 0 ? <EmptyState text={d.empty} /> : null;
           }
           return <>
             {view.total > view.page.items.length ? (
@@ -105,6 +107,22 @@ export function DecisionsScreen() {
     {(shown === 'all' || shown === 'relationships') && waitingLinks !== null && waitingLinks.total > 0 ? <LinksWaiting view={waitingLinks} decide={linkDecide} /> : null}
     {shown === 'learning' && waitingModels.length === 0 ? <EmptyState text={d.empty} /> : null}
     {shown === 'outputs' && waitingContracts?.length === 0 ? <EmptyState text={d.empty} /> : null}
+    {shown === 'sources' && brokenSources?.length === 0 ? <EmptyState text={d.empty} /> : null}
+    {(shown === 'all' || shown === 'sources') && brokenSources !== undefined && brokenSources.length > 0 ? (
+      <table className="decisions">
+        <caption className="sr-only">{d.sourceKind}</caption>
+        <tbody>
+          <tr className="decision-group"><th colSpan={3} scope="colgroup"><span className="kind">{d.sourceKind}</span><strong>{d.sourcesBroken(brokenSources.length)}</strong></th></tr>
+          {brokenSources.map((s) => (
+            <tr key={s.source}>
+              <td>{s.source}</td>
+              <td className="help">{d.sourceBroken(s.broken_total, s.broken[0]?.why ?? '')}</td>
+              <td className="end"><a className="btn-2" href={`#/site?tab=in&selected=${encodeURIComponent(`source:${s.source}`)}`}>{d.openSource}</a></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    ) : null}
     {(shown === 'all' || shown === 'outputs') && waitingContracts !== undefined && waitingContracts.length > 0 ? (
       <table className="decisions">
         <caption className="sr-only">{d.contractKind}</caption>
@@ -121,7 +139,7 @@ export function DecisionsScreen() {
       </table>
     ) : null}
     {(shown === 'all' || shown === 'learning') && learning.kind === 'ready' && waitingModels.length > 0 ? <ModelsWaiting view={learning.data.view} waiting={waitingModels} /> : null}
-    {shown === 'names' || shown === 'learning' || shown === 'relationships' || shown === 'writes' || waitingRules.length === 0 ? null : (
+    {shown === 'names' || shown === 'learning' || shown === 'relationships' || shown === 'writes' || shown === 'sources' || waitingRules.length === 0 ? null : (
       <table className="decisions">
         <caption className="sr-only">{d.ruleKind}</caption>
         <tbody>

@@ -1587,6 +1587,27 @@ pub enum SetupEdit {
         /// The output.
         output: String,
     },
+    /// Change one line of a source's signed inbound contract: `part` now takes the source
+    /// `field` (a level of its names, or `level=name` for one confirmed name), or none to unmap
+    /// it. Engine work: reviewed against the contract in force, applied as its next version.
+    SourceContractLine {
+        /// The source.
+        source: String,
+        /// The source field.
+        field: String,
+        /// The central part (or `part=name`) it fills, or none to unmap the field.
+        #[serde(default)]
+        part: Option<String>,
+    },
+    /// Sign the inbound contract Kyubi proposes for `source`, exactly as shown. Engine work;
+    /// the contract in force (if any) runs until this is applied; a proposal that changed since
+    /// it was shown is refused.
+    SourceContractProposal {
+        /// The source.
+        source: String,
+        /// The digest of the proposal as shown.
+        digest: String,
+    },
 }
 
 /// A secret as typed. Its debug form and its serialized form in any reply never show it.
@@ -2119,7 +2140,10 @@ impl SetupDraft {
             // The engine brings a configured connection in with `opened`: it reads the configuration.
             SetupEdit::Open { .. } => return Err(invalid),
             // Contract changes are engine work on the signed contract, never a draft edit.
-            SetupEdit::ContractLine { .. } | SetupEdit::ContractProposal { .. } => {
+            SetupEdit::ContractLine { .. }
+            | SetupEdit::ContractProposal { .. }
+            | SetupEdit::SourceContractLine { .. }
+            | SetupEdit::SourceContractProposal { .. } => {
                 return Err(invalid);
             }
             SetupEdit::Test { id } | SetupEdit::Browse { id } => {
@@ -2172,6 +2196,8 @@ impl SetupDraft {
             | SetupEdit::Open { .. }
             | SetupEdit::ContractLine { .. }
             | SetupEdit::ContractProposal { .. }
+            | SetupEdit::SourceContractLine { .. }
+            | SetupEdit::SourceContractProposal { .. }
             | SetupEdit::Sign {} => "",
         };
         next.parts.insert(part.to_owned(), change.clone());

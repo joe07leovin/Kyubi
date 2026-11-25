@@ -1478,3 +1478,149 @@ fn what_arrived_at_an_output_that_is_not_configured_says_so_plainly_and_changes_
         "{view:?}"
     );
 }
+
+/// The upgrade on a real box: a site whose tags were placed by the naming pattern gets the
+/// inbound contract as Kyubi's proposal; signed, it keeps every placement; a name it no longer
+/// reads waits unplaced (placing by the pattern leaves it out), and the rest place.
+#[test]
+fn placed_tags_upgrade_to_a_signed_inbound_contract_and_a_name_it_does_not_read_waits() {
+    let dir = TempDir::new().unwrap();
+    let config = dublin_names(dir.path());
+    let ports = ports(&config);
+    let first = tag_pattern(&ports, None, api::TagShow::Waiting);
+    let mut pattern = first.pattern.clone();
+    for (position, level) in
+        pattern
+            .positions
+            .iter_mut()
+            .zip(["site", "area", "unit", "equipment", "signal"])
+    {
+        position.role = level.into();
+    }
+    pattern.positions[0]
+        .meanings
+        .insert("DUB".into(), "Dublin".into());
+    let evidence = first
+        .evidence
+        .iter()
+        .find(|e| !e.needs_shift)
+        .map(|e| e.id.clone())
+        .unwrap_or_default();
+    let place_all = |ports: &Ports| {
+        let view = tag_pattern(ports, Some(pattern.clone()), api::TagShow::Fit);
+        let edit = api::MappingEdit::Place {
+            pattern: pattern.clone(),
+            tags: vec![],
+            count: view.fit,
+            digest: view.fit_digest,
+            cells: Default::default(),
+            evidence: evidence.clone(),
+        };
+        let tester = person("tester");
+        run(async {
+            let reviewed = review(ports, &tester, change(view.view, edit))
+                .await
+                .unwrap();
+            apply(ports, &tester, reviewed).await.unwrap()
+        });
+        view.fit
+    };
+    assert_eq!(place_all(&ports), 16);
+    let look = |ports: &Ports| match ports
+        .look_now(api::LookQuery::SourceContracts {}, budget())
+        .unwrap()
+    {
+        api::LookReply::SourceContracts(v) => v,
+        other => panic!("{other:?}"),
+    };
+    let shown = look(&ports);
+    let one = shown.sources.first().unwrap().clone();
+    assert!(one.contract.is_none());
+    assert_eq!(one.verdict, api::SourceVerdict::NotSigned {});
+    assert_eq!(one.placed, 16);
+    let proposal = one.proposal.clone().unwrap();
+    assert!(
+        one.rows
+            .iter()
+            .any(|r| r.part == "machine" && r.field.as_deref() == Some("equipment"))
+    );
+    let alice = person("alice");
+    let signed = run(async {
+        step(
+            &ports,
+            &alice,
+            api::SetupEdit::SourceContractProposal {
+                source: one.source.clone(),
+                digest: proposal.digest.clone(),
+            },
+        )
+        .await
+        .unwrap()
+    });
+    assert_eq!(signed, api::Progress::Complete { result: None });
+    let after = look(&ports);
+    let now = &after.sources[0];
+    assert_eq!(
+        now.contract.as_ref().unwrap().cite,
+        format!("{}@1", one.source)
+    );
+    // Every placement kept: reproduced by the contract or kept as it is; none lost.
+    assert_eq!(now.placed, 16 + (2 - now.broken_total));
+    assert_eq!(now.kept, 0, "{now:?}");
+    // A person removes one machine's confirmed name: its tags wait as broken, never placed.
+    let pin = now
+        .contract
+        .as_ref()
+        .unwrap()
+        .lines
+        .iter()
+        .find(|l| l.field == "equipment=P101")
+        .unwrap()
+        .field
+        .clone();
+    run(async {
+        let done = step(
+            &ports,
+            &alice,
+            api::SetupEdit::SourceContractLine {
+                source: one.source.clone(),
+                field: pin,
+                part: None,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(done, api::Progress::Complete { result: None });
+    });
+    // Undo the placing; placing all again leaves the two P101 tags waiting with the reason.
+    let placed = tag_pattern(&ports, Some(pattern.clone()), api::TagShow::Placed);
+    let tester = person("tester");
+    run(async {
+        let undo = api::MappingEdit::Unplace {
+            tags: placed.rows.items.iter().map(|r| r.tag.clone()).collect(),
+        };
+        let reviewed = review(&ports, &tester, change(placed.view, undo))
+            .await
+            .unwrap();
+        apply(&ports, &tester, reviewed).await.unwrap();
+    });
+    assert_eq!(place_all(&ports), 14);
+    let waiting = tag_pattern(&ports, Some(pattern.clone()), api::TagShow::Waiting);
+    let held: Vec<_> = waiting
+        .rows
+        .items
+        .iter()
+        .filter(|r| r.why.starts_with("contract broken:"))
+        .map(|r| r.name.as_str())
+        .collect();
+    assert_eq!(held, ["DUB-PK1-U1-P101-PRS", "DUB-PK1-U1-P101-SPD"]);
+    let last = look(&ports);
+    assert_eq!(
+        last.sources[0].contract.as_ref().unwrap().cite,
+        format!("{}@2", one.source)
+    );
+    assert!(matches!(
+        last.sources[0].verdict,
+        api::SourceVerdict::SomeWait { .. }
+    ));
+}

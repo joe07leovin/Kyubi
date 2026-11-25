@@ -527,3 +527,156 @@ fn under_load_every_tag_is_sorted_exactly_once() {
     assert_eq!(sorted.placed + sorted.waiting.len(), names.len());
     assert_eq!(sorted.placed, names.len());
 }
+
+/// The screens' round: Kyubi proposes, a person signs exactly what was shown, a renamed device
+/// waits as broken and shows a proposal that would place it, a changed line is the next
+/// version, and a proposal that changed since it was shown is refused.
+#[test]
+fn propose_sign_drift_and_change_a_line_as_the_screens_do() {
+    let (central, settings, library) = setup();
+    let schema = library.get("sparkplug-paths").unwrap();
+    let mut tags: Vec<SourceTag> = sparkplug_points(BIRTHS).iter().map(|p| tag(p)).collect();
+    let fresh = |tags: &[SourceTag], prev: Option<&Signed>| {
+        propose_source(
+            "plant-mqtt",
+            tags,
+            &[schema],
+            None,
+            prev.map(|s| &s.schema),
+            &central,
+            &settings,
+        )
+        .ok()
+    };
+    let p = source_proposal(None, fresh(&tags, None), &tags, &central, &settings).unwrap();
+    let view = source_view("plant-mqtt", None, Some(&p), &tags, &central, &settings);
+    assert!(view.contract.is_none() && view.broken_total == 0);
+    assert_eq!(view.verdict, kyubi_engine_api::SourceVerdict::NotSigned {});
+    assert!(view.rows.iter().all(|r| !r.decided));
+    let shown = view.proposal.unwrap();
+    assert_eq!(shown.cite, "plant-mqtt@1");
+    assert!(view.fields.iter().any(|f| f.name == "device"));
+    let stale = source_edit(
+        None,
+        Some(&p),
+        &SourceEdit::Proposal { digest: "00" },
+        "a person",
+        &central,
+        &settings,
+    );
+    assert_eq!(stale.unwrap_err(), SourceEditError::Stale);
+    let (signed, change) = source_edit(
+        None,
+        Some(&p),
+        &SourceEdit::Proposal {
+            digest: &shown.digest,
+        },
+        "a person",
+        &central,
+        &settings,
+    )
+    .unwrap();
+    assert_eq!(
+        (signed.contract.cite(), change.before),
+        ("plant-mqtt@1".to_owned(), None)
+    );
+    // The device renamed: its tags wait as broken; every other tag still places.
+    tags.push(tag("GroupA/Edge1/Dev1b/speed"));
+    let again = source_proposal(
+        Some(&signed),
+        fresh(&tags, Some(&signed)),
+        &tags,
+        &central,
+        &settings,
+    )
+    .unwrap();
+    let view = source_view(
+        "plant-mqtt",
+        Some(&signed),
+        Some(&again),
+        &tags,
+        &central,
+        &settings,
+    );
+    assert_eq!(
+        view.broken_total, 2,
+        "the node metric and the renamed device"
+    );
+    assert!(view.broken.iter().any(|b| b.name == "GroupA/Edge1/Dev1b/speed"
+        && b.why == "contract broken: `GroupA/Edge1/Dev1b/speed`: device `Dev1b` is not in the contract"));
+    assert_eq!(view.placed, 8);
+    let shown = view.proposal.unwrap();
+    assert_eq!(shown.cite, "plant-mqtt@2");
+    let (v2, _) = source_edit(
+        Some(&signed),
+        Some(&again),
+        &SourceEdit::Proposal {
+            digest: &shown.digest,
+        },
+        "a person",
+        &central,
+        &settings,
+    )
+    .unwrap();
+    let view = source_view("plant-mqtt", Some(&v2), None, &tags, &central, &settings);
+    assert_eq!((view.broken_total, view.placed), (1, 9));
+    assert_eq!(
+        view.verdict,
+        kyubi_engine_api::SourceVerdict::SomeWait { waiting: 1 }
+    );
+    let machine = view.rows.iter().find(|r| r.part == "machine").unwrap();
+    assert_eq!(
+        (
+            machine.group.as_str(),
+            machine.field.as_deref(),
+            machine.decided
+        ),
+        ("tree", Some("device"), true)
+    );
+    assert!(machine.example.is_some() && machine.names >= 4);
+    let unit = view.rows.iter().find(|r| r.part == "unit").unwrap();
+    assert!(!unit.decided && unit.field.is_none());
+    // With nothing new waiting that a proposal would place, none is shown.
+    assert!(
+        source_proposal(
+            Some(&v2),
+            fresh(&tags, Some(&v2)),
+            &tags,
+            &central,
+            &settings
+        )
+        .is_none()
+    );
+    // A person maps the device to the machine by another name: the next version.
+    let (v3, change) = source_edit(
+        Some(&v2),
+        None,
+        &SourceEdit::Line {
+            field: "device=Dev1b",
+            part: Some("machine=Dev 1"),
+        },
+        "a person",
+        &central,
+        &settings,
+    )
+    .unwrap();
+    assert_eq!(v3.contract.cite(), "plant-mqtt@3");
+    assert_eq!(change.before.unwrap(), v2.contract.digest());
+    let inbound = Inbound::new(&v3.contract, &v3.schema, &central, &settings).unwrap();
+    assert!(
+        matches!(inbound.place("GroupA/Edge1/Dev1b/speed"), Placed::At(at) if at["machine"] == "Dev 1")
+    );
+    // A refused change leaves the contract as it was.
+    let bad = source_edit(
+        Some(&v3),
+        None,
+        &SourceEdit::Line {
+            field: "nope",
+            part: Some("site"),
+        },
+        "a person",
+        &central,
+        &settings,
+    );
+    assert!(matches!(bad, Err(SourceEditError::Refused(_))));
+}

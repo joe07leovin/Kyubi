@@ -126,3 +126,87 @@ pub struct ArrivedRow {
     /// The row or payload as text.
     pub text: String,
 }
+
+/// Every source's inbound contract: its names mapped into Kyubi's central schema by the same
+/// contract an output uses, read the other way (docs/designs/output-mapping.md, section 2c).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SourceContractsView {
+    /// One per source that sent names, in the order they are configured.
+    pub sources: Vec<SourceContractView>,
+}
+
+/// One source's contract, map, and the tags its contract does not read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SourceContractView {
+    /// The source's name.
+    pub source: String,
+    /// The one line at the top: not signed yet, places every tag, or some tags wait.
+    pub verdict: SourceVerdict,
+    /// The map as rows, one per central part, grouped by the object it belongs to (`group`,
+    /// in the central schema's order): which source field fills it, an example value from a
+    /// real tag, and whether a person has decided it.
+    pub rows: Vec<SourceMapRow>,
+    /// The signed contract; none until a person signs Kyubi's proposal.
+    pub contract: Option<ContractView>,
+    /// The contract Kyubi proposes (from the naming pattern, the source's own edge schema, the
+    /// places already confirmed and its guesses); never applied by itself.
+    pub proposal: Option<ContractView>,
+    /// The left side of the map: the source's own fields (the levels of its names).
+    pub fields: Vec<MapField>,
+    /// The right side of the map: Kyubi's central parts.
+    pub parts: Vec<MapPart>,
+    /// Tags the signed contract places.
+    pub placed: u64,
+    /// Tags placed before the contract that it does not reproduce; kept as they were.
+    pub kept: u64,
+    /// Tags the signed contract does not read ("contract broken: ..."): they wait unplaced.
+    /// At most the screens' bound; `broken_total` is the whole count.
+    pub broken: Vec<BrokenTag>,
+    /// How many tags wait because the contract does not read them.
+    pub broken_total: u64,
+}
+
+/// One tag the source's contract does not read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BrokenTag {
+    /// The source's own name for it.
+    pub name: String,
+    /// Why it waits: `contract broken: ...` or `refused: ...`.
+    pub why: String,
+}
+
+/// What a source's contract does now, in one line.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
+pub enum SourceVerdict {
+    /// No contract signed yet; Kyubi's proposal waits for a person.
+    NotSigned {},
+    /// The contract places every tag the source sent.
+    PlacesEverything {},
+    /// Some tags wait unplaced because the contract does not read them.
+    SomeWait {
+        /// How many wait.
+        waiting: u64,
+    },
+}
+
+/// One row of a source's map: a central part and the source field that fills it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SourceMapRow {
+    /// The object it belongs to (the central group, `tree`, `reading`).
+    pub group: String,
+    /// The central part.
+    pub part: String,
+    /// The source field that fills it (signed, else proposed); none when nothing does.
+    pub field: Option<String>,
+    /// A value it takes from a real tag, as an example; none when no tag gives one.
+    pub example: Option<String>,
+    /// Names a person confirmed for this part (pins), counted.
+    pub names: u64,
+    /// Whether a person decided it: a signed line; false for a proposed or an empty row.
+    pub decided: bool,
+}

@@ -128,6 +128,21 @@ describe('Decisions', () => {
     expect(screen.queryByText('example-uns')).toBeNull();
   });
 
+  it('lists a source whose contract no longer reads some tags, opening its source', async () => {
+    window.location.hash = '#/decisions?filter=sources';
+    const why = 'contract broken: `G/N/D1b/speed`: device `D1b` is not in the contract';
+    const base = { contract: null, proposal: null, rows: [], fields: [], parts: [], placed: 6, kept: 0 };
+    const sources = { sources: [
+      { ...base, source: 'example-mqtt', verdict: { state: 'some_wait', waiting: 2 }, broken: [{ name: 'G/N/D1b/speed', why }], broken_total: 2 },
+      { ...base, source: 'example-plc', verdict: { state: 'places_everything' }, broken: [], broken_total: 0 },
+    ] };
+    render(engineFor(engine({ 'look:source_contracts': ok(sources) }), <DecisionsScreen />).node);
+    const open = await screen.findByRole('link', { name: d.openSource });
+    expect(open.getAttribute('href')).toBe('#/site?tab=in&selected=source%3Aexample-mqtt');
+    expect(screen.getByText(d.sourceBroken(2, why))).toBeTruthy();
+    expect(screen.queryByText('example-plc')).toBeNull();
+  });
+
   it('leaves the Rules filter out when this Kyubi does not answer for rules', async () => {
     render(engineFor(engine({ 'look:rules': refuse(400, 'unsupported') }), <DecisionsScreen />).node);
     await screen.findByRole('table', { name: d.names });

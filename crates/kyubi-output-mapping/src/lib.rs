@@ -42,9 +42,13 @@ pub use export::{Exported, export};
 pub use fit::{Fit, fit};
 pub use settings::{Settings, SourceSettings};
 pub use source::{
-    Inbound, Placed, Shape, Sorted, SourceProposal, SourceTag, parts_of, propose_source, schema_id,
+    Inbound, Placed, Shape, Signed, Sorted, SourceProposal, SourceTag, parts_of, propose_source,
+    schema_id,
 };
-pub use view::{contract_view, fit_view, output_view, with_line};
+pub use view::{
+    SourceEdit, SourceEditError, contract_view, fit_view, output_view, propose_for, shape_of,
+    source_edit, source_proposal, source_tag, source_view, with_line,
+};
 
 /// Why a file, mapping or description was refused, in plain words.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

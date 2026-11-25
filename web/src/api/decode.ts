@@ -1,6 +1,6 @@
 // The one checked boundary: every byte from the engine is parsed here into the types in
 // types.ts or refused. Type assertions are allowed in this file only, and only after a check.
-import type { SiteLevelChoice, DraftCertificate, ContractLine, ContractView, FitView, MapField, MapPart, ArrivedRow, OutputArrivedView, OutputContractView, OutputContractsView,
+import type { SiteLevelChoice, DraftCertificate, ContractLine, ContractView, FitView, MapField, MapPart, ArrivedRow, OutputArrivedView, OutputContractView, OutputContractsView, BrokenTag, SourceContractView, SourceContractsView, SourceMapRow, SourceVerdict,
   NamePattern, PatternPosition, PatternValue, PatternColumn, MeasureProposal, PositionProposal, PatternRow, TagPatternView, SyntaxToken, SyntaxDiagnostic, SyntaxSuggestion, SyntaxView,
   GroupBy,
   NameGroup,
@@ -754,6 +754,34 @@ export const outputArrivedView = object<OutputArrivedView>({
   items: list(object<ArrivedRow>({ place: text, text })),
   next: nullable(text),
   unavailable: nullable(text),
+});
+/** A source's verdict is one of three states; each carries only its own fields. */
+const sourceVerdict: Decoder<SourceVerdict> = (value, path) => {
+  if (!isRecord(value)) {
+    throw new ShapeError(path);
+  }
+  switch (value.state) {
+    case 'not_signed':
+      return { state: 'not_signed' };
+    case 'places_everything':
+      return { state: 'places_everything' };
+    case 'some_wait':
+      return { state: 'some_wait', waiting: count(value.waiting, `${path}.waiting`) };
+    default:
+      throw new ShapeError(`${path}.state`);
+  }
+};
+export const sourceContractsView = object<SourceContractsView>({
+  sources: list(object<SourceContractView>({
+    source: text, verdict: sourceVerdict,
+    rows: list(object<SourceMapRow>({ group: text, part: text, field: nullable(text), example: nullable(text), names: count, decided: flag })),
+    contract: nullable(contractView), proposal: nullable(contractView),
+    fields: list(object<MapField>({ name: text, kind: text, required: flag })),
+    parts: list(object<MapPart>({ name: text, group: text })),
+    placed: count, kept: count,
+    broken: list(object<BrokenTag>({ name: text, why: text })),
+    broken_total: count,
+  })),
 });
 export const outputContractsView = object<OutputContractsView>({
   outputs: list(object<OutputContractView>({

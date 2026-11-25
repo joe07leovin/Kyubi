@@ -889,6 +889,19 @@ impl Ports {
         // The same checks the store makes; a refused edit is refused here, before any review.
         if let api::SetupEdit::Open { id } = &edit {
             self.opened(&draft, id, person, now)?;
+        } else if let api::SetupEdit::SourceContractLine { source, .. }
+        | api::SetupEdit::SourceContractProposal { source, .. } = &edit
+        {
+            // Checked against the contract in force when applied; here only that the source
+            // sent names.
+            if !self
+                .source_contracts_view()?
+                .sources
+                .iter()
+                .any(|s| &s.source == source)
+            {
+                return Err(api::Error::NotFound);
+            }
         } else if matches!(
             edit,
             api::SetupEdit::ContractLine { .. } | api::SetupEdit::ContractProposal { .. }
@@ -973,6 +986,13 @@ impl Ports {
             api::SetupEdit::ContractLine { .. } | api::SetupEdit::ContractProposal { .. }
         ) {
             return self.change_contract(edit, person.as_str());
+        }
+        if matches!(
+            edit,
+            api::SetupEdit::SourceContractLine { .. }
+                | api::SetupEdit::SourceContractProposal { .. }
+        ) {
+            return self.change_source_contract(edit, person.as_str());
         }
         if matches!(edit, api::SetupEdit::Sign {}) {
             let (view, draft) = self.setup_draft()?;

@@ -19,6 +19,13 @@ export function useWaitingContracts() {
   return contracts.kind === 'ready' ? contracts.data.outputs.filter((o) => o.proposal !== null) : undefined;
 }
 
+/** Sources whose signed inbound contract no longer reads some of their tags (a new level, a
+ * renamed device): those tags wait unplaced until a person re-maps them. */
+export function useBrokenSources() {
+  const [sources] = usePoll((client, signal) => client.sourceContracts(signal), 'source-contracts');
+  return sources.kind === 'ready' ? sources.data.sources.filter((s) => s.verdict.state === 'some_wait') : undefined;
+}
+
 export function useDecisionCount(): number | undefined {
   const { settings } = useEngine();
   const [names] = usePoll((client, signal) => client.unsure({ after: null, limit: settings.page_items }, signal), 'unsure:');
@@ -27,8 +34,9 @@ export function useDecisionCount(): number | undefined {
   const writes = useWaitingWrites();
   const [links] = usePoll((client, signal) => client.linkProposals(signal), 'link-proposals');
   const contracts = useWaitingContracts();
+  const broken = useBrokenSources();
   if (names.kind !== 'ready') {
     return undefined;
   }
-  return names.data.total + (rules.kind === 'ready' ? rules.data.items.filter((r) => r.waiting).length : 0) + (learning.kind === 'ready' ? waitingVersions(learning.data).length : 0) + (links.kind === 'ready' ? links.data.total : 0) + (writes?.length ?? 0) + (contracts?.length ?? 0);
+  return names.data.total + (rules.kind === 'ready' ? rules.data.items.filter((r) => r.waiting).length : 0) + (learning.kind === 'ready' ? waitingVersions(learning.data).length : 0) + (links.kind === 'ready' ? links.data.total : 0) + (writes?.length ?? 0) + (contracts?.length ?? 0) + (broken?.length ?? 0);
 }

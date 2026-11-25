@@ -315,6 +315,7 @@ export type LookQuery =
   | { readonly operation: 'ask_setup' }
   | { readonly operation: 'packages' }
   | { readonly operation: 'output_contracts' }
+  | { readonly operation: 'source_contracts' }
   | { readonly operation: 'output_arrived'; readonly output: string; readonly after?: string };
 
 /** A schema's structure and one sample signal as published, from the engine's real encoder. */
@@ -521,7 +522,11 @@ export type SetupEdit =
   /** Map one field of a signed output's contract from a central part, or unmap it (null). */
   | { readonly edit: 'contract_line'; readonly output: string; readonly field: string; readonly part: string | null }
   /** Sign the contract change Kyubi proposes for an output because the model grew. */
-  | { readonly edit: 'contract_proposal'; readonly output: string };
+  | { readonly edit: 'contract_proposal'; readonly output: string }
+  /** Map one source field (or `level=name`) into a central part (or `part=name`), or unmap it. */
+  | { readonly edit: 'source_contract_line'; readonly source: string; readonly field: string; readonly part: string | null }
+  /** Sign the inbound contract Kyubi proposes for a source, exactly as shown (its digest). */
+  | { readonly edit: 'source_contract_proposal'; readonly source: string; readonly digest: string };
 
 /** The existing front-door status view, only the fields used by these screens. */
 export interface OutputView {
@@ -940,6 +945,27 @@ export interface OutputContractView {
   readonly fields: readonly MapField[];
 }
 export interface OutputContractsView { readonly outputs: readonly OutputContractView[] }
+/** Each source's inbound contract: its names mapped into the central schema, read the other way. */
+export type SourceVerdict =
+  | { readonly state: 'not_signed' }
+  | { readonly state: 'places_everything' }
+  | { readonly state: 'some_wait'; readonly waiting: number };
+export interface SourceMapRow { readonly group: string; readonly part: string; readonly field: string | null; readonly example: string | null; readonly names: number; readonly decided: boolean }
+export interface BrokenTag { readonly name: string; readonly why: string }
+export interface SourceContractView {
+  readonly source: string;
+  readonly verdict: SourceVerdict;
+  readonly rows: readonly SourceMapRow[];
+  readonly contract: ContractView | null;
+  readonly proposal: ContractView | null;
+  readonly fields: readonly MapField[];
+  readonly parts: readonly MapPart[];
+  readonly placed: number;
+  readonly kept: number;
+  readonly broken: readonly BrokenTag[];
+  readonly broken_total: number;
+}
+export interface SourceContractsView { readonly sources: readonly SourceContractView[] }
 /** What actually landed at one output's target, newest first; bounded and paged, read-only. */
 export interface ArrivedRow { readonly place: string; readonly text: string }
 export interface OutputArrivedView { readonly output: string; readonly items: readonly ArrivedRow[]; readonly next: string | null; readonly unavailable: string | null }

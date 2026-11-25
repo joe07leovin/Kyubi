@@ -2286,6 +2286,7 @@ impl Ports {
                 at_ms: (self.now)().get(),
             })),
             Q::OutputContracts {} => self.contracts_view().map(R::OutputContracts),
+            Q::SourceContracts {} => self.source_contracts_view().map(R::SourceContracts),
             Q::OutputArrived { output, after } => self
                 .arrived_view(output.as_str(), after.clone())
                 .map(R::OutputArrived),
@@ -3267,6 +3268,9 @@ mod setup;
 
 #[path = "front_door_output_fit.rs"]
 pub(crate) mod output_fit;
+
+#[path = "front_door_source_fit.rs"]
+mod source_fit;
 
 #[path = "front_door_ask_setup.rs"]
 mod ask_setup_port;

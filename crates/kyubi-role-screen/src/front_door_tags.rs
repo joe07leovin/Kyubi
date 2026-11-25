@@ -15,7 +15,7 @@ fn place_of(p: &Prepared, row: &RawMappingRow) -> Vec<(String, String)> {
 
 impl Ports {
     /// The tags as the Tags screen reads them, with their newest values.
-    fn tag_items(
+    pub(super) fn tag_items(
         &self,
         p: &Prepared,
     ) -> Result<Vec<kyubi_front_door::tag_pattern::Item>, api::Error> {
@@ -51,6 +51,7 @@ impl Ports {
                 );
             }
         }
+        let waits = self.contract_waits(p);
         Ok(p.rows
             .iter()
             .filter(|row| MappingStatus::parse(&row.status) != Some(MappingStatus::Ignore))
@@ -60,12 +61,16 @@ impl Ports {
                     .get(&(row.device.clone(), row.address.clone()))
                     .cloned()
                     .unwrap_or((None, None));
-                let guess: Vec<String> = row
+                let guessed: Vec<(String, String)> = row
                     .guessed
                     .split(';')
-                    .filter_map(|pair| pair.split_once('=').map(|(_, v)| v.trim().to_owned()))
-                    .filter(|v| !v.is_empty())
+                    .filter_map(|pair| {
+                        pair.split_once('=')
+                            .map(|(c, v)| (c.trim().to_owned(), v.trim().to_owned()))
+                    })
+                    .filter(|(_, v)| !v.is_empty())
                     .collect();
+                let guess: Vec<String> = guessed.iter().map(|(_, v)| v.clone()).collect();
                 kyubi_front_door::tag_pattern::Item {
                     tag: api::TagRef {
                         device: row.device.clone(),
@@ -75,6 +80,14 @@ impl Ports {
                     unit: (!row.uom.trim().is_empty()).then(|| row.uom.trim().to_owned()),
                     placed,
                     place: if placed { Vec::new() } else { guess },
+                    guessed: if placed { Vec::new() } else { guessed },
+                    held: if placed {
+                        None
+                    } else {
+                        waits
+                            .get(&(row.device.clone(), row.address.clone()))
+                            .cloned()
+                    },
                     cells: if placed { place_of(p, row) } else { Vec::new() },
                     why: if placed {
                         String::new()
@@ -234,12 +247,17 @@ impl Ports {
                 if cells.values().any(|v| v.trim().is_empty() || !plain(v)) {
                     return Err(api::Reason::ValueNotPlain.into());
                 }
+                // A tag its source's signed contract does not read waits: never placed here.
+                let waits = self.contract_waits(p);
+                let held =
+                    |r: &RawMappingRow| waits.contains_key(&(r.device.clone(), r.address.clone()));
                 let chosen: Vec<usize> = if tags.is_empty() {
                     p.rows
                         .iter()
                         .enumerate()
                         .filter(|(_, r)| {
                             is_unsure(r)
+                                && !held(r)
                                 && MappingStatus::parse(&r.status) != Some(MappingStatus::Ignore)
                         })
                         .filter(|(_, r)| pattern.place(r.source_name()).is_ok())
@@ -249,7 +267,7 @@ impl Ports {
                     tags.iter()
                         .map(|t| {
                             index(t)
-                                .filter(|&i| is_unsure(&p.rows[i]))
+                                .filter(|&i| is_unsure(&p.rows[i]) && !held(&p.rows[i]))
                                 .ok_or(api::Error::NotFound)
                         })
                         .collect::<Result<_, _>>()?

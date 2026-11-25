@@ -28,11 +28,18 @@ impl Edits {
     }
 }
 
-pub(crate) fn edited(edits: &Edits) -> Result<OutputContractsView, Error> {
+/// The central schema, the shipped limits and the edge-schema library beside the repository,
+/// as the simulator reads them for outputs and sources alike.
+pub(crate) fn library() -> Result<(Central, Settings, Library), Error> {
     let central = Central::shipped().map_err(|_| Error::Unavailable)?;
     let settings = Settings::shipped().map_err(|_| Error::Unavailable)?;
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context/edge");
     let library = Library::load(&folder, &central, &settings).map_err(|_| Error::Unavailable)?;
+    Ok((central, settings, library))
+}
+
+pub(crate) fn edited(edits: &Edits) -> Result<OutputContractsView, Error> {
+    let (central, _, library) = library()?;
     let held: BTreeSet<String> = central.groups().iter().map(|g| g.name.clone()).collect();
     let mut outputs = Vec::new();
     for (name, schema, paused) in [

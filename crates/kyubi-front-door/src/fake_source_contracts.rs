@@ -1,0 +1,328 @@
+//! The simulated sources' inbound contracts, made by the real library from the shipped edge
+//! schemas (EXAMPLE sources, no plant names): the EXAMPLE PLC whose tags Site › Tags places by
+//! its naming pattern (no contract signed yet: Kyubi's proposal, every placement kept), and a
+//! Sparkplug-shaped source signed from its first births whose later births renamed a device and
+//! gave a metric a folder level: those tags wait as "contract broken", the rest keep flowing.
+//! Inbound contract edits apply here as the engine applies them (review, apply, next version).
+use crate::tag_pattern::Item;
+use kyubi_engine_api::{Error, NamePattern, SetupEdit, SourceContractsView};
+use kyubi_output_mapping::{
+    Central, EdgeSchema, Settings, Signed, SourceEdit, SourceEditError, SourceTag, propose_for,
+    source_edit, source_tag, source_view,
+};
+use std::collections::BTreeMap;
+
+/// The Sparkplug-shaped EXAMPLE source.
+pub(crate) const SPARKPLUG: &str = "simulated-sparkplug";
+/// Who signed the simulator's first contract.
+const SIGNER: &str = "simulated person";
+
+/// The EXAMPLE Sparkplug points (group / edge node / device / metric) as first born.
+const BORN: [&str; 6] = [
+    "ExampleGroup/Edge1/Dev1/speed",
+    "ExampleGroup/Edge1/Dev1/temperature",
+    "ExampleGroup/Edge1/Dev2/level",
+    "ExampleGroup/Edge2/Dev3/pressure",
+    "ExampleGroup/Edge2/Dev3/flow",
+    "ExampleGroup/Edge2/Dev3/running",
+];
+/// Later births: a renamed device and a metric with a folder level.
+const LATER: [&str; 2] = [
+    "ExampleGroup/Edge1/Dev1b/speed",
+    "ExampleGroup/Edge2/Dev3/Motor/current",
+];
+
+fn plain(names: &[&str]) -> Vec<SourceTag> {
+    names
+        .iter()
+        .map(|n| SourceTag {
+            name: (*n).to_owned(),
+            ..SourceTag::default()
+        })
+        .collect()
+}
+
+/// Inbound contracts signed in the simulator, by source.
+#[derive(Debug, Clone)]
+pub(crate) struct Sources {
+    signed: BTreeMap<String, Signed>,
+}
+
+impl Default for Sources {
+    /// The Sparkplug-shaped source signed from its first births.
+    fn default() -> Self {
+        let mut signed = BTreeMap::new();
+        if let Ok((central, settings, library)) = crate::fake_contracts::library()
+            && let Some(card) = library.get("sparkplug-paths")
+            && let Some(p) = propose_for(
+                SPARKPLUG,
+                &plain(&BORN),
+                Some(card),
+                None,
+                None,
+                None,
+                &central,
+                &settings,
+            )
+            && let Ok((s, _)) = source_edit(
+                None,
+                Some(&p),
+                &SourceEdit::Proposal {
+                    digest: &p.contract.digest(),
+                },
+                SIGNER,
+                &central,
+                &settings,
+            )
+        {
+            signed.insert(SPARKPLUG.to_owned(), s);
+        }
+        Self { signed }
+    }
+}
+
+/// One simulated source: its name, tags, card edge schema and the pattern on Tags.
+struct One<'a> {
+    source: String,
+    tags: Vec<SourceTag>,
+    card: Option<&'a EdgeSchema>,
+    pattern: Option<&'a NamePattern>,
+}
+
+fn sources<'a>(
+    items: &[Item],
+    pattern: &'a NamePattern,
+    library: &'a kyubi_output_mapping::Library,
+    settings: &Settings,
+) -> Vec<One<'a>> {
+    let fallback: Vec<&EdgeSchema> = library
+        .get(&settings.source.default_edge_schema)
+        .into_iter()
+        .collect();
+    let plc = items
+        .first()
+        .map(|i| i.tag.device.clone())
+        .unwrap_or_default();
+    vec![
+        One {
+            tags: items
+                .iter()
+                .map(|i| source_tag(&i.name, i.placed, &i.cells, &i.guessed, &fallback))
+                .collect(),
+            source: plc,
+            card: None,
+            pattern: Some(pattern),
+        },
+        One {
+            source: SPARKPLUG.into(),
+            tags: plain(&[&BORN[..], &LATER[..]].concat()),
+            card: library.get("sparkplug-paths"),
+            pattern: None,
+        },
+    ]
+}
+
+impl Sources {
+    fn proposal(
+        &self,
+        one: &One<'_>,
+        library: &kyubi_output_mapping::Library,
+        central: &Central,
+        settings: &Settings,
+    ) -> Option<kyubi_output_mapping::SourceProposal> {
+        propose_for(
+            &one.source,
+            &one.tags,
+            one.card,
+            library.get(&settings.source.default_edge_schema),
+            one.pattern,
+            self.signed.get(&one.source),
+            central,
+            settings,
+        )
+    }
+
+    /// Every simulated source's contract view.
+    pub(crate) fn view(
+        &self,
+        items: &[Item],
+        pattern: &NamePattern,
+    ) -> Result<SourceContractsView, Error> {
+        let (central, settings, library) = crate::fake_contracts::library()?;
+        Ok(SourceContractsView {
+            sources: sources(items, pattern, &library, &settings)
+                .iter()
+                .map(|one| {
+                    let proposal = self.proposal(one, &library, &central, &settings);
+                    source_view(
+                        &one.source,
+                        self.signed.get(&one.source),
+                        proposal.as_ref(),
+                        &one.tags,
+                        &central,
+                        &settings,
+                    )
+                })
+                .collect(),
+        })
+    }
+
+    /// Apply one inbound contract edit by `by`, as the engine does.
+    pub(crate) fn edit(
+        &mut self,
+        items: &[Item],
+        pattern: &NamePattern,
+        edit: &SetupEdit,
+        by: &str,
+    ) -> Result<(), Error> {
+        let (central, settings, library) = crate::fake_contracts::library()?;
+        let (source, change) = match edit {
+            SetupEdit::SourceContractLine {
+                source,
+                field,
+                part,
+            } => (
+                source,
+                SourceEdit::Line {
+                    field,
+                    part: part.as_deref(),
+                },
+            ),
+            SetupEdit::SourceContractProposal { source, digest } => {
+                (source, SourceEdit::Proposal { digest })
+            }
+            _ => return Err(Error::InvalidRequest),
+        };
+        let all = sources(items, pattern, &library, &settings);
+        let one = all
+            .iter()
+            .find(|o| &o.source == source)
+            .ok_or(Error::NotFound)?;
+        let proposal = self.proposal(one, &library, &central, &settings);
+        let (signed, _) = source_edit(
+            self.signed.get(source),
+            proposal.as_ref(),
+            &change,
+            by,
+            &central,
+            &settings,
+        )
+        .map_err(|e| match e {
+            SourceEditError::Missing => Error::NotFound,
+            SourceEditError::Stale => Error::Conflict,
+            SourceEditError::Refused(_) => Error::InvalidRequest,
+        })?;
+        self.signed.insert(source.clone(), signed);
+        Ok(())
+    }
+
+    /// Whether `source` is one the simulator has.
+    pub(crate) fn has(&self, items: &[Item], source: &str) -> bool {
+        source == SPARKPLUG || items.first().is_some_and(|i| i.tag.device == source)
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    fn pattern() -> NamePattern {
+        NamePattern {
+            separator: "-".into(),
+            positions: ["site", "area", "equipment", "signal"]
+                .iter()
+                .map(|role| kyubi_engine_api::PatternPosition {
+                    role: (*role).into(),
+                    typed: false,
+                    meanings: BTreeMap::new(),
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn the_simulator_proposes_signs_shows_drift_and_applies_a_line() {
+        let mut items = crate::fake_tags::items(0);
+        // One tag already placed: it is kept through the upgrade.
+        items[0].placed = true;
+        items[0].cells = crate::fake_tags::LEVELS
+            .iter()
+            .zip(items[0].name.split('-'))
+            .map(|((l, _), v)| ((*l).to_owned(), v.to_owned()))
+            .collect();
+        let pattern = pattern();
+        let mut sources = Sources::default();
+        let v = sources.view(&items, &pattern).unwrap();
+        assert_eq!(v.sources.len(), 2);
+        let plc = &v.sources[0];
+        assert!(plc.contract.is_none());
+        let proposal = plc.proposal.as_ref().unwrap();
+        assert_eq!(plc.verdict, kyubi_engine_api::SourceVerdict::NotSigned {});
+        assert!(
+            plc.rows
+                .iter()
+                .any(|r| r.part == "machine" && r.field.as_deref() == Some("equipment"))
+        );
+        // The Sparkplug source: signed, two tags wait as broken, the rest flow.
+        let sp = &v.sources[1];
+        assert_eq!(sp.contract.as_ref().unwrap().cite, "simulated-sparkplug@1");
+        assert_eq!(sp.broken_total, 2);
+        assert!(
+            sp.broken
+                .iter()
+                .all(|b| b.why.starts_with("contract broken:"))
+        );
+        assert_eq!(sp.placed, 6);
+        // A person signs the PLC's proposal exactly as shown; a stale digest is refused.
+        let plc_name = plc.source.clone();
+        let stale = SetupEdit::SourceContractProposal {
+            source: plc_name.clone(),
+            digest: "00".into(),
+        };
+        assert_eq!(
+            sources.edit(&items, &pattern, &stale, "a person"),
+            Err(Error::Conflict)
+        );
+        let sign = SetupEdit::SourceContractProposal {
+            source: plc_name.clone(),
+            digest: proposal.digest.clone(),
+        };
+        sources.edit(&items, &pattern, &sign, "a person").unwrap();
+        let v = sources.view(&items, &pattern).unwrap();
+        let plc = &v.sources[0];
+        assert_eq!(plc.contract.as_ref().unwrap().cite, format!("{plc_name}@1"));
+        assert_eq!(plc.placed as usize, items.len() - plc.broken_total as usize);
+        // A changed line is the next version.
+        let line = SetupEdit::SourceContractLine {
+            source: plc_name.clone(),
+            field: "signal".into(),
+            part: Some("unit".into()),
+        };
+        sources.edit(&items, &pattern, &line, "a person").unwrap();
+        let v = sources.view(&items, &pattern).unwrap();
+        assert_eq!(
+            v.sources[0].contract.as_ref().unwrap().cite,
+            format!("{plc_name}@2")
+        );
+        // An unknown source is not found; a hostile line is refused whole.
+        let nope = SetupEdit::SourceContractLine {
+            source: "nope".into(),
+            field: "x".into(),
+            part: None,
+        };
+        assert_eq!(
+            sources.edit(&items, &pattern, &nope, "a person"),
+            Err(Error::NotFound)
+        );
+        let bad = SetupEdit::SourceContractLine {
+            source: plc_name,
+            field: "signal\u{0}".into(),
+            part: Some("site".into()),
+        };
+        assert_eq!(
+            sources.edit(&items, &pattern, &bad, "a person"),
+            Err(Error::InvalidRequest)
+        );
+    }
+}

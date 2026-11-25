@@ -16,6 +16,17 @@ use crate::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
+/// One source's signed inbound contract with its own edge schema (its shape), kept where the
+/// engine reads it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Signed {
+    /// The source's own edge schema.
+    pub schema: EdgeSchema,
+    /// The contract in force.
+    pub contract: Contract,
+}
+
 /// Where one tag goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Placed {
