@@ -1,15 +1,19 @@
 # Site exclusion: one writer per site, settled by a witness (audit N02)
 
-Status: design for the owner's review. Nothing is built.
+Status: confirmed by the owner (with the witness change below) and built: `kyubi-lease`,
+`kyubi-broker`, the write gateway's `[lease]`, `kyubi standby take-over --gateway`.
 
 **Problem (N02).** Today the takeover seals a higher fencing number in the standby's own
 files, and each write package keeps its own fence file. If the old primary is cut off, its
 folder never sees the new number, so both boxes can write. A higher number on one disk does not
 exclude the other box.
 
-**Decision (given).** A warm standby holds a **lease**. A **witness** that both boxes reach
-settles a split. The witness can be a Kubernetes Lease, a small Pi or the broker. Kyubi is
-never Kubernetes-only: the witness is one small interface with more than one implementation.
+**Decision (owner).** A warm standby holds a **lease**. A **witness** that both boxes reach
+settles a split. The default witness is **Kyubi's own broker with the lease built in, on a
+third machine** (a small Pi); a **Kubernetes Lease** is the second, when the boxes run in a
+cluster. Refused: a plain or third-party MQTT broker, and a witness on the primary or the
+standby (a box refuses to start with that setup and says why). Kyubi is never
+Kubernetes-only.
 
 ## Who holds what
 
@@ -55,24 +59,43 @@ witness again. A request replayed from before a takeover carries the old fence n
 gateway and the packages both refuse it. Manual hand-over (`kyubi standby take-over`) becomes
 "take the lease at the witness" and still needs a person.
 
-## The witness: one interface, three implementations
+## The witness: one interface, two implementations
 
-`acquire(holder, seen_gen)`, `renew(holder, gen)`, `read()`. Each takes one compare-and-swap.
+`read()`, `acquire(holder, ttl)`, `renew(holder, generation, ttl)`. Each is one
+compare-and-swap at the witness.
 
-1. **Kubernetes Lease** (`coordination.k8s.io/v1`). The swap is on `resourceVersion`. Used
-   when the boxes run in a cluster.
-2. **Small Pi**: `kyubi witness`, a tiny service that keeps the lease in its own sealed log
-   and does the swap itself. This is the default for plant sites, and it is what keeps Kyubi
-   off Kubernetes-only.
-3. **Broker**: only Kyubi's own broker, with a lease topic it swaps atomically. A plain MQTT
-   broker has no compare-and-swap (a retained message is last-writer-wins), so it is **not** a
-   witness and is refused as one.
+1. **Kyubi's broker** (the default, `kyubi-broker` on a third machine). The lease is a service
+   on its `$kyubi/lease/<name>` topics: a box publishes a request with its own answer topic as
+   the response topic, and the broker answers there and keeps the state retained. The swap is
+   the broker's own lock. A box may ask only as its own user. A new tenure's generation is
+   written to disk before it is granted, and a restarted broker gives no lease until the
+   longest could have run out. The box checks that the broker says it keeps leases (a CONNACK
+   user property): a plain or third-party MQTT broker has no compare-and-swap (a retained
+   message is last-writer-wins) and is refused.
+2. **Kubernetes Lease** (`coordination.k8s.io/v1`). The swap is on `resourceVersion`, the
+   generation is `leaseTransitions`. The API server does not judge expiry, so a box takes a
+   lease only after it has itself seen it unchanged for its length plus the drift allowance
+   (no clocks are compared).
 
-## To prove it (when built)
+## The proof (as built)
 
-- Two live gateways on separate disks, one disposable write target, and a scripted
-  partition (network namespaces). The old primary's writes stop before the new one's first
-  write.
-- Witness down: no box writes.
-- A replayed old request is refused after a restart.
-- Settings that break the margin rule are refused at start.
+`crates/kyubi-broker/tests/partition.rs` (broker witness) and
+`crates/kyubi-lease/tests/partition.rs` (Kubernetes Lease against a fake API server with a
+`resourceVersion` compare-and-swap). In each, two boxes run the gateway's lease keeper and a
+writer, each with its own folder and its own TCP link to the witness. They write to one
+disposable target that keeps the highest fencing number on its own disk.
+
+- **Partition.** Box A's link is cut by dropping the proxy's connections, and a person hands
+  over. A's last write comes 1.6 to 1.75 s after the cut (ttl - margin = 2.2 s). B's first
+  write comes 3.6 s (broker) or 4.5 s (Kubernetes) after it, and every write carries its
+  tenure.
+- **Witness down** (broker stopped, or the API server answering 503). The last write comes
+  within 1.6 to 1.7 s, and none after.
+- **Restart.** A replayed request with the old number is refused, also by a restarted target.
+  The restarted old primary does not write. After a broker restart, B holds a new tenure (3),
+  and a number below it is refused once B has written.
+- **Refused at start.** A margin that breaks the rule for the longest write, a witness on
+  either box, two witnesses, or none.
+
+**Limits of this proof.** The boxes are lease keepers and writers inside one test process, not
+two gateway processes. The partition is a cut TCP link, not network namespaces.

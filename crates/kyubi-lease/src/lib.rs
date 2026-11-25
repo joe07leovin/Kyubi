@@ -17,6 +17,7 @@
 
 use std::time::Duration;
 
+pub mod broker;
 pub mod k8s;
 pub mod keeper;
 /// Test support: a fake Kubernetes API server, and a link that can be cut.

@@ -2326,6 +2326,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-broker"
+version = "0.1.0"
+dependencies = [
+ "kyubi-credentials",
+ "kyubi-fs",
+ "kyubi-lease",
+ "kyubi-security",
+ "native-mqtt-in",
+ "rustls-pemfile",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-rustls",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-business"
 version = "0.1.0"
 dependencies = [
@@ -3042,11 +3061,14 @@ dependencies = [
  "kyubi-fs",
  "kyubi-lease",
  "reqwest",
+ "rumqttc",
+ "rustls-pemfile",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror",
  "tokio",
+ "tokio-rustls",
 ]
 
 [[package]]

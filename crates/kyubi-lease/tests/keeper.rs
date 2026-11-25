@@ -26,6 +26,7 @@ fn settings(server: &str) -> LeaseSettings {
             answer_bytes: 65_536,
             plaintext_fixture: false,
         }),
+        broker: None,
     }
 }
 

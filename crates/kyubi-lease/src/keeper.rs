@@ -35,9 +35,36 @@ pub struct LeaseSettings {
     /// Take a lease no one ever held, at start (the first primary of a site).
     #[serde(default)]
     pub take_at_start: bool,
-    /// A Kubernetes Lease as the witness.
+    /// A Kubernetes Lease as the witness (when the boxes run in a cluster).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kubernetes: Option<KubernetesSettings>,
+    /// Kyubi's broker on a third machine as the witness (the default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub broker: Option<BrokerSettings>,
+}
+
+/// `[lease.broker]`.
+#[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct BrokerSettings {
+    /// The broker's host and port.
+    pub host: String,
+    /// Its port (8883 with TLS).
+    pub port: u16,
+    /// The lease's name at the broker.
+    pub lease: String,
+    /// A credential reference for this box's password (its user name is `me`).
+    pub password: String,
+    /// The broker's CA, PEM.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ca_file: Option<PathBuf>,
+    /// How long one call may take.
+    pub call_ms: u64,
+    /// The largest packet read.
+    pub max_packet_bytes: usize,
+    /// Plain TCP (a test's broker only).
+    #[serde(default)]
+    pub plaintext_fixture: bool,
 }
 
 /// `[lease.kubernetes]`.
@@ -104,8 +131,33 @@ impl LeaseSettings {
         &self,
         resolve: &dyn Fn(&str) -> Result<String, String>,
     ) -> Result<Arc<dyn Witness>, String> {
-        match &self.kubernetes {
-            Some(k) => {
+        match (&self.kubernetes, &self.broker) {
+            (Some(_), Some(_)) => Err(
+                "[lease] names two witnesses: keep [lease.broker] or [lease.kubernetes]".to_owned(),
+            ),
+            (None, Some(b)) => {
+                let ca_pem = match &b.ca_file {
+                    Some(path) => Some(
+                        std::fs::read(path)
+                            .map_err(|e| format!("the broker's CA {}: {e}", path.display()))?,
+                    ),
+                    None => None,
+                };
+                let witness = crate::broker::BrokerLease::new(crate::broker::Settings {
+                    host: b.host.clone(),
+                    port: b.port,
+                    lease: b.lease.clone(),
+                    user: self.me.clone(),
+                    password: resolve(&b.password)?,
+                    ca_pem,
+                    call: Duration::from_millis(b.call_ms),
+                    max_packet_bytes: b.max_packet_bytes,
+                    plaintext_fixture: b.plaintext_fixture,
+                })
+                .map_err(|e| e.to_string())?;
+                Ok(Arc::new(witness))
+            }
+            (Some(k), None) => {
                 let ca_pem = match &k.ca_file {
                     Some(path) => Some(
                         std::fs::read(path)
@@ -127,7 +179,9 @@ impl LeaseSettings {
                 .map_err(|e| e.to_string())?;
                 Ok(Arc::new(witness))
             }
-            None => Err("[lease] names no witness: add [lease.kubernetes]".to_owned()),
+            (None, None) => Err(
+                "[lease] names no witness: add [lease.broker] (Kyubi's broker on a third machine) or [lease.kubernetes]".to_owned(),
+            ),
         }
     }
 

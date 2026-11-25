@@ -42,7 +42,12 @@ impl Target {
         let mut writes = self.writes.lock().unwrap();
         let taken = fence >= self.highest();
         if taken {
-            std::fs::write(&self.file, fence.to_string()).unwrap();
+            // Replaced whole (the target before and after its restart share the file).
+            let temporary = self.file.with_extension(
+                format!("{:?}", std::thread::current().id()).replace(['(', ')'], ""),
+            );
+            std::fs::write(&temporary, fence.to_string()).unwrap();
+            std::fs::rename(&temporary, &self.file).unwrap();
         }
         writes.push((Instant::now(), by, fence, taken));
         taken
@@ -78,6 +83,7 @@ fn settings(me: &str, folder: &Path, link: &Link, first: bool) -> LeaseSettings 
             answer_bytes: 64 * 1024,
             plaintext_fixture: true,
         }),
+        broker: None,
     }
 }
 

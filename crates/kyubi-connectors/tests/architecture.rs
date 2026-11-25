@@ -177,7 +177,7 @@ const GENERIC: [&str; 19] = [
 ];
 /// What the protocol layer and the codec crates may build on.
 const INFRASTRUCTURE: [&str; 4] = [CORE, FS, SECURITY, PROCESS];
-const NEW: [&str; 29] = [
+const NEW: [&str; 31] = [
     "kyubi-register-map",
     "kyubi-promotion",
     // The published message's one home (MQTT output, schema preview).
@@ -208,6 +208,10 @@ const NEW: [&str; 29] = [
     "kyubi-rules-lang",
     "kyubi-rules-engine",
     "kyubi-nexo",
+    // One writer per site: the lease and its witnesses (audit N02).
+    "kyubi-lease",
+    // Kyubi's own MQTT broker, its first slice: the lease's default witness (ADR 0018).
+    "kyubi-broker",
 ];
 const ADAPTERS: &[&str] = &[
     "kyubi-wal",

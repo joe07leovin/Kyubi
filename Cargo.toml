@@ -32,6 +32,7 @@ kyubi-generator = { path = "crates/kyubi-generator" }
 kyubi-role-generate = { path = "crates/kyubi-role-generate" }
 kyubi-health = { path = "crates/kyubi-health" }
 kyubi-lease = { path = "crates/kyubi-lease" }
+kyubi-broker = { path = "crates/kyubi-broker" }
 kyubi-syntax = { path = "crates/kyubi-syntax" }
 kyubi-context-hub = { path = "crates/kyubi-context-hub" }
 kyubi-strict = { path = "crates/kyubi-strict" }
