@@ -2,6 +2,7 @@
 use kyubi_core::*;
 /// Naming from how values behave.
 pub mod behaviour;
+pub mod kind_proposals;
 pub mod mapping;
 pub mod mapping_asset;
 pub mod mapping_confidence;
