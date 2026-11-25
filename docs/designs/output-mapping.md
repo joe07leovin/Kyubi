@@ -207,10 +207,17 @@ On the output's screen, below the map, a "What arrived" panel shows what actuall
 6. A Cypress walk from adding the output through changing one line, Sign, and seeing it arrive;
    screenshots in v27 style; Windows, Linux and macOS; the affected run.
 
-## Open questions for the owner
+## Answers (architect, owner has seen the design)
 
-1. Should "loses" need a second person to sign, as writes do, or is one person enough?
-2. How many recent rows or payloads should What arrived show by default (proposal: 10)?
-3. When the central model grows, should Kyubi re-propose egress lines, or only flag the gap in Decisions?
-4. On a broken contract, should only that output pause, or the whole delivery queue behind it?
-5. Can an edge schema saved at one site be shared with other customers, or only across this owner's sites?
+1. **Second signer:** none by default. The loss list is recorded in the signed contract. Where the
+   site's existing approval policy requires a second signer, that mechanism applies; no new rule.
+2. **What arrived:** 50 by default (`[arrived] default`), with a hard upper bound (`[arrived] max`),
+   paged after that.
+3. **Model growth:** Kyubi proposes a new mapping and never applies it by itself. The proposal is a
+   contract change in Decisions; the old contract keeps running until the new one is signed.
+4. **Broken contract:** only that output pauses. Its deliveries wait in order behind the break
+   (nothing skipped or reordered), the log keeps everything, and it resumes from its bookmark once a
+   fixed contract is signed. Every other output keeps delivering.
+5. **Sharing:** across the owner's own sites by default. Across customers only as a pack the owner
+   explicitly exports; the export shows what it contains and refuses any site names, tags or values
+   (schema only). Nothing is shared automatically.
