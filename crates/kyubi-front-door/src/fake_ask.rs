@@ -126,6 +126,7 @@ impl AskSim {
             (caller.clone(), change.provider, key.is_some(), version),
         );
         Ok(ReviewResult::Ready(Review {
+            breaks: Vec::new(),
             digest: Digest(kyubi_core::Hash32::from_bytes(id)),
             expires_at_ms: self.at_ms.saturating_add(600_000),
             approval_required: false,

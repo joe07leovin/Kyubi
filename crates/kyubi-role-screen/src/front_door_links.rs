@@ -35,14 +35,17 @@ const CONFIRMED: &str = "confirmed";
 const REMOVED: &str = "removed";
 
 /// A machine's path as the hub names it: `level=segment` joined with `/`.
-fn key(path: &[(String, String)]) -> String {
+/// A waiting addition: its relation and its two machines' paths.
+pub(super) type WaitingLink = (String, Vec<(String, String)>, Vec<(String, String)>);
+
+pub(super) fn key(path: &[(String, String)]) -> String {
     path.iter()
         .map(|(l, s)| format!("{l}={s}"))
         .collect::<Vec<_>>()
         .join("/")
 }
 
-fn unkey(text: &str) -> Option<Vec<(String, String)>> {
+pub(super) fn unkey(text: &str) -> Option<Vec<(String, String)>> {
     text.split('/')
         .map(|part| {
             part.split_once('=')
@@ -86,6 +89,19 @@ impl Ports {
             serde_json::from_slice(&bytes).map_err(|_| api::Error::Unavailable)?
         };
         Ok((held, bytes))
+    }
+
+    /// A waiting addition's relation and its two machines' paths; none for a removal.
+    pub(super) fn waiting_link(
+        &self,
+        proposal: &api::Name,
+    ) -> Result<Option<WaitingLink>, api::Error> {
+        Ok(self
+            .proposals()?
+            .0
+            .into_iter()
+            .find(|x| x.id == proposal.as_str() && !x.remove)
+            .map(|x| (x.relation, x.from, x.to)))
     }
 
     /// The confirmed relations, as the collector reads them.
@@ -356,6 +372,17 @@ impl Ports {
                     return Err(api::Error::NotFound);
                 }
             }
+            api::RelationshipChange::AcceptViolation {
+                node,
+                rule,
+                other,
+                why,
+            } => {
+                self.check_why(why)?;
+                if !self.is_violation(node, rule, other.as_ref())? {
+                    return Err(api::Error::NotFound);
+                }
+            }
         }
         let mut hasher = Sha256::new();
         hasher.update(digest.0.as_bytes());
@@ -389,6 +416,15 @@ impl Ports {
         }
         let now = (self.now)().get();
         match change {
+            api::RelationshipChange::AcceptViolation {
+                node,
+                rule,
+                other,
+                why,
+            } => {
+                // Sealed as the person's decision; the breach is no longer counted.
+                self.keep_exception(node, rule, other.as_ref(), why, by)?;
+            }
             api::RelationshipChange::ProposeRelationship {
                 from,
                 relation,

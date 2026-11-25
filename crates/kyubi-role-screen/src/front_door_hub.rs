@@ -381,6 +381,23 @@ impl Ports {
             .collect())
     }
 
+    /// The rule breaches people kept as exceptions: each sealed decision's subject id
+    /// (`<node path>\t<rule>\t<other path>`).
+    pub(super) fn hub_exceptions(&self) -> Result<Vec<String>, api::Error> {
+        let held = self.hub()?;
+        let host = held.as_ref().ok_or(api::Error::Unavailable)?;
+        Ok(host
+            .hub
+            .decisions()
+            .filter(|d| {
+                d.subject.kind == SubjectKind::Asset
+                    && d.claim == ClaimKind::Exception
+                    && d.standing == Standing::Confirmed
+            })
+            .map(|d| d.subject.id.clone())
+            .collect())
+    }
+
     /// The producers' current evidence, through their adapters: the naming pattern's guesses,
     /// the maths profiler's proposals for the tags at the head of the list, the document
     /// engine's findings and learning's relations. Unchanged claims seal nothing.

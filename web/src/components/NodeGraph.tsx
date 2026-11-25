@@ -20,7 +20,12 @@ export interface GraphBox {
   readonly edge: EdgeKind;
   /** Nothing behind it yet (a kind no machine is): a dashed outline. */
   readonly empty?: boolean | undefined;
+  /** It breaks a rule of the ontology (`warn`: only draft rules), said in words for a reader. */
+  readonly breaks?: Breaks | undefined;
 }
+
+/** A rule broken: `alarm` for a confirmed rule, `warn` when every rule broken is a draft. */
+export interface Breaks { readonly tone: 'alarm' | 'warn'; readonly words: string }
 
 export interface GraphEdge {
   readonly from: string;
@@ -28,6 +33,8 @@ export interface GraphEdge {
   readonly kind: EdgeKind;
   /** The relation's words, drawn on the line. */
   readonly words?: string | undefined;
+  /** The line breaks a rule of the ontology. */
+  readonly breaks?: Breaks['tone'] | undefined;
 }
 
 const W = 160;
@@ -48,6 +55,8 @@ const WORD_PAD = 12;
 const WORD_H = 16;
 const WORD_BASE = 4;
 const RADIUS = 3;
+/** Where on a box's bottom edge a line along its row leaves, as a share of its width. */
+const SIDE = 0.75;
 
 const dash: Record<EdgeKind, string | undefined> = { isa: '1 3', part: undefined, link: '6 3' };
 
@@ -114,9 +123,9 @@ export function NodeGraph({ label, boxes, edges, selected, onSelect }: {
   readonly selected: string | null;
   readonly onSelect: (id: string) => void;
 }) {
-  const { placed, width, height } = layout(boxes);
+  const { placed, width, height: laid } = layout(boxes);
   const at = new Map(placed.map((p) => [p.box.id, p]));
-  const lines: { key: string; d: string; kind: EdgeKind; words?: string | undefined; mx: number; my: number }[] = [];
+  const lines: { key: string; d: string; kind: EdgeKind; words?: string | undefined; breaks?: Breaks['tone'] | undefined; mx: number; my: number }[] = [];
   for (const p of placed) {
     const parent = p.box.parent === null ? undefined : at.get(p.box.parent);
     if (parent === undefined || parent.box.id === p.box.id) { continue; }
@@ -130,29 +139,41 @@ export function NodeGraph({ label, boxes, edges, selected, onSelect }: {
     const b = at.get(e.to);
     if (a === undefined || b === undefined || a === b) { continue; }
     const leftToRight = a.x <= b.x;
+    const key = `${e.from}~${e.kind}~${e.to}`;
+    if (a.y === b.y) {
+      // Two boxes on one row: the line runs under the row, clear of the boxes between them and
+      // of the lines down to their children, with room for its words.
+      const ax = PAD + a.x + W * (leftToRight ? SIDE : 1 - SIDE);
+      const bx = PAD + b.x + W * (leftToRight ? 1 - SIDE : SIDE);
+      const under = PAD + a.y + H_SUB + WORD_H / HALF;
+      lines.push({ key, d: `M${String(ax)} ${String(PAD + a.y + a.h)}V${String(under)}H${String(bx)}V${String(PAD + b.y + b.h)}`, kind: e.kind, words: e.words, breaks: e.breaks, mx: (ax + bx) / HALF, my: under });
+      continue;
+    }
     const ax = PAD + a.x + (leftToRight ? W : 0);
     const bx = PAD + b.x + (leftToRight ? 0 : W);
     const ay = PAD + a.y + a.h / HALF;
     const by = PAD + b.y + b.h / HALF;
-    const d = a.y === b.y ? `M${String(ax)} ${String(ay)}H${String(bx)}` : `M${String(ax)} ${String(ay)}C${String((ax + bx) / HALF)} ${String(ay)} ${String((ax + bx) / HALF)} ${String(by)} ${String(bx)} ${String(by)}`;
-    lines.push({ key: `${e.from}~${e.kind}~${e.to}`, d, kind: e.kind, words: e.words, mx: (ax + bx) / HALF, my: (ay + by) / HALF });
+    const d = `M${String(ax)} ${String(ay)}C${String((ax + bx) / HALF)} ${String(ay)} ${String((ax + bx) / HALF)} ${String(by)} ${String(bx)} ${String(by)}`;
+    lines.push({ key, d, kind: e.kind, words: e.words, breaks: e.breaks, mx: (ax + bx) / HALF, my: (ay + by) / HALF });
   }
-  const key = (id: string) => (event: KeyboardEvent) => {
+  // Tall enough for the lines that run under the last row, and their words.
+  const height = Math.max(laid, ...lines.map((l) => l.my + WORD_H / HALF + PAD));
+  const press = (id: string) => (event: KeyboardEvent) => {
     if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelect(id); }
   };
   return (
     <div className="node-graph">
       <svg viewBox={`0 0 ${String(width)} ${String(height)}`} width={width} height={height} role="group" aria-label={label}>
-        {lines.map((l) => <path key={l.key} className={`ng-edge ng-${l.kind}`} d={l.d} strokeDasharray={dash[l.kind]} />)}
+        {lines.map((l) => <path key={l.key} className={`ng-edge ng-${l.kind}${l.breaks === undefined ? '' : ` ng-${l.breaks}`}`} d={l.d} strokeDasharray={dash[l.kind]} />)}
         {lines.filter((l) => l.words !== undefined).map((l) => {
           const words = l.words ?? '';
           const w = words.length * WORD_CHAR + WORD_PAD;
-          return <g key={`${l.key}-words`} className="ng-words"><rect x={l.mx - w / HALF} y={l.my - WORD_H / HALF} width={w} height={WORD_H} /><text x={l.mx} y={l.my + WORD_BASE} textAnchor="middle">{words}</text></g>;
+          return <g key={`${l.key}-words`} className={`ng-words${l.breaks === undefined ? '' : ` ng-${l.breaks}`}`}><rect x={l.mx - w / HALF} y={l.my - WORD_H / HALF} width={w} height={WORD_H} /><text x={l.mx} y={l.my + WORD_BASE} textAnchor="middle">{words}</text></g>;
         })}
         {placed.map((p) => {
           const on = p.box.id === selected;
           return (
-            <g key={p.box.id} className={`ng-box${on ? ' ng-sel' : ''}${p.box.empty === true ? ' ng-empty' : ''}`} role="button" tabIndex={0} aria-pressed={on} aria-label={`${p.box.caption} ${p.box.title}${p.box.sub === undefined ? '' : `, ${p.box.sub}`}`} onClick={() => { onSelect(p.box.id); }} onKeyDown={key(p.box.id)}>
+            <g key={p.box.id} className={`ng-box${on ? ' ng-sel' : ''}${p.box.empty === true ? ' ng-empty' : ''}${p.box.breaks === undefined ? '' : ` ng-${p.box.breaks.tone}`}`} role="button" tabIndex={0} aria-pressed={on} aria-label={`${p.box.caption} ${p.box.title}${p.box.sub === undefined ? '' : `, ${p.box.sub}`}${p.box.breaks === undefined ? '' : `, ${p.box.breaks.words}`}`} onClick={() => { onSelect(p.box.id); }} onKeyDown={press(p.box.id)}>
               <title>{p.box.title}</title>
               <rect x={PAD + p.x} y={PAD + p.y} width={W} height={p.h} rx={RADIUS} />
               <text className="ng-caption" x={PAD + p.x + TEXT_X} y={PAD + p.y + CAPTION_Y}>{p.box.caption}</text>
@@ -167,10 +188,10 @@ export function NodeGraph({ label, boxes, edges, selected, onSelect }: {
 }
 
 /** The dashes and what each says, above the graph. */
-export function GraphLegend({ items }: { readonly items: readonly (readonly [EdgeKind, string])[] }) {
+export function GraphLegend({ items }: { readonly items: readonly (readonly [EdgeKind | Breaks['tone'], string])[] }) {
   return (
     <div className="ng-legend">
-      {items.map(([kind, words]) => <span key={`${kind}-${words}`}><svg viewBox="0 0 28 8" aria-hidden="true"><path d="M0 4h28" strokeDasharray={dash[kind]} /></svg>{words}</span>)}
+      {items.map(([kind, words]) => <span key={`${kind}-${words}`} className={kind === 'alarm' || kind === 'warn' ? `ng-${kind}` : undefined}><svg viewBox="0 0 28 8" aria-hidden="true"><path d="M0 4h28" strokeDasharray={kind === 'alarm' || kind === 'warn' ? undefined : dash[kind]} /></svg>{words}</span>)}
     </div>
   );
 }

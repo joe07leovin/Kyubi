@@ -508,6 +508,8 @@ pub enum LookQuery {
     Ontology {},
     /// The confirmed model as one graph.
     ModelGraph {},
+    /// The rules of the ontology the knowledge graph breaks, for Decisions.
+    Violations {},
     /// Downsampled history of named signals over a range, from the trend read side.
     Trend {
         /// The signals, by exact source identity and address.
@@ -629,6 +631,7 @@ impl LookQuery {
             | Self::Relationships { .. }
             | Self::Ontology {}
             | Self::ModelGraph {}
+            | Self::Violations {}
             | Self::LinkProposals {}
             | Self::LinkDraft { .. } => None,
         }
@@ -748,6 +751,8 @@ pub enum LookReply {
     Ontology(Box<crate::views::OntologyView>),
     /// The confirmed model as one graph.
     ModelGraph(Box<crate::views::ModelGraphView>),
+    /// The rules the knowledge graph breaks.
+    Violations(crate::views::ViolationsView),
     /// The relations waiting for a person.
     LinkProposals(crate::views::LinkProposalsView),
     /// A sentence read as a relation.
@@ -816,6 +821,7 @@ impl LookReply {
                 | (LookQuery::Relationships { .. }, Self::Relationships(_))
                 | (LookQuery::Ontology {}, Self::Ontology(_))
                 | (LookQuery::ModelGraph {}, Self::ModelGraph(_))
+                | (LookQuery::Violations {}, Self::Violations(_))
                 | (LookQuery::LinkProposals {}, Self::LinkProposals(_))
                 | (LookQuery::LinkDraft { .. }, Self::LinkDraft(_))
                 | (LookQuery::Trend { .. }, Self::Trend(_))
@@ -863,6 +869,7 @@ impl LookReply {
             Self::Relationships(v) => v.has_part.len().max(v.rules.len()),
             Self::Ontology(v) => v.kinds.len(),
             Self::ModelGraph(v) => v.nodes.len(),
+            Self::Violations(v) => v.items.len(),
             Self::LinkProposals(v) => v.items.len(),
             Self::LinkDraft(_) => 1,
             Self::Trend(v) => v.series.len(),
@@ -904,6 +911,10 @@ pub struct Review {
     pub expires_at_ms: i64,
     /// Existing sealed approvals still required before applying.
     pub approval_required: bool,
+    /// The rules of the ontology the change would break, for the person to decide on; empty
+    /// when it breaks none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub breaks: Vec<crate::views::ViolationView>,
     /// Stable request identity for a reviewed write, available before handing it off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command_id: Option<String>,
@@ -1046,6 +1057,18 @@ pub enum RelationshipChange {
         proposal: Name,
         /// Approve it (else turn it down).
         approve: bool,
+    },
+    /// Keep a machine breaking one rule of the ontology, as an exception a person decided,
+    /// with why: sealed, and the breach is no longer counted.
+    AcceptViolation {
+        /// The machine.
+        node: Name,
+        /// The rule's own words, as the violation names it.
+        rule: String,
+        /// The other machine involved, as the violation names it.
+        other: Option<Name>,
+        /// Why it is right here.
+        why: String,
     },
 }
 /// A person's change to a proposed register.

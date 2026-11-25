@@ -521,6 +521,34 @@ export const en = {
     checked: 'How these were checked', choose: 'Choose one',
     changeTitle: (tag: string) => `Change ${tag}?`, rulesWaiting: (n: number) => `${plural(n, 'rule change', 'rule changes')} waiting for approval`,
     openRule: 'Open', ruleKind: 'Rules', empty: 'Nothing waits for a decision.',
+    ontologyKind: 'Ontology', breaksWaiting: (n: number) => `${plural(n, 'rule of the ontology is', 'rules of the ontology are')} broken`,
+    keep: 'Keep as exception', keepOf: (what: string) => `Keep as exception: ${what}`,
+    keepTitle: 'Keep this as an exception?',
+    keepBody: 'Recorded with your name, the time and why. The rule stays; this machine no longer counts against it.',
+    why: 'Why it is right here', keepDone: 'Kept as an exception, with your name, the time and why.',
+    openNode: 'Open', openNodeOf: (machine: string) => `Open ${machine} in the knowledge graph`,
+    fixHelp: 'Or fix it: confirm the missing relation or signal, or change the kind.',
+  },
+  /** What a rule of the ontology broken says, in plain words (the rule's own sentence beside). */
+  breaks: {
+    line: (breach: string, node: string, what: string, other: string | null): string => {
+      const end = other ?? what;
+      switch (breach) {
+        case 'missing_measure': return `${node} has no ${what} signal`;
+        case 'forbidden_measure': return `${node} has a ${what} signal`;
+        case 'missing_part': return `${node} has no ${what}`;
+        case 'forbidden_part': return `${node} holds ${end}, a ${what}`;
+        case 'relation_forbidden': return `${node} ${what} ${end}`;
+        case 'relation_not_allowed': return `${node} ${what} ${end}, between kinds the rules do not allow`;
+        default: return `${node} ${what} nothing it must`;
+      }
+    },
+    rule: (rule: string, source: string) => (source === '' ? `Rule: ${rule}` : `Rule: ${rule} · from ${source}`),
+    draft: 'draft rule: a warning',
+    count: (n: number, drafts: number) => (drafts === n ? plural(n, 'warning', 'warnings') : drafts === 0 ? `breaks ${plural(n, 'rule', 'rules')}` : `breaks ${plural(n - drafts, 'rule', 'rules')}, ${plural(drafts, 'warning', 'warnings')}`),
+    gateTitle: (n: number) => `This change breaks ${plural(n, 'rule', 'rules')} of the ontology`,
+    gateBody: 'Apply it anyway and each breach waits in Decisions until it is fixed or kept as an exception, or go back and change it.',
+    gateApply: 'Apply anyway', gateBack: 'Go back',
   },
   setup: {
     savedRevision: 'Saved draft revision', activeRevision: 'Active collection revision',
@@ -944,8 +972,16 @@ export const en = {
     selectMachine: 'Select a machine in the plant to see its measures.',
     relations: 'Relations',
     onto: {
-      views: { definitions: 'Definitions', plant: 'The plant' }, viewsLabel: 'Show',
-      definitionsGraph: 'The definitions as a graph', plantGraph: 'The confirmed model as a graph',
+      views: { definitions: 'Definitions', knowledge: 'Knowledge graph' }, viewsLabel: 'Show',
+      definitionsGraph: 'The definitions as a graph', plantGraph: 'The knowledge graph: the confirmed machines and their relations',
+      parts: 'Parts', relationsOf: 'Relations',
+      partRule: (part: string) => part, relationRule: (word: string, target: string) => `${word} ${target}`,
+      partWord: 'part', relationWord: 'relation',
+      ruleEdge: (effect: 'must' | 'usual' | 'can' | 'must_not', word: string) => `${word} · ${{ must: 'must', usual: 'usually', can: 'can', must_not: 'must not' }[effect]}`,
+      partEdge: { must: 'must have', usual: 'usually has', can: 'can have', must_not: 'must not have' },
+      betweenKinds: 'relation between kinds', breaksLegend: 'breaks a rule', warnsLegend: 'breaks a draft rule',
+      breaks: 'Breaks', decide: 'Decide in Decisions',
+      broken: (n: number) => `${plural(n, 'rule of the ontology is', 'rules of the ontology are')} broken here.`,
       isA: 'is a', hasPart: 'has part', partOf: 'part of',
       kind: (machines: number) => (machines === 0 ? 'Kind' : `Kind · ${plural(machines, 'machine', 'machines')}`),
       part: 'Part',
@@ -960,7 +996,7 @@ export const en = {
       actsOnWords: (forward: string, back: string) => `${forward} · ${back}`,
       notDrawn: (n: number) => `${plural(n, 'more is', 'more are')} not drawn here; open them in Plant.`,
       noDictionary: 'No dictionary is chosen for this site, so there are no definitions yet. Choose a schema in set-up.',
-      noModel: 'Nothing is confirmed yet. Confirm names in Names, and the plant appears here.',
+      noModel: 'Nothing is confirmed yet. Confirm names in Names, and the knowledge graph appears here.',
       selectKind: 'Select a kind to see what it must have, can have and must not have.',
       selectNode: 'Select a place or a machine to see what it holds and what it is related to.',
       signals: (n: number) => plural(n, 'signal', 'signals'),

@@ -401,6 +401,7 @@ impl Look for FakeEngine {
             | LookQuery::Relationships { .. }
             | LookQuery::Ontology {}
             | LookQuery::ModelGraph {}
+            | LookQuery::Violations {}
             | LookQuery::LinkProposals {}
             | LookQuery::LinkDraft { .. }
             | LookQuery::Machines { .. }

@@ -940,6 +940,9 @@ pub(crate) struct Ports {
     /// test bounds it by the site's size, never by this machine's speed.
     visited: AtomicU64,
     reviews: Mutex<BTreeMap<[u8; 32], Pending>>,
+    /// The knowledge graph's check against the ontology, kept so a look after a change looks
+    /// again only at what changed.
+    conformance: Mutex<kyubi_context::conformance::Conformance>,
     jobs: Mutex<BTreeMap<String, (api::Caller, api::Progress)>>,
     next_job: AtomicU64,
     /// One writer of the set-up draft at a time: its digest check and store are one step.
@@ -1054,6 +1057,7 @@ impl Ports {
             syntax: Mutex::new(None),
             visited: AtomicU64::new(0),
             reviews: Mutex::new(BTreeMap::new()),
+            conformance: Mutex::new(Default::default()),
             jobs: Mutex::new(BTreeMap::new()),
             owners: owners.clone(),
             next_job: AtomicU64::new(1),
@@ -2382,6 +2386,7 @@ impl Ports {
             Q::ModelGraph {} => self
                 .model_graph(budget.items)
                 .map(|view| R::ModelGraph(Box::new(view))),
+            Q::Violations {} => self.violations_look(budget.items).map(R::Violations),
             Q::Plant {
                 parent,
                 after,
@@ -2892,6 +2897,11 @@ impl Ports {
             work.discard();
             return Err(api::Error::TryLater);
         }
+        // What the change would break, for the person to decide on before applying it.
+        let breaks = self.breaks_of(&work).unwrap_or_else(|e| {
+            tracing::info!("what the change would break could not be checked: {e:?}");
+            Vec::new()
+        });
         reviews.insert(
             key,
             Pending {
@@ -2902,6 +2912,7 @@ impl Ports {
             },
         );
         Ok(api::ReviewResult::Ready(api::Review {
+            breaks,
             digest: api::Digest(kyubi_core::Hash32::from_bytes(key)),
             expires_at_ms: expires,
             approval_required: false,

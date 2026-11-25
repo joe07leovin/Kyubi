@@ -195,6 +195,59 @@ describe('Decisions', () => {
     expectAccessible(container);
   });
 
+  it('lists the rules of the ontology the knowledge graph breaks and keeps one as an exception, with why', async () => {
+    window.location.hash = '#/decisions?filter=ontology';
+    let kept = false;
+    const { fake, node } = engineFor(engine({
+      'look:violations': () => ({ status: 200, body: kept ? { ...contract.violations, items: [], total: 0 } : contract.violations }),
+      '/v1/context/apply': () => { kept = true; return { status: 200, body: { id: 'change-1' } }; },
+    }), <DecisionsScreen />);
+    const { container } = render(node);
+    const v = contract.violations.items[0];
+    if (v === undefined) { throw new Error('the contract has a violation'); }
+    const what = en.breaks.line(v.breach, v.node.label, v.what, v.other.label);
+    const keep = await screen.findByRole('button', { name: d.keepOf(what) });
+    expect(screen.getByText(d.breaksWaiting(1))).toBeTruthy();
+    expect(screen.getByRole('link', { name: d.openNodeOf(v.node.label) }).getAttribute('href')).toBe(`#/model?tab=ontology&view=knowledge&node=${v.node.id}`);
+    expect(within(screen.getByRole('group', { name: d.filters })).getByRole('button', { name: `${d.kinds.ontology}1` })).toBeTruthy();
+    expectAccessible(container);
+    fireEvent.click(keep);
+    const dialog = screen.getByRole('dialog', { name: d.keepTitle });
+    // An exception says why: nothing is sent without it.
+    expect(within(dialog).getByRole('button', { name: en.model.confirm }).hasAttribute('disabled')).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText(d.why), { target: { value: 'a temporary line during the shutdown' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: en.model.confirm }));
+    await waitFor(() => {
+      expect(fake.calls.find((c) => c.path === '/v1/context/review')?.body).toEqual({ resource: 'model', candidate: { id: 'relationships', digest: contract.violations.digest }, relationship: { operation: 'accept_violation', node: v.node.id, rule: v.rule, other: v.other.id, why: 'a temporary line during the shutdown' } });
+    });
+    expect(await screen.findByText(d.keepDone)).toBeTruthy();
+    await waitFor(() => { expect(screen.queryByRole('button', { name: d.keepOf(what) })).toBeNull(); });
+  });
+
+  it('says what approving a relationship would break before anything is applied, and applies only when told', async () => {
+    window.location.hash = '#/decisions?filter=relationships';
+    const { fake, node } = engineFor(engine({
+      'look:link_proposals': ok(contract.link_proposals),
+      '/v1/context/review': ok(contract.review_breaking),
+    }), <DecisionsScreen />);
+    render(node);
+    const what = d.link('P-101', 'feeds', 'Tank 2');
+    fireEvent.click(await screen.findByRole('button', { name: d.approveOf(what) }));
+    const dialog = await screen.findByRole('dialog', { name: en.breaks.gateTitle(1) });
+    const v = contract.review_breaking.value.breaks[0];
+    if (v === undefined) { throw new Error('the sample review breaks a rule'); }
+    expect(within(dialog).getByText(en.breaks.rule(v.rule, v.source))).toBeTruthy();
+    // Going back applies nothing.
+    fireEvent.click(within(dialog).getByRole('button', { name: en.breaks.gateBack }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    expect(fake.calls.some((c) => c.path === '/v1/context/apply')).toBe(false);
+    // Applying anyway applies the reviewed change.
+    fireEvent.click(screen.getByRole('button', { name: d.approveOf(what) }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: en.breaks.gateTitle(1) })).getByRole('button', { name: en.breaks.gateApply }));
+    await waitFor(() => { expect(fake.calls.filter((c) => c.path === '/v1/context/apply')).toHaveLength(1); });
+    expect(await screen.findByText(d.linkDone)).toBeTruthy();
+  });
+
   it('names a waiting removal as a removal, so nobody approves it as an addition', async () => {
     window.location.hash = '#/decisions?filter=relationships';
     const removal = { ...contract.link_proposals, items: contract.link_proposals.items.map((p) => ({ ...p, remove: true })) };

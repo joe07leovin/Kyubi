@@ -752,6 +752,13 @@ pub struct KindDefinitionView {
     /// Its own rules and those of the kinds it is a kind of, each with the units its measures
     /// are read in.
     pub rules: Vec<DefinitionRuleView>,
+    /// What its machines must, can and must not have as parts (its own rules and those of the
+    /// kinds it is a kind of).
+    #[serde(default)]
+    pub part_rules: Vec<KindPartView>,
+    /// Which relations its machines must, can and must not have to other kinds.
+    #[serde(default)]
+    pub relation_rules: Vec<KindRelationView>,
     /// The confirmed machines of this kind, at most the screen's page.
     pub machines: Vec<PlantNode>,
     /// Machines past that page.
@@ -771,6 +778,79 @@ pub struct DefinitionRuleView {
     pub sentence: String,
     /// The kind that declares it (this one, or one it is a kind of).
     pub kind: String,
+}
+
+/// A rule about a kind's parts: "tank must not have reactor".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KindPartView {
+    /// How strong.
+    pub effect: KindRuleEffect,
+    /// The part's kind.
+    pub part: String,
+    /// The pack's own sentence.
+    pub sentence: String,
+    /// The kind that declares it.
+    pub kind: String,
+    /// The pack it comes from.
+    pub source: String,
+    /// The pack is a draft: breaking it only warns.
+    pub draft: bool,
+}
+
+/// A rule about a relation between kinds: "pump can feeds vessel".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KindRelationView {
+    /// How strong.
+    pub effect: KindRuleEffect,
+    /// The relation, as the schema pack names it.
+    pub relation: String,
+    /// Its words, as the schema pack says them ("feeds"); the relation id when none.
+    pub word: String,
+    /// The kind at the other end.
+    pub target: String,
+    /// The rule in words.
+    pub sentence: String,
+    /// The kind that declares it.
+    pub kind: String,
+    /// The pack it comes from.
+    pub source: String,
+    /// The pack is a draft.
+    pub draft: bool,
+}
+
+/// One rule of the ontology a machine breaks: how, what, the rule and where it comes from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ViolationView {
+    /// The machine that breaks it.
+    pub node: PlantNode,
+    /// How, as a stable code: `forbidden_part`, `missing_part`, `missing_measure`,
+    /// `forbidden_measure`, `relation_forbidden`, `relation_not_allowed`, `missing_relation`.
+    pub breach: String,
+    /// The other machine involved (the forbidden part, the relation's end).
+    pub other: Option<PlantNode>,
+    /// What is missing or forbidden: the part's kind, the measure, the relation.
+    pub what: String,
+    /// The rule's own words.
+    pub rule: String,
+    /// The pack the rule comes from.
+    pub source: String,
+    /// The rule is a draft: a warning, not a violation.
+    pub draft: bool,
+}
+
+/// The rules the knowledge graph breaks, for Decisions, and the digest a decision is made on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ViolationsView {
+    /// The violations and warnings, at most the screen's page.
+    pub items: Vec<ViolationView>,
+    /// How many in all.
+    pub total: u64,
+    /// What an exception is decided on.
+    pub digest: Digest,
 }
 
 /// A measure and the unit it is read in.
@@ -795,6 +875,9 @@ pub struct ModelGraphView {
     pub nodes_not_shown: u64,
     /// The relations people confirmed between two shown nodes, with the packs' words.
     pub links: Vec<GraphLinkView>,
+    /// How many rules the whole graph breaks (shown or not).
+    #[serde(default)]
+    pub violations_total: u64,
 }
 
 /// One node of the model graph.
@@ -807,6 +890,9 @@ pub struct GraphNodeView {
     pub parent: Option<Name>,
     /// Its own signals (the node's direct readings).
     pub signals: u64,
+    /// The rules of the ontology it breaks (exceptions a person kept are not here).
+    #[serde(default)]
+    pub violations: Vec<ViolationView>,
 }
 
 /// One confirmed relation between two nodes of the graph.

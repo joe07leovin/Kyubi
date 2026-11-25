@@ -207,6 +207,8 @@ export interface Review {
   readonly digest: string;
   readonly expires_at_ms: number;
   readonly approval_required: boolean;
+  /** The rules of the ontology the change would break, before anyone applies it. */
+  readonly breaks: readonly ViolationView[];
 }
 
 export interface JobHandle {
@@ -293,6 +295,7 @@ export type LookQuery =
   | { readonly operation: 'relationships'; readonly machine: string }
   | { readonly operation: 'ontology' }
   | { readonly operation: 'model_graph' }
+  | { readonly operation: 'violations' }
   | { readonly operation: 'link_proposals' }
   | { readonly operation: 'link_draft'; readonly sentence: string }
   | { readonly operation: 'rule_moment'; readonly from_ms: number; readonly to_ms: number }
@@ -562,7 +565,8 @@ export interface LinkDraftView { readonly from: PlantNode; readonly relation: st
 export type RelationshipChange =
   | { readonly operation: 'propose_relationship'; readonly from: string; readonly relation: string; readonly to: string; readonly why: string }
   | { readonly operation: 'remove_relationship'; readonly from: string; readonly relation: string; readonly to: string; readonly why: string }
-  | { readonly operation: 'decide_relationship'; readonly proposal: string; readonly approve: boolean };
+  | { readonly operation: 'decide_relationship'; readonly proposal: string; readonly approve: boolean }
+  | { readonly operation: 'accept_violation'; readonly node: string; readonly rule: string; readonly other: string | null; readonly why: string };
 export interface RelationshipsView {
   readonly machine: PlantNode;
   readonly schema: string;
@@ -590,14 +594,25 @@ export interface KindDefinitionView {
   readonly is_a: string | null;
   readonly parts: readonly string[];
   readonly rules: readonly DefinitionRuleView[];
+  readonly part_rules: readonly KindPartView[];
+  readonly relation_rules: readonly KindRelationView[];
   readonly machines: readonly PlantNode[];
   readonly machines_not_shown: number;
 }
 export interface OntologyView { readonly pack: string; readonly draft: boolean; readonly kinds: readonly KindDefinitionView[]; readonly kinds_not_shown: number; readonly acts_on: readonly LinkKindView[] }
 /** The confirmed model as one graph: the site down to its machines, and the confirmed relations. */
-export interface GraphNodeView { readonly node: PlantNode; readonly parent: string | null; readonly signals: number }
+export type KindEffect = 'must' | 'usual' | 'can' | 'must_not';
+/** "tank must not have reactor": a rule about a kind's parts, with the pack it comes from. */
+export interface KindPartView { readonly effect: KindEffect; readonly part: string; readonly sentence: string; readonly kind: string; readonly source: string; readonly draft: boolean }
+/** "pump must feeds tank": a rule about a relation between kinds. */
+export interface KindRelationView { readonly effect: KindEffect; readonly relation: string; readonly word: string; readonly target: string; readonly sentence: string; readonly kind: string; readonly source: string; readonly draft: boolean }
+export type Breach = 'forbidden_part' | 'missing_part' | 'missing_measure' | 'forbidden_measure' | 'relation_forbidden' | 'relation_not_allowed' | 'missing_relation';
+/** One rule of the ontology a machine breaks; a draft rule only warns. */
+export interface ViolationView { readonly node: PlantNode; readonly breach: Breach; readonly other: PlantNode | null; readonly what: string; readonly rule: string; readonly source: string; readonly draft: boolean }
+export interface ViolationsView { readonly items: readonly ViolationView[]; readonly total: number; readonly digest: string }
+export interface GraphNodeView { readonly node: PlantNode; readonly parent: string | null; readonly signals: number; readonly violations: readonly ViolationView[] }
 export interface GraphLinkView { readonly from: string; readonly relation: string; readonly word: string; readonly to: string }
-export interface ModelGraphView { readonly nodes: readonly GraphNodeView[]; readonly nodes_not_shown: number; readonly links: readonly GraphLinkView[] }
+export interface ModelGraphView { readonly nodes: readonly GraphNodeView[]; readonly nodes_not_shown: number; readonly links: readonly GraphLinkView[]; readonly violations_total: number }
 /** A configured SQL output of the model: its base table, layout, register and per-kind views. */
 export interface ModelOutputView { readonly id: string; readonly table: string | null; readonly layout: string; readonly register: string | null; readonly kind_views: readonly (readonly [string, string])[] }
 export interface MeasuresView { readonly machine: MachineView | null; readonly view: string; readonly node: PlantNode; readonly parent: PlantNode | null; readonly total: number; readonly page: Page<MeasureView> }

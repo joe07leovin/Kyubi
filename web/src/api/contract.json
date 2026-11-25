@@ -725,7 +725,8 @@
           "measures": 0
         },
         "parent": null,
-        "signals": 0
+        "signals": 0,
+        "violations": []
       },
       {
         "node": {
@@ -737,10 +738,36 @@
           "measures": 1
         },
         "parent": "n3",
-        "signals": 3
+        "signals": 3,
+        "violations": [
+          {
+            "breach": "relation_not_allowed",
+            "draft": false,
+            "node": {
+              "children": 0,
+              "class": "pump",
+              "id": "n1",
+              "label": "P-101",
+              "level": "equipment",
+              "measures": 1
+            },
+            "other": {
+              "children": 0,
+              "class": "tank",
+              "id": "n5",
+              "label": "Tank 2",
+              "level": "equipment",
+              "measures": 1
+            },
+            "rule": "pump can feeds vessel",
+            "source": "company",
+            "what": "feeds"
+          }
+        ]
       }
     ],
-    "nodes_not_shown": 2
+    "nodes_not_shown": 2,
+    "violations_total": 1
   },
   "name_groups": {
     "likely": [
@@ -814,9 +841,31 @@
           }
         ],
         "machines_not_shown": 1,
+        "part_rules": [
+          {
+            "draft": true,
+            "effect": "must_not",
+            "kind": "rotating equipment",
+            "part": "reactor",
+            "sentence": "variable-speed drive must not have reactor",
+            "source": "ONT-001"
+          }
+        ],
         "parts": [
           "motor",
           "inverter"
+        ],
+        "relation_rules": [
+          {
+            "draft": false,
+            "effect": "can",
+            "kind": "variable-speed drive",
+            "relation": "drives",
+            "sentence": "variable-speed drive can drives motor",
+            "source": "company",
+            "target": "motor",
+            "word": "drives"
+          }
         ],
         "rules": [
           {
@@ -948,6 +997,9 @@
     },
     {
       "operation": "model_graph"
+    },
+    {
+      "operation": "violations"
     },
     {
       "operation": "link_proposals"
@@ -1277,6 +1329,39 @@
     "state": "ready",
     "value": {
       "approval_required": false,
+      "digest": "abababababababababababababababababababababababababababababababab",
+      "expires_at_ms": 5
+    }
+  },
+  "review_breaking": {
+    "state": "ready",
+    "value": {
+      "approval_required": false,
+      "breaks": [
+        {
+          "breach": "relation_not_allowed",
+          "draft": false,
+          "node": {
+            "children": 0,
+            "class": "pump",
+            "id": "n1",
+            "label": "P-101",
+            "level": "equipment",
+            "measures": 1
+          },
+          "other": {
+            "children": 0,
+            "class": "tank",
+            "id": "n5",
+            "label": "Tank 2",
+            "level": "equipment",
+            "measures": 1
+          },
+          "rule": "pump can feeds vessel",
+          "source": "company",
+          "what": "feeds"
+        }
+      ],
       "digest": "abababababababababababababababababababababababababababababababab",
       "expires_at_ms": 5
     }
@@ -2655,6 +2740,42 @@
       "operator",
       "viewer"
     ]
+  },
+  "violation_exception": {
+    "node": "n1",
+    "operation": "accept_violation",
+    "other": "n5",
+    "rule": "pump can feeds vessel",
+    "why": "the drawing shows it; the line is temporary"
+  },
+  "violations": {
+    "digest": "abababababababababababababababababababababababababababababababab",
+    "items": [
+      {
+        "breach": "relation_not_allowed",
+        "draft": false,
+        "node": {
+          "children": 0,
+          "class": "pump",
+          "id": "n1",
+          "label": "P-101",
+          "level": "equipment",
+          "measures": 1
+        },
+        "other": {
+          "children": 0,
+          "class": "tank",
+          "id": "n5",
+          "label": "Tank 2",
+          "level": "equipment",
+          "measures": 1
+        },
+        "rule": "pump can feeds vessel",
+        "source": "company",
+        "what": "feeds"
+      }
+    ],
+    "total": 1
   },
   "write_changes": [
     {

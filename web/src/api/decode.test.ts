@@ -93,6 +93,7 @@ describe('the engine contract', () => {
       'look:relationships': ok(contract.relationships),
       'look:ontology': ok(contract.ontology),
       'look:model_graph': ok(contract.model_graph),
+      'look:violations': ok(contract.violations),
       'look:link_proposals': ok(contract.link_proposals),
       'look:link_draft': ok(contract.link_draft),
       '/v1/rules/review': ok(contract.review),
@@ -117,6 +118,14 @@ describe('the engine contract', () => {
     const graph = await client.modelGraph();
     expect(graph.nodes[1]?.parent).toBe('n3');
     expect(graph.links[0]?.word).toBe('feeds');
+    expect(graph.nodes[1]?.violations[0]?.rule).toBe(contract.violations.items[0]?.rule);
+    expect(graph.violations_total).toBe(1);
+    expect(ontology.kinds[0]?.part_rules.length ?? 0).toBeGreaterThan(0);
+    expect(ontology.kinds[0]?.relation_rules.length ?? 0).toBeGreaterThan(0);
+    const found = await client.violations();
+    expect(found.items[0]?.breach).toBe(contract.violations.items[0]?.breach);
+    expect(d.decode(d.reviewResult, contract.review_breaking).breaks[0]?.source).toBe(contract.violations.items[0]?.source);
+    expect(d.decode(d.reviewResult, contract.review).breaks).toEqual([]);
     expect((await client.linkProposals()).items[0]?.word).toBe('feeds');
     expect((await client.linkDraft('P-101 feeds Tank 2')).to.label).toBe('Tank 2');
     await client.unsure({ after: null, limit: 1 });
@@ -157,6 +166,8 @@ describe('the engine contract', () => {
     expect(decision).toEqual(contract.link_decision);
     const removal: RelationshipChange = { operation: 'remove_relationship', from: 'n1', relation: 'feeds', to: 'n5', why: 'the line was cut' };
     expect(removal).toEqual(contract.link_removal);
+    const exception: RelationshipChange = { operation: 'accept_violation', node: 'n1', rule: 'pump can feeds vessel', other: 'n5', why: 'the drawing shows it; the line is temporary' };
+    expect(exception).toEqual(contract.violation_exception);
     const changes: RuleChange[] = [{ change: 'pause' }, { change: 'resume' }, { change: 'send', version: 2 }, { change: 'discard', version: 2 }, { change: 'restore', version: 1 }, { change: 'offer', sites: ['Dublin bottling'] }, { change: 'tests', version: 2, tests: d.decode(d.ruleView, contract.rule).tests.slice(0, 1).map((t) => t.case) }];
     expect(changes).toEqual(contract.rule_changes);
   });

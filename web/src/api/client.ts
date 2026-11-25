@@ -58,7 +58,7 @@ import type {
   RuleView,
   RuleMomentView,
   RelationshipsView,
-  OntologyView, ModelGraphView,
+  OntologyView, ModelGraphView, ViolationsView,
   LinkProposalsView,
   LinkDraftView,
   RelationshipChange,
@@ -163,6 +163,11 @@ export class Client {
   modelGraph(signal: AbortSignal | null = null): Promise<ModelGraphView> {
     return this.look({ operation: 'model_graph' }, d.modelGraphView, signal);
   }
+  /** The rules of the ontology the knowledge graph breaks, waiting for a person. */
+  violations(signal: AbortSignal | null = null): Promise<ViolationsView> {
+    return this.look({ operation: 'violations' }, d.violationsView, signal);
+  }
+
   /** One machine's relationships and its kind's rules. */
   relationships(machine: string, signal: AbortSignal | null = null): Promise<RelationshipsView> {
     return this.look({ operation: 'relationships', machine }, d.relationshipsView, signal);

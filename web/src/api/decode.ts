@@ -76,7 +76,7 @@ import type { SiteLevelChoice, DraftCertificate,
   KindRuleView,
   ModelTableView,
   RelationshipsView,
-  MeasureUnitView, DefinitionRuleView, KindDefinitionView, OntologyView, GraphNodeView, GraphLinkView, ModelGraphView,
+  MeasureUnitView, DefinitionRuleView, KindDefinitionView, KindPartView, KindRelationView, ViolationView, ViolationsView, OntologyView, GraphNodeView, GraphLinkView, ModelGraphView,
   ModelOutputView,
   LinkKindView,
   LinkedNode,
@@ -289,6 +289,17 @@ const plantNode = object<PlantNode>({
   class: nullable(text),
   children: count,
 });
+function violationView(value: unknown, path: string): ViolationView {
+  return object<ViolationView>({
+    node: plantNode,
+    breach: oneOf(['forbidden_part', 'missing_part', 'missing_measure', 'forbidden_measure', 'relation_forbidden', 'relation_not_allowed', 'missing_relation'] as const),
+    other: nullable(plantNode),
+    what: text,
+    rule: text,
+    source: text,
+    draft: flag,
+  })(value, path);
+}
 
 const unmapped = object<Unmapped>({ declined: count, not_sure: count, not_in_mapping: count });
 
@@ -387,7 +398,8 @@ export const nameGroupsView = object<NameGroupsView>({
 
 export const unknownWords = page(object<UnknownWord>({ column: text, word: text }));
 
-const review = object<Review>({ digest: text, expires_at_ms: count, approval_required: flag });
+// A review that breaks nothing leaves `breaks` out.
+const review = object<Review>({ digest: text, expires_at_ms: count, approval_required: flag, breaks: (value, path) => (value === undefined ? [] : list(violationView)(value, path)) });
 
 export const reviewResult: Decoder<Review> = (value, path) => {
   if (!isRecord(value) || value.state !== 'ready') {
@@ -656,11 +668,15 @@ export const relationshipsView = object<RelationshipsView>({
 });
 const measureUnitView = object<MeasureUnitView>({ measure: text, unit: text });
 const definitionRuleView = object<DefinitionRuleView>({ effect: oneOf(['must', 'usual', 'can', 'must_not'] as const), measures: list(measureUnitView), sentence: text, kind: text });
-const kindDefinitionView = object<KindDefinitionView>({ kind: text, description: text, is_a: nullable(text), parts: list(text), rules: list(definitionRuleView), machines: list(plantNode), machines_not_shown: count });
+const kindEffect = oneOf(['must', 'usual', 'can', 'must_not'] as const);
+const kindPartView = object<KindPartView>({ effect: kindEffect, part: text, sentence: text, kind: text, source: text, draft: flag });
+const kindRelationView = object<KindRelationView>({ effect: kindEffect, relation: text, word: text, target: text, sentence: text, kind: text, source: text, draft: flag });
+const kindDefinitionView = object<KindDefinitionView>({ kind: text, description: text, is_a: nullable(text), parts: list(text), rules: list(definitionRuleView), part_rules: list(kindPartView), relation_rules: list(kindRelationView), machines: list(plantNode), machines_not_shown: count });
 export const ontologyView = object<OntologyView>({ pack: text, draft: flag, kinds: list(kindDefinitionView), kinds_not_shown: count, acts_on: list(linkKindView) });
-const graphNodeView = object<GraphNodeView>({ node: plantNode, parent: nullable(text), signals: count });
+export const violationsView = object<ViolationsView>({ items: list(violationView), total: count, digest: text });
+const graphNodeView = object<GraphNodeView>({ node: plantNode, parent: nullable(text), signals: count, violations: list(violationView) });
 const graphLinkView = object<GraphLinkView>({ from: text, relation: text, word: text, to: text });
-export const modelGraphView = object<ModelGraphView>({ nodes: list(graphNodeView), nodes_not_shown: count, links: list(graphLinkView) });
+export const modelGraphView = object<ModelGraphView>({ nodes: list(graphNodeView), nodes_not_shown: count, links: list(graphLinkView), violations_total: count });
 export const measuresView = object<MeasuresView>({ machine: nullable(machineView), view: text, node: plantNode, parent: nullable(plantNode), total: count, page: page(measureView) });
 
 // ---- Rules: the shapes the v27 Rules screen needs (not served by the front door yet).

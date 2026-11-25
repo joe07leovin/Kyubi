@@ -7,6 +7,7 @@ import type { NamingAsk } from '../components/NamingTable';
 import { en } from '../strings/en';
 import { useEngineChange, type Outcome, refusedText } from './change';
 import { useEngine } from './engine';
+import { useBreaksGate } from './breaks';
 import { queryKeys } from '../api/queryKeys';
 
 const m = en.model;
@@ -19,8 +20,9 @@ export interface MappingChange {
 }
 
 export function useMappingChange(done: () => void): MappingChange {
-  const { client } = useEngine();
+  const { client, settings } = useEngine();
   const engineChange = useEngineChange();
+  const gate = useBreaksGate(client, settings.change_wait_ms);
   const cache = useQueryClient();
   const [pending, setPending] = useState<{ readonly ask: NamingAsk; readonly view: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -37,10 +39,12 @@ export function useMappingChange(done: () => void): MappingChange {
     }
     setBusy(true);
     const { view, ask } = pending;
-    void engineChange(() => client.review(view, ask.edit).then((review) => client.apply(review))).then(async (result) => {
-      await cache.invalidateQueries({ queryKey: queryKeys.engine });
+    // A change that would break a rule of the ontology is asked about before it is applied.
+    void gate.run(() => client.review(view, ask.edit), engineChange).then(async (result) => {
       setBusy(false);
       setPending(null);
+      if (result === null) { return; }
+      await cache.invalidateQueries({ queryKey: queryKeys.engine });
       setOutcome(result);
       done();
     });
@@ -58,7 +62,8 @@ export function useMappingChange(done: () => void): MappingChange {
           <p role="alert" aria-label={outcome.kind === 'refused' ? refusedText(outcome) : en.unreachable.title}>{outcome.kind === 'refused' ? refusedText(outcome) : en.unreachable.title}</p>
         )}
       </div>
-      {pending === null ? null : (
+      {gate.dialog}
+      {pending === null || gate.dialog !== null ? null : (
         <ConfirmDialog
           title={pending.ask.title}
           body={pending.ask.body}

@@ -11,6 +11,9 @@ const MACHINES: [(&str, &str, &str); 3] = [
     ("oil-tank", "oil-tank", "tank"),
 ];
 const RELATION: &str = "feeds";
+/// The simulated pack's one relation rule: a pump must feed a tank (so only pumps feed tanks).
+const RULE: &str = "pump must feeds tank";
+const RULE_SOURCE: &str = "SIM-001";
 const FORWARD: &str = "feeds";
 const BACK: &str = "fed by";
 
@@ -21,6 +24,8 @@ pub(crate) struct Links {
     waiting: Vec<Waiting>,
     /// Confirmed: from, to.
     confirmed: Vec<(String, String)>,
+    /// Breaches a person kept as exceptions: node, rule, other.
+    exceptions: Vec<(String, String, Option<String>)>,
     reviews: std::collections::BTreeMap<[u8; 32], (Caller, RelationshipChange)>,
     next: u64,
 }
@@ -69,22 +74,33 @@ impl Links {
             children: 0,
             measures: 0,
         };
+        let violations = self.violations()?;
+        let of = |id: &str| -> Vec<ViolationView> {
+            violations
+                .iter()
+                .filter(|v| v.node.id.as_str() == id)
+                .cloned()
+                .collect()
+        };
         let mut nodes = vec![GraphNodeView {
             node: hall,
             parent: None,
             signals: 0,
+            violations: Vec::new(),
         }];
         for (id, _, _) in MACHINES {
             nodes.push(GraphNodeView {
                 node: node(id)?,
                 parent: Some(Name::new("site")?),
                 signals: if id == "machine" { press_signals } else { 2 },
+                violations: of(id),
             });
         }
         nodes.push(GraphNodeView {
             node: hydraulics,
             parent: Some(Name::new("machine")?),
             signals: 1,
+            violations: Vec::new(),
         });
         let links = self
             .confirmed
@@ -102,7 +118,80 @@ impl Links {
             nodes,
             nodes_not_shown: 0,
             links,
+            violations_total: violations.len() as u64,
         })
+    }
+
+    /// What a feeds relation from one machine to another would break: only pumps feed tanks.
+    fn breach(from: &str, to: &str) -> Result<Option<ViolationView>, Error> {
+        let (a, b) = (node(from)?, node(to)?);
+        let pump_to_tank = a.class.as_deref() == Some("pump") && b.class.as_deref() == Some("tank");
+        Ok((!pump_to_tank).then(|| ViolationView {
+            node: a,
+            breach: "relation_not_allowed".into(),
+            other: Some(b),
+            what: RELATION.into(),
+            rule: RULE.into(),
+            source: RULE_SOURCE.into(),
+            draft: false,
+        }))
+    }
+
+    /// The rules the simulated plant breaks now, but those a person kept as exceptions.
+    pub(crate) fn violations(&self) -> Result<Vec<ViolationView>, Error> {
+        let mut out = Vec::new();
+        for (from, to) in &self.confirmed {
+            if let Some(v) = Self::breach(from, to)? {
+                out.push(v);
+            }
+        }
+        if !self
+            .confirmed
+            .iter()
+            .any(|(f, t)| f == "feed-pump" && t == "oil-tank")
+        {
+            out.push(ViolationView {
+                node: node("feed-pump")?,
+                breach: "missing_relation".into(),
+                other: None,
+                what: RELATION.into(),
+                rule: RULE.into(),
+                source: RULE_SOURCE.into(),
+                draft: false,
+            });
+        }
+        out.retain(|v| {
+            !self.exceptions.iter().any(|(n, r, o)| {
+                n == v.node.id.as_str()
+                    && r == &v.rule
+                    && o.as_deref() == v.other.as_ref().map(|x| x.id.as_str())
+            })
+        });
+        Ok(out)
+    }
+
+    /// What a relationship change would break, for its review.
+    pub(crate) fn breaks(&self, change: &RelationshipChange) -> Result<Vec<ViolationView>, Error> {
+        match change {
+            RelationshipChange::ProposeRelationship { from, to, .. } => {
+                Ok(Self::breach(from.as_str(), to.as_str())?
+                    .into_iter()
+                    .collect())
+            }
+            // Approving an addition is when it enters the knowledge graph: said again then.
+            RelationshipChange::DecideRelationship {
+                proposal,
+                approve: true,
+            } => match self
+                .waiting
+                .iter()
+                .find(|w| w.id == proposal.as_str() && !w.remove)
+            {
+                Some(w) => Ok(Self::breach(&w.from, &w.to)?.into_iter().collect()),
+                None => Ok(Vec::new()),
+            },
+            _ => Ok(Vec::new()),
+        }
     }
 
     /// The relation the simulated pack declares between machines.
@@ -115,7 +204,10 @@ impl Links {
     }
 
     pub(crate) fn digest(&self) -> Digest {
-        let text = format!("{:?} {:?}", self.waiting, self.confirmed);
+        let text = format!(
+            "{:?} {:?} {:?}",
+            self.waiting, self.confirmed, self.exceptions
+        );
         Digest(kyubi_core::Hash32::from_bytes(
             Sha256::digest(text.as_bytes()).into(),
         ))
@@ -278,6 +370,23 @@ impl Links {
                     return Err(Error::NotFound);
                 }
             }
+            RelationshipChange::AcceptViolation {
+                node,
+                rule,
+                other,
+                why,
+            } => {
+                if why.trim().is_empty() {
+                    return Err(Error::InvalidRequest);
+                }
+                if !self.violations()?.iter().any(|v| {
+                    &v.node.id == node
+                        && &v.rule == rule
+                        && v.other.as_ref().map(|o| &o.id) == other.as_ref()
+                }) {
+                    return Err(Error::NotFound);
+                }
+            }
         }
         let mut hasher = Sha256::new();
         hasher.update(serde_json::to_vec(&(caller, change_of)).map_err(|_| Error::InvalidRequest)?);
@@ -315,6 +424,15 @@ impl Links {
                     at_ms,
                     remove,
                 });
+            }
+            RelationshipChange::AcceptViolation {
+                node, rule, other, ..
+            } => {
+                self.exceptions.push((
+                    node.as_str().to_owned(),
+                    rule,
+                    other.map(|o| o.as_str().to_owned()),
+                ));
             }
             RelationshipChange::DecideRelationship { proposal, approve } => {
                 if let Some(at) = self.waiting.iter().position(|w| w.id == proposal.as_str()) {

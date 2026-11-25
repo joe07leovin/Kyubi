@@ -9,6 +9,32 @@
 use kyubi_engine_api::*;
 use std::{collections::BTreeMap, num::NonZeroUsize};
 
+fn violation() -> ViolationView {
+    ViolationView {
+        node: PlantNode {
+            id: name("n1"),
+            label: "P-101".into(),
+            level: Some("equipment".into()),
+            class: Some("pump".into()),
+            children: 0,
+            measures: 1,
+        },
+        breach: "relation_not_allowed".into(),
+        other: Some(PlantNode {
+            id: name("n5"),
+            label: "Tank 2".into(),
+            level: Some("equipment".into()),
+            class: Some("tank".into()),
+            children: 0,
+            measures: 1,
+        }),
+        what: "feeds".into(),
+        rule: "pump can feeds vessel".into(),
+        source: "company".into(),
+        draft: false,
+    }
+}
+
 fn name(text: &str) -> Name {
     Name::new(text).unwrap()
 }
@@ -177,6 +203,7 @@ fn samples() -> serde_json::Value {
         },
         LookQuery::Ontology {},
         LookQuery::ModelGraph {},
+        LookQuery::Violations {},
         LookQuery::LinkProposals {},
         LookQuery::LinkDraft {
             sentence: "P-101 feeds Tank 2".into(),
@@ -396,6 +423,8 @@ fn samples() -> serde_json::Value {
                 is_a: Some("rotating equipment".into()),
                 parts: vec!["motor".into(), "inverter".into()],
                 rules: vec![DefinitionRuleView { effect: KindRuleEffect::Must, measures: vec![MeasureUnitView { measure: "output frequency".into(), unit: "Hz".into() }], sentence: "variable-speed drive must have output frequency".into(), kind: "variable-speed drive".into() }],
+                part_rules: vec![KindPartView { effect: KindRuleEffect::MustNot, part: "reactor".into(), sentence: "variable-speed drive must not have reactor".into(), kind: "rotating equipment".into(), source: "ONT-001".into(), draft: true }],
+                relation_rules: vec![KindRelationView { effect: KindRuleEffect::Can, relation: "drives".into(), word: "drives".into(), target: "motor".into(), sentence: "variable-speed drive can drives motor".into(), kind: "variable-speed drive".into(), source: "company".into(), draft: false }],
                 machines: vec![PlantNode { id: name("n7"), label: "VSD-1".into(), level: Some("equipment".into()), class: Some("variable-speed drive".into()), children: 0, measures: 2 }],
                 machines_not_shown: 1,
             }],
@@ -404,12 +433,15 @@ fn samples() -> serde_json::Value {
         },
         "model_graph": ModelGraphView {
             nodes: vec![
-                GraphNodeView { node: PlantNode { id: name("n3"), label: "Packing 2".into(), level: Some("area".into()), class: None, children: 1, measures: 0 }, parent: None, signals: 0 },
-                GraphNodeView { node: PlantNode { id: name("n1"), label: "P-101".into(), level: Some("equipment".into()), class: Some("pump".into()), children: 0, measures: 1 }, parent: Some(name("n3")), signals: 3 },
+                GraphNodeView { node: PlantNode { id: name("n3"), label: "Packing 2".into(), level: Some("area".into()), class: None, children: 1, measures: 0 }, parent: None, signals: 0, violations: vec![] },
+                GraphNodeView { node: PlantNode { id: name("n1"), label: "P-101".into(), level: Some("equipment".into()), class: Some("pump".into()), children: 0, measures: 1 }, parent: Some(name("n3")), signals: 3, violations: vec![violation()] },
             ],
             nodes_not_shown: 2,
             links: vec![GraphLinkView { from: name("n1"), relation: "feeds".into(), word: "feeds".into(), to: name("n5") }],
+            violations_total: 1,
         },
+        "violations": ViolationsView { items: vec![violation()], total: 1, digest: digest() },
+        "violation_exception": RelationshipChange::AcceptViolation { node: name("n1"), rule: "pump can feeds vessel".into(), other: Some(name("n5")), why: "the drawing shows it; the line is temporary".into() },
         "relationships": RelationshipsView {
             machine: PlantNode { id: name("n1"), label: "P-101".into(), level: Some("equipment".into()), class: Some("centrifugal pump".into()), children: 0, measures: 1 },
             schema: "isa95-isa88".into(),
@@ -622,7 +654,8 @@ fn samples() -> serde_json::Value {
         ],
         "viewer": ViewerView { person: Some("engineer".into()), role: Some("operator".into()), roles: vec!["operator".into(), "viewer".into()] },
         "setup_change": SetupChange { resource: SetupResource::Draft, candidate: Artifact { id: name("setup-draft"), digest: digest() }, edit: Some(SetupEdit::SiteName { name: "Cork packaging".into() }) },
-        "review": ReviewResult::Ready(Review { digest: digest(), expires_at_ms: 5, approval_required: false, command_id: None }),
+        "review": ReviewResult::Ready(Review { breaks: vec![], digest: digest(), expires_at_ms: 5, approval_required: false, command_id: None }),
+        "review_breaking": ReviewResult::Ready(Review { breaks: vec![violation()], digest: digest(), expires_at_ms: 5, approval_required: false, command_id: None }),
         "apply": Apply { digest: digest(), approvals: vec![] },
         "job": JobHandle { id: name("change-1") },
         "progress": [Progress::Queued, Progress::Running { completed: 1, total: None }, Progress::Complete { result: None }, Progress::Failed { error: Error::Conflict }],

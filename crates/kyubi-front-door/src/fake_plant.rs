@@ -1002,6 +1002,14 @@ impl Plant {
                 Ok(LookReply::ModelGraph(Box::new(state.links.graph(press)?)))
             }
             LookQuery::Ontology {} => Ok(LookReply::Ontology(Box::new(fake_ontology()?))),
+            LookQuery::Violations {} => {
+                let items = state.links.violations()?;
+                Ok(LookReply::Violations(ViolationsView {
+                    total: items.len() as u64,
+                    items,
+                    digest: state.links.digest(),
+                }))
+            }
             LookQuery::LinkProposals {} => Ok(LookReply::LinkProposals(
                 state.links.proposals(budget.items.get())?,
             )),
@@ -1245,6 +1253,7 @@ impl Plant {
             .document_reviews
             .insert(key, (caller.clone(), version, confirmed, view));
         Ok(ReviewResult::Ready(Review {
+            breaks: Vec::new(),
             digest: Digest(kyubi_core::Hash32::from_bytes(key)),
             expires_at_ms: self
                 .settings
@@ -1630,6 +1639,7 @@ impl Plant {
             .write_reviews
             .insert(key, (caller.clone(), change.clone()));
         Ok(ReviewResult::Ready(Review {
+            breaks: Vec::new(),
             digest: Digest(kyubi_core::Hash32::from_bytes(key)),
             expires_at_ms: self
                 .settings
@@ -2066,7 +2076,9 @@ impl Plant {
         if let Some(relationship) = &change.relationship {
             let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
             let key = state.links.review(caller, change, relationship)?;
+            let breaks = state.links.breaks(relationship)?;
             return Ok(ReviewResult::Ready(Review {
+                breaks,
                 digest: Digest(kyubi_core::Hash32::from_bytes(key)),
                 expires_at_ms: self.settings.at_ms.saturating_add(
                     i64::try_from(self.settings.review_ms.get()).unwrap_or(i64::MAX),
@@ -2105,6 +2117,7 @@ impl Plant {
             .reviews
             .insert(key, (caller.clone(), edit.clone(), version, expires));
         Ok(ReviewResult::Ready(Review {
+            breaks: Vec::new(),
             digest: Digest(kyubi_core::Hash32::from_bytes(key)),
             expires_at_ms: expires,
             approval_required: false,
@@ -2428,6 +2441,7 @@ impl Plant {
             .setup_reviews
             .insert(key, (caller.clone(), edit.clone(), view));
         Ok(ReviewResult::Ready(Review {
+            breaks: Vec::new(),
             digest: Digest(kyubi_core::Hash32::from_bytes(key)),
             expires_at_ms: self
                 .settings
@@ -2607,6 +2621,8 @@ fn fake_ontology() -> Result<OntologyView, Error> {
             is_a: is_a.map(Into::into),
             parts: parts.iter().map(|p| (*p).into()).collect(),
             rules,
+            part_rules: Vec::new(),
+            relation_rules: Vec::new(),
             machines: Vec::new(),
             machines_not_shown: 0,
         }
@@ -2623,6 +2639,14 @@ fn fake_ontology() -> Result<OntologyView, Error> {
             rule(KindRuleEffect::MustNot, "press", &[("level", "%")]),
         ],
     );
+    press.part_rules = vec![KindPartView {
+        effect: KindRuleEffect::Must,
+        part: "hydraulic unit".into(),
+        sentence: "press has part hydraulic unit".into(),
+        kind: "press".into(),
+        source: "SIM-001".into(),
+        draft: false,
+    }];
     press.machines = vec![PlantNode {
         id: Name::new("machine")?,
         level: Some("machine".into()),
@@ -2631,7 +2655,7 @@ fn fake_ontology() -> Result<OntologyView, Error> {
         children: 0,
         measures: 0,
     }];
-    Ok(OntologyView {
+    let mut view = OntologyView {
         pack: "SIM-001 0.1".into(),
         draft: true,
         kinds: vec![
@@ -2682,5 +2706,19 @@ fn fake_ontology() -> Result<OntologyView, Error> {
         ],
         kinds_not_shown: 0,
         acts_on: crate::fake_links::Links::kinds(),
-    })
+    };
+    // The simulated pack's one relation rule: a pump must feed a tank.
+    if let Some(pump) = view.kinds.iter_mut().find(|k| k.kind == "pump") {
+        pump.relation_rules = vec![KindRelationView {
+            effect: KindRuleEffect::Must,
+            relation: "feeds".into(),
+            word: "feeds".into(),
+            target: "tank".into(),
+            sentence: "pump must feeds tank".into(),
+            kind: "pump".into(),
+            source: "SIM-001".into(),
+            draft: false,
+        }];
+    }
+    Ok(view)
 }

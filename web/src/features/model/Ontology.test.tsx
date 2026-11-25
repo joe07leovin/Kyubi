@@ -16,8 +16,8 @@ const node = (id: string, label: string, level: string, kind: string | null) => 
 const ontology: OntologyView = {
   ...decode(ontologyView, contract.ontology),
   kinds: [
-    { kind: 'equipment', description: '', is_a: null, parts: [], rules: [], machines: [], machines_not_shown: 0 },
-    { kind: 'rotating equipment', description: '', is_a: 'equipment', parts: [], rules: [], machines: [], machines_not_shown: 0 },
+    { kind: 'equipment', description: '', is_a: null, parts: [], rules: [], part_rules: [], relation_rules: [], machines: [], machines_not_shown: 0 },
+    { kind: 'rotating equipment', description: '', is_a: 'equipment', parts: [], rules: [], part_rules: [], relation_rules: [], machines: [], machines_not_shown: 0 },
     {
       kind: 'variable-speed drive', description: 'Drives a motor at a set speed.', is_a: 'rotating equipment', parts: ['motor', 'inverter'],
       rules: [
@@ -25,19 +25,37 @@ const ontology: OntologyView = {
         { effect: 'can', measures: [{ measure: 'motor current', unit: 'A' }], sentence: 'variable-speed drive can have motor current', kind: 'variable-speed drive' },
         { effect: 'must_not', measures: [{ measure: 'flow', unit: 'm³/h' }], sentence: 'rotating equipment must not have flow', kind: 'rotating equipment' },
       ],
+      part_rules: [
+        { effect: 'must', part: 'motor', sentence: 'variable-speed drive has part motor', kind: 'variable-speed drive', source: 'company.toml', draft: false },
+        { effect: 'must_not', part: 'inverter', sentence: 'rotating equipment must not have inverter', kind: 'rotating equipment', source: 'ont-001.toml', draft: true },
+      ],
+      relation_rules: [{ effect: 'must', relation: 'feeds', word: 'feeds', target: 'motor', sentence: 'variable-speed drive must feeds motor', kind: 'variable-speed drive', source: 'company.toml', draft: false }],
       machines: [node('n7', 'VSD-1', 'equipment', 'variable-speed drive')], machines_not_shown: 1,
     },
-    { kind: 'motor', description: '', is_a: 'rotating equipment', parts: [], rules: [], machines: [], machines_not_shown: 0 },
+    { kind: 'motor', description: '', is_a: 'rotating equipment', parts: [], rules: [], part_rules: [], relation_rules: [], machines: [], machines_not_shown: 0 },
   ],
 };
+const tank = node('k', 'Tank 2', 'equipment', 'tank');
+const pump = node('p', 'P-101', 'equipment', 'pump');
 const graph: ModelGraphView = {
   nodes: [
-    { node: node('a', 'Packing 2', 'area', null), parent: null, signals: 0 },
-    { node: node('p', 'P-101', 'equipment', 'pump'), parent: 'a', signals: 3 },
-    { node: node('k', 'Tank 2', 'equipment', 'tank'), parent: 'a', signals: 1 },
+    { node: node('a', 'Packing 2', 'area', null), parent: null, signals: 0, violations: [] },
+    { node: pump, parent: 'a', signals: 3, violations: [] },
+    { node: tank, parent: 'a', signals: 1, violations: [] },
   ],
   nodes_not_shown: 2,
   links: [{ from: 'p', relation: 'feeds', word: 'feeds', to: 'k' }],
+  violations_total: 0,
+};
+// The same graph breaking two rules: a measure the tank must have, a relation the pump must not.
+const broken: ModelGraphView = {
+  ...graph,
+  nodes: [
+    { node: node('a', 'Packing 2', 'area', null), parent: null, signals: 0, violations: [] },
+    { node: pump, parent: 'a', signals: 3, violations: [{ node: pump, breach: 'relation_forbidden', other: tank, what: 'feeds', rule: 'pump must not feeds tank', source: 'company.toml', draft: false }] },
+    { node: tank, parent: 'a', signals: 1, violations: [{ node: tank, breach: 'missing_measure', other: null, what: 'level', rule: 'tank must have level', source: 'ont-001.toml', draft: true }] },
+  ],
+  violations_total: 2,
 };
 
 afterEach(() => { window.location.hash = ''; });
@@ -48,7 +66,12 @@ describe('Model › Ontology', () => {
     expect(boxes.find((b) => b.id === 'variable-speed drive')?.parent).toBe('rotating equipment');
     expect(boxes.find((b) => b.id === 'variable-speed drive')?.caption).toBe(t.kind(2));
     expect(boxes.find((b) => b.id === 'equipment')?.empty).toBe(true);
-    expect(edges).toEqual([{ from: 'variable-speed drive', to: 'motor', kind: 'part' }]);
+    // "has part" once; the relation rule a typed line with its words; the inherited part rule is
+    // drawn on the kind that declares it, not again here.
+    expect(edges).toEqual([
+      { from: 'variable-speed drive', to: 'motor', kind: 'part' },
+      { from: 'variable-speed drive', to: 'motor', kind: 'link', words: t.ruleEdge('must', 'feeds') },
+    ]);
     const inverter = boxes.find((b) => b.title === 'inverter');
     expect([inverter?.caption, inverter?.parent, inverter?.edge]).toEqual([t.part, 'variable-speed drive', 'part']);
     // A parent is always above what hangs under it, each box once.
@@ -81,7 +104,11 @@ describe('Model › Ontology', () => {
     expect(within(panel).getByText('output frequency')).toBeTruthy();
     expect(within(panel).getByText('Hz')).toBeTruthy();
     expect(within(panel).getByText(t.effects.must_not)).toBeTruthy();
-    expect(within(panel).getByText(t.from('rotating equipment'))).toBeTruthy();
+    expect(within(panel).getAllByText(t.from('rotating equipment')).length).toBeGreaterThan(0);
+    // Parts and relations it must, can and must not have, each with its pack; a draft marked.
+    expect(within(panel).getByText(t.relationRule('feeds', 'motor'))).toBeTruthy();
+    expect(within(panel).getAllByText('inverter')).toHaveLength(2);
+    expect(within(panel).getByText((_, e) => e?.tagName === 'SMALL' && e.textContent.includes(t.draft) && e.textContent.includes('ont-001.toml'))).toBeTruthy();
     expect(within(panel).getByRole('link', { name: 'VSD-1' }).getAttribute('href')).toBe('#/model?tab=plant&node=n7');
     expect(within(panel).getByText(t.more(1))).toBeTruthy();
     expect(within(panel).getByText(t.actsOnWords('feeds', 'fed by'))).toBeTruthy();
@@ -96,7 +123,7 @@ describe('Model › Ontology', () => {
     expect(boxes.map((b) => [b.title, b.caption, b.sub])).toEqual([['Packing 2', 'area', undefined], ['P-101', 'equipment · pump', t.signals(3)], ['Tank 2', 'equipment · tank', t.signals(1)]]);
     expect(edges).toEqual([{ from: 'p', to: 'k', kind: 'link', words: 'feeds' }]);
     expect(words).toEqual(['feeds']);
-    window.location.hash = '#/model?tab=ontology&view=plant';
+    window.location.hash = '#/model?tab=ontology&view=knowledge';
     const { node: drawn } = engineFor({ 'look:model_graph': ok(graph) }, <Ontology />);
     const { container } = render(drawn);
     expect(await screen.findByText(t.notDrawn(2))).toBeTruthy();
@@ -104,6 +131,32 @@ describe('Model › Ontology', () => {
     expect(await screen.findByText('feeds Tank 2')).toBeTruthy();
     expect(screen.getByRole('link', { name: t.openInPlant }).getAttribute('href')).toBe('#/model?tab=plant&node=p');
     expectAccessible(container);
+  });
+
+  it('marks what breaks a rule of the ontology, with the rule and its pack, and sends the person to Decisions', async () => {
+    const { boxes, edges } = plantGraph(broken);
+    expect(boxes.find((b) => b.id === 'p')?.breaks).toEqual({ tone: 'alarm', words: en.breaks.count(1, 0) });
+    expect(boxes.find((b) => b.id === 'k')?.breaks?.tone).toBe('warn');
+    expect(boxes.find((b) => b.id === 'a')?.breaks).toBeUndefined();
+    expect(edges[0]?.breaks).toBe('alarm');
+    window.location.hash = '#/model?tab=ontology&view=knowledge&node=p';
+    const { node: drawn } = engineFor({ 'look:model_graph': ok(broken) }, <Ontology />);
+    const { container } = render(drawn);
+    expect(await screen.findByText(t.broken(2))).toBeTruthy();
+    expect(screen.getByRole('button', { name: `equipment · pump P-101, ${t.signals(3)}, ${en.breaks.count(1, 0)}` })).toBeTruthy();
+    expect(screen.getByText(en.breaks.line('relation_forbidden', 'P-101', 'feeds', 'Tank 2'))).toBeTruthy();
+    expect(screen.getByText(en.breaks.rule('pump must not feeds tank', 'company.toml'))).toBeTruthy();
+    expect(screen.getAllByRole('link', { name: t.decide })[0]?.getAttribute('href')).toBe('#/decisions?filter=ontology');
+    expect(container.querySelectorAll('.ng-box.ng-alarm')).toHaveLength(1);
+    expect(container.querySelectorAll('.ng-edge.ng-alarm')).toHaveLength(1);
+    expectAccessible(container);
+  });
+
+  it('opens the knowledge graph from its old address', async () => {
+    window.location.hash = '#/model?tab=ontology&view=plant';
+    const { node: drawn } = engineFor({ 'look:model_graph': ok(graph) }, <Ontology />);
+    render(drawn);
+    expect(await screen.findByText(t.notDrawn(2))).toBeTruthy();
   });
 
   it('says what is missing instead of an empty picture', async () => {

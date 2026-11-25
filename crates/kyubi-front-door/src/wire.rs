@@ -76,6 +76,7 @@ impl Serialize for Look<'_> {
             LookReply::Relationships(value) => value.serialize(s),
             LookReply::Ontology(value) => value.serialize(s),
             LookReply::ModelGraph(value) => value.serialize(s),
+            LookReply::Violations(value) => value.serialize(s),
             LookReply::LinkProposals(value) => value.serialize(s),
             LookReply::LinkDraft(value) => value.serialize(s),
             LookReply::Trend(value) => value.serialize(s),

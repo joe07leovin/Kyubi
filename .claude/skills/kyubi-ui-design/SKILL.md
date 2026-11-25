@@ -111,8 +111,10 @@ changed token in the Result; do not hard-code a replacement.
 ### One word per concept (owner 2026-11-20)
 The same word in the command line, docs and screens. Model = the plant as Kyubi knows it (real
 machines, signals, relations), built against the ontology. Ontology = the definitions (kinds,
-properties, relations: is a, has part, must have, can have, must not have). "Knowledge graph"
-is the docs term for both together, never a screen label. Never "Types" for the ontology.
+properties, relations: is a, has part, must have, can have, must not have). Never "Types" for
+the ontology. Knowledge graph (owner 2026-11-25, replacing "never a screen label"): Model ›
+Ontology's view of the confirmed machines and their relations as one graph, checked against the
+ontology; Definitions is the ontology's view beside it.
 
 ## AI slop: never ship
 

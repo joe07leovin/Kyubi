@@ -111,9 +111,15 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
   thin orthogonal lines whose dash says the relation: dotted "is a", solid "has part" or "part
   of", dashed for a relation people confirmed or a pack declares, its words on the line. One box
   can be selected (the selection colour, nothing else coloured); a box with nothing behind it
-  yet (a kind with no machine) is drawn with a dashed outline. A legend of the dashes above it.
-  Scrolls inside its pane when wider. Takes nodes (id, caption, title, sub, parent and the
-  relation to it) and the other edges (from, to, kind, words). Used: Model › Ontology.
+  yet (a kind with no machine) is drawn with a dashed outline. A box or line that breaks a rule
+  of the ontology is drawn in the alarm colour (amber when every rule it breaks is a draft): the
+  only other colour on it. A legend of the dashes above it. Scrolls inside its pane when wider.
+  Takes nodes (id, caption, title, sub, parent and the relation to it, breaks) and the other
+  edges (from, to, kind, words, breaks). Used: Model › Ontology.
+- **RuleBreaks**: the rules of the ontology a machine or a change breaks, one line each: what is
+  missing or forbidden in plain words, the rule's own sentence and the pack it comes from, a
+  draft rule marked as a warning. Used: Model › Ontology (the node's panel), Decisions
+  (Ontology), and the dialog before a change that would break one.
 - **FlowMap**: columns of nodes, links with state (ok, broken red with x, late, testing
   dashed), a centre node with stats, selection raised to the page. Used: Home (how the sites
   connect), Sources (data flow); later Nexo, impact, Outputs.

@@ -36,6 +36,8 @@ pub enum ClaimKind {
     Unit,
     /// A relation to another subject (`<relation>:<other>`).
     Relation,
+    /// A rule of the ontology a person accepted this subject breaking (the rule's words).
+    Exception,
 }
 
 /// Who claims it.
@@ -80,7 +82,13 @@ impl Source {
 
 impl ClaimKind {
     /// Every claim kind, in code order.
-    pub const ALL: [Self; 4] = [Self::Placement, Self::Type, Self::Unit, Self::Relation];
+    pub const ALL: [Self; 5] = [
+        Self::Placement,
+        Self::Type,
+        Self::Unit,
+        Self::Relation,
+        Self::Exception,
+    ];
     /// Its stable name.
     pub fn name(self) -> &'static str {
         match self {
@@ -88,6 +96,7 @@ impl ClaimKind {
             Self::Type => "type",
             Self::Unit => "unit",
             Self::Relation => "relation",
+            Self::Exception => "exception",
         }
     }
     /// The claim kind of a name, if it is one.

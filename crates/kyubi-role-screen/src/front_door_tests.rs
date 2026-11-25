@@ -4901,3 +4901,236 @@ fn the_part_of_a_name_the_pattern_does_not_place_is_the_one_asked_about() {
     assert_eq!(super::unplaced_part("LIC100", &[]), "LIC100");
     assert_eq!(super::unplaced_part("", &[]), "");
 }
+
+/// Confirm clean tags as tanks until two machines hold one; their nodes.
+fn two_tanks(ports: &Ports) -> (api::PlantNode, api::PlantNode) {
+    let view = unsure(ports);
+    let clean: Vec<api::TagRef> = view
+        .page
+        .items
+        .iter()
+        .filter(|item| item.problems.is_empty())
+        .map(|item| item.tag.clone())
+        .collect();
+    for tag in clean {
+        if ports.prepared().unwrap().machines.len() >= 2 {
+            break;
+        }
+        let now = unsure(ports);
+        let p = ports.prepared().unwrap();
+        let row = p
+            .rows
+            .iter()
+            .find(|r| r.device == tag.device && r.address == tag.address)
+            .unwrap();
+        let mut cells: BTreeMap<String, String> = p
+            .context
+            .pack
+            .levels
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .map(|l| l.field.clone().unwrap_or_else(|| l.id.clone()))
+            .filter(|f| !row.cell(f).is_empty())
+            .map(|f| (f.clone(), row.cell(&f).to_owned()))
+            .collect();
+        cells.insert("equipment_class".to_owned(), "tank".to_owned());
+        run(async {
+            if let Ok(digest) = review(
+                ports,
+                &person("operator"),
+                change(
+                    now.view,
+                    api::MappingEdit::Correct {
+                        tag,
+                        cells,
+                        evidence: String::new(),
+                    },
+                ),
+            )
+            .await
+            {
+                apply(ports, &person("operator"), digest).await.unwrap();
+            }
+        });
+    }
+    let machines = ports.prepared().unwrap().machines.clone();
+    (machines[0].node.clone(), machines[1].node.clone())
+}
+
+fn violations(ports: &Ports) -> api::ViolationsView {
+    match ports
+        .look_now(api::LookQuery::Violations {}, budget())
+        .unwrap()
+    {
+        api::LookReply::Violations(view) => view,
+        _ => panic!("violations answer violations"),
+    }
+}
+
+#[test]
+fn the_knowledge_graph_breaking_a_rule_is_a_decision_kept_as_an_exception_or_fixed() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    let ports = ports(&config);
+    let (a, b) = two_tanks(&ports);
+    // ONT-001 says a tank must have level; neither tank has a level signal.
+    let found = violations(&ports);
+    assert_eq!(found.total, 2, "{found:#?}");
+    for v in &found.items {
+        assert!(v.node.id == a.id || v.node.id == b.id);
+        assert_eq!(
+            (v.breach.as_str(), v.what.as_str(), v.rule.as_str()),
+            ("missing_measure", "level", "tank must have level")
+        );
+        assert_eq!(
+            v.source, "ont-001.toml",
+            "the pack, never a path on the box"
+        );
+        assert!(!v.draft);
+    }
+    // The knowledge graph shows each on its machine.
+    let graph = match ports
+        .look_now(api::LookQuery::ModelGraph {}, budget())
+        .unwrap()
+    {
+        api::LookReply::ModelGraph(view) => *view,
+        _ => panic!("the graph answers the graph"),
+    };
+    assert_eq!(graph.violations_total, 2);
+    assert_eq!(
+        graph
+            .nodes
+            .iter()
+            .filter(|n| !n.violations.is_empty())
+            .count(),
+        2
+    );
+    // A kind change: tk-201 made a vessel (a vessel need not have level) clears its breach;
+    // making it a tank again says, at review and before anyone applies it, what it would break.
+    let class_change = |class: &str| {
+        let now = unsure(&ports);
+        let p = ports.prepared().unwrap();
+        let row = p
+            .rows
+            .iter()
+            .find(|r| r.equipment.to_lowercase() == b.label && r.status == "confirmed")
+            .unwrap()
+            .clone();
+        let mut cells: BTreeMap<String, String> = p
+            .context
+            .pack
+            .levels
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .map(|l| l.field.clone().unwrap_or_else(|| l.id.clone()))
+            .filter(|f| !row.cell(f).is_empty())
+            .map(|f| (f.clone(), row.cell(&f).to_owned()))
+            .collect();
+        cells.insert("equipment_class".to_owned(), class.to_owned());
+        let tag = api::TagRef {
+            device: row.device.clone(),
+            address: row.address.clone(),
+        };
+        let reviewed = run(async {
+            api::Context::review(
+                &*ports,
+                &person("operator"),
+                change(
+                    now.view,
+                    api::MappingEdit::Correct {
+                        tag,
+                        cells,
+                        evidence: String::new(),
+                    },
+                ),
+            )
+            .await
+        });
+        match reviewed.unwrap() {
+            api::ReviewResult::Ready(review) => review,
+            api::ReviewResult::Job(_) => panic!("reviews are immediate"),
+        }
+    };
+    let to_vessel = class_change("vessel");
+    assert!(
+        to_vessel.breaks.is_empty(),
+        "a change that breaks nothing says nothing"
+    );
+    run(async {
+        apply(&ports, &person("operator"), to_vessel.digest)
+            .await
+            .unwrap();
+    });
+    assert_eq!(violations(&ports).total, 1);
+    let back = class_change("tank");
+    assert_eq!(
+        back.breaks
+            .iter()
+            .map(|v| (v.node.label.as_str(), v.rule.as_str()))
+            .collect::<Vec<_>>(),
+        vec![(b.label.as_str(), "tank must have level")],
+        "only what the change adds"
+    );
+    // A person keeps one as an exception, with why: sealed, and no longer counted.
+    let other = |v: &api::ViolationView| v.other.as_ref().map(|o| o.id.clone());
+    let found = violations(&ports);
+    let first = found
+        .items
+        .iter()
+        .find(|v| v.node.id == a.id)
+        .unwrap()
+        .clone();
+    let keep = |why: &str, rule: &str| api::RelationshipChange::AcceptViolation {
+        node: a.id.clone(),
+        rule: rule.to_owned(),
+        other: other(&first),
+        why: why.to_owned(),
+    };
+    run(async {
+        assert_eq!(
+            review(
+                &ports,
+                &person("engineer"),
+                link_change(found.digest, keep("", &first.rule))
+            )
+            .await
+            .err(),
+            Some(api::Error::InvalidRequest),
+            "an exception says why"
+        );
+        assert_eq!(
+            review(
+                &ports,
+                &person("engineer"),
+                link_change(found.digest, keep("dry tank", "tank must have wings"))
+            )
+            .await
+            .err(),
+            Some(api::Error::NotFound),
+            "only a breach the graph has"
+        );
+        let reviewed = review(
+            &ports,
+            &person("engineer"),
+            link_change(
+                found.digest,
+                keep("a dry storage tank: its level is read by hand", &first.rule),
+            ),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            apply(&ports, &person("engineer"), reviewed).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
+    });
+    let after = violations(&ports);
+    assert_eq!(after.total, 0, "{after:#?}");
+    assert_eq!(
+        ports.hub_exceptions().unwrap().len(),
+        1,
+        "sealed in the context hub as a person's decision"
+    );
+}
