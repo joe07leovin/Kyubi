@@ -1059,6 +1059,23 @@ export const en = {
     noAnswer: 'the engine did not answer',
     stillRaw: 'No values to draw yet: these readings are still raw.',
   },
+  contract: {
+    title: 'What goes where',
+    model: 'Kyubi model', output: 'This output',
+    cite: (cite: string) => `Contract ${cite}`,
+    fit: {
+      takes_everything: 'Takes everything the model holds.',
+      loses: (parts: readonly string[]) => `Loses: ${parts.join(', ')}. Signed with the loss recorded.`,
+      cant_take: (why: string) => `Can't take the model: ${why}`,
+      unknown: 'Its package says nothing about what it carries.',
+    },
+    required: 'needed', notSent: 'Not sent', dot: (text: string) => ` · ${text}`,
+    change: 'Change', save: 'Save the line', saved: 'Saved as the next version.',
+    by: (who: string) => (who === 'proposed' ? 'proposed by Kyubi' : `set by ${who}`),
+    proposal: (cite: string) => `The model grew: Kyubi proposes ${cite}. The contract in force keeps running until you sign it.`,
+    signProposal: 'Sign the proposal',
+    none: 'No contract is signed for this output yet: it is signed with the set-up.',
+  },
 };
 
 export type Strings = typeof en;

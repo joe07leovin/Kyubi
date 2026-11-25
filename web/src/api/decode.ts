@@ -1,6 +1,6 @@
 // The one checked boundary: every byte from the engine is parsed here into the types in
 // types.ts or refused. Type assertions are allowed in this file only, and only after a check.
-import type { SiteLevelChoice, DraftCertificate,
+import type { SiteLevelChoice, DraftCertificate, ContractLine, ContractView, FitView, MapField, MapPart, OutputContractView, OutputContractsView,
   NamePattern, PatternPosition, PatternValue, PatternColumn, MeasureProposal, PositionProposal, PatternRow, TagPatternView, SyntaxToken, SyntaxDiagnostic, SyntaxSuggestion, SyntaxView,
   GroupBy,
   NameGroup,
@@ -726,3 +726,33 @@ export const packagesView = object<PackagesView>({
   last: list(object<InstallResultView>({ id: text, result: oneOf(installOutcomes), reason: nullable(text) })),
 });
 export const uploadView = object<UploadView>({ digest: text, name: text, media_type: text, bytes: count, by: text, at_ms: count });
+
+const contractView = object<ContractView>({
+  cite: text, base: text, digest: text, losses: list(text),
+  lines: list(object<ContractLine>({ part: text, field: text, by: text })),
+});
+/** A fit is one of four states; each carries only its own fields. */
+const fitView: Decoder<FitView> = (value, path) => {
+  if (!isRecord(value)) {
+    throw new ShapeError(path);
+  }
+  switch (value.state) {
+    case 'takes_everything':
+      return { state: 'takes_everything' };
+    case 'loses':
+      return { state: 'loses', parts: list(text)(value.parts, `${path}.parts`) };
+    case 'cant_take':
+      return { state: 'cant_take', why: text(value.why, `${path}.why`) };
+    case 'unknown':
+      return { state: 'unknown' };
+    default:
+      throw new ShapeError(`${path}.state`);
+  }
+};
+export const outputContractsView = object<OutputContractsView>({
+  outputs: list(object<OutputContractView>({
+    output: text, contract: nullable(contractView), fit: fitView, proposal: nullable(contractView), paused: nullable(text),
+    parts: list(object<MapPart>({ name: text, group: text })),
+    fields: list(object<MapField>({ name: text, kind: text, required: flag })),
+  })),
+});

@@ -1501,3 +1501,17 @@ button.rel-box:focus-visible { outline: var(--focus) solid var(--blued); outline
 @container (width < 48em) {
   .trend-slots:has(.trend-side) { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* What goes where (output mapping): Kyubi's model left, the output's fields right, one line
+   between each mapped pair. States by tint only. */
+.contract-fit, .contract-paused, .contract-proposal { padding: var(--space-2) var(--space-3); border-radius: var(--radius-card); margin: 0 0 var(--space-2); }
+.contract-fit[data-tone='ok'] { background: var(--tint-ok); }
+.contract-fit[data-tone='warn'], .contract-proposal[data-tone='warn'] { background: var(--tint-warning); }
+.contract-fit[data-tone='fault'], .contract-paused[data-tone='fault'] { background: var(--tint-error); }
+.contract-proposal { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: center; justify-content: space-between; }
+.contract-proposal p { margin: 0; }
+.contract-map { display: grid; grid-template-columns: minmax(0, 1fr) var(--space-6) minmax(0, 1fr) auto; gap: var(--space-2) 0; align-items: center; }
+.contract-row { display: contents; }
+.contract-head > * { font: var(--type-caption); color: var(--fg-2); }
+.contract-line { align-self: center; border-top: var(--rule) solid var(--edge-3); margin: 0 var(--space-2); }
+.contract-row[data-mapped='no'] .contract-line { border-top-color: transparent; }

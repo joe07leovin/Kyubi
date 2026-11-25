@@ -313,7 +313,8 @@ export type LookQuery =
   | ({ readonly operation: 'schema'; readonly id: string } & PageRequest)
   | { readonly operation: 'signal_names'; readonly signal: SignalRef }
   | { readonly operation: 'ask_setup' }
-  | { readonly operation: 'packages' };
+  | { readonly operation: 'packages' }
+  | { readonly operation: 'output_contracts' };
 
 /** A schema's structure and one sample signal as published, from the engine's real encoder. */
 export interface SchemaPreview {
@@ -515,7 +516,11 @@ export type SetupEdit =
   | { readonly edit: 'browse'; readonly id: string }
   /** Bring a configured connection into the draft, as it runs, to change it. */
   | { readonly edit: 'open'; readonly id: string }
-  | { readonly edit: 'sign' };
+  | { readonly edit: 'sign' }
+  /** Map one field of a signed output's contract from a central part, or unmap it (null). */
+  | { readonly edit: 'contract_line'; readonly output: string; readonly field: string; readonly part: string | null }
+  /** Sign the contract change Kyubi proposes for an output because the model grew. */
+  | { readonly edit: 'contract_proposal'; readonly output: string };
 
 /** The existing front-door status view, only the fields used by these screens. */
 export interface OutputView {
@@ -913,3 +918,24 @@ export interface SyntaxToken { readonly start: number; readonly end: number; rea
 export interface SyntaxDiagnostic { readonly severity: SyntaxSeverity; readonly start: number; readonly end: number; readonly message: string; readonly did_you_mean: readonly string[]; readonly fix: string | null }
 export interface SyntaxSuggestion { readonly offer: string; readonly insert: string; readonly label: string }
 export interface SyntaxView { readonly grammar: string; readonly tokens: readonly SyntaxToken[]; readonly diagnostics: readonly SyntaxDiagnostic[]; readonly suggestions: readonly SyntaxSuggestion[]; readonly not_shown: number }
+
+/** Each output's mapping contract (docs/designs/output-mapping.md). */
+export interface ContractLine { readonly part: string; readonly field: string; readonly by: string }
+export interface ContractView { readonly cite: string; readonly base: string; readonly digest: string; readonly losses: readonly string[]; readonly lines: readonly ContractLine[] }
+export type FitView =
+  | { readonly state: 'takes_everything' }
+  | { readonly state: 'loses'; readonly parts: readonly string[] }
+  | { readonly state: 'cant_take'; readonly why: string }
+  | { readonly state: 'unknown' };
+export interface MapPart { readonly name: string; readonly group: string }
+export interface MapField { readonly name: string; readonly kind: string; readonly required: boolean }
+export interface OutputContractView {
+  readonly output: string;
+  readonly contract: ContractView | null;
+  readonly fit: FitView;
+  readonly proposal: ContractView | null;
+  readonly paused: string | null;
+  readonly parts: readonly MapPart[];
+  readonly fields: readonly MapField[];
+}
+export interface OutputContractsView { readonly outputs: readonly OutputContractView[] }

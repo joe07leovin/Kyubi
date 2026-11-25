@@ -15,6 +15,7 @@ import type {
   AskProvider,
   AskSetupView,
   PackagesView,
+  OutputContractsView,
   UploadView,
   SchemaNamesView,
   SchemasView,
@@ -340,6 +341,11 @@ export class Client {
 
   applyAskSetup(review: Review): Promise<JobHandle> {
     return this.call('/v1/ask/setup/apply', { digest: review.digest, approvals: [] }, (v) => d.decode(d.jobHandle, v));
+  }
+
+  /** Every output's mapping contract: its map, lines, fit, proposal and pause. */
+  outputContracts(signal: AbortSignal | null = null): Promise<OutputContractsView> {
+    return this.look({ operation: 'output_contracts' }, d.outputContractsView, signal);
   }
 
   /** The packages that came with Kyubi and which are installed (the installers install them). */
