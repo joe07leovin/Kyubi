@@ -213,11 +213,13 @@ impl Ports {
                     for (column, value) in &at {
                         rows[i].set_cell(column, value.clone());
                     }
+                    // Placing by a pattern the person confirmed: that is the evidence when
+                    // they name no other.
                     self.behaviour.confirm(
                         &mut rows[i],
                         answer,
                         at.is_empty(),
-                        evidence,
+                        self.behaviour.placing_evidence(evidence),
                         None,
                         &p.naming,
                     )?;
