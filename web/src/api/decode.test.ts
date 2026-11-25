@@ -78,6 +78,10 @@ describe('the engine contract', () => {
     expect([preview.more, preview.fit.state]).toEqual([2, 'loses']);
     expect(d.decode(d.outputPreviewView, contract.output_preview_unavailable).unavailable).toMatch(/without sending/);
     expect(contract.output_preview_query).toEqual({ operation: 'output_preview', output: 'example-db', lines: [{ part: 'value', field: 'reading.value' }] });
+    const came = d.decode(d.sourceCameInView, contract.source_came_in);
+    expect(came.items[0]?.name.map((p) => p.field)).toEqual(['group', null, 'device']);
+    expect([came.total, came.items[0]?.value]).toEqual([41, '1482']);
+    expect(contract.source_came_in_query).toEqual({ operation: 'source_came_in', source: 'example-plc' });
     const learning = d.decode(d.learningView, contract.learning);
     expect(learning.packs.map((p) => p.kind)).toEqual(['normal-range', 'relation-curve', 'linear']);
     expect(learning.packs[1]?.curve?.bins[0]).toEqual([10, 22, 40]);

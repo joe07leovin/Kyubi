@@ -3,8 +3,8 @@
 // objects: the source's field on the left, Kyubi's part on the right, the example the engine
 // read. The same parts as the output map (MapGroup, MapRow, InlinePicker, PayloadPreview); the
 // verdict and the tags that wait come from the engine's source_contracts look.
-import { useState, type ReactNode } from 'react';
-import type { SourceContractView, SourceMapRow } from '../../api/types';
+import { useEffect, useState, type ReactNode } from 'react';
+import type { SourceCameInView, SourceContractView, SourceMapRow } from '../../api/types';
 import { useEngine, usePoll } from '../../app/engine';
 import { refusedText, useEngineChange } from '../../app/change';
 import { within } from '../../lib/timers';
@@ -12,7 +12,7 @@ import { Button } from '../../components/Button';
 import { InlinePicker, type PickerOption } from '../../components/InlinePicker';
 import { MapGroup } from '../../components/MapGroup';
 import { MapRow, type MapRowWords } from '../../components/MapRow';
-import { PayloadPreview } from '../../components/PayloadPreview';
+import { PayloadPreview, type PayloadItem } from '../../components/PayloadPreview';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { tone } from '../../components/State';
 import { en } from '../../strings/en';
@@ -33,17 +33,30 @@ export function SourceMap({ source }: { readonly source: string }) {
 }
 
 function SourcePage({ view, reload, crumb }: { readonly view: SourceContractView; readonly reload: () => void; readonly crumb: ReactNode }) {
-  const { client, settings } = useEngine();
+  const { client, settings, now } = useEngine();
   const change = useEngineChange();
   const [open, setOpen] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
+  const [pane, setPane] = useState<'came' | 'waiting'>('came');
+  const [came, setCame] = useState<SourceCameInView | null>(null);
   const signed = view.contract !== null;
   const shown = view.contract ?? view.proposal;
   const kindOf = (field: string) => view.fields.find((f) => f.name === field)?.kind ?? 'text';
   const partKind = (part: string) => view.parts.find((p) => p.name === part)?.kind ?? 'text';
   const fed = new Set(view.rows.flatMap((r) => (r.field === null ? [] : [r.field])));
+  // What came in is read when it is shown and again when the contract changes (its pieces are
+  // read by the contract), never polled.
+  const cite = (view.contract ?? view.proposal)?.cite ?? '';
+  useEffect(() => {
+    if (pane !== 'came') { return; }
+    const controller = new AbortController();
+    void client.sourceCameIn(view.source, controller.signal).then(setCame, () => {
+      if (!controller.signal.aborted) { setCame({ source: view.source, items: [], total: 0, unavailable: en.refused.unavailable }); }
+    });
+    return () => { controller.abort(); };
+  }, [client, view.source, pane, cite]);
 
   const submit = (edit: Parameters<typeof client.reviewSetup>[1], done: () => void) => {
     if (busy) { return; }
@@ -112,6 +125,16 @@ function SourcePage({ view, reload, crumb }: { readonly view: SourceContractView
     : v.state === 'some_wait' ? { mark: m.marks.loss, tone: 'fault' as const, text: sm.verdict.some_wait(v.waiting) }
     : { mark: m.marks.unknown, tone: 'none' as const, text: sm.verdict.not_signed };
   const undecided = view.rows.filter((r) => r.field !== null && !r.decided).length;
+  // The part of each received name the selected (or open) line reads is marked.
+  const focused = view.rows.find((r) => keyOf(r) === (open ?? selected));
+  const highlight = focused?.field ?? null;
+  const cameItems: readonly PayloadItem[] = (came?.items ?? []).map((r) => ({
+    place: '',
+    pieces: [
+      ...r.name.map((p) => ({ text: p.text, field: p.field })),
+      { text: ` = ${r.value ?? '-'}${r.unit === null ? '' : ` ${r.unit}`}\n${[r.quality, r.at_ms === null ? null : en.age.ago(now() - r.at_ms)].filter((x) => x !== null).join(' \u00b7 ')}`, field: null },
+    ],
+  }));
   return <>
     <ScreenHeader
       title={m.sourceTitle(view.source)}
@@ -139,15 +162,19 @@ function SourcePage({ view, reload, crumb }: { readonly view: SourceContractView
         ))}
       </div>
       <PayloadPreview
-        label={sm.waiting}
-        tabs={{ label: sm.waiting, views: [{ id: 'waiting', label: sm.waitingCount(view.broken_total) }] }}
-        view="waiting"
-        onView={() => undefined}
-        source=""
-        items={view.broken.map((b) => ({ place: b.name, pieces: [{ text: b.why, field: null }] }))}
-        highlight={null}
-        unavailable={view.broken_total === 0 ? sm.noneWait : null}
-        foot={view.broken_total === 0 ? null : sm.shown(view.broken.length, view.broken_total)}
+        label={sm.cameIn}
+        tabs={{ label: sm.sourceViews, views: [{ id: 'came', label: sm.cameIn }, { id: 'waiting', label: sm.waitingCount(view.broken_total) }] }}
+        view={pane}
+        onView={setPane}
+        source={pane === 'came' ? sm.cameInFrom : ''}
+        items={pane === 'came' ? cameItems : view.broken.map((b) => ({ place: b.name, pieces: [{ text: b.why, field: null }] }))}
+        highlight={pane === 'came' ? highlight : null}
+        unavailable={pane === 'came'
+          ? (came === null ? sm.cameInAsking : came.unavailable ?? (came.items.length === 0 ? sm.cameInNone : null))
+          : (view.broken_total === 0 ? sm.noneWait : null)}
+        foot={pane === 'came'
+          ? (came === null || came.items.length === 0 ? null : sm.cameInFoot(came.items.length, came.total))
+          : (view.broken_total === 0 ? null : sm.shown(view.broken.length, view.broken_total))}
       />
     </div>
   </>;

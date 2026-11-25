@@ -2287,6 +2287,7 @@ impl Ports {
             })),
             Q::OutputContracts {} => self.contracts_view().map(R::OutputContracts),
             Q::SourceContracts {} => self.source_contracts_view().map(R::SourceContracts),
+            Q::SourceCameIn { source } => self.came_in_view(&source).map(R::SourceCameIn),
             Q::OutputArrived { output, after } => self
                 .arrived_view(output.as_str(), after.clone())
                 .map(R::OutputArrived),

@@ -2264,6 +2264,37 @@
       "source": "plc-1"
     }
   },
+  "source_came_in": {
+    "items": [
+      {
+        "at_ms": 1800000000000,
+        "name": [
+          {
+            "field": "group",
+            "text": "G"
+          },
+          {
+            "field": null,
+            "text": "/"
+          },
+          {
+            "field": "device",
+            "text": "D7"
+          }
+        ],
+        "quality": "good",
+        "unit": "rpm",
+        "value": "1482"
+      }
+    ],
+    "source": "example-plc",
+    "total": 41,
+    "unavailable": null
+  },
+  "source_came_in_query": {
+    "operation": "source_came_in",
+    "source": "example-plc"
+  },
   "source_contracts": {
     "sources": [
       {

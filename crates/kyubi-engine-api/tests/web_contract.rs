@@ -615,6 +615,11 @@ fn samples() -> serde_json::Value {
         "output_preview_query": LookQuery::OutputPreview { output: "example-db".into(), lines: vec![PreviewLine { part: "value".into(), field: "reading.value".into() }] },
         "output_preview": OutputPreviewView { output: "example-db".into(), fit: FitView::Loses { parts: vec!["relationship".into()] }, items: vec![PreviewItemView { place: "INSERT INTO example_readings".into(), pieces: vec![PreviewPieceView { text: "position = 120\n".into(), field: None, value: None }, PreviewPieceView { text: "value = 1482\n".into(), field: Some("reading.value".into()), value: Some("1482".into()) }] }], more: 2, at_ms: Some(1_800_000_000_000), unavailable: None },
         "output_preview_unavailable": OutputPreviewView { output: "example-uns".into(), fit: FitView::TakesEverything {}, items: vec![], more: 0, at_ms: None, unavailable: Some("this output cannot show what it will send without sending it".into()) },
+        "source_came_in_query": LookQuery::SourceCameIn { source: "example-plc".into() },
+        "source_came_in": SourceCameInView { source: "example-plc".into(), items: vec![CameInRow {
+            name: vec![CameInPiece { text: "G".into(), field: Some("group".into()) }, CameInPiece { text: "/".into(), field: None }, CameInPiece { text: "D7".into(), field: Some("device".into()) }],
+            value: Some("1482".into()), unit: Some("rpm".into()), quality: Some("good".into()), at_ms: Some(1_800_000_000_000),
+        }], total: 41, unavailable: None },
         "output_arrived_query": LookQuery::OutputArrived { output: "example-db".into(), after: Some("50".into()) },
         "output_arrived": OutputArrivedView { output: "example-db".into(), items: vec![ArrivedRow { place: "example_readings".into(), text: "{\"position\":120,\"value_f64\":1482}".into() }], next: Some("100".into()), unavailable: None },
         "output_arrived_unavailable": OutputArrivedView { output: "example-uns".into(), items: vec![], next: None, unavailable: Some("an MQTT broker keeps no history to read back".into()) },

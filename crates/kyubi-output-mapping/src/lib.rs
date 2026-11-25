@@ -46,8 +46,8 @@ pub use fit::{Fit, fit};
 pub use names::{same_database, taken};
 pub use settings::{NameSettings, PreviewSettings, Settings, SourceSettings};
 pub use source::{
-    Inbound, Placed, Shape, Signed, Sorted, SourceProposal, SourceTag, parts_of, propose_source,
-    schema_id,
+    Inbound, Placed, Shape, Signed, Sorted, SourceProposal, SourceTag, came_in_name, parts_of,
+    propose_source, schema_id,
 };
 pub use view::{
     SourceEdit, SourceEditError, contract_view, fit_view, output_view, propose_for, shape_of,

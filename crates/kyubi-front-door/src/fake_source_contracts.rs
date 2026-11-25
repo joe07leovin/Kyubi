@@ -216,6 +216,74 @@ impl Sources {
         Ok(())
     }
 
+    /// What came in from `source`: the newest record of each of its names as received (the
+    /// EXAMPLE values the simulated plant read at `at_ms`), each name in the pieces its
+    /// contract (signed, else proposed) reads; bounded by the `[source] came_in` setting.
+    pub(crate) fn came_in(
+        &self,
+        items: &[Item],
+        pattern: &NamePattern,
+        source: &str,
+        at_ms: i64,
+    ) -> Result<kyubi_engine_api::SourceCameInView, Error> {
+        let (central, settings, library) = crate::fake_contracts::library()?;
+        let all = sources(items, pattern, &library, &settings);
+        let one = all
+            .iter()
+            .find(|o| o.source == source)
+            .ok_or(Error::NotFound)?;
+        let proposal = self.proposal(one, &library, &central, &settings);
+        let signed = self.signed.get(source);
+        // The PLC's names carry their own newest value; the Sparkplug births carry EXAMPLE ones.
+        let mut records: Vec<(String, Option<String>, Option<i64>)> = if source == SPARKPLUG {
+            [&BORN[..], &LATER[..]]
+                .concat()
+                .iter()
+                .zip(0i64..)
+                .map(|(name, n)| {
+                    (
+                        (*name).to_owned(),
+                        Some(format!("{}", 40 + n * 7)),
+                        Some(at_ms - n * 1_000),
+                    )
+                })
+                .collect()
+        } else {
+            items
+                .iter()
+                .map(|i| (i.name.clone(), i.last.clone(), i.at_ms))
+                .collect()
+        };
+        records.sort_by_key(|(_, _, at)| std::cmp::Reverse(*at));
+        let total = u64::try_from(records.len()).unwrap_or(u64::MAX);
+        let items = records
+            .into_iter()
+            .take(settings.source.came_in)
+            .map(|(name, value, at)| kyubi_engine_api::CameInRow {
+                name: kyubi_output_mapping::came_in_name(
+                    &name,
+                    signed,
+                    proposal.as_ref(),
+                    &central,
+                    &settings,
+                )
+                .into_iter()
+                .map(|(text, field)| kyubi_engine_api::CameInPiece { text, field })
+                .collect(),
+                value,
+                unit: None,
+                quality: Some("good".into()),
+                at_ms: at,
+            })
+            .collect();
+        Ok(kyubi_engine_api::SourceCameInView {
+            source: source.to_owned(),
+            items,
+            total,
+            unavailable: None,
+        })
+    }
+
     /// Whether `source` is one the simulator has.
     pub(crate) fn has(&self, items: &[Item], source: &str) -> bool {
         source == SPARKPLUG || items.first().is_some_and(|i| i.tag.device == source)
@@ -324,5 +392,41 @@ mod tests {
             sources.edit(&items, &pattern, &bad, "a person"),
             Err(Error::InvalidRequest)
         );
+    }
+
+    #[test]
+    fn what_came_in_shows_names_as_received_marked_by_the_field_that_reads_them() {
+        let items = crate::fake_tags::items(1_764_000_000_000);
+        let sources = Sources::default();
+        let v = sources
+            .came_in(&items, &pattern(), SPARKPLUG, 1_764_000_000_000)
+            .unwrap();
+        assert_eq!(v.total, 8);
+        // Newest first, every record with its time.
+        assert!(v.items.windows(2).all(|w| w[0].at_ms >= w[1].at_ms));
+        let first = &v.items[0];
+        let text: String = first.name.iter().map(|p| p.text.as_str()).collect();
+        assert_eq!(text, "ExampleGroup/Edge1/Dev1/speed");
+        assert!(
+            first
+                .name
+                .iter()
+                .any(|p| p.text == "Dev1" && p.field.as_deref() == Some("device"))
+        );
+        // A name the contract does not read is shown as received, nothing marked.
+        let later = v
+            .items
+            .iter()
+            .find(|r| r.name.iter().any(|p| p.text.contains("Motor")))
+            .unwrap();
+        assert_eq!(later.name.len(), 1);
+        assert!(later.name[0].field.is_none());
+        // The PLC (no contract signed yet): its names read by Kyubi's proposal.
+        let plc = &items[0].tag.device;
+        let p = sources
+            .came_in(&items, &pattern(), plc, 1_764_000_000_000)
+            .unwrap();
+        assert!(!p.items.is_empty() && p.items.len() <= 20);
+        assert!(sources.came_in(&items, &pattern(), "nobody", 0).is_err());
     }
 }

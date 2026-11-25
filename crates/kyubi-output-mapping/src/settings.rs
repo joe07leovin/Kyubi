@@ -37,6 +37,9 @@ pub struct SourceSettings {
     pub max_values: usize,
     /// Tags with a broken contract one screen page lists (the count is always whole).
     pub max_shown: usize,
+    /// Records "What came in" shows for one source: the newest record of each of its names,
+    /// newest first, as received (the count is always whole).
+    pub came_in: usize,
     /// The edge schema a source maps in from when its card names none, and the one whose
     /// fields say which central part each of the site's own levels is.
     pub default_edge_schema: String,
@@ -108,6 +111,7 @@ impl Settings {
             || s.max_levels == 0
             || s.max_values == 0
             || s.max_shown == 0
+            || s.came_in == 0
             || s.default_edge_schema.is_empty()
         {
             return Err(Refused::new(

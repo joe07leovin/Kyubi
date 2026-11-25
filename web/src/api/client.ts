@@ -17,6 +17,7 @@ import type {
   PackagesView,
   OutputContractsView,
   SourceContractsView,
+  SourceCameInView,
   OutputPreviewView,
   PreviewLine,
   OutputArrivedView,
@@ -362,6 +363,10 @@ export class Client {
   /** Every source's inbound contract: its map rows, verdict, proposal and the tags it does not read. */
   sourceContracts(signal: AbortSignal | null = null): Promise<SourceContractsView> {
     return this.look({ operation: 'source_contracts' }, d.sourceContractsView, signal);
+  }
+  /** What came in from one source: its newest records as received, before any mapping. */
+  sourceCameIn(source: string, signal: AbortSignal | null = null): Promise<SourceCameInView> {
+    return this.look({ operation: 'source_came_in', source }, d.sourceCameInView, signal);
   }
 
   /** The packages that came with Kyubi and which are installed (the installers install them). */

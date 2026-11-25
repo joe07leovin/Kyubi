@@ -1636,6 +1636,35 @@ fn placed_tags_upgrade_to_a_signed_inbound_contract_and_a_name_it_does_not_read_
         .unwrap()
     });
     assert_eq!(signed, api::Progress::Complete { result: None });
+    // What came in: answered for the source, bounded by the setting, each name read by the
+    // signed contract; a source the box does not have answers nothing, never an error.
+    let came = match ports
+        .look_now(
+            api::LookQuery::SourceCameIn {
+                source: one.source.clone(),
+            },
+            budget(),
+        )
+        .unwrap()
+    {
+        api::LookReply::SourceCameIn(v) => v,
+        other => panic!("{other:?}"),
+    };
+    let (_, settings) = kyubi_collector::output_contracts::library().unwrap();
+    assert!(came.items.len() <= settings.source.came_in);
+    assert!(came.items.len() as u64 <= came.total);
+    for row in &came.items {
+        assert!(!row.name.is_empty());
+    }
+    let none = ports
+        .look_now(
+            api::LookQuery::SourceCameIn {
+                source: "no such source; drop table x".into(),
+            },
+            budget(),
+        )
+        .unwrap();
+    assert!(matches!(none, api::LookReply::SourceCameIn(v) if v.items.is_empty() && v.total == 0));
     let after = look(&ports);
     let now = &after.sources[0];
     assert_eq!(

@@ -1,6 +1,6 @@
 // The one checked boundary: every byte from the engine is parsed here into the types in
 // types.ts or refused. Type assertions are allowed in this file only, and only after a check.
-import type { SiteLevelChoice, DraftCertificate, ContractLine, ContractTable, ContractView, FitView, MapField, MapObject, MapPart, ArrivedRow, OutputArrivedView, OutputContractView, OutputContractsView, OutputPreviewView, PreviewItem, PreviewPiece, BrokenTag, SourceContractView, SourceContractsView, SourceMapRow, SourceVerdict,
+import type { SiteLevelChoice, DraftCertificate, ContractLine, ContractTable, ContractView, FitView, MapField, MapObject, MapPart, ArrivedRow, OutputArrivedView, OutputContractView, OutputContractsView, OutputPreviewView, PreviewItem, PreviewPiece, BrokenTag, SourceContractView, SourceContractsView, SourceMapRow, SourceVerdict, SourceCameInView, CameInRow, CameInPiece,
   NamePattern, PatternPosition, PatternValue, PatternColumn, MeasureProposal, PositionProposal, PatternRow, TagPatternView, SyntaxToken, SyntaxDiagnostic, SyntaxSuggestion, SyntaxView,
   GroupBy,
   NameGroup,
@@ -782,6 +782,14 @@ const sourceVerdict: Decoder<SourceVerdict> = (value, path) => {
 // absent (the engine's own defaults).
 const mapPart = object<MapPart>({ name: text, group: text, kind: absent(text, '') });
 const mapField = object<MapField>({ name: text, kind: text, required: flag, object: absent(nullable(text), null), guess: absent(nullable(text), null) });
+export const sourceCameInView = object<SourceCameInView>({
+  source: text,
+  items: list(object<CameInRow>({
+    name: list(object<CameInPiece>({ text, field: nullable(text) })),
+    value: nullable(text), unit: nullable(text), quality: nullable(text), at_ms: nullable(count),
+  })),
+  total: count, unavailable: nullable(text),
+});
 export const sourceContractsView = object<SourceContractsView>({
   sources: list(object<SourceContractView>({
     source: text, verdict: sourceVerdict,

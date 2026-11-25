@@ -142,6 +142,32 @@ fn sparkplug_births_propose_a_contract_and_a_renamed_device_or_a_new_level_waits
             ("signal", "speed")
         ]))
     );
+    // What came in: the name as received, each level marked with the field that reads it;
+    // a name the contract cannot read, or a hostile one, stays one unmarked piece.
+    assert_eq!(
+        inbound.segments("GroupA/Edge1/Dev1/speed"),
+        vec![
+            ("GroupA".to_owned(), Some("group".to_owned())),
+            ("/".to_owned(), None),
+            ("Edge1".to_owned(), Some("edge_node".to_owned())),
+            ("/".to_owned(), None),
+            ("Dev1".to_owned(), Some("device".to_owned())),
+            ("/".to_owned(), None),
+            ("speed".to_owned(), Some("metric".to_owned())),
+        ]
+    );
+    for hostile in [
+        "GroupA/Edge1",
+        "a/b/c/d/e",
+        "x\u{7}/y/z/w",
+        "",
+        "GroupA//Dev1/speed",
+    ] {
+        let pieces = inbound.segments(hostile);
+        assert_eq!(pieces, vec![(hostile.to_owned(), None)], "{hostile:?}");
+    }
+    let huge = "a/".repeat(settings.source.max_name_bytes) + "b";
+    assert_eq!(inbound.segments(&huge), vec![(huge.clone(), None)]);
     // A node's own metric has three levels: it waits, named. A node metric in a folder reads
     // as a device; the proposal shows that pin for a person to confirm or remove.
     assert!(

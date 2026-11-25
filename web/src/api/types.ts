@@ -317,7 +317,8 @@ export type LookQuery =
   | { readonly operation: 'output_contracts' }
   | { readonly operation: 'source_contracts' }
   | { readonly operation: 'output_arrived'; readonly output: string; readonly after?: string }
-  | { readonly operation: 'output_preview'; readonly output: string; readonly lines: readonly PreviewLine[] };
+  | { readonly operation: 'output_preview'; readonly output: string; readonly lines: readonly PreviewLine[] }
+  | { readonly operation: 'source_came_in'; readonly source: string };
 
 /** A schema's structure and one sample signal as published, from the engine's real encoder. */
 export interface SchemaPreview {
@@ -989,6 +990,11 @@ export interface SourceContractView {
   readonly broken_total: number;
 }
 export interface SourceContractsView { readonly sources: readonly SourceContractView[] }
+/** A piece of a received name: the source field the contract reads it as, or null between. */
+export interface CameInPiece { readonly text: string; readonly field: string | null }
+export interface CameInRow { readonly name: readonly CameInPiece[]; readonly value: string | null; readonly unit: string | null; readonly quality: string | null; readonly at_ms: number | null }
+/** What came in from one source: its newest records as received, before mapping; bounded. */
+export interface SourceCameInView { readonly source: string; readonly items: readonly CameInRow[]; readonly total: number; readonly unavailable: string | null }
 /** What actually landed at one output's target, newest first; bounded and paged, read-only. */
 export interface ArrivedRow { readonly place: string; readonly text: string }
 export interface OutputArrivedView { readonly output: string; readonly items: readonly ArrivedRow[]; readonly next: string | null; readonly unavailable: string | null }

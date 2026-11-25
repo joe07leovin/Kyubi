@@ -380,6 +380,11 @@ pub enum LookQuery {
     OutputContracts {},
     /// Every source's inbound contract, map, proposal and the tags it does not read.
     SourceContracts {},
+    /// What came in from one source: its newest records as received, before any mapping.
+    SourceCameIn {
+        /// The source.
+        source: String,
+    },
     /// What actually landed at one output's target, newest first, bounded and paged.
     OutputArrived {
         /// The output.
@@ -630,6 +635,7 @@ impl LookQuery {
             | Self::Screens {}
             | Self::OutputContracts {}
             | Self::SourceContracts {}
+            | Self::SourceCameIn { .. }
             | Self::OutputArrived { .. }
             | Self::OutputPreview { .. }
             | Self::Sources {}
@@ -726,6 +732,8 @@ pub enum LookReply {
     OutputContracts(crate::OutputContractsView),
     /// Every source's inbound contract.
     SourceContracts(crate::SourceContractsView),
+    /// What came in from one source.
+    SourceCameIn(crate::SourceCameInView),
     /// What landed at one output.
     OutputArrived(crate::OutputArrivedView),
     /// What one output will send.
@@ -817,6 +825,7 @@ impl LookReply {
                 | (LookQuery::Screens {}, Self::Screens(_))
                 | (LookQuery::OutputContracts {}, Self::OutputContracts(_))
                 | (LookQuery::SourceContracts {}, Self::SourceContracts(_))
+                | (LookQuery::SourceCameIn { .. }, Self::SourceCameIn(_))
                 | (LookQuery::OutputArrived { .. }, Self::OutputArrived(_))
                 | (LookQuery::OutputPreview { .. }, Self::OutputPreview(_))
                 | (LookQuery::Sources {}, Self::Sources(_))
@@ -904,6 +913,7 @@ impl LookReply {
             Self::Documents(v) => v.documents.len().max(v.passages.len()),
             Self::OutputContracts(v) => v.outputs.len(),
             Self::SourceContracts(v) => v.sources.len(),
+            Self::SourceCameIn(v) => v.items.len(),
             Self::OutputArrived(v) => v.items.len(),
             Self::OutputPreview(v) => v.items.len(),
             Self::RegisterMap(v) => v.proposals.len(),

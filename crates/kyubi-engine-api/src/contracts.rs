@@ -233,6 +233,49 @@ pub struct OutputArrivedView {
     pub unavailable: Option<String>,
 }
 
+/// "What came in" for one source: the newest record of each name it sends, newest first, as
+/// received before any mapping (at most the `[source] came_in` setting; the count is whole).
+/// Read-only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SourceCameInView {
+    /// The source.
+    pub source: String,
+    /// The records.
+    pub items: Vec<CameInRow>,
+    /// Names the source sent a record for; more than shown when the page is full.
+    pub total: u64,
+    /// Why nothing could be read, in plain words; absent when it was read.
+    pub unavailable: Option<String>,
+}
+
+/// One inbound record as received.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CameInRow {
+    /// The source's own name (address or path), in pieces: each level's value marked with the
+    /// source field the contract reads it as (signed, else proposed); unmarked between.
+    pub name: Vec<CameInPiece>,
+    /// The value as text, as the source sent it.
+    pub value: Option<String>,
+    /// Its unit, when the source or the mapping says it.
+    pub unit: Option<String>,
+    /// The quality word.
+    pub quality: Option<String>,
+    /// When it was read.
+    pub at_ms: Option<i64>,
+}
+
+/// A piece of a received name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CameInPiece {
+    /// The text.
+    pub text: String,
+    /// The source field that reads it; absent for marks and separators.
+    pub field: Option<String>,
+}
+
 /// One row or payload that landed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

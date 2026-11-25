@@ -29,6 +29,9 @@ max_levels = 32
 max_values = 8192
 # Tags with a broken contract one screen lists; the count is always the whole number.
 max_shown = 50
+# What came in: the newest record of each name a source sends, as received before any mapping,
+# that one page shows beside the source's map (the count is always the whole number).
+came_in = 20
 # The edge schema a source maps in from when its card names none; its fields also say which
 # central part each of the site's own levels is.
 default_edge_schema = "company-tags"

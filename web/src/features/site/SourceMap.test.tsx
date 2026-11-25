@@ -32,6 +32,10 @@ const draft: SetupDraftView = { view: 'draft-1', draft: { site_name: 'Cork', sch
 function routes(shown: SourceContractView = view): Record<string, Handler> {
   return {
     'look:source_contracts': ok({ sources: [shown] }),
+    'look:source_came_in': ok({ source: 'example-plc', total: 2, unavailable: null, items: [
+      { name: [{ text: 'G', field: 'line' }, { text: '/', field: null }, { text: 'P-101', field: 'device' }, { text: '/', field: null }, { text: 'speed', field: 'tag' }], value: '1482', unit: 'rpm', quality: 'good', at_ms: AT },
+      { name: [{ text: 'odd name', field: null }], value: '7', unit: null, quality: 'good', at_ms: AT },
+    ] }),
     'look:setup_draft': ok(draft),
     '/v1/set-up/review': ok({ state: 'ready', value: { digest: 'cd'.repeat(32), expires_at_ms: AT, approval_required: false } }),
     '/v1/set-up/apply': ok({ id: 'change-1' }),
@@ -57,6 +61,7 @@ describe('SourceMap', () => {
     expect(row('reading:signal').textContent).toContain(sm.guess);
     expect(row('tree:machine').textContent).not.toContain(sm.guess);
     expect(screen.getByText(sm.verdict.some_wait(1))).toBeTruthy();
+    await userEvent.setup().click(screen.getByRole('button', { name: sm.waitingCount(1) }));
     expect(screen.getByText(/contract broken: `G\/N\/D8\/speed`/u)).toBeTruthy();
     expect(screen.getByText(sm.placed(41, 1))).toBeTruthy();
     expectAccessible(document.body);
@@ -93,5 +98,22 @@ describe('SourceMap', () => {
     await waitFor(() => {
       expect(fake.calls.find((c) => c.path === '/v1/set-up/review')?.body.edit).toEqual({ edit: 'source_contract_proposal', source: 'example-plc', digest: '12'.repeat(32) });
     });
+  });
+
+  it('shows what came in as received, marking the part the selected line reads', async () => {
+    const user = userEvent.setup();
+    const { fake, node } = engineFor(routes(), <SourceMap source="example-plc" />);
+    render(node);
+    expect(await screen.findByText('P-101')).toBeTruthy();
+    expect(fake.calls.some((c) => c.body.operation === 'source_came_in' && c.body.source === 'example-plc')).toBe(true);
+    expect(screen.getByText(sm.cameInFrom)).toBeTruthy();
+    expect(screen.getByText('odd name')).toBeTruthy();
+    expect(document.querySelector('.payload-on')).toBeNull();
+    // Selecting the device line marks the device part of each name, and only that.
+    await user.click(row('tree:machine'));
+    await waitFor(() => { expect(document.querySelector('.payload-on')?.textContent).toBe('P-101'); });
+    expect(document.querySelectorAll('.payload-on')).toHaveLength(1);
+    expect(screen.getByText(sm.cameInFoot(2, 2))).toBeTruthy();
+    expectAccessible(document.body);
   });
 });

@@ -18,6 +18,13 @@ describe('Source map', () => {
     cy.contains('h3', sm.group('tree')).should('be.visible');
     row('tree:machine').should('contain.text', 'Device').and('contain.text', m.part('machine')).and('contain.text', 'Dev1');
     cy.contains('.map-verdict', sm.verdict.some_wait(2)).should('be.visible');
+    // What came in, as received before mapping: selecting a line marks the part it reads.
+    cy.get('.payload').contains('button', sm.cameIn).should('have.attr', 'aria-pressed', 'true');
+    cy.get('.payload').contains(sm.cameInFrom).should('be.visible');
+    cy.get('.payload-item').should('have.length.greaterThan', 0);
+    row('tree:machine').click();
+    cy.get('.payload-on').first().should('have.attr', 'data-field', 'device').and('contain.text', 'Dev');
+    cy.get('.payload').contains('button', sm.waitingCount(2)).click();
     cy.get('.payload').contains('contract broken:').should('be.visible');
     // Keyboard: Enter opens the picker inline, Esc closes it and the focus is back on the row.
     row('tree:machine').focus();

@@ -62,7 +62,7 @@ export function PayloadPreview<T extends string>({ label, tabs, view, onView, so
         {unavailable === null ? null : <p className="payload-said" role="status">{unavailable}</p>}
         {keyed(items).map(({ key, item, pieces }) => (
           <pre key={key} className="payload-item">
-            <span className="payload-place">{item.place}</span>{'\n'}
+            {item.place === '' ? null : <><span className="payload-place">{item.place}</span>{'\n'}</>}
             {pieces.map(({ key: at, piece }) => piece.field === null
               ? <span key={at}>{piece.text}</span>
               : <mark key={at} className={piece.field === highlight ? 'payload-piece payload-on' : 'payload-piece'} data-field={piece.field}>{piece.text}</mark>)}

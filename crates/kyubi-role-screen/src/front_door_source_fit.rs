@@ -143,6 +143,89 @@ impl Ports {
         Ok(api::SourceContractsView { sources })
     }
 
+    /// What came in from `source`: the newest record of each name it sends, newest first, as
+    /// received before any mapping (value, unit, quality, time), each name in the pieces its
+    /// contract (signed, else proposed) reads. Bounded by `[source] came_in`; nothing changes.
+    pub(crate) fn came_in_view(&self, source: &str) -> Result<api::SourceCameInView, api::Error> {
+        let central = Central::shipped().map_err(|_| api::Error::Unavailable)?;
+        let (library, settings) =
+            kyubi_collector::output_contracts::library().map_err(|_| api::Error::Unavailable)?;
+        let policy = kyubi_collector::settings::effective(&self.config)
+            .map_err(|_| api::Error::Unavailable)?;
+        let names = self
+            .tracker
+            .names
+            .read()
+            .map_err(|_| api::Error::Unavailable)?
+            .clone();
+        let mut records: Vec<kyubi_collector::log_view::Latest> = {
+            let points = self
+                .tracker
+                .points
+                .read()
+                .map_err(|_| api::Error::Unavailable)?;
+            points
+                .values()
+                .filter(|e| {
+                    names
+                        .channel_of(e)
+                        .is_some_and(|c| c.device.as_str() == source)
+                })
+                .filter_map(|e| names.latest_of(e, policy.inspection))
+                .collect()
+        };
+        records.sort_by_key(|l| std::cmp::Reverse(l.at_ms));
+        let total = u64::try_from(records.len()).unwrap_or(u64::MAX);
+        // The contract the screen shows: signed, else Kyubi's proposal.
+        let p = self.prepared()?;
+        let pattern = self.read_pattern();
+        let folder = kyubi_collector::source_contracts::folder(&self.config);
+        let signed = kyubi_collector::source_contracts::signed(&folder, source, &settings)
+            .map_err(|_| api::Error::Unavailable)?;
+        let proposal = self
+            .inbound_sources(&p, &library, &settings)?
+            .iter()
+            .find(|one| one.source == source)
+            .and_then(|one| {
+                self.proposal_of(
+                    one,
+                    signed.as_ref(),
+                    pattern.as_ref(),
+                    (&central, &library, &settings),
+                )
+            });
+        let prefix = format!("{source} ");
+        let items = records
+            .into_iter()
+            .take(settings.source.came_in)
+            .map(|l| {
+                let name = l.point.strip_prefix(&prefix).unwrap_or(&l.point);
+                api::CameInRow {
+                    name: kyubi_output_mapping::came_in_name(
+                        name,
+                        signed.as_ref(),
+                        proposal.as_ref(),
+                        &central,
+                        &settings,
+                    )
+                    .into_iter()
+                    .map(|(text, field)| api::CameInPiece { text, field })
+                    .collect(),
+                    value: l.value,
+                    unit: l.unit,
+                    quality: l.quality,
+                    at_ms: l.at_ms,
+                }
+            })
+            .collect();
+        Ok(api::SourceCameInView {
+            source: source.to_owned(),
+            items,
+            total,
+            unavailable: None,
+        })
+    }
+
     /// Change one line of a source's signed contract, or sign Kyubi's proposal exactly as
     /// shown: reviewed against the contract in force, applied as its next version, kept where
     /// the engine reads it, and the change (who, digests before and after) logged.

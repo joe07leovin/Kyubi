@@ -370,6 +370,39 @@ impl<'a> Inbound<'a> {
         Placed::At(at)
     }
 
+    /// A name as received, in pieces: each level's value marked with the source field (level)
+    /// the contract reads it as, the marks and separators between them unmarked. A name the
+    /// contract cannot read is one unmarked piece; nothing is guessed.
+    #[must_use]
+    pub fn segments(&self, name: &str) -> Vec<(String, Option<String>)> {
+        let whole = || vec![(name.to_owned(), None)];
+        if name.len() > self.max_name_bytes || name.chars().any(char::is_control) {
+            return whole();
+        }
+        if self.pins.contains_key(&(self.address.whole.as_str(), name)) {
+            return vec![(name.to_owned(), Some(self.address.whole.clone()))];
+        }
+        let Ok(levels) = self.read(name) else {
+            return whole();
+        };
+        let mut out: Vec<(String, Option<String>)> = Vec::new();
+        let mut at = 0;
+        for (level, value) in levels {
+            let Some(found) = name[at..].find(value) else {
+                return whole();
+            };
+            if found > 0 {
+                out.push((name[at..at + found].to_owned(), None));
+            }
+            out.push((value.to_owned(), Some(level.to_owned())));
+            at += found + value.len();
+        }
+        if at < name.len() {
+            out.push((name[at..].to_owned(), None));
+        }
+        out
+    }
+
     /// A name's levels with their values, read as the contract's shape.
     fn read<'n>(&self, name: &'n str) -> Result<Vec<(&'a str, &'n str)>, String> {
         let a = self.address;
@@ -435,6 +468,26 @@ impl<'a> Inbound<'a> {
             }
         }
         sorted
+    }
+}
+
+/// A received name in pieces, as the source's contract reads it (the signed one, else Kyubi's
+/// proposal): each level's value marked with its source field. Without a contract that reads,
+/// the name is one unmarked piece.
+#[must_use]
+pub fn came_in_name(
+    name: &str,
+    signed: Option<&Signed>,
+    proposal: Option<&SourceProposal>,
+    central: &Central,
+    settings: &Settings,
+) -> Vec<(String, Option<String>)> {
+    let read = signed
+        .map(|s| (&s.contract, &s.schema))
+        .or_else(|| proposal.map(|p| (&p.contract, &p.schema)));
+    match read.and_then(|(c, schema)| Inbound::new(c, schema, central, settings).ok()) {
+        Some(inbound) => inbound.segments(name),
+        None => vec![(name.to_owned(), None)],
     }
 }
 

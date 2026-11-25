@@ -597,6 +597,14 @@ impl Plant {
                     .view(&items, &pattern)
                     .map(LookReply::SourceContracts)
             }
+            LookQuery::SourceCameIn { source } => {
+                let items = Self::named(&state, at);
+                let pattern = self.read_pattern(&state, &items)?;
+                state
+                    .source_contracts
+                    .came_in(&items, &pattern, source, at)
+                    .map(LookReply::SourceCameIn)
+            }
             LookQuery::OutputArrived { output, after } => {
                 crate::fake_contracts::arrived(output, after.as_deref())
                     .map(LookReply::OutputArrived)
