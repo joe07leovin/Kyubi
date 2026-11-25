@@ -3521,6 +3521,7 @@ dependencies = [
  "kyubi-health",
  "kyubi-learning",
  "kyubi-mapping-csv",
+ "kyubi-output-mapping",
  "kyubi-profiler",
  "kyubi-register-map",
  "kyubi-sandbox",

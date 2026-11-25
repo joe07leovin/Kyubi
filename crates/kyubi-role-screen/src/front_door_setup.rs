@@ -961,7 +961,23 @@ impl Ports {
                 self.screens.cell_bytes,
                 &[],
             )?;
-            let applied = self.apply_signed(&draft, person.as_str());
+            // The fit check: an output that can't take the model refuses the sign; one that
+            // loses parts signs with the loss recorded in its contract.
+            let fits = self.output_fits(&draft);
+            let applied = match &fits {
+                Err(why) => Err(format!("the outputs' fit cannot be checked: {why}")),
+                Ok(fits) => match fits
+                    .iter()
+                    .find(|f| matches!(f.fit, kyubi_output_mapping::Fit::CantTake(_)))
+                {
+                    Some(refused) => Err(refused.line()),
+                    None => self.apply_signed(&draft, person.as_str()),
+                },
+            };
+            let applied = match (applied, &fits) {
+                (Ok(()), Ok(fits)) => self.keep_contracts(fits, person.as_str()),
+                (other, _) => other,
+            };
             // The signed sources' points go to Site › Tags to be named (never silently skipped).
             if applied.is_ok()
                 && let Err(e) = self.name_candidates(person.as_str())

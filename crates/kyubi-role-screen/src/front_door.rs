@@ -3261,6 +3261,9 @@ mod views;
 #[path = "front_door_setup.rs"]
 mod setup;
 
+#[path = "front_door_output_fit.rs"]
+pub(crate) mod output_fit;
+
 #[path = "front_door_ask_setup.rs"]
 mod ask_setup_port;
 #[path = "front_door_learning_port.rs"]

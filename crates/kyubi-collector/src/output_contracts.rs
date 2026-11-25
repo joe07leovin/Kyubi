@@ -10,6 +10,15 @@ use std::{collections::BTreeSet, path::Path, sync::Arc, time::Duration};
 /// (`<output>.json`).
 pub const FOLDER: &str = "output-contracts";
 
+/// Where the signed contracts live for a site with the default delivery state folder: the
+/// one the output hosts read (`<state>/kokonoe/output-contracts`).
+#[must_use]
+pub fn folder(config: &Path) -> std::path::PathBuf {
+    crate::state::dir(config)
+        .join(crate::run_kokonoe::DIR)
+        .join(FOLDER)
+}
+
 /// One output's signed contract and the edge schema it maps to.
 pub struct Check {
     contract: Contract,
