@@ -1774,6 +1774,8 @@ impl Plant {
             evidence: &self.tag_evidence,
             settings: &self.syntax,
             view: Self::view(state),
+            hierarchy: &[],
+            measure: &|_| None,
         }
     }
 

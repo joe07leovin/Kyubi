@@ -398,9 +398,9 @@ fn samples() -> serde_json::Value {
             levels: vec![ColumnView { column: "area".into(), header: "Area".into() }, ColumnView { column: "equipment".into(), header: "Equipment".into() }],
             pattern: name_pattern(),
             positions: vec![
-                PatternColumn { role: "area".into(), typed: false, distinct: 1, values: vec![PatternValue { value: "PK2".into(), meaning: "Packing 2".into(), count: 298, unit: None }], not_shown: 0 },
-                PatternColumn { role: "equipment".into(), typed: true, distinct: 186, values: vec![PatternValue { value: "P".into(), meaning: "Pump".into(), count: 64, unit: None }], not_shown: 3 },
-                PatternColumn { role: "signal".into(), typed: false, distinct: 9, values: vec![PatternValue { value: "SPD".into(), meaning: "speed".into(), count: 120, unit: Some("rpm".into()) }], not_shown: 0 },
+                PatternColumn { role: "area".into(), typed: false, distinct: 1, values: vec![PatternValue { value: "PK2".into(), meaning: "Packing 2".into(), count: 298, unit: None, measure: None }], not_shown: 0, proposal: Some(PositionProposal { role: "area".into(), reason: "few values (1): an area".into(), confidence: "medium".into() }) },
+                PatternColumn { role: "equipment".into(), typed: true, distinct: 186, values: vec![PatternValue { value: "P".into(), meaning: "Pump".into(), count: 64, unit: None, measure: None }], not_shown: 3, proposal: None },
+                PatternColumn { role: "signal".into(), typed: false, distinct: 9, values: vec![PatternValue { value: "SPD".into(), meaning: "speed".into(), count: 120, unit: Some("rpm".into()), measure: Some(MeasureProposal { measure: "speed".into(), unit: Some("rpm".into()), reason: "the dictionary reads speed".into() }) }], not_shown: 0, proposal: Some(PositionProposal { role: "signal".into(), reason: "the last part of every name: what is measured".into(), confidence: "high".into() }) },
             ],
             total: 1240,
             placed: 0,
