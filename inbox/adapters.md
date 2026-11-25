@@ -17,3 +17,7 @@
 - Includes variable templates, profile paging, a sample and installed qualification.
 - queued on the mini
 - Stacks on adapters/websocket. The installed contract and focused macOS tests passed. Windows and Linux x86-64 cargo check passed.
+
+## 2026-11-25 22:12 BLOCKED adapters/graphql f666e995
+- Queued on the mini. The adapters outbox has no result and the default ~/checkq directory is absent. All three adapter refs are present in ~/kyubi.git.
+- GraphQL is first in this lane’s queue. gRPC already has a passing affected run and WebSocket was running before the queue handover.
