@@ -87,8 +87,22 @@ struct Pack {
     sorts: Vec<String>,
     #[serde(default)]
     sentences: Vec<String>,
+    /// Which relations a kind must, can or must not have to another kind.
+    #[serde(default)]
+    relation_rules: Vec<RelationRuleData>,
     #[serde(default)]
     draft: bool,
+}
+
+/// One relation rule as written in a pack.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RelationRuleData {
+    kind: String,
+    relation: String,
+    target: String,
+    /// "must", "can" or "must_not".
+    effect: String,
 }
 /// Captured dictionary, including descriptions for presentation. Never implicitly selected.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -293,8 +307,54 @@ impl Dictionary {
                 return Err(format!("{source}: empty or duplicate verb"));
             }
         }
+        if pack.draft {
+            self.ontology.draft_sources.insert(source.to_owned());
+        }
         for sentence in &pack.sentences {
-            self.sentence(sentence, grammar, source)?;
+            self.sentence(sentence, grammar, source, pack.draft)?;
+        }
+        for rule in &pack.relation_rules {
+            let effect = match rule.effect.as_str() {
+                "must" => crate::mapping_ontology::KindEffect::Must,
+                "can" => crate::mapping_ontology::KindEffect::Can,
+                "must_not" => crate::mapping_ontology::KindEffect::MustNot,
+                _ => {
+                    return Err(format!(
+                        "{source}: relation rule effect must be must, can or must_not"
+                    ));
+                }
+            };
+            if !self.ontology.has_class(&rule.kind)
+                || !self.ontology.has_class(&rule.target)
+                || !valid(&rule.relation)
+            {
+                return Err(format!(
+                    "{source}: relation rule {} {} {} names an unknown kind or relation",
+                    rule.kind, rule.relation, rule.target
+                ));
+            }
+            let words = match effect {
+                crate::mapping_ontology::KindEffect::Must => "must",
+                crate::mapping_ontology::KindEffect::Can => "can",
+                crate::mapping_ontology::KindEffect::MustNot => "must not",
+            };
+            let sentence = format!("{} {words} {} {}", rule.kind, rule.relation, rule.target);
+            if self.ontology.relation_rules.iter().any(|r| {
+                r.kind == rule.kind && r.relation == rule.relation && r.target == rule.target
+            }) {
+                return Err(format!("{source}: relation rule repeated: {sentence}"));
+            }
+            self.ontology
+                .relation_rules
+                .push(crate::mapping_ontology::RelationRule {
+                    kind: rule.kind.clone(),
+                    relation: rule.relation.clone(),
+                    target: rule.target.clone(),
+                    effect,
+                    sentence,
+                    source: source.to_owned(),
+                    draft: pack.draft,
+                });
         }
         self.validate(source)?;
         if !self.id.is_empty() {
@@ -306,7 +366,40 @@ impl Dictionary {
         self.draft |= pack.draft;
         Ok(())
     }
-    fn sentence(&mut self, sentence: &str, grammar: &Grammar, source: &str) -> Result<(), String> {
+    fn part_rule(
+        &mut self,
+        kind: &str,
+        part: &str,
+        effect: crate::mapping_ontology::KindEffect,
+        sentence: &str,
+        source: &str,
+        draft: bool,
+    ) {
+        if !self
+            .ontology
+            .part_rules
+            .iter()
+            .any(|r| r.kind == kind && r.part == part && r.effect == effect)
+        {
+            self.ontology
+                .part_rules
+                .push(crate::mapping_ontology::PartRule {
+                    kind: kind.into(),
+                    part: part.into(),
+                    effect,
+                    sentence: sentence.into(),
+                    source: source.into(),
+                    draft,
+                });
+        }
+    }
+    fn sentence(
+        &mut self,
+        sentence: &str,
+        grammar: &Grammar,
+        source: &str,
+        draft: bool,
+    ) -> Result<(), String> {
         let bad = |reason: &str| fail(source, sentence, reason);
         let (kind, rest) = sentence
             .split_once(' ')
@@ -384,10 +477,21 @@ impl Dictionary {
                 {
                     term.parent = Some(what.into());
                 }
-            } else if let Some(term) = self.ontology.classes.iter_mut().find(|t| t.name == kind)
-                && !term.parts.iter().any(|p| p == what)
-            {
-                term.parts.push(what.into());
+            } else {
+                if let Some(term) = self.ontology.classes.iter_mut().find(|t| t.name == kind)
+                    && !term.parts.iter().any(|p| p == what)
+                {
+                    term.parts.push(what.into());
+                }
+                // "has part" is a part every machine of the kind must have.
+                self.part_rule(
+                    kind,
+                    what,
+                    crate::mapping_ontology::KindEffect::Must,
+                    sentence,
+                    source,
+                    draft,
+                );
             }
             self.ontology
                 .structural
@@ -407,6 +511,20 @@ impl Dictionary {
         }
         if !self.ontology.has_class(kind) {
             return Err(bad("expectations require a machine kind"));
+        }
+        // A kind as the object ("tank can have agitator"): a rule about its parts.
+        if self.ontology.has_class(what) && !self.ontology.has_property(what) {
+            let effect = match verb.action {
+                Action::Required => crate::mapping_ontology::KindEffect::Must,
+                Action::Usual | Action::Allowed => crate::mapping_ontology::KindEffect::Can,
+                Action::Forbidden => crate::mapping_ontology::KindEffect::MustNot,
+                _ => return Err(bad("a part rule is must have, can have or must not have")),
+            };
+            if cardinality.is_some() || condition.is_some() {
+                return Err(bad("a part rule carries no count or condition"));
+            }
+            self.part_rule(kind, what, effect, sentence, source, draft);
+            return Ok(());
         }
         if cardinality.is_some() && matches!(verb.action, Action::Forbidden) {
             return Err(bad("a prohibition cannot declare a positive count"));

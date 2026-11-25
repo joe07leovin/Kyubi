@@ -130,9 +130,62 @@ pub fn unit_code<'a>(units: &'a [Unit], text: &'a str) -> &'a str {
         .map_or(text, |u| u.code.as_str())
 }
 
+/// How strong a rule between two kinds is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum KindEffect {
+    /// Every machine of the kind must have it.
+    Must,
+    /// A machine of the kind may have it.
+    Can,
+    /// No machine of the kind may have it.
+    MustNot,
+}
+
+/// A rule about the parts of a kind: "press must have hydraulic unit", "tank can have
+/// agitator", "tank must not have reactor". Pack data; `draft` rules only warn.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PartRule {
+    /// The kind the rule is on.
+    pub kind: String,
+    /// The part's kind.
+    pub part: String,
+    /// How strong.
+    pub effect: KindEffect,
+    /// The pack's own sentence.
+    pub sentence: String,
+    /// The pack it comes from.
+    pub source: String,
+    /// The pack is a draft: a broken rule is a warning, not a violation.
+    pub draft: bool,
+}
+
+/// A rule about a relation between two kinds, by the schema pack's relation id: "pump can
+/// feeds tank" means a pump may feed a tank. Once a relation has an allowed rule, only the
+/// allowed pairs of kinds may have it. Pack data; `draft` rules only warn.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RelationRule {
+    /// The kind at the start.
+    pub kind: String,
+    /// The relation, as the schema pack names it ("feeds").
+    pub relation: String,
+    /// The kind at the end.
+    pub target: String,
+    /// How strong.
+    pub effect: KindEffect,
+    /// The rule in words.
+    pub sentence: String,
+    /// The pack it comes from.
+    pub source: String,
+    /// The pack is a draft.
+    pub draft: bool,
+}
+
 /// The allowed `equipment_class` and `signal_property` values, and the words that suggest them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ontology {
+    pub(crate) part_rules: Vec<PartRule>,
+    pub(crate) relation_rules: Vec<RelationRule>,
+    pub(crate) draft_sources: BTreeSet<String>,
     pub(crate) classes: Vec<Term>,
     pub(crate) properties: Vec<Term>,
     pub(crate) units: Vec<Unit>,
@@ -147,6 +200,9 @@ impl Ontology {
     /// An ontology with exactly these terms and units.
     pub fn new(classes: Vec<Term>, properties: Vec<Term>, units: Vec<Unit>) -> Self {
         Self {
+            part_rules: Vec::new(),
+            relation_rules: Vec::new(),
+            draft_sources: BTreeSet::new(),
             classes,
             properties,
             units,
@@ -166,6 +222,21 @@ impl Ontology {
     /// The signal properties, in file order.
     pub fn properties(&self) -> &[Term] {
         &self.properties
+    }
+
+    /// The rules about the parts of kinds, as the packs declare them.
+    pub fn part_rules(&self) -> &[PartRule] {
+        &self.part_rules
+    }
+
+    /// The rules about relations between kinds, as the packs declare them.
+    pub fn relation_rules(&self) -> &[RelationRule] {
+        &self.relation_rules
+    }
+
+    /// Whether the pack `source` is a draft (its rules only warn).
+    pub fn is_draft_source(&self, source: &str) -> bool {
+        self.draft_sources.contains(source)
     }
 
     /// Whether `class` is a known equipment class.

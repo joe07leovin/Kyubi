@@ -26,6 +26,7 @@ pub use mapping_schema::{Group, Required};
 pub use ports::{DraftSave, WorkspaceIo};
 pub mod schema_pack;
 
+pub mod conformance;
 pub mod context_mapping;
 
 pub mod custom_schema;
