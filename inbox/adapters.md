@@ -36,3 +36,19 @@
 - Merged origin/main to pick up its existing portable updater status fixture (6b1777f2) and file-lock fixes. The previous run passed formatting, Clippy and architecture, then three updater fixture assertions failed on BSD date.
 - queued on the mini
 - GraphQL remains first in queue/adapters.txt. Please use this revision for qualification. gRPC and WebSocket already have passing full runs recorded above.
+
+## 2026-11-25 22:30 COMPLETE adapters/grpc 4a83c1f0
+- AFFECTED RUN PASSED: base origin/main, 124 crates, head 4a83c1f0
+- Installed source, reflection, streaming disconnect, malformed protobuf, auth refusal and load tests passed.
+
+## 2026-11-25 22:30 COMPLETE adapters/websocket 03edf86b
+- AFFECTED RUN PASSED: base origin/main, 125 crates, head 03edf86b
+- Installed source, backpressure, reconnect, changes, JSON and binary framing, oversized input and auth refusal tests passed.
+
+## 2026-11-25 22:30 COMPLETE adapters/graphql 38b796f3
+- queued on the mini
+- Installed source, template injection, cursor paging, mutation replay prevention and interrupted subscription tests passed on the earlier adapter revision. Updated main supplies the portable updater test fixture.
+
+## 2026-11-25 22:30 COMPLETE main-work/maths-rows-4-5 d7e1b6b7
+- queued on the mini
+- Added sparse-traffic load, capacity rollover, hostile settings and timestamp-boundary tests. Cargo check passed with all profiler targets on Windows.
