@@ -1343,16 +1343,23 @@ main#view > .drop-anywhere { display: flex; flex-direction: column; gap: var(--s
 .tab-body { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 /* Truncate (components/Truncate.tsx): one line, an ellipsis, the whole text on hover. */
 .truncate { display: inline-block; max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
-/* Selectable (components/Selectable.tsx): states by ground only, the same neutral edge always.
-   Selected wins over a failing or stale tint; the state still shows in the item's mark. */
+/* Selectable (components/Selectable.tsx): the same neutral ground and edge always; a state shows
+   as its mark with a neutral label on that untinted ground, and selected is the one fill (design
+   standard 2026-11-23, which supersedes the earlier tint for every state). */
 :is(.selectable, .pkg, .rule-row, .flow-end, button.version-row) { background: var(--bg-1); border-color: var(--edge-2); color: var(--text-primary); }
 :is(.selectable, .pkg, .rule-row, .flow-end, button.version-row):hover { background: var(--bg-3); border-color: var(--edge-2); }
-:is(.selectable, .flow-end)[data-state-tint='failing'], .flow-end[data-tone='fault'] { background: var(--tint-error); }
-:is(.selectable, .flow-end)[data-state-tint='stale'], .flow-end[data-tone='warn'] { background: var(--tint-warning); }
 :is(.selectable, .pkg, .rule-row, .flow-end, button.version-row)[aria-pressed='true'] { background: var(--sel-bg); border-color: var(--edge-2); color: var(--sel-fg); }
 :is(.selectable, .pkg, .rule-row, .flow-end, button.version-row)[aria-pressed='true'] :is(strong, .pkg-title, .flow-end-name) { font-weight: var(--weight-strong); color: var(--sel-fg); }
 :is(.selectable, .pkg, .rule-row, .flow-end, button.version-row)[aria-pressed='true'] :is(small, .help, .pkg-text, .flow-end-note, .state) { color: var(--sel-fg); }
 :is(.selectable, .pkg, .rule-row, .flow-end, button.version-row):focus-visible { outline: var(--focus) solid var(--blued); outline-offset: var(--focus); }
+/* Placeholders in secondary ink; a disabled control on its own fill with readable ink and the
+   functional outline (design standard 2026-11-23). */
+:where(input, textarea)::placeholder { color: var(--text-secondary); opacity: 1; }
+:is(#view, .login) :is(.btn, .btn-2, .linkish, .input, .select, textarea, input[type='file']):disabled {
+  background: var(--disabled-bg);
+  color: var(--disabled-ink);
+  border-color: var(--outline-functional);
+}
 
 /* Site › In › Latest readings (docs/designs/site-readings.html): a plate; groups by origin path;
    rows one line each (Truncate), drawn only while on screen (positions from the list). */
