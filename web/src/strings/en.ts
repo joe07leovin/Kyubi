@@ -88,7 +88,7 @@ function when(at: number, now: number): string {
 const STARTERS: Readonly<Record<string, string>> = { historian: 'Historian · long-term history for reports, a table per machine kind; you run it', dashboards: 'Dashboards · one wall screen per machine kind; you run it' };
 /** Sealed record kinds in plant words; a kind not listed shows as the log names it. */
 const KEPT_KINDS: Readonly<Record<string, string>> = { RawPayload: 'Readings', DataGap: 'Gaps', GapRecovery: 'Gaps filled', GapRecoveryDedupe: 'Gaps filled', SourceLifecycle: 'Source starts and stops', SourcePosition: 'Source positions', RuntimeConfig: 'Settings changes', MappingChange: 'Naming changes', MappingChangeProvenance: 'Naming changes', CheckResult: 'Checks', Tombstone: 'Removals', CommandAudit: 'Write requests', CommandExecution: 'Writes', ContextSnapshot: 'Model snapshots', BusinessObservation: 'Business records', BusinessActionAudit: 'Business actions', BusinessExecution: 'Business actions' };
-const unknownWhy: Readonly<Record<string, string>> = { no_clue: 'Unknown: nothing to go on', stopped: 'Unknown: it has not moved', conflict: 'Unknown: the clues disagree', weak: 'Unknown: the clues are too weak', out_of_range: 'Unknown: outside every known range' };
+const unknownWhy: Readonly<Record<string, string>> = { no_clue: 'Unknown: nothing to go on', stopped: 'Unknown: it has not moved', conflict: 'Unknown: the clues disagree', weak: 'Unknown: the clues are too weak', out_of_range: 'Unknown: outside every known range', incomplete: 'Unknown: the name is not complete' };
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;

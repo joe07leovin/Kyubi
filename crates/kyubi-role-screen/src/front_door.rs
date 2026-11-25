@@ -457,7 +457,13 @@ fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
         if let Err(found) =
             kyubi_context::context_mapping::check(&channels.context, &configured, &[row])
         {
-            problems.insert(i, found.iter().map(|p| p.kind.to_string()).collect());
+            problems.insert(
+                i,
+                found
+                    .iter()
+                    .map(|p| plain_problem(&p.kind, &schema))
+                    .collect(),
+            );
         }
     }
     let stored = kyubi_base::mapping_view::Stored { rows: rows.clone() };
@@ -2046,6 +2052,11 @@ impl Ports {
                         .unwrap_or_default(),
                     held => held.to_owned(),
                 };
+                // A name the schema's own check refuses is not proposed: it says what is
+                // missing instead, and is never offered to confirm.
+                let problems = p.problems.get(&i).cloned().unwrap_or_default();
+                let (state, unknown) =
+                    shown_state(tagged.name.state.code(), &problems, shown.unknown);
                 api::UnsureTag {
                     cohort: api::TagRef {
                         device: representative.device.clone(),
@@ -2074,11 +2085,11 @@ impl Ports {
                     confidence: shown.confidence,
                     reason: shown.reason,
                     look_alikes: alikes as u64,
-                    problems: p.problems.get(&i).cloned().unwrap_or_default(),
-                    state: tagged.name.state.code().to_owned(),
+                    problems: problems.clone(),
+                    state,
                     machine,
                     proposed,
-                    unknown: shown.unknown,
+                    unknown,
                     ask: tagged.proposal.ask.clone(),
                     questions: tagged.proposal.questions.clone(),
                     shifted_at_ms: tagged.shifted_at_ms,
@@ -3193,6 +3204,33 @@ pub(crate) fn reading_parts(
             .map(str::to_owned)
             .collect(),
         _ => kyubi_syntax::pattern::parts(point, separator),
+    }
+}
+
+/// The state a name is shown in: one the schema's own check refuses (`problems`) is never shown
+/// as proposed or to confirm again; it is unknown because it is incomplete, and says what is
+/// missing instead.
+fn shown_state(code: &str, problems: &[String], unknown: String) -> (String, String) {
+    if matches!(code, "proposed" | "to_reconfirm") && !problems.is_empty() {
+        ("unknown".to_owned(), "incomplete".to_owned())
+    } else {
+        (code.to_owned(), unknown)
+    }
+}
+
+/// A mapping check problem in plain words, with the schema's own label for a field: a level a
+/// tag needs left empty reads "Missing: Equipment".
+fn plain_problem(
+    kind: &kyubi_context::MappingProblemKind,
+    schema: &kyubi_context::mapping_schema::MappingSchema,
+) -> String {
+    use kyubi_context::MappingProblemKind as K;
+    match kind {
+        K::Empty { field } => format!("Missing: {}", schema.label(field)),
+        K::Context { field, reason } if reason.contains("required") => {
+            format!("Missing: {}", schema.label(field))
+        }
+        other => other.to_string(),
     }
 }
 

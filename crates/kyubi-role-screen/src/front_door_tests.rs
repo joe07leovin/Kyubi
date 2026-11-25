@@ -4444,3 +4444,48 @@ field = "signal"
     // Its plant not given: Tags says so before anything is placed.
     place_all_with("example-lines", Some(company), &[], Some(&["Plant"]), lines);
 }
+
+/// A name its schema's own check refuses is not offered (the cloud walk's AREA5/pHValue, which
+/// names no machine): it is unknown because it is incomplete, and says what is missing with the
+/// schema's own word for it.
+#[test]
+fn a_name_its_check_refuses_says_what_is_missing_and_is_not_proposed() {
+    let missing = vec!["Missing: Equipment".to_owned()];
+    assert_eq!(
+        super::shown_state("proposed", &missing, String::new()),
+        ("unknown".to_owned(), "incomplete".to_owned())
+    );
+    assert_eq!(
+        super::shown_state("to_reconfirm", &missing, String::new()),
+        ("unknown".to_owned(), "incomplete".to_owned())
+    );
+    assert_eq!(
+        super::shown_state("proposed", &[], String::new()),
+        ("proposed".to_owned(), String::new())
+    );
+    assert_eq!(
+        super::shown_state("unknown", &missing, "no_clue".into()),
+        ("unknown".to_owned(), "no_clue".to_owned())
+    );
+    let dir = TempDir::new().unwrap();
+    let config = config_with(dir.path(), &["isa95"]);
+    let schema = kyubi_collector::workspace::load(&config)
+        .unwrap()
+        .context
+        .mapping_schema()
+        .unwrap();
+    let equipment = schema
+        .edit_fields()
+        .iter()
+        .find(|f| schema.label(f) != f.as_str())
+        .unwrap()
+        .clone();
+    let said = super::plain_problem(
+        &kyubi_context::MappingProblemKind::Context {
+            field: equipment.clone(),
+            reason: "required value is empty".into(),
+        },
+        &schema,
+    );
+    assert_eq!(said, format!("Missing: {}", schema.label(&equipment)));
+}
