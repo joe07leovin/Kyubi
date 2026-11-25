@@ -1,0 +1,66 @@
+# openMAINT (CMDBuild REST v3): the first REST profile, as data over the generic REST output
+# (rules item 13: no openMAINT code). Class, attribute and domain names are openMAINT's own;
+# discovery reads the server's classes, attributes and domains and proposes from them. Rule
+# actions become Work order cards only through the existing write policy (connectors/native-openmaint/write.json).
+id = "openmaint-cmdbuild"
+version = 1
+title = "openMAINT / CMDBuild cards"
+directions = ["out"]
+style = "cards"
+
+# How the server describes itself (CMDBuild REST v3).
+[discover]
+classes = "/services/rest/v3/classes"
+attributes = "/services/rest/v3/classes/{class}/attributes"
+relations = "/services/rest/v3/domains"
+list = "data"
+id_key = "_id"
+name_key = "name"
+type_key = "type"
+class_type = "class"
+relation_prefix = "domain:"
+relation_type = "reference"
+
+[native]
+"string" = "text"
+"text" = "text"
+"double" = "number"
+"decimal" = "number"
+"integer" = "integer"
+"long" = "integer"
+"datetime" = "time"
+"timestamp" = "time"
+"boolean" = "flag"
+"reference" = "ref"
+"foreignkey" = "ref"
+"class" = "text"
+
+[[field]]
+name = "Site.Code"
+type = "text"
+from = "site"
+[[field]]
+name = "Building.Code"
+type = "text"
+from = "area"
+[[field]]
+name = "Equipment.Code"
+type = "text"
+from = "machine"
+[[field]]
+name = "Equipment.Type"
+type = "text"
+from = "kind"
+[[field]]
+name = "domain:BuildingEquipment"
+type = "ref"
+from = "parent"
+[[field]]
+name = "Equipment.LastValue"
+type = "number"
+from = "latest_value"
+[[field]]
+name = "Equipment.LastValueTime"
+type = "time"
+from = "latest_time"
+required = true

@@ -1,0 +1,71 @@
+use crate::Refused;
+use serde::Deserialize;
+
+const SHIPPED: &str = include_str!("../../../config/output-mapping.toml");
+
+/// The feature's limits (`config/output-mapping.toml`).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Settings {
+    /// Lines one mapping may hold.
+    pub max_lines: usize,
+    /// Bytes of one mapping, edge schema or description read.
+    pub max_bytes: usize,
+    /// Fields one edge schema or description may hold.
+    pub max_fields: usize,
+    /// How long a target's description is trusted.
+    pub describe_every_ms: u64,
+    /// What arrived.
+    pub arrived: ArrivedSettings,
+}
+
+/// What arrived: shown by default, the most a page may ask for, rows per SQL table.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ArrivedSettings {
+    /// Shown by default.
+    pub default: usize,
+    /// The hard upper bound of one page.
+    pub max: usize,
+    /// Latest rows read per SQL table.
+    pub rows_per_table: usize,
+}
+
+impl Settings {
+    /// The shipped settings.
+    ///
+    /// # Errors
+    /// The shipped file does not read (a build fault, caught by the tests).
+    pub fn shipped() -> Result<Self, Refused> {
+        Self::parse(SHIPPED)
+    }
+
+    /// Settings from text, checked.
+    ///
+    /// # Errors
+    /// Not a settings file, a zero limit, or a default above the hard bound.
+    pub fn parse(text: &str) -> Result<Self, Refused> {
+        let settings: Self = kyubi_strict::load(
+            text,
+            kyubi_strict::Format::Toml,
+            kyubi_strict::Limits::shipped(),
+        )
+        .map_err(|e| Refused::new(format!("output-mapping settings: {e}")))?;
+        let a = &settings.arrived;
+        if settings.max_lines == 0
+            || settings.max_bytes == 0
+            || settings.max_fields == 0
+            || a.default == 0
+            || a.max == 0
+            || a.rows_per_table == 0
+        {
+            return Err(Refused::new("output-mapping settings: a limit is 0"));
+        }
+        if a.default > a.max || a.rows_per_table > a.max {
+            return Err(Refused::new(
+                "output-mapping settings: what arrived shows more by default than its hard bound",
+            ));
+        }
+        Ok(settings)
+    }
+}

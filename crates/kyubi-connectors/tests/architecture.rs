@@ -177,7 +177,7 @@ const GENERIC: [&str; 19] = [
 ];
 /// What the protocol layer and the codec crates may build on.
 const INFRASTRUCTURE: [&str; 4] = [CORE, FS, SECURITY, PROCESS];
-const NEW: [&str; 29] = [
+const NEW: [&str; 30] = [
     "kyubi-register-map",
     "kyubi-promotion",
     // The published message's one home (MQTT output, schema preview).
@@ -186,6 +186,7 @@ const NEW: [&str; 29] = [
     "kyubi-strict",
     "kyubi-context-hub",
     "kyubi-syntax",
+    "kyubi-output-mapping",
     "kyubi-formula",
     "kyubi-expr",
     "kyubi-data-sql",

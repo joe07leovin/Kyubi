@@ -1,0 +1,32 @@
+id = "influx-series"
+version = 1
+title = "InfluxDB series (measurement, tags, fields)"
+directions = ["out"]
+style = "series"
+template = "{signal}"
+
+[[field]]
+name = "tag.site"
+type = "text"
+from = "site"
+[[field]]
+name = "tag.machine"
+type = "text"
+from = "machine"
+[[field]]
+name = "tag.kind"
+type = "text"
+from = "kind"
+[[field]]
+name = "field.value"
+type = "number"
+from = "value"
+[[field]]
+name = "field.quality"
+type = "text"
+from = "quality"
+[[field]]
+name = "time"
+type = "time"
+from = "time"
+required = true

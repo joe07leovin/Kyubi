@@ -1,0 +1,19 @@
+# Output fit and mapping (crates/kyubi-output-mapping). Every limit the feature has.
+
+# Lines one mapping may hold; a longer mapping is refused at review, never half applied.
+max_lines = 512
+# Bytes of one mapping, edge schema or target description read.
+max_bytes = 262144
+# Fields one edge schema or target description may hold.
+max_fields = 2048
+# How long a target's own description is trusted before it is read again (it is also read again
+# on any refusal from the target).
+describe_every_ms = 300000
+
+[arrived]
+# What arrived: payloads or rows shown by default, and the most one page may ask for.
+default = 50
+# The hard upper bound: a page larger than this is refused, whatever was asked.
+max = 500
+# Latest rows read per table for SQL outputs.
+rows_per_table = 10

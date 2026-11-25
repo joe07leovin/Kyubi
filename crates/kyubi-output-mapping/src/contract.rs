@@ -1,0 +1,300 @@
+use crate::{Central, Description, EdgeSchema, Refused, Settings};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// One line of a mapping: a central part (or `@field`, a copy of another field of this
+/// contract) to an output field.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Line {
+    /// The central part, or `@other.field` to send the same value as another field.
+    pub part: String,
+    /// The output field.
+    pub field: String,
+    /// Who set the line: `proposed`, or the person who changed it.
+    pub by: String,
+}
+
+/// The mapping between Kyubi and one output: the contract. Versioned; each delivery batch
+/// carries `output@version`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Contract {
+    /// The output it is for.
+    pub output: String,
+    /// Its version: 1 for the first signed contract, one more for each applied change.
+    pub version: u32,
+    /// The edge schema it maps to, `id@version`.
+    pub base: String,
+    /// Model groups the signer accepted losing ("loses"), recorded in the signed contract.
+    #[serde(default)]
+    pub losses: BTreeSet<String>,
+    /// Its lines.
+    pub line: Vec<Line>,
+}
+
+/// What a review found: the proposed contract and the lines that changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Proposal {
+    /// The contract that would apply.
+    pub contract: Contract,
+    /// Lines added or changed against the contract it replaces.
+    pub changed: Vec<Line>,
+    /// Lines removed.
+    pub removed: Vec<Line>,
+}
+
+/// An applied change, for the log to seal: who, the digests before and after, the version.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Change {
+    /// The output.
+    pub output: String,
+    /// The version that applied.
+    pub version: u32,
+    /// Who applied it.
+    pub by: String,
+    /// The digest of the contract it replaced; none for the first.
+    pub before: Option<String>,
+    /// The digest of the contract that applied.
+    pub after: String,
+    /// Groups the signer accepted losing.
+    pub losses: BTreeSet<String>,
+}
+
+impl Contract {
+    /// The SHA-256 of its lines, base and losses, in a fixed order: what is sealed and compared.
+    #[must_use]
+    pub fn digest(&self) -> String {
+        let mut lines = self.line.clone();
+        lines.sort();
+        let mut hasher = Sha256::new();
+        hasher.update(self.output.as_bytes());
+        hasher.update([0]);
+        hasher.update(self.base.as_bytes());
+        hasher.update([0]);
+        for loss in &self.losses {
+            hasher.update(loss.as_bytes());
+            hasher.update([0]);
+        }
+        for l in &lines {
+            for s in [&l.part, &l.field, &l.by] {
+                hasher.update(s.as_bytes());
+                hasher.update([0]);
+            }
+        }
+        kyubi_fs::hex::encode(&hasher.finalize())
+    }
+
+    /// The name each delivery batch carries: `output@version`.
+    #[must_use]
+    pub fn cite(&self) -> String {
+        format!("{}@{}", self.output, self.version)
+    }
+
+    /// The contract Kyubi proposes for an output: the edge schema's own lines, then, for any
+    /// target field the edge schema doesn't name, a central part with the same name and type.
+    #[must_use]
+    pub fn propose(
+        output: &str,
+        schema: &EdgeSchema,
+        central: &Central,
+        described: Option<&Description>,
+    ) -> Self {
+        let mut line: Vec<Line> = schema
+            .field
+            .iter()
+            .filter_map(|f| {
+                f.from.as_ref().map(|from| Line {
+                    part: from.clone(),
+                    field: f.name.clone(),
+                    by: "proposed".into(),
+                })
+            })
+            .collect();
+        if let Some(described) = described {
+            let taken: BTreeSet<String> = line.iter().map(|l| l.field.clone()).collect();
+            for (name, desc) in &described.fields {
+                if taken.contains(name) {
+                    continue;
+                }
+                let leaf = name
+                    .rsplit(['.', '/'])
+                    .next()
+                    .unwrap_or(name)
+                    .to_ascii_lowercase();
+                if let Some(part) = central.part(&leaf)
+                    && desc
+                        .kind
+                        .as_deref()
+                        .is_some_and(|k| Central::fits(&part.kind, k))
+                {
+                    line.push(Line {
+                        part: part.name.clone(),
+                        field: name.clone(),
+                        by: "proposed".into(),
+                    });
+                }
+            }
+        }
+        line.sort();
+        Self {
+            output: output.into(),
+            version: 0,
+            base: schema.cite(),
+            losses: BTreeSet::new(),
+            line,
+        }
+    }
+
+    /// Check a contract: size, every part central (or a copy of a field it maps), types that
+    /// fit, no field twice, no copy chain that loops.
+    ///
+    /// # Errors
+    /// The first fault, in plain words; nothing is half applied.
+    pub fn check(
+        &self,
+        schema: &EdgeSchema,
+        central: &Central,
+        settings: &Settings,
+    ) -> Result<(), Refused> {
+        if self.line.len() > settings.max_lines {
+            return Err(Refused::new(format!(
+                "mapping for {}: {} lines, more than max_lines ({})",
+                self.output,
+                self.line.len(),
+                settings.max_lines
+            )));
+        }
+        if self.base != schema.cite() {
+            return Err(Refused::new(format!(
+                "mapping for {}: made for {}, not {}",
+                self.output,
+                self.base,
+                schema.cite()
+            )));
+        }
+        let mut by_field: BTreeMap<&str, &str> = BTreeMap::new();
+        for l in &self.line {
+            if by_field.insert(&l.field, &l.part).is_some() {
+                return Err(Refused::new(format!(
+                    "mapping for {}: {} is mapped twice",
+                    self.output, l.field
+                )));
+            }
+        }
+        for l in &self.line {
+            let field = schema.field(&l.field).ok_or_else(|| {
+                Refused::new(format!(
+                    "mapping for {}: {} is not a field of {}",
+                    self.output, l.field, schema.id
+                ))
+            })?;
+            let kind = self.resolve(&l.part, &by_field, central)?;
+            if !Central::fits(&kind, &field.kind) {
+                return Err(Refused::new(format!(
+                    "mapping for {}: {} is {} but {} is {kind}",
+                    self.output, l.field, field.kind, l.part
+                )));
+            }
+        }
+        for g in &self.losses {
+            if !central.has_group(g) {
+                return Err(Refused::new(format!(
+                    "mapping for {}: loses unknown {g}",
+                    self.output
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    /// The central type a line's part stands for, following `@field` copies; a chain that comes
+    /// back to itself is refused.
+    fn resolve(
+        &self,
+        part: &str,
+        by_field: &BTreeMap<&str, &str>,
+        central: &Central,
+    ) -> Result<String, Refused> {
+        let mut seen = BTreeSet::new();
+        let mut at = part;
+        while let Some(field) = at.strip_prefix('@') {
+            if !seen.insert(field) || seen.len() > by_field.len() {
+                return Err(Refused::new(format!(
+                    "mapping for {}: a copy chain loops at {field}",
+                    self.output
+                )));
+            }
+            at = by_field.get(field).ok_or_else(|| {
+                Refused::new(format!(
+                    "mapping for {}: copies {field}, which is not mapped",
+                    self.output
+                ))
+            })?;
+        }
+        central.part(at).map(|p| p.kind.clone()).ok_or_else(|| {
+            Refused::new(format!(
+                "mapping for {}: {at} is not a central part",
+                self.output
+            ))
+        })
+    }
+
+    /// Review a proposed contract against the one in force: the lines that change. The version
+    /// that would apply is one more than the current one.
+    ///
+    /// # Errors
+    /// The proposal is refused by [`Contract::check`], or is for another output.
+    pub fn review(
+        current: Option<&Self>,
+        mut proposed: Self,
+        schema: &EdgeSchema,
+        central: &Central,
+        settings: &Settings,
+    ) -> Result<Proposal, Refused> {
+        if let Some(c) = current
+            && c.output != proposed.output
+        {
+            return Err(Refused::new("mapping: proposed for another output"));
+        }
+        proposed.check(schema, central, settings)?;
+        proposed.version = current.map_or(1, |c| c.version + 1);
+        let old: BTreeSet<&Line> = current.map(|c| c.line.iter().collect()).unwrap_or_default();
+        let new: BTreeSet<&Line> = proposed.line.iter().collect();
+        let changed = new.difference(&old).map(|l| (*l).clone()).collect();
+        let removed = old.difference(&new).map(|l| (*l).clone()).collect();
+        Ok(Proposal {
+            contract: proposed,
+            changed,
+            removed,
+        })
+    }
+
+    /// Apply a reviewed proposal: the change record the log seals. Refused if the contract in
+    /// force moved since the review (a stale review).
+    ///
+    /// # Errors
+    /// The current contract is no longer the one the review was made against.
+    pub fn apply(
+        current: Option<&Self>,
+        reviewed: Proposal,
+        by: &str,
+    ) -> Result<(Self, Change), Refused> {
+        let expected = current.map_or(1, |c| c.version + 1);
+        if reviewed.contract.version != expected {
+            return Err(Refused::new(
+                "mapping: the contract changed since this review; review again",
+            ));
+        }
+        let change = Change {
+            output: reviewed.contract.output.clone(),
+            version: reviewed.contract.version,
+            by: by.into(),
+            before: current.map(Self::digest),
+            after: reviewed.contract.digest(),
+            losses: reviewed.contract.losses.clone(),
+        };
+        Ok((reviewed.contract, change))
+    }
+}

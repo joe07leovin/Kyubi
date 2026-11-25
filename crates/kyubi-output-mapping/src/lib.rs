@@ -1,0 +1,52 @@
+//! Output fit and mapping (docs/designs/output-mapping.md).
+//!
+//! - **One central schema** ([`Central`]): Kyubi's canonical model, fixed and always present.
+//! - **Edge schemas** ([`EdgeSchema`]): every other schema, pack data in one library, usable
+//!   inbound or outbound, each a two-way profile to the central schema.
+//! - **What an output carries** ([`Target`]): the groups its card accepts and its default edge schema.
+//! - **The mapping is the contract** ([`Contract`]): lines from central parts to output fields,
+//!   versioned, reviewed, applied and sealed; each batch carries its version.
+//! - **Target self-description** ([`Description`]): read from the target where it can describe
+//!   itself (information_schema, a REST catalog's classes, a JSON schema).
+//! - **Drift** ([`drift`]): checked before each batch; a broken contract pauses only that output.
+//! - **Fit** ([`fit`]): takes everything, loses parts, or can't take it.
+//! - **What arrived** ([`Arrived`]) and the **schema-only export review** ([`export`]).
+//!
+//! No adapter, field name or limit is in code: the central schema is a shipped file, edge schemas
+//! and cards are pack data, limits are `config/output-mapping.toml`.
+
+mod arrived;
+mod card;
+mod central;
+mod contract;
+mod describe;
+mod drift;
+mod edge;
+mod export;
+mod fit;
+mod settings;
+
+pub use arrived::{Arrived, Page};
+pub use card::Target;
+pub use central::{Central, Group, Part};
+pub use contract::{Change, Contract, Line, Proposal};
+pub use describe::{Description, FieldDesc};
+pub use drift::{Break, Gate, Next, drift};
+pub use edge::{Direction, Discover, EdgeField, EdgeSchema, Library};
+pub use export::{Exported, export};
+pub use fit::{Fit, fit};
+pub use settings::Settings;
+
+/// Why a file, mapping or description was refused, in plain words.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{0}")]
+pub struct Refused(pub String);
+
+impl Refused {
+    pub(crate) fn new(why: impl Into<String>) -> Self {
+        Self(why.into())
+    }
+}
+
+#[cfg(test)]
+mod tests;

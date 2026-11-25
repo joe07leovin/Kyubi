@@ -1,0 +1,28 @@
+id = "uns-isa95"
+version = 1
+title = "ISA-95 UNS over MQTT"
+directions = ["out"]
+style = "topic"
+template = "{site}/{area}/{machine}/{signal}"
+
+[[field]]
+name = "payload.value"
+type = "number"
+from = "value"
+[[field]]
+name = "payload.unit"
+type = "text"
+from = "unit"
+[[field]]
+name = "payload.quality"
+type = "text"
+from = "quality"
+[[field]]
+name = "payload.time"
+type = "time"
+from = "time"
+required = true
+[[field]]
+name = "payload.kind"
+type = "text"
+from = "kind"

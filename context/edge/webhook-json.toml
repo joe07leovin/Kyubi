@@ -1,0 +1,46 @@
+id = "webhook-json"
+version = 1
+title = "JSON over a webhook"
+directions = ["out"]
+style = "path"
+template = "/{site}/{machine}"
+
+[native]
+"string" = "text"
+"number" = "number"
+"integer" = "integer"
+"boolean" = "flag"
+
+[[field]]
+name = "point"
+type = "text"
+from = "signal"
+[[field]]
+name = "machine"
+type = "text"
+from = "machine"
+[[field]]
+name = "value"
+type = "number"
+from = "value"
+[[field]]
+name = "unit"
+type = "text"
+from = "unit"
+[[field]]
+name = "quality"
+type = "text"
+from = "quality"
+[[field]]
+name = "time"
+type = "time"
+from = "time"
+required = true
+[[field]]
+name = "kind"
+type = "text"
+from = "kind"
+[[field]]
+name = "parent"
+type = "ref"
+from = "parent"

@@ -9,6 +9,14 @@ description = "Kyubi publishes readings to a broker (JSON or Sparkplug B)."
 # Ticked to start with on a box installed with one of these profiles.
 suggested_for = ["edge-screen", "central", "everything"]
 
+# The edge schema this output maps to by default (context/edge/); the owner can swap it.
+edge_schema = "uns-isa95"
+
+# What it can carry: the central groups it accepts (docs/designs/output-mapping.md).
+[target]
+accepts = ["tree", "reading", "kind"]
+style = "topic"
+
 # How the release packages it (tools/package_adapters.py): one package per entry.
 
 [[packages]]

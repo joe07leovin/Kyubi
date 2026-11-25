@@ -1,0 +1,20 @@
+id = "sparkplug-paths"
+version = 1
+title = "Sparkplug B paths (group / edge node / device / metric)"
+directions = ["in", "out"]
+style = "topic"
+template = "{site}/{area}/{machine}/{signal}"
+
+[[field]]
+name = "metric.value"
+type = "number"
+from = "value"
+[[field]]
+name = "metric.timestamp"
+type = "time"
+from = "time"
+required = true
+[[field]]
+name = "metric.quality"
+type = "text"
+from = "quality"

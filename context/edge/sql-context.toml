@@ -1,0 +1,85 @@
+id = "sql-context"
+version = 1
+title = "SQL context tables (MySQL, MariaDB, SQL Server)"
+directions = ["out"]
+style = "tables"
+
+[native]
+"varchar" = "text"
+"nvarchar" = "text"
+"double" = "number"
+"float" = "number"
+"decimal" = "number"
+"datetime2" = "time"
+"datetimeoffset" = "time"
+"datetime" = "time"
+"timestamp" = "time"
+"tinyint" = "flag"
+"bit" = "flag"
+"text" = "text"
+"character varying" = "text"
+"double precision" = "number"
+"numeric" = "number"
+"bigint" = "integer"
+"integer" = "integer"
+"timestamp with time zone" = "time"
+"boolean" = "flag"
+"reference" = "ref"
+
+[[field]]
+name = "site.name"
+type = "text"
+from = "site"
+[[field]]
+name = "area.name"
+type = "text"
+from = "area"
+[[field]]
+name = "machine.name"
+type = "text"
+from = "machine"
+[[field]]
+name = "machine.parent_id"
+type = "ref"
+from = "parent"
+[[field]]
+name = "kind.name"
+type = "text"
+from = "kind"
+[[field]]
+name = "relation.name"
+type = "text"
+from = "relation"
+[[field]]
+name = "relation.to_id"
+type = "ref"
+from = "related"
+[[field]]
+name = "reading.signal"
+type = "text"
+from = "signal"
+[[field]]
+name = "reading.value"
+type = "number"
+from = "value"
+[[field]]
+name = "reading.unit"
+type = "text"
+from = "unit"
+[[field]]
+name = "reading.quality"
+type = "text"
+from = "quality"
+[[field]]
+name = "reading.time"
+type = "time"
+from = "time"
+required = true
+[[field]]
+name = "current.value"
+type = "number"
+from = "latest_value"
+[[field]]
+name = "current.time"
+type = "time"
+from = "latest_time"
