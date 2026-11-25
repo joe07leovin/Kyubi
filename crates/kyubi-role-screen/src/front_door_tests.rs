@@ -233,13 +233,17 @@ fn history(config: &Path) -> Vec<Vec<u8>> {
         .collect()
 }
 
-/// The sealed access log, read once the engine that wrote it has closed it.
-/// The access log once the ports are gone: dropping the last reference seals every queued
-/// decision and closes the log before it returns, so one read sees them all.
+/// The sealed access log, read once the engine that wrote it has closed it: the last reference
+/// to the ports seals every queued decision and closes the log, whichever thread drops it (the
+/// mapping preparation or the rule-wait check may still hold the ports for a moment).
 fn closed_access(config: &Path, ports: Arc<Ports>) -> Vec<AccessAudit> {
-    let ports = Arc::try_unwrap(ports)
-        .unwrap_or_else(|_| panic!("the test holds the last reference to the ports"));
+    let closed = ports
+        .access
+        .closed()
+        .unwrap_or_else(|| panic!("the access log's close is watched once"));
     drop(ports);
+    // Ends when the log's thread has closed it; no time limit stands in for that event.
+    let _ = closed.recv();
     access(config)
 }
 

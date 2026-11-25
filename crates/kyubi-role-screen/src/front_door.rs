@@ -531,6 +531,10 @@ fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
 struct AccessLog {
     queue: Option<mpsc::SyncSender<AccessEntry>>,
     thread: Option<std::thread::JoinHandle<()>>,
+    /// Ends (its sender is dropped) once the log is closed: a test waits for that event, not for
+    /// being the one whose drop closes it (another thread may hold the ports a moment longer).
+    #[cfg(test)]
+    closed: Mutex<Option<mpsc::Receiver<()>>>,
 }
 
 /// An access decision on its way to the access log, with who waits for it to be sealed.
@@ -574,9 +578,11 @@ impl AccessLog {
             Option<tokio::sync::oneshot::Sender<bool>>,
         )>(capacity);
         let (opened, ready) = mpsc::sync_channel(1);
+        let (closing, closed) = mpsc::channel::<()>();
         let thread = std::thread::Builder::new()
             .name("kyubi-access-log".into())
             .spawn(move || {
+                let _closing = closing;
                 let runtime = match tokio::runtime::Builder::new_current_thread().build() {
                     Ok(runtime) => runtime,
                     Err(e) => {
@@ -611,10 +617,20 @@ impl AccessLog {
         ready
             .recv()
             .map_err(|_| anyhow!("the access log did not start"))??;
+        #[cfg(not(test))]
+        drop(closed);
         Ok(Self {
             queue: Some(queue),
             thread: Some(thread),
+            #[cfg(test)]
+            closed: Mutex::new(Some(closed)),
         })
+    }
+
+    /// The event of the log being closed (test only), taken once.
+    #[cfg(test)]
+    fn closed(&self) -> Option<mpsc::Receiver<()>> {
+        self.closed.lock().ok()?.take()
     }
 
     fn entry(now: TimestampMs, audit: &api::Audit) -> AccessAudit {
