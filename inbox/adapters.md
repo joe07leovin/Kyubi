@@ -26,3 +26,8 @@
 - Rows 4 and 5 were already on main. Kept their tag index, load example and tutorial. Closed eligible conservation windows before admitting the next reading and guarded timestamp overflow.
 - Moved AR and balance bounds to a common data file and added regressions for sparse updates under load, a single open window, hostile sizes and timestamps. Windows cargo check --locked --all-targets -p kyubi-profiler passed.
 - queued on the mini
+
+## 2026-11-25 22:25 DONE adapters/websocket 03edf86b
+- Installed qualification, formatting, Clippy, architecture and workspace tests passed in the existing mini checkout.
+- AFFECTED RUN PASSED: base origin/main, 125 crates, head 03edf86b
+- GraphQL is queued with the coordination runner.
