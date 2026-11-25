@@ -73,12 +73,57 @@ enum StandbyCommand {
 enum RulesCommand {
     /// Turn a sentence into a checked draft.
     Draft { sentence: String },
+    /// Write the running rules as signed files into a Git working tree, for review.
+    Export {
+        /// The working tree (one per environment, or the environment's branch checked out).
+        tree: std::path::PathBuf,
+    },
+    /// What promoting the rules of one environment's tree into the next changes, in plain words.
+    /// The running rules against the environment's tree: in step, ahead, behind, or changed.
+    Drift {
+        /// The environment's tree.
+        tree: std::path::PathBuf,
+    },
+    /// A rule version central offers this site (a signed file): sealed as a waiting version.
+    Receive {
+        /// The signed definition file.
+        file: std::path::PathBuf,
+    },
+    PromoteCheck {
+        /// The tree promoted from.
+        from: std::path::PathBuf,
+        /// The tree promoted to (its trust list decides which signatures are believed).
+        to: std::path::PathBuf,
+    },
 }
 
 fn run(context: &Context, command: Command) -> anyhow::Result<()> {
     match command {
         Command::Rules(RulesCommand::Draft { sentence }) => {
             rules_ask::run(&context.config, &sentence, context.credentials.as_ref())
+        }
+        Command::Rules(RulesCommand::Export { tree }) => book::export(&context.config, &tree),
+        Command::Rules(RulesCommand::Drift { tree }) => book::drift(&context.config, &tree),
+        Command::Rules(RulesCommand::Receive { file }) => {
+            let at_ms = i64::try_from(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis())
+                    .unwrap_or(0),
+            )
+            .unwrap_or(i64::MAX);
+            match book::receive(&context.config, &file, at_ms)? {
+                book::Received::Waiting(id, version) => println!(
+                    "{id} version {version} waits for a decision here; this site's binding is unchanged"
+                ),
+                book::Received::Already(id, version) => {
+                    println!("{id}: the same offer is already here as version {version}");
+                }
+            }
+            Ok(())
+        }
+        Command::Rules(RulesCommand::PromoteCheck { from, to }) => {
+            book::promote_check(&context.config, &from, &to)
         }
         Command::Standby(StandbyCommand::Status { copy, fence_file }) => {
             runtime::standby::status(&context.config, &copy, &fence_file, &context.owners)

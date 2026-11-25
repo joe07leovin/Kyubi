@@ -1,0 +1,5 @@
+EXAMPLE/Edge1/Line1/Temp	-	{"key":"EXAMPLE/Edge1/Line1/Temp","value":21.5,"time_ms":1700000000000,"status":["no_birth_seen"],"topic":"spBv1.0/EXAMPLE/DDATA/Edge1/Line1"}
+EXAMPLE/Edge1/Line1/Temp	-	{"key":"EXAMPLE/Edge1/Line1/Temp","value":21.75,"time_ms":1700000000000,"unit":"degC","topic":"spBv1.0/EXAMPLE/DBIRTH/Edge1/Line1"}
+EXAMPLE/Edge1/Line1/Running	-	{"key":"EXAMPLE/Edge1/Line1/Running","value":true,"time_ms":1700000000000,"topic":"spBv1.0/EXAMPLE/DBIRTH/Edge1/Line1"}
+EXAMPLE/Edge1/Line1/Count	-	{"key":"EXAMPLE/Edge1/Line1/Count","value":40,"time_ms":1700000000000,"topic":"spBv1.0/EXAMPLE/DBIRTH/Edge1/Line1"}
+EXAMPLE/Edge1/Line1/Count	-	{"key":"EXAMPLE/Edge1/Line1/Count","value":41,"time_ms":1700000000000,"topic":"spBv1.0/EXAMPLE/DDATA/Edge1/Line1"}

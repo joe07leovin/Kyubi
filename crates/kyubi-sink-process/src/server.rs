@@ -140,12 +140,16 @@ pub async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
                     envelopes,
                     window,
                     old_layouts,
+                    opened: inner,
                 } if opened => {
                     // The host adjusts the batch; the request bytes bound it.
                     let decoded = kyubi_adapter_contract::adapter_sink::decode_delivery(
                         &envelopes,
                         &old_layouts,
                     )
+                    .and_then(|batch| {
+                        kyubi_adapter_contract::adapter_sink::with_opened(batch, &inner)
+                    })
                     .map_err(|_| Error::Protocol)?;
                     let window = window.map(|window| backend.window(window));
                     let first = decoded.first().ok_or(Error::Protocol)?.id();

@@ -562,3 +562,21 @@ Not legal advice; for the patent attorney. Keep confidential until filed.
 6. **Documents filed into the ontology.** Uploads are stored once by content, filed to model views,
    attached to machines and relations as evidence, searchable by a local vector index, and every
    answer quotes its source page.
+
+## Inventor's notes, 2026-11-24 (confidential)
+
+7. **Self-describing Modbus by identity, behaviour and physics.** For a register-only protocol
+   with no names, the system (a) asks the device who it is (Modbus Read Device Identification,
+   serial/model registers) and selects a known map; (b) fingerprints its register shape (present,
+   changing, constant, monotonic counters, small-integer state sets); (c) decodes types and word
+   order by plausibility and smoothness; (d) **verifies the proposed map with physical laws across
+   registers** (e.g. V x I x PF ~= active power; energy = integral of power; frequency near the
+   grid nominal; phase symmetry; pump current rising with its run state), so the device proves
+   its own map without a document; (e) a person confirms with the evidence shown; (f) confirmed
+   maps become shareable packs (opt-in, maps only, never data), so one site's confirmation makes
+   every site recognise that device: a network effect of plant knowledge.
+8. **Meaning from control programs and HMI projects.** Tag names, comments, value meanings
+   (CASE/enumeration tables), machine kinds (function-block instances), relationships (outputs,
+   interlocks) and limits are extracted from PLC program exports and SCADA/HMI projects through
+   one generic IEC 61131-3 reader with vendor formats as data, each finding cited to file and
+   line, cross-checked against live behaviour, confirmed by a person and reused across sites.
