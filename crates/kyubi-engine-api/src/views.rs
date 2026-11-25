@@ -113,6 +113,11 @@ pub struct ReadingView {
     /// The tag's name is not confirmed now: never confirmed, or confirmed and waiting for a
     /// new look. Its readings are kept and sealed all the same.
     pub unconfirmed: bool,
+    /// The source's own name in parts, split where the source's names split (the separator
+    /// learned from them, not assumed); one part when they do not split. A screen groups by the
+    /// leading parts.
+    #[serde(default)]
+    pub parts: Vec<String>,
 }
 
 /// One signal a trend asks for: the exact source identity and the point's address there.
