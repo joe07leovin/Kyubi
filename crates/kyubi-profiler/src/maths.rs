@@ -23,31 +23,8 @@ use poles::{NotFitted, PoleSettings, PoleState, Ring};
 use kyubi_core::{DecodeError, Decoder, Encoder, Envelope, QualityClass, Record};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct FitLimits {
-    max_order: usize,
-    max_window: usize,
-    min_readings_per_pole: usize,
-    max_root_iterations: usize,
-    max_terms: usize,
-}
-
-fn fit_limits() -> Result<&'static FitLimits, &'static str> {
-    static LIMITS: std::sync::LazyLock<Result<FitLimits, toml::de::Error>> =
-        std::sync::LazyLock::new(|| {
-            toml::from_str(include_str!("../../../config/maths-fit-limits.toml"))
-        });
-    LIMITS.as_ref().map_err(|_| "invalid maths fit limits")
-}
-
-fn verdict_limits(kind: &str) -> Result<&'static FitLimits, DecodeError> {
-    fit_limits().map_err(|reason| {
-        DecodeError::InvalidValue(kyubi_core::ValueError::RefusedByOwner {
-            kind: kind.to_owned(),
-            reason: reason.to_owned(),
-        })
-    })
+mod fit_limits {
+    include!(concat!(env!("OUT_DIR"), "/fit_limits.rs"));
 }
 
 /// The maths engine's own numbers: the units table, its result queue and open runs.
@@ -334,7 +311,7 @@ impl kyubi_core::RecordKind for MathsRecord {
                 let (from_seq, to_seq, from_ms, to_ms, readings) =
                     (dec.u64()?, dec.u64()?, dec.i64()?, dec.i64()?, dec.u32()?);
                 let count = dec.u32()?;
-                let limit = verdict_limits(name)?.max_order;
+                let limit = fit_limits::MAX_ORDER;
                 if count as usize > limit {
                     return Err(DecodeError::Oversized {
                         field: "pole verdict poles",
@@ -362,7 +339,7 @@ impl kyubi_core::RecordKind for MathsRecord {
             }
             "BalanceVerdict" => {
                 let count = dec.u32()?;
-                let limit = verdict_limits(name)?.max_terms;
+                let limit = fit_limits::MAX_TERMS;
                 if count as usize > limit {
                     return Err(DecodeError::Oversized {
                         field: "balance verdict tags",

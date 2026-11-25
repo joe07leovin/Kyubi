@@ -30,7 +30,7 @@ impl BalanceSettings {
     /// # Errors
     /// The setting that is out of range, in words.
     pub fn check(&self) -> Result<(), String> {
-        let limit = super::fit_limits()?.max_terms;
+        let limit = super::fit_limits::MAX_TERMS;
         if self.max_terms < 2 || self.max_terms > limit {
             return Err(format!("balances.max_terms is 2 to {limit}"));
         }
