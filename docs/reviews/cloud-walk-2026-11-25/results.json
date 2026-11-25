@@ -80,12 +80,22 @@
   "error": ""
  },
  {
-  "step": "17-site-out-delivered",
+  "step": "17-output-switched-to-plant-model",
   "state": "passed",
   "error": ""
  },
  {
-  "step": "18-postgres-typed-rows",
+  "step": "18-site-out-delivered",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "19-postgres-typed-rows",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "20-postgres-plant-model",
   "state": "passed",
   "error": ""
  }
