@@ -2938,6 +2938,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-http-common"
+version = "0.1.0"
+dependencies = [
+ "httpdate",
+ "kyubi-credentials",
+ "kyubi-http-authorization",
+ "kyubi-http-common",
+ "kyubi-retry",
+ "kyubi-security",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tokio-rustls",
+ "toml",
+ "url",
+ "zeroize",
+]
+
+[[package]]
 name = "kyubi-http-sink"
 version = "0.1.0"
 dependencies = [

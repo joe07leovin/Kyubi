@@ -1,0 +1,35 @@
+# The shared HTTP mechanics every HTTP-family package builds on (one copy, rules.md 11).
+[package]
+name = "kyubi-http-common"
+description = "Generic HTTP mechanics on reqwest/rustls: secret references, auth (basic, bearer, API key, OAuth2 client credentials, mTLS), position-safe templates, paging, bounded retry and rate limit. No REST, JSON-API or GraphQL semantics."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+[package.metadata.kyubi]
+package = true
+[features]
+# A scriptable in-process HTTP/1.1 server for the tests of every HTTP-family package.
+test-support = ["dep:tokio-rustls"]
+[dependencies]
+kyubi-credentials.workspace = true
+kyubi-retry.workspace = true
+kyubi-http-authorization = { path = "../kyubi-http-authorization" }
+reqwest = { workspace = true, features = ["rustls"] }
+rustls = { version = "=0.23.46", default-features = false }
+httpdate = "=1.0.3"
+url.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+thiserror.workspace = true
+zeroize.workspace = true
+tokio = { workspace = true, features = ["net", "io-util", "time", "sync", "rt"] }
+tokio-rustls = { workspace = true, optional = true }
+[dev-dependencies]
+kyubi-http-common = { path = ".", features = ["test-support"] }
+kyubi-security.workspace = true
+tokio = { workspace = true, features = ["net", "io-util", "time", "sync", "rt-multi-thread", "macros"] }
+tokio-rustls.workspace = true
+[lints]
+workspace = true
