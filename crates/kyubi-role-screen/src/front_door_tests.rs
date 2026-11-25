@@ -5313,3 +5313,164 @@ fn a_plc_file_shows_its_machines_from_the_plant_and_its_findings_once_each_searc
         Err(api::Error::NotFound)
     ));
 }
+
+fn kind_proposals(door: &Ports) -> api::KindProposalsView {
+    match door
+        .look_now(
+            api::LookQuery::KindProposals {
+                limit: NonZeroUsize::new(100).unwrap(),
+            },
+            budget(),
+        )
+        .unwrap()
+    {
+        api::LookReply::KindProposals(view) => view,
+        _ => panic!("not a kind proposals reply"),
+    }
+}
+
+/// Every clean name confirmed, so the model has machines.
+fn confirm_clean(door: &Ports) {
+    for _ in 0..50 {
+        let now = unsure(door);
+        let Some(tag) = now
+            .page
+            .items
+            .iter()
+            .find(|item| item.problems.is_empty())
+            .map(|item| item.tag.clone())
+        else {
+            return;
+        };
+        run(async {
+            let reviewed = review(door, &person("operator"), change(now.view, confirm(tag)))
+                .await
+                .unwrap();
+            apply(door, &person("operator"), reviewed).await.unwrap();
+        });
+    }
+}
+
+fn set_kind(door: &Ports, machine: &api::Name, kind: &str) -> Result<(), api::Error> {
+    let now = unsure(door);
+    run(async {
+        let reviewed = review(
+            door,
+            &person("engineer"),
+            change(
+                now.view,
+                api::MappingEdit::SetKind {
+                    machine: machine.clone(),
+                    kind: kind.into(),
+                    evidence: String::new(),
+                },
+            ),
+        )
+        .await?;
+        apply(door, &person("engineer"), reviewed).await.map(|_| ())
+    })
+}
+
+fn decline_kind(door: &Ports, digest: api::Digest, machine: &api::Name) -> Result<(), api::Error> {
+    run(async {
+        let reviewed = review(
+            door,
+            &person("engineer"),
+            api::ContextChange {
+                resource: api::ContextResource::Model,
+                candidate: api::Artifact {
+                    id: api::Name::new(format!("kinds.decline.{}", machine.as_str())).unwrap(),
+                    digest,
+                },
+                edit: None,
+                relationship: None,
+                register: None,
+            },
+        )
+        .await?;
+        apply(door, &person("engineer"), reviewed).await.map(|_| ())
+    })
+}
+
+#[test]
+fn a_kind_is_proposed_from_evidence_set_by_a_person_declined_and_proposed_again_on_new_evidence() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = stored_prefill(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let door = ports(&config);
+    confirm_clean(&door);
+    // Every machine has the kind its evidence says: nothing waits.
+    assert_eq!(kind_proposals(&door).total, 0);
+    let pump = door
+        .prepared()
+        .unwrap()
+        .machines
+        .iter()
+        .find(|m| m.node.label == "p-205")
+        .unwrap()
+        .node
+        .clone();
+    // Only a kind the packs define, on a machine of the model.
+    assert_eq!(
+        set_kind(&door, &pump.id, "spaceship"),
+        Err(api::Error::InvalidRequest)
+    );
+    assert_eq!(
+        set_kind(&door, &api::Name::new("no-such-machine").unwrap(), "tank"),
+        Err(api::Error::NotFound)
+    );
+    // A person sets the wrong kind: every tag of the machine gets it, confirmed.
+    set_kind(&door, &pump.id, "tank").unwrap();
+    let p = door.prepared().unwrap();
+    let machine = p.machines.iter().find(|m| m.node.id == pump.id).unwrap();
+    assert_eq!(machine.kind.as_deref(), Some("tank"));
+    assert!(
+        p.bindings[&pump.id]
+            .iter()
+            .all(|&i| p.rows[i].equipment_class == "tank")
+    );
+    // Its evidence says pump: proposed again, with the runner-up and why.
+    let waiting = kind_proposals(&door);
+    let proposal = waiting
+        .items
+        .iter()
+        .find(|v| v.machine.id == pump.id)
+        .unwrap_or_else(|| panic!("{waiting:#?}"))
+        .clone();
+    let best = proposal.best.clone().unwrap();
+    assert_eq!(
+        (best.kind.as_str(), proposal.now.as_deref()),
+        ("pump", Some("tank"))
+    );
+    assert!(!best.reasons.is_empty());
+    assert_eq!(waiting.total, 1);
+    // Declined on this evidence: no longer waiting; a stale view is refused.
+    assert_eq!(
+        decline_kind(
+            &door,
+            api::Digest(kyubi_core::Hash32::from_bytes([7; 32])),
+            &pump.id
+        ),
+        Err(api::Error::Conflict)
+    );
+    decline_kind(&door, waiting.digest, &pump.id).unwrap();
+    assert_eq!(kind_proposals(&door).total, 0);
+    // New evidence (the PLC program types it a pump): proposed again, won by the document.
+    let export = program_with_twins("P_205", 1);
+    let export = String::from_utf8(export)
+        .unwrap()
+        .replace("FB_ExampleCtrl", "FB_PumpCtrl");
+    let version = upload_plc(&door, "example-pumps.plcopen.xml", export.as_bytes());
+    shown(&door, &version);
+    let again = kind_proposals(&door);
+    let back = again
+        .items
+        .iter()
+        .find(|v| v.machine.id == pump.id)
+        .unwrap_or_else(|| panic!("{again:#?}"));
+    assert_eq!(back.won_by.as_deref(), Some("documents"));
+    assert!(back.best.as_ref().unwrap().reasons[0].contains("example-pumps.plcopen.xml"));
+    // The person sets the proposed kind: nothing waits.
+    set_kind(&door, &pump.id, "pump").unwrap();
+    assert_eq!(kind_proposals(&door).total, 0);
+}

@@ -866,6 +866,12 @@ enum Work {
         confirmed: bool,
         view: api::Digest,
     },
+    /// A person declines a machine's proposed kind (by its model path) on this evidence.
+    KindDecline {
+        path: String,
+        kind: String,
+        fingerprint: String,
+    },
     /// A rule change, checked on the view it names.
     Rule {
         change: api::RuleChangeRequest,
@@ -2328,6 +2334,7 @@ impl Ports {
                 .documents
                 .look(search.as_deref(), limit.get(), &self.filing_targets())
                 .map(R::Documents),
+            Q::KindProposals { limit } => self.kind_proposals(limit.get()).map(R::KindProposals),
             Q::DocumentFile {
                 version,
                 search,
@@ -2574,6 +2581,31 @@ impl Ports {
                     )?;
                 }
             }
+            api::MappingEdit::SetKind {
+                machine,
+                kind,
+                evidence,
+            } => {
+                // A kind the packs define, on every tag of a machine of the model.
+                if !p.ontology.has_class(kind) {
+                    return Err(api::Error::InvalidRequest);
+                }
+                let bound = p.bindings.get(machine).ok_or(api::Error::NotFound)?;
+                if bound.is_empty() {
+                    return Err(api::Error::NotFound);
+                }
+                for (&at, answer) in bound.iter().zip(&tagged(bound)) {
+                    rows[at].set_cell(&p.naming.class, kind.clone());
+                    self.behaviour.confirm(
+                        &mut rows[at],
+                        answer,
+                        false,
+                        evidence,
+                        None,
+                        &p.naming,
+                    )?;
+                }
+            }
             api::MappingEdit::ConfirmSure { machine, evidence } => {
                 if machine.is_empty() || !plain(machine) {
                     return Err(api::Reason::ValueNotPlain.into());
@@ -2740,6 +2772,20 @@ impl Ports {
                     edit: change.register,
                 },
             );
+        }
+        if let Some(machine) = change.kind_decline() {
+            if change.edit.is_some() || change.relationship.is_some() {
+                // shape: a decline sent with an edit.
+                return Err(api::Error::InvalidRequest);
+            }
+            let work = self.review_kind_decline(&change.candidate.digest, &machine)?;
+            let mut hasher = Sha256::new();
+            hasher.update(change.candidate.digest.0.as_bytes());
+            hasher.update(machine.as_str().as_bytes());
+            hasher.update(person.as_str().as_bytes());
+            hasher.update((self.now)().get().to_be_bytes());
+            let key: [u8; 32] = hasher.finalize().into();
+            return self.pend(key, caller, api::Group::Context, work);
         }
         if let Some((version, confirmed)) = change.document_decision() {
             if change.edit.is_some() {
@@ -3278,6 +3324,24 @@ impl api::Context for Ports {
                 })
                 .await;
         }
+        if let Work::KindDecline {
+            path,
+            kind,
+            fingerprint,
+        } = pending.work
+        {
+            let by = caller
+                .person
+                .as_ref()
+                .ok_or(api::Error::Unauthorized)?
+                .as_str()
+                .to_owned();
+            return self
+                .submit(caller, api::Group::Context, move |me| {
+                    me.apply_kind_decline(&path, &kind, &fingerprint, &by)
+                })
+                .await;
+        }
         if let Work::Link { change, digest } = pending.work {
             let by = caller
                 .person
@@ -3337,6 +3401,8 @@ mod hub;
 #[path = "front_door_syntax.rs"]
 mod syntax;
 pub(crate) use syntax::RuleNames;
+#[path = "front_door_kinds.rs"]
+mod kinds;
 #[path = "front_door_links.rs"]
 mod links;
 #[path = "front_door_relationships.rs"]

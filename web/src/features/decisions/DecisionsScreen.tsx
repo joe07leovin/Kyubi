@@ -5,9 +5,10 @@
 // model versions waiting for approval, approved or refused here through review and apply.
 // relations between machines proposed on Model, approved or turned down here.
 // Waiting writes link to the existing approval detail in Site.
+// machine kinds Kyubi proposes from evidence: set (asked how it was checked) or declined.
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import type { EvidenceKind, LinkProposalsView, MappingEdit, UnsureTag, UnsureView, WaitingWrite } from '../../api/types';
+import type { EvidenceKind, KindProposalView, KindProposalsView, LinkProposalsView, MappingEdit, UnsureTag, UnsureView, WaitingWrite } from '../../api/types';
 import { sequence, useEngineChange, type Outcome, refusedText } from '../../app/change';
 import { useDecisionCount, useWaitingWrites } from '../../app/decisions';
 import { useUnsure } from '../../app/Naming';
@@ -31,7 +32,7 @@ import { en } from '../../strings/en';
 import { queryKeys } from '../../api/queryKeys';
 
 const d = en.decisions;
-type Filter = 'all' | 'names' | 'rules' | 'relationships' | 'ontology' | 'writes' | 'learning';
+type Filter = 'all' | 'names' | 'kinds' | 'rules' | 'relationships' | 'ontology' | 'writes' | 'learning';
 
 interface Pending {
   readonly title: string;
@@ -51,6 +52,9 @@ export function DecisionsScreen() {
   const [links] = usePoll((client, signal) => client.linkProposals(signal), 'link-proposals');
   const waitingLinks = links.kind === 'ready' ? links.data : null;
   const linkDecide = useLinkDecide();
+  const [kinds] = usePoll((client, signal) => client.kindProposals(settings.page_items, signal), 'kind-proposals');
+  const waitingKinds = kinds.kind === 'ready' ? kinds.data : null;
+  const kindDecline = useKindDecline();
   const waitingModels = learning.kind === 'ready' ? waitingVersions(learning.data) : [];
   const names = state.kind === 'ready' ? state.data.total : 0;
   // The same number as the rail's: one source.
@@ -60,6 +64,7 @@ export function DecisionsScreen() {
   const tabs: Tab<Filter>[] = [
     { id: 'all', label: d.all, count: all },
     { id: 'names', label: d.kinds.names, count: names },
+    ...(waitingKinds === null ? [] : [{ id: 'kinds' as const, label: d.kinds.kinds, count: waitingKinds.total }]),
     ...(rules.kind === 'ready' ? [{ id: 'rules' as const, label: d.kinds.rules, count: waitingRules.length }] : []),
     ...(waitingLinks === null ? [] : [{ id: 'relationships' as const, label: d.kinds.relationships, count: waitingLinks.total }]),
     { id: 'ontology', label: d.kinds.ontology, soon: en.site.soon },
@@ -74,13 +79,13 @@ export function DecisionsScreen() {
     {pending === null || state.kind !== 'ready' ? null : (
       <Question pending={pending} kinds={state.data.evidence} busy={decide.busy} onCancel={() => { setPending(null); }} onConfirm={(evidence) => { decide.run(pending.view, pending.edits(evidence), () => { setPending(null); }); }} />
     )}
-    {shown === 'rules' || shown === 'learning' || shown === 'relationships' || shown === 'writes' ? null : (
+    {shown === 'rules' || shown === 'learning' || shown === 'relationships' || shown === 'writes' || shown === 'kinds' ? null : (
       <Show state={state}>
         {(view) => {
           const ready = view.page.items.filter(confirmable);
           const next = view.page.next;
           if (view.total === 0) {
-            return shown === 'names' || waitingRules.length + waitingModels.length + (waitingLinks?.total ?? 0) + (waitingWrites?.length ?? 0) === 0 ? <EmptyState text={d.empty} /> : null;
+            return shown === 'names' || waitingRules.length + waitingModels.length + (waitingLinks?.total ?? 0) + (waitingWrites?.length ?? 0) + (waitingKinds?.total ?? 0) === 0 ? <EmptyState text={d.empty} /> : null;
           }
           return <>
             {view.total > view.page.items.length ? (
@@ -97,13 +102,18 @@ export function DecisionsScreen() {
         }}
       </Show>
     )}
+    {shown === 'kinds' && waitingKinds !== null && waitingKinds.items.length === 0 ? <EmptyState text={d.empty} /> : null}
+    {kindDecline.said === null ? null : <p className={kindDecline.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{kindDecline.said.kind === 'done' ? d.kindDeclined : kindDecline.said.kind === 'refused' ? refusedText(kindDecline.said) : en.unreachable.title}</p>}
+    {(shown === 'all' || shown === 'kinds') && waitingKinds !== null && waitingKinds.items.length > 0 && state.kind === 'ready' ? (
+      <KindsWaiting view={waitingKinds} busy={decide.busy || kindDecline.busy} onSet={(p, kind) => { setPending(setKindIt(waitingKinds, p, kind)); }} onDecline={(p) => { kindDecline.run(waitingKinds.digest, p.machine.id); }} />
+    ) : null}
     {shown === 'relationships' && waitingLinks?.total === 0 ? <EmptyState text={d.empty} /> : null}
     {/* The receipt of the last decision stays on screen while the list reloads or empties. */}
     {linkDecide.said === null ? null : <p className={linkDecide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{linkDecide.said.kind === 'done' ? d.linkDone : linkDecide.said.kind === 'refused' ? refusedText(linkDecide.said) : en.unreachable.title}</p>}
     {(shown === 'all' || shown === 'relationships') && waitingLinks !== null && waitingLinks.total > 0 ? <LinksWaiting view={waitingLinks} decide={linkDecide} /> : null}
     {shown === 'learning' && waitingModels.length === 0 ? <EmptyState text={d.empty} /> : null}
     {(shown === 'all' || shown === 'learning') && learning.kind === 'ready' && waitingModels.length > 0 ? <ModelsWaiting view={learning.data.view} waiting={waitingModels} /> : null}
-    {shown === 'names' || shown === 'learning' || shown === 'relationships' || shown === 'writes' || waitingRules.length === 0 ? null : (
+    {shown === 'names' || shown === 'kinds' || shown === 'learning' || shown === 'relationships' || shown === 'writes' || waitingRules.length === 0 ? null : (
       <table className="decisions">
         <caption className="sr-only">{d.ruleKind}</caption>
         <tbody>
@@ -218,6 +228,72 @@ function ModelsWaiting({ view, waiting }: { readonly view: string; readonly wait
       </tbody>
     </table>
   </>;
+}
+
+/** Machine kinds Kyubi proposes from evidence, each with why, which evidence decides it and what
+ * it goes against; then machines nothing decides yet, with what would. */
+function KindsWaiting({ view, busy, onSet, onDecline }: {
+  readonly view: KindProposalsView;
+  readonly busy: boolean;
+  readonly onSet: (proposal: KindProposalView, kind: string) => void;
+  readonly onDecline: (proposal: KindProposalView) => void;
+}) {
+  return (
+    <table className="decisions">
+      <caption className="sr-only">{d.kindKind}</caption>
+      <tbody>
+        <tr className="decision-group"><th colSpan={3} scope="colgroup"><span className="kind">{d.kindKind}</span><strong>{d.kindsWaiting(view.total)}</strong></th></tr>
+        {view.items.map((p) => {
+          const best = p.best;
+          const label = p.machine.label;
+          return (
+            <tr key={p.machine.id}>
+              <td><strong>{label}</strong><span className="line">{best === null ? d.undecided : en.list([d.proposes(best.kind, best.percent), ...(p.now === null ? [] : [d.kindNow(p.now)])])}</span></td>
+              <td className="help">
+                {best === null ? p.would_decide : en.list([...best.reasons, ...(p.won_by === null ? [] : [d.wonBy[p.won_by] ?? p.won_by])])}
+                {p.overruled.length === 0 ? null : <span className="line">{d.against(p.overruled)}</span>}
+                {p.runner_up === null || best === null ? null : <span className="line">{d.next(p.runner_up.kind, p.runner_up.percent)}</span>}
+              </td>
+              <td className="end">
+                {best === null ? null : (
+                  <span className="acts">
+                    <button type="button" className="btn-2" aria-label={d.declineKindOf(label, best.kind)} disabled={busy} onClick={() => { onDecline(p); }}>{en.documents.decline}</button>
+                    <button type="button" className="btn-2" aria-label={d.setKindOf(label, best.kind)} disabled={busy} onClick={() => { onSet(p, best.kind); }}>{d.setKind(best.kind)}</button>
+                  </span>
+                )}
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+function setKindIt(view: KindProposalsView, p: KindProposalView, kind: string): Pending {
+  return { title: d.kindTitle(p.machine.label, kind), view: view.view, edits: (evidence) => [{ edit: 'set_kind', machine: p.machine.id, kind, ...(evidence === null ? {} : { evidence }) }] };
+}
+
+/** A person declines a proposed kind: kept with the evidence it was declined on. */
+function useKindDecline() {
+  const { client } = useEngine();
+  const engineChange = useEngineChange();
+  const cache = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<Outcome | null>(null);
+  return {
+    busy,
+    said,
+    run: (view: string, machine: string) => {
+      setBusy(true);
+      setSaid(null);
+      void engineChange(() => client.reviewKindDecline(view, machine).then((review) => client.apply(review))).then((outcome) => {
+        setBusy(false);
+        setSaid(outcome);
+        void cache.invalidateQueries({ queryKey: queryKeys.engine });
+      });
+    },
+  };
 }
 
 function confirmAll(view: UnsureView, ready: readonly UnsureTag[]): Pending {

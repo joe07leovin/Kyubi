@@ -275,11 +275,18 @@ pub fn propose(
     let mut order: Vec<&str> = total.keys().copied().collect();
     order.sort_by(|a, b| score(b).total_cmp(&score(a)).then_with(|| a.cmp(b)));
     // The strongest evidence that names a kind decides it (measures name none on their own).
-    let deciding = policy
+    // Evidence ranked above the measures decides on its own when it names a kind; the measures
+    // and what ranks below them only add up, and lead only by the margin.
+    let above: Vec<Source> = policy
         .rank
         .iter()
         .copied()
-        .find(|s| *s != Source::Measures && by.get(s).is_some_and(|k| !k.is_empty()));
+        .take_while(|s| *s != Source::Measures)
+        .collect();
+    let deciding = above
+        .iter()
+        .copied()
+        .find(|s| by.get(s).is_some_and(|k| !k.is_empty()));
     let (best, won_by) = match deciding {
         Some(source) => {
             let named_by = &by[&source];
@@ -294,7 +301,16 @@ pub fn propose(
                 (Some(k), Some(lead))
                     if score(k) >= policy.decide.min_score && lead >= policy.decide.margin =>
                 {
-                    (Some(*k), Some(Source::Measures))
+                    // Won by what gave it the most.
+                    let source = by
+                        .iter()
+                        .filter_map(|(s, says)| {
+                            says.get(*k)
+                                .map(|(support, _)| (*s, policy.weight(*s) * support))
+                        })
+                        .max_by(|a, b| a.1.total_cmp(&b.1))
+                        .map(|(s, _)| s);
+                    (Some(*k), source)
                 }
                 _ => (None, None),
             }
@@ -306,19 +322,18 @@ pub fn propose(
         .copied()
         .find(|k| Some(*k) != best)
         .filter(|k| score(k) > 0.0);
-    // What stronger evidence overruled: a weaker source naming another kind.
-    let overruled = match (best, won_by) {
-        (Some(kind), Some(source)) => policy
+    // What the proposal goes against, never silently: every source but the measures that names
+    // another kind.
+    let overruled = match best {
+        Some(kind) => policy
             .rank
             .iter()
-            .skip_while(|s| **s != source)
-            .skip(1)
             .filter(|s| **s != Source::Measures)
             .filter_map(|s| by.get(s))
             .flat_map(|says| says.iter().filter(|(k, _)| k.as_str() != kind))
             .flat_map(|(_, (_, why))| why.iter().cloned())
             .collect(),
-        _ => Vec::new(),
+        None => Vec::new(),
     };
     // Nothing decides it: between the two leading kinds.
     let would_decide = best.is_none().then(|| {

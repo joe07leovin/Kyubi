@@ -494,6 +494,11 @@ pub enum LookQuery {
     },
     /// The relations waiting for a person.
     LinkProposals {},
+    /// The kinds Kyubi proposes for machines from their evidence.
+    KindProposals {
+        /// Maximum proposals.
+        limit: NonZeroUsize,
+    },
     /// A sentence read as a relation between two machines, with the packs' words.
     LinkDraft {
         /// The sentence.
@@ -609,6 +614,7 @@ impl LookQuery {
             | Self::Schema { limit, .. }
             | Self::Documents { limit, .. }
             | Self::DocumentFile { limit, .. }
+            | Self::KindProposals { limit }
             | Self::RegisterMap { limit } => Some(*limit),
             Self::ReadLog { query } => Some(query.limit),
             // The trend read side applies its own points and signals limits from its settings.
@@ -755,6 +761,8 @@ pub enum LookReply {
     Relationships(Box<crate::views::RelationshipsView>),
     /// The relations waiting for a person.
     LinkProposals(crate::views::LinkProposalsView),
+    /// The kinds proposed for machines.
+    KindProposals(crate::views::KindProposalsView),
     /// A sentence read as a relation.
     LinkDraft(Box<crate::views::LinkDraftView>),
     /// Downsampled history.
@@ -822,6 +830,7 @@ impl LookReply {
                 | (LookQuery::RuleMoment { .. }, Self::RuleMoment(_))
                 | (LookQuery::Relationships { .. }, Self::Relationships(_))
                 | (LookQuery::LinkProposals {}, Self::LinkProposals(_))
+                | (LookQuery::KindProposals { .. }, Self::KindProposals(_))
                 | (LookQuery::LinkDraft { .. }, Self::LinkDraft(_))
                 | (LookQuery::Trend { .. }, Self::Trend(_))
                 | (LookQuery::Flows {}, Self::Flows(_))
@@ -868,6 +877,7 @@ impl LookReply {
             Self::RuleMoment(v) => v.readings.len(),
             Self::Relationships(v) => v.has_part.len().max(v.rules.len()),
             Self::LinkProposals(v) => v.items.len(),
+            Self::KindProposals(v) => v.items.len(),
             Self::LinkDraft(_) => 1,
             Self::Trend(v) => v.series.len(),
             Self::Flows(v) => v.sources.len().max(v.outputs.len()),
@@ -1124,6 +1134,15 @@ impl ContextChange {
         };
         (version.len() == 64 && version.bytes().all(|b| b.is_ascii_hexdigit()))
             .then(|| (version.to_owned(), confirmed))
+    }
+
+    /// The machine whose proposed kind a person declines (`kinds.decline.<machine>`, resource
+    /// Model, on the proposals' digest).
+    pub fn kind_decline(&self) -> Option<Name> {
+        if self.resource != ContextResource::Model {
+            return None;
+        }
+        Name::new(self.candidate.id.as_str().strip_prefix("kinds.decline.")?).ok()
     }
 }
 /// Data movement uses reviewed engine-owned artifacts and existing log identities.

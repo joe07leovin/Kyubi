@@ -195,6 +195,45 @@ describe('Decisions', () => {
     expectAccessible(container);
   });
 
+  it('shows each proposed kind with why, which evidence decides it and what it goes against, and what would decide the rest', async () => {
+    window.location.hash = '#/decisions?filter=kinds';
+    const { container } = render(engineFor(engine({ 'look:kind_proposals': ok(contract.kind_proposals) }), <DecisionsScreen />).node);
+    const k = contract.kind_proposals;
+    const first = k.items[0];
+    const second = k.items[1];
+    if (first?.best == null || second === undefined) { throw new Error('the contract has a proposal and an undecided machine'); }
+    expect(await screen.findByText(d.kindsWaiting(1))).toBeTruthy();
+    expect(within(screen.getByRole('group', { name: d.filters })).getByRole('button', { name: `${d.kinds.kinds}1` })).toBeTruthy();
+    const row = screen.getByRole('button', { name: d.setKindOf(first.machine.label, 'pump') }).closest('tr') ?? document.body;
+    expect(within(row).getByText(en.list([d.proposes('pump', 92), d.kindNow('tank')]))).toBeTruthy();
+    expect(within(row).getByText(new RegExp(d.wonBy.documents ?? '', 'u'))).toBeTruthy();
+    expect(within(row).getByText(d.against(first.overruled))).toBeTruthy();
+    expect(within(row).getByText(d.next('tank', 31))).toBeTruthy();
+    // Nothing decides the second yet: it says what would, and offers no action.
+    const undecided = screen.getByText(second.would_decide ?? '').closest('tr') ?? document.body;
+    expect(within(undecided).getByText(d.undecided)).toBeTruthy();
+    expect(within(undecided).queryByRole('button')).toBeNull();
+    expectAccessible(container);
+  });
+
+  it('sets a proposed kind after asking how it was checked, and declines one on the view it was shown on', async () => {
+    window.location.hash = '#/decisions?filter=kinds';
+    const { fake, node } = engineFor(engine({ 'look:kind_proposals': ok(contract.kind_proposals) }), <DecisionsScreen />);
+    render(node);
+    fireEvent.click(await screen.findByRole('button', { name: d.setKindOf('P-101', 'pump') }));
+    const dialog = screen.getByRole('dialog', { name: d.kindTitle('P-101', 'pump') });
+    fireEvent.change(within(dialog).getByLabelText(d.checked), { target: { value: 'drawing' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: en.model.confirm }));
+    await waitFor(() => {
+      expect(fake.calls.find((c) => c.path === '/v1/context/review')?.body).toEqual({ resource: 'mapping', candidate: { id: 'mapping', digest: contract.kind_proposals.view }, edit: { edit: 'set_kind', machine: 'n1', kind: 'pump', evidence: 'drawing' } });
+    });
+    fireEvent.click(await screen.findByRole('button', { name: d.declineKindOf('P-101', 'pump') }));
+    await waitFor(() => {
+      expect(fake.calls.filter((c) => c.path === '/v1/context/review').at(-1)?.body).toEqual(contract.kind_decline);
+    });
+    expect(await screen.findByText(d.kindDeclined)).toBeTruthy();
+  });
+
   it('names a waiting removal as a removal, so nobody approves it as an addition', async () => {
     window.location.hash = '#/decisions?filter=relationships';
     const removal = { ...contract.link_proposals, items: contract.link_proposals.items.map((p) => ({ ...p, remove: true })) };

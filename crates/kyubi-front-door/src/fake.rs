@@ -418,6 +418,7 @@ impl Look for FakeEngine {
             | LookQuery::Writes {}
             | LookQuery::Documents { .. }
             | LookQuery::DocumentFile { .. }
+            | LookQuery::KindProposals { .. }
             | LookQuery::Learning {} => self.plant.look(&query, budget),
             LookQuery::AskSetup {} => self.ask.view().map(LookReply::AskSetup),
             LookQuery::Packages {} => self.packages.view().map(LookReply::Packages),

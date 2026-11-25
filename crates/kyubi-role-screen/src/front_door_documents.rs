@@ -1315,6 +1315,34 @@ impl DocumentSide {
         }
     }
 
+    /// What the kept documents say machines are: each `machine` or `type` finding of the newest
+    /// version of each document (subject, what it says, the document, where), at most `limit`.
+    pub(crate) fn kinds_said(&self, limit: usize) -> Vec<(String, String, String, String)> {
+        let Ok(shared) = self.shared.read() else {
+            return Vec::new();
+        };
+        let look = shared.documents.look();
+        let mut names = std::collections::BTreeSet::new();
+        look.documents
+            .iter()
+            .filter(|k| names.insert(k.name.clone()))
+            .flat_map(|k| {
+                k.findings
+                    .iter()
+                    .filter(|f| f.kind == "machine" || f.kind == "type")
+                    .map(move |f| {
+                        (
+                            f.subject.clone(),
+                            f.value.clone(),
+                            k.name.clone(),
+                            f.place.clone(),
+                        )
+                    })
+            })
+            .take(limit)
+            .collect()
+    }
+
     /// The Look: the newest version of each name, newest first, and passages for a search.
     pub(crate) fn look(
         &self,

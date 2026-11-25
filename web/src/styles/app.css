@@ -947,6 +947,7 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 /* One line per decision as in v27: the name, then its address quiet and small beside it. */
 .decision-what + .mono { margin-left: var(--space-2); font: var(--type-caption); font-family: var(--font-data); }
 .decisions td .mono { display: block; font: var(--type-caption); font-family: var(--font-data); }
+.decisions td .line { display: block; font: var(--type-caption); }
 
 /* Rules (v27 rules.html): the list at the left, the picked rule at the right. */
 .rules-split { display: grid; grid-template-columns: minmax(0, var(--site-detail)) minmax(0, 1fr); gap: var(--space-5); align-items: start; }

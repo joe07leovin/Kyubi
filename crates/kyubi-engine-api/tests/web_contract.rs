@@ -119,6 +119,11 @@ fn samples() -> serde_json::Value {
             machine: "Press 1".into(),
             evidence: "drawing".into(),
         },
+        MappingEdit::SetKind {
+            machine: name("n1"),
+            kind: "pump".into(),
+            evidence: "drawing".into(),
+        },
         MappingEdit::Reject {
             tag: tag.clone(),
             reason: "not on this machine".into(),
@@ -156,6 +161,9 @@ fn samples() -> serde_json::Value {
             version: "ab".repeat(32),
             search: Some("alarm".into()),
             after: 50,
+            limit: NonZeroUsize::MIN,
+        },
+        LookQuery::KindProposals {
             limit: NonZeroUsize::MIN,
         },
         LookQuery::Sources {},
@@ -587,6 +595,33 @@ fn samples() -> serde_json::Value {
             matching: 2_506,
             next: Some(50),
         },
+        "kind_proposals": KindProposalsView {
+            items: vec![
+                KindProposalView {
+                    machine: PlantNode { id: name("n1"), label: "P-101".into(), level: Some("equipment".into()), class: Some("tank".into()), children: 0, measures: 3 },
+                    now: Some("tank".into()),
+                    best: Some(KindScoreView { kind: "pump".into(), percent: 92, reasons: vec!["LINE-A-program.xml types it PumpCtrl (PUMPS, line 7)".into(), "it has flow and pressure".into()] }),
+                    runner_up: Some(KindScoreView { kind: "tank".into(), percent: 31, reasons: vec!["it has no level a tank must have".into()] }),
+                    won_by: Some("documents".into()),
+                    overruled: vec!["site rule \"P is a tank here\" (confirmed on this site)".into()],
+                    would_decide: None,
+                },
+                KindProposalView {
+                    machine: PlantNode { id: name("n7"), label: "M-8".into(), level: Some("equipment".into()), class: None, children: 0, measures: 1 },
+                    now: None,
+                    best: None,
+                    runner_up: Some(KindScoreView { kind: "drive".into(), percent: 26, reasons: vec!["it has frequency".into()] }),
+                    won_by: None,
+                    overruled: vec![],
+                    would_decide: Some("drive or agitator: a speed signal would decide it".into()),
+                },
+            ],
+            total: 1,
+            undecided: 1,
+            view: digest(),
+            digest: digest(),
+        },
+        "kind_decline": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name("kinds.decline.n1"), digest: digest() }, edit: None, relationship: None, register: None },
         "document_change": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name(&format!("documents.confirm.{}", "ab".repeat(32))), digest: digest() }, edit: None, relationship: None, register: None },
         "learning": LearningView { view: digest(), packs: vec![
             LearningPackView { id: "drive-behaviour".into(), label: "Drive behaviour".into(), description: "Normal range per state".into(), kind: "normal-range".into(), inputs: vec!["frequency".into()], state: Some("state".into()), target: None, ranges: vec![LearnedRange { input: "frequency".into(), state: 1, count: 1_200, mean: 49.9, spread: 0.2, low: 49.1, high: 50.6 }], outside: 3, curve: None, samples: 2_400, versions: vec![], last_run: None },

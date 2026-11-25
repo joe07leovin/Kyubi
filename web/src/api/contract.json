@@ -272,6 +272,12 @@
       "machine": "Press 1"
     },
     {
+      "edit": "set_kind",
+      "evidence": "drawing",
+      "kind": "pump",
+      "machine": "n1"
+    },
+    {
       "edit": "reject",
       "reason": "not on this machine",
       "tag": {
@@ -482,6 +488,74 @@
       "records": 0
     }
   ],
+  "kind_decline": {
+    "candidate": {
+      "digest": "abababababababababababababababababababababababababababababababab",
+      "id": "kinds.decline.n1"
+    },
+    "resource": "model"
+  },
+  "kind_proposals": {
+    "digest": "abababababababababababababababababababababababababababababababab",
+    "items": [
+      {
+        "best": {
+          "kind": "pump",
+          "percent": 92,
+          "reasons": [
+            "LINE-A-program.xml types it PumpCtrl (PUMPS, line 7)",
+            "it has flow and pressure"
+          ]
+        },
+        "machine": {
+          "children": 0,
+          "class": "tank",
+          "id": "n1",
+          "label": "P-101",
+          "level": "equipment",
+          "measures": 3
+        },
+        "now": "tank",
+        "overruled": [
+          "site rule \"P is a tank here\" (confirmed on this site)"
+        ],
+        "runner_up": {
+          "kind": "tank",
+          "percent": 31,
+          "reasons": [
+            "it has no level a tank must have"
+          ]
+        },
+        "won_by": "documents",
+        "would_decide": null
+      },
+      {
+        "best": null,
+        "machine": {
+          "children": 0,
+          "class": null,
+          "id": "n7",
+          "label": "M-8",
+          "level": "equipment",
+          "measures": 1
+        },
+        "now": null,
+        "overruled": [],
+        "runner_up": {
+          "kind": "drive",
+          "percent": 26,
+          "reasons": [
+            "it has frequency"
+          ]
+        },
+        "won_by": null,
+        "would_decide": "drive or agitator: a speed signal would decide it"
+      }
+    ],
+    "total": 1,
+    "undecided": 1,
+    "view": "abababababababababababababababababababababababababababababababab"
+  },
   "learning": {
     "packs": [
       {
@@ -909,6 +983,10 @@
       "operation": "document_file",
       "search": "alarm",
       "version": "abababababababababababababababababababababababababababababababab"
+    },
+    {
+      "limit": 1,
+      "operation": "kind_proposals"
     },
     {
       "operation": "sources"

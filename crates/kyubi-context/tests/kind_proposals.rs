@@ -142,6 +142,42 @@ fn when_measures_do_not_decide_it_says_what_would() {
 }
 
 #[test]
+fn a_name_against_the_measures_does_not_decide_it_and_says_what_would() {
+    let (d, w, p) = setup();
+    // Named like a pump, but its pressure and weight fit a filter press: the name does not win
+    // over the measures; nothing is proposed, and it says what would decide it.
+    let found = propose(
+        &d.ontology,
+        &w,
+        &[],
+        &p,
+        &machine("P-7", &["pressure", "weight"]),
+    );
+    assert!(found.best.is_none(), "{found:#?}");
+    assert_eq!(
+        found.would_decide.as_deref(),
+        Some("pump or filter-press: a flow signal would decide it")
+    );
+    // Name and measures agree: both are reasons (flow and pressure alone leave a pump and a
+    // filter press close; the name adds to the pump).
+    let both = propose(
+        &d.ontology,
+        &w,
+        &[],
+        &p,
+        &machine("P-8", &["flow", "pressure"]),
+    );
+    let best = both.best.unwrap();
+    assert_eq!(best.kind, "pump");
+    assert!(
+        best.reasons
+            .iter()
+            .any(|r| r.contains("P-8 reads as a pump"))
+    );
+    assert!(both.overruled.is_empty());
+}
+
+#[test]
 fn a_document_outranks_a_letter_code_and_the_proposal_says_which_won() {
     let (d, w, p) = setup();
     // The name reads as a pump (P-101) and its flow fits a pump; the PLC program types it a drive.

@@ -47,7 +47,7 @@ import type { SiteLevelChoice, DraftCertificate,
   AdapterChoice,
   TemplateChoice,
   LearningView, LearningPackView, LearningKind, LearnedRange, LearnedCurve, CurveBin, ModelVersionView, ModelDecisionView, TrainingRunView,
-  FlowsView, DocumentsView, DocumentFileView, FoldedFindingView, ProgramMachineView, DocumentUploaded, DocumentView, DocumentFindingView, DocumentDecisionView, DocumentPassageView, RefusedDocument, WritesView, WritablePoint, WaitingWrite, WriteField, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
+  FlowsView, DocumentsView, DocumentFileView, FoldedFindingView, ProgramMachineView, KindProposalsView, KindProposalView, KindScoreView, DocumentUploaded, DocumentView, DocumentFindingView, DocumentDecisionView, DocumentPassageView, RefusedDocument, WritesView, WritablePoint, WaitingWrite, WriteField, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
   Presentation,
   Direction,
   DraftConnection,
@@ -485,6 +485,15 @@ const documentView = object<DocumentView>({
   findings: list(documentFindingView),
   not_shown: count,
   decision: nullable(object<DocumentDecisionView>({ confirmed: flag, by: text, at_ms: count })),
+  digest: text,
+});
+
+const kindScoreView = object<KindScoreView>({ kind: text, percent: count, reasons: list(text) });
+export const kindProposalsView = object<KindProposalsView>({
+  items: list(object<KindProposalView>({ machine: plantNode, now: nullable(text), best: nullable(kindScoreView), runner_up: nullable(kindScoreView), won_by: nullable(text), overruled: list(text), would_decide: nullable(text) })),
+  total: count,
+  undecided: count,
+  view: text,
   digest: text,
 });
 
