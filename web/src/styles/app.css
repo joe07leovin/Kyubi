@@ -1515,3 +1515,4 @@ button.rel-box:focus-visible { outline: var(--focus) solid var(--blued); outline
 .contract-head > * { font: var(--type-caption); color: var(--fg-2); }
 .contract-line { align-self: center; border-top: var(--rule) solid var(--edge-3); margin: 0 var(--space-2); }
 .contract-row[data-mapped='no'] .contract-line { border-top-color: transparent; }
+.contract-map select { width: 100%; }

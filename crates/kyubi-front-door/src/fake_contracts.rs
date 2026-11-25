@@ -13,7 +13,7 @@ pub(crate) fn view() -> Result<OutputContractsView, Error> {
     let held: BTreeSet<String> = central.groups().iter().map(|g| g.name.clone()).collect();
     let mut outputs = Vec::new();
     for (name, schema, paused) in [
-        ("example-db", "postgres-context", None),
+        ("simulated-output", "postgres-context", None),
         (
             "example-uns",
             "uns-isa95",

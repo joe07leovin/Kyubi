@@ -418,6 +418,12 @@ const shots = {
   'site-in.built': async (p) => { await open(p, '#/site?tab=in'); await checkSourceDates(p); },
   'site-readings.built': async (p) => { await readingsAt(p); await p.locator('.readings').scrollIntoViewIfNeeded(); await p.waitForTimeout(800); },
   'site-out.built': (p) => open(p, '#/site?tab=out'),
+  // What goes where for the picked output: the two-column map, its fit and its lines.
+  'site-out-contract.built': async (p) => {
+    await open(p, '#/site?tab=out');
+    await p.locator('.contract-map').scrollIntoViewIfNeeded();
+    await p.waitForTimeout(400);
+  },
   'write-receipt.built': async (p) => {
     await p.route('**/v1/look', async (route) => {
       if (route.request().postDataJSON()?.operation !== 'writes') { return route.fallback(); }
