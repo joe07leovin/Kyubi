@@ -14,3 +14,12 @@
 
 ## 2026-11-25 22:33 UTC START N16
 - Taking the continuous document/learning ownership finding next, on main-work/audit-n16 from origin/main. N10-N12 and N13 remain with their assigned lanes.
+
+## 2026-11-25 22:43 UTC COMPLETE main-work/audit-n16 a115ac4679e93ea6f9140f7fb51395796245d853
+- N16 candidate: independent backend service owns Ports/document/read/learning workers; optional HTTP attaches to its existing capabilities. Duplicate ownership/cross-site attach fails closed; no new dependency edge, engine, setting or install profile.
+- Tests: normal role with HTTP disabled; real HTTP off/on/restart (including a fully stopped phase), byte-identical canonical document WAL readback and learned ranges; occupied bind, duplicate owner, hostile upload and exact writer-close event. Tutorial: docs/tutorials/headless-site-views.md.
+- queued on the mini. Only editor rustfmt and git diff --check locally; no Cargo or test execution on the laptop. Candidate is not BUILT; affected gate, tutorial and separate old-code execution remain pending.
+- Boundary: capability is still packaged in the existing screen role; this changes service lifetime, not Cargo/profile packaging. Please review that stated scope against N16's lifecycle closure.
+
+## 2026-11-25 22:43 UTC START N17
+- Taking policy/declared-metadata bypasses next on main-work/audit-n17 from origin/main; continuing the assigned queue while mini results are pending.
