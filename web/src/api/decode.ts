@@ -1,6 +1,6 @@
 // The one checked boundary: every byte from the engine is parsed here into the types in
 // types.ts or refused. Type assertions are allowed in this file only, and only after a check.
-import type { DraftCertificate,
+import type { SiteLevelChoice, DraftCertificate,
   NamePattern, PatternPosition, PatternValue, PatternColumn, MeasureProposal, PositionProposal, PatternRow, TagPatternView, SyntaxToken, SyntaxDiagnostic, SyntaxSuggestion, SyntaxView,
   GroupBy,
   NameGroup,
@@ -338,6 +338,7 @@ export const tagPatternView = object<TagPatternView>({
   patterned: count,
   sources: list(text),
   levels: list(columnView),
+  missing: (value, path) => (value === undefined ? [] : list(columnView)(value, path)),
   pattern: namePattern,
   positions: list(patternColumn),
   total: count,
@@ -534,7 +535,7 @@ export const schemaPreview = object<SchemaPreview>({
 });
 
 export const setupChoices = object<SetupChoices>({
-  schemas: list(object({ id: text, title: text, line: text, icon: list(text), recommended: flag, machine_types: list(text), measures: (value, path) => (value === undefined ? {} : record(list(text))(value, path)), levels: list(text), example: text, category: text, in_use: flag })),
+  schemas: list(object({ id: text, title: text, line: text, icon: list(text), recommended: flag, machine_types: list(text), measures: (value, path) => (value === undefined ? {} : record(list(text))(value, path)), levels: list(text), site_levels: (value, path) => (value === undefined ? [] : list(object<SiteLevelChoice>({ field: text, label: text, required: flag }))(value, path)), example: text, category: text, in_use: flag })),
   adapters: list(object<AdapterChoice>({ direction: oneOf<Direction>(['in', 'out']), id: text, version: text, setup: object({ label: text, description: text, fields: list(setupField) }), presentation: nullable(presentation) })),
   collector: nullable(text),
   templates: list(object<TemplateChoice>({
@@ -571,7 +572,7 @@ const draftConnection = object<DraftConnection>({
 
 export const setupDraftView = object<SetupDraftView>({
   view: text,
-  draft: object({ site_name: nullable(text), schema: nullable(text), template: nullable(text), stack: list(text), sources: list(draftConnection), outputs: list(draftConnection), parts: record(draftChange), signed: nullable(object({ by: text, at_ms: count, ok: flag, cause: nullable(text) })), changed: nullable(draftChange) }),
+  draft: object({ site_name: nullable(text), schema: nullable(text), site_levels: (value, path) => (value === undefined ? {} : record(text)(value, path)), template: nullable(text), stack: list(text), sources: list(draftConnection), outputs: list(draftConnection), parts: record(draftChange), signed: nullable(object({ by: text, at_ms: count, ok: flag, cause: nullable(text) })), changed: nullable(draftChange) }),
   active: nullable(object({ revision: text, connections: record(object({ values: record(text), points: list(text) })) })),
 });
 

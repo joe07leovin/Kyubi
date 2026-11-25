@@ -50,7 +50,7 @@ it('allows an acknowledged draft to be signed when the active settings cannot be
     '/v1/set-up/apply': ok({ id: 'sign-1' }),
     '/v1/jobs/progress': ok({ state: 'complete', result: null }),
   }, <SignStep view={{ view: 'draft-1', active: null, draft: {
-    site_name: 'Packaging hall', schema: 'isa95', template: null, stack: [], sources: [connection],
+    site_name: 'Packaging hall', schema: 'isa95', site_levels: {}, template: null, stack: [], sources: [connection],
     outputs: [{ ...connection, id: 'archive', replaces: false }], parts: {}, signed: null, changed: null,
   } }} reload={() => undefined} back={() => undefined} onChange={() => undefined} />);
   render(node);

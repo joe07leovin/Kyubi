@@ -433,6 +433,7 @@ fn samples() -> serde_json::Value {
             patterned: 1198,
             sources: vec!["plc-packing".into()],
             levels: vec![ColumnView { column: "area".into(), header: "Area".into() }, ColumnView { column: "equipment".into(), header: "Equipment".into() }],
+            missing: vec![ColumnView { column: "unit".into(), header: "Process unit".into() }],
             pattern: name_pattern(),
             positions: vec![
                 PatternColumn { role: "area".into(), typed: false, distinct: 1, values: vec![PatternValue { value: "PK2".into(), meaning: "Packing 2".into(), count: 298, unit: None, measure: None }], not_shown: 0, proposal: Some(PositionProposal { role: "area".into(), reason: "few values (1): an area".into(), confidence: "medium".into() }) },
@@ -470,12 +471,12 @@ fn samples() -> serde_json::Value {
         "syntax_query": LookQuery::SyntaxCheck { text: "When PT-10l is above 6 KPA".into(), context: SyntaxContext::Rule, cursor: 11 },
         "setup_drafts": [
             SetupDraftView { active: None, view: digest(), draft: SetupDraft::default() },
-            SetupDraftView { active: None, view: digest(), draft: SetupDraft { site_name: Some("Cork packaging".into()), schema: Some("isa95".into()), template: Some("water-wastewater".into()), stack: vec!["historian".into()], sources: vec![connection.clone()], outputs: vec![DraftConnection { replaces: false, certificates: BTreeMap::new(), id: "uns".into(), adapter: "mqtt-json".into(), version: "1.0.0".into(), values: BTreeMap::new(), secrets: BTreeMap::new(), points: vec![], found: vec![], test: None }], parts: BTreeMap::from([("name".to_owned(), DraftChange { by: "engineer".into(), at_ms: 1 })]), signed: Some(DraftSign { by: "engineer".into(), at_ms: 4, ok: false, cause: Some("Workspace changed during testing; review again".into()) }), changed: Some(DraftChange { by: "engineer".into(), at_ms: 1 }) } },
+            SetupDraftView { active: None, view: digest(), draft: SetupDraft { site_name: Some("Cork packaging".into()), site_levels: BTreeMap::from([("enterprise".to_owned(), "Example Group".to_owned())]), schema: Some("isa95".into()), template: Some("water-wastewater".into()), stack: vec!["historian".into()], sources: vec![connection.clone()], outputs: vec![DraftConnection { replaces: false, certificates: BTreeMap::new(), id: "uns".into(), adapter: "mqtt-json".into(), version: "1.0.0".into(), values: BTreeMap::new(), secrets: BTreeMap::new(), points: vec![], found: vec![], test: None }], parts: BTreeMap::from([("name".to_owned(), DraftChange { by: "engineer".into(), at_ms: 1 })]), signed: Some(DraftSign { by: "engineer".into(), at_ms: 4, ok: false, cause: Some("Workspace changed during testing; review again".into()) }), changed: Some(DraftChange { by: "engineer".into(), at_ms: 1 }) } },
         ],
         "schema_check": [SchemaCheck { id: Some("company-lines".into()), problem: None }, SchemaCheck { id: None, problem: Some("The file is not a schema pack: line 2: invalid string".into()) }],
         "schema_check_query": LookQuery::SchemaCheck { text: "id = \"company-lines\"".into() },
         "schema_preview": SchemaPreview { pack: "isa95".into(), tree: SchemaTree { levels: vec!["Enterprise".into(), "Site".into()], machine_types: vec!["Pump".into()] }, sample: SchemaSample { topic: "Group/Site A".into(), payload: r#"{"schemaVersion":1,"value":1482,"quality":"good"}"#.into(), lead: vec!["value".into(), "quality".into()] } },
-        "setup_choices": SetupChoices { schemas: vec![SchemaChoice { id: "isa95".into(), title: "ISA-95".into(), line: "Plant hierarchy".into(), icon: vec!["M3 3.5h10v3H3z".into()], recommended: true, machine_types: vec!["Pump".into()], measures: [("Pump".to_owned(), vec!["speed".into(), "pressure".into(), "flow".into()])].into_iter().collect(), levels: vec!["Enterprise".into(), "Site".into()], example: "demo-company/site".into(), category: "Standards".into(), in_use: true }], adapters: vec![AdapterChoice { direction: Direction::In, id: "reader".into(), version: "1.0.0".into(), setup: serde_json::from_value(serde_json::json!({
+        "setup_choices": SetupChoices { schemas: vec![SchemaChoice { site_levels: vec![SiteLevelChoice { field: "enterprise".into(), label: "Enterprise".into(), required: true }], id: "isa95".into(), title: "ISA-95".into(), line: "Plant hierarchy".into(), icon: vec!["M3 3.5h10v3H3z".into()], recommended: true, machine_types: vec!["Pump".into()], measures: [("Pump".to_owned(), vec!["speed".into(), "pressure".into(), "flow".into()])].into_iter().collect(), levels: vec!["Enterprise".into(), "Site".into()], example: "demo-company/site".into(), category: "Standards".into(), in_use: true }], adapters: vec![AdapterChoice { direction: Direction::In, id: "reader".into(), version: "1.0.0".into(), setup: serde_json::from_value(serde_json::json!({
             "id": "reader", "label": "Reader", "description": "Reads a press", "actions": [],
             "fields": [
                 {"id": "host", "label": "Address", "help": "IP", "required": true, "max_bytes": 64, "kind": {"type": "text"}, "default": "127.0.0.1"},
@@ -492,6 +493,7 @@ fn samples() -> serde_json::Value {
             SetupEdit::Stack { starters: vec!["historian".into()] },
             SetupEdit::SiteName { name: "Cork packaging".into() },
             SetupEdit::Schema { pack: "isa95".into() },
+            SetupEdit::SiteLevel { level: "enterprise".into(), value: "Example Group".into() },
             SetupEdit::SchemaUpload { text: "id = \"company-lines\"".into() },
             SetupEdit::Add { direction: Direction::In, id: "press-1".into(), adapter: "reader".into(), version: "1.0.0".into() },
             SetupEdit::Settings { id: "press-1".into(), values: BTreeMap::from([("port".to_owned(), "502".to_owned())]) },

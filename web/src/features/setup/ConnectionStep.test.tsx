@@ -23,7 +23,7 @@ const choices = {
     { direction: 'out', id: 'sender', version: '2.0.0', setup: { label: 'Broker sender', description: 'Sends to a broker.', fields }, presentation: null },
   ],
 };
-const base: SetupDraft = { site_name: 'Cork packaging', schema: 'isa95', template: null, stack: [], sources: [], outputs: [], parts: {}, signed: null, changed: { by: 'engineer', at_ms: AT } };
+const base: SetupDraft = { site_name: 'Cork packaging', schema: 'isa95', site_levels: {}, template: null, stack: [], sources: [], outputs: [], parts: {}, signed: null, changed: { by: 'engineer', at_ms: AT } };
 const point = (address: string, details: Readonly<Record<string, string>> = { latest: '1250' }) => ({ channel: { address, encoding: 'u16be' }, name: `${address} name`, group: 'Words', path: ['Words'], details });
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);

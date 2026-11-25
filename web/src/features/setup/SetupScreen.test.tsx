@@ -9,8 +9,8 @@ import { AT, NOW } from '../../test/samples';
 import { SetupScreen } from './SetupScreen';
 
 const t = en.setup;
-const empty: SetupDraftView = { view: 'draft-1', draft: { site_name: null, schema: null, template: null, stack: [], sources: [], outputs: [], parts: {}, signed: null, changed: null } };
-const named: SetupDraftView = { view: 'draft-2', draft: { site_name: 'Cork packaging', schema: null, template: null, stack: [], sources: [], outputs: [], parts: {}, signed: null, changed: { by: 'engineer', at_ms: AT } } };
+const empty: SetupDraftView = { view: 'draft-1', draft: { site_name: null, schema: null, site_levels: {}, template: null, stack: [], sources: [], outputs: [], parts: {}, signed: null, changed: null } };
+const named: SetupDraftView = { view: 'draft-2', draft: { site_name: 'Cork packaging', schema: null, site_levels: {}, template: null, stack: [], sources: [], outputs: [], parts: {}, signed: null, changed: { by: 'engineer', at_ms: AT } } };
 const schemaChosen: SetupDraftView = { view: 'draft-3', draft: { ...named.draft, schema: 'isa95' } };
 const choices = { schemas: [
   { id: 'isa95', title: 'ISA-95', line: 'Plant hierarchy', icon: ['M3 3.5h10v3H3z'], recommended: true, machine_types: ['Pump'], levels: ['Enterprise', 'Site', 'Area'], example: 'acme/cork/press-hall', category: 'Standards', in_use: false },
@@ -65,6 +65,21 @@ afterEach(() => {
 });
 
 describe('SetupScreen, the schema step', () => {
+  it('asks the site once for each level the pack has once per site, and goes on only when a required one is given', async () => {
+    const withSite = { ...choices, schemas: choices.schemas.map((c) => (c.id === 'isa95' ? { ...c, site_levels: [{ field: 'enterprise', label: 'Enterprise', required: true }] } : c)) };
+    const { fake, node } = engineFor({ ...draftEngine(schemaChosen), 'look:setup_choices': ok(withSite) }, <SetupScreen />);
+    window.location.hash = '#/setup?step=schema';
+    render(node);
+    const field = await screen.findByRole('textbox', { name: /Enterprise/u });
+    expect(go()).toHaveProperty('disabled', true);
+    fireEvent.change(field, { target: { value: 'Example Group' } });
+    expect(go()).toHaveProperty('disabled', false);
+    fireEvent.click(go());
+    await waitFor(() => {
+      expect(fake.calls.some((c) => c.path === '/v1/set-up/review' && JSON.stringify(c.body.edit) === JSON.stringify({ edit: 'site_level', level: 'enterprise', value: 'Example Group' }))).toBe(true);
+    });
+  });
+
   it('renames, removes and adds levels, keeps machine types with their measures, and sends them as one change', async () => {
     const { fake, node } = engineFor(draftEngine(schemaChosen, { '/v1/set-up/review': refuse(400, 'invalid_request') }), <SetupScreen />);
     window.location.hash = '#/setup?step=schema';
