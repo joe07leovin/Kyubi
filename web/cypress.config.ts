@@ -11,7 +11,7 @@ export default defineConfig({
   e2e: {
     baseUrl: process.env.KYUBI_WEB_URL ?? 'http://127.0.0.1:9470',
     // The real-engine walks start their own Kyubi: cypress.real.config.ts (npm run e2e:real).
-    excludeSpecPattern: ['**/*.real.cy.ts'],
+    excludeSpecPattern: ['**/*.real.cy.ts', '**/*.walk.cy.ts'],
     supportFile: false,
     video: false,
     screenshotOnRunFailure: true,

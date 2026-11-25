@@ -1,0 +1,69 @@
+# Cloud walk, 2026-11-25: a fresh box to typed rows in PostgreSQL
+
+The whole flow on the real engine and the real web screens, driven by the repo's Cypress with no
+`cy.intercept`. Branch `main-work/cloud-walk`: `origin/main-work/ready-core` (2087c9e9) plus
+`main-work/naming-proposals`' two commits (a6c6a247 "Names: propose levels, measures and units for
+slash-path tags", 2a5b52fc "Set-up: the signed schema choice reaches Site › Tags"), cherry-picked in
+that order. No product code was changed.
+
+**Result: 13 of 18 steps pass. Steps 12 to 16 fail.** Site › Tags proposes no level, placing is
+refused, Names has no proposal, and so no machines. Readings flow end to end: 770 typed rows of
+the 5 points reached PostgreSQL. The same 13/5 split came out of two runs in a row.
+
+## The world (all local, test data only)
+
+| Part | What |
+|---|---|
+| Kyubi | `kyubi` release build plus the adapter packages `native-mqtt-in` and `native-postgres`, packaged by `tools/package_adapters.py`. Fresh state, first run not done, front door on 127.0.0.1:9470. |
+| Broker | Mosquitto 2 from apt, 127.0.0.1, a free port, user and password, no TLS. |
+| Edge node | Simulated Sparkplug B: one MQTT connection that stays open, **DDATA only, never a birth**, every 500 ms on `spBv1.0/Group/DDATA/SiteA/PLC1` with five metrics by name (about 10 values/s): `AREA3/DEV1/PV`, `AREA3/DEV1/busVoltage`, `AREA3/DEV1/frequency`, `AREA5/DEV2/actuDayRunTime`, `AREA5/pHValue`. Kyubi names these `Group/SiteA/PLC1/AREA3/DEV1/PV` and so on. |
+| Database | PostgreSQL 16 from apt, a throwaway cluster on 127.0.0.1:55432, database `example_plant`, writer `example_writer`. The output's login is its shipped reference `env:KYUBI_DATABASE_USER` / `env:KYUBI_DATABASE_PASSWORD`, set on `kyubi run`. Emptied at the start of each walk. |
+| Browser | Cypress 15 (Electron), viewport 1280 x 900, light theme, one viewport screenshot per step (no full-page captures). |
+
+The real plant broker was tried first, at the owner's request, and could not be reached: this cloud
+session's proxy carries HTTPS on port 443 only, and MQTT over TLS on 8883 is not supported through
+it. Nothing was received or published. The real-plant check stays on the owner's laptop.
+
+## Steps
+
+| # | Step | Result | What was seen |
+|---|---|---|---|
+| 01 | First run: one-time code, admin | pass | "Make the first admin"; code read from the file the engine writes. |
+| 02 | First run: recovery key | pass | Key shown at once; ticked as stored; "Set up your first site". |
+| 03 | Set-up: site name | pass | "Example Plant"; on to 2 / 6 · Schema. |
+| 04 | Set-up: ISA-95 | pass | ISA-95 card (marked Recommended) chosen; on to 3 / 6 · Sources. |
+| 05 | Source: MQTT and Sparkplug B added | pass | mqtt-1 on the local broker, TLS No, user and password kept as secrets ("2 secrets in the secret store, in no file" at sign); "Not tested". |
+| 06 | Source: browse, choose all points | pass | **All five points listed with no births**, by Sparkplug path; all ticked; "Use the chosen points" saved. The encoding column says `json` for these Sparkplug metrics. |
+| 07 | Source: test | pass | "readings the test of mqtt-1 read"; engine: 5 of 5 selected channels observed in about 1 s. |
+| 08 | Set-up: Tag names step | pass | Step 4 shown (5 points to read). |
+| 09 | Output: Postgres added and checked | pass | postgres-1, local server, "Explicit plaintext fixture" (no TLS on the local cluster); "Settings checked". |
+| 10 | Check and sign | pass | "Signed by admin.Example_Admin …; sources and outputs are applied." The breadcrumb still reads "Site not named" during set-up. |
+| 11 | Site › In: values | pass | mqtt-1 "flowing"; 5 tags; values are numbers with their time and age ("1 s ago"). **"Readings per second" shows 0.0 /s** although about 10 a second arrive. Values show "no unit" and "No quality from source". |
+| 12 | Site › Tags: proposed levels | **fail** | Every position shows **Ignore**. The pattern is read from the metric part only (`AREA3/DEV1/PV`, 3 positions; 4 of 5 names fit, `AREA5/pHValue` has 2). Cause: on this base Site › Tags never proposes a level. `kyubi-front-door/src/tag_pattern.rs::view` returns `Reading::proposed()`, every role empty. The level proposer (`kyubi-syntax/src/roles.rs`, the Sparkplug B profile, used by `kyubi-front-door/src/tag_pattern.rs`) is on `main-work/test` (75e70576), not on `ready-core`. The two cherry-picked commits propose levels in Model › Names, not here. The levels offered are the mapping columns, not ISA-95's level names: Signal sort, Equipment, Signal, Measures, Eng. units, Site, Area, Process unit, Machine type (no Enterprise). |
+| 13 | Site › Tags: place | **fail** | Positions named by hand (Area, Equipment, Signal), then "Place all 4": **"Kyubi cannot accept this as it stands."** (`invalid_request`). Refused again with Signal set to Ignore. Every row still shows "Will be placed at: no place yet" after naming the positions. The engine logs no reason, and the refusal is one of several checks in `front_door_tags.rs::placed_rows` / `front_door.rs` (pattern check, level names, `Pattern::place` on the row's source name, `part_limits().admits`). Which one fired is not identified without a debug build. Nothing was placed. |
+| 14 | Model › Names: proposals | **fail** | "Names (5 to confirm)"; all five tags "No proposal", "Unknown: nothing to go on" (`no_clue`), before and after the refused placing. The slash-path proposer from a6c6a247 proposes nothing for these names, which are listed by metric part only (`AREA3/DEV1/PV`). |
+| 15 | Model › Names: confirm | **fail** | Nothing proposed, so nothing to confirm; only "Correct" per tag. Follows from 14. |
+| 16 | Model › Plant: machines | **fail** | "0 machines in 0 places · Nothing is mapped yet." Follows from 13 to 15. |
+| 17 | Site › Out: delivered | pass | postgres-1: "Confirmed up to record …", "Waiting to send 0", last sent seconds ago. Its state reads **"not known"** while it delivers. |
+| 18 | psql: typed rows | pass | Tables `kyubi_evidence` (839 rows) and `kyubi_evidence_readings` (839): 770 typed rows (`value_type` f64, `value_f64` set, source time set) for all 5 points, e.g. `Group/SiteA/PLC1/AREA3/DEV1/PV = 44.66`. No model tables (no context was confirmed). The other 87 rows have no value type (not readings). |
+
+Screenshots: `NN-step.png` beside this file. `results.json` is the run's own pass/fail record.
+
+## For the builders
+
+1. **Tags proposes no level** (12): bring the level proposer (`kyubi_syntax::roles`, Sparkplug B profile) onto `ready-core`, or rebase `naming-proposals` on a base that has it.
+2. **Placing is refused with no reason** (13): find which check refuses a pattern of 3 positions over metric names whose source name has 6 parts. A likely suspect: the pattern is read from the metric part while placing and storage use the full `Group/SiteA/PLC1/…` name (Postgres has the full name). Also, the refusal should say why.
+3. **Names proposes nothing for slash-path names without births** (14): the proposer from a6c6a247 gives `no_clue` for all five.
+4. Smaller: "Readings per second" 0.0 /s while readings flow (11); output state "not known" while it delivers (17); breadcrumb "Site not named" during set-up (10); Sparkplug metrics shown with encoding `json` (06).
+
+## Run it again
+
+```sh
+python3 tools/package_adapters.py --only native-mqtt-in,native-postgres --built <target>/release --out <program>/adapters
+cp <target>/release/kyubi <program>/
+# PostgreSQL at 127.0.0.1:55432/example_plant with writer example_writer (or set KYUBI_WALK_PG, KYUBI_WALK_PG_USER, KYUBI_WALK_PG_PASSWORD)
+KYUBI_E2E_PROGRAM=<program> npx --prefix web cypress run --config-file web/cypress.cloud-walk.config.ts
+```
+
+The world is `tools/e2e-real/cloud-walk.mjs`, the steps are `web/cypress/e2e/cloud-walk.walk.cy.ts`,
+and the config is `web/cypress.cloud-walk.config.ts`. The front door's port 9470 must be free.
