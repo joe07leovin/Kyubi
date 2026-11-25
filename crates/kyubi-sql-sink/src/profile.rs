@@ -12,10 +12,13 @@ use std::{
     num::NonZeroUsize,
     path::{Path, PathBuf},
 };
+pub mod batch;
 /// SQL lifecycle and row statements supplied by a reviewed profile.
 #[derive(Clone, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SqlPlan {
+    /// Multi-row writes and exact readback for transactional native profiles.
+    pub batch: Option<batch::BatchPlan>,
     /// Maximum catalog JSON bytes accepted before parsing destination metadata.
     pub catalog_bytes: Option<NonZeroUsize>,
     /// Maximum physical identifier bytes, supplied by the SQL family profile.
@@ -381,7 +384,30 @@ pub struct Planned<D> {
 }
 impl<D: Database> Planned<D> {
     /// Capture the table binding and immutable data plan.
-    pub fn new(driver: D, plan: SqlPlan, settings: &SetupDraft) -> Result<Self, Error> {
+    pub fn new(driver: D, mut plan: SqlPlan, settings: &SetupDraft) -> Result<Self, Error> {
+        if let Some(batch) = &mut plan.batch {
+            if let Some(rows) = settings
+                .values
+                .get("sql_batch_rows")
+                .filter(|s| !s.is_empty())
+            {
+                batch.rows = rows.parse().map_err(|_| {
+                    Error::Detail("Readings per SQL batch must be a positive whole number".into())
+                })?;
+            }
+            if let Some(ms) = settings
+                .values
+                .get("sql_batch_flush_ms")
+                .filter(|s| !s.is_empty())
+            {
+                batch.flush_ms = ms.parse().map_err(|_| {
+                    Error::Detail(
+                        "SQL batch collection time must be a positive whole number of milliseconds"
+                            .into(),
+                    )
+                })?;
+            }
+        }
         plan.validate()?;
         if plan.values.bound() && !driver.binds() {
             return Err(Error::Detail(
@@ -412,6 +438,25 @@ impl<D: Database> Planned<D> {
             registered: Default::default(),
             registering: Default::default(),
         })
+    }
+    async fn register_point(&mut self, row: &Row) -> Result<(), Error> {
+        // The reading's channel in the point register first: the reading refers to it. Once a
+        // channel is committed there, its readings send nothing more.
+        let channel = row
+            .readable
+            .point_id
+            .clone()
+            .map(|id| (row.log.clone(), id));
+        if channel
+            .as_ref()
+            .is_none_or(|c| !self.registered.contains(c) && !self.registering.contains(c))
+            && let Some((sql, params)) =
+                crate::current::reading(&self.layout, &self.table, &self.plan, row)?
+        {
+            self.driver.execute(&sql, &params).await?;
+            self.registering.extend(channel);
+        }
+        Ok(())
     }
     async fn confirm_context(
         &mut self,
@@ -567,6 +612,29 @@ impl<D: Database> Database for Planned<D> {
         }
         Ok(())
     }
+    async fn put_rows(&mut self, rows: &[Row]) -> Result<(), (usize, Error)> {
+        if self.can_batch(rows) {
+            if self.write_batches(rows).await.is_ok() {
+                return Ok(());
+            }
+            // A replay, conflict or rejected row needs the ordered evidence check. Restart
+            // only after the server confirms rollback. Commit errors never enter this path.
+            let rollback = self
+                .plan
+                .rollback
+                .as_deref()
+                .ok_or((rows.len(), Error::Protocol))?;
+            self.driver
+                .statement(rollback)
+                .await
+                .map_err(|e| (rows.len(), e))?;
+            self.begin().await.map_err(|e| (rows.len(), e))?;
+        }
+        for (index, row) in rows.iter().enumerate() {
+            self.put(row).await.map_err(|e| (index, e))?;
+        }
+        Ok(())
+    }
     async fn put(&mut self, row: &Row) -> Result<(), Error> {
         let layout = if let Some(snapshot) = &row.context {
             self.layout.project(&snapshot.schema)?
@@ -601,22 +669,7 @@ impl<D: Database> Database for Planned<D> {
             self.driver.execute(&sql, &params).await?;
         }
         self.confirm_context(&layout, row).await?;
-        // The reading's channel in the point register first: the reading refers to it. Once a
-        // channel is committed there, its readings send nothing more.
-        let channel = row
-            .readable
-            .point_id
-            .clone()
-            .map(|id| (row.log.clone(), id));
-        if channel
-            .as_ref()
-            .is_none_or(|c| !self.registered.contains(c) && !self.registering.contains(c))
-            && let Some((sql, params)) =
-                crate::current::reading(&self.layout, &self.table, &self.plan, row)?
-        {
-            self.driver.execute(&sql, &params).await?;
-            self.registering.extend(channel);
-        }
+        self.register_point(row).await?;
         for template in if self.layout.existing {
             self.plan.put_existing.as_ref().unwrap_or(&self.plan.put)
         } else {

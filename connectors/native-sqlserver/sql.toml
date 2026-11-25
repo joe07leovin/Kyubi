@@ -56,3 +56,10 @@ boolean = "INT"
 text = "NVARCHAR(MAX)"
 status = "BIGINT"
 timestamp = "DATETIME2(3)"
+
+[batch]
+rows = 256
+parameters = 2100
+flush_ms = 10
+count = "SELECT CAST(COUNT(*) AS varchar(20)) FROM {table} WHERE {checks}"
+matches = "CONVERT(varbinary(max),CONVERT(nvarchar(max),evidence))=CONVERT(varbinary(max),CONVERT(nvarchar(max),{evidence}))"

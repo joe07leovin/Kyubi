@@ -136,6 +136,13 @@ pub trait Database: Send {
     async fn put(&mut self, _row: &Row) -> Result<(), Error> {
         Err(Error::Protocol)
     }
+    /// Write an ordered delivery inside the open transaction. A refusal names its row.
+    async fn put_rows(&mut self, rows: &[Row]) -> Result<(), (usize, Error)> {
+        for (index, row) in rows.iter().enumerate() {
+            self.put(row).await.map_err(|error| (index, error))?;
+        }
+        Ok(())
+    }
     /// Return only after the database confirms commit.
     async fn commit(&mut self) -> Result<(), Error> {
         Err(Error::Protocol)
@@ -216,19 +223,16 @@ async fn transaction(
             .map(|row| row.named(site_name))
             .map_err(|e| (index, site_refused(e)))
     };
-    for (index, envelope) in envelopes.iter().enumerate() {
-        database
-            .preflight(&row(index, envelope)?)
-            .await
-            .map_err(|e| (index, e))?;
-    }
-    database.begin().await.map_err(|e| (envelopes.len(), e))?;
+    let mut rows = Vec::with_capacity(envelopes.len());
     for (index, envelope) in envelopes.iter().enumerate() {
         let row = row(index, envelope)?;
-        if let Err(error) = database.put(&row).await {
-            database.rollback().await;
-            return Err((index, error));
-        }
+        database.preflight(&row).await.map_err(|e| (index, e))?;
+        rows.push(row);
+    }
+    database.begin().await.map_err(|e| (envelopes.len(), e))?;
+    if let Err(error) = database.put_rows(&rows).await {
+        database.rollback().await;
+        return Err(error);
     }
     if let Err(error) = database.commit().await {
         database.rollback().await;

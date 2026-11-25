@@ -59,3 +59,10 @@ boolean = "INT"
 text = "LONGTEXT"
 status = "BIGINT"
 timestamp = "DATETIME(3)"
+
+[batch]
+rows = 256
+parameters = 65535
+flush_ms = 10
+count = "SELECT CAST(COUNT(*) AS CHAR) FROM {table} WHERE {checks}"
+matches = "BINARY evidence=BINARY {evidence}"

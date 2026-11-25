@@ -3818,6 +3818,7 @@ dependencies = [
  "kyubi-sink-process",
  "kyubi-wal",
  "regex",
+ "rusqlite",
  "serde",
  "serde_json",
  "sha2 0.11.0",

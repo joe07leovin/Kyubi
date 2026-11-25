@@ -55,3 +55,10 @@ boolean = "INT"
 text = "TEXT"
 status = "BIGINT"
 timestamp = "TIMESTAMP(3)"
+
+[batch]
+rows = 256
+parameters = 65535
+flush_ms = 10
+count = "SELECT COUNT(*)::text FROM {table} WHERE {checks}"
+matches = "convert_to(evidence,'UTF8')=convert_to({evidence},'UTF8')"

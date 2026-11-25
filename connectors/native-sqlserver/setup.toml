@@ -85,3 +85,18 @@ default = "shipped"
 type = "choice"
 options = [{value="shipped",label="Readings and evidence"},{value="context",label="Readings, evidence and the plant model"}]
 
+[[fields]]
+id = "sql_batch_rows"
+label = "Readings per SQL batch"
+help = "Maximum readings to group in one write. The database parameter limit can make batches smaller."
+required = false
+max_bytes = 10
+default = "256"
+
+[[fields]]
+id = "sql_batch_flush_ms"
+label = "SQL batch collection time (ms)"
+help = "Send the readings collected so far when this time elapses. The last group goes immediately."
+required = false
+max_bytes = 10
+default = "10"
