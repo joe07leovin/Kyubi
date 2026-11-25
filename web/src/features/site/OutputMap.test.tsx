@@ -114,16 +114,26 @@ describe('OutputMap', () => {
     // The engine renders the tried choice; its piece is the one marked.
     await waitFor(() => { expect(fake.calls.some((c) => linesOf(c.body).some((l) => l.field === 'area.name' && l.part === 'machine'))).toBe(true); });
     await waitFor(() => { expect(document.querySelector('.payload-on')?.textContent).toBe('area.name = TAC1\n'); });
+    // The row still says what fills it and its own example: a tried choice's value never
+    // stands beside the part the row shows (each row's example belongs to its own part).
+    expect(row('area.name').textContent).toContain(m.part('area'));
+    expect(row('area.name').textContent).toContain('GAA3');
+    expect(row('area.name').textContent).not.toContain('TAC1');
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('listbox')).toBeNull();
     expect(document.activeElement).toBe(row('area.name'));
     expect(row('area.name').getAttribute('aria-expanded')).toBe('false');
     // Enter picks: the line is yours, no longer a guess, and the contract is not signed.
     await user.keyboard('{Enter}{ArrowDown}{Enter}');
+    // Picked: until the engine has rendered the new part, the row shows no example at all,
+    // never the old part's.
+    expect(row('area.name').textContent).not.toContain('GAA3');
     expect(row('area.name').textContent).toContain(m.yours);
     expect(row('area.name').textContent).not.toContain('matched by meaning');
     expect(document.activeElement).toBe(row('area.name'));
     expect(screen.getByText(/example-db@3/u)).toBeTruthy();
+    // Picked, the row's example is the new part's.
+    await waitFor(() => { expect(row('area.name').textContent).toContain('TAC1'); });
   });
 
   it('closes on a click outside, and Sign sends every changed line at once', async () => {

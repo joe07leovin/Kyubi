@@ -8,6 +8,16 @@ import { login } from '../support/disposable';
 
 const m = en.map;
 const row = (field: string) => cy.get(`.map-row[data-field="${field}"]`);
+/** Each row's example belongs to its own part: it is the value the output's code rendered for
+ * that row's field in Will send, nothing else. */
+function examplesAreTheirOwn() {
+  cy.get('.map-row').each(($row) => {
+    const field = $row.attr('data-field') ?? '';
+    const example = $row.find('.map-example .mono').text();
+    if (example === '' || field.startsWith('table:')) { return; }
+    cy.get(`.payload-piece[data-field="${field}"]`).first().invoke('text').should('contain', example);
+  });
+}
 
 describe('Output map', () => {
   it('walks the map with the keyboard, previews a choice, signs and shows what arrived', () => {
@@ -28,6 +38,10 @@ describe('Output map', () => {
     cy.get('.payload').contains('button', m.payload.send).should('have.attr', 'aria-pressed', 'true');
     cy.get('.payload-item').should('have.length.greaterThan', 0);
     cy.contains('button', m.sign).should('be.disabled');
+    // Each row's example belongs to its own part: it is the value the output's code rendered
+    // for that row's field, nothing else.
+    cy.get('.map-row .map-example .mono').should('have.length.greaterThan', 3);
+    examplesAreTheirOwn();
 
     // Keyboard: Enter opens the picker inline under the row, the current choice focused.
     row('area.name').focus();
@@ -38,6 +52,8 @@ describe('Output map', () => {
     // Arrow onto another choice: the engine renders it and its piece is highlighted.
     cy.focused().type('{downarrow}');
     cy.get('.payload-on[data-field="area.name"]').should('be.visible');
+    // The row keeps its own part's example while another choice is tried.
+    row('area.name').should('contain.text', 'EXAMPLE-A1').and('not.contain.text', 'EXAMPLE-P-101');
     cy.focused().invoke('attr', 'data-part').then((part) => {
       cy.focused().type('{esc}');
       cy.get('[role="listbox"]').should('not.exist');
@@ -49,6 +65,10 @@ describe('Output map', () => {
       cy.focused().type('{enter}');
       cy.focused().should('have.attr', 'data-field', 'area.name');
       row('area.name').should('contain.text', m.yours).and('contain.text', m.part(String(part)));
+      // The old part's example never stands beside the new part.
+      row('area.name').should('not.contain.text', 'EXAMPLE-A1');
+      cy.get('.payload-item').should('have.length.greaterThan', 0);
+      examplesAreTheirOwn();
     });
     cy.contains('.map-cite', 'simulated-output@2').should('contain.text', m.notSigned);
     // A click outside closes the picker.

@@ -101,23 +101,34 @@ pub fn reshape(layout: &Layout, lines: &[MappedLine], unmapped: Unmapped) -> Res
 pub mod preview {
     use crate::{Error, Row, layout::Layout};
     use kyubi_adapter_contract::adapter_sink::{MappedLine, PreviewItem, PreviewPiece};
-    use kyubi_sink_process::preview::{field_of, plain, push};
+    use kyubi_sink_process::preview::{column, plain, push};
 
     /// A table row (SQL family) as the delivery binds it: each column with the value
-    /// [`Layout::value`] gives it, one per line.
+    /// [`Layout::value`] gives it, one per line, marked with the line that produced it: the
+    /// line naming this column whose part this column carries (several lines may end in the
+    /// same column name, `site.name` and `area.name`; only the one carrying it is marked).
     ///
     /// # Errors
-    /// A column cannot represent this record's value (the delivery would refuse it too).
+    /// A column cannot represent this record's value (the delivery would refuse it too), or
+    /// the central fields do not read.
     pub fn row(
         layout: &Layout,
         row: &Row,
         lines: &[MappedLine],
     ) -> Result<Vec<PreviewPiece>, Error> {
+        let parts = super::parts()?;
         let mut out = Vec::new();
         for c in &layout.column {
             let value = layout.value(c, row)?;
             let text = format!("{} = {value}\n", c.name);
-            match field_of(lines, &c.name) {
+            let produced = lines
+                .iter()
+                .find(|l| {
+                    column(&l.field) == c.name
+                        && parts.get(&l.part).is_some_and(|f| f.contains(&c.field))
+                })
+                .map(|l| l.field.as_str());
+            match produced {
                 Some(field) => out.push(PreviewPiece {
                     text,
                     field: Some(field.to_owned()),
@@ -386,6 +397,32 @@ mod tests {
             influx
                 .iter()
                 .any(|p| p.field.as_deref() == Some("reading.tag") && p.text.starts_with("tag="))
+        );
+    }
+
+    #[test]
+    fn a_column_is_marked_only_with_the_line_whose_part_it_carries() {
+        let layout = Layout::parse(include_str!("../layouts/default.toml")).unwrap();
+        let r = row();
+        // Two lines end in `name`; only the site's carries the column written as `name`.
+        let l = vec![
+            line("area", "area.name"),
+            line("site", "site.name"),
+            line("value", "reading.value_f64"),
+            line("time", "reading.source_time_ms"),
+        ];
+        let shaped = reshape(&layout, &l, Unmapped::Keep).unwrap();
+        let pieces = preview::row(&shaped, &r, &l).unwrap();
+        let named: Vec<_> = pieces
+            .iter()
+            .filter(|p| p.text.starts_with("name = "))
+            .collect();
+        assert_eq!(named.len(), 1);
+        assert_eq!(named[0].field.as_deref(), Some("site.name"));
+        assert!(
+            !pieces
+                .iter()
+                .any(|p| p.field.as_deref() == Some("area.name"))
         );
     }
 

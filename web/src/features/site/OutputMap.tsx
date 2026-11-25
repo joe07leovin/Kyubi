@@ -67,7 +67,7 @@ function MapPage({ view, base, reload, back }: { readonly view: OutputContractVi
   const [pane, setPane] = useState<'send' | 'arrived'>('send');
   const [preview, setPreview] = useState<OutputPreviewView | null>(null);
   // The last answer for the map itself (no choice tried): where the choices' examples come from.
-  const [settled, setSettled] = useState<OutputPreviewView | null>(null);
+  const [settled, setSettled] = useState<{ readonly answer: OutputPreviewView; readonly parts: ReadonlyMap<string, string> } | null>(null);
   const [arrived, setArrived] = useState<{ readonly items: readonly PayloadItem[]; readonly said: string | null; readonly next: string | null } | null>(null);
   // What arrived, paged by the engine's cursor: the cursors of the pages walked so far (the
   // first page has none), so Newer goes back the way Older came.
@@ -100,7 +100,7 @@ function MapPage({ view, base, reload, back }: { readonly view: OutputContractVi
   useEffect(() => {
     const controller = new AbortController();
     void client.outputPreview(output, asked, controller.signal)
-      .then((answer) => { setPreview(answer); if (!tried) { setSettled(answer); } }, () => {
+      .then((answer) => { setPreview(answer); if (!tried) { setSettled({ answer, parts: new Map(asked.map((l) => [l.field, l.part])) }); } }, () => {
         if (!controller.signal.aborted) { setPreview({ output, fit: view.fit, items: [], more: 0, at_ms: null, unavailable: en.refused.unavailable }); }
       });
     return () => { controller.abort(); };
@@ -116,8 +116,9 @@ function MapPage({ view, base, reload, back }: { readonly view: OutputContractVi
     return () => { controller.abort(); };
   }, [client, output, pane, base.digest, cursor]);
 
-  // Examples come from what the output's code rendered: a field's own value, and for a choice
-  // the value of any field filled from that part. None is ever made up.
+  // Examples come from what the output's code rendered for the map as it stands (never for a
+  // choice only tried: a row's example always belongs to the part shown filling it), and for a
+  // choice the value of any field filled from that part. None is ever made up.
   const valuesOf = (answer: OutputPreviewView | null) => {
     const out = new Map<string, string>();
     for (const piece of (answer?.items ?? []).flatMap((item) => item.pieces)) {
@@ -125,8 +126,9 @@ function MapPage({ view, base, reload, back }: { readonly view: OutputContractVi
     }
     return out;
   };
-  const fieldValue = valuesOf(preview);
-  const settledValue = valuesOf(settled);
+  const settledValue = valuesOf(settled?.answer ?? null);
+  // A row's example, only when it was rendered with the part the row shows filling it now.
+  const exampleOf = (field: string): string | null => (settled !== null && settled.parts.get(field) === lines.get(field) ? settledValue.get(field) ?? null : null);
   const partValue = (part: string): string | null => {
     for (const [field, p] of lines) { if (p === part && settledValue.has(field)) { return settledValue.get(field) ?? null; } }
     return null;
@@ -191,7 +193,7 @@ function MapPage({ view, base, reload, back }: { readonly view: OutputContractVi
         tech={techOf(f.name)}
         fill={part === null ? null : m.part(part)}
         nothing={m.nothing}
-        example={fieldValue.get(f.name) ?? null}
+        example={exampleOf(f.name)}
         needed={f.required}
         yours={changes[f.name] !== undefined && (changes[f.name] ?? '') !== (line?.part ?? '')}
         guess={guess === null ? null : `${guess}. ${m.confirm}`}
