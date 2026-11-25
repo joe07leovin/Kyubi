@@ -886,13 +886,20 @@ pub async fn start(
     stop: CancellationToken,
     state: PathBuf,
 ) -> Option<tokio::task::JoinHandle<()>> {
+    let said = name.clone();
     let fail = move |reason: String| {
         eprintln!("{name} stopped: {reason}; collection continues");
         record_stopped(&state, &name, &reason);
     };
+    // Said while it happens: a long start is never silent (audit N11).
+    let began = std::time::Instant::now();
+    println!("Starting {said}...");
     let started = tokio::spawn(service.start(stop)).await;
     let serving = match started {
-        Ok(Ok(serving)) => serving,
+        Ok(Ok(serving)) => {
+            println!("{said} started in {:.1} s", began.elapsed().as_secs_f64());
+            serving
+        }
         Ok(Err(error)) => {
             fail(format!("{error:#}"));
             return None;

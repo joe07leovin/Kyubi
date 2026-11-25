@@ -342,11 +342,17 @@ pub async fn pipeline(
         .build()
         .map_err(|e| anyhow!("{e}"))?;
     let policy = BatchPolicy::from(&config);
+    let began = std::time::Instant::now();
+    report.line("Opening the log...");
     let wal = setup
         .logs
         .writer(config)
         .await
         .with_context(|| format!("cannot open the log at {}", setup.log_dir.display()))?;
+    report.line(&format!(
+        "Log opened in {:.1} s",
+        began.elapsed().as_secs_f64()
+    ));
 
     let (business_port, business_requests) =
         crate::run_business::channel_with_capacity(stop.clone(), runtime_policy.business_queue);
@@ -366,6 +372,10 @@ pub async fn pipeline(
     let configured = setup.installed_channels.clone();
     let wanted: HashSet<ChannelId> = configured.iter().map(SourceChannel::id).collect();
     let earlier = tokio::select! {biased;()=stop.cancelled()=>HashMap::new(),result=last_times_since(&wal,&wanted,None,setup.settings.collector)=>result?};
+    report.line(&format!(
+        "Last values found in {:.1} s",
+        began.elapsed().as_secs_f64()
+    ));
 
     let head = wal.head();
     let filesystem = kyubi_wal::fs_kind::probe(&setup.log_dir).unwrap_or_else(|_| "unknown".into());
@@ -612,6 +622,7 @@ impl SourceFactory {
             workers.push(crate::run_sources::Worker {id,origin,selected,state,launch:Box::new(move |stop,run,floor|Box::pin(async move {
                 let Some(live)=context.raw.upgrade() else {return FeedOutcome::Done;};
                 let wanted=channels.iter().map(SourceChannel::id).collect();
+                let resuming=std::time::Instant::now();
                 let earlier=tokio::select! {biased;()=stop.cancelled()=>return FeedOutcome::Done,
                     result=last_times_since(&context.reader,&wanted,floor,context.stats.counters.collector)=>result};
                 let earlier=match earlier {Ok(earlier)=>earlier,Err(_)=>{observed.fail();return FeedOutcome::Terminal("Installed source resume boundary could not be verified".into());}};
@@ -622,6 +633,7 @@ impl SourceFactory {
                 let position=match kyubi_core::source_position::last_sealed(&context.reader,&observed.id,origin).await {
                     Ok(position)=>position,Err(_)=>{observed.fail();return FeedOutcome::Terminal("Source replay position could not be verified".into());}
                 };
+                tracing::info!(device=%observed.id, ms=resuming.elapsed().as_millis() as u64, "source resume point found");
                 if let Some(position)=&position {observed.sealed_through.store(position.at.get(),Ordering::Release);}
                 let source_context=kyubi_adapter_contract::adapter_capabilities::SourceContext {
                     position,
