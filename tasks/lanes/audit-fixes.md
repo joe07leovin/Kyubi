@@ -883,4 +883,6 @@ handles and bounded terminal history in completion order (`owned_changes_retain_
 | Finding | Commit | What | Proof |
 |---|---|---|---|
 | N06 | 9844d497 + this | owned change admission, bounded terminal history, unconfirmed | 909 Rust pass, 256 Vitest |
+| merge | 700be55e | origin/main merged, both sides kept | workspace Clippy, architecture 57, documents+screen 162, Vitest 341 |
+| N09 | 90310587 | WAL snapshots share chunks, never copy the retained index | kyubi-wal 161, collector+sink-process 183, workspace Clippy; full affected run skipped (11 GB free) |
 
