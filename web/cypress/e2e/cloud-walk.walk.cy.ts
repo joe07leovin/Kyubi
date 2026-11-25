@@ -92,6 +92,8 @@ const STEPS: readonly (readonly [string, () => void])[] = [
       fill('#new-out-database', made().database.name);
     });
     cy.get('#new-out-tls').select('Explicit plaintext fixture');
+    // What is written: the readings, their evidence and the plant model.
+    cy.get('#new-out-layout').select('Readings, evidence and the plant model');
     press('Check settings');
     // Checked, or refused: then the output's panel says why (recorded in the log).
     cy.contains(/Settings checked|Did not answer/, { timeout: 60000 }).should('be.visible').then(($said: JQuery) => {
@@ -245,6 +247,50 @@ const STEPS: readonly (readonly [string, () => void])[] = [
         expect(sites.trim().split('|')[1], 'the box column').to.equal('example-edge');
       });
     });
+  }],
+  ['19-postgres-plant-model', () => {
+    // The plant model in PostgreSQL: a current table per entity, the point register, a view per
+    // kind, the FOREIGN KEYs between them, and the placed machines and areas as current assets.
+    // Every query and its answer is kept beside the screenshots.
+    const record: string[] = [];
+    const ask = (title: string, sql: string) => cy.task<string>('psql', sql).then((out) => {
+      record.push(`-- ${title}`, sql, out.trim() === '' ? '(no rows)' : out.trim(), '');
+      return out.trim();
+    });
+    const tables = (like: string, kind = 'BASE TABLE') => `SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = '${kind}' AND table_name LIKE '${like}' ORDER BY 1`;
+    ask('current tables, one per entity', tables('kyubi\\_evidence\\_current\\_%')).then((current) => {
+      for (const entity of ['asset', 'part', 'point']) {
+        expect(current, `a current ${entity} table`).to.match(new RegExp(`_current_${entity}_`));
+      }
+    });
+    ask('the point register', "SELECT count(*) FROM kyubi_evidence_point_register").then((n) => {
+      expect(Number(n), 'channels in the point register').to.be.greaterThan(0);
+    });
+    ask('the point register rows', 'SELECT * FROM kyubi_evidence_point_register ORDER BY 1, 2 LIMIT 10');
+    ask('views per kind', tables('kyubi\\_evidence\\_kind\\_%', 'VIEW')).then((views) => {
+      expect(views, 'a view per kind').to.not.equal('');
+      const view = views.split('\n')[0];
+      ask(`rows of the kind view ${view}`, `SELECT * FROM ${view} ORDER BY 1, 2 LIMIT 10`);
+    });
+    ask('FOREIGN KEY constraints', "SELECT conrelid::regclass || ' ' || pg_get_constraintdef(oid) || ' -> ' || confrelid::regclass FROM pg_constraint WHERE contype = 'f' AND connamespace = current_schema()::regnamespace ORDER BY 1").then((keys) => {
+      const lines = keys.split('\n');
+      const refers = (from: RegExp, column: string, to: RegExp) => lines.some((l) => from.test(l.split(' ')[0]) && l.includes(`(${column}`) && to.test(l.split(' -> ')[1] ?? ''));
+      expect(refers(/_current_point_/, 'log, asset', /_current_asset_/) || refers(/_current_point_/, 'asset', /_current_asset_/), 'point -> asset').to.equal(true);
+      expect(lines.filter((l) => l.split(' ')[0].includes('_current_part_') && (l.split(' -> ')[1] ?? '').includes('_current_asset_')).length, 'part parent and child -> asset').to.equal(2);
+      expect(lines.some((l) => l.split(' ')[0].endsWith("_context_readings") && (l.split(' -> ')[1] ?? '').endsWith("_point_register")), 'readings -> point register').to.equal(true);
+    });
+    ask('current asset table', tables('kyubi\\_evidence\\_current\\_asset\\_%')).then((asset) => {
+      const table = asset.split('\n')[0];
+      ask(`placed machines and areas in ${table}`, `SELECT level || '|' || coalesce(kind, '-') || '|' || label FROM ${table} ORDER BY 1`).then((rows) => {
+        const levels = rows.split('\n').map((r) => r.split('|')[0]);
+        cy.task('log', `current assets: ${rows.split('\n').join(' ')}`);
+        expect(levels, 'an area').to.include('area');
+        expect(levels.filter((l) => l !== 'area' && l !== 'site').length, 'machines').to.be.greaterThan(0);
+      });
+    });
+    cy.then(() => cy.task('save', { name: '19-postgres-plant-model.txt', text: `${record.join('\n')}\n` }));
+    cy.visit('/#/model?tab=plant');
+    cy.contains(/[1-9]\d* machines? in/, { timeout: 60000 }).should('be.visible');
   }],
 ];
 

@@ -129,6 +129,28 @@ field = "point_identity"
 type = "text"
 sql_type = "short_text"
 
+# The site's signed name (the box's site id when none is signed) and the box's site id; both
+# added after these tables were first made, so a table made before gains them, nullable.
+[[column]]
+name = "site"
+field = "site"
+type = "text"
+sql_type = "short_text"
+json_scope = ""
+influx_name = "site"
+tag = true
+added = true
+
+[[column]]
+name = "box"
+field = "box"
+type = "text"
+sql_type = "short_text"
+json_scope = ""
+influx_name = "box"
+tag = true
+added = true
+
 [[context]]
 entity = "asset"
 keys = ["log", "id", "version"]

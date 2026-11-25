@@ -616,6 +616,20 @@ mod tests {
             l.added(&plan.types).unwrap(),
             vec![("box".to_owned(), "box VARCHAR(256)".to_owned())]
         );
+        // The plant model's readings carry the same two, both added to its older tables.
+        let context = Layout::parse(include_str!("../layouts/context.toml")).unwrap();
+        let named_context = context.object(&named, "fixture/raw", true).unwrap();
+        assert_eq!(named_context["site"], "Porto Plant");
+        assert_eq!(named_context["box"], named.site.as_str());
+        assert_eq!(
+            context
+                .added(&plan.types)
+                .unwrap()
+                .into_iter()
+                .map(|(name, _)| name)
+                .collect::<Vec<_>>(),
+            ["site", "box"]
+        );
     }
     #[test]
     fn renamed_reduced_projection_keeps_the_same_values_and_references() {
