@@ -157,6 +157,7 @@ fn change(view: api::Digest, edit: api::MappingEdit) -> api::ContextChange {
         },
         edit: Some(edit),
         relationship: None,
+        register: None,
     }
 }
 
@@ -2172,6 +2173,7 @@ fn documents_in_the_folder_are_kept_encrypted_searched_and_confirmed_through_the
             },
             edit: None,
             relationship: None,
+            register: None,
         };
         run(async {
             let reviewed = review(&ports, &who, change(sheet.digest)).await.unwrap();
@@ -2308,6 +2310,7 @@ fn one_upload_flow_files_a_document_where_it_belongs_and_takes_over_ask_attachme
         },
         edit: None,
         relationship: None,
+        register: None,
     };
     run(async {
         let reviewed = review(&ports, &who, change).await.unwrap();
@@ -3420,6 +3423,7 @@ fn link_change(digest: api::Digest, change: api::RelationshipChange) -> api::Con
         },
         edit: None,
         relationship: Some(change),
+        register: None,
     }
 }
 
@@ -3714,4 +3718,237 @@ fn a_proposed_relation_waits_for_a_person_and_once_approved_is_in_the_graph_and_
             .is_ok()
         );
     });
+}
+
+/// A source set up and running whose points were never offered to name: its points enter the
+/// naming queue (unsure rows), the syntax engine reads their pattern, and nothing is added twice.
+#[test]
+fn every_configured_point_without_a_row_is_offered_to_name() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    assert_eq!(unsure(&ports).total, 0);
+    let added = ports.name_candidates("setup").unwrap() as u64;
+    let offered = unsure(&ports).total;
+    assert_eq!(added, offered);
+    let channels = kyubi_collector::workspace::load(&config).unwrap();
+    let configured = kyubi_base::mapping_import::configured_channels(&channels, true).unwrap();
+    assert_eq!(offered, configured.len() as u64);
+    assert_eq!(ports.name_candidates("setup").unwrap(), 0, "added twice");
+    let pattern = tag_pattern(&ports, None, api::TagShow::All);
+    assert!(pattern.total > 0, "{pattern:?}");
+}
+
+fn register_map(ports: &Ports) -> api::RegisterMapView {
+    match ports
+        .look_now(
+            api::LookQuery::RegisterMap {
+                limit: NonZeroUsize::new(50).unwrap(),
+            },
+            budget(),
+        )
+        .unwrap()
+    {
+        api::LookReply::RegisterMap(view) => view,
+        _ => panic!("not a register map reply"),
+    }
+}
+
+/// A register list in the documents folder proposes its rows; a person confirms one, changes
+/// one, declines one, and keeps the confirmed ones as a pack; all of it sealed and rebuilt.
+#[test]
+fn register_proposals_are_confirmed_changed_and_kept_as_a_pack() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    let keys = kyubi_collector::at_rest::keys(&config);
+    kyubi_security::keys::KeyProvider::issue_recovery(&keys).unwrap();
+    kyubi_security::keyring::KeyRing::open_or_create(
+        &kyubi_collector::at_rest::ring_file(&config),
+        &keys,
+        NonZeroUsize::new(1 << 20).unwrap(),
+        AT,
+    )
+    .unwrap();
+    let folder = dir.path().join("documents/registers");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("EXAMPLE-EM3.csv"),
+        "Register,Description,Data type,Unit,Word order\n30001,Voltage L1-N,FLOAT32,V,ABCD\n30007,Current L1,FLOAT32,A,CDAB\n40001,Spare,UINT16,,\n",
+    )
+    .unwrap();
+    // A meter at unit 1 already read: its voltage register is sealed in the raw log.
+    run(seal(
+        &config,
+        vec![Record::RawPayload(RawReading {
+            channel: SourceChannel {
+                device: DeviceId::new("EXAMPLE-meter").unwrap(),
+                adapter: "modbus".into(),
+                address: ChannelAddress::new("1/input/0/float32/ABCD").unwrap(),
+                encoding: PayloadEncoding::F32Be,
+            },
+            payload: 230.5f32.to_be_bytes().to_vec().into(),
+            run: RunId::new(1),
+            t_wall: TimestampMs::new(AT),
+            t_mono: MonoNs::new(1),
+            t_origin: None,
+            source_id: None,
+            source_quality: Some(SourceQuality {
+                class: QualityClass::Good,
+                native: None,
+            }),
+            late: None,
+        })],
+    ));
+    let ports = ports(&config);
+    let mut view = register_map(&ports);
+    for _ in 0..600 {
+        if view.proposals.len() == 3 && view.proposals.iter().any(|p| p.reading.is_some()) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        view = register_map(&ports);
+    }
+    assert_eq!(view.proposals.len(), 3, "{view:?}");
+    assert!(
+        view.proposals
+            .iter()
+            .all(|p| p.state == "proposed" && p.document == "EXAMPLE-EM3.csv")
+    );
+    // The latest value comes from the readings read side, by the point it names.
+    let voltage = view
+        .proposals
+        .iter()
+        .find(|p| p.name == "Voltage L1-N")
+        .unwrap();
+    let reading = voltage.reading.as_ref().unwrap();
+    assert_eq!(
+        (
+            reading.source.as_str(),
+            reading.address.as_str(),
+            reading.value.as_deref(),
+            reading.unit.as_deref()
+        ),
+        (
+            "EXAMPLE-meter",
+            "1/input/0/float32/ABCD",
+            Some("230.5"),
+            Some("V")
+        )
+    );
+    assert!(reading.quality.is_some() && reading.at_ms.is_some());
+    assert!(
+        view.proposals
+            .iter()
+            .find(|p| p.name == "Current L1")
+            .unwrap()
+            .reading
+            .is_none(),
+        "nothing reads it"
+    );
+    let id = |name: &str| {
+        view.proposals
+            .iter()
+            .find(|p| p.name == name)
+            .unwrap()
+            .id
+            .clone()
+    };
+    let who = person("engineer");
+    let change = |id: String, register: Option<api::RegisterEdit>| api::ContextChange {
+        resource: api::ContextResource::Model,
+        candidate: api::Artifact {
+            id: api::Name::new(id).unwrap(),
+            digest: api::Digest(kyubi_core::Hash32::from_bytes([0; 32])),
+        },
+        edit: None,
+        relationship: None,
+        register,
+    };
+    run(async {
+        // A pack before anything is confirmed is refused.
+        assert_eq!(
+            review(
+                &ports,
+                &who,
+                change("registers.keep-pack.EXAMPLE-EM3".into(), None)
+            )
+            .await,
+            Err(api::Error::InvalidRequest)
+        );
+        for c in [
+            change(format!("registers.confirm.{}", id("Voltage L1-N")), None),
+            change(
+                format!("registers.change.{}", id("Current L1")),
+                Some(api::RegisterEdit {
+                    name: "Current L1".into(),
+                    point: "input/6/float32/ABCD unit A".into(),
+                }),
+            ),
+            change(format!("registers.decline.{}", id("Spare")), None),
+            change("registers.keep-pack.EXAMPLE-EM3".into(), None),
+        ] {
+            let reviewed = review(&ports, &who, c).await.unwrap();
+            assert!(matches!(
+                apply(&ports, &who, reviewed).await,
+                Ok(api::Progress::Complete { .. })
+            ));
+        }
+        // A change without its point, or to an address nothing can read, is refused.
+        assert_eq!(
+            review(
+                &ports,
+                &who,
+                change(format!("registers.change.{}", id("Spare")), None)
+            )
+            .await,
+            Err(api::Error::InvalidRequest)
+        );
+        assert_eq!(
+            review(
+                &ports,
+                &who,
+                change(
+                    format!("registers.change.{}", id("Spare")),
+                    Some(api::RegisterEdit {
+                        name: "Spare".into(),
+                        point: "holding/70000/uint16".into()
+                    })
+                )
+            )
+            .await,
+            Err(api::Error::InvalidRequest)
+        );
+    });
+    let check = |view: api::RegisterMapView| {
+        let state = |name: &str| {
+            view.proposals
+                .iter()
+                .find(|p| p.name == name)
+                .map(|p| (p.state.clone(), p.point.clone()))
+                .unwrap()
+        };
+        assert_eq!(
+            state("Voltage L1-N"),
+            ("confirmed".into(), "input/0/float32/ABCD unit V".into())
+        );
+        assert_eq!(
+            state("Current L1"),
+            ("changed".into(), "input/6/float32/ABCD unit A".into())
+        );
+        assert_eq!(state("Spare").0, "declined");
+        assert_eq!(view.packs, ["EXAMPLE-EM3"]);
+    };
+    check(register_map(&ports));
+    drop(ports);
+    // A restart rebuilds it from the documents log.
+    let ports = self::ports(&config);
+    let mut view = register_map(&ports);
+    for _ in 0..600 {
+        if !view.packs.is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        view = register_map(&ports);
+    }
+    check(view);
 }

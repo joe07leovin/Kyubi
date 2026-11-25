@@ -1,0 +1,3 @@
+[[speaks]]
+label = "OPC DA"
+accepted = ["2.05", "3.0"]

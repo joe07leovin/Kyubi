@@ -1,0 +1,45 @@
+device_identity = [{ field = "endpoint", kind = "network_host" }]
+id = "native-s7-read"
+label = "Siemens S7 read-only source"
+description = "Reads Siemens S7 PLCs over S7comm (TCP 102): data blocks, markers, inputs and outputs; read requests only, no writes or PLC control"
+actions = []
+
+[[fields]]
+id = "endpoint"
+label = "Endpoint"
+help = "The PLC, host or host:102"
+required = true
+max_bytes = 4096
+default = "127.0.0.1:102"
+
+[[fields]]
+id = "rack"
+label = "Rack"
+help = "Rack of the CPU (0 for S7-1200/1500)"
+required = true
+max_bytes = 4
+default = "0"
+
+[[fields]]
+id = "slot"
+label = "Slot"
+help = "Slot of the CPU (1 for S7-1200/1500, 2 for S7-300)"
+required = true
+max_bytes = 4
+default = "1"
+
+[[fields]]
+id = "points"
+label = "Points"
+help = "JSON array of S7 addresses (DB1.DBD0:REAL, DB1.DBX4.0, MW10, I0.0, QB2) or symbol names from the symbols field"
+required = true
+max_bytes = 65536
+default = "[\"MW0\"]"
+
+[[fields]]
+id = "symbols"
+label = "Symbols"
+help = "JSON object of symbol name to S7 address, from the PLC program's TIA tag tables (the PLC program reader proposes it)"
+required = false
+max_bytes = 262144
+default = "{}"

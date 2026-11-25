@@ -1,0 +1,13 @@
+# Build budgets (tasks/lanes/build-diet.md). Read by tools/build_budget.py, tools/affected.py,
+# tools/build_setup.py and the CI build budget check. Change the numbers here, never in code.
+
+# Below this much free disk (GB) on the target folder's drive, the target folder is removed
+# before a build starts, with a log line saying so.
+min_free_gb = 30
+
+# The target folder after a full test build (cargo test --workspace --no-run), in GB.
+max_target_gb = 8
+
+# Wall-clock budgets, in minutes.
+max_merge_minutes = 30
+max_release_minutes = 15

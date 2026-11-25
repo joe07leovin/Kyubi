@@ -754,6 +754,12 @@ impl Ports {
                 &[],
             )?;
             let applied = self.apply_signed(&draft, person.as_str());
+            // The signed sources' points go to Site › Tags to be named (never silently skipped).
+            if applied.is_ok()
+                && let Err(e) = self.name_candidates(person.as_str())
+            {
+                tracing::warn!("set-up signed, but the points to name were not added: {e:#}");
+            }
             let _one = self
                 .setup_draft
                 .lock()

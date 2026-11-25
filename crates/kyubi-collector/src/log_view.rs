@@ -488,7 +488,9 @@ impl Names {
                     point,
                     meaning: mapped.as_ref().map(|m| m.0.clone()),
                     value: Some(value.text.clone()),
-                    unit: mapped.and_then(|m| m.1),
+                    unit: mapped.and_then(|m| m.1).or_else(|| {
+                        sample_unit(reading.channel.encoding, reading.payload.as_bytes())
+                    }),
                     quality: quality.map(|(class, _)| words.word(class).to_owned()),
                     at_ms,
                     gap: None,
@@ -628,7 +630,9 @@ impl Line {
                             reading.payload.as_bytes(),
                             policy,
                         ),
-                        unit: mapped_unit,
+                        unit: mapped_unit.or_else(|| {
+                            sample_unit(reading.channel.encoding, reading.payload.as_bytes())
+                        }),
                         quality: reading.source_quality.map(|q| (q.class, q.native)),
                     },
                 }
@@ -851,6 +855,51 @@ pub fn payload_preview_with_policy(
 fn decode_value(encoding: PayloadEncoding, bytes: &[u8]) -> Value {
     decode_value_with_policy(encoding, bytes, InspectionPolicy::default())
 }
+/// A self-describing source's sample document shown as its typed value (not the document).
+fn sample_value(bytes: &[u8]) -> Option<Value> {
+    use kyubi_adapter_contract::sample_reading::Value as V;
+    use kyubi_core::ScalarValue as S;
+    let reading = kyubi_adapter_contract::sample_reading::read(bytes)?;
+    Some(match reading.value {
+        V::Scalar(S::Signed(v)) => Value {
+            text: v.to_string(),
+            json: v.into(),
+        },
+        V::Scalar(S::Unsigned(v)) => Value {
+            text: v.to_string(),
+            json: v.into(),
+        },
+        V::Scalar(S::Float32(v)) => Value {
+            text: v.to_string(),
+            json: f64::from(v).into(),
+        },
+        V::Scalar(S::Float64(v)) => Value {
+            text: v.to_string(),
+            json: v.into(),
+        },
+        V::Scalar(S::Boolean(v)) => Value {
+            text: v.to_string(),
+            json: v.into(),
+        },
+        V::Text(v) => Value {
+            text: v.clone(),
+            json: v.into(),
+        },
+        V::Json(v) => Value {
+            json: serde_json::from_str(&v).ok()?,
+            text: v,
+        },
+    })
+}
+
+/// The unit a sample document carries, for a point with no mapped unit.
+fn sample_unit(encoding: PayloadEncoding, bytes: &[u8]) -> Option<String> {
+    (encoding == PayloadEncoding::Json)
+        .then(|| kyubi_adapter_contract::sample_reading::read(bytes))
+        .flatten()
+        .and_then(|r| r.unit)
+}
+
 fn decode_value_with_policy(
     encoding: PayloadEncoding,
     bytes: &[u8],
@@ -908,14 +957,14 @@ fn decode_value_with_policy(
             text: s.to_owned(),
             json: s.into(),
         }),
-        PayloadEncoding::Json => {
+        PayloadEncoding::Json => sample_value(bytes).or_else(|| {
             serde_json::from_slice::<serde_json::Value>(bytes)
                 .ok()
                 .map(|json| Value {
                     text: json.to_string(),
                     json,
                 })
-        }
+        }),
         PayloadEncoding::Bytes => None,
     };
     decoded.unwrap_or_else(|| {
@@ -1853,6 +1902,50 @@ mod tests {
         assert_eq!(
             decode_value_with_policy(PayloadEncoding::Bytes, &[1, 2, 3], policy).text,
             "0x0102... (3 bytes)"
+        );
+    }
+
+    /// Look shows a self-describing source's reading as its typed value and unit (from the
+    /// DDATA-only recording, EXAMPLE names), never the sample document's text.
+    #[test]
+    fn a_sample_document_shows_as_its_typed_value_and_unit() {
+        let recording =
+            include_str!("../../native-mqtt-in/tests/fixtures/sparkplug_ddata_only.txt");
+        let shown: Vec<_> = recording
+            .lines()
+            .map(|l| {
+                let payload = l.splitn(3, '\t').nth(2).unwrap().as_bytes();
+                let v = decode_value_with_policy(
+                    PayloadEncoding::Json,
+                    payload,
+                    InspectionPolicy::default(),
+                );
+                (v.text, v.json)
+            })
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("3.9568".to_owned(), serde_json::json!(3.9568)),
+                ("1450".to_owned(), serde_json::json!(1450)),
+                ("true".to_owned(), serde_json::json!(true)),
+                ("auto".to_owned(), serde_json::json!("auto")),
+            ]
+        );
+        let doc = br#"{"key":"k","value":1.5,"unit":"degC","topic":"t"}"#;
+        assert_eq!(
+            sample_unit(PayloadEncoding::Json, doc).as_deref(),
+            Some("degC")
+        );
+        assert_eq!(
+            decode_value_with_policy(
+                PayloadEncoding::Json,
+                br#"{"a":1}"#,
+                InspectionPolicy::default()
+            )
+            .text,
+            r#"{"a":1}"#,
+            "other JSON stays as it is"
         );
     }
 }

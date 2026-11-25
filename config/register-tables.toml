@@ -1,0 +1,10 @@
+# Register tables in documents (crates/kyubi-documents, registers): the header words that
+# name each column, any case. Data, never code: a maker's own spelling is one word here.
+address = ["address", "register", "reg", "register address", "modbus address", "addr", "start address", "offset"]
+name = ["name", "description", "parameter", "quantity", "point", "signal", "measurement"]
+type = ["type", "data type", "datatype", "format", "data format", "value type"]
+unit = ["unit", "units", "eng. unit", "engineering unit"]
+scale = ["scale", "scaling", "multiplier", "factor", "resolution", "gain"]
+table = ["function", "function code", "fc", "table", "register type", "area"]
+order = ["word order", "byte order", "endianness", "order"]
+meaning = ["values", "meaning", "states", "value meaning", "enumeration"]
