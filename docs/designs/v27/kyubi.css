@@ -352,3 +352,10 @@ body { color: var(--fg-1); }
 .sub2 a span { color: var(--fg-3); font-size: 12px; }
 .pill2 { font-size: 11px; padding: 1px 8px; border-radius: 10px; border:1px solid var(--edge-2); color: var(--fg-2); }
 .pill2.on { background: var(--sage); border-color: var(--sage); color: #fff; }
+
+/* Aperture (owner 2026-11-25): a window cut into the dial, like the NOMOS date window. One depth
+   level down from what holds it, a thin inner edge at the top, never a drop shadow, never floating.
+   Used by the map's inline picker and the payload panel. */
+:root { --aperture-ground: var(--bg-2); --aperture-edge: var(--edge-3); --aperture-shade: rgba(17,18,19,.07); }
+:root[data-theme="dark"] { --aperture-ground: #0a1422; --aperture-edge: #050c16; --aperture-shade: rgba(0,0,0,.35); }
+.aperture { background: var(--aperture-ground); border: 0; border-radius: 4px; box-shadow: inset 0 1px 0 var(--aperture-edge), inset 0 2px 4px var(--aperture-shade); }

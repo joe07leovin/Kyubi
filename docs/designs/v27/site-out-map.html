@@ -57,13 +57,18 @@ main { grid-template-rows: auto auto minmax(0,1fr); gap: 8px; padding: 16px 24px
 .mrow.sel .mono, .mrow.sel .eg, .mrow.sel .ar, .mrow.sel .nd, .mrow.sel .why, .mrow.sel .eg .mono { color: var(--sel-fg-2); }
 .mrow.sel .why b { color: var(--sel-fg); }
 
-.pk { position: absolute; z-index: 5; left: 236px; top: calc(100% - 1px); width: 300px; background: var(--bg-2); border: 1px solid var(--edge-2); border-radius: 4px; padding: 4px 0; }
+.pk { margin: 0 0 0 228px; max-width: 360px; padding: 4px 0; }
+.rw.open { padding: 0 0 8px; border-bottom: 1px solid var(--hair); }
+.rw.open .mrow { border-bottom: 0; }
+.rw.open .pk { margin-right: 8px; }
 .pk .ph { font-size: 12px; color: var(--fg-2); padding: 4px 12px 6px; }
 .pk button { display: grid; grid-template-columns: 1fr auto; width: 100%; font: inherit; text-align: left; border: 0; background: transparent; color: var(--fg-1); padding: 5px 12px; cursor: pointer; }
-.pk button:hover { background: var(--bg-3); }
+.pk button:hover, .pk button.act { background: var(--bg-3); }
 .pk button.on { background: var(--sel-bg); color: var(--sel-fg); }
+.pk button.on.act { box-shadow: inset 2px 0 0 var(--blued); }
 .pk button .mono { font-size: 12px; }
 .pk button.on .mono { color: var(--sel-fg-2); }
+.pk button:focus-visible { outline-offset: -2px; }
 .pk .sep { border-top: 1px solid var(--edge-2); margin: 4px 0; }
 
 .notsent { padding: 16px 8px 8px; font-size: 13px; color: var(--fg-2); }
@@ -71,7 +76,7 @@ main { grid-template-rows: auto auto minmax(0,1fr); gap: 8px; padding: 16px 24px
 .notsent .mk { color: var(--signal); margin-right: 4px; }
 .notsent .cv { color: var(--fg-3); font-size: 12px; display: block; margin-top: 4px; }
 
-.pv { background: var(--bg-2); border: 1px solid var(--edge-2); border-radius: 4px; display: grid; grid-template-rows: auto minmax(0,1fr) auto; min-height: 0; }
+.pv { display: grid; grid-template-rows: auto minmax(0,1fr) auto; min-height: 0; }
 .pv .ph { display: flex; gap: 12px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--edge-2); }
 .pv .ph .seg { background: var(--bg-1); border-color: var(--edge-2); }
 .pv .ph .src { margin-left: auto; font-size: 12px; color: var(--fg-3); text-align: right; }
@@ -136,7 +141,7 @@ main { grid-template-rows: auto auto minmax(0,1fr); gap: 8px; padding: 16px 24px
   <div class="verdict" id="verdict"></div>
   <section class="body">
     <div class="map" id="map"></div>
-    <aside class="pv" aria-label="Payload">
+    <aside class="pv aperture" aria-label="Payload">
       <div class="ph">
         <span class="seg" role="tablist" aria-label="Payload view"><button data-pv="send">Will send</button><button data-pv="arrived">What arrived</button></span>
         <span class="src" id="pvSrc"></span>
@@ -262,7 +267,7 @@ const EX = {
   },
 };
 
-const S = { ex: 'openmaint', lines: {}, guess: {}, yours: {}, sel: null, open: null, view: 'send', signed: false };
+const S = { ex: 'openmaint', lines: {}, guess: {}, yours: {}, sel: null, open: null, hover: undefined, view: 'send', signed: false };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const rows = () => EX[S.ex].groups.flatMap((g) => g.rows || []);
@@ -273,7 +278,7 @@ const slug = (s) => String(s).toLowerCase().replace(/\s+/g, '-');
 function load(ex) {
   S.ex = ex; S.lines = {}; S.guess = {}; S.yours = {}; S.signed = false;
   rows().forEach((r) => { S.lines[r.f] = r.p; if (r.guess) S.guess[r.f] = true; });
-  S.sel = null; S.open = null;
+  S.sel = null; S.open = null; S.hover = undefined;
 }
 
 // ---- verdict and not sent, from the current lines
@@ -322,7 +327,7 @@ function renderMap() {
       const p = S.lines[r.f], cls = ['mrow'];
       if (S.guess[r.f]) cls.push('guess');
       if (S.sel === r.f) cls.push('sel');
-      h += '<div class="rw"><div class="' + cls.join(' ') + '" data-f="' + esc(r.f) + '" tabindex="0" role="button" aria-haspopup="listbox" aria-expanded="' + (S.open === r.f) + '">'
+      h += '<div class="rw' + (S.open === r.f ? ' open' : '') + '"><div class="' + cls.join(' ') + '" data-f="' + esc(r.f) + '" tabindex="0" role="button" aria-haspopup="listbox" aria-expanded="' + (S.open === r.f) + '"' + (S.open === r.f ? ' aria-controls="pk"' : '') + '>'
         + '<span class="tg">' + esc(r.l) + (tech(r) ? '<span class="mono">' + esc(tech(r)) + '</span>' : '') + '</span>'
         + '<span class="ar">←</span>'
         + (p ? '<span class="pt">' + esc(PARTS[p].w) + (r.req ? '<span class="nd">needed</span>' : '') + (S.yours[r.f] ? '<span class="yours">yours</span>' : '') + '</span><span class="eg">e.g. <span class="mono">' + esc(PARTS[p].ex) + '</span></span>'
@@ -348,11 +353,13 @@ function tech(r) {
 }
 function picker(r) {
   const t = PARTS[S.lines[r.f] || ORDER.find((p) => PARTS[p].t === typeOf(r))].t;
-  let h = '<div class="pk" role="listbox" aria-label="Kyubi parts that fit ' + esc(r.l) + '"><div class="ph">Fits ' + esc(r.l) + ' (' + T[t] + ')</div>';
-  ORDER.filter((p) => PARTS[p].t === t).forEach((p) => {
-    h += '<button role="option" data-p="' + p + '" class="' + (S.lines[r.f] === p ? 'on' : '') + '" aria-selected="' + (S.lines[r.f] === p) + '"><span>' + esc(PARTS[p].w) + '</span><span class="mono">' + esc(PARTS[p].ex) + '</span></button>';
-  });
-  if (!r.req) h += '<div class="sep"></div><button role="option" data-p=""><span>Nothing, don\'t send this field</span><span></span></button>';
+  // Inline under its row (rows below move down). Options are a roving-tabindex listbox:
+  // arrows move, Enter picks, Esc or a click outside closes and focus returns to the row.
+  const cur = S.lines[r.f] || '';
+  let h = '<div class="pk aperture" id="pk" role="listbox" aria-label="Kyubi parts that fit ' + esc(r.l) + '"><div class="ph" aria-hidden="true">Fits ' + esc(r.l) + ' (' + T[t] + ')</div>';
+  const opt = (p, inner) => '<button type="button" role="option" data-p="' + p + '" class="' + (cur === p ? 'on' : '') + '" aria-selected="' + (cur === p) + '" tabindex="' + (cur === p ? 0 : -1) + '">' + inner + '</button>';
+  ORDER.filter((p) => PARTS[p].t === t).forEach((p) => { h += opt(p, '<span>' + esc(PARTS[p].w) + '</span><span class="mono">' + esc(PARTS[p].ex) + '</span>'); });
+  if (!r.req) h += '<div class="sep" role="presentation"></div>' + opt('', '<span>Nothing, don\'t send this field</span><span></span>');
   return h + '</div>';
 }
 function typeOf(r) { return PARTS[r.p].t; }
@@ -455,7 +462,11 @@ function arrived() {
 function renderPreview() {
   document.querySelectorAll('[data-pv]').forEach((b) => { b.classList.toggle('on', b.dataset.pv === S.view); b.setAttribute('aria-selected', b.dataset.pv === S.view); });
   if (S.view === 'send') {
+    // While a choice is hovered or arrowed onto, the panel shows what that choice would send.
+    const tryF = S.open && S.hover !== undefined ? S.open : null, keep = tryF ? S.lines[tryF] : null;
+    if (tryF) S.lines[tryF] = S.hover || null;
     const b = BUILD[S.ex]();
+    if (tryF) S.lines[tryF] = keep;
     $('pvSrc').textContent = 'from TAC1 · pressure · 10:42:07, not signed';
     $('pvBody').innerHTML = b.html;
     $('pvFoot').hidden = false;
@@ -474,28 +485,51 @@ function render() {
   renderTop(); renderMap(); renderPreview();
 }
 
-// ---- interaction: click a row to select it (highlights its part of the payload) and open its picker
+// ---- interaction: click a row to select it (highlights its part of the payload) and open its picker inline
+const rowEl = (f) => document.querySelector('.mrow[data-f="' + CSS.escape(f) + '"]');
+const opts = () => [...document.querySelectorAll('#pk [role=option]')];
+function close(focusRow) { const f = S.open; S.open = null; S.hover = undefined; render(); if (focusRow && f) rowEl(f).focus(); }
+function pick(p) {
+  const f = S.open;
+  if (p !== row(f).p) S.yours[f] = true; else delete S.yours[f];
+  S.lines[f] = p; delete S.guess[f]; S.view = 'send'; S.signed = false;
+  close(true);
+}
+function tryOpt(b) { opts().forEach((o) => { const on = o === b; o.classList.toggle('act', on); o.tabIndex = on ? 0 : -1; }); S.hover = b.dataset.p || null; renderPreview(); }
+function openRow(f, focusList) {
+  S.sel = f; S.open = f; S.hover = undefined; S.view = 'send'; render();
+  if (focusList) { const o = opts(), b = o.find((x) => x.classList.contains('on')) || o[0]; b.focus(); tryOpt(b); }
+}
 $('map').addEventListener('click', (ev) => {
-  const opt = ev.target.closest('.pk button');
-  if (opt) {
-    const f = S.open, p = opt.dataset.p || null;
-    if (p !== row(f).p) S.yours[f] = true; else delete S.yours[f];
-    S.lines[f] = p; delete S.guess[f]; S.open = null; S.view = 'send'; S.signed = false;
-    render(); const r = document.querySelector('.mrow[data-f="' + CSS.escape(f) + '"]'); if (r) r.focus();
+  const opt = ev.target.closest('#pk [role=option]');
+  if (opt) { pick(opt.dataset.p || null); return; }
+  const r = ev.target.closest('.mrow');
+  if (!r) return;
+  if (S.open === r.dataset.f) close(true); else openRow(r.dataset.f, ev.detail === 0);
+});
+$('map').addEventListener('mouseover', (ev) => { const o = ev.target.closest('#pk [role=option]'); if (o && S.hover !== (o.dataset.p || null)) tryOpt(o); });
+$('map').addEventListener('mouseleave', () => { if (S.open && S.hover !== undefined) { S.hover = undefined; opts().forEach((o) => o.classList.remove('act')); renderPreview(); } });
+$('map').addEventListener('keydown', (ev) => {
+  const o = ev.target.closest('#pk [role=option]');
+  if (o) {
+    const a = opts(), i = a.indexOf(o);
+    const go = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: a.length - 1 }[ev.key];
+    if (go !== undefined) { ev.preventDefault(); const b = a[Math.max(0, Math.min(a.length - 1, go))]; b.focus(); tryOpt(b); }
+    else if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(o.dataset.p || null); }
+    else if (ev.key === 'Tab') { close(false); }
     return;
   }
   const r = ev.target.closest('.mrow');
-  if (!r) return;
-  const f = r.dataset.f;
-  S.sel = f; S.open = S.open === f ? null : f; S.view = 'send';
-  render();
+  if (r && (ev.key === 'Enter' || ev.key === ' ' || (ev.key === 'ArrowDown' && S.open === r.dataset.f))) {
+    ev.preventDefault();
+    if (S.open === r.dataset.f && ev.key !== 'ArrowDown') close(true); else openRow(r.dataset.f, true);
+  }
 });
-$('map').addEventListener('keydown', (ev) => {
-  const r = ev.target.closest('.mrow');
-  if (r && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); r.click(); }
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && S.open) { ev.preventDefault(); close(true); } });
+document.addEventListener('mousedown', (ev) => {
+  if (!S.open || ev.target.closest('.rw.open') || ev.target.closest('.mrow')) return; // another row: its click opens it
+  const f = S.open; close(false); if (!ev.target.closest('button, a')) { ev.preventDefault(); rowEl(f).focus(); }
 });
-document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && S.open) { const f = S.open; S.open = null; render(); document.querySelector('.mrow[data-f="' + CSS.escape(f) + '"]').focus(); } });
-document.addEventListener('click', (ev) => { if (S.open && !ev.target.closest('.rw')) { S.open = null; render(); } });
 document.querySelectorAll('[data-pv]').forEach((b) => b.addEventListener('click', () => { S.view = b.dataset.pv; renderPreview(); }));
 $('sign').addEventListener('click', () => { S.signed = true; S.guess = {}; S.open = null; S.sel = null; S.view = 'arrived'; render(); });
 document.querySelectorAll('[data-ex]').forEach((b) => b.addEventListener('click', () => { location.hash = b.dataset.ex; }));
@@ -509,6 +543,9 @@ function fromUrl() {
   if (q.get('state') === 'arrived') { S.view = 'arrived'; }
   else if (EX[S.ex].open) { S.sel = EX[S.ex].open; S.open = EX[S.ex].open; }
   render();
+  // Screenshots: ?try=machine shows the panel while that choice is hovered.
+  const t = q.get('try'), o = t && S.open && opts().find((x) => x.dataset.p === t);
+  if (o) tryOpt(o);
 }
 window.addEventListener('hashchange', fromUrl);
 setTheme(new URLSearchParams(location.search).get('theme') === 'dark' ? 'dark' : 'light');

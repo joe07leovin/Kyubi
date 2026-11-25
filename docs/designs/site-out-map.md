@@ -23,6 +23,15 @@ What changed against the current Contract block (site-out-contract.built-*.png):
   computed from the same lines as the verdict; parts that another field carries are said quietly, not as loss.
 - Click a line: it is selected, its part of the payload is highlighted, and a picker lists only the Kyubi
   parts of the field's type (needed fields have no "Nothing"). A pick redraws verdict, lines and payload.
+- Picker (owner, 2026-11-25): opens INLINE under the clicked line, rows below move down; never a floating
+  overlay. Hovering or arrowing onto a choice redraws the payload panel with that choice and highlights it
+  (screenshot mock-openmaint-try-*). Keyboard: Enter/Space opens and focuses the current choice, Up/Down/
+  Home/End move, Enter picks, Esc or a click outside closes and focus returns to the line, Tab leaves it
+  closed. Roles: line is a button with aria-haspopup=listbox and aria-expanded; picker listbox, choices option.
+- Aperture (owner, 2026-11-25): the picker is a recessed well, like the date window on a NOMOS dial: one
+  depth level down from what holds it, a thin inner edge at the top, no drop shadow. The payload panel is
+  the same aperture (a window onto what is sent). Tokens --aperture-ground/-edge/-shade and one .aperture
+  class (kyubi.css here; tokens.css and the design system in the build).
 - Payload panel (owner, 2026-11-25): Will send = the current unsigned lines on the latest record; What arrived
   = last deliveries with time and age after Sign. Built by the delivering code (no second formatter), one
   secret shown masked, bounded: "first 3 of 50 (limit in settings)", [arrived] in config/output-mapping.toml.
