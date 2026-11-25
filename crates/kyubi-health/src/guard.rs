@@ -214,6 +214,7 @@ mod tests {
             behind: None,
             paused: false,
             slow: 1,
+            fault: None,
         }
     }
     fn measured(at: u64, memory: f64) -> Measured {
