@@ -869,3 +869,18 @@ missing OpenSSL debug symbols (LNK4099); no new product assertion failure was ob
 Owner exception to rule 16: push this WIP now; no more full gates on this laptop and no more
 Cargo builds except one quick check before a push. Next work is only the queued cloud-session
 e2e-path test, using the walk on origin/main-work/cloud-walk; N08/N09/N10/N16 are deferred.
+
+2026-11-25, Linux cloud gate (N06 closed): `python3 tools/affected.py --base 5eea7f7e` on 9844d497,
+27 crates: fmt, Clippy -D warnings and architecture ok; tests 909 passed, only the expected
+`run_kokonoe` storage refusal failed; web lint/type check ok, Vitest 256 passed / 4 skipped, Cypress
+binary absent (cannot download here). The three tests R5 left unproven pass. N06 is BUILT.
+The WIP stays one published commit (no history rewrite); its five parts map to their tests:
+admission from `change_workers` (refuse at capacity, review kept); ownership through disconnect
+(`owned_changes_survive_a_lost_caller_while_the_intent_is_still_sealing`); no eviction of active
+handles and bounded terminal history in completion order (`owned_changes_retain_active_handles…`,
+`…reap_by_completion_order…`); honest unconfirmed (`change.test.ts`, `changeFeedback.test.ts`).
+
+| Finding | Commit | What | Proof |
+|---|---|---|---|
+| N06 | 9844d497 + this | owned change admission, bounded terminal history, unconfirmed | 909 Rust pass, 256 Vitest |
+
