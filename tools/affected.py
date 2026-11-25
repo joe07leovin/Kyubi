@@ -5,9 +5,10 @@ workspace crate that depends on one of them (normal, dev or build dependency, tr
 and runs on that set: cargo fmt --check, clippy -D warnings, the architecture tests, and the
 tests. A change to the workspace manifest or lock file affects every crate. A change under
 connectors/<name>/ affects the crates whose sources name that folder. A change under web/ runs
-the web checks. Nothing here names a crate: the map comes from `cargo metadata`.
+the web checks. External inputs have reviewed owners/checks in .github/affected.toml;
+unclassified files refuse the gate. Crate dependencies come from `cargo metadata`.
 
-On the laptop: python tools/build_setup.py -- python tools/affected.py [--base origin/main]
+On a build machine: python tools/build_setup.py -- python tools/affected.py [--base origin/main]
 """
 
 from __future__ import annotations
@@ -19,6 +20,11 @@ import pathlib
 import runpy
 import subprocess
 import sys
+
+if __package__:
+    from .affected_inputs import SelectionError, load, select
+else:
+    from affected_inputs import SelectionError, load, select
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 BUDGET = runpy.run_path(str(pathlib.Path(__file__).with_name("build_budget.py")))
@@ -32,10 +38,10 @@ def run(cmd: list[str], **kw) -> str:
 
 def changed_files(base: str) -> list[str]:
     merge_base = run(["git", "merge-base", base, "HEAD"]).strip()
-    committed = run(["git", "diff", "--name-only", merge_base, "HEAD"]).split()
-    working = run(["git", "diff", "--name-only", "HEAD"]).split()
-    untracked = run(["git", "ls-files", "--others", "--exclude-standard"]).split()
-    return sorted(set(committed + working + untracked))
+    committed = run(["git", "diff", "--name-only", "-z", merge_base, "HEAD"]).split("\0")
+    working = run(["git", "diff", "--name-only", "-z", "HEAD"]).split("\0")
+    untracked = run(["git", "ls-files", "--others", "--exclude-standard", "-z"]).split("\0")
+    return sorted(set(committed + working + untracked) - {""})
 
 
 def workspace() -> tuple[dict[str, pathlib.Path], dict[str, set[str]]]:
@@ -49,29 +55,15 @@ def workspace() -> tuple[dict[str, pathlib.Path], dict[str, set[str]]]:
     return dirs, dependents
 
 
+def selection(files: list[str], dirs: dict[str, pathlib.Path]):
+    policy = load(ROOT / ".github/affected.toml", set(dirs))
+    return select(files, dirs, ROOT, policy), policy
+
+
 def touched_crates(files: list[str], dirs: dict[str, pathlib.Path]) -> tuple[set[str], bool]:
-    crates: set[str] = set()
-    web = False
-    everything = False
-    for name in files:
-        path = (ROOT / name).resolve()
-        parts = pathlib.Path(name).parts
-        if name in ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml") or parts[:1] == (".cargo",):
-            # Every crate is affected, but keep looking: a web change still needs the web checks.
-            everything = True
-            continue
-        if parts[:1] == ("web",):
-            web = True
-        owner = [c for c, d in dirs.items() if d in path.parents or d == path]
-        if owner:
-            crates.add(max(owner, key=lambda c: len(dirs[c].parts)))
-        elif parts[:1] == ("connectors",) and len(parts) > 1:
-            needle = f"connectors/{parts[1]}"
-            for crate, folder in dirs.items():
-                if any(needle in f.read_text(encoding="utf-8", errors="ignore")
-                       for f in folder.rglob("*.rs")):
-                    crates.add(crate)
-    return (set(dirs) if everything else crates), web
+    # Preserve the existing selection API for callers; the driver also runs external checks.
+    selected, _ = selection(files, dirs)
+    return selected.crates, selected.web
 
 
 def with_dependents(crates: set[str], dependents: dict[str, set[str]]) -> set[str]:
@@ -94,18 +86,29 @@ def step(title: str, cmd: list[str]) -> bool:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--base", default="origin/main")
-    parser.add_argument("--list", action="store_true", help="print the affected crates and stop")
+    parser.add_argument("--list", action="store_true", help="print affected crates and checks, without building")
+    parser.add_argument("--path", action="append", help="preview an input with --list; repeat for more paths")
     args = parser.parse_args()
-    unmerged = run(["git", "diff", "--name-only", "--diff-filter=U"]).split()
+    if args.path and not args.list:
+        parser.error("--path is only for --list previews; gates always use the actual diff")
+    unmerged = run(["git", "diff", "--name-only", "--diff-filter=U", "-z"]).split("\0")
+    unmerged = [name for name in unmerged if name]
     if unmerged:
         print("AFFECTED RUN REFUSED: unfinished merge in " + ", ".join(unmerged))
         return 2
-    files = changed_files(args.base)
+    files = args.path if args.path else changed_files(args.base)
     dirs, dependents = workspace()
-    touched, web = touched_crates(files, dirs)
+    try:
+        selected, policy = selection(files, dirs)
+    except (SelectionError, OSError, ValueError, TypeError, KeyError) as error:
+        print(f"AFFECTED RUN REFUSED: {error}")
+        return 2
+    touched, web = selected.crates, selected.web
     affected = sorted(with_dependents(touched, dependents))
     print(f"changed files: {len(files)}; touched crates: {len(touched)}; affected: {len(affected)}")
     print("affected: " + (", ".join(affected) or "none"))
+    print("external checks: " + (", ".join(sorted(selected.checks)) or "none"))
+    print("web checks: " + ("yes" if web else "no"))
     if args.list:
         return 0
     # Low disk: make room for this debug build, keeping the cache (tools/build-budget.toml).
@@ -129,6 +132,10 @@ def main() -> int:
                                          "--test", "architecture"]))
     if packages:
         results.append(step("tests", ["cargo", "test", "--locked", "--no-fail-fast", *packages]))
+    for check in sorted(selected.checks):
+        command = [sys.executable if arg == "{python}" else arg
+                   for arg in policy["checks"][check]["command"]]
+        results.append(step(check, command))
     if web:
         results.append(step("web", [sys.executable, "tools/checks.py", "web"]))
     passed = all(results)
