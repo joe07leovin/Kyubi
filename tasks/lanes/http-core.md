@@ -31,7 +31,7 @@ Changed: new crates/kyubi-http-common; native-http-json-write rewritten on it (p
 run.rs, http.toml); connectors/native-openmaint/cards.toml (+ citations); architecture test
 (vendor names read from profile cards; package-library pass made a fixpoint).
 Tests: kyubi-http-common http (24) and tls (2); native-http-json-write core (4), cards (7),
-loopback (5, unchanged); kyubi-gateway business_write; native-http-json; architecture (60).
+loopback (5, unchanged); kyubi-gateway business_write; native-http-json; architecture (59).
 Load: 400 concurrent requests under max_in_flight 4; 1000-page walks; 60 concurrent upserts.
 Failure: refused (retried, bounded), 5xx not retried, silent = timeout once, broken TLS not
 retried, expired token renewed once then 401, link broken after cards = uncertain.
