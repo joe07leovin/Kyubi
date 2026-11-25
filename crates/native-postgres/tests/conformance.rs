@@ -168,3 +168,11 @@ async fn the_test_checks_the_server_version_with_the_running_rule() {
     assert!(error.contains("14"), "{error}");
     assert!(refused.rows().is_empty());
 }
+
+#[test]
+fn driver_exposes_the_parameter_port_and_the_profile_supplies_transactions() {
+    fn transport<T: kyubi_sql_sink::Connect + kyubi_sql_sink::Parameters>() {}
+    fn transaction<T: kyubi_sql_sink::Database>() {}
+    transport::<native_postgres::Postgres>();
+    transaction::<kyubi_sql_sink::profile::Planned<native_postgres::Postgres>>();
+}

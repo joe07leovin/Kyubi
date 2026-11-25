@@ -47,3 +47,38 @@ Port the idea and its tests onto today's main; never merge the old branch. One b
 | rule-history-ui | Rules › History: why a version is as it is, compare any two, go back with approval; screenshots in the v27 style |
 
 ## (Parquet output moved to its own lane: tasks/lanes/parquet-output.md, another builder)
+
+
+## N18 Result — candidate, queued gate pending
+
+- Cause: `kyubi-sql-sink/src/lib.rs::Database` mixed raw SQL and transaction operations.
+  Required transaction operations returned default `Protocol`, and rollback inherited a
+  no-op; raw drivers therefore compiled as row transactions without implementing them.
+  No broken transaction in the existing production profiles is claimed.
+- Change: required prepare/begin/put/commit/rollback remain on the existing `Database`
+  coordinator port. Raw SQL moves to `Driver`; optional binding is an explicit
+  `Parameters` port with both operations required, replacing the `binds` boolean.
+  `Planned` retains the one existing transaction coordinator; all four native driver
+  consumers and catalog/site-mapping readers use the appropriate port. No dependency,
+  SQL/layout format, timing/size setting, WAL, audit or approval change.
+- Reviewed construction: both `new` and `with_layout` refuse a bound profile without a
+  parameter port before SQL is sent. SQL setup requires a reviewed profile (every shipped
+  SQL destination has one); unprofiled raw `Connect::connect` callers remain available,
+  but a raw driver is no longer cast directly into a delivery transaction.
+- New regression proof: two compile-fail documentation examples cover an empty transaction
+  and missing rollback; both examples compiled on the old interface (execution comparison
+  pending). `reviewed_composition_refuses_missing_parameters_before_any_statement` covers
+  the old `with_layout` acceptance hole. Positive compile-time checks pin the real
+  PostgreSQL/MySQL transports and their profile-backed transaction types; their existing
+  installed-process conformance/replay/outage/hostile suites remain unchanged and queued.
+- Load/security/failure: capability dispatch tests exercise a bounded 256-row fixture in
+  order, exact types/hostile text, absent parameter support with zero raw SQL calls, and
+  transport failures without false sent entries. Existing coordinator tests still cover
+  put failure, permanent refusal and ambiguous commit with rollback and no acknowledgement.
+  This is not a plant throughput qualification; no queues or retained state are added.
+- Tutorial: `docs/tutorials/database-capabilities.md`. Developer contract change only;
+  no new operator workflow. Windows/Linux/macOS source is common, with no platform branch.
+- Verification here: pinned editor rustfmt and `git diff --check` only. Per the current
+  coordination protocol, no laptop Cargo/test execution and no direct mini SSH run.
+  Affected gate, two real-consumer simulator runs, doctests and executable fail-before/
+  pass-after evidence are queued on the mini, not yet verified. Not marked BUILT.

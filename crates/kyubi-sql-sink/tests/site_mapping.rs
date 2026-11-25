@@ -3,7 +3,7 @@
 use async_trait::async_trait;
 use kyubi_sink_process::Error;
 use kyubi_sql_sink::{
-    Database, Param, deliver,
+    Database, Driver as SqlDriver, Param, Parameters, deliver,
     layout::Layout,
     profile::{Planned, SqlPlan},
 };
@@ -47,17 +47,23 @@ impl Driver {
     }
 }
 #[async_trait]
-impl Database for Driver {
-    fn binds(&self) -> bool {
-        true
+impl SqlDriver for Driver {
+    fn parameters(&mut self) -> Option<&mut dyn Parameters> {
+        Some(self)
+    }
+    async fn scalar(&mut self, sql: &str) -> Result<Option<String>, Error> {
+        self.query_bound(sql, &[]).await
     }
     async fn statement(&mut self, sql: &str) -> Result<(), Error> {
         self.query(sql, &[]).await.map(|_| ())
     }
-    async fn execute(&mut self, sql: &str, params: &[Param]) -> Result<(), Error> {
-        self.query(sql, params).await.map(|_| ())
+}
+#[async_trait]
+impl Parameters for Driver {
+    async fn execute_bound(&mut self, sql: &str, params: &[Param]) -> Result<(), Error> {
+        self.query_bound(sql, params).await.map(|_| ())
     }
-    async fn query(&mut self, sql: &str, params: &[Param]) -> Result<Option<String>, Error> {
+    async fn query_bound(&mut self, sql: &str, params: &[Param]) -> Result<Option<String>, Error> {
         let values: Vec<Value> = params
             .iter()
             .map(|p| match p {

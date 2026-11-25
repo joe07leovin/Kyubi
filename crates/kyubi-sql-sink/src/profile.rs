@@ -1,5 +1,5 @@
 //! Reviewed data profiles over existing sink transports. No vendor registry or engine code.
-use super::{Connect, Database, Documents, Error, Row, failure};
+use super::{Connect, Database, Documents, Driver, Error, Row, failure};
 use crate::values::{Binder, Param};
 use async_trait::async_trait;
 use kyubi_adapter_contract::{
@@ -379,15 +379,10 @@ pub struct Planned<D> {
     /// Channels registered in the open transaction; counted only once it commits.
     registering: std::collections::BTreeSet<(String, String)>,
 }
-impl<D: Database> Planned<D> {
+impl<D: Driver> Planned<D> {
     /// Capture the table binding and immutable data plan.
     pub fn new(driver: D, plan: SqlPlan, settings: &SetupDraft) -> Result<Self, Error> {
         plan.validate()?;
-        if plan.values.bound() && !driver.binds() {
-            return Err(Error::Detail(
-                "SQL profile binds values but this transport cannot; declare escaped values".into(),
-            ));
-        }
         Self::with_layout(
             driver,
             plan,
@@ -397,12 +392,17 @@ impl<D: Database> Planned<D> {
     }
     /// Compose an already reviewed layout with an injected driver (also used by the shared suite).
     pub fn with_layout(
-        driver: D,
+        mut driver: D,
         plan: SqlPlan,
         layout: crate::layout::Layout,
         base: &str,
     ) -> Result<Self, Error> {
         plan.validate()?;
+        if plan.values.bound() && driver.parameters().is_none() {
+            return Err(Error::Detail(
+                "SQL profile binds values but this transport cannot; declare escaped values".into(),
+            ));
+        }
         crate::context_layout::validate(&layout)?;
         Ok(Self {
             driver,
@@ -468,7 +468,7 @@ impl<D: Database> Planned<D> {
     }
 }
 #[async_trait]
-impl<D: Database> Database for Planned<D> {
+impl<D: Driver> Database for Planned<D> {
     async fn prepare(&mut self) -> Result<(), Error> {
         self.plan.identifiers(&self.layout, &self.table)?;
         crate::existing::validate(&mut self.driver, &self.plan, &self.layout, &self.table).await?;
@@ -1311,15 +1311,21 @@ mod register_tests {
         }
     }
     #[async_trait]
-    impl Database for Recorder {
-        fn binds(&self) -> bool {
-            true
+    impl Driver for Recorder {
+        fn parameters(&mut self) -> Option<&mut dyn crate::Parameters> {
+            Some(self)
+        }
+        async fn scalar(&mut self, sql: &str) -> Result<Option<String>, Error> {
+            crate::Parameters::query_bound(self, sql, &[]).await
         }
         async fn statement(&mut self, sql: &str) -> Result<(), Error> {
             self.sent.push(sql.into());
             Ok(())
         }
-        async fn execute(&mut self, sql: &str, params: &[Param]) -> Result<(), Error> {
+    }
+    #[async_trait]
+    impl crate::Parameters for Recorder {
+        async fn execute_bound(&mut self, sql: &str, params: &[Param]) -> Result<(), Error> {
             if sql.starts_with("INSERT INTO fixture (") {
                 self.evidence
                     .insert(text(params.get(1)), text(params.get(2)));
@@ -1327,7 +1333,11 @@ mod register_tests {
             self.sent.push(sql.into());
             Ok(())
         }
-        async fn query(&mut self, _sql: &str, params: &[Param]) -> Result<Option<String>, Error> {
+        async fn query_bound(
+            &mut self,
+            _sql: &str,
+            params: &[Param],
+        ) -> Result<Option<String>, Error> {
             Ok(self.evidence.get(&text(params.get(1))).cloned())
         }
     }
@@ -1393,11 +1403,28 @@ mod existing_tests {
         statements: Vec<String>,
     }
     #[async_trait]
-    impl Database for Catalog {
-        fn binds(&self) -> bool {
-            true
+    impl Driver for Catalog {
+        fn parameters(&mut self) -> Option<&mut dyn crate::Parameters> {
+            Some(self)
         }
-        async fn query(&mut self, sql: &str, params: &[Param]) -> Result<Option<String>, Error> {
+        async fn scalar(&mut self, sql: &str) -> Result<Option<String>, Error> {
+            crate::Parameters::query_bound(self, sql, &[]).await
+        }
+        async fn statement(&mut self, sql: &str) -> Result<(), Error> {
+            self.statements.push(sql.into());
+            Ok(())
+        }
+    }
+    #[async_trait]
+    impl crate::Parameters for Catalog {
+        async fn execute_bound(&mut self, sql: &str, _: &[Param]) -> Result<(), Error> {
+            self.statement(sql).await
+        }
+        async fn query_bound(
+            &mut self,
+            sql: &str,
+            params: &[Param],
+        ) -> Result<Option<String>, Error> {
             assert_eq!(params.len(), 1);
             if sql.contains("pg_index") {
                 Ok(Some(r#"[["log","id","version"]]"#.into()))
@@ -1406,10 +1433,6 @@ mod existing_tests {
             } else {
                 Ok(Some(self.columns.clone()))
             }
-        }
-        async fn statement(&mut self, sql: &str) -> Result<(), Error> {
-            self.statements.push(sql.into());
-            Ok(())
         }
     }
     #[tokio::test]
@@ -1510,7 +1533,7 @@ mod added_column_tests {
         statements: Vec<String>,
     }
     #[async_trait]
-    impl Database for Old {
+    impl Driver for Old {
         async fn scalar(&mut self, sql: &str) -> Result<Option<String>, Error> {
             assert!(
                 sql.contains("'fixture_readings'") && sql.contains("'box'"),
