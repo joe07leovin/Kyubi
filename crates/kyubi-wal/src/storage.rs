@@ -48,6 +48,12 @@ pub trait Storage: Send + Sync {
 
     /// The type of file system `dir` is on, e.g. `ext4`, `apfs`, `nfs`.
     fn filesystem(&self, dir: &Path) -> io::Result<String>;
+
+    /// Whether what one open verified may be taken up by a later open in this process: true
+    /// only for the operating system's files (audit N11). Default false.
+    fn remembered(&self) -> bool {
+        false
+    }
 }
 
 /// Holds a lock until dropped.
@@ -77,6 +83,10 @@ pub trait StorageFile: Send {
 pub struct OsStorage;
 
 impl Storage for OsStorage {
+    fn remembered(&self) -> bool {
+        true
+    }
+
     fn create_new(&self, path: &Path) -> io::Result<Box<dyn StorageFile>> {
         let file = OpenOptions::new()
             .read(true)
