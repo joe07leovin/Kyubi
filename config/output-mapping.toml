@@ -17,3 +17,18 @@ default = 50
 max = 500
 # Latest rows read per table for SQL outputs.
 rows_per_table = 10
+
+[names]
+# Readable SQL table names (assets_current, parts_history, ...): a contract line per table, the
+# owner may change it on the map screen. Characters a name may start with, and the rest.
+first = "abcdefghijklmnopqrstuvwxyz"
+rest = "abcdefghijklmnopqrstuvwxyz0123456789_"
+# The longest name any target takes; each database's own (shorter) limit is in its profile.
+max_chars = 63
+# Hex characters of the suffix added only when two contracts in one database would clash.
+suffix_chars = 8
+# Words no table may be called, whatever the database (each profile adds its own).
+reserved = ["all", "and", "as", "by", "check", "column", "constraint", "create", "delete", "drop", "from", "grant", "group", "having", "in", "index", "insert", "into", "is", "join", "key", "not", "null", "on", "or", "order", "primary", "references", "select", "set", "table", "to", "union", "unique", "update", "user", "values", "view", "where", "with"]
+# Output settings that do not pick the database: two outputs of one package whose other settings
+# are equal write into the same database, so their table names must not clash.
+own_settings = ["table", "layout"]

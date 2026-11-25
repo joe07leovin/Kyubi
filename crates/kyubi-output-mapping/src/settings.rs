@@ -17,6 +17,26 @@ pub struct Settings {
     pub describe_every_ms: u64,
     /// What arrived.
     pub arrived: ArrivedSettings,
+    /// Readable SQL table names.
+    pub names: NameSettings,
+}
+
+/// What a readable table name may be (each database's own limit and words are in its profile).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NameSettings {
+    /// Characters a name may start with.
+    pub first: String,
+    /// Characters the rest of a name may be.
+    pub rest: String,
+    /// The longest name.
+    pub max_chars: usize,
+    /// Hex characters of the suffix added when two contracts in one database would clash.
+    pub suffix_chars: usize,
+    /// Words no table may be called.
+    pub reserved: std::collections::BTreeSet<String>,
+    /// Output settings that do not pick the database.
+    pub own_settings: std::collections::BTreeSet<String>,
 }
 
 /// What arrived: shown by default, the most a page may ask for, rows per SQL table.
@@ -58,6 +78,11 @@ impl Settings {
             || a.default == 0
             || a.max == 0
             || a.rows_per_table == 0
+            || settings.names.max_chars == 0
+            || settings.names.first.is_empty()
+            || settings.names.rest.is_empty()
+            || !(1..=64).contains(&settings.names.suffix_chars)
+            || settings.names.suffix_chars >= settings.names.max_chars
         {
             return Err(Refused::new("output-mapping settings: a limit is 0"));
         }

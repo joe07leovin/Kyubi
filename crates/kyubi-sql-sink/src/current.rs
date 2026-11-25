@@ -79,7 +79,11 @@ pub struct CurrentTable {
 }
 
 impl CurrentTable {
-    fn name(&self, base: &str) -> Result<String, Error> {
+    /// Its name over the configured base.
+    ///
+    /// # Errors
+    /// Not an identifier.
+    pub fn name(&self, base: &str) -> Result<String, Error> {
         let name = render(
             &self.table,
             &BTreeMap::from([("table".into(), base.into())]),

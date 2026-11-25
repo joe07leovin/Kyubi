@@ -73,6 +73,24 @@ pub struct SqlPlan {
     /// A query answering 0 when that column is not there yet; absent when the statements check.
     #[serde(default)]
     pub readings_column_exists: Option<String>,
+    /// Rename a table, keeping its rows (`{from}`, `{to}`): how a signed contract's new table
+    /// name is taken. Absent: such a contract is refused while the old table is there.
+    #[serde(default)]
+    pub rename_table: Option<String>,
+    /// Words this database refuses as a table name (a contract naming one is refused).
+    #[serde(default)]
+    pub reserved_words: Vec<String>,
+    /// A history table's FOREIGN KEY to an identity table, added to a table that may already
+    /// hold rows without checking them (`{table}`, `{name}`, `{columns}`, `{target}`,
+    /// `{target_columns}`). Empty: history tables get none.
+    #[serde(default)]
+    pub context_history_reference: Vec<String>,
+    /// Whether that constraint is there already (`{table}`, `{name}`): a count.
+    #[serde(default)]
+    pub context_history_reference_exists: Option<String>,
+    /// Mark it checked once no row breaks it (`{table}`, `{name}`).
+    #[serde(default)]
+    pub context_history_validate: Vec<String>,
     /// "What arrived": a read-only query answering one readings row as text, newest first,
     /// over `{readings}` and `{offset}`; absent when this target is not read back.
     #[serde(default)]
@@ -386,6 +404,17 @@ pub struct Planned<D> {
     registered: std::collections::BTreeSet<(String, String)>,
     /// Channels registered in the open transaction; counted only once it commits.
     registering: std::collections::BTreeSet<(String, String)>,
+    /// The signed contract's table names; none keeps the layout's own.
+    names: crate::names::Names,
+    /// The layout as the lines reshape it, before names: what the tables were called.
+    own: crate::layout::Layout,
+    /// Tables already under their contract name this session (bounded by the contract).
+    moved: BTreeSet<String>,
+    /// History foreign keys in place this session (bounded by the contract).
+    linked: BTreeSet<String>,
+    /// What adding a foreign key found and left as it was (one per constraint), shown first in
+    /// what arrived.
+    reports: Vec<String>,
 }
 impl<D: Database> Planned<D> {
     /// Capture the table binding and immutable data plan.
@@ -416,7 +445,12 @@ impl<D: Database> Planned<D> {
             driver,
             plan,
             proposal: layout.clone(),
+            own: layout.clone(),
             lines: Vec::new(),
+            names: Default::default(),
+            moved: Default::default(),
+            linked: Default::default(),
+            reports: Vec::new(),
             layout,
             table: super::table(base)?.into(),
             registered: Default::default(),
@@ -434,6 +468,132 @@ impl<D: Database> Planned<D> {
             if self.driver.query(&sql, &params).await?.as_deref() != Some("1") {
                 return Err(Error::Detail("Site context readback differs from the confirmed meaning; evidence was not marked sent".into()));
             }
+        }
+        Ok(())
+    }
+    /// The layout for a snapshot's schema, under the contract's names.
+    fn projected(
+        &self,
+        schema: &BTreeMap<String, kyubi_context_contract::context_rows::Definition>,
+    ) -> Result<crate::layout::Layout, Error> {
+        Ok(self
+            .names
+            .apply(&self.layout.project(schema)?, Some(&self.layout)))
+    }
+    /// Whether a table is there (its catalog lists columns for it).
+    async fn exists(&mut self, table: &str) -> Result<bool, Error> {
+        let query = self.plan.catalog_columns.clone().ok_or_else(|| {
+            Error::Detail("this database profile cannot read its catalog to rename tables".into())
+        })?;
+        let mut binder = Binder::new(&self.plan);
+        let value = binder.value(Param::Text(table.into()))?;
+        let sql = render(&query, &BTreeMap::from([("table_name".into(), value)]))?;
+        // Some catalogs answer nothing at all for a table that is not there.
+        let Some(columns) = self.driver.query(&sql, &binder.params).await? else {
+            return Ok(false);
+        };
+        if self
+            .plan
+            .catalog_bytes
+            .is_some_and(|n| columns.len() > n.get())
+        {
+            return Err(Error::Detail(format!(
+                "Table {table}: catalog response too large"
+            )));
+        }
+        let columns: Vec<serde_json::Value> = if columns.trim().is_empty() {
+            Vec::new()
+        } else {
+            serde_json::from_str(&columns).map_err(failure)?
+        };
+        Ok(!columns.is_empty())
+    }
+    /// Bring each named table to its contract name: renamed from what it was called, so every
+    /// row stays (never dropped, never copied); a table already under its name is left alone.
+    /// Two tables, old and new, both there: the new one is used and the old one kept as it is.
+    async fn move_tables(
+        &mut self,
+        named: &crate::layout::Layout,
+        own: &crate::layout::Layout,
+    ) -> Result<(), Error> {
+        for (role, new, was) in self.names.moves(named, own, &self.table)? {
+            if self.moved.contains(&new) {
+                continue;
+            }
+            if !self.exists(&new).await? {
+                for old in was {
+                    if self.exists(&old).await? {
+                        let template = self.plan.rename_table.clone().ok_or_else(|| {
+                            Error::Detail(format!(
+                                "{role}: this database profile cannot rename {old} to {new}"
+                            ))
+                        })?;
+                        let sql = render(
+                            &template,
+                            &BTreeMap::from([("from".into(), old), ("to".into(), new.clone())]),
+                        )?;
+                        self.driver.statement(&sql).await?;
+                        break;
+                    }
+                }
+            }
+            self.moved.insert(new);
+        }
+        Ok(())
+    }
+    /// The history tables' FOREIGN KEY constraints, once each: identities already in the table
+    /// are filled in first; rows already there that would break a reference are counted and
+    /// reported, never deleted (the constraint then holds for new rows only).
+    async fn link(&mut self, layout: &crate::layout::Layout) -> Result<(), Error> {
+        let links = crate::context_layout::foreign_keys(layout, &self.table, &self.plan)?;
+        let mut missing = Vec::new();
+        for step in crate::context_layout::link_plans(&links, &self.plan)? {
+            if self.linked.contains(&step.name) {
+                continue;
+            }
+            let there = match &step.exists {
+                Some(query) => self
+                    .driver
+                    .scalar(query)
+                    .await?
+                    .is_some_and(|n| n.trim() != "0"),
+                None => false,
+            };
+            if there {
+                self.linked.insert(step.name);
+            } else {
+                missing.push(step);
+            }
+        }
+        // Every identity table filled from the rows already there before any constraint.
+        for step in &missing {
+            if let Some(sql) = &step.backfill {
+                self.driver.statement(sql).await?;
+            }
+        }
+        for step in missing {
+            for sql in &step.add {
+                self.driver.statement(sql).await?;
+            }
+            let broken: u64 = self
+                .driver
+                .scalar(&step.violations)
+                .await?
+                .and_then(|n| n.trim().parse().ok())
+                .unwrap_or(0);
+            if broken > 0 {
+                let why = format!(
+                    "{}.{}: {broken} rows already there name an id {} never had; kept, not deleted; the foreign key holds for new rows",
+                    step.table, step.column, step.target
+                );
+                eprintln!("{why}");
+                self.reports.push(why);
+            } else {
+                for sql in &step.validate {
+                    self.driver.statement(sql).await?;
+                }
+            }
+            self.linked.insert(step.name);
         }
         Ok(())
     }
@@ -510,6 +670,15 @@ impl<D: Database> Database for Planned<D> {
         };
         let readings = self.layout.table(&self.table)?;
         let mut items = Vec::new();
+        // What adding a foreign key found, first.
+        if skip == 0 {
+            items.extend(self.reports.iter().map(|text| {
+                kyubi_adapter_contract::adapter_sink::ArrivedItem {
+                    place: "foreign keys".into(),
+                    text: text.clone(),
+                }
+            }));
+        }
         // One bounded read per row: the far side answers one value per query.
         for offset in skip..skip + limit.get() {
             let sql = render(
@@ -536,8 +705,20 @@ impl<D: Database> Database for Planned<D> {
         if lines == self.lines.as_slice() {
             return Ok(());
         }
+        let (names, columns) = crate::names::Names::split(lines, &self.plan)?;
         // A table keeps writing a column no line maps: its NOT NULL columns refuse a gap.
-        self.layout = crate::mapped::reshape(&self.proposal, lines, crate::mapped::Unmapped::Keep)?;
+        let own = crate::mapped::reshape(&self.proposal, &columns, crate::mapped::Unmapped::Keep)?;
+        let named = names.apply(&own, None);
+        if names != self.names {
+            self.moved.clear();
+            self.linked.clear();
+            self.reports.clear();
+        }
+        self.names = names;
+        // Tables the layout lists move to their contract names before anything is created.
+        self.move_tables(&named, &own).await?;
+        self.own = own;
+        self.layout = named;
         self.lines = lines.to_vec();
         // A column the lines name for the first time is added to the readings table.
         self.prepare().await
@@ -572,7 +753,13 @@ impl<D: Database> Database for Planned<D> {
         for sql in preparation {
             self.driver.statement(&render(sql, &self.base()?)?).await?;
         }
-        for sql in crate::context_layout::prepare(&self.layout, &self.table, &self.plan)? {
+        // Context tables Kyubi creates are made with the first snapshot (preflight), under the
+        // names the contract in force gives them: made here, before the contract's lines
+        // arrive, they would come back under their old names after every restart.
+        let mut ahead = self.layout.clone();
+        ahead.context.retain(|t| t.existing);
+        ahead.identities.clear();
+        for sql in crate::context_layout::prepare(&ahead, &self.table, &self.plan)? {
             self.driver.statement(&sql).await?;
         }
         // The readings' FOREIGN KEY to the point register, once.
@@ -621,7 +808,10 @@ impl<D: Database> Database for Planned<D> {
     }
     async fn preflight(&mut self, row: &Row) -> Result<(), Error> {
         if let Some(snapshot) = &row.context {
-            let layout = self.layout.project(&snapshot.schema)?;
+            let layout = self.projected(&snapshot.schema)?;
+            // Tables derived from the schema move to their contract names first.
+            let own = self.own.project(&snapshot.schema)?;
+            self.move_tables(&layout, &own).await?;
             crate::existing::validate(&mut self.driver, &self.plan, &layout, &self.table).await?;
             for sql in crate::context_layout::prepare(&layout, &self.table, &self.plan)? {
                 self.driver.statement(&sql).await?;
@@ -630,6 +820,7 @@ impl<D: Database> Database for Planned<D> {
             for sql in crate::current::views(&layout, &self.table, &self.plan, snapshot)? {
                 self.driver.statement(&sql).await?;
             }
+            self.link(&layout).await?;
         }
         Ok(())
     }
@@ -642,7 +833,7 @@ impl<D: Database> Database for Planned<D> {
     }
     async fn put(&mut self, row: &Row) -> Result<(), Error> {
         let layout = if let Some(snapshot) = &row.context {
-            self.layout.project(&snapshot.schema)?
+            self.projected(&snapshot.schema)?
         } else {
             self.layout.clone()
         };
@@ -1649,11 +1840,16 @@ mod existing_tests {
                     driver,
                     plan,
                     proposal: layout.clone(),
+                    own: layout.clone(),
                     lines: Vec::new(),
                     layout,
                     table: "fixture".into(),
                     registered: Default::default(),
                     registering: Default::default(),
+                    names: Default::default(),
+                    moved: Default::default(),
+                    linked: Default::default(),
+                    reports: Vec::new(),
                 };
                 let result = database.prepare().await;
                 if permission || mode == crate::context_layout::History::AppendOnly {
@@ -1691,11 +1887,16 @@ mod existing_tests {
                 driver,
                 plan,
                 proposal: layout.clone(),
+                own: layout.clone(),
                 lines: Vec::new(),
                 layout,
                 table: "fixture".into(),
                 registered: Default::default(),
                 registering: Default::default(),
+                names: Default::default(),
+                moved: Default::default(),
+                linked: Default::default(),
+                reports: Vec::new(),
             };
             let cause = database.prepare().await.unwrap_err().to_string();
             assert!(cause.contains("fixture_assets"), "{cause}");
@@ -1738,10 +1939,15 @@ mod added_column_tests {
                 .unwrap()
                 .clone(),
             lines: Vec::new(),
+            own: crate::layout::Layout::parse(include_str!("../layouts/default.toml")).unwrap(),
             layout: crate::layout::Layout::parse(include_str!("../layouts/default.toml")).unwrap(),
             table: "fixture".into(),
             registered: Default::default(),
             registering: Default::default(),
+            names: Default::default(),
+            moved: Default::default(),
+            linked: Default::default(),
+            reports: Vec::new(),
         };
         database.prepare().await.unwrap();
         database.driver.statements

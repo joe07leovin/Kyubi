@@ -31,6 +31,17 @@ pub struct EdgeField {
     pub required: bool,
 }
 
+/// One table a tables-style edge schema proposes a readable name for: its role (`asset.current`,
+/// `part.history`, `asset.ids`) and the name proposed. The owner can change the name.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EdgeTable {
+    /// What the table holds, as the output's layout names it: `<entity>.<current|history|ids>`.
+    pub role: String,
+    /// The readable name proposed.
+    pub name: String,
+}
+
 /// An edge schema: a two-way profile to the central schema, pack data, versioned.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -58,6 +69,9 @@ pub struct EdgeSchema {
     /// Its fields.
     #[serde(default)]
     pub field: Vec<EdgeField>,
+    /// The tables it proposes readable names for (tables style only).
+    #[serde(default)]
+    pub table: Vec<EdgeTable>,
 }
 
 /// How to read a REST catalog's own description of itself: the paths the output asks, and
@@ -148,6 +162,19 @@ impl EdgeSchema {
                 }
             }
         }
+        let mut roles = BTreeSet::new();
+        let mut tables = BTreeSet::new();
+        for t in &self.table {
+            crate::names::role(&t.role)
+                .and_then(|()| crate::names::check(&t.name, &settings.names))
+                .map_err(|e| Refused::new(format!("edge schema {id}: {e}")))?;
+            if !roles.insert(t.role.as_str()) || !tables.insert(t.name.as_str()) {
+                return Err(Refused::new(format!(
+                    "edge schema {id}: table {} or {} twice",
+                    t.role, t.name
+                )));
+            }
+        }
         for kind in self.native.values() {
             if !central.has_type(kind) {
                 return Err(Refused::new(format!(
@@ -171,6 +198,12 @@ impl EdgeSchema {
     #[must_use]
     pub fn field(&self, name: &str) -> Option<&EdgeField> {
         self.field.iter().find(|f| f.name == name)
+    }
+
+    /// The table a role names, if this schema proposes one.
+    #[must_use]
+    pub fn table(&self, role: &str) -> Option<&EdgeTable> {
+        self.table.iter().find(|t| t.role == role)
     }
 
     /// `id@version`, the name a contract cites.

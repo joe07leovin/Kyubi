@@ -2504,6 +2504,14 @@ impl Plant {
                     state.contracts.line(output, field, part.as_deref());
                     state.setup.clone()
                 }
+                SetupEdit::ContractTable {
+                    output,
+                    table,
+                    name,
+                } => {
+                    state.contracts.table(output, table, name)?;
+                    state.setup.clone()
+                }
                 SetupEdit::ContractProposal { output } => {
                     state.contracts.proposal(output);
                     state.setup.clone()

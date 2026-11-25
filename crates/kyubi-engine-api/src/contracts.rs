@@ -46,6 +46,25 @@ pub struct ContractView {
     pub losses: Vec<String>,
     /// Its lines.
     pub lines: Vec<ContractLine>,
+    /// Its tables' names (SQL outputs); empty keeps the names the output always used.
+    #[serde(default)]
+    pub tables: Vec<ContractTable>,
+}
+
+/// One table's name in a contract: what it holds, its name in the database, who set it, and why
+/// it carries a suffix when another contract in the same database holds the plain name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContractTable {
+    /// `<entity>.current`, `<entity>.history` or `<entity>.ids`.
+    pub role: String,
+    /// The table's name in the database.
+    pub name: String,
+    /// `proposed`, or the person who set it.
+    pub by: String,
+    /// Why the name carries a suffix; absent when it does not.
+    #[serde(default)]
+    pub why: Option<String>,
 }
 
 /// One line of the map: a central part to an output field.

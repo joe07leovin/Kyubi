@@ -83,3 +83,44 @@ from = "latest_value"
 name = "current.time"
 type = "time"
 from = "latest_time"
+
+# Readable table names Kyubi proposes for the context layout (the owner can change each on the
+# map). `<entity>.ids` is the identity table of that entity's history: its line gives the history
+# tables real FOREIGN KEY constraints. A name is suffixed only when another contract in the same
+# database holds it.
+[[table]]
+role = "asset.current"
+name = "assets_current"
+[[table]]
+role = "asset.history"
+name = "assets_history"
+[[table]]
+role = "asset.ids"
+name = "assets_ids"
+[[table]]
+role = "part.current"
+name = "parts_current"
+[[table]]
+role = "part.history"
+name = "parts_history"
+[[table]]
+role = "part.ids"
+name = "parts_ids"
+[[table]]
+role = "point.current"
+name = "points_current"
+[[table]]
+role = "point.history"
+name = "points_history"
+[[table]]
+role = "point.ids"
+name = "points_ids"
+[[table]]
+role = "flow.current"
+name = "flows_current"
+[[table]]
+role = "flow.history"
+name = "flows_history"
+[[table]]
+role = "flow.ids"
+name = "flows_ids"

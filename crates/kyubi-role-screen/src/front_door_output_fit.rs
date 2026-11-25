@@ -104,7 +104,11 @@ impl Ports {
             let contract = match before {
                 Some(c) if c.base == schema.cite() => c,
                 previous => {
-                    let mut c = Contract::propose(&output.id, schema, &central, None);
+                    // Readable table names; a suffix only where another output in the same
+                    // database already holds the name (earlier in this draft, or signed).
+                    let taken = shared_names(draft, &output.id, &out, &folder, &settings)?;
+                    let mut c = Contract::propose(&output.id, schema, &central, None)
+                        .clear_of(&taken, &settings);
                     c.version = previous.map_or(1, |p| p.version.saturating_add(1));
                     c
                 }
@@ -226,17 +230,18 @@ impl Ports {
                 .as_ref()
                 .or(f.contract.as_ref())
                 .and_then(|c| library.get(c.base.split('@').next().unwrap_or_default()));
-            // The model grew: a fresh proposal maps lines the signed contract does not.
+            // The model grew: a fresh proposal maps lines the signed contract does not, or names
+            // tables it does not (an output signed before names keeps its own until signed).
             let proposal = match (&signed, schema) {
                 (Some(signed), Some(schema)) => {
-                    let mut p = Contract::propose(&f.output, schema, &central, None);
-                    p.version = signed.version.saturating_add(1);
+                    let taken = shared_names(&draft, &f.output, &[], &folder, &settings)
+                        .map_err(|_| api::Error::Unavailable)?;
+                    let p = proposed(&f.output, signed, schema, &central, &taken, &settings);
                     let had: BTreeSet<_> =
                         signed.line.iter().map(|l| (&l.part, &l.field)).collect();
-                    p.line
-                        .iter()
-                        .any(|l| !had.contains(&(&l.part, &l.field)))
-                        .then_some(p)
+                    (p.line.iter().any(|l| !had.contains(&(&l.part, &l.field)))
+                        || p.table.len() != signed.table.len())
+                    .then_some(p)
                 }
                 _ => None,
             };
@@ -266,13 +271,18 @@ impl Ports {
         edit: &api::SetupEdit,
         by: &str,
     ) -> Result<(), api::Error> {
-        let (output, line) = match edit {
+        let (output, line, table) = match edit {
             api::SetupEdit::ContractLine {
                 output,
                 field,
                 part,
-            } => (output, Some((field.as_str(), part.as_deref()))),
-            api::SetupEdit::ContractProposal { output } => (output, None),
+            } => (output, Some((field.as_str(), part.as_deref())), None),
+            api::SetupEdit::ContractProposal { output } => (output, None, None),
+            api::SetupEdit::ContractTable {
+                output,
+                table,
+                name,
+            } => (output, None, Some((table.as_str(), name.as_str()))),
             _ => return Err(api::Error::InvalidRequest),
         };
         let view = self.contracts_view()?;
@@ -295,31 +305,34 @@ impl Ports {
         let schema = library
             .get(current.base.split('@').next().unwrap_or_default())
             .ok_or(api::Error::Unavailable)?;
-        let proposed = match line {
-            Some((field, part)) => kyubi_output_mapping::with_line(&current, field, part, by),
-            None => {
+        let (_, draft) = self.setup_draft()?;
+        let taken = shared_names(&draft, output, &[], &folder, &settings)
+            .map_err(|_| api::Error::Unavailable)?;
+        let proposed = match (line, table) {
+            (Some((field, part)), _) => kyubi_output_mapping::with_line(&current, field, part, by),
+            (None, Some((role, name))) => {
+                kyubi_output_mapping::with_table(&current, role, name, by)
+            }
+            (None, None) => {
                 let shown = shown.proposal.as_ref().ok_or(api::Error::Conflict)?;
-                let mut p = Contract::propose(output, schema, &central, None);
-                if kyubi_output_mapping::contract_view(&{
-                    let mut v = p.clone();
-                    v.version = current.version.saturating_add(1);
-                    v
-                })
-                .digest
-                    != shown.digest
-                {
+                let mut p = proposed(output, &current, schema, &central, &taken, &settings);
+                if kyubi_output_mapping::contract_view(&p).digest != shown.digest {
                     return Err(api::Error::Conflict);
                 }
                 p.losses = current.losses.clone();
                 p
             }
         };
+        // A name another contract in the same database holds is refused, never shared.
+        proposed.clash(&taken).map_err(|e| {
+            tracing::info!("contract change for {output} refused: {e}");
+            api::Error::InvalidRequest
+        })?;
         let reviewed = Contract::review(Some(&current), proposed, schema, &central, &settings)
             .map_err(|e| {
                 tracing::info!("contract change for {output} refused: {e}");
                 api::Error::InvalidRequest
             })?;
-        let (_, draft) = self.setup_draft()?;
         let target = kyubi_output_mapping::Target {
             accepts: central.groups().iter().map(|g| g.name.clone()).collect(),
             style: schema.style.clone(),
@@ -373,6 +386,67 @@ impl Ports {
             by,
         )
     }
+}
+
+/// Kyubi's proposal for an output with a signed contract: the lines the model gives now, the
+/// signed contract's table names kept as they are (a rename is the owner's change), and names
+/// for the tables it does not name yet, clear of `taken`.
+fn proposed(
+    output: &str,
+    signed: &Contract,
+    schema: &kyubi_output_mapping::EdgeSchema,
+    central: &Central,
+    taken: &std::collections::BTreeMap<String, String>,
+    settings: &kyubi_output_mapping::Settings,
+) -> Contract {
+    let mut p = Contract::propose(output, schema, central, None).clear_of(taken, settings);
+    p.version = signed.version.saturating_add(1);
+    for t in &mut p.table {
+        if let Some(kept) = signed.table.iter().find(|s| s.role == t.role) {
+            kept.clone_into(t);
+        }
+    }
+    p
+}
+
+/// The table names held by the other outputs of `draft` that write into the same database as
+/// `output`: their contract decided earlier in this check (`decided`), else their signed one.
+fn shared_names(
+    draft: &api::SetupDraft,
+    output: &str,
+    decided: &[OutputFit],
+    folder: &std::path::Path,
+    settings: &kyubi_output_mapping::Settings,
+) -> Result<std::collections::BTreeMap<String, String>, String> {
+    let Some(me) = draft.outputs.iter().find(|o| o.id == output) else {
+        return Ok(std::collections::BTreeMap::new());
+    };
+    let mut held = Vec::new();
+    for other in draft.outputs.iter().filter(|o| o.id != output) {
+        if !kyubi_output_mapping::same_database(
+            (&me.adapter, &me.values),
+            (&other.adapter, &other.values),
+            &settings.names,
+        ) {
+            continue;
+        }
+        if let Some(c) = decided
+            .iter()
+            .find(|f| f.output == other.id)
+            .and_then(|f| f.contract.clone())
+        {
+            held.push(c);
+        } else if let Some(c) = kyubi_collector::output_contracts::signed(
+            folder.parent().unwrap_or(folder),
+            &other.id,
+            settings,
+        )
+        .map_err(|e| format!("{e:#}"))?
+        {
+            held.push(c);
+        }
+    }
+    Ok(kyubi_output_mapping::taken(&held))
 }
 
 /// Keep each output's contract in `folder`, with the loss the signer accepted recorded in it.
@@ -445,6 +519,7 @@ mod tests {
             base: "postgres-context@1".into(),
             losses: BTreeSet::new(),
             line: vec![],
+            table: vec![],
         };
         let loses = OutputFit {
             output: "test-db".into(),

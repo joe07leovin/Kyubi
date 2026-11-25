@@ -31,14 +31,31 @@ impl kyubi_sink_process::ContractCheck for Check {
         self.contract.cite()
     }
     fn lines(&self) -> Vec<kyubi_adapter_contract::adapter_sink::MappedLine> {
-        self.contract
+        use kyubi_adapter_contract::adapter_sink::MappedLine;
+        let mut lines: Vec<MappedLine> = self
+            .contract
             .line
             .iter()
-            .map(|l| kyubi_adapter_contract::adapter_sink::MappedLine {
+            .map(|l| MappedLine {
                 part: l.part.clone(),
                 field: l.field.clone(),
             })
-            .collect()
+            .collect();
+        // Table names travel as lines too (the package reads `table:` and `renamed:` parts;
+        // they are no central part, so no other package acts on them).
+        for t in &self.contract.table {
+            lines.push(MappedLine {
+                part: format!("table:{}", t.role),
+                field: t.name.clone(),
+            });
+            if let Some(from) = &t.from {
+                lines.push(MappedLine {
+                    part: format!("renamed:{}", t.role),
+                    field: from.clone(),
+                });
+            }
+        }
+        lines
     }
     fn describe_every(&self) -> Duration {
         Duration::from_millis(self.settings.describe_every_ms)
@@ -152,6 +169,13 @@ mod tests {
         .unwrap();
         let check = check(dir.path(), "test-db").unwrap().unwrap();
         assert_eq!(check.cite(), "test-db@1");
+        // The contract's table names reach the package as `table:` lines.
+        assert!(
+            check
+                .lines()
+                .iter()
+                .any(|l| l.part == "table:asset.current" && l.field == "assets_current")
+        );
         assert!(!check.containers().is_empty());
         // The target as it is: every mapped field with its own type name.
         let native_of = |kind: &str| {
@@ -189,6 +213,7 @@ mod tests {
             base: "no-such-schema@1".into(),
             losses: BTreeSet::new(),
             line: vec![],
+            table: vec![],
         };
         kyubi_fs::save(
             &dir.path().join(FOLDER).join("x.json"),

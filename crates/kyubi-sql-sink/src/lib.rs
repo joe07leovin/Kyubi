@@ -9,6 +9,8 @@ pub mod derive;
 pub mod existing;
 pub mod layout;
 pub mod mapped;
+/// A signed contract's table names: checked, applied, and renamed to (rows kept).
+pub mod names;
 pub mod readable;
 use async_trait::async_trait;
 use kyubi_core::{Envelope, LogId, SeqId};
@@ -595,6 +597,9 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
     }
 }
 
+/// The readable-names and history-foreign-key walk every SQL package runs on a real server.
+#[cfg(feature = "test-support")]
+pub mod names_walk;
 /// Shared installed-process fixture lifecycle; transport simulators are package-owned.
 #[cfg(feature = "test-support")]
 #[allow(clippy::unwrap_used, clippy::expect_used)]

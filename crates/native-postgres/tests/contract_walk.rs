@@ -314,3 +314,74 @@ async fn a_changed_line_changes_the_column_written_and_what_arrived_reads_it_bac
         items.len()
     );
 }
+
+#[tokio::test]
+#[ignore = "needs an installed PostgreSQL (initdb)"]
+async fn readable_names_rename_keeping_rows_and_history_tables_get_real_foreign_keys() {
+    let Some((_server, port)) = start() else {
+        panic!("no PostgreSQL installed under /usr/lib/postgresql");
+    };
+    let mut settings = native_postgres::DOCUMENTS
+        .declaration()
+        .unwrap()
+        .initial_draft()
+        .unwrap();
+    for (k, v) in [
+        ("host", "127.0.0.1".to_owned()),
+        ("port", port.to_string()),
+        ("database", "example".to_owned()),
+        ("tls", "disabled".to_owned()),
+    ] {
+        settings.values.insert(k.into(), v);
+    }
+    let mut credentials = CredentialValues::new();
+    for (field, value) in [("username", "owner"), ("password", "owner-pass")] {
+        credentials.insert(
+            field.into(),
+            SecretValue::new(value.into(), std::num::NonZeroUsize::new(256).unwrap()).unwrap(),
+        );
+    }
+    kyubi_sql_sink::names_walk::walk::<native_postgres::Postgres>(
+        &native_postgres::DOCUMENTS,
+        &settings,
+        &credentials,
+        "example_n",
+        "",
+    )
+    .await;
+    // The constraints as Postgres holds them, after the walk.
+    let (client, connection) = tokio_postgres::connect(&conninfo(port), tokio_postgres::NoTls)
+        .await
+        .unwrap();
+    let task = tokio::spawn(connection);
+    let held: Vec<(String, bool)> = client
+        .query(
+            "SELECT conrelid::regclass::text || '>' || confrelid::regclass::text, convalidated FROM pg_constraint WHERE contype='f' AND conrelid::regclass::text LIKE '%_history' ORDER BY 1",
+            &[],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| (r.get(0), r.get(1)))
+        .collect();
+    for wanted in [
+        "assets_history>assets_ids",
+        "parts_history>parts_ids",
+        "parts_history>assets_ids",
+        "points_history>points_ids",
+        "points_history>assets_ids",
+    ] {
+        assert!(held.iter().any(|(n, _)| n == wanted), "{wanted}: {held:?}");
+    }
+    // The constraint a kept row breaks stays unchecked for old rows; the others are checked.
+    assert!(
+        held.iter()
+            .any(|(n, v)| n == "assets_history>assets_ids" && *v)
+    );
+    assert!(
+        held.iter()
+            .any(|(n, v)| n == "parts_history>assets_ids" && !*v)
+    );
+    task.abort();
+    println!("real PostgreSQL: history foreign keys {held:?}");
+}

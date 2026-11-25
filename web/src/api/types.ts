@@ -521,7 +521,9 @@ export type SetupEdit =
   /** Map one field of a signed output's contract from a central part, or unmap it (null). */
   | { readonly edit: 'contract_line'; readonly output: string; readonly field: string; readonly part: string | null }
   /** Sign the contract change Kyubi proposes for an output because the model grew. */
-  | { readonly edit: 'contract_proposal'; readonly output: string };
+  | { readonly edit: 'contract_proposal'; readonly output: string }
+  /** Rename one table of a signed SQL output's contract (reviewed, applied, sealed; rows kept). */
+  | { readonly edit: 'contract_table'; readonly output: string; readonly table: string; readonly name: string };
 
 /** The existing front-door status view, only the fields used by these screens. */
 export interface OutputView {
@@ -922,7 +924,9 @@ export interface SyntaxView { readonly grammar: string; readonly tokens: readonl
 
 /** Each output's mapping contract (docs/designs/output-mapping.md). */
 export interface ContractLine { readonly part: string; readonly field: string; readonly by: string }
-export interface ContractView { readonly cite: string; readonly base: string; readonly digest: string; readonly losses: readonly string[]; readonly lines: readonly ContractLine[] }
+/** One table's name in a SQL output's contract; `why` says why it carries a suffix. */
+export interface ContractTable { readonly role: string; readonly name: string; readonly by: string; readonly why: string | null }
+export interface ContractView { readonly cite: string; readonly base: string; readonly digest: string; readonly losses: readonly string[]; readonly lines: readonly ContractLine[]; /** Its tables' names (SQL outputs; the decoder always fills it). */ readonly tables?: readonly ContractTable[] }
 export type FitView =
   | { readonly state: 'takes_everything' }
   | { readonly state: 'loses'; readonly parts: readonly string[] }

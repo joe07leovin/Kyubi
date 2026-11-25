@@ -1587,6 +1587,17 @@ pub enum SetupEdit {
         /// The output.
         output: String,
     },
+    /// Rename one table of a signed SQL output's contract. Engine work: reviewed, applied as the
+    /// contract's next version and sealed; the output renames the table keeping its rows (never
+    /// a drop). A name another contract in the same database holds is refused.
+    ContractTable {
+        /// The output.
+        output: String,
+        /// The table's role (`asset.current`).
+        table: String,
+        /// Its new name.
+        name: String,
+    },
 }
 
 /// A secret as typed. Its debug form and its serialized form in any reply never show it.
@@ -2119,7 +2130,9 @@ impl SetupDraft {
             // The engine brings a configured connection in with `opened`: it reads the configuration.
             SetupEdit::Open { .. } => return Err(invalid),
             // Contract changes are engine work on the signed contract, never a draft edit.
-            SetupEdit::ContractLine { .. } | SetupEdit::ContractProposal { .. } => {
+            SetupEdit::ContractLine { .. }
+            | SetupEdit::ContractProposal { .. }
+            | SetupEdit::ContractTable { .. } => {
                 return Err(invalid);
             }
             SetupEdit::Test { id } | SetupEdit::Browse { id } => {
@@ -2172,6 +2185,7 @@ impl SetupDraft {
             | SetupEdit::Open { .. }
             | SetupEdit::ContractLine { .. }
             | SetupEdit::ContractProposal { .. }
+            | SetupEdit::ContractTable { .. }
             | SetupEdit::Sign {} => "",
         };
         next.parts.insert(part.to_owned(), change.clone());

@@ -20,6 +20,16 @@ pub fn contract_view(contract: &Contract) -> api::ContractView {
                 by: l.by.clone(),
             })
             .collect(),
+        tables: contract
+            .table
+            .iter()
+            .map(|t| api::ContractTable {
+                role: t.role.clone(),
+                name: t.name.clone(),
+                by: t.by.clone(),
+                why: t.why.clone(),
+            })
+            .collect(),
     }
 }
 
@@ -87,5 +97,27 @@ pub fn with_line(contract: &Contract, field: &str, part: Option<&str>, by: &str)
             by: by.into(),
         });
     }
+    next
+}
+
+/// A contract after one table renamed by `by`: the name it had becomes `from`, so the output
+/// renames the table (keeping its rows) once this version is signed. A role the contract did not
+/// name yet is added (the table keeps its rows under the output's own name until then).
+#[must_use]
+pub fn with_table(contract: &Contract, role: &str, name: &str, by: &str) -> Contract {
+    let mut next = contract.clone();
+    let old = next.table.iter().position(|t| t.role == role);
+    let from = old
+        .map(|i| next.table.remove(i))
+        .map(|t| t.name)
+        .filter(|n| n != name);
+    next.table.push(crate::TableLine {
+        role: role.into(),
+        name: name.into(),
+        by: by.into(),
+        from,
+        why: None,
+    });
+    next.table.sort();
     next
 }

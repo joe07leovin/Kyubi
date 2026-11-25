@@ -59,3 +59,23 @@ capability continue receiving their original record types only.
 
 Broker context names come from `config/publication-layout.toml`. Kafka uses its
 separate context stream, preserving the sealed-evidence topic representation.
+
+## Readable table names and foreign keys
+
+Like the labels on a filing cabinet: the drawers keep their papers when you relabel them.
+A SQL output's contract names its tables: `assets_current`, `parts_history`, `points_ids`
+and so on (the `_ids` tables give each history table real FOREIGN KEY constraints). A name
+gets a short suffix only when another output's contract in the same database already holds
+it, and the contract says why. An output signed before names keeps its old names until you
+sign a contract that renames them; the rename keeps every row (never a drop), and delivery
+resumes where it stopped. On a machine with PostgreSQL installed:
+
+```text
+cargo test -p native-postgres --test contract_walk -- --ignored --nocapture readable_names
+```
+
+Expect `names walk: example_n_assets -> assets_history (2 rows kept), resumed 3 -> 5, ...`
+and the foreign keys Postgres holds. When it goes wrong: a name with quotes, spaces or a
+reserved word (`select`) is refused before anything runs; a row already there that names an
+id no row ever had is kept and reported first in "What arrived" (the key then holds for new
+rows only).

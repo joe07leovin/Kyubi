@@ -795,6 +795,20 @@
           ],
           "losses": [
             "relationship"
+          ],
+          "tables": [
+            {
+              "by": "proposed",
+              "name": "assets_current",
+              "role": "asset.current",
+              "why": null
+            },
+            {
+              "by": "proposed",
+              "name": "parts_current_1a2b3c4d",
+              "role": "part.current",
+              "why": "parts_current is already used by archive-db in the same database"
+            }
           ]
         },
         "fields": [
@@ -823,7 +837,8 @@
           "cite": "example-db@3",
           "digest": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
           "lines": [],
-          "losses": []
+          "losses": [],
+          "tables": []
         }
       },
       {
@@ -2104,6 +2119,12 @@
     {
       "edit": "contract_proposal",
       "output": "example-db"
+    },
+    {
+      "edit": "contract_table",
+      "name": "plant_assets",
+      "output": "example-db",
+      "table": "asset.current"
     }
   ],
   "signal_names": {

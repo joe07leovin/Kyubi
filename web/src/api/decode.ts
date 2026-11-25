@@ -1,6 +1,6 @@
 // The one checked boundary: every byte from the engine is parsed here into the types in
 // types.ts or refused. Type assertions are allowed in this file only, and only after a check.
-import type { SiteLevelChoice, DraftCertificate, ContractLine, ContractView, FitView, MapField, MapPart, ArrivedRow, OutputArrivedView, OutputContractView, OutputContractsView,
+import type { SiteLevelChoice, DraftCertificate, ContractLine, ContractTable, ContractView, FitView, MapField, MapPart, ArrivedRow, OutputArrivedView, OutputContractView, OutputContractsView,
   NamePattern, PatternPosition, PatternValue, PatternColumn, MeasureProposal, PositionProposal, PatternRow, TagPatternView, SyntaxToken, SyntaxDiagnostic, SyntaxSuggestion, SyntaxView,
   GroupBy,
   NameGroup,
@@ -730,6 +730,8 @@ export const uploadView = object<UploadView>({ digest: text, name: text, media_t
 const contractView = object<ContractView>({
   cite: text, base: text, digest: text, losses: list(text),
   lines: list(object<ContractLine>({ part: text, field: text, by: text })),
+  // Absent from an engine older than table names: none named.
+  tables: (value, path) => (value === undefined ? [] : list(object<ContractTable>({ role: text, name: text, by: text, why: nullable(text) }))(value, path)),
 });
 /** A fit is one of four states; each carries only its own fields. */
 const fitView: Decoder<FitView> = (value, path) => {

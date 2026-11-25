@@ -891,13 +891,16 @@ impl Ports {
             self.opened(&draft, id, person, now)?;
         } else if matches!(
             edit,
-            api::SetupEdit::ContractLine { .. } | api::SetupEdit::ContractProposal { .. }
+            api::SetupEdit::ContractLine { .. }
+                | api::SetupEdit::ContractProposal { .. }
+                | api::SetupEdit::ContractTable { .. }
         ) {
             // A contract change is checked against the contract in force when it is applied
             // (a stale one refused); here only that the output has one.
             let output = match &edit {
                 api::SetupEdit::ContractLine { output, .. }
-                | api::SetupEdit::ContractProposal { output } => output,
+                | api::SetupEdit::ContractProposal { output }
+                | api::SetupEdit::ContractTable { output, .. } => output,
                 _ => unreachable!("matched above"),
             };
             if !self
@@ -970,7 +973,9 @@ impl Ports {
         let person = caller.person.as_ref().ok_or(api::Error::Unauthorized)?;
         if matches!(
             edit,
-            api::SetupEdit::ContractLine { .. } | api::SetupEdit::ContractProposal { .. }
+            api::SetupEdit::ContractLine { .. }
+                | api::SetupEdit::ContractProposal { .. }
+                | api::SetupEdit::ContractTable { .. }
         ) {
             return self.change_contract(edit, person.as_str());
         }
