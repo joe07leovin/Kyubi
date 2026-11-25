@@ -530,6 +530,7 @@ const shots = {
     await p.getByRole('table', { name: 'Writes waiting for approval' }).waitFor();
   },
   'decisions.built': (p) => open(p, '#/decisions'),
+  'decisions-names.built': (p) => open(p, '#/decisions?filter=names'),
   'decisions-learning.built': (p) => open(p, '#/decisions?filter=learning'),
   'learning.built': (p) => open(p, '#/learning'),
   'learning-curve.built': (p) => open(p, '#/learning?pack=pump-curve'),

@@ -499,6 +499,10 @@ export const en = {
     filters: 'What to decide', all: 'All', kinds: { names: 'Names', rules: 'Rules', relationships: 'Relationships', ontology: 'Ontology', writes: 'Writes', learning: 'Learning' },
     columns: { what: 'What', proposes: 'Kyubi proposes', sure: 'Sure', action: 'Your answer' },
     names: 'Names', noMachine: 'No machine yet', notSure: 'not sure',
+    /** What a person can do when the naming pattern does not place a part of the name. */
+    notInPattern: (part: string, level: string) => `${part} is not in the naming pattern yet: say what it is (${/^[aeiou]/i.test(level) ? 'an' : 'a'} ${level.toLowerCase()}?)`,
+    groupCount: (n: number) => `${count(n)} ${n === 1 ? 'name' : 'names'}`,
+    confirmGroup: (n: number, what: string) => `Confirm ${count(n)} in ${what}`,
     learningKind: 'Learning', learningWaiting: (n: number) => `${plural(n, 'model version', 'model versions')} waiting for approval`,
     version: (label: string, version: string) => `${label} · ${version}`, approve: 'Approve', refuse: 'Refuse',
     approveOf: (what: string) => `Approve ${what}`, refuseOf: (what: string) => `Refuse ${what}`,

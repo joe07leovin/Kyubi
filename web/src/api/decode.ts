@@ -313,6 +313,8 @@ const unsureTag = object<UnsureTag>({
   ask: text,
   questions: list(text),
   shifted_at_ms: nullable(count),
+  unmatched: (value, path) => (value === undefined ? '' : text(value, path)),
+  missing: (value, path) => (value === undefined ? [] : list(text)(value, path)),
 });
 
 const evidenceKind = object<EvidenceKind>({ id: text, label: text, needs_shift: flag });

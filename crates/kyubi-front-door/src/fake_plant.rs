@@ -569,6 +569,25 @@ impl Plant {
             },
             questions: Vec::new(),
             shifted_at_ms: tag.problems().is_empty().then_some(at_ms),
+            unmatched: if tag.problems().is_empty() {
+                String::new()
+            } else {
+                let parts: Vec<&str> = tag
+                    .name
+                    .split(|c: char| !c.is_alphanumeric())
+                    .filter(|p| !p.is_empty())
+                    .collect();
+                parts
+                    .iter()
+                    .find(|part| !tag.cells.values().any(|v| v.eq_ignore_ascii_case(part)))
+                    .or_else(|| parts.first())
+                    .map_or_else(String::new, |p| (*p).to_owned())
+            },
+            missing: COLUMNS
+                .iter()
+                .filter(|(c, _)| tag.cells.get(*c).is_none_or(String::is_empty))
+                .map(|(_, h)| (*h).to_owned())
+                .collect(),
         }
     }
 

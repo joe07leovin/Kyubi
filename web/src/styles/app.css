@@ -930,6 +930,8 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .decision-group strong { margin-inline-end: var(--space-3); font-weight: var(--weight-strong); }
 .decision-group .help { font-weight: var(--weight-regular); }
 .decision-what { overflow-wrap: anywhere; }
+.decision-why { display: block; margin-top: var(--space-1); }
+.decisions-head > th { white-space: nowrap; vertical-align: bottom; }
 /* One line per decision as in v27: the name, then its address quiet and small beside it. */
 .decision-what + .mono { margin-left: var(--space-2); font: var(--type-caption); font-family: var(--font-data); }
 .decisions td .mono { display: block; font: var(--type-caption); font-family: var(--font-data); }

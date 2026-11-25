@@ -4658,3 +4658,15 @@ fn a_refused_place_says_why() {
         Some(api::Error::Refused(api::Reason::RequiredLevelEmpty))
     );
 }
+
+#[test]
+fn the_part_of_a_name_the_pattern_does_not_place_is_the_one_asked_about() {
+    // `GAA5/pHValue` with only the signal placed: GAA5 is what a person is asked to say.
+    assert_eq!(super::unplaced_part("GAA5/pHValue", &["pHValue"]), "GAA5");
+    // Placed values match whole parts, in any case, and inside a placed value's own parts.
+    assert_eq!(super::unplaced_part("ga-aa5_PV", &["GA", "pv"]), "aa5");
+    assert_eq!(super::unplaced_part("TT101_PV", &["TT101 PV"]), "TT101");
+    // Nothing to split: the name itself.
+    assert_eq!(super::unplaced_part("LIC100", &[]), "LIC100");
+    assert_eq!(super::unplaced_part("", &[]), "");
+}
