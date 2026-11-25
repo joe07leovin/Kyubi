@@ -69,6 +69,7 @@ pub(crate) mod schema_settings;
 /// The site settings.
 pub mod settings;
 pub(crate) mod site_settings;
+pub(crate) mod source_positions;
 /// The state folder beside the configuration.
 pub mod state;
 /// The collection workspace: configured sources and their edits.

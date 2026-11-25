@@ -1,6 +1,6 @@
-//! The trend read side behind the door: a `kyubi-trend` thread follows the sealed log from its
-//! first record through the shared follower (the same one the profiler uses) and keeps the
-//! buckets; a trend query reads them. Settings: config/trend.toml or the site's copy.
+//! The trend read side behind the door: a `kyubi-trend` thread follows the sealed log through the
+//! shared follower (the same one the profiler uses) and keeps the buckets; a trend query reads
+//! them. It starts where the last run kept it, else from the log's first record (audit N11). Settings: config/trend.toml or the site's copy.
 
 use std::path::Path;
 use std::sync::{Arc, RwLock, mpsc};
@@ -36,6 +36,8 @@ impl TrendSide {
         let policy = kyubi_collector::settings::effective(config)?;
         let dir = kyubi_collector::log_view::log_dir(config, None);
         let worker = Arc::downgrade(&side);
+        let config = config.to_owned();
+        let keep = crate::front_door_resume::KEEP_EVERY;
         std::thread::Builder::new()
             .name("kyubi-trend".into())
             .spawn(move || {
@@ -43,8 +45,8 @@ impl TrendSide {
                     return;
                 };
                 let mut reader = None;
-                // From the first record: the read side is rebuilt from the log at every start.
                 let mut follower = Follower::default();
+                let mut bookmark = crate::front_door_resume::Bookmark::new(&config, "trend", keep);
                 loop {
                     if reader.is_none() {
                         reader = kyubi_collector::log_view::open_with_policy(
@@ -53,6 +55,15 @@ impl TrendSide {
                             &owners,
                         )
                         .ok();
+                        if let (Some(reader), Some(side)) = (&reader, worker.upgrade())
+                            && let Ok(mut trends) = side.trends.write()
+                        {
+                            follower = runtime.block_on(bookmark.open(
+                                &mut *trends,
+                                reader,
+                                Follower::default(),
+                            ));
+                        }
                     }
                     let Some(side) = worker.upgrade() else {
                         return;
@@ -68,6 +79,7 @@ impl TrendSide {
                         {
                             caught_up = step.caught_up;
                         }
+                        runtime.block_on(bookmark.keep(&follower, &*trends, reader));
                     }
                     drop(side);
                     let wait = if caught_up { refresh } else { Duration::ZERO };

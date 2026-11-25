@@ -1,6 +1,8 @@
 //! The screens' read sides on the raw log (flows, and the log's own account): one thread
-//! follows the sealed log from its first record through the shared follower, feeding each side
-//! one record at a time; a look reads them. Rebuilt from the log at every start.
+//! follows the sealed log through the shared follower, feeding each side one record at a time;
+//! a look reads them. They start where the last run kept them, else from the log's first
+//! record; learning, which keeps nothing of its own here, reads the newest `scan_records`
+//! (audit N11).
 
 use std::path::Path;
 use std::sync::{Arc, RwLock, mpsc};
@@ -21,6 +23,34 @@ impl Feed for Sides {
     fn feed(&mut self, envelope: &Envelope) {
         self.flows.feed(envelope);
         self.kept.feed(envelope);
+    }
+}
+
+impl crate::front_door_resume::Resume for Sides {
+    fn save(&self) -> Vec<u8> {
+        let flows = self.flows.save();
+        let mut bytes = (flows.len() as u64).to_be_bytes().to_vec();
+        bytes.extend_from_slice(&flows);
+        bytes.extend_from_slice(&self.kept.save());
+        bytes
+    }
+    fn resume(&mut self, saved: &[u8]) -> bool {
+        let Some((len, rest)) = saved.split_first_chunk::<8>() else {
+            return false;
+        };
+        let Some(len) = usize::try_from(u64::from_be_bytes(*len))
+            .ok()
+            .filter(|len| *len <= rest.len())
+        else {
+            return false;
+        };
+        let (flows, kept) = rest.split_at(len);
+        let (mut new_flows, mut new_kept) = (self.flows.clone(), self.kept.clone());
+        if !(new_flows.resume(flows) && new_kept.resume(kept)) {
+            return false;
+        }
+        (self.flows, self.kept) = (new_flows, new_kept);
+        true
     }
 }
 
@@ -64,6 +94,7 @@ impl ScreenReads {
         let (flows, writes): (FlowSettings, WriteSettings) = (screens.flows, screens.writes);
         let packs = crate::front_door_learning::packs(config);
         let max_versions = screens.learning_versions.get();
+        let scan = screens.scan_records.get();
         let reads = Arc::new(Self {
             learning: RwLock::new(LearningSide {
                 engine: kyubi_learning::Learning::new(
@@ -85,6 +116,7 @@ impl ScreenReads {
         let dir = kyubi_collector::log_view::log_dir(config, None);
         let worker = Arc::downgrade(&reads);
         let config = config.to_owned();
+        let keep = crate::front_door_resume::KEEP_EVERY;
         std::thread::Builder::new()
             .name("screen-reads".into())
             .spawn(move || {
@@ -96,6 +128,7 @@ impl ScreenReads {
                 let mut write_reader = None;
                 let mut write_follower = Follower::default();
                 let mut learning_follower = Follower::default();
+                let mut bookmark = crate::front_door_resume::Bookmark::new(&config, "reads", keep);
                 loop {
                     if reader.is_none() {
                         reader = kyubi_collector::log_view::open_with_policy(
@@ -104,6 +137,19 @@ impl ScreenReads {
                             &owners,
                         )
                         .ok();
+                        if let Some(reader) = &reader {
+                            learning_follower =
+                                runtime.block_on(crate::front_door_resume::newest(reader, scan));
+                            if let Some(reads) = worker.upgrade()
+                                && let Ok(mut sides) = reads.sides.write()
+                            {
+                                follower = runtime.block_on(bookmark.open(
+                                    &mut *sides,
+                                    reader,
+                                    Follower::default(),
+                                ));
+                            }
+                        }
                     }
                     let Some(reads) = worker.upgrade() else {
                         return;
@@ -118,19 +164,21 @@ impl ScreenReads {
                         {
                             caught_up = step.caught_up;
                         }
+                        runtime.block_on(bookmark.keep(&follower, &*sides, reader));
                     }
                     if let Some(reader) = &reader
                         && let Ok(mut learning) = reads.learning.write()
                     {
                         if let Some(bindings) = learning.pending.take() {
                             // Start again over the new bindings: the sealed results first (the
-                            // learning log), then the raw log from its first record.
+                            // learning log), then the newest `scan_records` of the raw log.
                             learning.engine = kyubi_learning::Learning::new(
                                 learning.packs.clone(),
                                 bindings,
                                 learning.max_versions,
                             );
-                            learning_follower = Follower::default();
+                            learning_follower =
+                                runtime.block_on(crate::front_door_resume::newest(reader, scan));
                             match kyubi_collector::learning_log::read(&config, page) {
                                 Ok(rows) => {
                                     for row in &rows {

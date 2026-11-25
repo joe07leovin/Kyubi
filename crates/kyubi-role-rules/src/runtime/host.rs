@@ -99,9 +99,15 @@ impl Start for Prepared {
                         }
                     };
                     loop {
+                        // Wake just past the next whole interval of the wall clock, not one
+                        // interval after the last step: a step's own time made the ticks drift
+                        // and skip a second now and then, and a skipped boundary second was a
+                        // checkpoint not sealed, so a restart replayed back to the one before
+                        // (audit N11).
+                        let wait = until_next(kyubi_collector::log_view::now().get(), interval);
                         tokio::select! {
                             () = stop.cancelled() => break,
-                            () = tokio::time::sleep(interval) => {}
+                            () = tokio::time::sleep(wait) => {}
                         }
                         if let Err(error) =
                             running.step(kyubi_collector::log_view::now().get()).await
@@ -129,6 +135,20 @@ impl Start for Prepared {
             }) as BoxFuture<()>)
         })
     }
+}
+
+/// From `now_ms` to just past the next whole multiple of `interval` (the tick a capture then
+/// rounds down to is that multiple).
+fn until_next(now_ms: i64, interval: Duration) -> Duration {
+    let every = i64::try_from(interval.as_millis())
+        .unwrap_or(i64::MAX)
+        .max(1);
+    // Exactly on a whole interval (the step ended there): that one is the next tick.
+    let to_next = match now_ms.rem_euclid(every) {
+        0 => 0,
+        into => every - into,
+    };
+    Duration::from_millis(u64::try_from(to_next).unwrap_or(0) + 1)
 }
 
 /// The bus's watchdog thread, and the sender whose drop ends it.

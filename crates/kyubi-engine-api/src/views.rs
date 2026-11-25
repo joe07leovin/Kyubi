@@ -519,6 +519,19 @@ pub struct ReadingsView {
     pub not_tracked: u64,
     /// Bounded page, ordered by point.
     pub page: Page<ReadingView>,
+    /// While the latest readings are still being read back from the log after a start: how
+    /// far. The page is empty then, so readings from before the stop are never shown as now.
+    pub replaying: Option<ReplayView>,
+}
+
+/// How far a read side has read the log back after a start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReplayView {
+    /// Records read so far.
+    pub read: u64,
+    /// Records it reads before it is current (to the head when it last looked).
+    pub of: u64,
 }
 
 /// One node of the plant tree; a leaf is a signal.

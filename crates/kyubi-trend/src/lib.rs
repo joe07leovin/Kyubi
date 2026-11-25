@@ -125,6 +125,30 @@ pub struct Counts {
     pub signals_over_limit: u64,
 }
 
+/// One ring as kept between starts: slots as (number, value bits, offset, count).
+#[derive(Serialize, Deserialize)]
+struct SavedRing {
+    newest: i64,
+    slots: Vec<(i64, [u64; 4], u32, u32)>,
+}
+
+/// One signal's rings as kept between starts.
+#[derive(Serialize, Deserialize)]
+struct SavedSeries {
+    source: String,
+    point: String,
+    rings: Vec<SavedRing>,
+}
+
+/// The read side as kept between starts.
+#[derive(Serialize, Deserialize)]
+struct Saved {
+    widths_ms: Vec<i64>,
+    series: Vec<SavedSeries>,
+    signals: usize,
+    counts: (u64, u64, u64, u64),
+}
+
 /// The trend read side.
 #[derive(Debug, Clone)]
 pub struct Trends {
@@ -260,6 +284,116 @@ impl Trends {
     /// The settings it runs with.
     pub fn settings(&self) -> &Settings {
         &self.settings
+    }
+
+    /// What a later start resumes from instead of reading the log again (audit N11). Values
+    /// are kept as their exact bits.
+    pub fn save(&self) -> Vec<u8> {
+        let series = self
+            .series
+            .iter()
+            .flat_map(|(source, points)| {
+                points.iter().map(move |(point, s)| SavedSeries {
+                    source: source.clone(),
+                    point: point.clone(),
+                    rings: s
+                        .rings
+                        .iter()
+                        .map(|r| SavedRing {
+                            newest: r.newest,
+                            slots: r
+                                .slots
+                                .iter()
+                                .map(|x| {
+                                    (
+                                        x.number,
+                                        [
+                                            x.min.to_bits(),
+                                            x.max.to_bits(),
+                                            x.sum.to_bits(),
+                                            x.last.to_bits(),
+                                        ],
+                                        x.last_offset,
+                                        x.count,
+                                    )
+                                })
+                                .collect(),
+                        })
+                        .collect(),
+                })
+            })
+            .collect();
+        let saved = Saved {
+            widths_ms: self.widths_ms.clone(),
+            series,
+            signals: self.signals,
+            counts: (
+                self.counts.kept,
+                self.counts.too_old,
+                self.counts.not_finite,
+                self.counts.signals_over_limit,
+            ),
+        };
+        serde_json::to_vec(&saved).unwrap_or_default()
+    }
+
+    /// Take up what [`Trends::save`] kept, when it was kept with these resolutions. False (and
+    /// nothing changed) for anything else.
+    pub fn resume(&mut self, saved: &[u8]) -> bool {
+        let Ok(saved) = serde_json::from_slice::<Saved>(saved) else {
+            return false;
+        };
+        let keeps: Vec<usize> = self
+            .settings
+            .resolution
+            .iter()
+            .map(|r| r.keep.get() as usize)
+            .collect();
+        if saved.widths_ms != self.widths_ms
+            || saved.series.iter().any(|s| {
+                s.rings.len() != keeps.len()
+                    || s.rings.iter().zip(&keeps).any(|(r, k)| r.slots.len() != *k)
+            })
+        {
+            return false;
+        }
+        let mut series: HashMap<String, HashMap<String, Series>> = HashMap::new();
+        for s in saved.series {
+            let rings = s
+                .rings
+                .into_iter()
+                .map(|r| Ring {
+                    newest: r.newest,
+                    slots: r
+                        .slots
+                        .into_iter()
+                        .map(|(number, [min, max, sum, last], last_offset, count)| Slot {
+                            number,
+                            min: f64::from_bits(min),
+                            max: f64::from_bits(max),
+                            sum: f64::from_bits(sum),
+                            last: f64::from_bits(last),
+                            last_offset,
+                            count,
+                        })
+                        .collect(),
+                })
+                .collect();
+            series
+                .entry(s.source)
+                .or_default()
+                .insert(s.point, Series { rings });
+        }
+        self.series = series;
+        self.signals = saved.signals;
+        let (kept, too_old, not_finite, signals_over_limit) = saved.counts;
+        self.counts = Counts {
+            kept,
+            too_old,
+            not_finite,
+            signals_over_limit,
+        };
+        true
     }
 
     /// What it has kept and what it has not.

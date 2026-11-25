@@ -16,6 +16,7 @@ mod front_door_field_ask;
 mod front_door_guard;
 mod front_door_learning;
 mod front_door_reads;
+mod front_door_resume;
 mod front_door_schema_ask;
 mod front_door_trend;
 mod plugins;

@@ -96,6 +96,7 @@ describe('Site tabs', () => {
       sources: [{ source: 'press-1', window_readings: 600, window_s: 60, reconnects_24h: 2, gaps_24h: 1, missing_ms_24h: 42_000, connected_since_ms: AT - 3_600_000, last_reading_ms: AT }],
       outputs: [{ output: 'plant-history', records_per_second: 120, acknowledged: 4096, sends: { shapes: ['kokonoe-json'], targets: [{ label: 'Table', value: 'readings' }], batch_records: 500 } }],
       not_tracked: 0,
+      replaying: null,
     };
     const { node } = engineFor({ 'look:sources': ok(site), 'look:readings': ok(readings), 'look:flows': ok(flows) }, <SiteScreen />);
     const { container } = render(node);

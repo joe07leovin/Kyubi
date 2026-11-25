@@ -450,6 +450,9 @@ pub async fn pipeline(
         dedupe_skew: setup.dedupe_skew,
         planning: setup.settings.planning,
         clock: setup.clock.clone(),
+        positions: Arc::new(crate::source_positions::SourcePositions::new(
+            &setup.state_dir,
+        )),
     };
     let (source_control, source_supervisor) =
         crate::run_sources::channel(stop.clone(), setup.settings, setup.clock.clone())?;
@@ -584,6 +587,8 @@ pub(crate) struct SourceFactory {
     dedupe_skew: Duration,
     planning: kyubi_adapter_contract::configuration::PlanningPolicy,
     clock: crate::engine_ports::Clock,
+    /// Each source's newest sealed position, kept between starts (audit N11).
+    positions: Arc<crate::source_positions::SourcePositions>,
 }
 impl SourceFactory {
     pub(crate) fn build_packages(
@@ -630,7 +635,7 @@ impl SourceFactory {
                 // files. Keep that preparation off live Tokio worker threads;
                 // creating a Source does not start a process or device intake.
                 let packages=context.packages.clone();
-                let position=match kyubi_core::source_position::last_sealed(&context.reader,&observed.id,origin).await {
+                let position=match context.positions.last_sealed(&context.reader,&observed.id,origin).await {
                     Ok(position)=>position,Err(_)=>{observed.fail();return FeedOutcome::Terminal("Source replay position could not be verified".into());}
                 };
                 tracing::info!(device=%observed.id, ms=resuming.elapsed().as_millis() as u64, "source resume point found");

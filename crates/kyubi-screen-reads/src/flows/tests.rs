@@ -243,3 +243,40 @@ async fn a_rebuild_from_the_log_equals_the_state_built_while_it_ran() {
     assert_eq!(rebuilt.views(NOW), live.views(NOW));
     assert!(live.view("line-0", NOW).unwrap().reconnects_24h > 0);
 }
+
+#[test]
+fn kept_flows_resume_to_what_reading_everything_gives() {
+    // Audit N11: a start takes up the kept side and reads only what came after it.
+    let records: Vec<Record> = (0..600)
+        .map(|i| {
+            reading(
+                if i % 3 == 0 { "press-1" } else { "press-2" },
+                NOW + i * 700,
+            )
+        })
+        .collect();
+    let mut chain = Chain::new(LogId::raw(EdgeId::new("edge-a").unwrap()));
+    let sealed: Vec<_> = records
+        .into_iter()
+        .map(|r| chain.append(r).unwrap())
+        .collect();
+    let (before, after) = sealed.split_at(300);
+    let mut whole = Flows::new(settings());
+    let mut first = Flows::new(settings());
+    for e in before {
+        whole.feed(e);
+        first.feed(e);
+    }
+    let mut resumed = Flows::new(settings());
+    assert!(resumed.resume(&first.save()));
+    for e in after {
+        whole.feed(e);
+        resumed.feed(e);
+    }
+    assert_eq!(resumed, whole);
+    let mut other = Flows::new(FlowSettings {
+        rate_window_s: settings().rate_window_s + 1,
+        ..settings()
+    });
+    assert!(!other.resume(&first.save()));
+}
