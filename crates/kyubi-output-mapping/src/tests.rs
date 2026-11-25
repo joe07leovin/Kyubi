@@ -19,18 +19,30 @@ fn all_groups(central: &Central) -> BTreeSet<String> {
     central.groups().iter().map(|g| g.name.clone()).collect()
 }
 
-/// The outputs the feature covers, by connector folder: each must carry a `[target]`.
-const OUTPUTS: [&str; 9] = [
-    "native-postgres",
-    "native-timescaledb",
-    "native-mysql",
-    "native-mariadb",
-    "native-sqlserver",
-    "native-mqtt",
-    "native-webhook",
-    "native-kafka",
-    "native-influxdb",
-];
+/// The outputs the feature covers, by connector folder, read from the cards: each card that
+/// shows itself as an output and names a default edge schema must carry a `[target]`.
+fn outputs() -> Vec<String> {
+    #[derive(serde::Deserialize)]
+    struct Shown {
+        #[serde(default)]
+        tags: Vec<String>,
+        edge_schema: Option<String>,
+    }
+    let mut folders = Vec::new();
+    for entry in std::fs::read_dir(root().join("connectors")).unwrap() {
+        let entry = entry.unwrap();
+        let Ok(text) = std::fs::read_to_string(entry.path().join("card.toml")) else {
+            continue;
+        };
+        let shown: Shown = toml::from_str(&text).unwrap();
+        if shown.edge_schema.is_some() && shown.tags.iter().any(|t| t == "Output") {
+            folders.push(entry.file_name().to_string_lossy().into_owned());
+        }
+    }
+    folders.sort();
+    assert!(!folders.is_empty(), "no output card names an edge schema");
+    folders
+}
 
 fn card(folder: &str) -> String {
     std::fs::read_to_string(root().join("connectors").join(folder).join("card.toml")).unwrap()
@@ -60,8 +72,8 @@ fn every_card_in_the_repository_reads_and_each_output_card_carries_a_target() {
                 .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         }
     }
-    for folder in OUTPUTS {
-        let target = Target::of_card(&card(folder), &central, &library).unwrap();
+    for folder in outputs() {
+        let target = Target::of_card(&card(&folder), &central, &library).unwrap();
         assert!(target.is_some(), "{folder} has no [target]");
     }
     assert_eq!(
@@ -78,12 +90,12 @@ fn every_card_in_the_repository_reads_and_each_output_card_carries_a_target() {
 fn per_card_contract_proposal_checks_and_fits_as_the_card_says() {
     let (central, settings, library) = setup();
     let held = all_groups(&central);
-    for folder in OUTPUTS {
-        let target = Target::of_card(&card(folder), &central, &library)
+    for folder in outputs() {
+        let target = Target::of_card(&card(&folder), &central, &library)
             .unwrap()
             .unwrap();
         let schema = library.get(&target.edge_schema).unwrap();
-        let proposal = Contract::propose(folder, schema, &central, None);
+        let proposal = Contract::propose(&folder, schema, &central, None);
         let reviewed = Contract::review(None, proposal, schema, &central, &settings).unwrap();
         let (contract, change) = Contract::apply(None, reviewed, "owner").unwrap();
         assert_eq!(contract.version, 1);

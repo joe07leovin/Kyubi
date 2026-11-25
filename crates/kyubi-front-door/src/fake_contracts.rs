@@ -100,6 +100,31 @@ impl Edits {
     }
 }
 
+/// One EXAMPLE output, from `fake_outputs.toml`.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Simulated {
+    name: String,
+    edge_schema: String,
+    #[serde(default)]
+    paused: Option<String>,
+    #[serde(default)]
+    shared: bool,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SimulatedOutputs {
+    output: Vec<Simulated>,
+}
+
+/// The EXAMPLE outputs; none when the file cannot be read (a test checks it can).
+fn simulated() -> Vec<Simulated> {
+    toml::from_str::<SimulatedOutputs>(include_str!("fake_outputs.toml"))
+        .map(|o| o.output)
+        .unwrap_or_default()
+}
+
 /// The central schema, the shipped limits and the edge-schema library beside the repository,
 /// as the simulator reads them for outputs and sources alike.
 pub(crate) fn library() -> Result<(Central, Settings, Library), Error> {
@@ -116,17 +141,15 @@ pub(crate) fn edited(edits: &Edits) -> Result<OutputContractsView, Error> {
     let mut outputs = Vec::new();
     // Contracts already made for the outputs in the simulated plant database.
     let mut database: Vec<Contract> = Vec::new();
-    for (name, schema, paused, shared) in [
-        ("simulated-output", "postgres-context", None, true),
-        (
-            "example-uns",
-            "uns-isa95",
-            Some("contract broken: `payload.value` is gone".to_owned()),
-            false,
-        ),
-        ("simulated-archive", "postgres-context", None, true),
-    ] {
-        let Some(schema) = library.get(schema) else {
+    for Simulated {
+        name,
+        edge_schema,
+        paused,
+        shared,
+    } in simulated()
+    {
+        let name = name.as_str();
+        let Some(schema) = library.get(&edge_schema) else {
             continue;
         };
         let taken = kyubi_output_mapping::taken(&database);
@@ -402,21 +425,27 @@ fn utc_text(ms: i64) -> String {
     format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
 }
 
-/// The simulated "What arrived": EXAMPLE rows for a SQL output, a plain refusal for one that
-/// cannot read back (as the real packages answer), paged by the shipped settings.
+/// The simulated "What arrived": EXAMPLE rows for a table output, the plain refusal a package
+/// that cannot read back gives for any other shape (as the real packages answer), paged by the
+/// shipped settings.
 pub(crate) fn arrived(
     output: &str,
     after: Option<&str>,
 ) -> Result<kyubi_engine_api::OutputArrivedView, Error> {
-    let settings = Settings::shipped().map_err(|_| Error::Unavailable)?;
+    let (_, settings, library) = library()?;
     let limit = settings.arrived.default.min(settings.arrived.max);
-    if output.contains("mqtt") {
+    let shown = simulated()
+        .into_iter()
+        .find(|o| o.name == output)
+        .ok_or(Error::NotFound)?;
+    let schema = library.get(&shown.edge_schema).ok_or(Error::Unavailable)?;
+    if schema.style != "tables" {
         return Ok(kyubi_engine_api::OutputArrivedView {
             output: output.to_owned(),
             items: vec![],
             next: None,
             unavailable: Some(
-                "an MQTT broker keeps no history to read back; subscribe to the output's topics to see what arrives".into(),
+                "EXAMPLE: this output cannot read back what arrived at its target".into(),
             ),
         });
     }
@@ -684,6 +713,12 @@ mod tests {
         assert!((now - at).abs() < 60_000, "read just now");
         let a = super::arrived("simulated-output", None).unwrap();
         assert!(a.items.iter().all(|i| i.place == "readings"));
+        let refused = super::arrived("example-uns", None).unwrap();
+        assert!(refused.items.is_empty() && refused.unavailable.is_some());
+        assert!(matches!(
+            super::arrived("nobody", None),
+            Err(kyubi_engine_api::Error::NotFound)
+        ));
         assert_eq!(super::utc_text(1_764_067_327_000), "2025-11-25T10:42:07Z");
         assert_eq!(super::utc_text(0), "1970-01-01T00:00:00Z");
     }

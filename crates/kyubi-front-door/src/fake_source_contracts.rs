@@ -1,8 +1,9 @@
 //! The simulated sources' inbound contracts, made by the real library from the shipped edge
 //! schemas (EXAMPLE sources, no plant names): the EXAMPLE PLC whose tags Site › Tags places by
-//! its naming pattern (no contract signed yet: Kyubi's proposal, every placement kept), and a
-//! Sparkplug-shaped source signed from its first births whose later births renamed a device and
-//! gave a metric a folder level: those tags wait as "contract broken", the rest keep flowing.
+//! its naming pattern (no contract signed yet: Kyubi's proposal, every placement kept), and the
+//! pushed sources of `fake_sources.toml`, each signed from its first births whose later births
+//! renamed a device and gave a metric a folder level: those tags wait as "contract broken", the
+//! rest keep flowing.
 //! Inbound contract edits apply here as the engine applies them (review, apply, next version).
 use crate::tag_pattern::Item;
 use kyubi_engine_api::{Error, NamePattern, SetupEdit, SourceContractsView};
@@ -12,25 +13,42 @@ use kyubi_output_mapping::{
 };
 use std::collections::BTreeMap;
 
-/// The Sparkplug-shaped EXAMPLE source.
-pub(crate) const SPARKPLUG: &str = "simulated-sparkplug";
 /// Who signed the simulator's first contract.
 const SIGNER: &str = "simulated person";
 
-/// The EXAMPLE Sparkplug points (group / edge node / device / metric) as first born.
-const BORN: [&str; 6] = [
-    "ExampleGroup/Edge1/Dev1/speed",
-    "ExampleGroup/Edge1/Dev1/temperature",
-    "ExampleGroup/Edge1/Dev2/level",
-    "ExampleGroup/Edge2/Dev3/pressure",
-    "ExampleGroup/Edge2/Dev3/flow",
-    "ExampleGroup/Edge2/Dev3/running",
-];
-/// Later births: a renamed device and a metric with a folder level.
-const LATER: [&str; 2] = [
-    "ExampleGroup/Edge1/Dev1b/speed",
-    "ExampleGroup/Edge2/Dev3/Motor/current",
-];
+/// One EXAMPLE pushed source, from `fake_sources.toml`.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Pushed {
+    name: String,
+    edge_schema: String,
+    born: Vec<String>,
+    later: Vec<String>,
+}
+
+impl Pushed {
+    /// Every name it sent: its first births, then the later ones.
+    fn names(&self) -> Vec<&str> {
+        self.born
+            .iter()
+            .chain(&self.later)
+            .map(String::as_str)
+            .collect()
+    }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PushedSources {
+    source: Vec<Pushed>,
+}
+
+/// The EXAMPLE pushed sources; none when the file cannot be read (a test checks it can).
+fn pushed() -> Vec<Pushed> {
+    toml::from_str::<PushedSources>(include_str!("fake_sources.toml"))
+        .map(|p| p.source)
+        .unwrap_or_default()
+}
 
 fn plain(names: &[&str]) -> Vec<SourceTag> {
     names
@@ -49,33 +67,38 @@ pub(crate) struct Sources {
 }
 
 impl Default for Sources {
-    /// The Sparkplug-shaped source signed from its first births.
+    /// Each pushed source signed from its first births.
     fn default() -> Self {
         let mut signed = BTreeMap::new();
-        if let Ok((central, settings, library)) = crate::fake_contracts::library()
-            && let Some(card) = library.get("sparkplug-paths")
-            && let Some(p) = propose_for(
-                SPARKPLUG,
-                &plain(&BORN),
-                Some(card),
-                None,
-                None,
-                None,
-                &central,
-                &settings,
-            )
-            && let Ok((s, _)) = source_edit(
-                None,
-                Some(&p),
-                &SourceEdit::Proposal {
-                    digest: &p.contract.digest(),
-                },
-                SIGNER,
-                &central,
-                &settings,
-            )
-        {
-            signed.insert(SPARKPLUG.to_owned(), s);
+        let Ok((central, settings, library)) = crate::fake_contracts::library() else {
+            return Self { signed };
+        };
+        for source in pushed() {
+            let born: Vec<&str> = source.born.iter().map(String::as_str).collect();
+            if let Some(card) = library.get(&source.edge_schema)
+                && let Some(p) = propose_for(
+                    &source.name,
+                    &plain(&born),
+                    Some(card),
+                    None,
+                    None,
+                    None,
+                    &central,
+                    &settings,
+                )
+                && let Ok((s, _)) = source_edit(
+                    None,
+                    Some(&p),
+                    &SourceEdit::Proposal {
+                        digest: &p.contract.digest(),
+                    },
+                    SIGNER,
+                    &central,
+                    &settings,
+                )
+            {
+                signed.insert(source.name, s);
+            }
         }
         Self { signed }
     }
@@ -103,23 +126,22 @@ fn sources<'a>(
         .first()
         .map(|i| i.tag.device.clone())
         .unwrap_or_default();
-    vec![
-        One {
-            tags: items
-                .iter()
-                .map(|i| source_tag(&i.name, i.placed, &i.cells, &i.guessed, &fallback))
-                .collect(),
-            source: plc,
-            card: None,
-            pattern: Some(pattern),
-        },
-        One {
-            source: SPARKPLUG.into(),
-            tags: plain(&[&BORN[..], &LATER[..]].concat()),
-            card: library.get("sparkplug-paths"),
-            pattern: None,
-        },
-    ]
+    let mut all = vec![One {
+        tags: items
+            .iter()
+            .map(|i| source_tag(&i.name, i.placed, &i.cells, &i.guessed, &fallback))
+            .collect(),
+        source: plc,
+        card: None,
+        pattern: Some(pattern),
+    }];
+    all.extend(pushed().into_iter().map(|p| One {
+        tags: plain(&p.names()),
+        card: library.get(&p.edge_schema),
+        source: p.name,
+        pattern: None,
+    }));
+    all
 }
 
 impl Sources {
@@ -237,10 +259,11 @@ impl Sources {
             .ok_or(Error::NotFound)?;
         let proposal = self.proposal(one, &library, &central, &settings);
         let signed = self.signed.get(source);
-        // The PLC's names carry their own newest value; the Sparkplug births carry EXAMPLE ones.
-        let mut records: Vec<(String, Option<String>, Option<i64>)> = if source == SPARKPLUG {
-            [&BORN[..], &LATER[..]]
-                .concat()
+        // The PLC's names carry their own newest value; a pushed source's births carry EXAMPLE
+        // ones.
+        let pushed = pushed().into_iter().find(|p| p.name == source);
+        let mut records: Vec<(String, Option<String>, Option<i64>)> = if let Some(p) = pushed {
+            p.names()
                 .iter()
                 .zip(0i64..)
                 .map(|(name, n)| {
@@ -297,7 +320,8 @@ impl Sources {
 
     /// Whether `source` is one the simulator has.
     pub(crate) fn has(&self, items: &[Item], source: &str) -> bool {
-        source == SPARKPLUG || items.first().is_some_and(|i| i.tag.device == source)
+        pushed().iter().any(|p| p.name == source)
+            || items.first().is_some_and(|i| i.tag.device == source)
     }
 }
 
@@ -409,8 +433,9 @@ mod tests {
     fn what_came_in_shows_names_as_received_marked_by_the_field_that_reads_them() {
         let items = crate::fake_tags::items(1_764_000_000_000);
         let sources = Sources::default();
+        let pushed = pushed().remove(0).name;
         let v = sources
-            .came_in(&items, &pattern(), SPARKPLUG, 1_764_000_000_000)
+            .came_in(&items, &pattern(), &pushed, 1_764_000_000_000)
             .unwrap();
         assert_eq!(v.total, 8);
         // Newest first, every record with its time.
