@@ -3034,6 +3034,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-lease"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "kyubi-fs",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
 name = "kyubi-mapping-csv"
 version = "0.1.0"
 dependencies = [
