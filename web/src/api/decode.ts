@@ -625,7 +625,7 @@ export const progress: Decoder<Progress> = (value, path) => {
         total: nullable(count)(value.total, `${path}.total`),
       };
     case 'failed':
-      return { state: 'failed', error: errorCode(value.error, `${path}.error`) };
+      return { state: 'failed', error: errorCode(value.error, `${path}.error`), ...(isRecord(value.error) && typeof value.error.refused === 'string' ? { reason: value.error.refused } : {}) };
     default:
       throw new ShapeError(`${path}.state`);
   }

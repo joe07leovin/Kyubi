@@ -235,7 +235,7 @@ export type Progress =
   | { readonly state: 'queued' }
   | { readonly state: 'running'; readonly completed: number; readonly total: number | null }
   | { readonly state: 'complete' }
-  | { readonly state: 'failed'; readonly error: ErrorCode };
+  | { readonly state: 'failed'; readonly error: ErrorCode; readonly reason?: string };
 
 export type MappingEdit =
   | { readonly edit: 'confirm'; readonly tag: TagRef; readonly evidence?: string; readonly asked_at_ms?: number }
