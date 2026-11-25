@@ -37,7 +37,7 @@ impl Limits {
     /// # Errors
     /// The shipped file is not valid.
     pub fn shipped() -> Result<Self, Error> {
-        kyubi_process::data::toml("sandbox.toml", include_str!("../sandbox.toml"))
+        kyubi_package_data::toml("sandbox.toml", include_str!("../sandbox.toml"))
             .map_err(|_| Error::Settings)
     }
 }

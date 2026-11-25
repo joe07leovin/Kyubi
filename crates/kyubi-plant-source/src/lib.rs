@@ -33,7 +33,7 @@ pub struct Policy {
 }
 /// Decode reviewed runtime data in one shared place, with an explicit compiled default.
 pub fn document<T: serde::de::DeserializeOwned>(key: &str, default: &str) -> Result<T, String> {
-    kyubi_source_process::data::toml(key, default)
+    kyubi_package_data::toml(key, default)
 }
 /// Translation bounds for one package, from its own policy.
 pub fn limits(p: &Policy) -> kyubi_clr::Limits {
@@ -225,7 +225,7 @@ pub fn disconnected<T>(_: T) -> SourceFailure {
 }
 /// Positive bounded bytes for a lossless JSON payload.
 pub fn json<T: serde::Serialize>(value: &T, limit: usize) -> Result<Vec<u8>, SourceFailure> {
-    kyubi_process::encode_bounded(value, limit).map_err(|_| SourceFailure::Budget)
+    kyubi_json::encode_bounded(value, limit).map_err(|_| SourceFailure::Budget)
 }
 /// One native reading event, retaining device flags and time.
 pub fn reading(

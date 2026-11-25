@@ -129,5 +129,5 @@ impl JsonSnapshot {
     }
 }
 fn select<'a>(value: &'a RawValue, path: &[String]) -> Result<&'a RawValue, SnapshotError> {
-    kyubi_process::json::select(value, path).ok_or(SnapshotError::Invalid)
+    kyubi_json::select(value, path).ok_or(SnapshotError::Invalid)
 }

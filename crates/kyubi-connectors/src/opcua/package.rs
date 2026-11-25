@@ -23,7 +23,7 @@ use std::{collections::BTreeMap, io::Read, num::NonZeroUsize, path::PathBuf};
 /// Default implementation identity belongs to this package, never to the engine.
 /// Package-owned far-side version declarations.
 pub fn compatibility() -> Result<kyubi_adapter_contract::adapter_versions::Compatibility, String> {
-    kyubi_source_process::data::json(
+    kyubi_package_data::json(
         "versions.json",
         include_str!("../../../../connectors/native-opcua/versions.json"),
     )
@@ -51,7 +51,7 @@ pub fn manifest(artifact: String, sha256: String, bytes: u64) -> Result<AdapterM
         protocol: "opcua",
         compatibility: compatibility()?,
         performance: Some(
-            kyubi_source_process::data::toml(
+            kyubi_package_data::toml(
                 "rating.toml",
                 include_str!("../../../../connectors/native-opcua/rating.toml"),
             )

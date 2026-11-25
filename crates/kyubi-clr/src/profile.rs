@@ -508,7 +508,7 @@ impl Profile {
                         );
                     }
                     name => {
-                        let child = kyubi_process::json::select(&value, &[name.to_owned()])
+                        let child = kyubi_json::select(&value, &[name.to_owned()])
                             .ok_or(Error::Wire("records missing"))?;
                         next.push((member, child.to_owned()));
                     }
@@ -820,7 +820,7 @@ impl Language for Profile {
                     .map(|(member, record)| {
                         bounded(&record, self.limits.depth, self.limits.fields)?;
                         let select = |path: &[String], _: bool| {
-                            Ok(kyubi_process::json::select(&record, path).map(ToOwned::to_owned))
+                            Ok(kyubi_json::select(&record, path).map(ToOwned::to_owned))
                         };
                         self.record(&select, member, &wire.path)
                     })

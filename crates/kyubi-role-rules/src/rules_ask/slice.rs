@@ -193,7 +193,7 @@ fn collect(
         }
     }
     check_items(&slice, limits)?;
-    if kyubi_process::encode_bounded(&slice, limits.slice_bytes).is_err() {
+    if kyubi_json::encode_bounded(&slice, limits.slice_bytes).is_err() {
         bail!("The matching site context exceeds its configured byte limit");
     }
     Ok(slice)

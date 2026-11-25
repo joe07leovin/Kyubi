@@ -1,0 +1,15 @@
+[package]
+name = "kyubi-json"
+description = "Bounded JSON serialization and exact raw value selection, using Serde and zeroize."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+zeroize.workspace = true
+
+[lints]
+workspace = true

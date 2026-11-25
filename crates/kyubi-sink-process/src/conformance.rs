@@ -1311,7 +1311,7 @@ pub async fn adaptive<F: Fixture + 'static>(fixture: Arc<F>) {
         .unwrap()
         .unwrap();
     drop(replay);
-    let one = kyubi_process::encode_bounded(&first.to_bytes(), usize::MAX)
+    let one = kyubi_json::encode_bounded(&first.to_bytes(), usize::MAX)
         .unwrap()
         .len()
         + 1;

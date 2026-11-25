@@ -26,7 +26,7 @@ use tokio::time::Instant;
 /// Installed implementation identity, independent of the source namespace.
 /// Package-owned far-side version declarations.
 pub fn compatibility() -> Result<kyubi_adapter_contract::adapter_versions::Compatibility, String> {
-    kyubi_source_process::data::json(
+    kyubi_package_data::json(
         "versions.json",
         include_str!("../../../connectors/native-iec104/versions.json"),
     )
@@ -50,7 +50,7 @@ pub fn manifest(artifact: String, sha256: String, bytes: u64) -> Result<AdapterM
         protocol: "iec104",
         compatibility: compatibility()?,
         performance: Some(
-            kyubi_source_process::data::toml(
+            kyubi_package_data::toml(
                 "rating.toml",
                 include_str!("../../../connectors/native-iec104/rating.toml"),
             )

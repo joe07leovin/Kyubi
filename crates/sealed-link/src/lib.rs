@@ -65,21 +65,21 @@ struct Policy {
     protocol: String,
 }
 fn policy() -> Result<Policy, Error> {
-    kyubi_sink_process::data::toml(
+    kyubi_package_data::toml(
         "policy.toml",
         include_str!("../../../connectors/sealed-link/policy.toml"),
     )
     .map_err(Error::Document)
 }
 fn delivery() -> Result<DeliveryPolicy, Error> {
-    kyubi_sink_process::data::toml(
+    kyubi_package_data::toml(
         "delivery.toml",
         include_str!("../../../connectors/sealed-link/delivery.toml"),
     )
     .map_err(Error::Document)
 }
 fn compatibility() -> Result<Compatibility, Error> {
-    kyubi_sink_process::data::toml(
+    kyubi_package_data::toml(
         "versions.toml",
         include_str!("../../../connectors/sealed-link/versions.toml"),
     )
@@ -87,7 +87,7 @@ fn compatibility() -> Result<Compatibility, Error> {
 }
 fn declaration() -> Result<SetupAdapter, Error> {
     Ok(compatibility()?.setup(
-        kyubi_sink_process::data::toml(
+        kyubi_package_data::toml(
             "setup.toml",
             include_str!("../../../connectors/sealed-link/setup.toml"),
         )
@@ -103,7 +103,7 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
     struct Credentials {
         credentials: Vec<CredentialDeclaration>,
     }
-    let credentials: Credentials = kyubi_sink_process::data::toml(
+    let credentials: Credentials = kyubi_package_data::toml(
         "credentials.toml",
         include_str!("../../../connectors/sealed-link/credentials.toml"),
     )
@@ -119,7 +119,7 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
         },
         declaration()?,
         delivery()?,
-        kyubi_sink_process::data::toml(
+        kyubi_package_data::toml(
             "rating.toml",
             include_str!("../../../connectors/sealed-link/rating.toml"),
         )
@@ -204,7 +204,7 @@ impl Session {
         })
     }
     async fn exchange(&self, request: Request) -> Result<Reply, Error> {
-        let bytes = kyubi_process::encode_bounded(&request, self.policy.request_bytes.get())?;
+        let bytes = kyubi_json::encode_bounded(&request, self.policy.request_bytes.get())?;
         let body = kyubi_http_sink::confirmed_body(
             self.client
                 .post(self.endpoint.clone())
@@ -213,7 +213,7 @@ impl Session {
             self.policy.response_bytes,
         )
         .await?;
-        if !kyubi_process::json::within_depth(&body, self.policy.json_depth.get()) {
+        if !kyubi_json::within_depth(&body, self.policy.json_depth.get()) {
             return Err(Error::Refused("response nesting exceeds its budget"));
         }
         Ok(serde_json::from_slice(&body)?)

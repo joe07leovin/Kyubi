@@ -11,6 +11,7 @@ name = "kyubi-fins-adapter"
 path = "src/main.rs"
 
 [dependencies]
+kyubi-package-data.workspace = true
 kyubi-package.workspace = true
 kyubi-adapter-contract.workspace = true
 kyubi-core.workspace = true
@@ -29,7 +30,6 @@ kyubi-core = { workspace = true, features = ["test-support"] }
 proptest.workspace = true
 tempfile.workspace = true
 kyubi-config.workspace = true
-kyubi-process.workspace = true
 kyubi-security.workspace = true
 kyubi-wal.workspace = true
 futures-util.workspace = true

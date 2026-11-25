@@ -124,7 +124,7 @@ impl Source {
                 executable: std::fs::canonicalize(artifact).map_err(|e| e.to_string())?,
                 arguments: vec![],
                 // The plugin reads the same reviewed package data as this host.
-                environment: kyubi_process::data::environment(),
+                environment: kyubi_package_data::environment(),
             },
             limits.process,
         )

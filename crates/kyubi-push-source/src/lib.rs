@@ -84,11 +84,11 @@ pub struct Documents {
 impl Documents {
     /// Decode the explicit package policy.
     pub fn policy(&self) -> Result<Policy, String> {
-        kyubi_source_process::data::toml("policy.toml", self.policy)
+        kyubi_package_data::toml("policy.toml", self.policy)
     }
     /// Decode the package-owned setup form.
     pub fn declaration(&self) -> Result<SetupAdapter, String> {
-        let mut setup: SetupAdapter = kyubi_source_process::data::toml("setup.toml", self.setup)?;
+        let mut setup: SetupAdapter = kyubi_package_data::toml("setup.toml", self.setup)?;
         let policy = self.policy()?;
         if let Some(field) = setup
             .fields
@@ -103,7 +103,7 @@ impl Documents {
     /// sealed-through receipt: an HTTP success is a delivery receipt to the sender.
     pub fn compatibility(&self) -> Result<Compatibility, String> {
         let mut compatibility: Compatibility =
-            kyubi_source_process::data::toml("versions.toml", self.versions)?;
+            kyubi_package_data::toml("versions.toml", self.versions)?;
         if !compatibility
             .speaks
             .iter()
@@ -189,10 +189,7 @@ impl Documents {
         m.position_bytes = NonZeroUsize::new(TOKEN_BYTES);
         m.protocols = vec![self.policy()?.namespace];
         m.compatibility = self.compatibility()?;
-        m.performance = Some(kyubi_source_process::data::toml(
-            "rating.toml",
-            self.rating,
-        )?);
+        m.performance = Some(kyubi_package_data::toml("rating.toml", self.rating)?);
         if let EntryPoint::Native { arguments, .. } = &mut m.entry {
             *arguments = [
                 "--request-bytes",
@@ -327,7 +324,7 @@ pub fn identity(bytes: &[u8]) -> String {
 }
 /// Serialize an observation under the package sample byte limit.
 pub fn payload(value: &impl serde::Serialize, p: &Policy) -> Result<Vec<u8>, Issue> {
-    kyubi_process::encode_bounded(value, p.sample_bytes.get())
+    kyubi_json::encode_bounded(value, p.sample_bytes.get())
         .map_err(|_| Issue::new(0, "sample_byte_budget"))
 }
 struct App<C> {

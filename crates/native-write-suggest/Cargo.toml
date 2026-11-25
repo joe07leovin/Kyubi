@@ -11,6 +11,7 @@ package = true
 name = "native-write-suggest"
 path = "src/main.rs"
 [dependencies]
+kyubi-package-data.workspace = true
 kyubi-hex.workspace = true
 kyubi-package.workspace = true
 kyubi-sql-sink = { path = "../kyubi-sql-sink" }
@@ -19,7 +20,6 @@ kyubi-adapter-contract.workspace = true
 kyubi-credentials.workspace = true
 kyubi-rules-contract.workspace = true
 kyubi-sink-process.workspace = true
-kyubi-process.workspace = true
 kyubi-fs.workspace = true
 async-trait.workspace = true
 serde.workspace = true

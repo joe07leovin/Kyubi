@@ -152,7 +152,7 @@ impl Documents {
     /// # Errors
     /// The document is malformed or a translation bound is zero.
     pub fn policy(&self) -> Result<Policy, String> {
-        let policy: Policy = kyubi_source_process::data::toml("policy.toml", self.policy)?;
+        let policy: Policy = kyubi_package_data::toml("policy.toml", self.policy)?;
         policy.limits.validate().map_err(|e| e.to_string())?;
         if !policy.keep_alive_ms.get().is_multiple_of(1000) {
             return Err("keep_alive_ms must be whole seconds".into());
@@ -163,7 +163,7 @@ impl Documents {
     /// # Errors
     /// The documents are malformed.
     pub fn declaration(&self) -> Result<SetupAdapter, String> {
-        let mut setup: SetupAdapter = kyubi_source_process::data::toml("setup.toml", self.setup)?;
+        let mut setup: SetupAdapter = kyubi_package_data::toml("setup.toml", self.setup)?;
         let policy = self.policy()?;
         if let Some(field) = setup
             .fields
@@ -178,8 +178,7 @@ impl Documents {
     /// # Errors
     /// The document is malformed.
     pub fn compatibility(&self) -> Result<Compatibility, String> {
-        let mut c: Compatibility =
-            kyubi_source_process::data::toml("versions.toml", self.versions)?;
+        let mut c: Compatibility = kyubi_package_data::toml("versions.toml", self.versions)?;
         if !c.speaks.iter().any(|r| r.label == POSITION_LABEL) {
             c.speaks.push(VersionRule {
                 label: POSITION_LABEL.into(),
@@ -236,10 +235,7 @@ impl Documents {
         m.position_bytes = NonZeroUsize::new(u64::MAX.ilog10() as usize + 1);
         m.protocols = vec![self.policy()?.namespace];
         m.compatibility = self.compatibility()?;
-        m.performance = Some(kyubi_source_process::data::toml(
-            "rating.toml",
-            self.rating,
-        )?);
+        m.performance = Some(kyubi_package_data::toml("rating.toml", self.rating)?);
         if let EntryPoint::Native { arguments, .. } = &mut m.entry {
             *arguments = [
                 "--request-bytes",
@@ -282,7 +278,7 @@ pub fn language(name: &str, policy: &Policy) -> Result<Loaded, SourceFailure> {
         .iter()
         .find(|(n, _)| *n == name)
         .map_or("", |(_, text)| *text);
-    let text = kyubi_process::data::text(&format!("languages/{name}"), shipped).map_err(config)?;
+    let text = kyubi_package_data::text(&format!("languages/{name}"), shipped).map_err(config)?;
     if text.is_empty() {
         return Err(SourceFailure::Configuration);
     }

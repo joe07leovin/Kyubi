@@ -1,5 +1,5 @@
 //! Shared strict JSON decoding and bounded serialization for wire adapters.
-pub(crate) use kyubi_process::encode_bounded;
+pub(crate) use kyubi_json::encode_bounded;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 

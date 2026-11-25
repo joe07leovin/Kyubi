@@ -38,7 +38,7 @@ impl Drafter for PackageDrafter {
     async fn draft(&self, request: &Request<'_>, partial: Partial<'_>) -> Result<Drafted, Failure> {
         use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
         let started = Instant::now();
-        let request = kyubi_process::encode_bounded(request, self.request_bytes)
+        let request = kyubi_json::encode_bounded(request, self.request_bytes)
             .map_err(|_| Failure::Invalid)?;
         tracing::info!(bytes = request.len(), provider = %self.name, "Sending an Ask request");
         let permit = self.admission.acquire().map_err(|_| Failure::Unavailable)?;

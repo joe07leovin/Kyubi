@@ -35,7 +35,7 @@ pub fn compatibility(
         Format::Json => "versions.json",
         Format::Sparkplug => "sparkplug-versions.json",
     };
-    kyubi_sink_process::data::json(
+    kyubi_package_data::json(
         key,
         match format {
             Format::Json => include_str!("../../../connectors/native-mqtt/versions.json"),
@@ -48,7 +48,7 @@ pub fn compatibility(
 }
 /// The same policy is emitted into the reviewed manifest and captured by the server.
 pub fn policy() -> Result<DeliveryPolicy, String> {
-    kyubi_sink_process::data::toml(
+    kyubi_package_data::toml(
         "delivery.toml",
         include_str!("../../../connectors/native-mqtt/delivery.toml"),
     )
@@ -60,7 +60,7 @@ pub fn declaration(format: Format) -> Result<SetupAdapter, String> {
         Format::Json => "json-setup.toml",
         Format::Sparkplug => "sparkplug-setup.toml",
     };
-    kyubi_sink_process::data::toml(
+    kyubi_package_data::toml(
         key,
         match format {
             Format::Json => include_str!("../../../connectors/native-mqtt/json-setup.toml"),
@@ -90,7 +90,7 @@ pub fn manifest(
         },
         declaration(format)?,
         policy()?,
-        kyubi_sink_process::data::toml(
+        kyubi_package_data::toml(
             "rating.toml",
             include_str!("../../../connectors/native-mqtt/rating.toml"),
         )
@@ -228,7 +228,7 @@ impl<T: KokonoeTransport> Package<T> {
             })
     }
     fn persist_topics(&self) -> Result<(), Error> {
-        let bytes = kyubi_process::encode_bounded(
+        let bytes = kyubi_json::encode_bounded(
             &self.owned_topics,
             usize::try_from(self.cache_bytes).map_err(|_| Error::Protocol)?,
         )
@@ -720,7 +720,7 @@ struct CredentialMetadata {
     credentials: Vec<kyubi_credentials::CredentialDeclaration>,
 }
 fn credentials() -> Result<Vec<kyubi_credentials::CredentialDeclaration>, String> {
-    kyubi_sink_process::data::toml::<CredentialMetadata>(
+    kyubi_package_data::toml::<CredentialMetadata>(
         "credentials.toml",
         include_str!("../../../connectors/native-mqtt/credentials.toml"),
     )

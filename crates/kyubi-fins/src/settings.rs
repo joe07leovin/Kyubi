@@ -10,9 +10,9 @@ use std::{
 };
 pub(crate) fn declaration(id: &str) -> Result<SetupAdapter, String> {
     let mut d: SetupDeclaration =
-        kyubi_source_process::data::toml("setup.toml", include_str!("setup.toml"))
+        kyubi_package_data::toml("setup.toml", include_str!("setup.toml"))
             .map_err(|_| "Invalid setup declaration")?;
-    let security: SetupDeclaration = kyubi_source_process::data::toml(
+    let security: SetupDeclaration = kyubi_package_data::toml(
         "package-security.toml",
         include_str!("package-security.toml"),
     )
@@ -24,7 +24,7 @@ pub(crate) fn declaration(id: &str) -> Result<SetupAdapter, String> {
 }
 pub(crate) fn channel_declaration(id: &str) -> Result<SetupAdapter, String> {
     let mut d: SetupDeclaration =
-        kyubi_source_process::data::toml("source-setup.toml", include_str!("source-setup.toml"))
+        kyubi_package_data::toml("source-setup.toml", include_str!("source-setup.toml"))
             .map_err(|_| "Invalid point declaration")?;
     d.adapter.id = format!("{id}-channel");
     d.validate().map_err(str::to_owned)?;

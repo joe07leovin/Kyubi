@@ -62,7 +62,7 @@ impl Pipe {
         })
     }
     async fn send<T: serde::Serialize>(&mut self, frame: &T) -> Result<(), ()> {
-        let bytes = kyubi_process::encode_private(frame, self.frame_bytes.get()).map_err(|_| ())?;
+        let bytes = kyubi_json::encode_private(frame, self.frame_bytes.get()).map_err(|_| ())?;
         self.input.write_all(&bytes).await.map_err(|_| ())?;
         self.input.flush().await.map_err(|_| ())
     }
@@ -314,8 +314,7 @@ impl PackageIntake {
             let _child = child;
             let writer = async {
                 while let Some(result) = results.recv().await {
-                    let Ok(bytes) = kyubi_process::encode_private(&result, frame_bytes.get())
-                    else {
+                    let Ok(bytes) = kyubi_json::encode_private(&result, frame_bytes.get()) else {
                         eprintln!("command result larger than the intake frame bound; not sent");
                         continue;
                     };

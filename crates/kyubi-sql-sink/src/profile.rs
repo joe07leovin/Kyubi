@@ -710,17 +710,17 @@ impl Profile {
         default: &str,
         limit: NonZeroUsize,
     ) -> Result<Self, String> {
-        let text = kyubi_sink_process::data::text("profile.toml", default)?;
+        let text = kyubi_package_data::text("profile.toml", default)?;
         if text.len() > limit.get() {
             return Err("Profile exceeds its byte budget".into());
         }
         let raw = text.into_bytes();
-        let definition: Definition = kyubi_sink_process::data::toml(
+        let definition: Definition = kyubi_package_data::toml(
             "profile.toml",
             std::str::from_utf8(&raw).map_err(|_| "Profile must be UTF-8")?,
         )
         .map_err(|_| "Invalid profile data")?;
-        let mut setup: SetupAdapter = kyubi_sink_process::data::toml("setup.toml", base.setup)?;
+        let mut setup: SetupAdapter = kyubi_package_data::toml("setup.toml", base.setup)?;
         if definition.base != setup.id {
             return Err("Profile requires another generic sink".into());
         }

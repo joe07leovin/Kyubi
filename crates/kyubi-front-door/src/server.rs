@@ -536,7 +536,7 @@ async fn handle(State(shared): State<Arc<Shared>>, request: Request) -> Response
         {
             return Err(Error::Budget);
         }
-        kyubi_process::encode_bounded(&reply, shared.settings.limits.reply_bytes.get())
+        kyubi_json::encode_bounded(&reply, shared.settings.limits.reply_bytes.get())
             .map_err(|_| Error::Budget)
     })
     .await
@@ -602,7 +602,7 @@ async fn handle_link(shared: Arc<Shared>, request: Request) -> Response {
             .ok_or(Error::Unsupported)?
             .exchange(peer, serde_json::from_slice(&bytes)?)
             .await?;
-        Ok(kyubi_process::encode_bounded(
+        Ok(kyubi_json::encode_bounded(
             &reply,
             shared.settings.limits.reply_bytes.get(),
         )?)

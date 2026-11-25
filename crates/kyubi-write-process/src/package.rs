@@ -30,8 +30,7 @@ async fn send<W: AsyncWrite + Unpin, T: serde::Serialize>(
     frame: &T,
     limit: NonZeroUsize,
 ) -> Result<(), ServeError> {
-    let bytes =
-        kyubi_process::encode_private(frame, limit.get()).map_err(|_| ServeError::Contract)?;
+    let bytes = kyubi_json::encode_private(frame, limit.get()).map_err(|_| ServeError::Contract)?;
     output
         .write_all(&bytes)
         .await

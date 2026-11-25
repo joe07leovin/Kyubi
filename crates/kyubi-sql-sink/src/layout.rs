@@ -221,11 +221,9 @@ impl Layout {
     pub fn selected(
         settings: &kyubi_adapter_contract::connection_setup::SetupDraft,
     ) -> Result<Self, Error> {
-        let policy: toml::Value = kyubi_sink_process::data::toml(
-            "layout-policy.toml",
-            include_str!("../layouts/policy.toml"),
-        )
-        .map_err(crate::failure)?;
+        let policy: toml::Value =
+            kyubi_package_data::toml("layout-policy.toml", include_str!("../layouts/policy.toml"))
+                .map_err(crate::failure)?;
         let selection = settings
             .values
             .get("layout")
@@ -243,7 +241,7 @@ impl Layout {
         } else {
             "layout.toml"
         };
-        let layout: toml::Value = kyubi_sink_process::data::toml(key, default).map_err(invalid)?;
+        let layout: toml::Value = kyubi_package_data::toml(key, default).map_err(invalid)?;
         let text = toml::to_string(&layout).map_err(|e| invalid(e.to_string()))?;
         if text.len()
             > policy["bytes"]

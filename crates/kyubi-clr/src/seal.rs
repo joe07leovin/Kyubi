@@ -132,7 +132,7 @@ pub struct SampleDocument<'a> {
 /// # Errors
 /// The document is over `limit`, or cannot be encoded.
 pub fn sample_document(document: &SampleDocument<'_>, limit: usize) -> Result<Vec<u8>, String> {
-    kyubi_process::encode_bounded(document, limit).map_err(|e| e.to_string())
+    kyubi_json::encode_bounded(document, limit).map_err(|e| e.to_string())
 }
 
 /// The reading a source sends its host: the channel, the sealed payload and its stamps. The

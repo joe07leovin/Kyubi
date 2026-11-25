@@ -40,7 +40,7 @@ pub struct Policy {
 }
 /// Captured fixture policy; replace with your protocol's requirements.
 pub fn policy() -> Result<Policy, String> {
-    kyubi_sink_process::data::toml(
+    kyubi_package_data::toml(
         "policy.toml",
         include_str!("../../../connectors/template-sink/policy.toml"),
     )
@@ -48,7 +48,7 @@ pub fn policy() -> Result<Policy, String> {
 }
 /// Package-owned destination budgets.
 pub fn delivery() -> Result<DeliveryPolicy, String> {
-    kyubi_sink_process::data::toml(
+    kyubi_package_data::toml(
         "delivery.toml",
         include_str!("../../../connectors/template-sink/delivery.toml"),
     )
@@ -56,7 +56,7 @@ pub fn delivery() -> Result<DeliveryPolicy, String> {
 }
 /// Far-side declarations and served representations.
 pub fn compatibility() -> Result<Compatibility, String> {
-    kyubi_sink_process::data::toml(
+    kyubi_package_data::toml(
         "versions.toml",
         include_str!("../../../connectors/template-sink/versions.toml"),
     )
@@ -65,7 +65,7 @@ pub fn compatibility() -> Result<Compatibility, String> {
 /// Replace endpoint fields in the descriptor; choices come from compatibility data.
 pub fn declaration() -> Result<SetupAdapter, String> {
     Ok(compatibility()?.setup(
-        kyubi_sink_process::data::toml(
+        kyubi_package_data::toml(
             "setup.toml",
             include_str!("../../../connectors/template-sink/setup.toml"),
         )
@@ -85,7 +85,7 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
         },
         declaration()?,
         delivery()?,
-        kyubi_sink_process::data::toml(
+        kyubi_package_data::toml(
             "rating.toml",
             include_str!("../../../connectors/template-sink/rating.toml"),
         )
@@ -162,7 +162,7 @@ impl Backend for Native {
         let stream = self.stream.as_mut().ok_or(Error::Io)?;
         let frame_bytes = policy().map_err(Error::Detail)?.frame_bytes.get();
         for envelope in envelopes {
-            let request = kyubi_process::encode_bounded(
+            let request = kyubi_json::encode_bounded(
                 &serde_json::json!({"sequence":envelope.id().get(),"evidence":envelope.to_bytes()}),
                 frame_bytes,
             )

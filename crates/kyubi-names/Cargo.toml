@@ -10,7 +10,6 @@ test-support = ["kyubi-source-process/test-support","dep:kyubi-config", "dep:tem
 kyubi-adapter-contract.workspace = true
 kyubi-core.workspace = true
 kyubi-source-process.workspace = true
-kyubi-process.workspace = true
 kyubi-config = { workspace = true, optional = true, features = ["test-support"] }
 kyubi-context = { workspace = true, optional = true }
 tempfile = { workspace = true, optional = true }

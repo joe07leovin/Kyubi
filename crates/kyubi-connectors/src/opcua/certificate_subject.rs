@@ -30,7 +30,7 @@ impl CertificateSubject {
         let schema = SCHEMA
             .get_or_init(|| {
                 let declaration: kyubi_adapter_contract::connection_setup::SetupDeclaration =
-                    kyubi_source_process::data::toml("setup.toml", super::SETUP_DECLARATION)
+                    kyubi_package_data::toml("setup.toml", super::SETUP_DECLARATION)
                         .map_err(|_| "Invalid certificate subject declaration")?;
                 declaration.validate()?;
                 let mut adapter = declaration.adapter;

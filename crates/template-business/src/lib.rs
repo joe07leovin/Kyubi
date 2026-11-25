@@ -13,7 +13,7 @@ use std::path::Path;
 pub const MAPPING: &[u8] = include_bytes!("../../../connectors/template-business/mapping.json");
 /// Capture the reviewed mapping document, preserving its exact bytes in the binding.
 pub fn mapping() -> Result<String, String> {
-    kyubi_process::data::text(
+    kyubi_package_data::text(
         "mapping.json",
         std::str::from_utf8(MAPPING).map_err(|_| "Invalid bundled mapping")?,
     )
@@ -22,7 +22,7 @@ pub fn mapping() -> Result<String, String> {
 pub const SETTINGS: &str = include_str!("../../../connectors/template-business/settings.json");
 /// Explicit source and runtime budgets.
 pub fn policy() -> Result<Limits, String> {
-    kyubi_process::data::toml(
+    kyubi_package_data::toml(
         "policy.toml",
         include_str!("../../../connectors/template-business/policy.toml"),
     )
@@ -30,7 +30,7 @@ pub fn policy() -> Result<Limits, String> {
 }
 /// The installed package advertises the existing business-v1 capability.
 pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManifest, String> {
-    let setup: SetupAdapter = kyubi_process::data::toml(
+    let setup: SetupAdapter = kyubi_package_data::toml(
         "setup.toml",
         include_str!("../../../connectors/template-business/setup.toml"),
     )
@@ -48,7 +48,7 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
     )
     .map_err(|error| error.to_string())?;
     let presentation: kyubi_business::business_presentation::Declaration =
-        kyubi_process::data::toml(
+        kyubi_package_data::toml(
             "presentation.toml",
             include_str!("../../../connectors/template-business/presentation.toml"),
         )?;

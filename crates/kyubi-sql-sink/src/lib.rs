@@ -254,33 +254,33 @@ pub struct Documents<'a> {
 }
 /// Read a concrete package's runtime policy through the standard data port.
 pub fn policy(default: &str) -> Result<toml::Value, String> {
-    kyubi_sink_process::data::toml("policy.toml", default)
+    kyubi_package_data::toml("policy.toml", default)
 }
 impl Documents<'_> {
     /// Read the generic SQL lifecycle document, if supplied.
     pub fn sql_plan(&self) -> Result<Option<profile::SqlPlan>, String> {
         self.sql
-            .map(|default| kyubi_sink_process::data::toml("sql.toml", default))
+            .map(|default| kyubi_package_data::toml("sql.toml", default))
             .transpose()
     }
 
     /// Decode delivery limits from the reviewed package.
     pub fn delivery(&self) -> Result<kyubi_adapter_contract::adapter_sink::DeliveryPolicy, String> {
-        kyubi_sink_process::data::toml("delivery.toml", self.delivery).map_err(|e| e.to_string())
+        kyubi_package_data::toml("delivery.toml", self.delivery).map_err(|e| e.to_string())
     }
     /// Decode supported peer evidence and representations.
     pub fn compatibility(
         &self,
     ) -> Result<kyubi_adapter_contract::adapter_versions::Compatibility, String> {
-        kyubi_sink_process::data::toml("versions.toml", self.versions).map_err(|e| e.to_string())
+        kyubi_package_data::toml("versions.toml", self.versions).map_err(|e| e.to_string())
     }
     /// Build the form using representation choices from compatibility data.
     pub fn declaration(
         &self,
     ) -> Result<kyubi_adapter_contract::connection_setup::SetupAdapter, String> {
-        Ok(self.compatibility()?.setup(
-            kyubi_sink_process::data::toml("setup.toml", self.setup).map_err(|e| e.to_string())?,
-        ))
+        Ok(self
+            .compatibility()?
+            .setup(kyubi_package_data::toml("setup.toml", self.setup).map_err(|e| e.to_string())?))
     }
     /// Refuse unknown fields and representations before any connection.
     pub fn validate(
@@ -331,8 +331,7 @@ impl Documents<'_> {
             },
             declaration,
             self.delivery()?,
-            kyubi_sink_process::data::toml("rating.toml", self.rating)
-                .map_err(|e| e.to_string())?,
+            kyubi_package_data::toml("rating.toml", self.rating).map_err(|e| e.to_string())?,
             credentials,
             vec![self.namespace.into()],
             self.compatibility()?,

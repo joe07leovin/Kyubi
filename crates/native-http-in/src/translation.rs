@@ -8,7 +8,7 @@ use kyubi_clr::{
 use kyubi_push_source::{Address, Batch, Codec, Issue, Observation, Policy, PreparedCodec};
 use std::sync::Arc;
 pub(super) fn profile(p: &Policy) -> Result<Option<Profile>, SourceFailure> {
-    let text = kyubi_process::data::text("translation-profile.json", "").map_err(config)?;
+    let text = kyubi_package_data::text("translation-profile.json", "").map_err(config)?;
     if text.is_empty() {
         return Ok(None);
     }

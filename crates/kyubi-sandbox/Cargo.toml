@@ -7,7 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-kyubi-process.workspace = true
+kyubi-package-data.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 

@@ -23,7 +23,7 @@ use std::{collections::BTreeMap, num::NonZeroUsize};
 /// Explicit source and runtime budgets of the generic package: the compiled
 /// file is the default a site may replace through the reviewed package data.
 pub fn policy() -> Result<Limits, String> {
-    kyubi_process::data::toml(
+    kyubi_package_data::toml(
         "policy.toml",
         include_str!("../../../connectors/native-http-json/policy.toml"),
     )
@@ -845,7 +845,7 @@ fn is_var(name: &str) -> bool {
 /// installed package serves every profile: the profile is the settings and
 /// mapping handed to `--collect`, covered by the profile digest.
 pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManifest, String> {
-    let setup: SetupAdapter = kyubi_process::data::toml(
+    let setup: SetupAdapter = kyubi_package_data::toml(
         "setup.toml",
         include_str!("../../../connectors/native-http-json/setup.toml"),
     )?;

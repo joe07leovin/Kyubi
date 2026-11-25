@@ -11,6 +11,8 @@ publish.workspace = true
 test-support = ["dep:kyubi-config", "dep:kyubi-wal", "dep:tempfile"]
 
 [dependencies]
+kyubi-package-data.workspace = true
+kyubi-json.workspace = true
 kyubi-credentials.workspace = true
 kyubi-adapter-contract.workspace = true
 kyubi-retry.workspace = true

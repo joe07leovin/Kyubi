@@ -7,6 +7,7 @@ publish.workspace = true
 [features]
 test-support = ["kyubi-sink-process/test-support", "dep:tempfile", "dep:kyubi-security", "dep:kyubi-wal"]
 [dependencies]
+kyubi-package-data.workspace = true
 kyubi-hex.workspace = true
 kyubi-credentials.workspace = true
 kyubi-adapter-contract.workspace = true

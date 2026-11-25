@@ -1,0 +1,19 @@
+[package]
+name = "kyubi-package-data"
+description = "Reviewed package data loaded from bounded pinned files, using Serde and TOML."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kyubi-fs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

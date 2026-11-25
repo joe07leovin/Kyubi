@@ -11,6 +11,7 @@ package = true
 name = "native-notify"
 path = "src/main.rs"
 [dependencies]
+kyubi-package-data.workspace = true
 kyubi-hex.workspace = true
 kyubi-calendar.workspace = true
 kyubi-package.workspace = true
@@ -21,7 +22,6 @@ kyubi-adapter-contract.workspace = true
 kyubi-credentials.workspace = true
 kyubi-rules-contract.workspace = true
 kyubi-sink-process.workspace = true
-kyubi-process.workspace = true
 kyubi-protocol.workspace = true
 async-trait.workspace = true
 serde.workspace = true

@@ -38,7 +38,7 @@ struct Document {
 impl Layout {
     /// Read the same pinned publication document used by value publishers.
     pub fn load(key: &str) -> Result<Self, Error> {
-        let doc: Document = kyubi_process::data::toml(
+        let doc: Document = kyubi_package_data::toml(
             key,
             if key == "layout.toml" {
                 include_str!("../../../config/publication-layout.toml")

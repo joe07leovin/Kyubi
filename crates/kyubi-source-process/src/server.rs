@@ -47,7 +47,7 @@ impl ReplyBudget {
             request_id: context.request_id,
             result,
         };
-        let bytes = kyubi_process::encode_private(&empty, context.reply_bytes.get())
+        let bytes = kyubi_json::encode_private(&empty, context.reply_bytes.get())
             .map_err(|_| SourceFailure::Budget)?;
         Ok(Self {
             remaining: context.reply_bytes.get() - bytes.len(),
@@ -61,7 +61,7 @@ impl ReplyBudget {
         let Some(capacity) = self.remaining.checked_sub(comma) else {
             return false;
         };
-        let Ok(encoded) = kyubi_process::encode_bounded(event, capacity) else {
+        let Ok(encoded) = kyubi_json::encode_bounded(event, capacity) else {
             return false;
         };
         self.remaining -= encoded.len() + comma;
@@ -80,10 +80,10 @@ impl ReplyBudget {
         let Some(capacity) = self.remaining.checked_sub(commas) else {
             return false;
         };
-        let Ok(first) = kyubi_process::encode_bounded(first, capacity) else {
+        let Ok(first) = kyubi_json::encode_bounded(first, capacity) else {
             return false;
         };
-        let Ok(second) = kyubi_process::encode_bounded(second, capacity - first.len()) else {
+        let Ok(second) = kyubi_json::encode_bounded(second, capacity - first.len()) else {
             return false;
         };
         self.remaining -= commas + first.len() + second.len();
@@ -278,7 +278,7 @@ where
                 request_id: request.request_id,
                 result,
             };
-            let encoded = kyubi_process::encode_private(&reply, limits.reply_bytes.get())
+            let encoded = kyubi_json::encode_private(&reply, limits.reply_bytes.get())
                 .map_err(|_| Error::Protocol)?;
             output.write_all(&encoded).await.map_err(|_| Error::Io)?;
             output.flush().await.map_err(|_| Error::Io)?;
@@ -298,7 +298,7 @@ where
     }
 }
 
-use kyubi_process::json::within_depth;
+use kyubi_json::within_depth;
 
 #[cfg(test)]
 mod tests {
@@ -353,7 +353,7 @@ mod tests {
         assert!(budget.admit_pair(&named.channel, &named));
         assert!(!budget.admit_pair(&named.channel, &named));
         assert_eq!(
-            kyubi_process::encode_private(&full, capacity.get())
+            kyubi_json::encode_private(&full, capacity.get())
                 .expect("complete frame fits")
                 .len(),
             capacity.get()

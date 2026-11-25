@@ -337,7 +337,7 @@ impl Fuzz {
     /// # Errors
     /// The shipped file is not valid.
     pub fn load() -> Result<Self, Error> {
-        let mut fuzz: Self = kyubi_process::data::toml("fuzz.toml", include_str!("../fuzz.toml"))
+        let mut fuzz: Self = kyubi_package_data::toml("fuzz.toml", include_str!("../fuzz.toml"))
             .map_err(|_| Error::Document("fuzz.toml is not valid"))?;
         if let Some(rounds) = std::env::var("KYUBI_FUZZ_ROUNDS")
             .ok()

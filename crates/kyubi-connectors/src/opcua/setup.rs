@@ -84,7 +84,7 @@ impl SetupOptions {
         after: &BTreeMap<String, String>,
     ) -> Result<String, String> {
         describe_declared_changes(
-            &kyubi_source_process::data::text("setup.toml", super::SETUP_DECLARATION)?,
+            &kyubi_package_data::text("setup.toml", super::SETUP_DECLARATION)?,
             before,
             after,
         )
@@ -95,7 +95,7 @@ impl SetupOptions {
     pub fn values_from_document(device: &toml::Table) -> Result<BTreeMap<String, String>, String> {
         let sdk_values = super::SdkLimits::from_document(device)?.values()?;
         let declaration: toml::Value =
-            kyubi_source_process::data::toml("setup.toml", super::SETUP_DECLARATION)
+            kyubi_package_data::toml("setup.toml", super::SETUP_DECLARATION)
                 .map_err(|_| "Invalid bundled adapter declaration")?;
         let fields = declaration["adapter"]["fields"]
             .as_array()

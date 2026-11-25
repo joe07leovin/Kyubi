@@ -105,11 +105,11 @@ pub(crate) fn profile() -> Result<&'static Profile, String> {
     PROFILE
         .get_or_init(|| {
             Profile::new(
-                &kyubi_source_process::data::text(
+                &kyubi_package_data::text(
                     "types.toml",
                     include_str!("../../../connectors/native-iec104/types.toml"),
                 )?,
-                &kyubi_source_process::data::text(
+                &kyubi_package_data::text(
                     "flags.toml",
                     include_str!("../../../connectors/native-iec104/flags.toml"),
                 )?,

@@ -54,7 +54,7 @@ pub struct Policy {
 /// # Errors
 /// The policy data is not valid.
 pub fn policy() -> Result<Policy, String> {
-    kyubi_process::data::toml(
+    kyubi_package_data::toml(
         "policy.toml",
         include_str!("../../../connectors/native-write-suggest/policy.toml"),
     )

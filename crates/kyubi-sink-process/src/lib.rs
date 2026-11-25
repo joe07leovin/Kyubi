@@ -28,8 +28,6 @@ use kyubi_adapter_contract::{
 };
 use kyubi_core::{LogId, LogReplay, SeqId, Sink, SinkError};
 use kyubi_credentials::CredentialValues;
-/// Shared runtime document loader.
-pub use kyubi_process::data;
 use kyubi_process::{Admission, ManagedChild, ProcessSpec};
 pub use position::FilePositions;
 mod refusal;
@@ -652,7 +650,7 @@ impl Session {
                     .map(|v| v.iter().map(|(k, v)| (k.as_str(), v.expose())).collect()),
             },
         };
-        let bytes = kyubi_process::encode_private(&request, self.policy.request_bytes.get())
+        let bytes = kyubi_json::encode_private(&request, self.policy.request_bytes.get())
             .map_err(|_| Error::Protocol)?;
         let reply = tokio::time::timeout(
             Duration::from_millis(self.policy.ack_timeout_ms.get()),
@@ -670,7 +668,7 @@ impl Session {
                     .frame()
                     .await
                     .map_err(|error| Error::io(&self.path, Error::from(error)))?;
-                if !kyubi_process::json::within_depth(frame, self.policy.json_depth.get()) {
+                if !kyubi_json::within_depth(frame, self.policy.json_depth.get()) {
                     return Err(Error::Protocol);
                 }
                 let reply: Reply = serde_json::from_slice(frame).map_err(|_| Error::Protocol)?;
@@ -1066,7 +1064,7 @@ impl ProcessSink {
                 opened: vec![],
             },
         };
-        let mut used = kyubi_process::encode_private(&empty, self.policy.request_bytes.get())
+        let mut used = kyubi_json::encode_private(&empty, self.policy.request_bytes.get())
             .map_err(|_| Error::Protocol)?
             .len();
         // Memory other destinations hold now; the first record is always taken (it waits).
@@ -1090,7 +1088,7 @@ impl ProcessSink {
                 let (_, hints) = kyubi_adapter_contract::adapter_sink::to_delivery(
                     std::slice::from_ref(&envelope),
                 );
-                let entry = kyubi_process::encode_private(&hints[0], usize::MAX)
+                let entry = kyubi_json::encode_private(&hints[0], usize::MAX)
                     .map_err(|_| Error::Protocol)?
                     .len();
                 entry
@@ -1110,7 +1108,7 @@ impl ProcessSink {
                         index: usize::MAX,
                         record: envelope.record().to_bytes(),
                     };
-                    kyubi_process::encode_private(&entry, usize::MAX)
+                    kyubi_json::encode_private(&entry, usize::MAX)
                         .map_err(|_| Error::Protocol)?
                         .len()
                         + r#","opened":[]"#.len()
@@ -1125,7 +1123,7 @@ impl ProcessSink {
                 .saturating_sub(used)
                 .saturating_sub(comma)
                 .saturating_sub(hint);
-            let encoded = match kyubi_process::encode_bounded(&stored, remaining) {
+            let encoded = match kyubi_json::encode_bounded(&stored, remaining) {
                 Ok(encoded) => encoded,
                 // No package can ever take a record larger than its whole request budget.
                 Err(_) if batch.is_empty() => {

@@ -40,7 +40,7 @@ fn full_page_with_sequence_hole_moves_position() {
     )
     .arg(script)
     .arg(env!("CARGO_BIN_EXE_native-mtconnect"))
-    .arg(kyubi_process::data::ENV)
+    .arg(kyubi_package_data::ENV)
     .output()
     .unwrap();
     assert!(

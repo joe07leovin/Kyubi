@@ -69,7 +69,7 @@ impl Fields {
 /// # Errors
 /// The data is not a providers file, or a provider lacks what its transport needs.
 pub fn load() -> Result<Vec<Provider>, String> {
-    let file: File = kyubi_process::data::toml(
+    let file: File = kyubi_package_data::toml(
         "providers.toml",
         include_str!("../../../connectors/native-notify/providers.toml"),
     )?;

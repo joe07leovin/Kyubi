@@ -170,11 +170,11 @@ pub(crate) fn profile() -> Result<&'static Profile, String> {
     PROFILE
         .get_or_init(|| {
             Profile::new(
-                &kyubi_source_process::data::text(
+                &kyubi_package_data::text(
                     "memory.toml",
                     include_str!("../../../connectors/native-fins/memory.toml"),
                 )?,
-                &kyubi_source_process::data::text(
+                &kyubi_package_data::text(
                     "layouts.toml",
                     include_str!("../../../connectors/native-fins/layouts.toml"),
                 )?,

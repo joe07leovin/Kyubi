@@ -56,7 +56,7 @@ fn run(args: &[String]) -> Result<(), String> {
             ProcessSpec {
                 executable: std::fs::canonicalize(&args[1]).map_err(|e| e.to_string())?,
                 arguments: vec![],
-                environment: kyubi_process::data::environment(),
+                environment: kyubi_package_data::environment(),
             },
             limits.process,
         )

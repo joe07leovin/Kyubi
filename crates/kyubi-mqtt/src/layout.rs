@@ -44,7 +44,7 @@ impl Layout {
     }
     /// Resolve a pinned selected document without trusting arbitrary paths.
     pub fn load(key: &str) -> Result<Self, String> {
-        let mut layout: Self = kyubi_sink_process::data::toml(
+        let mut layout: Self = kyubi_package_data::toml(
             key,
             if key == "layout.toml" {
                 include_str!("../../../config/publication-layout.toml")
@@ -52,7 +52,7 @@ impl Layout {
                 ""
             },
         )?;
-        layout.quality = kyubi_sink_process::data::toml(
+        layout.quality = kyubi_package_data::toml(
             "quality-words.toml",
             include_str!("../../../config/quality-words.toml"),
         )?;

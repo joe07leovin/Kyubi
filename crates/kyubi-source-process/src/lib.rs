@@ -3,8 +3,6 @@ mod capabilities;
 mod outage;
 mod source;
 pub use capabilities::{Factory, InvocationPurpose};
-/// Shared runtime document loader.
-pub use kyubi_process::data;
 #[cfg(feature = "test-support")]
 pub mod conformance;
 /// A native source package's manifest and its check at start.
@@ -64,7 +62,7 @@ fn encode_open(
         request_id: u64,
         operation: Open<'a>,
     }
-    kyubi_process::encode_private(
+    kyubi_json::encode_private(
         &Request {
             version: request.version,
             request_id: request.request_id,
@@ -192,7 +190,7 @@ impl Stopped {
     /// # Errors
     /// The shipped file is not valid.
     pub fn shipped() -> Result<Self, Error> {
-        kyubi_process::data::toml("stopped.toml", include_str!("../stopped.toml"))
+        kyubi_package_data::toml("stopped.toml", include_str!("../stopped.toml"))
             .map_err(|_| Error::Configuration)
     }
 }
@@ -614,7 +612,7 @@ impl Session {
                 self.limits.request_bytes.get(),
             )?
         } else {
-            kyubi_process::encode_private(&request, self.limits.request_bytes.get())
+            kyubi_json::encode_private(&request, self.limits.request_bytes.get())
                 .map_err(|_| Error::Budget)?
         };
         let mut pipes = self.io.take().ok_or(Error::Phase)?;

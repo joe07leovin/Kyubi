@@ -170,7 +170,7 @@ impl kyubi_engine_api::Look for PlantLook {
             vec![]
         };
         let page = kyubi_engine_api::Page { items, next: None };
-        if let Err(cause) = kyubi_process::encode_bounded(&page, budget.bytes.get()) {
+        if let Err(cause) = kyubi_json::encode_bounded(&page, budget.bytes.get()) {
             tracing::debug!(%cause, "site response exceeded its captured budget");
             return Err(kyubi_engine_api::Error::Budget);
         }

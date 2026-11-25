@@ -5,7 +5,7 @@ use kyubi_adapter_contract::{
 use kyubi_names::{Extracted, Limits};
 /// Package-owned fields; no collection or write capability.
 pub fn setup() -> Result<SetupAdapter, String> {
-    kyubi_names::data::toml(
+    kyubi_package_data::toml(
         "setup.toml",
         include_str!("../../../connectors/kyubi-plcopen-names/setup.toml"),
     )
@@ -13,7 +13,7 @@ pub fn setup() -> Result<SetupAdapter, String> {
 }
 /// Explicit extraction budgets from adjacent policy data.
 pub fn limits() -> Result<Limits, String> {
-    kyubi_names::data::toml(
+    kyubi_package_data::toml(
         "policy.toml",
         include_str!("../../../connectors/kyubi-plcopen-names/policy.toml"),
     )
@@ -25,7 +25,7 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
 }
 /// Extract literal declarations from this documented source layout.
 pub fn extract(text: &str, limits: Limits) -> Result<Extracted, SourceFailure> {
-    let profile: kyubi_names::profile::Xml = kyubi_names::data::toml(
+    let profile: kyubi_names::profile::Xml = kyubi_package_data::toml(
         "profile.toml",
         include_str!("../../../connectors/kyubi-plcopen-names/profile.toml"),
     )

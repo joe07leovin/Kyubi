@@ -21,7 +21,7 @@ use rdkafka::{
 
 /// Package-owned far-side declarations.
 pub fn compatibility() -> Result<kyubi_adapter_contract::adapter_versions::Compatibility, String> {
-    kyubi_sink_process::data::json(
+    kyubi_package_data::json(
         "versions.json",
         include_str!("../../../connectors/native-kafka/versions.json"),
     )
@@ -29,7 +29,7 @@ pub fn compatibility() -> Result<kyubi_adapter_contract::adapter_versions::Compa
 }
 /// Package-owned delivery policy, used by the artifact and its emitted manifest.
 pub fn policy() -> Result<DeliveryPolicy, String> {
-    kyubi_sink_process::data::toml(
+    kyubi_package_data::toml(
         "delivery.toml",
         include_str!("../../../connectors/native-kafka/delivery.toml"),
     )
@@ -37,7 +37,7 @@ pub fn policy() -> Result<DeliveryPolicy, String> {
 }
 /// Package-owned setup descriptor.
 pub fn declaration() -> Result<SetupAdapter, String> {
-    kyubi_sink_process::data::toml(
+    kyubi_package_data::toml(
         "setup.toml",
         include_str!("../../../connectors/native-kafka/setup.toml"),
     )
@@ -62,7 +62,7 @@ pub fn manifest(
         },
         declaration()?,
         policy()?,
-        kyubi_sink_process::data::toml(
+        kyubi_package_data::toml(
             "rating.toml",
             include_str!("../../../connectors/native-kafka/rating.toml"),
         )
@@ -223,7 +223,7 @@ impl Backend for Producer {
         struct ConnectionPolicy {
             metadata_timeout_ms: std::num::NonZeroU64,
         }
-        let connection: ConnectionPolicy = kyubi_sink_process::data::toml(
+        let connection: ConnectionPolicy = kyubi_package_data::toml(
             "connection.toml",
             include_str!("../../../connectors/native-kafka/connection.toml"),
         )
@@ -407,7 +407,7 @@ struct CredentialMetadata {
     credentials: Vec<kyubi_credentials::CredentialDeclaration>,
 }
 fn credentials() -> Result<Vec<kyubi_credentials::CredentialDeclaration>, String> {
-    kyubi_sink_process::data::toml::<CredentialMetadata>(
+    kyubi_package_data::toml::<CredentialMetadata>(
         "credentials.toml",
         include_str!("../../../connectors/native-kafka/credentials.toml"),
     )

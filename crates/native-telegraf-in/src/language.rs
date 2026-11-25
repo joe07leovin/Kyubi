@@ -49,7 +49,7 @@ impl LineLanguage {
     /// The table is invalid.
     pub fn load(policy: Policy) -> Result<Self, String> {
         Self::new(
-            &kyubi_source_process::data::text(
+            &kyubi_package_data::text(
                 "request.toml",
                 include_str!("../../../connectors/native-telegraf-in/request.toml"),
             )?,

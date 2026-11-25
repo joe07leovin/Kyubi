@@ -7,8 +7,8 @@ use kyubi_adapter_contract::{
 };
 use kyubi_core::{Envelope, LogId, SeqId};
 use kyubi_credentials::{CredentialValues, SecretValue};
+use kyubi_json::within_depth;
 use kyubi_process::framing::PrivateInput;
-use kyubi_process::json::within_depth;
 use serde::Deserialize;
 use std::{collections::BTreeMap, num::NonZeroUsize};
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
@@ -189,7 +189,7 @@ pub async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
                 }),
             };
             let bytes = loop {
-                match kyubi_process::encode_private(&reply, policy.response_bytes.get()) {
+                match kyubi_json::encode_private(&reply, policy.response_bytes.get()) {
                     Ok(bytes) => break bytes,
                     Err(_) => match &mut reply.outcome {
                         Outcome::Rejected { reason } | Outcome::Refused { reason, .. }

@@ -168,8 +168,7 @@ impl Dialect {
             .find(|(name, _)| *name == id)
             .ok_or_else(|| refused(format!("No database dialect \"{id}\"")))?;
         let dialect: Self =
-            kyubi_source_process::data::toml(&format!("dialects/{id}.toml"), shipped.1)
-                .map_err(refused)?;
+            kyubi_package_data::toml(&format!("dialects/{id}.toml"), shipped.1).map_err(refused)?;
         if dialect.id != id {
             return Err(refused(format!(
                 "Dialect file {id} names itself {}",
@@ -324,7 +323,7 @@ impl Profile {
         let text = if id == "reads" {
             reads.unwrap_or_default().to_owned()
         } else if id == "site" {
-            kyubi_source_process::data::text("profile.toml", "").map_err(refused)?
+            kyubi_package_data::text("profile.toml", "").map_err(refused)?
         } else {
             PROFILES
                 .iter()
@@ -550,7 +549,7 @@ fn segment(text: &str) -> bool {
 /// # Errors
 /// A replacement that does not parse.
 pub fn limits() -> Result<Limits, Refused> {
-    kyubi_source_process::data::toml("limits.toml", LIMITS).map_err(refused)
+    kyubi_package_data::toml("limits.toml", LIMITS).map_err(refused)
 }
 
 #[cfg(test)]

@@ -94,7 +94,7 @@ impl Registry {
         ))
     }
     pub fn save(&mut self, state: &State) -> Result<(), Error> {
-        let bytes = kyubi_process::encode_bounded(state, self.limit)?;
+        let bytes = kyubi_json::encode_bounded(state, self.limit)?;
         self.connection.execute("INSERT INTO registry(id,document) VALUES(1,?1) ON CONFLICT(id) DO UPDATE SET document=excluded.document", [bytes])?;
         Ok(())
     }

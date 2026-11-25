@@ -133,6 +133,8 @@ const BASE: &str = "kyubi-base";
 const HOST: &str = "kyubi-host";
 /// Ask: the shared sentence-to-draft service every role uses.
 const ASK: &str = "kyubi-ask";
+const JSON: &str = "kyubi-json";
+const PACKAGE_DATA: &str = "kyubi-package-data";
 const FS: &str = "kyubi-fs";
 const CALENDAR: &str = "kyubi-calendar";
 const HEX: &str = "kyubi-hex";
@@ -182,7 +184,9 @@ const GENERIC: [&str; 19] = [
 ];
 /// What the protocol layer and the codec crates may build on.
 const INFRASTRUCTURE: [&str; 4] = [CORE, FS, SECURITY, PROCESS];
-const NEW: [&str; 33] = [
+const NEW: [&str; 35] = [
+    "kyubi-package-data",
+    "kyubi-json",
     "kyubi-sealed-reader",
     "kyubi-credential-test-support",
     "kyubi-register-map",
@@ -497,11 +501,7 @@ fn process_lifecycle_utility_has_no_domain_or_adapter_dependency() {
     );
     assert_eq!(
         normal_workspace_deps(workspace[NAMES], &workspace),
-        BTreeSet::from([
-            CORE.to_owned(),
-            PROCESS.to_owned(),
-            "kyubi-source-process".to_owned()
-        ])
+        BTreeSet::from([CORE.to_owned(), "kyubi-source-process".to_owned()])
     );
     assert_eq!(
         normal_workspace_deps(workspace[SINK], &workspace),
@@ -509,6 +509,7 @@ fn process_lifecycle_utility_has_no_domain_or_adapter_dependency() {
             CORE.to_owned(),
             FS.to_owned(),
             HEX.to_owned(),
+            JSON.to_owned(),
             PROCESS.to_owned(),
         ])
     );
@@ -521,7 +522,8 @@ fn adapters_depend_only_on_core_and_the_leaf_filesystem_utility() {
     for &adapter in ADAPTERS {
         let deps = normal_workspace_deps(ws[adapter], &ws);
         // Every reader speaks through the shared translation port (its own ports only).
-        let mut allowed = BTreeSet::from([CORE, CLR, HEX, CALENDAR].map(str::to_owned));
+        let mut allowed =
+            BTreeSet::from([CORE, CLR, HEX, CALENDAR, JSON, PACKAGE_DATA].map(str::to_owned));
         // The two named protocol tiers: the shared layer, and its own family's codecs.
         allowed.extend(protocol_tiers(ws[adapter], &ws));
         // The shared package runtime (start-up, manifest output, exit): a leaf with no feature.
@@ -592,6 +594,8 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
             FS,
             HEX,
             CALENDAR,
+            JSON,
+            PACKAGE_DATA,
             SECURITY,
             PROCESS,
             CONTEXT,
@@ -623,7 +627,8 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
     );
     let family_ports = BTreeSet::from([
         CORE.to_owned(),
-        PROCESS.to_owned(),
+        JSON.to_owned(),
+        PACKAGE_DATA.to_owned(),
         CLR.to_owned(),
         "kyubi-source-process".to_owned(),
     ]);
@@ -789,7 +794,8 @@ fn translation_core_depends_only_on_existing_ports_context_and_leaf_infrastructu
     let metadata = metadata();
     let workspace = workspace_packages(&metadata);
     let dependencies = normal_workspace_deps(workspace[CLR], &workspace);
-    let allowed = BTreeSet::from([CORE, CONTEXT, PROCESS, FS, HEX, CALENDAR].map(str::to_owned));
+    let allowed =
+        BTreeSet::from([CORE, CONTEXT, JSON, PACKAGE_DATA, FS, HEX, CALENDAR].map(str::to_owned));
     assert!(
         dependencies.is_subset(&allowed),
         "Translation core crosses its ports: {dependencies:?}"
@@ -1039,7 +1045,7 @@ fn new_adapters_are_separate_and_address_types_are_a_leaf() {
     // The sandbox is infrastructure: it parses nothing itself and knows no document format.
     assert_eq!(
         normal_workspace_deps(ws["kyubi-sandbox"], &ws),
-        BTreeSet::from([PROCESS.into()])
+        BTreeSet::from([PACKAGE_DATA.into()])
     );
     assert_eq!(
         normal_workspace_deps(ws["kyubi-command-inbox"], &ws),
@@ -1559,11 +1565,8 @@ const KNOWN_REEXPORTS: &[(&str, &str, &str)] = &[
     ("kyubi-mqtt", "builder.rs", "kyubi_protocol"),
     ("kyubi-mqtt", "kokonoe_sparkplug.rs", "kyubi_sparkplug"),
     ("kyubi-mqtt", "lib.rs", "kyubi_sparkplug"),
-    ("kyubi-names", "lib.rs", "kyubi_process"),
     ("kyubi-sink-process", "conformance.rs", "kyubi_config"),
-    ("kyubi-sink-process", "lib.rs", "kyubi_process"),
     ("kyubi-source-process", "conformance.rs", "kyubi_config"),
-    ("kyubi-source-process", "lib.rs", "kyubi_process"),
     ("native-webhook", "lib.rs", "kyubi_http_sink"),
 ];
 
@@ -3328,4 +3331,17 @@ fn sealed_reader_depends_only_on_record_contracts() {
         BTreeSet::from([CORE.into(), "kyubi-adapter-contract".into()])
     );
     assert!(raw_workspace_deps(ws["kyubi-profiler"], &ws).contains("kyubi-sealed-reader"));
+}
+
+#[test]
+fn process_helpers_have_independent_dependency_graphs() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    assert!(raw_workspace_deps(ws["kyubi-json"], &ws).is_empty());
+    assert_eq!(
+        raw_workspace_deps(ws["kyubi-package-data"], &ws),
+        BTreeSet::from([FS.into()])
+    );
+    assert!(!normal_closure(&meta, &ws[PROCESS].id).contains("kyubi-json"));
+    assert!(!normal_closure(&meta, &ws[PROCESS].id).contains("kyubi-package-data"));
 }

@@ -81,7 +81,7 @@ impl Serialize for Exact<'_> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use kyubi_process::json::select;
+    use kyubi_json::select;
     #[test]
     fn exact_numbers_keep_the_previous_compact_sorted_shape_without_global_features() {
         let input = r#" {"z": [1e1000, -0.0, 123456789012345678901234567890], "a":"\u0061"} "#;

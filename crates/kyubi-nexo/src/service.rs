@@ -109,7 +109,7 @@ impl Link for Service {
         peer: Peer,
         request: Request,
     ) -> Result<Reply, kyubi_engine_api::Error> {
-        if let Err(cause) = kyubi_process::encode_bounded(&request, self.request_bytes) {
+        if let Err(cause) = kyubi_json::encode_bounded(&request, self.request_bytes) {
             return Err(Error::Json(cause).api());
         }
         let (reply, answer) = oneshot::channel();
@@ -132,7 +132,7 @@ impl Administer for Service {
             .person
             .clone()
             .ok_or(kyubi_engine_api::Error::Unauthorized)?;
-        if let Err(cause) = kyubi_process::encode_bounded(&change, self.request_bytes) {
+        if let Err(cause) = kyubi_json::encode_bounded(&change, self.request_bytes) {
             return Err(Error::Json(cause).api());
         }
         let (reply, answer) = oneshot::channel();
@@ -162,8 +162,7 @@ impl Look for Service {
                     .map_err(|e| e.api())?;
                 match answer.await {
                     Ok(Ok(page)) => {
-                        if let Err(cause) = kyubi_process::encode_bounded(&page, budget.bytes.get())
-                        {
+                        if let Err(cause) = kyubi_json::encode_bounded(&page, budget.bytes.get()) {
                             return Err(Error::Json(cause).api());
                         }
                         Ok(LookReply::Sites(page))

@@ -61,7 +61,7 @@ fn select<'a>(
             .map(|s| s.replace("~1", "/").replace("~0", "~"))
             .collect()
     };
-    kyubi_process::json::select(raw, &segments)
+    kyubi_json::select(raw, &segments)
 }
 mod translation;
 impl Codec for JsonPush {

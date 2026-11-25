@@ -37,7 +37,7 @@ pub struct Policy {
 }
 /// Replace policy data when filling in your package.
 pub fn policy() -> Result<Policy, String> {
-    kyubi_source_process::data::toml(
+    kyubi_package_data::toml(
         "policy.toml",
         include_str!("../../../connectors/template-source/policy.toml"),
     )
@@ -45,7 +45,7 @@ pub fn policy() -> Result<Policy, String> {
 }
 /// Declared far-side compatibility, separate from package version.
 pub fn compatibility() -> Result<Compatibility, String> {
-    kyubi_source_process::data::toml(
+    kyubi_package_data::toml(
         "versions.toml",
         include_str!("../../../connectors/template-source/versions.toml"),
     )
@@ -53,7 +53,7 @@ pub fn compatibility() -> Result<Compatibility, String> {
 }
 /// Actual adapter form; replace fields in the adjacent descriptor.
 pub fn declaration() -> Result<SetupAdapter, String> {
-    kyubi_source_process::data::toml(
+    kyubi_package_data::toml(
         "setup.toml",
         include_str!("../../../connectors/template-source/setup.toml"),
     )
@@ -64,7 +64,7 @@ pub fn declaration() -> Result<SetupAdapter, String> {
 pub fn layouts() -> Result<kyubi_clr::layout::Layouts, String> {
     let bytes = policy()?.frame_bytes.get();
     kyubi_clr::layout::Layouts::new(
-        kyubi_source_process::data::toml(
+        kyubi_package_data::toml(
             "layouts.toml",
             include_str!("../../../connectors/template-source/layouts.toml"),
         )?,
@@ -118,7 +118,7 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
     manifest.position_bytes = Some(policy()?.position_bytes);
     manifest.capabilities.push(ReadCapability::SealedThrough);
     manifest.performance = Some(
-        kyubi_source_process::data::toml(
+        kyubi_package_data::toml(
             "rating.toml",
             include_str!("../../../connectors/template-source/rating.toml"),
         )
