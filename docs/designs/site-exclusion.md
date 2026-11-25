@@ -118,11 +118,11 @@ Windows.
 
 The walk was run 8 times (ttl 3 s, margin 0.8 s, longest write 0.4 s), all passed:
 
-- **Handover.** A's last write landed 1187 to 1198 ms after the cut. B's first landed
-  3590 to 4799 ms after it, a gap of 2403 to 3607 ms. A always wrote before B, and the writers
+- **Handover.** A's last write landed 1186 to 1304 ms after the cut. B's first landed
+  3593 to 3603 ms after it, a gap of 2289 to 2408 ms. A always wrote before B, and the writers
   never interleaved.
-- **Witness down** (broker process killed). The last write landed 1182 to 1202 ms after, and
-  none in the 3.8 s that followed. After the broker restarted, B's next write landed about
+- **Witness down** (broker process killed). The last write landed 1181 to 1200 ms after, and
+  none in the 3.8 s that followed. After the broker restarted, B's next write landed 3.4 to
   4.6 s later.
 - **Restart and replay.** A was killed while holding a pending request, its link was rejoined,
   and it restarted (B holds the lease). The same request and its approval were sent again. A
