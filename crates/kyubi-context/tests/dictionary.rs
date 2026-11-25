@@ -86,6 +86,7 @@ fn sample_preserves_every_legacy_term_rule_and_mapping_warning() {
                     Term::new(t["name"].as_str().unwrap()).with_synonyms(words("synonyms"));
                 term.parent = t["parent"].as_str().map(str::to_owned);
                 term.isa_letter = t["isa_letter"].as_str().and_then(|s| s.chars().next());
+                term.generic = t["generic"].as_bool().unwrap_or(false);
                 term.must_have = words("must_have");
                 term.can_have = words("can_have");
                 term.cannot_have = words("cannot_have");

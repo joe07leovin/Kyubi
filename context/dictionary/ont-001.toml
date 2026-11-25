@@ -1145,6 +1145,7 @@ description = "Volume Flow Rate"
 [[signal_properties]]
 name = "command"
 description = "What a device is told to do (open, close, start, stop)."
+generic = true
 
 [[signal_properties]]
 name = "load"
@@ -1153,10 +1154,12 @@ description = "How much of its capacity a machine is using."
 [[signal_properties]]
 name = "value"
 description = "The measured value an instrument reports."
+generic = true
 
 [[signal_properties]]
 name = "status"
 description = "The health or condition an instrument or device reports."
+generic = true
 
 [[signal_properties]]
 name = "setpoint"
@@ -1165,10 +1168,12 @@ description = "The value a controller is asked to hold."
 [[signal_properties]]
 name = "output"
 description = "The signal a controller sends to its final element."
+generic = true
 
 [[signal_properties]]
 name = "mode"
 description = "How a controller or device is run (manual, automatic, cascade)."
+generic = true
 
 [[units]]
 code = "degC"

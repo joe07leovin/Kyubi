@@ -277,7 +277,10 @@ def additions(seed):
             name = slug(row["name"])
             origin = dict(source=word(hand["source"]), source_id=group + "/" + name,
                           version=word(hand["version"]), licence=word(hand["licence"]))
-            seed.term(group, name, row["description"], origin)
+            term = seed.term(group, name, row["description"], origin)
+            if row.get("generic"):
+                require(group == "signal_properties", "only a measure can be generic")
+                term["generic"] = True
 
 
 def assemble():
@@ -313,7 +316,7 @@ def project(doc):
     for group in ("equipment_classes", "signal_properties", "units"):
         for row in doc[group]:
             out.extend(["", "[[" + group + "]]"])
-            for field in ("name", "description", "synonyms", "isa_letter", "code", "display", "measures"):
+            for field in ("name", "description", "synonyms", "isa_letter", "generic", "code", "display", "measures"):
                 if field in row:
                     out.append(field + " = " + dump(row[field]))
             rules = row.get("draft_rules", [])

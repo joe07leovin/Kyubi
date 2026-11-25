@@ -24,6 +24,9 @@ class ImportTests(unittest.TestCase):
                 [p["licence"] for p in row["provenance"] if p["source"] == "Kyubi core vocabulary"], ["none"])
             for rule in ("parent", "parts", "must_have", "can_have", "cannot_have", "draft_rules"):
                 self.assertNotIn(rule, row, name)
+        # A generic word says what sort of signal, not what it measures.
+        self.assertTrue(rows["value"].get("generic"))
+        self.assertNotIn("generic", rows["setpoint"])
         # current is the existing electric-current, not a second word.
         self.assertNotIn("current", rows)
         self.assertIn("electric-current", rows)

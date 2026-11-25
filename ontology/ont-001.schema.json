@@ -100,6 +100,10 @@
             "type": "string",
             "pattern": "^[A-Z]$"
           },
+          "generic": {
+            "description": "A measure that names what sort of signal it is (value, status), not what it measures: read from a signal's name only when no other measure is in it.",
+            "type": "boolean"
+          },
           "must_have": {
             "$ref": "#/$defs/name_list"
           },

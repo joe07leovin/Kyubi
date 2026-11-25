@@ -26,6 +26,9 @@ pub struct Term {
     pub cannot_have: Vec<String>,
     /// Expected part classes on machines of this class.
     pub parts: Vec<String>,
+    /// A measure that names what sort of signal it is (`value`, `status`), not what it measures:
+    /// read from a signal's name only when no other measure is in it.
+    pub generic: bool,
 }
 
 /// One entry in an [`EffectiveRules`] list, with the class that defined it.
@@ -64,6 +67,7 @@ impl Term {
             can_have: Vec::new(),
             cannot_have: Vec::new(),
             parts: Vec::new(),
+            generic: false,
         }
     }
 
@@ -345,17 +349,23 @@ impl Ontology {
         let camel: Vec<&str> = camel_words(name).collect();
         // Two camel words read as one (`RunTime` is a runtime).
         let joined: Vec<String> = camel.windows(2).map(|w| w.concat()).collect();
-        let found = |word: &str| {
-            self.properties
-                .iter()
-                .find(|t| t.is_word(word))
-                .map(|t| t.name.as_str())
+        let found = |generic: bool| {
+            move |word: &str| {
+                self.properties
+                    .iter()
+                    .find(|t| t.generic == generic && t.is_word(word))
+                    .map(|t| t.name.as_str())
+            }
         };
-        // The head noun of a compound measure comes last (e.g. volume flow).
-        plain
-            .chain(camel.iter().rev().copied())
-            .find_map(found)
-            .or_else(|| joined.iter().find_map(|word| found(word)))
+        // The head noun of a compound measure comes last (e.g. volume flow); a generic word
+        // (`Value` in `pHValue`) only when the name holds no other measure.
+        [false, true].into_iter().find_map(|generic| {
+            plain
+                .clone()
+                .chain(camel.iter().rev().copied())
+                .find_map(found(generic))
+                .or_else(|| joined.iter().find_map(|word| found(generic)(word)))
+        })
     }
 
     /// The classification-code first letter of an instrument tag: two to four capitals, then a separator or

@@ -5452,7 +5452,8 @@
           "version": "0.2",
           "licence": "none"
         }
-      ]
+      ],
+      "generic": true
     },
     {
       "name": "load",
@@ -5476,7 +5477,8 @@
           "version": "0.2",
           "licence": "none"
         }
-      ]
+      ],
+      "generic": true
     },
     {
       "name": "status",
@@ -5488,7 +5490,8 @@
           "version": "0.2",
           "licence": "none"
         }
-      ]
+      ],
+      "generic": true
     },
     {
       "name": "setpoint",
@@ -5512,7 +5515,8 @@
           "version": "0.2",
           "licence": "none"
         }
-      ]
+      ],
+      "generic": true
     },
     {
       "name": "mode",
@@ -5524,7 +5528,8 @@
           "version": "0.2",
           "licence": "none"
         }
-      ]
+      ],
+      "generic": true
     }
   ],
   "units": [
