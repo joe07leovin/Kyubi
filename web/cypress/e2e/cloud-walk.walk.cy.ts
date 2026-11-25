@@ -92,6 +92,8 @@ const STEPS: readonly (readonly [string, () => void])[] = [
       fill('#new-out-database', made().database.name);
     });
     cy.get('#new-out-tls').select('Explicit plaintext fixture');
+    // What is written stays at its default here (readings and evidence); the plant model is
+    // chosen later, after the model is confirmed (step 17), as on the real plant.
     press('Check settings');
     // Checked, or refused: then the output's panel says why (recorded in the log).
     cy.contains(/Settings checked|Did not answer/, { timeout: 60000 }).should('be.visible').then(($said: JQuery) => {
@@ -201,8 +203,14 @@ const STEPS: readonly (readonly [string, () => void])[] = [
       // The correction form is the one holding "Confirm with these values": its Equipment field.
       cy.contains('button', exact('Confirm with these values')).closest('form, .correction, section, div:has(> button)').parents().filter((_, e) => e.querySelector('label') !== null).first().within(() => {
         cy.contains('label', /^\s*Equipment\s*$/).invoke('attr', 'for').then((id) => {
-          cy.get(`[id="${String(id)}"]`).clear().type('pH analyser');
-          cy.get(`[id="${String(id)}"]`).should('have.value', 'pH analyser');
+          cy.get(`[id="${String(id)}"]`).clear().type('pH vessel');
+          cy.get(`[id="${String(id)}"]`).should('have.value', 'pH vessel');
+        });
+        // And what kind of machine it is: the plant model keeps a view per kind.
+        cy.root().then((form) => {
+          const label = form.find('label').filter((_, e) => /^\s*Machine type\s*$/.test(e.textContent));
+          if (label.length === 0) { cy.task('log', 'names: the correction form has no Machine type'); return; }
+          cy.get(`[id="${String(label.attr('for'))}"]`).clear().type('vessel');
         });
       });
       cy.contains('button', exact('Confirm with these values')).click();
@@ -215,12 +223,30 @@ const STEPS: readonly (readonly [string, () => void])[] = [
     cy.wait(3000);
     cy.contains(/[1-9]\d* machines? in/, { timeout: 60000 }).should('be.visible');
   }],
-  ['17-site-out-delivered', () => {
+  ['17-output-switched-to-plant-model', () => {
+    // The model is signed and confirmed; now the output is switched to write it too, through
+    // set-up: Edit the output, What is written, Check settings, sign again.
+    cy.visit('/#/setup?step=outputs');
+    see('5 / 6 · Outputs', 60);
+    cy.get('button[aria-label="Edit postgres-1"]').first().click();
+    cy.get('#postgres-1-layout').select('Readings, evidence and the plant model');
+    press('Check settings');
+    see(/Settings checked|Settings valid at/, 60);
+    press('Next: Check and sign');
+    see('6 / 6 · Check and sign');
+    // Replacing what runs asks the person to say they reviewed this revision.
+    cy.contains('label', 'I reviewed this draft revision').click();
+    press('Sign and start');
+    // Applied: the review box is gone and the page leads to the site.
+    cy.contains('button, a', exact('See the site'), { timeout: 60000 }).should('be.visible');
+    cy.contains('label', 'I reviewed this draft revision').should('not.exist');
+  }],
+  ['18-site-out-delivered', () => {
     cy.visit('/#/site?tab=out');
     see('Confirmed up to', 60);
     cy.contains('Confirmed up to').parent().should('contain.text', 'record');
   }],
-  ['18-postgres-typed-rows', () => {
+  ['19-postgres-typed-rows', () => {
     cy.task<string>('psql', "SELECT string_agg(table_name, ',' ORDER BY table_name) FROM information_schema.tables WHERE table_schema = current_schema()").then((tables) => {
       cy.task('log', `tables: ${tables.trim()}`);
       expect(tables.trim(), 'tables the output made').to.not.equal('');
@@ -245,6 +271,59 @@ const STEPS: readonly (readonly [string, () => void])[] = [
         expect(sites.trim().split('|')[1], 'the box column').to.equal('example-edge');
       });
     });
+  }],
+  ['20-postgres-plant-model', () => {
+    // The plant model in PostgreSQL: a current table per entity, the point register, a view per
+    // kind, the FOREIGN KEYs between them, and the placed machines and areas as current assets.
+    // Every query and its answer is kept beside the screenshots.
+    // The switch replays the log into the new layout: wait (bounded) for the current assets.
+    const filled = (tries: number): void => {
+      cy.task<string>('psql', "SELECT coalesce(sum((xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I', table_name), false, true, '')))[1]::text::int), 0) FROM information_schema.tables WHERE table_schema = current_schema() AND table_name LIKE 'kyubi\\_evidence\\_current\\_asset\\_%'").then((n) => {
+        if (Number(n.trim()) > 0 || tries <= 1) { return; }
+        cy.wait(2000);
+        filled(tries - 1);
+      });
+    };
+    filled(45);
+    const record: string[] = [];
+    const ask = (title: string, sql: string) => cy.task<string>('psql', sql).then((out) => {
+      record.push(`-- ${title}`, sql, out.trim() === '' ? '(no rows)' : out.trim(), '');
+      return out.trim();
+    });
+    const tables = (like: string, kind = 'BASE TABLE') => `SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = '${kind}' AND table_name LIKE '${like}' ORDER BY 1`;
+    ask('current tables, one per entity', tables('kyubi\\_evidence\\_current\\_%')).then((current) => {
+      for (const entity of ['asset', 'part', 'point']) {
+        expect(current, `a current ${entity} table`).to.match(new RegExp(`_current_${entity}_`));
+      }
+    });
+    ask('the point register', "SELECT count(*) FROM kyubi_evidence_point_register").then((n) => {
+      expect(Number(n), 'channels in the point register').to.be.greaterThan(0);
+    });
+    ask('the point register rows', 'SELECT * FROM kyubi_evidence_point_register ORDER BY 1, 2 LIMIT 10');
+    ask('views per kind', tables('kyubi\\_evidence\\_kind\\_%', 'VIEW')).then((views) => {
+      expect(views, 'a view per kind').to.not.equal('');
+      const view = views.split('\n')[0];
+      ask(`rows of the kind view ${view}`, `SELECT * FROM ${view} ORDER BY 1, 2 LIMIT 10`);
+    });
+    ask('FOREIGN KEY constraints', "SELECT conrelid::regclass || ' ' || pg_get_constraintdef(oid) || ' -> ' || confrelid::regclass FROM pg_constraint WHERE contype = 'f' AND connamespace = current_schema()::regnamespace ORDER BY 1").then((keys) => {
+      const lines = keys.split('\n');
+      const refers = (from: RegExp, column: string, to: RegExp) => lines.some((l) => from.test(l.split(' ')[0]) && l.includes(`(${column}`) && to.test(l.split(' -> ')[1] ?? ''));
+      expect(refers(/_current_point_/, 'log, asset', /_current_asset_/) || refers(/_current_point_/, 'asset', /_current_asset_/), 'point -> asset').to.equal(true);
+      expect(lines.filter((l) => l.split(' ')[0].includes('_current_part_') && (l.split(' -> ')[1] ?? '').includes('_current_asset_')).length, 'part parent and child -> asset').to.equal(2);
+      expect(lines.some((l) => l.split(' ')[0].endsWith("_context_readings") && (l.split(' -> ')[1] ?? '').endsWith("_point_register")), 'readings -> point register').to.equal(true);
+    });
+    ask('current asset table', tables('kyubi\\_evidence\\_current\\_asset\\_%')).then((asset) => {
+      const table = asset.split('\n')[0];
+      ask(`placed machines and areas in ${table}`, `SELECT level || '|' || coalesce(kind, '-') || '|' || label FROM ${table} ORDER BY 1`).then((rows) => {
+        const levels = rows.split('\n').map((r) => r.split('|')[0]);
+        cy.task('log', `current assets: ${rows.split('\n').join(' ')}`);
+        expect(levels, 'an area').to.include('area');
+        expect(levels.filter((l) => l !== 'area' && l !== 'site').length, 'machines').to.be.greaterThan(0);
+      });
+    });
+    cy.then(() => cy.task('save', { name: '20-postgres-plant-model.txt', text: `${record.join('\n')}\n` }));
+    cy.visit('/#/model?tab=plant');
+    cy.contains(/[1-9]\d* machines? in/, { timeout: 60000 }).should('be.visible');
   }],
 ];
 

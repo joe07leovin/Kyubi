@@ -36,6 +36,12 @@ export default defineConfig({
         },
         engineLog: () => world?.log() ?? '',
         psql: (sql: string) => psql(sql),
+        // A text record beside the screenshots (test data only).
+        save: ({ name, text }: { name: string; text: string }) => {
+          mkdirSync(OUT, { recursive: true });
+          writeFileSync(`${OUT}/${name}`, text);
+          return null;
+        },
         record: (r: { step: string; state: string; error: string }) => {
           results.push(r);
           writeFileSync(`${OUT}/results.json`, `${JSON.stringify(results, null, 1)}\n`);

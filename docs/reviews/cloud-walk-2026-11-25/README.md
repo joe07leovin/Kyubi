@@ -10,6 +10,40 @@ tags that fit are placed, Model › Names proposes the fifth, a person completes
 Model › Plant shows 3 machines in 2 places, Site › Out flows, and PostgreSQL holds typed rows for
 all 5 points. The first walk (13 of 18, below the table) is kept for comparison.
 
+## Sixth walk: the plant model in PostgreSQL (main-work/plant-model-walk)
+
+The real plant showed it first: with the output switched to "Readings, evidence and the plant
+model" after the model was signed, the asset, part and point tables stayed at 0 rows, and no
+current tables, point register or FOREIGN KEYs appeared. The walk now does the same, in that order:
+set-up signed with "Readings and evidence"; 4 tags placed in Site › Tags and the fifth completed in
+Model › Names (equipment "pH vessel", machine type "vessel"); then **step 17** opens set-up again,
+edits postgres-1, sets What is written to the plant model, checks it and signs (with "I reviewed
+this draft revision"). **Step 20** asks PostgreSQL and keeps every query and answer in
+`20-postgres-plant-model.txt` beside the screenshots.
+
+On main 14c9d827 plus this branch, **3 runs in a row, 20 of 20 each**:
+
+| Run | Result | Current tables | Point register | Kind view | FOREIGN KEYs | Current assets |
+|---|---|---|---|---|---|---|
+| 1 | **20 of 20** | asset, part, point, flow | 5 | `kyubi_evidence_kind_vessel` | 7 | site example-plant; areas area3, area5; equipment dev1, dev2, ph-vessel (vessel) |
+| 2 | **20 of 20** | the same | 5 | the same | 7 | the same |
+| 3 | **20 of 20** | the same | 5 | the same | 7 | the same |
+
+The 7 FOREIGN KEYs: point → asset, point → point register, part parent → asset, part child →
+asset, flow upstream and downstream → asset, readings (`_context_readings`) → point register.
+The readable rows of both tables carry `site` = "Example Plant" and `box` = "example-edge" (the
+plant model's readings table gained both columns too).
+
+| Cause | Fix | Test |
+|---|---|---|
+| Every context snapshot was empty. The snapshot skipped any confirmed row whose level cell still held Kyubi's proposal. Placing in Site › Tags and confirming in Model › Names keep the proposal taken in `guessed` on purpose (learning counts proposals kept), and the approved mapping holds no other mark of the person's decision. So a tag confirmed where Kyubi proposed it never reached the model, only rows whose every level was retyped. With no model, the output made no current tables or register. | Where a tag sits is what a person confirmed with the row: a confirmed row is in the model. A meaning still as Kyubi guessed it (measure, unit) stays unknown, as before. | kyubi-context: the walk's row shape (confirmed, levels as proposed) gives a point and its assets; its guessed measure stays unknown (fails before). |
+| A log already holding those empty snapshots kept them: a start sealed the context only when its version (the approved mapping) changed, so a fixed Kyubi would not write the model until the next mapping change, and a layout switch would replay only empty snapshots. | A start also seals when the last context record lacks the model under the same version. A layout switch already replays the log from the start into the new layout (a new delivery revision), so the replay carries the model. | kyubi-collector: a start seals the model the last record lacks under the same version, and not again when it holds it (fails before). |
+
+Not fixed here, seen once in a debugging run (not in the 3 runs): signing was refused with "Signed
+at 08:01 but not applied: another export to …/mapping.csv is running (it holds
+…/mapping.csv.lock); wait for it to finish, then run this again". The set-up's apply and another
+mapping export raced for the mapping lock; the person can only sign again.
+
 ## Fifth walk: the edit panel that closed by itself (main-work/edit-panel-race)
 
 The fourth walk's run 2 failed at step 06: Edit was clicked, then the panel was not open when

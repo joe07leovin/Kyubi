@@ -437,3 +437,54 @@ fn the_signed_site_name_is_the_default_of_the_packs_site_field() {
     assert_eq!(blank.site_name(), None);
     assert_eq!(Engine::empty(budget()).site_name(), None);
 }
+
+/// The cloud walk's rows as the approved mapping keeps them: placed in Site › Tags (area,
+/// equipment and signal as proposed) and confirmed by a person. The proposal taken stays recorded
+/// as `guessed` (for learning), and the mapping holds no other mark of the person's decision.
+#[test]
+fn a_tag_confirmed_where_kyubi_proposed_it_is_in_the_plant_model() {
+    let engine = catalog().select(&selection("isa95")).unwrap();
+    let channel = channel("Group/SiteA/PLC1/AREA3/DEV1/PV");
+    let mut row = RawMappingRow {
+        device: "d".into(),
+        address: "Group/SiteA/PLC1/AREA3/DEV1/PV".into(),
+        status: "confirmed".into(),
+        guessed: "area=AREA3;equipment=DEV1;signal=pv;signal_property=voltage".into(),
+        ..Default::default()
+    };
+    for (column, value) in [
+        ("site", "Example Plant"),
+        ("area", "AREA3"),
+        ("equipment", "DEV1"),
+        ("signal", "pv"),
+        ("signal_property", "voltage"),
+    ] {
+        row.set_cell(column, value.into());
+    }
+    let build = |row: &RawMappingRow| {
+        kyubi_context::context_mapping::snapshot(
+            &engine,
+            std::slice::from_ref(&channel),
+            std::slice::from_ref(row),
+            "v".into(),
+            1000,
+        )
+        .unwrap()
+    };
+    let snapshot = build(&row);
+    let rows = snapshot.rows();
+    let point = rows.iter().find(|r| r.entity == "point");
+    assert!(point.is_some(), "{rows:?}");
+    assert!(
+        rows.iter().filter(|r| r.entity == "asset").count() >= 2,
+        "{rows:?}"
+    );
+    // The meaning Kyubi guessed and nobody changed stays unknown.
+    assert_eq!(
+        point.unwrap().fields.get("measure").cloned().flatten(),
+        None
+    );
+    // Not confirmed: nothing.
+    row.status = "suggested".into();
+    assert!(build(&row).rows().is_empty());
+}
