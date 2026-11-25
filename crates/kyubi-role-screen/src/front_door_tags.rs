@@ -136,7 +136,16 @@ impl Ports {
             .filter(|l| !l.per_tag)
             .map(|l| l.label.clone())
             .collect();
-        kyubi_front_door::tag_pattern::view(
+        // The levels the site names once that a tag needs and the site has not given yet.
+        let site_missing: Vec<api::ColumnView> = place
+            .iter()
+            .filter(|l| !l.per_tag && l.required && !has_default(&l.field))
+            .map(|l| api::ColumnView {
+                column: l.field.clone(),
+                header: l.label.clone(),
+            })
+            .collect();
+        let mut view = kyubi_front_door::tag_pattern::view(
             &items,
             &kyubi_front_door::tag_pattern::Ask {
                 pattern,
@@ -154,7 +163,9 @@ impl Ports {
                 needed: &needed,
                 site_wide: &site_wide,
             },
-        )
+        )?;
+        view.missing.splice(0..0, site_missing);
+        Ok(view)
     }
 
     /// How the tags' sources build their names: the naming profile (syntax/profiles beside the

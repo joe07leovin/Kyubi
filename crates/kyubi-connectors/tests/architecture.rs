@@ -3169,3 +3169,50 @@ fn no_text_is_double_encoded() {
         .collect();
     assert!(found.is_empty(), "double-encoded text in: {found:?}");
 }
+
+/// Placing is generic (owner 2026-11-25): the required levels, the site's own levels and the
+/// proposed chain come only from the active schema pack's data. No level id a shipped pack
+/// declares appears as a string literal in the code that asks, proposes and places them.
+#[test]
+fn placing_names_no_schema_level_in_code() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut ids = std::collections::BTreeSet::new();
+    for entry in std::fs::read_dir(root.join("../context/schema")).unwrap() {
+        let text = std::fs::read_to_string(entry.unwrap().path()).unwrap();
+        let pack: toml::Table = toml::from_str(&text).unwrap();
+        for level in pack
+            .get("levels")
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            if let Some(id) = level.get("id").and_then(toml::Value::as_str) {
+                ids.insert(id.to_owned());
+            }
+        }
+    }
+    assert!(!ids.is_empty(), "the shipped packs declare levels");
+    let files = [
+        "kyubi-front-door/src/tag_pattern.rs",
+        "kyubi-role-screen/src/front_door_tags.rs",
+        "kyubi-role-screen/src/front_door_setup.rs",
+        "kyubi-collector/src/schema_settings.rs",
+        "kyubi-schema-choices/src/lib.rs",
+    ];
+    let mut found = Vec::new();
+    for file in files {
+        let text = std::fs::read_to_string(root.join(file)).unwrap();
+        let code = without_test_module(&text);
+        for (at, line) in code.lines().enumerate() {
+            if line.trim_start().starts_with("//") {
+                continue;
+            }
+            for id in &ids {
+                if line.contains(&format!("\"{id}\"")) {
+                    found.push(format!("{file}:{}: \"{id}\"", at + 1));
+                }
+            }
+        }
+    }
+    assert!(found.is_empty(), "level ids in placing code: {found:#?}");
+}
