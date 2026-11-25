@@ -72,6 +72,8 @@ pub struct Request {
     pub headers: Vec<(String, String)>,
     /// Body, if any.
     pub body: Option<Body>,
+    /// A shorter whole-exchange deadline for this request than `timeout_ms` (never longer).
+    pub timeout: Option<Duration>,
     /// A next link the pager checked; replaces path and query.
     pub(crate) link: Option<Url>,
 }
@@ -429,6 +431,7 @@ impl Client {
         target: &Url,
         headers: &HeaderMap,
         body: Option<&Body>,
+        timeout: Option<Duration>,
     ) -> Result<Response, Error> {
         self.rate.acquire(self.clock.as_ref()).await?;
         let _permit = self
@@ -462,7 +465,11 @@ impl Client {
                 .body(body.bytes.clone());
         }
         let limits = &self.settings.limits;
-        let (status, headers, body) = exchange(request, limits, limits.response_bytes).await?;
+        let deadline =
+            Duration::from_millis(limits.timeout_ms.get()).min(timeout.unwrap_or(Duration::MAX));
+        let request = request.timeout(deadline);
+        let (status, headers, body) =
+            exchange(request, limits, limits.response_bytes, deadline).await?;
         Ok(Response {
             status,
             headers,
@@ -500,7 +507,13 @@ impl Client {
         let mut renewed = false;
         loop {
             let verdict = match self
-                .attempt(method, &target, &headers, request.body.as_ref())
+                .attempt(
+                    method,
+                    &target,
+                    &headers,
+                    request.body.as_ref(),
+                    request.timeout,
+                )
                 .await
             {
                 Err(error) => match retry.after_error(&error) {
@@ -581,6 +594,7 @@ pub(crate) async fn exchange(
     request: reqwest::RequestBuilder,
     limits: &Limits,
     body_budget: NonZeroUsize,
+    deadline: Duration,
 ) -> Result<(u16, Vec<(String, Vec<u8>)>, Vec<u8>), Error> {
     let read = async {
         let mut response = request.send().await.map_err(classify)?;
@@ -614,7 +628,7 @@ pub(crate) async fn exchange(
         }
         Ok((response.status().as_u16(), headers, body))
     };
-    tokio::time::timeout(Duration::from_millis(limits.timeout_ms.get()), read)
+    tokio::time::timeout(deadline, read)
         .await
         .map_err(|_| Error::Timeout)?
 }

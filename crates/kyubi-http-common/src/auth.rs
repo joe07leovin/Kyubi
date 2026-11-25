@@ -308,13 +308,18 @@ async fn fetch(
         .header(reqwest::header::ACCEPT, "application/json")
         .body(form);
     let started = clock.now();
-    let (status, _, body) = crate::client::exchange(request, limits, limits.token_bytes)
-        .await
-        .map_err(|e| match e {
-            Error::Budget(_) => Error::Auth("the token answer is over its byte budget"),
-            Error::Tls => Error::Tls,
-            _ => Error::Auth("the token endpoint could not be reached"),
-        })?;
+    let (status, _, body) = crate::client::exchange(
+        request,
+        limits,
+        limits.token_bytes,
+        Duration::from_millis(limits.timeout_ms.get()),
+    )
+    .await
+    .map_err(|e| match e {
+        Error::Budget(_) => Error::Auth("the token answer is over its byte budget"),
+        Error::Tls => Error::Tls,
+        _ => Error::Auth("the token endpoint could not be reached"),
+    })?;
     if !(200..300).contains(&status) {
         return Err(Error::Auth("the token endpoint refused the client"));
     }

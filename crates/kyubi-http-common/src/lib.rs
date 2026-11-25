@@ -11,6 +11,8 @@
 //! - [`paging`]: cursor, offset, page and `Link` header paging as one bounded walk.
 //! - [`settings`]: every limit (timeouts, byte budgets, in-flight, pages, retry, rate) as
 //!   data read from a settings TOML.
+//! - [`poll`]: a schedule around any reader that passes on only changed records (key and
+//!   digest), with bounded state.
 //! - [`client`]: one fixed-origin client that applies all of the above. Retries are a
 //!   protocol feature for transient failures only (no connection, or 429/503 with
 //!   `Retry-After`), bounded by settings; they are never a fix for a race.
@@ -21,6 +23,7 @@
 pub mod auth;
 pub mod client;
 pub mod paging;
+pub mod poll;
 pub mod retry;
 pub mod secret;
 pub mod settings;

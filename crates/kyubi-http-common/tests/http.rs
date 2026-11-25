@@ -1016,3 +1016,83 @@ fn endpoints_are_checked() {
     );
     assert!(without_consent.is_err());
 }
+
+// ---------- polling ----------
+
+#[test]
+fn polling_passes_on_only_changes_with_bounded_state() {
+    use kyubi_http_common::poll::{Changes, Delta};
+    let rec = |k: &str, v: &str| (k.to_owned(), v.as_bytes().to_vec());
+    let mut changes = Changes::new(NonZeroUsize::new(3).unwrap());
+    let first = [rec("a", "1"), rec("b", "1")];
+    assert_eq!(changes.snapshot(&first).unwrap().changed, [0, 1]);
+    assert_eq!(changes.snapshot(&first).unwrap(), Delta::default());
+    let second = [rec("b", "2"), rec("c", "1")];
+    let delta = changes.snapshot(&second).unwrap();
+    assert_eq!(delta.changed, [0, 1]);
+    assert_eq!(delta.gone, ["a"]);
+    // Over the key budget or a duplicate key: refused whole, state unchanged.
+    let big = [rec("1", ""), rec("2", ""), rec("3", ""), rec("4", "")];
+    assert_eq!(
+        changes.snapshot(&big).unwrap_err(),
+        Error::Budget("poll keys")
+    );
+    assert!(changes.snapshot(&[rec("x", "1"), rec("x", "2")]).is_err());
+    assert_eq!(changes.snapshot(&second).unwrap(), Delta::default());
+    // A month of rounds over a changing set keeps at most the last snapshot.
+    for round in 0..10_000 {
+        let snap = [rec(&format!("k{}", round % 7), &round.to_string())];
+        changes.snapshot(&snap).unwrap();
+        assert!(changes.len() <= 1);
+    }
+}
+
+#[tokio::test]
+async fn the_poll_schedule_reads_at_its_interval_and_reports_failures_once_per_round() {
+    use kyubi_http_common::poll::{Changes, PollSettings, run};
+    let server = TestServer::start(|_| Reply::ok("text/plain", "ok")).await;
+    let client = client(&server);
+    let settings = PollSettings {
+        interval_ms: std::num::NonZeroU64::new(30).unwrap(),
+        max_keys: NonZeroUsize::new(10).unwrap(),
+    };
+    let mut changes = Changes::new(settings.max_keys);
+    let mut delivered = Vec::new();
+    let mut failures = 0;
+    let mut round = 0;
+    let started = Instant::now();
+    let rounds = run(
+        &settings,
+        &mut changes,
+        || {
+            round += 1;
+            let this = round;
+            let client = &client;
+            async move {
+                if this == 3 {
+                    return Err(Error::Connect);
+                }
+                let body = client.send(&get(&["poll"])).await?.success()?.body;
+                Ok(vec![(
+                    "one".to_owned(),
+                    [body, (this / 4).to_string().into_bytes()].concat(),
+                )])
+            }
+        },
+        |_, delta| delivered.push(delta.changed.len()),
+        |_| failures += 1,
+        {
+            let mut n = 0;
+            move || {
+                n += 1;
+                n > 6
+            }
+        },
+    )
+    .await;
+    assert_eq!(rounds, 6);
+    assert_eq!(failures, 1);
+    // Rounds 1,2,4,5,6: new, same, changed (4/4=1), same, same.
+    assert_eq!(delivered, [1, 0, 1, 0, 0]);
+    assert!(started.elapsed() >= Duration::from_millis(150));
+}
