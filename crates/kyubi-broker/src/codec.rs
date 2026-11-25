@@ -7,54 +7,63 @@
 //! client, reserved types) is a [`Refusal`] the session answers with a reason code and a reason
 //! string the client sees.
 
-/// MQTT 5 reason codes this broker sends.
-pub mod reason {
+/// MQTT 5 reason codes this broker sends (protocol codes, not limits).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Reason {
     /// Success / normal disconnection / granted QoS 0.
-    pub const SUCCESS: u8 = 0x00;
+    Success = 0x00,
     /// Granted QoS 1.
-    pub const GRANTED_QOS_1: u8 = 0x01;
+    GrantedQos1 = 0x01,
     /// Unspecified error.
-    pub const UNSPECIFIED: u8 = 0x80;
+    Unspecified = 0x80,
     /// Malformed packet.
-    pub const MALFORMED: u8 = 0x81;
+    Malformed = 0x81,
     /// Protocol error.
-    pub const PROTOCOL_ERROR: u8 = 0x82;
+    ProtocolError = 0x82,
     /// Implementation specific error.
-    pub const IMPLEMENTATION_SPECIFIC: u8 = 0x83;
+    ImplementationSpecific = 0x83,
     /// Unsupported protocol version.
-    pub const UNSUPPORTED_PROTOCOL_VERSION: u8 = 0x84;
+    UnsupportedProtocolVersion = 0x84,
     /// Client identifier not valid.
-    pub const CLIENT_ID_NOT_VALID: u8 = 0x85;
+    ClientIdNotValid = 0x85,
     /// Bad user name or password.
-    pub const BAD_USER_NAME_OR_PASSWORD: u8 = 0x86;
+    BadUserNameOrPassword = 0x86,
     /// Not authorized.
-    pub const NOT_AUTHORIZED: u8 = 0x87;
+    NotAuthorized = 0x87,
     /// Server busy.
-    pub const SERVER_BUSY: u8 = 0x89;
+    ServerBusy = 0x89,
     /// Session taken over.
-    pub const SESSION_TAKEN_OVER: u8 = 0x8E;
+    SessionTakenOver = 0x8E,
     /// Topic filter invalid.
-    pub const TOPIC_FILTER_INVALID: u8 = 0x8F;
+    TopicFilterInvalid = 0x8F,
     /// Topic name invalid.
-    pub const TOPIC_NAME_INVALID: u8 = 0x90;
+    TopicNameInvalid = 0x90,
     /// Keep alive timeout.
-    pub const KEEP_ALIVE_TIMEOUT: u8 = 0x8D;
+    KeepAliveTimeout = 0x8D,
     /// Packet too large.
-    pub const PACKET_TOO_LARGE: u8 = 0x95;
+    PacketTooLarge = 0x95,
     /// Message rate too high.
-    pub const MESSAGE_RATE_TOO_HIGH: u8 = 0x96;
+    MessageRateTooHigh = 0x96,
     /// Quota exceeded.
-    pub const QUOTA_EXCEEDED: u8 = 0x97;
+    QuotaExceeded = 0x97,
     /// Retain not supported.
-    pub const RETAIN_NOT_SUPPORTED: u8 = 0x9A;
+    RetainNotSupported = 0x9A,
     /// QoS not supported.
-    pub const QOS_NOT_SUPPORTED: u8 = 0x9B;
+    QosNotSupported = 0x9B,
     /// Shared subscriptions not supported.
-    pub const SHARED_SUBSCRIPTIONS_NOT_SUPPORTED: u8 = 0x9E;
+    SharedSubscriptionsNotSupported = 0x9E,
     /// Topic alias invalid (this broker supports none).
-    pub const TOPIC_ALIAS_INVALID: u8 = 0x94;
+    TopicAliasInvalid = 0x94,
     /// Wildcard subscriptions not supported.
-    pub const WILDCARD_SUBSCRIPTIONS_NOT_SUPPORTED: u8 = 0xA2;
+    WildcardSubscriptionsNotSupported = 0xA2,
+}
+
+impl Reason {
+    /// The code on the wire.
+    pub fn code(self) -> u8 {
+        self as u8
+    }
 }
 
 /// Bounds a decoder holds to.
@@ -88,7 +97,10 @@ fn refuse(code: u8, words: impl Into<String>) -> Refusal {
 }
 
 fn malformed(what: &str) -> Refusal {
-    refuse(reason::MALFORMED, format!("malformed packet: {what}"))
+    refuse(
+        Reason::Malformed.code(),
+        format!("malformed packet: {what}"),
+    )
 }
 
 /// A property this broker reads or writes; others are skipped by type when they are valid.
@@ -234,7 +246,7 @@ pub fn frame(buf: &[u8], limits: &Limits) -> Result<Option<(u8, usize, usize)>, 
             let total = 2 + i + value;
             if total > limits.max_packet_bytes {
                 return Err(refuse(
-                    reason::PACKET_TOO_LARGE,
+                    Reason::PacketTooLarge.code(),
                     format!(
                         "packet of {total} bytes is larger than this broker takes ({})",
                         limits.max_packet_bytes
@@ -363,7 +375,7 @@ pub fn decode(packet: &[u8], body_start: usize, limits: &Limits) -> Result<Inbou
             let level = byte_at(body, &mut at)?;
             if name != "MQTT" || level != 5 {
                 return Err(refuse(
-                    reason::UNSUPPORTED_PROTOCOL_VERSION,
+                    Reason::UnsupportedProtocolVersion.code(),
                     "this broker speaks MQTT 5 only",
                 ));
             }
@@ -407,7 +419,7 @@ pub fn decode(packet: &[u8], body_start: usize, limits: &Limits) -> Result<Inbou
             let topic = text(body, &mut at)?;
             if topic.len() > limits.max_topic_bytes {
                 return Err(refuse(
-                    reason::TOPIC_NAME_INVALID,
+                    Reason::TopicNameInvalid.code(),
                     "the topic is longer than this broker takes",
                 ));
             }
@@ -456,7 +468,7 @@ pub fn decode(packet: &[u8], body_start: usize, limits: &Limits) -> Result<Inbou
                 .any(|p| matches!(p, Property::SubscriptionId(_)))
             {
                 return Err(refuse(
-                    reason::IMPLEMENTATION_SPECIFIC,
+                    Reason::ImplementationSpecific.code(),
                     "this broker gives no subscription identifiers",
                 ));
             }
@@ -464,14 +476,14 @@ pub fn decode(packet: &[u8], body_start: usize, limits: &Limits) -> Result<Inbou
             while at < body.len() {
                 if filters.len() >= limits.max_filters {
                     return Err(refuse(
-                        reason::QUOTA_EXCEEDED,
+                        Reason::QuotaExceeded.code(),
                         "more filters than this broker takes at once",
                     ));
                 }
                 let filter = text(body, &mut at)?;
                 if filter.is_empty() || filter.len() > limits.max_topic_bytes {
                     return Err(refuse(
-                        reason::TOPIC_FILTER_INVALID,
+                        Reason::TopicFilterInvalid.code(),
                         "a filter that is empty or too long",
                     ));
                 }
@@ -516,19 +528,19 @@ pub fn decode(packet: &[u8], body_start: usize, limits: &Limits) -> Result<Inbou
         }
         5..=7 => {
             return Err(refuse(
-                reason::QOS_NOT_SUPPORTED,
+                Reason::QosNotSupported.code(),
                 "QoS 2 is not supported by this broker",
             ));
         }
         15 => {
             return Err(refuse(
-                reason::IMPLEMENTATION_SPECIFIC,
+                Reason::ImplementationSpecific.code(),
                 "extended authentication is not supported by this broker",
             ));
         }
         _ => {
             return Err(refuse(
-                reason::PROTOCOL_ERROR,
+                Reason::ProtocolError.code(),
                 "a packet a client does not send",
             ));
         }

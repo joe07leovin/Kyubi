@@ -40,6 +40,8 @@ pub struct Settings {
 #[derive(Debug)]
 pub struct BrokerLease {
     settings: Settings,
+    /// Counts this witness's requests: each answer is matched to its own.
+    asked: std::sync::atomic::AtomicU64,
 }
 
 #[derive(serde::Serialize)]
@@ -83,7 +85,10 @@ impl BrokerLease {
                 "the lease and user names are letters, digits, '-', '_' or '.'".into(),
             ));
         }
-        Ok(Self { settings })
+        Ok(Self {
+            settings,
+            asked: std::sync::atomic::AtomicU64::new(0),
+        })
     }
 
     async fn ask(&self, op: &str, generation: u64, ttl: Duration) -> Result<Reply, WitnessError> {
@@ -111,7 +116,10 @@ impl BrokerLease {
         }
         let (client, mut events) = AsyncClient::new(options, 8);
         let answers = format!("$kyubi/lease/{}/answer/{}", s.lease, s.user);
-        let correlation: [u8; 16] = rand_bytes();
+        let correlation: [u8; 16] = correlation(
+            self.asked
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+        );
         let unreachable =
             |e: rumqttc::v5::ConnectionError| WitnessError::Unreachable(e.to_string());
         // CONNACK: the broker must say it keeps leases.
@@ -246,11 +254,9 @@ fn tls(
     Ok(std::sync::Arc::new(config))
 }
 
-/// Sixteen bytes no other request of this process uses.
-fn rand_bytes() -> [u8; 16] {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static NEXT: AtomicU64 = AtomicU64::new(1);
-    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+/// Sixteen bytes no other request of this witness (and, by the time and the process, of no
+/// other) uses.
+fn correlation(n: u64) -> [u8; 16] {
     let t = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()

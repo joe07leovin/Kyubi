@@ -262,9 +262,9 @@ async fn what_this_broker_does_not_take_is_refused_with_a_reason_the_client_sees
     assert_eq!(
         codes,
         [
-            codec::reason::WILDCARD_SUBSCRIPTIONS_NOT_SUPPORTED,
-            codec::reason::SHARED_SUBSCRIPTIONS_NOT_SUPPORTED,
-            codec::reason::NOT_AUTHORIZED
+            codec::Reason::WildcardSubscriptionsNotSupported.code(),
+            codec::Reason::SharedSubscriptionsNotSupported.code(),
+            codec::Reason::NotAuthorized.code()
         ]
     );
     assert!(!reason_string(&body, 2).is_empty());
@@ -276,7 +276,10 @@ async fn what_this_broker_does_not_take_is_refused_with_a_reason_the_client_sees
     publish.extend_from_slice(b"42");
     raw.send(&packet(0x33, &publish)).await;
     let (kind, body) = raw.next().await.unwrap();
-    assert_eq!((kind, body[2]), (0x40, codec::reason::RETAIN_NOT_SUPPORTED));
+    assert_eq!(
+        (kind, body[2]),
+        (0x40, codec::Reason::RetainNotSupported.code())
+    );
     assert_eq!(
         reason_string(&body, 3),
         "retained messages are kept only on the lease topics"
@@ -284,7 +287,10 @@ async fn what_this_broker_does_not_take_is_refused_with_a_reason_the_client_sees
     // QoS 2: DISCONNECT 0x9B, said why, then closed.
     raw.send(&packet(0x34, &publish)).await;
     let (kind, body) = raw.next().await.unwrap();
-    assert_eq!((kind, body[0]), (0xE0, codec::reason::QOS_NOT_SUPPORTED));
+    assert_eq!(
+        (kind, body[0]),
+        (0xE0, codec::Reason::QosNotSupported.code())
+    );
     assert_eq!(
         reason_string(&body, 1),
         "QoS 2 is not supported by this broker"
@@ -307,7 +313,7 @@ async fn what_this_broker_does_not_take_is_refused_with_a_reason_the_client_sees
     let (kind, body) = raw.next().await.unwrap();
     assert_eq!(
         (kind, body[1]),
-        (0x20, codec::reason::IMPLEMENTATION_SPECIFIC)
+        (0x20, codec::Reason::ImplementationSpecific.code())
     );
     assert_eq!(
         reason_string(&body, 2),
@@ -321,7 +327,7 @@ async fn what_this_broker_does_not_take_is_refused_with_a_reason_the_client_sees
     let (kind, body) = raw.next().await.unwrap();
     assert_eq!(
         (kind, body[1]),
-        (0x20, codec::reason::UNSUPPORTED_PROTOCOL_VERSION)
+        (0x20, codec::Reason::UnsupportedProtocolVersion.code())
     );
     // A box asking the lease for the other box: disconnected, said why.
     let mut raw = Raw::connect(&broker, "box-a", "box-a-password").await;
@@ -335,7 +341,7 @@ async fn what_this_broker_does_not_take_is_refused_with_a_reason_the_client_sees
     req.extend_from_slice(br#"{"op":"acquire","holder":"box-b","ttl_ms":1000}"#);
     raw.send(&packet(0x32, &req)).await;
     let (kind, body) = raw.next().await.unwrap();
-    assert_eq!((kind, body[0]), (0xE0, codec::reason::NOT_AUTHORIZED));
+    assert_eq!((kind, body[0]), (0xE0, codec::Reason::NotAuthorized.code()));
     assert!(reason_string(&body, 1).contains("its own answer topic"));
     broker.stop().await;
 }
@@ -348,7 +354,10 @@ async fn hostile_and_flooding_clients_go_and_the_broker_serves_the_others() {
     let mut raw = Raw::to(&broker).await;
     raw.send(&[0x10, 0xFF, 0xFF, 0xFF, 0x7F]).await;
     let (kind, body) = raw.next().await.unwrap();
-    assert_eq!((kind, body[1]), (0x20, codec::reason::PACKET_TOO_LARGE));
+    assert_eq!(
+        (kind, body[1]),
+        (0x20, codec::Reason::PacketTooLarge.code())
+    );
     // Garbage, a truncated CONNECT then silence, and a connection that never speaks: closed.
     let mut garbage = Raw::to(&broker).await;
     garbage.send(&[0xFF; 64]).await;
@@ -373,7 +382,7 @@ async fn hostile_and_flooding_clients_go_and_the_broker_serves_the_others() {
             said = Some(body[0]);
         }
     }
-    assert_eq!(said, Some(codec::reason::MESSAGE_RATE_TOO_HIGH));
+    assert_eq!(said, Some(codec::Reason::MessageRateTooHigh.code()));
     // More connections than allowed: the extra ones are closed, the lease still answers.
     let mut held = Vec::new();
     for _ in 0..LIMITS.connections + 4 {

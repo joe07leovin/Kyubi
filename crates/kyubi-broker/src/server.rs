@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::sync::{Semaphore, mpsc, watch};
 
-use crate::codec::{self, Inbound, Outbound, Property, Publish, reason};
+use crate::codec::{self, Inbound, Outbound, Property, Publish, Reason};
 use crate::lease::Leases;
 use crate::settings::{Settings, User, topics, under};
 
@@ -260,7 +260,7 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
     if first.will {
         refuse_connect(
             &mut writer,
-            reason::IMPLEMENTATION_SPECIFIC,
+            Reason::ImplementationSpecific.code(),
             "wills are not supported by this broker",
         )
         .await;
@@ -272,7 +272,7 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
             _ => {
                 refuse_connect(
                     &mut writer,
-                    reason::BAD_USER_NAME_OR_PASSWORD,
+                    Reason::BadUserNameOrPassword.code(),
                     "bad user name or password",
                 )
                 .await;
@@ -282,7 +282,7 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
         _ => {
             refuse_connect(
                 &mut writer,
-                reason::BAD_USER_NAME_OR_PASSWORD,
+                Reason::BadUserNameOrPassword.code(),
                 "a user name and password are required",
             )
             .await;
@@ -296,7 +296,7 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
     {
         refuse_connect(
             &mut writer,
-            reason::PROTOCOL_ERROR,
+            Reason::ProtocolError.code(),
             "a topic alias in CONNECT",
         )
         .await;
@@ -307,7 +307,7 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
     } else if first.client_id.len() > 64 || first.client_id.contains(['/', '+', '#']) {
         refuse_connect(
             &mut writer,
-            reason::CLIENT_ID_NOT_VALID,
+            Reason::ClientIdNotValid.code(),
             "the client identifier is not one this broker takes",
         )
         .await;
@@ -341,7 +341,7 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
         // A newer session under the same client id replaces the older one.
         if let Some(old) = router.sessions.remove(&client_id) {
             let _ = old.outbox.try_send(Outbound::Disconnect {
-                code: reason::SESSION_TAKEN_OVER,
+                code: Reason::SessionTakenOver.code(),
                 words: Some("another connection took this client identifier".into()),
             });
             for filter in &old.filters {
@@ -381,7 +381,7 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
         &mut writer,
         &Outbound::ConnAck {
             session_present: false,
-            code: reason::SUCCESS,
+            code: Reason::Success.code(),
             properties,
         },
     )
@@ -397,8 +397,8 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
     let mut deadline = tokio::time::Instant::now() + idle;
     let end: Option<Outbound> = loop {
         tokio::select! {
-            _ = stopped.changed() => break Some(Outbound::Disconnect { code: reason::SERVER_BUSY, words: Some("the broker is stopping".into()) }),
-            () = tokio::time::sleep_until(deadline) => break Some(Outbound::Disconnect { code: reason::KEEP_ALIVE_TIMEOUT, words: Some("nothing within one and a half keep alives".into()) }),
+            _ = stopped.changed() => break Some(Outbound::Disconnect { code: Reason::ServerBusy.code(), words: Some("the broker is stopping".into()) }),
+            () = tokio::time::sleep_until(deadline) => break Some(Outbound::Disconnect { code: Reason::KeepAliveTimeout.code(), words: Some("nothing within one and a half keep alives".into()) }),
             out = outgoing.recv() => {
                 let Some(mut out) = out else { break None };
                 if let Outbound::Disconnect { .. } = out {
@@ -407,7 +407,7 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
                 }
                 if let Outbound::Publish(p) = &mut out && p.qos == 1 {
                     if inflight.len() >= usize::from(receive_max) {
-                        break Some(Outbound::Disconnect { code: reason::QUOTA_EXCEEDED, words: Some("too many messages not yet acknowledged".into()) });
+                        break Some(Outbound::Disconnect { code: Reason::QuotaExceeded.code(), words: Some("too many messages not yet acknowledged".into()) });
                     }
                     next_id = next_id.checked_add(1).unwrap_or(1);
                     p.id = Some(next_id);
@@ -422,12 +422,12 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
                 }
                 window.1 += 1;
                 if window.1 > shared.settings.limits.packets_per_second {
-                    break Some(Outbound::Disconnect { code: reason::MESSAGE_RATE_TOO_HIGH, words: Some("more packets in a second than this broker takes".into()) });
+                    break Some(Outbound::Disconnect { code: Reason::MessageRateTooHigh.code(), words: Some("more packets in a second than this broker takes".into()) });
                 }
                 match packet {
                     Ok(Some(Inbound::PingReq)) => { if !send(&mut writer, &Outbound::PingResp).await { break None; } }
                     Ok(Some(Inbound::Disconnect(_)) | None) => break None,
-                    Ok(Some(Inbound::Connect(_))) => break Some(Outbound::Disconnect { code: reason::PROTOCOL_ERROR, words: Some("a second CONNECT".into()) }),
+                    Ok(Some(Inbound::Connect(_))) => break Some(Outbound::Disconnect { code: Reason::ProtocolError.code(), words: Some("a second CONNECT".into()) }),
                     Ok(Some(Inbound::PubAck(id))) => { inflight.remove(&id); }
                     Ok(Some(Inbound::Subscribe { id, filters })) => {
                         let (codes, words) = subscribe(&shared, &client_id, &user, &filters);
@@ -492,26 +492,26 @@ fn subscribe(
     let mut codes = Vec::new();
     let mut words = None;
     let Ok(mut router) = shared.router.lock() else {
-        return (vec![reason::UNSPECIFIED; filters.len()], None);
+        return (vec![Reason::Unspecified.code(); filters.len()], None);
     };
     let mut retained = Vec::new();
     for (filter, qos) in filters {
         let code = if filter.starts_with("$share/") {
             words = Some("shared subscriptions are not supported by this broker".to_owned());
-            reason::SHARED_SUBSCRIPTIONS_NOT_SUPPORTED
+            Reason::SharedSubscriptionsNotSupported.code()
         } else if filter.contains(['+', '#']) {
             words = Some("wildcard subscriptions are not supported by this broker".to_owned());
-            reason::WILDCARD_SUBSCRIPTIONS_NOT_SUPPORTED
+            Reason::WildcardSubscriptionsNotSupported.code()
         } else if !may_subscribe(user, filter) {
             words = Some(format!("{} may not subscribe to {filter}", user.name));
-            reason::NOT_AUTHORIZED
+            Reason::NotAuthorized.code()
         } else if router
             .sessions
             .get(client_id)
             .is_some_and(|s| s.filters.len() >= shared.settings.limits.subscriptions)
         {
             words = Some("more subscriptions than this broker keeps for one session".to_owned());
-            reason::QUOTA_EXCEEDED
+            Reason::QuotaExceeded.code()
         } else {
             router
                 .subscriptions
@@ -539,7 +539,7 @@ fn subscribe(
 
 fn unsubscribe(shared: &Shared, client_id: &str, filters: &[String]) -> Vec<u8> {
     let Ok(mut router) = shared.router.lock() else {
-        return vec![reason::UNSPECIFIED; filters.len()];
+        return vec![Reason::Unspecified.code(); filters.len()];
     };
     filters
         .iter()
@@ -551,7 +551,7 @@ fn unsubscribe(shared: &Shared, client_id: &str, filters: &[String]) -> Vec<u8> 
             if let Some(subs) = router.subscriptions.get_mut(filter) {
                 subs.remove(client_id);
             }
-            if had { reason::SUCCESS } else { 0x11 }
+            if had { Reason::Success.code() } else { 0x11 }
         })
         .collect()
 }
@@ -574,7 +574,7 @@ fn publish(shared: &Shared, user: &User, p: Publish) -> Result<Option<Outbound>,
     };
     if p.qos == 2 {
         return Err(Outbound::Disconnect {
-            code: reason::QOS_NOT_SUPPORTED,
+            code: Reason::QosNotSupported.code(),
             words: Some("QoS 2 is not supported by this broker".into()),
         });
     }
@@ -583,13 +583,13 @@ fn publish(shared: &Shared, user: &User, p: Publish) -> Result<Option<Outbound>,
         .any(|q| matches!(q, Property::TopicAlias(_)))
     {
         return Err(Outbound::Disconnect {
-            code: reason::TOPIC_ALIAS_INVALID,
+            code: Reason::TopicAliasInvalid.code(),
             words: Some("topic aliases are not supported by this broker".into()),
         });
     }
     if p.topic.is_empty() || p.topic.contains(['+', '#']) {
         return refuse(
-            reason::TOPIC_NAME_INVALID,
+            Reason::TopicNameInvalid.code(),
             "a topic name is not empty and holds no wildcard",
         );
     }
@@ -598,25 +598,28 @@ fn publish(shared: &Shared, user: &User, p: Publish) -> Result<Option<Outbound>,
         .strip_prefix("$kyubi/lease/")
         .and_then(|rest| rest.strip_suffix("/request"))
     {
-        return lease_request(shared, user, name, &p).map(|()| ack(reason::SUCCESS, None));
+        return lease_request(shared, user, name, &p).map(|()| ack(Reason::Success.code(), None));
     }
     if topics::is_lease(&p.topic) || p.topic.starts_with('$') {
-        return refuse(reason::NOT_AUTHORIZED, "the $ topics are the broker's own");
+        return refuse(
+            Reason::NotAuthorized.code(),
+            "the $ topics are the broker's own",
+        );
     }
     if p.retain {
         return refuse(
-            reason::RETAIN_NOT_SUPPORTED,
+            Reason::RetainNotSupported.code(),
             "retained messages are kept only on the lease topics",
         );
     }
     if !user.publish.iter().any(|prefix| under(&p.topic, prefix)) {
         return refuse(
-            reason::NOT_AUTHORIZED,
+            Reason::NotAuthorized.code(),
             &format!("{} may not publish to {}", user.name, p.topic),
         );
     }
     route(shared, p.clone());
-    Ok(ack(reason::SUCCESS, None))
+    Ok(ack(Reason::Success.code(), None))
 }
 
 /// Hand `p` to every session subscribed to its topic; a session whose outbox is full is
@@ -639,7 +642,7 @@ fn route(shared: &Shared, mut p: Publish) {
                 .is_err()
         {
             let _ = session.outbox.try_send(Outbound::Disconnect {
-                code: reason::QUOTA_EXCEEDED,
+                code: Reason::QuotaExceeded.code(),
                 words: Some("this session reads more slowly than it is sent to".into()),
             });
         }
@@ -648,7 +651,7 @@ fn route(shared: &Shared, mut p: Publish) {
 
 fn lease_request(shared: &Shared, user: &User, name: &str, p: &Publish) -> Result<(), Outbound> {
     let refused = |words: &str| Outbound::Disconnect {
-        code: reason::NOT_AUTHORIZED,
+        code: Reason::NotAuthorized.code(),
         words: Some(words.to_owned()),
     };
     if !user.leases.iter().any(|l| l == name) {
@@ -671,7 +674,7 @@ fn lease_request(shared: &Shared, user: &User, name: &str, p: &Publish) -> Resul
     let (reply, state) = {
         let Ok(mut router) = shared.router.lock() else {
             return Err(Outbound::Disconnect {
-                code: reason::UNSPECIFIED,
+                code: Reason::Unspecified.code(),
                 words: None,
             });
         };

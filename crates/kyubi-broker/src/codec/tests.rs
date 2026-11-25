@@ -122,18 +122,18 @@ fn hostile_lengths_are_refused_before_anything_is_read() {
     let too_big = [0x30, 0xFF, 0xFF, 0xFF, 0x7F];
     assert_eq!(
         frame(&too_big, &LIMITS).unwrap_err().code,
-        reason::PACKET_TOO_LARGE
+        Reason::PacketTooLarge.code()
     );
     // A fifth length byte.
     assert_eq!(
         frame(&[0x30, 0x80, 0x80, 0x80, 0x80, 0x01], &LIMITS)
             .unwrap_err()
             .code,
-        reason::MALFORMED
+        Reason::Malformed.code()
     );
     // A string length past the packet's end.
     let lying = [0x30, 0x04, 0x00, 0x40, b'a', b'b'];
-    assert_eq!(whole(&lying).unwrap_err().code, reason::MALFORMED);
+    assert_eq!(whole(&lying).unwrap_err().code, Reason::Malformed.code());
     // A property length past the packet.
     let mut bad = vec![0x30, 0];
     let mut body = Vec::new();
@@ -141,7 +141,7 @@ fn hostile_lengths_are_refused_before_anything_is_read() {
     body.push(0x7F);
     bad[1] = u8::try_from(body.len()).unwrap();
     bad.extend(body);
-    assert_eq!(whole(&bad).unwrap_err().code, reason::MALFORMED);
+    assert_eq!(whole(&bad).unwrap_err().code, Reason::Malformed.code());
     // Text that is not UTF-8, or holds a null.
     for topic in [&[0xC3, 0x28][..], b"a\0b"] {
         let mut p = vec![0x30, 0];
@@ -150,7 +150,7 @@ fn hostile_lengths_are_refused_before_anything_is_read() {
         put_properties(&mut body, &[]);
         p[1] = u8::try_from(body.len()).unwrap();
         p.extend(body);
-        assert_eq!(whole(&p).unwrap_err().code, reason::MALFORMED);
+        assert_eq!(whole(&p).unwrap_err().code, Reason::Malformed.code());
     }
 }
 
@@ -163,7 +163,7 @@ fn what_this_broker_does_not_take_is_refused_with_its_reason() {
     assert_eq!(
         (refused.code, refused.words.as_str()),
         (
-            reason::UNSUPPORTED_PROTOCOL_VERSION,
+            Reason::UnsupportedProtocolVersion.code(),
             "this broker speaks MQTT 5 only"
         )
     );
@@ -171,7 +171,7 @@ fn what_this_broker_does_not_take_is_refused_with_its_reason() {
     for kind in [0x50, 0x62, 0x70] {
         assert_eq!(
             whole(&[kind, 2, 0, 1]).unwrap_err().code,
-            reason::QOS_NOT_SUPPORTED
+            Reason::QosNotSupported.code()
         );
     }
     // AUTH, and packets only a server sends.
@@ -182,7 +182,10 @@ fn what_this_broker_does_not_take_is_refused_with_its_reason() {
             .contains("extended authentication")
     );
     for kind in [0x20, 0x90, 0xB0, 0xD0, 0x00] {
-        assert_eq!(whole(&[kind, 0]).unwrap_err().code, reason::PROTOCOL_ERROR);
+        assert_eq!(
+            whole(&[kind, 0]).unwrap_err().code,
+            Reason::ProtocolError.code()
+        );
     }
     // Too many filters in one SUBSCRIBE.
     let mut body = 9u16.to_be_bytes().to_vec();
@@ -194,7 +197,7 @@ fn what_this_broker_does_not_take_is_refused_with_its_reason() {
     let mut sub = vec![0x82];
     put_varint(&mut sub, body.len());
     sub.extend(body);
-    assert_eq!(whole(&sub).unwrap_err().code, reason::QUOTA_EXCEEDED);
+    assert_eq!(whole(&sub).unwrap_err().code, Reason::QuotaExceeded.code());
 }
 
 #[test]
@@ -222,7 +225,7 @@ fn random_bytes_never_panic_the_decoder() {
 fn answers_encode_as_mqtt_5() {
     let ack = encode(&Outbound::SubAck {
         id: 9,
-        codes: vec![reason::WILDCARD_SUBSCRIPTIONS_NOT_SUPPORTED],
+        codes: vec![Reason::WildcardSubscriptionsNotSupported.code()],
         words: Some("wildcards are not supported".into()),
     });
     assert_eq!(ack[0], 0x90);
