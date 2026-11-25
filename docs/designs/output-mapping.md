@@ -70,6 +70,49 @@ digest  = "…"                               # of the lines below
 [[line]]  part = "value" ; field = "reading.value_num" ; by = "owner"
 ```
 
+## 2b. The mapping is the contract
+
+The mapping is the contract between Kyubi and the output. It is versioned, reviewed, applied and
+sealed. Each delivery batch carries its contract version (`contract = "test-db@4"`), so a receiver
+and an audit can tell which shape every row or payload was sent in.
+
+**Both sides propose lines.** Kyubi reads its own side from the model. It reads the target side from
+the target itself wherever the target can describe itself:
+- SQL: `information_schema` (tables, columns, types, FKs)
+- openMAINT / CMDBuild REST v3: its classes, attributes and domains
+- Kafka / JSON: a declared schema, or the registry's schema
+
+Lines are proposed where both sides match by name, type or ontology meaning. The owner confirms them.
+
+**Drift is checked on either side before each delivery batch.**
+- **Target side:** the target no longer has a mapped class, table or field, or a type changed. The
+  output pauses with "contract broken: `machine.parent_id` is gone", never sends a wrong shape, and
+  a Decision appears (Re-map / Restore on the target).
+- **Kyubi side:** the model grew. The fit check shows what the contract doesn't carry (section 3).
+
+The checks stay bounded: the target's description is cached per contract version, and refetched
+on a refusal or after `describe_every` (a setting).
+
+### Worked example: openMAINT, the first REST profile
+
+A profile as data over the generic REST output (rules item 13: no openMAINT code), proposed from
+openMAINT's own classes:
+
+| Kyubi model | openMAINT (CMDBuild v3) |
+|---|---|
+| site | a card in `Site` |
+| area | a card in `Building` (proposed from their classes; the owner may pick `Floor`) |
+| machine | an `Equipment` card |
+| has part | a relation in a domain (e.g. `BuildingEquipment`) |
+| kind | an `Equipment` subclass (`Pump`, `Motor`, …) |
+| readings | attributes on the card (latest value, unit, time) |
+| rule action | a `Work order` card, created only after a person approves it through the existing write policy |
+
+`connectors/native-http-json-write/profiles/openmaint.toml` holds the class, attribute and domain
+names, and the REST paths (`/services/rest/v3/classes/{class}/cards`, `/domains/{domain}/relations`).
+Tests run against a fake CMDBuild v3 server that serves classes, attributes and domains, and records
+cards and relations. They cover a broken contract (a class removed) pausing with the reason.
+
 ## 3. The fit check
 
 It runs at Check and sign, on every mapping apply, and on every model change (a new kind, a new
@@ -112,7 +155,10 @@ On the output's screen, below the map, a "What arrived" panel shows what actuall
 ## Build steps
 
 1. Card `[target]` schema plus a validator, and contract tests per adapter card (8 adapters).
-2. Mapping record, proposals from today's `shipped` and `context` layouts, and review/apply/seal.
+2. Mapping record as a versioned contract, proposals from both sides (`shipped` and `context` layouts,
+   target self-description), review/apply/seal, the contract version on each batch, and drift checks
+   before each batch.
+2b. The openMAINT REST profile as data, with a fake CMDBuild v3 server for its tests.
 3. The fit-check engine, unit tests, and hostile-input tests (huge, looping, unknown parts).
 4. The sinks read the mapping instead of fixed layout code paths; byte-identical output for the
    proposed default.
@@ -125,3 +171,4 @@ On the output's screen, below the map, a "What arrived" panel shows what actuall
 1. Should "loses" need a second person to sign, as writes do, or is one person enough?
 2. How many recent rows or payloads should What arrived show by default (proposal: 10)?
 3. Should Kyubi re-propose a mapping when the model grows, or only flag the gap in Decisions?
+4. On a broken contract, should only that output pause, or the whole delivery queue behind it?
