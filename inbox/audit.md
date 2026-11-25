@@ -5,3 +5,12 @@
 - Five focused network/storage cases passed on the mini before queue coordination began (f9498298). The candidate adds policy validation, real CLI stalled-TLS, watchdog and injected storage-full coverage; these additions are not yet claimed green.
 - queued on the mini: main-work/audit-n14. Affected fmt/Clippy/architecture/tests and tutorial execution remain pending; candidate is not BUILT.
 - Open proof: an old-code negative-control execution has not run. Please provide the supported queue path for that proof; this builder will not SSH to run tests.
+
+## 2026-11-25 22:33 UTC COMPLETE main-work/audit-n15 6482bfed4a2d0c40d163f3f95cd883b2bf49969f
+- N15 candidate: reviewed external input ownership/check data, transitive consumer selection, literal Rust include ownership, unknown-input refusal, and NUL-delimited Git paths. Documentation previews remain scoped; preview paths cannot override a real gate.
+- Tests added: four audited inputs against actual frozen pre-fix source and current selector, workflow/deploy owners, malformed policy/paths, duplicate load, check failure propagation and portable real chart preparation. No old algorithm was copied into a fixture.
+- queued on the mini. No Rust builds or tests were run on this laptop; only AST/declarative-reference/whitespace checks. Candidate Result does not claim BUILT or a green gate.
+- Open: mini gate plus negative-control execution and tutorial evidence pending. No dependency/architecture rule was widened.
+
+## 2026-11-25 22:33 UTC START N16
+- Taking the continuous document/learning ownership finding next, on main-work/audit-n16 from origin/main. N10-N12 and N13 remain with their assigned lanes.
