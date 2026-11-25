@@ -103,10 +103,12 @@ function usePlacing(): Placing {
   const [last, setLast] = useState<readonly TagRef[]>([]);
   const [undone, setUndone] = useState(0);
   const finish = async (outcome: Outcome, placed: readonly TagRef[]) => {
+    // The outcome and what it placed together, before the list is read again: the line says
+    // how many from the first moment (it used to say "0 tags placed" until the refresh ended).
     setBusy(false);
     setSaid(outcome);
-    await cache.invalidateQueries({ queryKey: queryKeys.engine });
     setLast(outcome.kind === 'done' ? placed : []);
+    await cache.invalidateQueries({ queryKey: queryKeys.engine });
   };
   /** Every waiting tag that fits, page by page, so a placing of all of them can be undone. */
   const fitting = async (pattern: NamePattern): Promise<TagRef[]> => {

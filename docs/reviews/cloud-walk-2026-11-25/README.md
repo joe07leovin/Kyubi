@@ -10,6 +10,17 @@ tags that fit are placed, Model › Names proposes the fifth, a person completes
 Model › Plant shows 3 machines in 2 places, Site › Out flows, and PostgreSQL holds typed rows for
 all 5 points. The first walk (13 of 18, below the table) is kept for comparison.
 
+## Third walk: the second walk's findings fixed (main-work/walk-findings)
+
+Four runs after the fixes, 18 of 18 each, with no retry or workaround left in the walk:
+
+| Finding | Cause | Fix | Test |
+|---|---|---|---|
+| (a) The source's edit panel closed by itself; Choose points was replaced continuously | A draft read that was refused for a moment (busy, or not answered) made the set-up screen drop its steps and draw them again from nothing, so the open panel's state was lost | The set-up screen keeps showing the last draft read while a read is refused, and says why in a status line; the steps and the open panel keep their identity | ConnectionStep.test: a refused read after Browse leaves the same panel element on the page and the points arrive (fails before) |
+| (b) The adapter card's version squeezed to one character per line | The version could break anywhere and shrink beside a long title | The version stays on one line at its own width; the title wraps first, then the version goes under it | design-system gate: every card's version is one line and not cut at 1280 and 1024 (fails before) |
+| (c) Readings per second 0.0 while about 10 a second arrived | The rate divided by the whole 60 s window even for a source that had read for 3 s | Rated over the whole seconds after the source's first reading, at most the window; no rate before its first whole second | kyubi-screen-reads: 20 readings in a source's first 2 whole seconds are (20, 2), not over the window (fails before); the walk checks the rate is above 5 /s after 15 s (8.5 to 10 /s seen) |
+| (d) "0 tags placed." flashed before "4 tags placed." | The outcome was shown before the placed tags were recorded, while the list was read again | Both are recorded together, before the refresh | Tags.test: with the refresh held, the line never says 0 (fails before) |
+
 ## The world (all local, test data only)
 
 | Part | What |

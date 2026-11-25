@@ -66,45 +66,9 @@ const STEPS: readonly (readonly [string, () => void])[] = [
     see('Not tested');
   }],
   ['06-source-browse-all-points', () => {
-    // The source list re-renders while the draft is read again: Edit until its panel is open.
-    // Edit toggles the panel: click only while it is closed, then give it up to 5 s to open.
-    const shown = (body: JQuery) => body.find('button').filter((_, e) => exact('Choose points').test(e.textContent)).length > 0;
-    const open = (tries: number): void => {
-      cy.get('body').then((body) => {
-        if (shown(body)) { return; }
-        cy.get('button[aria-label="Edit mqtt-1"]').first().should('be.visible').click();
-        const wait = (left: number): void => {
-          cy.get('body').then((now) => {
-            if (shown(now)) { return; }
-            if (left > 0) { cy.wait(500); wait(left - 1); return; }
-            if (tries > 1) { open(tries - 1); }
-          });
-        };
-        wait(10);
-      });
-    };
-    // Open the panel, press Choose points, and wait for the points; the panel sometimes closes
-    // by itself while the draft is read again (said in the log): then all of it once more.
-    const browse = (tries: number): void => {
-      open(4);
-      cy.contains('button', exact('Choose points'), { timeout: 30000 }).should('be.visible');
-      cy.get('body').then((body) => {
-        const buttons = body.find('button').filter((_, e) => exact('Choose points').test(e.textContent)).toArray();
-        expect(buttons.length, 'Choose points is on the page').to.be.greaterThan(0);
-        buttons.forEach((button, i) => { if (i === 0) { button.click(); } });
-      });
-      const listed = (left: number): void => {
-        cy.get('body').then((now) => {
-          if (now.text().includes('Group/SiteA/PLC1/AREA3/DEV1/PV')) { return; }
-          if (left > 0) { cy.wait(1000); listed(left - 1); return; }
-          if (tries <= 1) { throw new Error('no points were listed after three tries'); }
-          cy.task('log', 'choose points: nothing listed in 20 s (the panel closed?); trying again');
-          browse(tries - 1);
-        });
-      };
-      listed(20);
-    };
-    browse(3);
+    cy.get('button[aria-label="Edit mqtt-1"]').first().click();
+    press('Choose points');
+    see('Group/SiteA/PLC1/AREA3/DEV1/PV', 60);
     cy.get('input[type="checkbox"][aria-label^="Read "]').check({ force: true });
     press('Use the chosen points');
     cy.contains('button', exact('Use the chosen points')).should('be.disabled');
@@ -153,6 +117,15 @@ const STEPS: readonly (readonly [string, () => void])[] = [
     cy.visit('/#/site?tab=in');
     see('Readings so far', 60);
     see('Group/SiteA/PLC1/AREA3/DEV1/PV', 60);
+    // Readings per second: about ten arrive each second, so the rate is above zero once a whole
+    // second has passed (said in the log at once and 15 s later).
+    const rateRow = () => cy.contains('dt, .label, span', /^\s*Readings per second\s*$/).parent();
+    rateRow().invoke('text').then((text) => { cy.task('log', `readings per second at once: ${text}`); });
+    cy.wait(15000);
+    rateRow().invoke('text').should((text) => {
+      // About ten a second arrive: the rate says so (not the readings spread over the window).
+      expect(Number(/([\d.]+)\s*\/s/.exec(text)?.[1] ?? '0'), 'readings per second').to.be.greaterThan(5);
+    }).then((text) => { cy.task('log', `readings per second after 15 s: ${text}`); });
   }],
   ['12-site-tags-proposed-levels', () => {
     cy.visit('/#/site?tab=tags');

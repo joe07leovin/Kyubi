@@ -128,6 +128,32 @@ describe('Site › Tags', () => {
     expect(await screen.findByText(t.undone(2))).toBeTruthy();
   });
 
+  it('says how many were placed from the first moment, never "0 placed" while the list is read again', async () => {
+    window.location.hash = '#/site?tab=tags';
+    // Once placed, the list is slow to come back: the line must already say how many.
+    let applied = false;
+    const routes = engine();
+    const list = routes['look:tag_pattern'];
+    const { node } = engineFor({
+      ...routes,
+      '/v1/context/apply': () => { applied = true; return { status: 200, body: { id: 'change-1' } }; },
+      'look:tag_pattern': (body) => (applied ? 'hang' : list(body)),
+    }, <SiteScreen />);
+    const { container } = render(node);
+    const place = await screen.findByRole('button', { name: t.placeAll(2) });
+    // Every text the status line shows, from the press to the end.
+    const shown: string[] = [];
+    const watch = new MutationObserver(() => {
+      const said = container.querySelector('.said')?.textContent ?? '';
+      if (said !== '') { shown.push(said); }
+    });
+    watch.observe(container, { subtree: true, childList: true, characterData: true });
+    fireEvent.click(place);
+    expect(await screen.findByText(t.placed(2))).toBeTruthy();
+    watch.disconnect();
+    expect(shown.some((said) => said.includes(t.placed(0))), shown.join(' | ')).toBe(false);
+  });
+
   it('keeps the pattern and leaves placement available when a fitting page fails', async () => {
     window.location.hash = '#/site?tab=tags';
     const { node, fake } = engineFor(engine({

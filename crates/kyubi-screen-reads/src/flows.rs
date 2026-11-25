@@ -41,6 +41,9 @@ struct Source {
     /// Down after a fault (failed, read failed, still down); the next open is a reconnect.
     faulted: bool,
     last_reading_ms: Option<i64>,
+    /// The second of the first reading seen: a source reading for less than the window is
+    /// rated over the seconds it has read, not over the whole window.
+    first_second: Option<i64>,
 }
 
 impl Source {
@@ -51,6 +54,7 @@ impl Source {
             connected_since_ms: None,
             faulted: false,
             last_reading_ms: None,
+            first_second: None,
         }
     }
 
@@ -74,6 +78,7 @@ impl Source {
             *slot = (second, 0);
         }
         slot.1 += 1;
+        self.first_second = Some(self.first_second.map_or(second, |first| first.min(second)));
         self.last_reading_ms = Some(self.last_reading_ms.map_or(at_ms, |last| last.max(at_ms)));
     }
 }
@@ -85,7 +90,8 @@ pub struct SourceFlow {
     pub source: String,
     /// Readings sealed in the last `window_s` whole seconds.
     pub window_readings: u64,
-    /// The seconds `window_readings` covers.
+    /// The whole seconds `window_readings` covers: the window, or fewer for a source that has
+    /// read for less than it; 0 before its first whole second (no rate yet).
     pub window_s: u32,
     /// Reopened after a fault in the last 24 hours.
     pub reconnects_24h: u64,
@@ -149,7 +155,12 @@ impl Flows {
     pub fn view(&self, source: &str, now_ms: i64) -> Option<SourceFlow> {
         let s = self.sources.get(source)?;
         let now_s = now_ms.div_euclid(SECOND_MS);
-        let window = i64::from(self.settings.rate_window_s);
+        // The whole seconds before this one, at most the window, and only those after the first
+        // reading's second (usually begun part way): 20 readings in a source's first 2 whole
+        // seconds are 10 a second, not 20 over the whole window.
+        let window = s.first_second.map_or(0, |first| {
+            (now_s - first - 1).clamp(0, i64::from(self.settings.rate_window_s))
+        });
         let window_readings = s
             .seconds
             .iter()
@@ -170,7 +181,7 @@ impl Flows {
         Some(SourceFlow {
             source: source.to_owned(),
             window_readings,
-            window_s: self.settings.rate_window_s,
+            window_s: u32::try_from(window).unwrap_or(self.settings.rate_window_s),
             reconnects_24h: reconnects,
             gaps_24h: gaps,
             missing_ms_24h: missing,
