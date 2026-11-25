@@ -725,15 +725,16 @@ async fn an_engine_that_refuses_neither_stops_the_others_nor_hides_the_bus_from_
         Some(serde_json::json!(3))
     );
     // The governor was asked on every step and saw the fault each time.
-    let seen = seen.lock().unwrap();
-    assert_eq!(seen.len(), 3);
-    for states in seen.iter() {
-        let maths = states.iter().find(|s| s.name == "maths").unwrap();
-        assert_eq!(maths.fault.as_deref(), Some("the fixture refuses"));
-        let rules = states.iter().find(|s| s.name == "rules").unwrap();
-        assert_eq!(rules.fault, None);
+    {
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 3);
+        for states in seen.iter() {
+            let maths = states.iter().find(|s| s.name == "maths").unwrap();
+            assert_eq!(maths.fault.as_deref(), Some("the fixture refuses"));
+            let rules = states.iter().find(|s| s.name == "rules").unwrap();
+            assert_eq!(rules.fault, None);
+        }
     }
-    drop(seen);
     bus.stop().await.unwrap();
 }
 

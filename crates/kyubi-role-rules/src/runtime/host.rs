@@ -90,9 +90,9 @@ impl Start for Prepared {
                             }
                         };
                     let interval = running.interval();
-                    // Dropped when this thread ends, which ends the watchdog.
-                    let _watchdog = match running.watchdog() {
-                        Ok(alive) => Some(alive),
+                    // Ended and joined once the bus has stopped.
+                    let watchdog = match running.watchdog() {
+                        Ok(watchdog) => Some(watchdog),
                         Err(error) => {
                             tracing::warn!("rules runtime: no watchdog: {error}");
                             None
@@ -110,7 +110,11 @@ impl Start for Prepared {
                             tracing::warn!("rules runtime: {error:#}");
                         }
                     }
-                    let _ = finished.send(running.close().await);
+                    let closed = running.close().await;
+                    if let Some(watchdog) = watchdog {
+                        watchdog.end();
+                    }
+                    let _ = finished.send(closed);
                 });
             });
         Box::pin(async move {
@@ -124,6 +128,22 @@ impl Start for Prepared {
                     .map_err(|_| anyhow::anyhow!("the rules runtime stopped"))?
             }) as BoxFuture<()>)
         })
+    }
+}
+
+/// The bus's watchdog thread, and the sender whose drop ends it.
+struct Watchdog {
+    alive: std::sync::mpsc::Sender<()>,
+    thread: std::thread::JoinHandle<()>,
+}
+
+impl Watchdog {
+    /// End the watchdog and wait for its thread.
+    fn end(self) {
+        drop(self.alive);
+        if self.thread.join().is_err() {
+            tracing::warn!("rules runtime: the watchdog thread panicked");
+        }
     }
 }
 
@@ -445,11 +465,11 @@ impl Running {
     /// Watch the bus from its own thread: while one engine has been in a single call for longer
     /// than the settings' stall time, say which engine and which call, once per stall time. The
     /// thread ends when the returned sender is dropped (the host's thread ends).
-    fn watchdog(&self) -> std::io::Result<std::sync::mpsc::Sender<()>> {
+    fn watchdog(&self) -> std::io::Result<Watchdog> {
         let (alive, ended) = std::sync::mpsc::channel::<()>();
         let watch = self.bus.watch();
         let stall = self.stall;
-        std::thread::Builder::new()
+        let thread = std::thread::Builder::new()
             .name("rules-watchdog".into())
             .spawn(move || {
                 // Woken by the host ending, or once per stall time to look.
@@ -468,7 +488,7 @@ impl Running {
                     }
                 }
             })?;
-        Ok(alive)
+        Ok(Watchdog { alive, thread })
     }
 }
 
