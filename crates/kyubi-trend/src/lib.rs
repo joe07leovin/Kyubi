@@ -6,7 +6,7 @@
 //! A query names signals, a range and about how many points; it is answered from the coarsest
 //! resolution that still gives that many points, so its cost is bounded by one ring per signal,
 //! whatever the range. The state is rebuilt from the log by feeding it again from the start
-//! (through the shared follower, `kyubi_profiler::read::Follower`); a rebuild equals the state
+//! (through the shared follower, `kyubi_sealed_reader::Follower`); a rebuild equals the state
 //! built incrementally.
 
 mod settings;
@@ -14,7 +14,7 @@ mod settings;
 use std::collections::HashMap;
 
 use kyubi_core::Envelope;
-use kyubi_profiler::read::{Feed, number};
+use kyubi_sealed_reader::{Feed, number};
 use serde::{Deserialize, Serialize};
 
 pub use settings::{Limits, Resolution, Settings};

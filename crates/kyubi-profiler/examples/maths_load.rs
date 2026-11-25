@@ -10,8 +10,8 @@ use kyubi_core::{
 use kyubi_profiler::{
     Profiler, Settings,
     maths::{Maths, MathsSettings},
-    read::Feed as _,
 };
+use kyubi_sealed_reader::Feed as _;
 use std::{num::NonZeroUsize, path::PathBuf, sync::Arc, time::Instant};
 
 fn repo(path: &str) -> PathBuf {

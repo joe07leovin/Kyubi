@@ -6,7 +6,7 @@ use kyubi_core::{
     QualityClass, RawReading, Record, RunId, SourceChannel, SourceQuality, TimestampMs,
     testing::InMemoryLogStore,
 };
-use kyubi_profiler::read::Follower;
+use kyubi_sealed_reader::Follower;
 
 const HOUR: i64 = 3_600_000;
 const DAY: i64 = 86_400_000;

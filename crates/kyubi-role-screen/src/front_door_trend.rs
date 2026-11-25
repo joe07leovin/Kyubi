@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use anyhow::Context as _;
 use kyubi_engine_api as api;
-use kyubi_profiler::read::Follower;
+use kyubi_sealed_reader::Follower;
 use kyubi_trend::{Query, Refused, Settings, Signal, Trends};
 
 /// The read side and its follower thread.

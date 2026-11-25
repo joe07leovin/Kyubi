@@ -1033,7 +1033,7 @@ impl Formulas {
     }
 }
 
-impl kyubi_profiler::read::Feed for Formulas {
+impl kyubi_sealed_reader::Feed for Formulas {
     fn feed(&mut self, envelope: &Envelope) {
         self.position = Some(envelope.id().get());
         self.merged = self.merged.saturating_add(1);

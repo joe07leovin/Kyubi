@@ -7,10 +7,10 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+kyubi-sealed-reader.workspace = true
 kyubi-hex.workspace = true
 kyubi-core.workspace = true
 kyubi-ask.workspace = true
-kyubi-profiler.workspace = true
 kyubi-names.workspace = true
 kyubi-security.workspace = true
 kyubi-fs.workspace = true

@@ -4,7 +4,7 @@
 //! document comes from [`Documents::keep`]; the same bytes twice are one version.
 use crate::{DocumentRecord, Finding, Kind, Refused, Settings, read};
 use kyubi_core::Envelope;
-use kyubi_profiler::read::Feed;
+use kyubi_sealed_reader::Feed;
 use std::collections::BTreeMap;
 
 /// What the document engine holds at most, declared for the engine bus.

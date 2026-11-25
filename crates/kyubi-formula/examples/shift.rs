@@ -8,7 +8,7 @@ use kyubi_core::{
     RunId, SourceChannel, TimestampMs,
 };
 use kyubi_formula::{Catalogue, FormulaRecord, Formulas, Instance, Outcome, Settings, Source};
-use kyubi_profiler::read::Feed;
+use kyubi_sealed_reader::Feed;
 use std::{path::PathBuf, sync::Arc};
 
 const SHIFT: i64 = 19_700 * 24 * HOUR_MS + 6 * HOUR_MS;

@@ -182,7 +182,8 @@ const GENERIC: [&str; 19] = [
 ];
 /// What the protocol layer and the codec crates may build on.
 const INFRASTRUCTURE: [&str; 4] = [CORE, FS, SECURITY, PROCESS];
-const NEW: [&str; 32] = [
+const NEW: [&str; 33] = [
+    "kyubi-sealed-reader",
     "kyubi-credential-test-support",
     "kyubi-register-map",
     "kyubi-promotion",
@@ -3316,4 +3317,15 @@ fn workbook_mapping_does_not_pull_in_connectors() {
             .iter()
             .all(|d| d.name != "kyubi-connectors")
     );
+}
+
+#[test]
+fn sealed_reader_depends_only_on_record_contracts() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    assert_eq!(
+        raw_workspace_deps(ws["kyubi-sealed-reader"], &ws),
+        BTreeSet::from([CORE.into(), "kyubi-adapter-contract".into()])
+    );
+    assert!(raw_workspace_deps(ws["kyubi-profiler"], &ws).contains("kyubi-sealed-reader"));
 }

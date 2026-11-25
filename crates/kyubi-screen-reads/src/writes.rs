@@ -7,7 +7,7 @@ use kyubi_command_contract::command_execution::{
     CommandExecutionRecord, ExecutionEvent, ExecutionResult,
 };
 use kyubi_core::{Envelope, PayloadEncoding, SeqId};
-use kyubi_profiler::read::Feed;
+use kyubi_sealed_reader::Feed;
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
 /// Bounds of the writes read side (screens settings).

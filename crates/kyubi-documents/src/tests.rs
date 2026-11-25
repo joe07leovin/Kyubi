@@ -225,7 +225,7 @@ fn a_document_is_kept_once_sealed_and_read_back_and_confirmed() {
         let back = kyubi_core::Envelope::decode(&sealed.to_bytes()).unwrap();
         assert!(owners()[0].owns(&back.record().kind()));
         assert_eq!(&back.open::<DocumentRecord>().unwrap().unwrap(), record);
-        kyubi_profiler::read::Feed::feed(&mut side, &back);
+        kyubi_sealed_reader::Feed::feed(&mut side, &back);
     }
     // The same bytes again: nothing more to seal.
     assert!(

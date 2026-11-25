@@ -3,7 +3,7 @@
 //! and reason, never repaired; checking stops there and counting goes on. Each record costs one
 //! hash comparison and one counter.
 use kyubi_core::{ChainHead, Envelope, LogId, SeqId, verify, verify_from};
-use kyubi_profiler::read::Feed;
+use kyubi_sealed_reader::Feed;
 
 /// Where the chain check stands.
 #[derive(Debug, Clone, PartialEq, Eq)]

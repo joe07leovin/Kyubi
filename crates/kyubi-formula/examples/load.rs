@@ -6,7 +6,7 @@ use kyubi_core::{
     RunId, SourceChannel, TimestampMs,
 };
 use kyubi_formula::{Catalogue, Formulas, Instance, Settings, Source};
-use kyubi_profiler::read::Feed;
+use kyubi_sealed_reader::Feed;
 use std::{path::PathBuf, sync::Arc, time::Instant};
 
 fn repo(path: &str) -> PathBuf {

@@ -21,8 +21,9 @@ use kyubi_core::{
 use kyubi_profiler::{
     Profiler, Settings,
     propose::{Tag, propose},
-    read::{Follower, feed},
+    read::feed,
 };
+use kyubi_sealed_reader::Follower;
 use std::{collections::BTreeMap, num::NonZeroUsize, path::PathBuf, sync::Arc};
 
 const BUDGET: NonZeroUsize = NonZeroUsize::new(1 << 20).unwrap();

@@ -8,7 +8,7 @@ use kyubi_core::{
     Record, RunId, SourceChannel, TimestampMs,
 };
 use kyubi_learning::{Learning, LearningRecord, Pack};
-use kyubi_profiler::read::Feed as _;
+use kyubi_sealed_reader::Feed as _;
 use std::{collections::HashMap, path::PathBuf, time::Instant};
 
 const MOMENTS: usize = 200_000;

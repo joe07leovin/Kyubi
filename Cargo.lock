@@ -2692,8 +2692,8 @@ dependencies = [
  "kyubi-fs",
  "kyubi-hex",
  "kyubi-names",
- "kyubi-profiler",
  "kyubi-register-map",
+ "kyubi-sealed-reader",
  "kyubi-security",
  "regex",
  "rust_xlsxwriter",
@@ -2781,9 +2781,9 @@ dependencies = [
  "kyubi-engine",
  "kyubi-expr",
  "kyubi-fs",
- "kyubi-profiler",
  "kyubi-rules-contract",
  "kyubi-rules-lang",
+ "kyubi-sealed-reader",
  "kyubi-strict",
  "serde",
  "serde_json",
@@ -3078,7 +3078,7 @@ version = "0.1.0"
 dependencies = [
  "kyubi-core",
  "kyubi-hex",
- "kyubi-profiler",
+ "kyubi-sealed-reader",
  "serde",
  "sha2 0.11.0",
  "toml",
@@ -3368,9 +3368,9 @@ name = "kyubi-profiler"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "kyubi-adapter-contract",
  "kyubi-context",
  "kyubi-core",
+ "kyubi-sealed-reader",
  "serde",
  "tempfile",
  "tokio",
@@ -3595,11 +3595,11 @@ dependencies = [
  "kyubi-hex",
  "kyubi-learning",
  "kyubi-mapping-csv",
- "kyubi-profiler",
  "kyubi-register-map",
  "kyubi-sandbox",
  "kyubi-schema-choices",
  "kyubi-screen-reads",
+ "kyubi-sealed-reader",
  "kyubi-security",
  "kyubi-syntax",
  "kyubi-trend",
@@ -3710,10 +3710,18 @@ version = "0.1.0"
 dependencies = [
  "kyubi-command-contract",
  "kyubi-core",
- "kyubi-profiler",
+ "kyubi-sealed-reader",
  "serde",
  "serde_json",
  "tokio",
+]
+
+[[package]]
+name = "kyubi-sealed-reader"
+version = "0.1.0"
+dependencies = [
+ "kyubi-adapter-contract",
+ "kyubi-core",
 ]
 
 [[package]]
@@ -3903,7 +3911,7 @@ version = "0.1.0"
 dependencies = [
  "kyubi-calendar",
  "kyubi-core",
- "kyubi-profiler",
+ "kyubi-sealed-reader",
  "serde",
  "serde_json",
  "tokio",

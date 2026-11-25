@@ -1,0 +1,14 @@
+[package]
+name = "kyubi-sealed-reader"
+description = "Bounded sealed-log following and numeric reading extraction over Kyubi contracts."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kyubi-core.workspace = true
+kyubi-adapter-contract.workspace = true
+
+[lints]
+workspace = true

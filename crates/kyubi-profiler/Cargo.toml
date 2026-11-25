@@ -7,7 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-kyubi-adapter-contract.workspace = true
+kyubi-sealed-reader.workspace = true
 kyubi-core.workspace = true
 kyubi-context.workspace = true
 serde.workspace = true

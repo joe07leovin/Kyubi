@@ -3,7 +3,7 @@
 //! slot or an hour slot); a view sums bounded rings. Sources beyond `max_sources` and channels
 //! beyond `max_channels` are counted, never kept.
 use kyubi_core::{ChannelId, Envelope, Record, source_lifecycle::SourceTransition};
-use kyubi_profiler::read::Feed;
+use kyubi_sealed_reader::Feed;
 use std::collections::HashMap;
 
 const SECOND_MS: i64 = 1_000;

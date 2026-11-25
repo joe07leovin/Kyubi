@@ -16,7 +16,7 @@ use kyubi_documents::index::{Index, passages};
 use kyubi_documents::store::Store;
 use kyubi_documents::{DocumentRecord, Documents, Kind, Settings};
 use kyubi_engine_api as api;
-use kyubi_profiler::read::Follower;
+use kyubi_sealed_reader::Follower;
 use kyubi_security::keyring::KeyRing;
 use kyubi_wal::{BatchPolicy, Batcher, LogMode, Sealing, WalConfig, WalWriter};
 use sha2::{Digest as _, Sha256};

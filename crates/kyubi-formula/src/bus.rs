@@ -6,7 +6,7 @@
 use crate::{Formulas, records::FormulaRecord};
 use kyubi_core::{Envelope, Limit, LogId, LogKind, LogStore, RecordKind, SeqId, TimestampMs};
 use kyubi_engine::{Class, EngineFuture, Health, Limits, Logs, Subscription};
-use kyubi_profiler::read::Feed;
+use kyubi_sealed_reader::Feed;
 use std::collections::BTreeSet;
 
 /// The bus's limits for the formula engine (`[bus]` in `config/formula.toml`).

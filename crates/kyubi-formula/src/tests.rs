@@ -9,8 +9,8 @@ use kyubi_core::{
     Chain, ChannelAddress, DataGap, DeviceId, EdgeId, GapCause, Hash32, LogId, MonoNs,
     PayloadEncoding, RawReading, Record, RunId, SourceChannel, TimestampMs,
 };
-use kyubi_profiler::read::Feed;
 use kyubi_rules_lang::pack::Pack as Units;
+use kyubi_sealed_reader::Feed;
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 
 /// Midnight UTC of one day; the shift runs 06:00 to 14:00.

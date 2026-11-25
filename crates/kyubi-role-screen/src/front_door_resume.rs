@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use kyubi_core::{Hash32, Limit, RowReader, SeqId};
-use kyubi_profiler::read::Follower;
+use kyubi_sealed_reader::Follower;
 use sha2::{Digest, Sha256};
 
 const MAGIC: &[u8; 4] = b"KYSB";

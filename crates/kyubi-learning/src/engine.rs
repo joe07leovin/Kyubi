@@ -10,7 +10,7 @@ use crate::pack::{Kind, Pack};
 use crate::range::{self, Ranges, Stats, Verdict};
 use crate::records::{LearningRecord, ModelDecision};
 use kyubi_core::Envelope;
-use kyubi_profiler::read::{Feed, number};
+use kyubi_sealed_reader::{Feed, number};
 use std::collections::HashMap;
 
 /// Why the engine refused.

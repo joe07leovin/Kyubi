@@ -16,8 +16,8 @@ use crate::profile::{Findings, Outcome, Profiler};
 
 pub mod balance;
 pub mod poles;
-use crate::read::Feed;
 use balance::{BalanceSettings, BalanceState, Follow};
+use kyubi_sealed_reader::Feed;
 use poles::{NotFitted, PoleSettings, PoleState, Ring};
 
 use kyubi_core::{DecodeError, Decoder, Encoder, Envelope, QualityClass, Record};
@@ -756,7 +756,7 @@ impl Feed for Maths {
         );
         let at_ms = reading.t_origin.unwrap_or(reading.t_wall).get();
         let key = (device.to_owned(), address.to_owned());
-        let Some(value) = crate::read::scalar(reading) else {
+        let Some(value) = kyubi_sealed_reader::scalar(reading) else {
             return;
         };
         let good = !reading

@@ -10,8 +10,8 @@ use std::time::Duration;
 
 use anyhow::Context as _;
 use kyubi_core::Envelope;
-use kyubi_profiler::read::{Feed, Follower};
 use kyubi_screen_reads::{FlowSettings, Flows, Kept, WriteSettings, Writes};
+use kyubi_sealed_reader::{Feed, Follower};
 
 /// Every read side the follower feeds.
 pub(crate) struct Sides {

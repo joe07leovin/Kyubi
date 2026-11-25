@@ -7,7 +7,7 @@ use kyubi_core::{
     source_lifecycle::{SourceHistory, SourceLifecycle},
     testing::InMemoryLogStore,
 };
-use kyubi_profiler::read::Follower;
+use kyubi_sealed_reader::Follower;
 
 const HOUR: i64 = 3_600_000;
 const NOW: i64 = 1_800_000_000_000;

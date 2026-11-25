@@ -5,7 +5,7 @@ use kyubi_core::{
     PayloadEncoding, RawReading, Record, RunId, SourceChannel, TimestampMs,
     testing::InMemoryLogStore,
 };
-use kyubi_profiler::read::Follower;
+use kyubi_sealed_reader::Follower;
 
 fn log() -> LogId {
     LogId::raw(EdgeId::new("edge-a").unwrap())

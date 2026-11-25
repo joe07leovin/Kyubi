@@ -11,12 +11,12 @@ publish.workspace = true
 engine = "library"
 
 [dependencies]
+kyubi-sealed-reader.workspace = true
 kyubi-strict.workspace = true
 kyubi-core.workspace = true
 kyubi-fs.workspace = true
 kyubi-business.workspace = true
 kyubi-adapter-contract.workspace = true
-kyubi-profiler.workspace = true
 kyubi-rules-contract.workspace = true
 kyubi-rules-lang = { path = "../kyubi-rules-lang" }
 kyubi-expr = { path = "../kyubi-expr" }
