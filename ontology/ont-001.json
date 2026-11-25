@@ -4388,6 +4388,42 @@
           }
         }
       ]
+    },
+    {
+      "name": "transmitter",
+      "description": "An instrument that measures one quantity and sends it as a signal.",
+      "provenance": [
+        {
+          "source": "Kyubi core vocabulary",
+          "source_id": "equipment_classes/transmitter",
+          "version": "0.2",
+          "licence": "none"
+        }
+      ]
+    },
+    {
+      "name": "controller",
+      "description": "An instrument or function block that drives an output to hold a setpoint.",
+      "provenance": [
+        {
+          "source": "Kyubi core vocabulary",
+          "source_id": "equipment_classes/controller",
+          "version": "0.2",
+          "licence": "none"
+        }
+      ]
+    },
+    {
+      "name": "switch",
+      "description": "An instrument that changes state when a quantity crosses a set value.",
+      "provenance": [
+        {
+          "source": "Kyubi core vocabulary",
+          "source_id": "equipment_classes/switch",
+          "version": "0.2",
+          "licence": "none"
+        }
+      ]
     }
   ],
   "signal_properties": [
@@ -5403,6 +5439,90 @@
           "version": "3.5.4",
           "licence": "CC-BY-4.0",
           "source_id": "http://qudt.org/vocab/quantitykind/VolumeFlowRate"
+        }
+      ]
+    },
+    {
+      "name": "command",
+      "description": "What a device is told to do (open, close, start, stop).",
+      "provenance": [
+        {
+          "source": "Kyubi core vocabulary",
+          "source_id": "signal_properties/command",
+          "version": "0.2",
+          "licence": "none"
+        }
+      ]
+    },
+    {
+      "name": "load",
+      "description": "How much of its capacity a machine is using.",
+      "provenance": [
+        {
+          "source": "Kyubi core vocabulary",
+          "source_id": "signal_properties/load",
+          "version": "0.2",
+          "licence": "none"
+        }
+      ]
+    },
+    {
+      "name": "value",
+      "description": "The measured value an instrument reports.",
+      "provenance": [
+        {
+          "source": "Kyubi core vocabulary",
+          "source_id": "signal_properties/value",
+          "version": "0.2",
+          "licence": "none"
+        }
+      ]
+    },
+    {
+      "name": "status",
+      "description": "The health or condition an instrument or device reports.",
+      "provenance": [
+        {
+          "source": "Kyubi core vocabulary",
+          "source_id": "signal_properties/status",
+          "version": "0.2",
+          "licence": "none"
+        }
+      ]
+    },
+    {
+      "name": "setpoint",
+      "description": "The value a controller is asked to hold.",
+      "provenance": [
+        {
+          "source": "Kyubi core vocabulary",
+          "source_id": "signal_properties/setpoint",
+          "version": "0.2",
+          "licence": "none"
+        }
+      ]
+    },
+    {
+      "name": "output",
+      "description": "The signal a controller sends to its final element.",
+      "provenance": [
+        {
+          "source": "Kyubi core vocabulary",
+          "source_id": "signal_properties/output",
+          "version": "0.2",
+          "licence": "none"
+        }
+      ]
+    },
+    {
+      "name": "mode",
+      "description": "How a controller or device is run (manual, automatic, cascade).",
+      "provenance": [
+        {
+          "source": "Kyubi core vocabulary",
+          "source_id": "signal_properties/mode",
+          "version": "0.2",
+          "licence": "none"
         }
       ]
     }

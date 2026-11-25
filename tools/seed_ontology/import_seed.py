@@ -268,6 +268,18 @@ def wikidata(seed):
                 seed.conflicts.append(f"{key}: {label} already belongs to {owner}")
 
 
+def additions(seed):
+    """Kyubi's own words no imported source has (tools/seed_ontology/additions.json): kept by
+    every regeneration, each with its own provenance; vocabulary only, never a rule."""
+    hand = json.loads((HERE / "additions.json").read_bytes())
+    for group in ("equipment_classes", "signal_properties"):
+        for row in hand[group]:
+            name = slug(row["name"])
+            origin = dict(source=word(hand["source"]), source_id=group + "/" + name,
+                          version=word(hand["version"]), licence=word(hand["licence"]))
+            seed.term(group, name, row["description"], origin)
+
+
 def assemble():
     seed = Seed()
     dexpi(seed)
@@ -275,6 +287,7 @@ def assemble():
         nodeset(seed, key)
     qudt(seed)
     wikidata(seed)
+    additions(seed)
     return seed.finish(), seed.conflicts
 
 

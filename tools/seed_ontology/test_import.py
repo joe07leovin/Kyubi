@@ -13,6 +13,21 @@ class ImportTests(unittest.TestCase):
         for filename, text in first.items():
             self.assertEqual(text.encode(), (imp.ROOT / filename).read_bytes())
 
+    def test_kyubi_core_vocabulary_is_kept_with_its_provenance_and_adds_no_rule(self):
+        doc, _ = imp.assemble()
+        rows = {r["name"]: r for g in ("equipment_classes", "signal_properties") for r in doc[g]}
+        for name in ("transmitter", "controller", "switch", "command", "load", "value",
+                     "status", "setpoint", "output", "mode"):
+            row = rows[name]
+            self.assertIn("Kyubi core vocabulary", {p["source"] for p in row["provenance"]}, name)
+            self.assertEqual(
+                [p["licence"] for p in row["provenance"] if p["source"] == "Kyubi core vocabulary"], ["none"])
+            for rule in ("parent", "parts", "must_have", "can_have", "cannot_have", "draft_rules"):
+                self.assertNotIn(rule, row, name)
+        # current is the existing electric-current, not a second word.
+        self.assertNotIn("current", rows)
+        self.assertIn("electric-current", rows)
+
     def test_changed_or_excessive_download_refused(self):
         data = b"verified release"
         lock = {"sha256": hashlib.sha256(data).hexdigest()}
