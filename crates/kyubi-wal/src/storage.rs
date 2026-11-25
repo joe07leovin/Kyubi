@@ -135,7 +135,7 @@ impl Storage for OsStorage {
             .truncate(false)
             .open(path)?;
         match file.try_lock() {
-            Ok(()) => Ok(Box::new(OsLock { _file: file })),
+            Ok(()) => Ok(Box::new(OsLock { file })),
             Err(TryLockError::WouldBlock) => Err(io::Error::new(
                 io::ErrorKind::WouldBlock,
                 "lock is held by another writer",
@@ -149,9 +149,17 @@ impl Storage for OsStorage {
     }
 }
 
-/// An `flock`-style lock on an open file; released when the file is closed.
+/// An `flock`-style lock on an open file. Unlocked when dropped, before the file is closed: a
+/// child another thread is starting holds a copy of the open file until its program starts,
+/// and would otherwise keep the lock past its owner.
 struct OsLock {
-    _file: File,
+    file: File,
+}
+
+impl Drop for OsLock {
+    fn drop(&mut self) {
+        let _ = self.file.unlock();
+    }
 }
 
 impl LockGuard for OsLock {}
@@ -296,6 +304,36 @@ mod platform_tests {
             .unwrap_err()
             .kind(),
             io::ErrorKind::PermissionDenied
+        );
+    }
+}
+
+#[cfg(all(test, unix))]
+#[allow(clippy::unwrap_used)]
+mod lock_tests {
+    use super::*;
+
+    /// The review's repro on the WAL's lock: taken and dropped for 5 s while four threads start
+    /// `true`; nobody else holds it, so no take may be refused.
+    #[test]
+    fn the_log_lock_taken_again_and_again_while_children_start_is_never_found_taken() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("LOCK");
+        let (taken, refused) = kyubi_fs::lease_stress(std::time::Duration::from_secs(5), || {
+            match OsStorage.lock_exclusive(&path) {
+                Ok(lock) => {
+                    drop(lock);
+                    true
+                }
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => false,
+                Err(e) => panic!("{e}"),
+            }
+        });
+        eprintln!("WAL OsLock: {taken} takes, {refused} refused");
+        assert!(taken > 0);
+        assert_eq!(
+            refused, 0,
+            "{refused} of {taken} takes refused with nobody holding it"
         );
     }
 }
