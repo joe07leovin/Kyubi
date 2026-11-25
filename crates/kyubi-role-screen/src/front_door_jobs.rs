@@ -9,7 +9,7 @@ use std::{
 };
 
 /// Held from review consumption through sealing, execution and temporary-draft cleanup.
-pub(super) struct Accepted {
+pub(crate) struct Accepted {
     _slot: tokio::sync::OwnedSemaphorePermit,
     draft: Option<PathBuf>,
 }
@@ -94,7 +94,7 @@ impl Changes {
         accepted: Accepted,
         ready: tokio::sync::oneshot::Sender<Result<api::JobHandle, api::Error>>,
         seal: impl FnOnce() -> Result<SeqId, api::Error>,
-        work: impl FnOnce() -> Result<(), api::Error>,
+        work: impl FnOnce(&api::JobHandle) -> Result<(), api::Error>,
     ) {
         let job = match seal().and_then(|sealed| self.register(&accepted, caller, sealed)) {
             Ok(job) => job,
@@ -104,7 +104,7 @@ impl Changes {
             }
         };
         let _ = ready.send(Ok(job.clone()));
-        let progress = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)) {
+        let progress = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(&job))) {
             Ok(Ok(())) => api::Progress::Complete { result: None },
             Ok(Err(error)) => api::Progress::Failed { error },
             Err(_) => api::Progress::Failed {
@@ -269,7 +269,7 @@ mod tests {
                     proceed.recv().unwrap();
                     Ok(seq(1))
                 },
-                || std::fs::write(effect, b"once").map_err(|_| api::Error::Unavailable),
+                |_| std::fs::write(effect, b"once").map_err(|_| api::Error::Unavailable),
             );
         });
         waiting.recv_timeout(Duration::from_secs(5)).unwrap();
@@ -298,7 +298,7 @@ mod tests {
             changes.admit().unwrap(),
             ready,
             || Err(api::Error::AuditUnavailable),
-            || panic!("work must never run without a sealed intent"),
+            |_| panic!("work must never run without a sealed intent"),
         );
         assert_eq!(
             response.blocking_recv().unwrap(),
@@ -312,7 +312,7 @@ mod tests {
             changes.admit().unwrap(),
             ready,
             || Ok(seq(2)),
-            || {
+            |_| {
                 std::fs::write(&witness, b"effect").unwrap();
                 panic!("controlled worker panic after an effect")
             },

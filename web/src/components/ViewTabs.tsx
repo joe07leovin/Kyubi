@@ -15,8 +15,7 @@ export function ViewTabs<T extends string>({ label, tabs, selected, onSelect }: 
   readonly onSelect: (id: T) => void;
 }) {
   return <div className="view-tabs" role="group" aria-label={label}>
-    {tabs.map((tab) => tab.soon === undefined
-      ? <button key={tab.id} type="button" aria-pressed={selected === tab.id} onClick={() => { onSelect(tab.id); }}>{tab.label}{tab.count === undefined ? null : <span className="tab-count">{tab.count}</span>}</button>
-      : <button key={tab.id} type="button" aria-disabled="true" className="tab-soon">{tab.label}<span className="tab-count">{tab.soon}</span></button>)}
+    {/* A tab for something Kyubi does not have is not drawn (owner 2026-11-22). */}
+    {tabs.filter((tab) => tab.soon === undefined).map((tab) => <button key={tab.id} type="button" aria-pressed={selected === tab.id} onClick={() => { onSelect(tab.id); }}>{tab.label}{tab.count === undefined ? null : <span className="tab-count">{tab.count}</span>}</button>)}
   </div>;
 }

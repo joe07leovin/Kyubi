@@ -12,6 +12,9 @@ use std::{
     time::Duration,
 };
 
+/// The guard a settings change runs under: a retained connection draft must already be applied.
+pub use crate::commands::workspace_ui::retained_connection_guard;
+
 /// The current candidate as `connections export` writes it.
 pub fn exported(config: &Path) -> Result<SourceCandidate> {
     let channels = kyubi_collector::workspace::load(config)?;
@@ -594,7 +597,7 @@ pub async fn probe(
                 found = true;
             } else if !launch.connection.enabled || launch.connection.channels.is_empty() { continue; }
             let definition = SourceDefinition { connection: launch.connection, runtime_profile: launch.runtime, security: policy.security };
-            println!("Testing source {}: opening the adapter; device readiness is checked separatelyâ€¦", definition.connection.id);
+            println!("Testing source {}: opening the adapter; device readiness is checked separately...", definition.connection.id);
             let operation = async {
                 if let Some((_, cursor)) = &discovery {
                     discover(services.browse.as_ref(), &definition, cursor.clone(), &mut *on_found).await?;
@@ -938,14 +941,16 @@ fn failure_text(error: &kyubi_core::SourceError) -> anyhow::Error {
 mod failure_text_tests {
     #[test]
     fn a_stopped_package_keeps_how_and_why_in_the_test_message() {
-        let stopped = kyubi_source_process::Error::Stopped(
-            "; the package stopped with exit code 7 (0x7); its error output: no CA".into(),
+        let stopped = kyubi_source_process::Error::Said(
+            Box::new(kyubi_source_process::Error::Io),
+            "source process connection closed; the adapter stopped with exit code 7; it said: no CA"
+                .into(),
         );
         let error = kyubi_core::SourceError::ProcessCrashed(Box::new(stopped));
         assert_eq!(
             super::failure_text(&error).to_string(),
-            "source process crashed: source process connection closed; the package stopped \
-             with exit code 7 (0x7); its error output: no CA"
+            "source process crashed: source process connection closed; the adapter stopped \
+             with exit code 7; it said: no CA"
         );
     }
 }

@@ -1,6 +1,8 @@
 # What this package's card shows in the screens (its picture and tags); packed with the
 # package by tools/package_card.py and checked by the screens before they show it.
-icon = ["M4 2.5h6l2 2v9H4z", "M6 6.5h4", "M6 9h4", "M6 11.5h2"]
+# Its name as people say it; the cards show this, the id only in details.
+title = "SAP"
+icon = ["M3 2.5h10v11H3z", "M5.5 5h5", "M5.5 8h5", "M5.5 11h3"]
 tags = ["Business", "Poll", "SAP"]
 # One line for the first run's "Choose what to connect".
 description = "Reads orders and materials from SAP."

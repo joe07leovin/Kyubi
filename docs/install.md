@@ -6,6 +6,11 @@ instead of the archive: `Kyubi-Setup-<profile>-<version>.exe` (Windows), the `.d
 keeps the program, the data and the settings in separate folders, so an upgrade or an
 uninstall never touches the sealed log. Step by step: docs/tutorials/032-install-as-a-service.md.
 
+To reset a Windows test box, uninstall with `"C:\Program Files\Kyubi\Uninstall.exe" /S /DELETEDATA`
+(or answer Yes to "Also delete Kyubi's data"): it stops the service, takes the folders over for
+the administrators and deletes them, secrets included, listing any file it could not delete.
+Deleting `C:\ProgramData\Kyubi` by hand is refused, as `data\secrets` belongs to the service.
+
 To run it by hand from the archive instead, download the archive for your operating system and its SHA-256 file. Compare
 the archive hash with the first field in the checksum file before extracting.
 

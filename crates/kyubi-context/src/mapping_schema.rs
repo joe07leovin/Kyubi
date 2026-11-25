@@ -481,6 +481,10 @@ impl MappingSchema {
     pub fn segment_limit(&self) -> Option<usize> {
         self.segment_rule.as_ref().map(|rule| rule.max_bytes.get())
     }
+    /// The schema's place levels, top first (its levels' fields).
+    pub fn path_fields(&self) -> &[String] {
+        &self.path_fields
+    }
     /// Declared hierarchy fields used to identify one owning entity.
     pub fn entity_fields(&self) -> &[String] {
         &self.entity_fields

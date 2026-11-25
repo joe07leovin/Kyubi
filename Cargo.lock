@@ -2309,6 +2309,8 @@ dependencies = [
  "kyubi-context-contract",
  "kyubi-core",
  "kyubi-credentials",
+ "kyubi-documents",
+ "kyubi-formula",
  "kyubi-fs",
  "kyubi-health",
  "kyubi-history-contract",
@@ -2324,9 +2326,11 @@ dependencies = [
  "kyubi-role-terminal",
  "kyubi-role-workbook",
  "kyubi-rules-contract",
+ "kyubi-sandbox",
  "kyubi-security",
  "kyubi-sql-sink",
  "kyubi-wal",
+ "rust_xlsxwriter",
  "serde",
  "serde_json",
  "sha2 0.11.0",
@@ -2653,14 +2657,17 @@ name = "kyubi-documents"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "calamine",
  "flate2",
  "kyubi-ask-contract",
  "kyubi-core",
  "kyubi-fs",
  "kyubi-names",
  "kyubi-profiler",
+ "kyubi-register-map",
  "kyubi-security",
  "regex",
+ "rust_xlsxwriter",
  "serde",
  "serde_json",
  "sha2 0.11.0",
@@ -2737,9 +2744,11 @@ dependencies = [
 name = "kyubi-formula"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "kyubi-adapter-contract",
  "kyubi-business",
  "kyubi-core",
+ "kyubi-engine",
  "kyubi-expr",
  "kyubi-fs",
  "kyubi-profiler",
@@ -2749,6 +2758,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+ "tokio",
  "toml",
 ]
 
@@ -2770,7 +2780,9 @@ dependencies = [
  "kyubi-fs",
  "kyubi-http-authorization",
  "kyubi-process",
+ "kyubi-schema-choices",
  "kyubi-security",
+ "kyubi-syntax",
  "reqwest",
  "rustls-pemfile",
  "serde",
@@ -3085,6 +3097,7 @@ dependencies = [
  "kyubi-history-contract",
  "kyubi-mapping-csv",
  "kyubi-mapping-xlsx",
+ "kyubi-payload",
  "kyubi-presentation",
  "kyubi-process",
  "kyubi-protocol",
@@ -3217,6 +3230,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-payload"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "kyubi-fs",
+ "kyubi-history-contract",
+ "kyubi-presentation",
+ "proptest",
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-plant-source"
 version = "0.1.0"
 dependencies = [
@@ -3274,6 +3301,7 @@ name = "kyubi-profiler"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "kyubi-adapter-contract",
  "kyubi-context",
  "kyubi-core",
  "serde",
@@ -3326,6 +3354,19 @@ dependencies = [
  "subtle",
  "tempfile",
  "tokio",
+ "toml",
+]
+
+[[package]]
+name = "kyubi-register-map"
+version = "0.1.0"
+dependencies = [
+ "kyubi-expr",
+ "kyubi-rules-contract",
+ "kyubi-rules-lang",
+ "kyubi-strict",
+ "serde",
+ "thiserror",
  "toml",
 ]
 
@@ -3431,6 +3472,7 @@ dependencies = [
  "kyubi-credentials",
  "kyubi-engine",
  "kyubi-engine-api",
+ "kyubi-formula",
  "kyubi-fs",
  "kyubi-health",
  "kyubi-process",
@@ -3484,6 +3526,9 @@ dependencies = [
  "kyubi-mapping-csv",
  "kyubi-process",
  "kyubi-profiler",
+ "kyubi-register-map",
+ "kyubi-sandbox",
+ "kyubi-schema-choices",
  "kyubi-screen-reads",
  "kyubi-security",
  "kyubi-syntax",
@@ -3574,6 +3619,19 @@ dependencies = [
  "seccompiler",
  "serde",
  "thiserror",
+]
+
+[[package]]
+name = "kyubi-schema-choices"
+version = "0.1.0"
+dependencies = [
+ "kyubi-context",
+ "kyubi-core",
+ "kyubi-engine-api",
+ "kyubi-payload",
+ "serde",
+ "serde_json",
+ "toml",
 ]
 
 [[package]]
@@ -3717,6 +3775,7 @@ dependencies = [
  "chrono",
  "kyubi-adapter-contract",
  "kyubi-config",
+ "kyubi-context",
  "kyubi-context-contract",
  "kyubi-core",
  "kyubi-credentials",
@@ -4139,6 +4198,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "native-cip-read"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "kyubi-adapter-contract",
+ "kyubi-clr",
+ "kyubi-config",
+ "kyubi-core",
+ "kyubi-credentials",
+ "kyubi-package",
+ "kyubi-plant-source",
+ "kyubi-source-process",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "toml",
+]
+
+[[package]]
 name = "native-clamav-scan"
 version = "0.1.0"
 dependencies = [
@@ -4288,6 +4367,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "native-modbus-read"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "kyubi-adapter-contract",
+ "kyubi-clr",
+ "kyubi-config",
+ "kyubi-core",
+ "kyubi-credentials",
+ "kyubi-package",
+ "kyubi-plant-source",
+ "kyubi-source-process",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "toml",
+]
+
+[[package]]
 name = "native-modbus-write"
 version = "0.1.0"
 dependencies = [
@@ -4411,6 +4510,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "native-opcda-read"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "kyubi-adapter-contract",
+ "kyubi-clr",
+ "kyubi-config",
+ "kyubi-core",
+ "kyubi-credentials",
+ "kyubi-package",
+ "kyubi-plant-source",
+ "kyubi-source-process",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "toml",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "native-postgres"
 version = "0.1.0"
 dependencies = [
@@ -4433,6 +4553,26 @@ dependencies = [
  "tokio",
  "tokio-postgres",
  "tokio-util",
+ "toml",
+]
+
+[[package]]
+name = "native-s7-read"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "kyubi-adapter-contract",
+ "kyubi-clr",
+ "kyubi-config",
+ "kyubi-core",
+ "kyubi-credentials",
+ "kyubi-package",
+ "kyubi-plant-source",
+ "kyubi-source-process",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
  "toml",
 ]
 
@@ -4535,6 +4675,7 @@ dependencies = [
  "kyubi-config",
  "kyubi-core",
  "kyubi-credentials",
+ "kyubi-fs",
  "kyubi-http-sink",
  "kyubi-process",
  "kyubi-sink-context",

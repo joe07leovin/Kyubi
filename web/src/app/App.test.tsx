@@ -106,7 +106,7 @@ describe('App', () => {
       'look:readings': () => (answering ? { status: 200, body: readings } : 'unreachable'),
     }, { ...settings, refresh_ms: 20 });
     go('#/site?tab=in&selected=source%3Apress-1');
-    expect(await screen.findByText('Plant/Press 1/oil temperature')).toBeTruthy();
+    expect(await screen.findByText('oil temperature')).toBeTruthy();
     answering = false;
     expect(await screen.findByRole('alert', { name: en.unreachable.title })).toBeTruthy();
     await waitFor(() => {
@@ -122,10 +122,10 @@ describe('App', () => {
         'look:sources': () => (hanging ? 'hang' : { status: 200, body: sources }),
         'look:readings': () => (hanging ? 'hang' : { status: 200, body: readings }),
       },
-      { refresh_ms: 20, page_items: 50, stale_after_ms: 120, change_wait_ms: 600_000 },
+      { refresh_ms: 20, page_items: 50, stale_after_ms: 120, change_wait_ms: 600_000, card_values: 12 },
     );
     go('#/site?tab=in&selected=source%3Apress-1');
-    expect(await screen.findByText('Plant/Press 1/oil temperature')).toBeTruthy();
+    expect(await screen.findByText('oil temperature')).toBeTruthy();
     hanging = true;
     expect(await screen.findByRole('alert', { name: en.unreachable.title })).toBeTruthy();
     await waitFor(() => {
@@ -135,7 +135,7 @@ describe('App', () => {
     await waitFor(() => {
       expect(screen.queryByRole('alert', { name: en.unreachable.title })).toBeNull();
     });
-    expect(await screen.findByText('Plant/Press 1/oil temperature')).toBeTruthy();
+    expect(await screen.findByText('oil temperature')).toBeTruthy();
   });
 
   it('never has two calls for the same view open at once, however slow Kyubi is', async () => {
@@ -151,7 +151,7 @@ describe('App', () => {
         }, 60);
       });
     };
-    const fake = fakeEngine({ 'look:screens': ok({ refresh_ms: 5, page_items: 50, stale_after_ms: 1_000, change_wait_ms: 600_000 }), 'look:unsure': ok(unsure([])) });
+    const fake = fakeEngine({ 'look:screens': ok({ refresh_ms: 5, page_items: 50, stale_after_ms: 1_000, change_wait_ms: 600_000, card_values: 12 }), 'look:unsure': ok(unsure([])) });
     render(
       <App
         now={() => NOW}
@@ -180,7 +180,7 @@ describe('App', () => {
     let site: typeof sources = healthy;
     await logIn({ 'look:sources': () => ({ status: 200, body: site }), 'look:readings': () => ({ status: 200, body: values }) }, { ...settings, refresh_ms: 20 });
     go('#/site?tab=in&selected=source%3Apress-1');
-    await screen.findByText(en.age.stale);
+    await screen.findByText(en.sources.staleFor(3));
     expect(document.querySelectorAll('.band')).toHaveLength(0);
     values = { ...readings, page: { next: null, items: [old] } };
     expect(await screen.findByRole('status', { name: en.r2.oldView })).toBeTruthy();

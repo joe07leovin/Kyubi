@@ -85,7 +85,7 @@ function Steps({ view, typed, onType, reload }: {
       case 'schema':
         return <SchemaStep view={view} reload={reload} back={back} onDone={onDone} label={label} />;
       case 'tags':
-        return <TagsStep back={back} onDone={onDone} label={label} />;
+        return <TagsStep />;
       case 'sign':
         return <SignStep view={view} reload={reload} back={back} onChange={(s) => { goTo(s); }} />;
       case 'sources':

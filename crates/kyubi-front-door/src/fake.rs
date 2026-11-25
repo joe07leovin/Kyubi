@@ -42,6 +42,8 @@ pub struct FakeSettings {
     pub stale_after_ms: NonZeroU64,
     /// How long a page waits for one change's job before it says the change did not finish.
     pub change_wait_ms: NonZeroU64,
+    /// Values a name-position card shows before "Show all".
+    pub card_values: NonZeroUsize,
     /// How long a simulated mapping review stays valid.
     pub review_ms: NonZeroU64,
     /// Simulated tags in the mapping, all unsure at start.
@@ -72,6 +74,7 @@ pub struct FakeEngine {
     jobs: Mutex<BTreeMap<Name, (Caller, Progress)>>,
     plant: crate::fake_plant::Plant,
     ask: crate::fake_ask::AskSim,
+    packages: crate::fake_packages::PackagesSim,
 }
 fn increment(counter: &AtomicU64) {
     let mut current = counter.load(Ordering::Relaxed);
@@ -174,6 +177,7 @@ impl FakeEngine {
             page_items: config.page_items,
             stale_after_ms: config.stale_after_ms,
             change_wait_ms: config.change_wait_ms,
+            card_values: config.card_values,
             review_ms: config.review_ms,
             unsure_tags: config.unsure_tags,
             jobs: config.jobs,
@@ -182,6 +186,7 @@ impl FakeEngine {
         Ok(Arc::new(Self {
             plant,
             ask: crate::fake_ask::AskSim::new(config.at_ms)?,
+            packages: crate::fake_packages::PackagesSim::new(),
             config,
             snapshot,
             rows,
@@ -393,13 +398,19 @@ impl Look for FakeEngine {
             | LookQuery::Sources {}
             | LookQuery::Readings { .. }
             | LookQuery::Measures { .. }
+            | LookQuery::Relationships { .. }
+            | LookQuery::LinkProposals {}
+            | LookQuery::LinkDraft { .. }
             | LookQuery::Machines { .. }
             | LookQuery::Plant { .. }
             | LookQuery::Unsure { .. }
+            | LookQuery::TagPattern { .. }
             | LookQuery::NameGroups { .. }
             | LookQuery::UnknownWords { .. }
             | LookQuery::SetupDraft {}
             | LookQuery::SetupChoices {}
+            | LookQuery::SchemaPreview { .. }
+            | LookQuery::SchemaCheck { .. }
             | LookQuery::Trend { .. }
             | LookQuery::Flows {}
             | LookQuery::Kept {}
@@ -408,10 +419,16 @@ impl Look for FakeEngine {
             | LookQuery::Documents { .. }
             | LookQuery::Learning {} => self.plant.look(&query, budget),
             LookQuery::AskSetup {} => self.ask.view().map(LookReply::AskSetup),
+            LookQuery::Packages {} => self.packages.view().map(LookReply::Packages),
             // The door answers who is asking; an engine never does.
+            LookQuery::SyntaxCheck {
+                text,
+                context,
+                cursor,
+            } => crate::fake_tags::syntax(&text, context, cursor).map(LookReply::Syntax),
             // The fake plant keeps no rules, no custom schemas, no grammar packs and no context hub.
-            LookQuery::SyntaxCheck { .. }
-            | LookQuery::Why { .. }
+            LookQuery::RegisterMap { .. } => Ok(LookReply::RegisterMap(Default::default())),
+            LookQuery::Why { .. }
             | LookQuery::EvidenceConflicts { .. }
             | LookQuery::Viewer {}
             | LookQuery::Rules {}

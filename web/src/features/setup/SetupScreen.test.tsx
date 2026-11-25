@@ -13,9 +13,15 @@ const empty: SetupDraftView = { view: 'draft-1', draft: { site_name: null, schem
 const named: SetupDraftView = { view: 'draft-2', draft: { site_name: 'Cork packaging', schema: null, template: null, stack: [], sources: [], outputs: [], parts: {}, signed: null, changed: { by: 'engineer', at_ms: AT } } };
 const schemaChosen: SetupDraftView = { view: 'draft-3', draft: { ...named.draft, schema: 'isa95' } };
 const choices = { schemas: [
-  { id: 'isa95', levels: ['Enterprise', 'Site', 'Area'], example: 'acme/cork/press-hall', in_use: false },
-  { id: 'company', levels: ['Site', 'Line'], example: 'cork/line-1', in_use: true },
+  { id: 'isa95', title: 'ISA-95', line: 'Plant hierarchy', icon: ['M3 3.5h10v3H3z'], recommended: true, machine_types: ['Pump'], levels: ['Enterprise', 'Site', 'Area'], example: 'acme/cork/press-hall', category: 'Standards', in_use: false },
+  { id: 'company', title: 'Company', line: 'Our own names', icon: [], recommended: false, machine_types: [], levels: ['Site', 'Line'], example: 'cork/line-1', category: 'Company', in_use: true },
 ], adapters: [], collector: 'edge-a', templates: [] };
+/** The engine's preview of a pack (its real encoder there; a stub of its answer here). */
+const preview: Handler = (body) => {
+  const pack = choices.schemas.find((c) => c.id === body.pack) ?? choices.schemas[0];
+  const levels = Array.isArray(body.levels) ? body.levels : pack?.levels ?? [];
+  return { status: 200, body: { pack: pack?.id ?? '', tree: { levels, machine_types: pack?.machine_types ?? [] }, sample: { topic: pack?.example ?? '', payload: JSON.stringify({ schemaVersion: 1, value: 1482, quality: 'good' }) } } };
+};
 const reviewed = ok({ state: 'ready', value: { digest: 'cd'.repeat(32), expires_at_ms: AT, approval_required: false } });
 
 /** The engine's draft, which an applied edit really changes. */
@@ -25,6 +31,7 @@ function draftEngine(start: SetupDraftView, extra: Record<string, Handler> = {})
   return {
     'look:setup_draft': () => ({ status: 200, body: draft }),
     'look:setup_choices': ok(choices),
+    'look:schema_preview': preview,
     '/v1/set-up/review': (body: Record<string, unknown>) => {
       next = JSON.stringify(body.edit).includes('schema') ? { ...schemaChosen, draft: { ...draft.draft, schema: 'company' } } : { ...named, draft: { ...draft.draft, site_name: 'Cork packaging', changed: named.draft.changed } };
       return reviewed();
@@ -73,43 +80,76 @@ describe('SetupScreen, the schema step', () => {
     fireEvent.click(within(levels).getByRole('button', { name: t.addLevel }));
     fireEvent.change(within(levels).getByLabelText(t.levelName), { target: { value: 'Equipment' } });
     fireEvent.blur(within(levels).getByLabelText(t.levelName));
-    // How a value is named follows the levels.
-    expect(screen.getByText(['Site', 'Process cell', 'Equipment'].join(t.levelJoin))).toBeTruthy();
-    // A machine type and what it measures.
-    fireEvent.click(screen.getByRole('button', { name: t.addType }));
-    fireEvent.change(screen.getByLabelText(t.typeName), { target: { value: 'Press' } });
-    // Typed as it goes: the comma and the space stay in the field until Done.
-    fireEvent.change(screen.getByLabelText(t.typeMeasures), { target: { value: 'temperature, ' } });
-    expect(screen.getByLabelText(t.typeMeasures)).toHaveProperty('value', 'temperature, ');
-    fireEvent.change(screen.getByLabelText(t.typeMeasures), { target: { value: 'temperature, pressure' } });
-    fireEvent.click(screen.getByRole('button', { name: t.typeDone }));
-    expect(screen.getByText('temperature \u00b7 pressure')).toBeTruthy();
+    // The engine's preview follows the levels: asked with them, its tree shows them (Preview tab).
+    fireEvent.click(screen.getByRole('button', { name: t.schemaTabs.preview }));
+    await waitFor(() => {
+      expect(screen.getByRole('list', { name: t.structure }).textContent).toContain('Process cell');
+    });
+    expect(fake.calls.some((c) => c.body.operation === 'schema_preview' && JSON.stringify(c.body.levels) === JSON.stringify(['Site', 'Process cell', 'Equipment']))).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: t.schemaTabs.setup }));
+    // No machine types on this step: none is found before a source is connected.
+    expect(screen.queryByRole('button', { name: t.addType })).toBeNull();
     expectAccessible(container);
     fireEvent.click(go());
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', t.shapeRefused);
-    expect(fake.calls.find((c) => c.path === '/v1/set-up/review')?.body.edit).toEqual({ edit: 'schema_shape', levels: ['Site', 'Process cell', 'Equipment'], machine_types: [{ name: 'Press', measures: ['temperature', 'pressure'] }] });
+    expect(fake.calls.find((c) => c.path === '/v1/set-up/review')?.body.edit).toEqual({ edit: 'schema_shape', levels: ['Site', 'Process cell', 'Equipment'], machine_types: [{ name: 'Pump', measures: [] }] });
     // Reset goes back to the pack as it is, and the step goes on.
     fireEvent.click(screen.getByRole('button', { name: t.reset }));
     expect(screen.getByRole('list', { name: t.levelsInOrder }).textContent).toContain('Enterprise');
-    expect(screen.getByText(t.noTypes)).toBeTruthy();
+    // The pack's machine kinds stay as meanings in the preview's tree.
+    fireEvent.click(screen.getByRole('button', { name: t.schemaTabs.preview }));
+    expect(screen.getByRole('list', { name: t.structure }).textContent).toContain('Pump');
   });
 
+
+  it('uploads the company\'s own schema: a bad file is refused in plain words, a good one is uploaded and chosen', async () => {
+    const { fake, node } = engineFor(draftEngine(named, {
+      'look:schema_check': (body) => (String(body.text).includes('id =')
+        ? { status: 200, body: { id: 'company-lines', problem: null } }
+        : { status: 200, body: { id: null, problem: 'The pack has no id: add id = "your-schema" at the top' } }),
+    }), <SetupScreen />);
+    render(node);
+    const picker = await screen.findByLabelText(t.uploadSchema);
+    await userEvent.upload(picker, new File(['levels = []'], 'lines.toml', { type: 'text/plain' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('The pack has no id');
+    expect(fake.calls.some((c) => c.path === '/v1/set-up/review')).toBe(false);
+    await userEvent.upload(picker, new File(['id = "company-lines"'], 'lines.toml', { type: 'text/plain' }));
+    await waitFor(() => { expect(fake.calls.find((c) => c.path === '/v1/set-up/review')?.body.edit).toEqual({ edit: 'schema_upload', text: 'id = "company-lines"' }); });
+  });
 
   it('offers the schemas Kyubi has with levels and how a value is named, and keeps the choice', async () => {
     const { fake, node, } = engineFor(draftEngine(named), <SetupScreen />);
     const { container } = render(node);
-    const group = await screen.findByRole('group', { name: t.schemaTiles });
-    expect(within(group).getAllByRole('radio')).toHaveLength(2);
+    // Packs as a grid of cards, from their own data (owner 2026-11-23), the recommended one
+    // chosen to start with and tagged so; the chips above filter by the packs' own categories.
+    const group = await screen.findByRole('list', { name: t.schemaTiles });
+    const cards = within(group).getAllByRole('button');
+    expect(cards).toHaveLength(2);
+    expect(cards[0]?.textContent).toContain('ISA-95');
+    expect(cards[0]?.textContent).toContain('Plant hierarchy');
+    expect(cards[0]?.getAttribute('aria-pressed')).toBe('true');
+    expect(cards[1]?.textContent).toContain('Company');
     expect(within(group).getByText(t.inUse)).toBeTruthy();
-    expect(within(group).queryByText(t.uploadTile)).toBeNull();
-    expect(screen.queryByText(t.levelsInOrder)).toBeNull();
-    expect(go().hasAttribute('disabled')).toBe(true);
+    expect(screen.queryByRole('region', { name: en.catalogue.suggested })).toBeNull();
+    // No machine types list on the Schema step (owner 2026-11-23).
+    expect(container.querySelector('details.machine-types')).toBeNull();
+    expect(screen.getByRole('button', { name: en.catalogue.count('Standards', 1) })).toBeTruthy();
+    // Its structure as a tree with its machine types, and one sample signal as the engine
+    // publishes it: its topic and its message, on the Preview tab.
+    fireEvent.click(screen.getByRole('button', { name: t.schemaTabs.preview }));
+    expect((await screen.findByRole('list', { name: t.structure })).textContent).toContain('Pump');
+    expect(await screen.findByText('acme/cork/press-hall', { selector: '.topic' })).toBeTruthy();
+    expect(screen.getByText(/"value": 1482/u)).toBeTruthy();
+    expect(fake.calls.some((c) => c.body.operation === 'schema_preview' && c.body.pack === 'isa95' && c.body.levels === null)).toBe(true);
+    expect(go().hasAttribute('disabled')).toBe(false);
     expectAccessible(container);
-    fireEvent.click(within(group).getByRole('radio', { name: /company/ }));
+    fireEvent.click(screen.getByRole('button', { name: t.schemaTabs.setup }));
+    fireEvent.click(within(screen.getByRole('list', { name: t.schemaTiles })).getByRole('button', { name: /Company/u }));
     // The chosen pack's levels in order and how a value is named.
     expect(screen.getByRole('button', { name: t.renameLevel('Line') })).toBeTruthy();
     expect(screen.getByRole('button', { name: t.removeLevel('Site') })).toBeTruthy();
-    expect(screen.getByText('cork/line-1')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: t.schemaTabs.preview }));
+    expect(await screen.findByText('cork/line-1', { selector: '.topic' })).toBeTruthy();
     fireEvent.click(go());
     await waitFor(() => {
       expect(page().textContent).toBe(at('sources'));
@@ -160,8 +200,8 @@ describe('SetupScreen', () => {
     expect(fake.calls.find((c) => c.path === '/v1/set-up/apply')?.body).toEqual({ digest: 'cd'.repeat(32), approvals: [] });
     expect(within(list()).getByRole('button', { name: t.open(t.step.name, 'Cork packaging') })).toBeTruthy();
     expect(item(t.step.schema).getAttribute('aria-current')).toBe('step');
-    expect(await screen.findByRole('group', { name: t.schemaTiles })).toBeTruthy();
-    expect(go().hasAttribute('disabled')).toBe(true);
+    expect(await screen.findByRole('list', { name: t.schemaTiles })).toBeTruthy();
+    expect(go().hasAttribute('disabled')).toBe(false);
     expect(window.location.hash).toContain('step=schema');
     // Back returns to the name with it filled in.
     fireEvent.click(screen.getByRole('button', { name: t.back }));
@@ -222,8 +262,7 @@ describe('SetupScreen', () => {
     render(node);
     await screen.findByLabelText(t.siteName);
     expect(await screen.findByText('edge-a')).toBeTruthy();
-    expect(screen.queryByText(t.notInVersion)).toBeNull();
-    expect(screen.queryByText(t.templatesLater)).toBeNull();
+    expect(document.body.textContent).not.toMatch(/not available|in this version/iu);
     expect(screen.getAllByRole('textbox')).toHaveLength(1);
   });
 

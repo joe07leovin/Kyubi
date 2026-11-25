@@ -12,10 +12,13 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
 - **Motion** (app/motion.ts): the Ask panel slides in and out, dialogs rise in, over `--dur-base`
   with `--ease-ui`, transform and opacity only; reduced motion sets every duration to 0 and the
   panel then closes at once.
-- **Icons** (app/icons.tsx): Kyubi's own line set for the rail and the screens, one style: a 24
-  grid, round caps and joins, 1.25 px stroke at any size (non-scaling), 16 px inline and 20 px in
-  the rail (`--icon`, `--icon-rail`). Our own drawings, no third-party licence. Package icons stay
-  package data (AdapterIcon).
+- **Icon** (components/Icon.tsx, owner 2026-11-22): every icon on the screens, Lucide
+  (lucide-react 1.70.0, ISC, bundled) by name, 16 px (`--icon`) or 20 px in the rail
+  (`--icon-rail`), 1.5 px stroke at any size; no hand-drawn icon (tools/icons.test.ts). Package
+  icons stay package data (AdapterIcon), drawn in the same stroke.
+- **State** (components/State.tsx, owner 2026-11-22): `tone()` sets `data-tone` (fault, warn,
+  ok, selected) and app.css tints the part's ground; never a coloured border
+  (tools/states.test.ts, stylelint kyubi/edge-borders).
 - **NavRail**: the still frame (v27): 64px, icon + short label (Home, Site, Model, Rules,
   Decisions; Settings at the bottom); a count beside Decisions; the current screen marked in the
   selection tone; a screen not in this version is greyed, marked "soon" and opens nothing. Used: all.
@@ -37,6 +40,15 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
   Across sites 2) and view (Systems / Schema / Documents / Missing 6; Plant / Ontology / From
   drawings; Sentence / YAML in Git; Rules 9 / Names used 1 773; All 14 / Tag names 3 ...).
   Used: Sources, Approvals, Rules, Model, Outputs.
+- **Truncate** (components/Truncate.tsx, owner 2026-11-23): every displayed value (file name,
+  certificate subject, address, tag name, id) on ONE line with an ellipsis; the whole text on hover
+  (a screen reader reads it whole). Used: certificate summary, readings' tags, trend chips; every new value.
+- **TabPanel** (components/TabPanel.tsx, owner 2026-11-23): a screen's tab bar and the open tab's
+  body, 24px (--space-4) between them; the only owner of that gap. Used: Site, Model, Rules (list
+  and a rule), Learning, Decisions.
+- **Stack** (components/Stack.tsx, owner 2026-11-23): every list of cards or rows: one column, the
+  token gap between items (tight 4, rows 8, cards 16); two items never touch. Used: the Site
+  flow's In and Out columns; every new list.
 - **Panel**: titled card with optional subtitle and header action. Used: all.
 - **ListDetail**: list on the left (optional search, grouped headings, selected row, counts
   on rows), detail on the right reading the selection. Used: Model (plant tree + machine),
@@ -48,6 +60,22 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
   grouped sections with a heading row and count, optional checkbox selection with a bulk
   action ("Sign selected", "0 selected"), mono cells. Used: Home (sites), Sources, Approvals,
   Outputs, Settings, Model (measures).
+- **DataTable selection** (Table `select`): a checkbox per row and one for all shown, for a bulk
+  bar under the table (n selected, its actions). Used: Site › Tags.
+- **CheckedText** (app/CheckedText.tsx, owner-approved docs/designs/name-checking.html): a text box
+  whose names are underlined by what the syntax engine found (red: not in this site or not a valid
+  name, amber: a valid new name kept as a placeholder, blue: style or units; the line's colour is
+  the status token), the findings under it, each tinted by its meaning with its one fix ("Use
+  PT-101", "Keep as placeholder"), and the site's real names offered for the word at the cursor
+  (arrow keys, Enter or Tab take one). Takes id, label, value, context (ask, rule, setup); says
+  how many red and other findings. Used: Rules (Ask for a rule; red blocks sending), Ask the data.
+- **PositionCard** (features/site/Tags.tsx, owner-approved docs/designs/site-tags.html): one
+  position of the tag names: what it is (a level of the schema, or Ignore) as its heading, then
+  each value with its editable meaning and its count or unit. Used: Site › Tags.
+- **FitSplit**: two halves side by side, tinted by meaning: what is ready (count, Ready, the
+  one primary action) and what needs a look (count, Need a look, Review). Used: Site › Tags.
+- **StepBand**: a set-up step opened as its own page carries one band (step n of m, the step's
+  name, the way on) and a foot (Back, Next). Used: Site › Tags from set-up step 4.
 - **NamingTable**: the DataTable for tags to name: one row per tag (tag, proposed name, why,
   confidence, Confirm / Correct / Reject), machine heading rows with "Confirm all sure" and
   "I am starting it now", one evidence select, details on demand. Takes the unsure view. Used:
@@ -88,8 +116,6 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
   box), Settings (bundles).
 - **StepChain**: numbered boxes joined left to right (Starts when / Looks at / Does /
   Result). Used: Rules.
-- **DiscoveryStrip**: dashed strip with a found item and one action (New PLC found ...
-  Connect). Used: Sources; later Model (suggested from P&ID).
 - **StepList**: the set-up steps as one narrow list at the left of a full page, progress and
   summary in one (v27): a numbered dial mark per step, a tick (sage) and the chosen value once
   done, the current one marked (blued); done steps open to be changed. The current step alone

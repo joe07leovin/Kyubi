@@ -62,12 +62,14 @@ pub(super) fn prepare(
     let (records, prepared) = if known {
         (Vec::new(), None)
     } else {
-        let records = Documents::prepare(
+        // Workbooks and PLC programs are read in a confined child (main's sandboxed reader).
+        let records = Documents::prepare_with(
             &upload.name,
             upload.kind,
             &upload.content,
             settings,
             upload.at_ms,
+            super::read_document,
         )
         .map_err(Error::Document)?;
         let passages =

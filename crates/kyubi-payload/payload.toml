@@ -1,0 +1,3 @@
+# The published message's own parser budget: how deep a payload's JSON may nest. One home, read
+# at build time by this crate; independent from process-frame nesting.
+json_depth = 128

@@ -64,6 +64,8 @@ KYUBI_FRONT_DOOR_TOKEN=... KYUBI_STOP_COMMAND='pkill -f "[k]yubi --config"' npx 
 
 Jost headings, Atkinson Hyperlegible Next body and Atkinson Hyperlegible Mono data are shipped locally. Variable faces cover the declared weights; OFL notices and pinned upstream hashes are in `src/fonts/NOTICE.md`, and the build embeds `font-licences.txt`. No runtime font service is used.
 
+Icons are Lucide (`lucide-react` 1.70.0, ISC licence, pinned in package.json and bundled at build; no icon is fetched). Every screen icon goes through `src/components/Icon.tsx` at 16 or 20 px with a 1.5 px stroke; adapter pictures stay package data, drawn by `AdapterIcon` in the same style. `tools/icons.test.ts` refuses any other icon.
+
 The layout-evidence Cypress spec uses the existing Rust fake-engine example (not plant data).
 The shared runner starts it in a disposable folder and serves only the reference and local
 fonts (never the checkout). From the repository root, after building the page:

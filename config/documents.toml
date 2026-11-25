@@ -46,3 +46,5 @@ query_bytes = 8192
 query_results = 256
 query_vector_ops = 102400000
 query_jobs = 2
+# Most sheets read from one workbook (register lists in Excel).
+sheets = 64

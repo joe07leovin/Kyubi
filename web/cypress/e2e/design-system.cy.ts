@@ -5,6 +5,7 @@ import { en } from '../../src/strings/en';
 import contract from '../../src/api/contract.json';
 
 import { login, reviewClock } from '../support/disposable';
+import { askClaude } from '../../src/test/samples';
 
 declare global { interface Window { axe?: typeof axe } }
 
@@ -41,6 +42,16 @@ function logo(theme: string) {
 
 beforeEach(() => { cy.viewport(1440, 1000); reviewClock(); });
 
+/** An Ask provider set up (the disposable engine has none): Ask's panels show their own parts. */
+function withAsk() {
+  cy.intercept('POST', '/v1/look', (request) => {
+    const body: unknown = request.body;
+    if (typeof body === 'object' && body !== null && 'operation' in body && body.operation === 'ask_setup') {
+      request.reply({ statusCode: 200, body: askClaude });
+    } else { request.continue(); }
+  });
+}
+
 describe('design-system gate', () => {
   it('ships every font face, uses heading weights and makes no outside requests', () => {
     const outside: string[] = [];
@@ -62,6 +73,36 @@ describe('design-system gate', () => {
     });
   });
 
+  it('set-up plates (owner 2026-11-23): every titled region a panel plate, the preview 1 : 2, the sample in an inset', () => {
+    login('/#/setup');
+    // Schema opens once the site has a name.
+    cy.get('#site-name').clear();
+    cy.get('#site-name').type('Cork packaging');
+    cy.contains('button', en.setup.nextTo(en.setup.step.schema)).click();
+    cy.get('.step-page h3').each(($title) => {
+      const plate = $title[0].closest('.plate');
+      expect(plate, `${$title.text()} is a plate's title`).not.to.equal(null);
+      if (plate === null) { return; }
+      const style = getComputedStyle(plate);
+      expect(style.borderTopLeftRadius).to.equal('8px');
+      expect(style.paddingTop).to.equal('24px');
+      expect(getComputedStyle($title[0]).fontSize).to.equal('16px');
+    });
+    // No machine types list on the Schema step (owner 2026-11-23).
+    cy.get('details.machine-types').should('not.exist');
+    cy.contains('button', en.setup.schemaTabs.preview).click();
+    cy.get('.schema-preview').should(($plates) => {
+      const widths = getComputedStyle($plates[0]).gridTemplateColumns.split(' ').map(parseFloat);
+      expect(widths).to.have.length(2);
+      expect(Math.round(widths[1] / widths[0])).to.equal(2);
+    });
+    cy.get('.published .payload').should(($inset) => {
+      const style = getComputedStyle($inset[0]);
+      expect(style.paddingTop).to.equal('16px');
+      expect(style.borderTopLeftRadius).to.equal('8px');
+    });
+  });
+
   it('UX polish (owner 2026-11-22): no numbers on rail icons, layered grounds, three action roles, eased Ask', () => {
     login('/#/');
     // A count is quiet text inside the label, never a badge beside the icon.
@@ -79,13 +120,15 @@ describe('design-system gate', () => {
         expect(getComputedStyle($panel[0]).backgroundColor, 'panel on its own ground').not.to.equal(page);
       });
     });
-    // Secondary actions are an outline in the index ink, not a second blue.
+    // Secondary actions (owner 2026-11-23): a blued outline with blued text on the ground, never
+    // filled, so they read as buttons and never as the primary.
     cy.get('.btn').first().then(($primary) => {
       const blued = getComputedStyle($primary[0]).backgroundColor;
       cy.get('main .btn-2').first().should(($button) => {
         const style = getComputedStyle($button[0]);
-        expect(style.backgroundColor).to.equal('rgba(0, 0, 0, 0)');
-        expect(style.borderTopColor, 'secondary outline is not the primary blue').not.to.equal(blued);
+        expect(style.backgroundColor, 'secondary is not filled').to.equal('rgba(0, 0, 0, 0)');
+        expect(style.borderTopColor, 'secondary outline is blued').to.equal(blued);
+        expect(style.color, 'secondary text is blued').to.equal(blued);
       });
     });
     // The Ask panel eases in over --dur-base, transform and opacity only.
@@ -98,13 +141,12 @@ describe('design-system gate', () => {
   });
 
   it('remembers Ask locally and dismisses only the current fault', () => {
+    withAsk();
     login('/#/');
     cy.get('aside[aria-label="Ask"]').should('not.exist');
     cy.contains('.top-bar button', en.ask).click();
     cy.get('aside[aria-label="Ask"]').should('be.visible').within(() => {
       cy.contains('h2', en.ask);
-      cy.contains('button', en.r2.newAsk).should('be.disabled');
-      cy.get('.ask-suggestions button').should('have.length.greaterThan', 0);
       cy.get('.ask-input').should('be.visible');
     });
     cy.url().should('not.contain', 'ask=');
@@ -202,13 +244,14 @@ describe('design-system gate', () => {
           ['learning', '/#/learning', en.learning.ranges],
           ['learning-curve', '/#/learning?pack=pump-curve', en.learning.explains],
           ['learning-model', '/#/learning?pack=energy-per-machine', en.learning.lastRun],
-          ['teach', '/#/learning/teach', en.teach.own],
+          ['teach', '/#/learning/teach', en.teach.packs(3)],
           ['decisions-learning', '/#/decisions?filter=learning', en.decisions.approve],
         ] as const) {
           cy.visit(route);
           cy.get('html').should('have.attr', 'data-theme', theme);
           cy.contains(ready).should('be.visible');
-          cy.get('main .btn').filter(':visible').should('have.length.at.most', 1);
+          // At most one primary (a page may have none).
+          cy.get('main').should(($main) => { expect($main.find('.btn:visible').length).to.be.at.most(1); });
           cy.document().then((doc) => { expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth); });
           cy.wait(500);
           cy.scrollTo('top', { ensureScrollable: false });
@@ -226,7 +269,8 @@ describe('design-system gate', () => {
         cy.viewport(width, height);
         login('/#/setup');
         cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
-        cy.reload();
+        // The templates are on the Name step (an earlier test may have named the site already).
+        cy.visit('/#/setup?step=name');
         cy.contains(en.setup.templates(6)).should('be.visible');
         cy.contains('button', 'Water and wastewater').click();
         cy.contains(en.setup.stackTitle).should('be.visible');
@@ -294,7 +338,7 @@ describe('design-system gate', () => {
     it(`walks the first-run wizard at small screens in ${theme}`, () => {
       cy.intercept('GET', '/v1/first-run', { statusCode: 200, body: { step: 'admin', code_required: true } });
       cy.intercept('POST', '/v1/first-run/admin', { statusCode: 200, body: { token: 'disposable-session', name: 'Anna' } });
-      cy.intercept('POST', '/v1/first-run/recovery', { statusCode: 200, body: { key: 'K7QF-2M9X-VR4D-8HTL-PW3C' } });
+      cy.intercept('GET', '/v1/first-run/recovery', { statusCode: 200, body: { key: 'K7QF-2M9X-VR4D-8HTL-PW3C' } });
       cy.intercept('POST', '/v1/first-run/finish', { statusCode: 200, body: { step: 'done' } });
       const t = en.firstRun;
       // Kyubi's mark and name, one primary action, contrast, no sideways scroll; the built picture
@@ -362,7 +406,6 @@ describe('design-system gate', () => {
       step('step1');
       cy.contains('button', t.next).click();
       cy.contains('h1', t.recovery.title);
-      cy.contains('button', t.recovery.make).click();
       cy.contains('.recovery-key', 'K7QF-2M9X-VR4D-8HTL-PW3C');
       cy.contains('.step-why', t.why.needs([t.why.stored])).should('be.visible');
       cy.viewport(1280, 720);
@@ -400,6 +443,7 @@ describe('design-system gate', () => {
       });
       cy.intercept('POST', '/v1/ask/start', { statusCode: 200, body: { id: 'ask-1' } });
       cy.intercept('POST', '/v1/ask/draft', (request) => { request.reply({ statusCode: 200, body: answers.length > 1 ? answers.shift() : answers[0] }); });
+      withAsk();
       login('/#/rules');
       if (theme === 'dark') { cy.get('nav a[href="#/settings"]').click(); cy.contains('button', en.settings.dark).click(); cy.get('nav a[href="#/rules"]').click(); }
       cy.contains('.top-bar button', en.ask).click();

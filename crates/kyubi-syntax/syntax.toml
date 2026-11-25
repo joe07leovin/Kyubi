@@ -9,6 +9,9 @@ tokens = 256
 suggestions = 20
 # Largest edit distance a did-you-mean name may be from what was typed.
 distance = 2
+# Edits within which a valid name the site does not have is read as a typo of a real one (red,
+# with the fix) rather than a new tag (amber, kept as a placeholder).
+typo = 1
 # Most trie nodes one completion or one did-you-mean search may visit.
 search_nodes = 20000
 # Most model names held for completion and checking.
@@ -23,9 +26,14 @@ pack_bytes = 262144
 segments = 32
 # Most entries one table may have.
 table_entries = 1024
+# Most values a naming pattern shows per position (Site › Tags).
+pattern_values = 50
+# Distinct values above which a letters-and-digits position reads as "letter = type, number =
+# which one" (P101, V201) rather than a list of values.
+typed_distinct = 12
 
 # Which grammar each place checks against (pack names under syntax/packs).
 [contexts]
 setup = "isa-5.1-tags"
-rule = "rule-sentence"
-ask = "rule-sentence"
+rule = "names-in-text"
+ask = "names-in-text"

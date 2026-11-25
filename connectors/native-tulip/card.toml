@@ -1,6 +1,8 @@
 # What this package's card shows in the screens (its picture and tags); packed with the
 # package by tools/package_card.py and checked by the screens before they show it.
-icon = ["M4 2.5h6l2 2v9H4z", "M6 6.5h4", "M6 9h4", "M6 11.5h2"]
+# Its name as people say it; the cards show this, the id only in details.
+title = "Tulip"
+icon = ["M2.5 2.5h4v4h-4z", "M9.5 2.5h4v4h-4z", "M2.5 9.5h4v4h-4z", "M9.5 9.5h4v4h-4z"]
 tags = ["Business", "Poll", "Tulip"]
 # One line for the first run's "Choose what to connect".
 description = "Reads apps and tables from Tulip."

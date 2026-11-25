@@ -21,6 +21,7 @@ kyubi-health.workspace = true
 kyubi-syntax.workspace = true
 kyubi-context.workspace = true
 kyubi-ask-contract = { path = "../kyubi-ask-contract" }
+kyubi-schema-choices.workspace = true
 kyubi-core.workspace = true
 kyubi-profiler.workspace = true
 kyubi-trend.workspace = true
@@ -28,6 +29,8 @@ kyubi-trend.workspace = true
 kyubi-data-sql.workspace = true
 kyubi-documents.workspace = true
 kyubi-process.workspace = true
+kyubi-register-map.workspace = true
+kyubi-sandbox.workspace = true
 kyubi-screen-reads.workspace = true
 kyubi-learning.workspace = true
 kyubi-wal.workspace = true

@@ -32,6 +32,11 @@ fn budget() -> api::ReadBudget {
 
 /// A configuration of the test's own; never the repository's config/ or data/.
 pub(crate) fn config_in(dir: &Path) -> PathBuf {
+    config_with(dir, &["isa95-isa88", "isa51"])
+}
+
+/// A configuration in `dir` with the schema `packs`.
+fn config_with(dir: &Path, packs: &[&str]) -> PathBuf {
     let path = dir.join("channels.toml");
     std::fs::write(
         &path,
@@ -41,7 +46,7 @@ pub(crate) fn config_in(dir: &Path) -> PathBuf {
                 dir.join("state").display().to_string(),
                 dir.join("log").display().to_string()
             ),
-            &["isa95-isa88", "isa51"],
+            packs,
             &[("enterprise", "gis"), ("site", "pbg")],
         ),
     )
@@ -51,7 +56,11 @@ pub(crate) fn config_in(dir: &Path) -> PathBuf {
 
 /// The demo plant exported by the pre-fill and stored as it came: every row unsure.
 fn stored_prefill(dir: &Path) -> PathBuf {
-    let config = config_in(dir);
+    stored_prefill_with(dir, config_in(dir))
+}
+
+/// The demo plant exported by the pre-fill and stored under `config`.
+fn stored_prefill_with(dir: &Path, config: PathBuf) -> PathBuf {
     let file = dir.join("first.csv");
     kyubi_base::commands::mapping_export::run(
         &kyubi_base::role::RolePorts::default(),
@@ -156,6 +165,8 @@ fn change(view: api::Digest, edit: api::MappingEdit) -> api::ContextChange {
             digest: view,
         },
         edit: Some(edit),
+        relationship: None,
+        register: None,
     }
 }
 
@@ -272,6 +283,7 @@ fn the_shared_contract_suite_runs_unchanged_against_the_real_engine() {
                 page_items: screens.page_items,
                 stale_after_ms: screens.stale_after_ms,
                 change_wait_ms: screens.change_wait_ms,
+                card_values: screens.card_values,
             }),
         },
         api::conformance::LookCase {
@@ -2042,6 +2054,8 @@ fn trend_history_is_answered_from_the_sealed_log_and_hostile_queries_are_refused
 
 #[path = "front_door_ask_setup_tests.rs"]
 mod ask_setup_tests;
+#[path = "front_door_packages_tests.rs"]
+mod packages_tests;
 #[path = "front_door_rules_tests.rs"]
 mod rules;
 #[path = "front_door_schemas_tests.rs"]
@@ -2575,6 +2589,8 @@ fn documents_in_the_folder_are_kept_encrypted_searched_and_confirmed_through_the
                 digest,
             },
             edit: None,
+            relationship: None,
+            register: None,
         };
         run(async {
             let reviewed = review(&ports, &who, change(sheet.digest)).await.unwrap();
@@ -2702,6 +2718,8 @@ fn one_upload_flow_files_a_document_where_it_belongs_and_takes_over_ask_attachme
             digest: document.digest,
         },
         edit: None,
+        relationship: None,
+        register: None,
     };
     run(async {
         let reviewed = review(&ports, &who, change).await.unwrap();
@@ -3227,9 +3245,11 @@ fn syntax_check_reads_a_tag_against_the_places_grammar_and_completes_real_names(
         "{real}: {:?}",
         next.suggestions
     );
-    let rule = syntax(&ports, "whne", api::SyntaxContext::Rule);
-    assert_eq!(rule.grammar, "rule-sentence");
-    assert_eq!(rule.diagnostics[0].did_you_mean, ["when"]);
+    // Rules and Ask read free text: a unit written another way is said, with the fix.
+    let rule = syntax(&ports, "when it is above 6 KPA", api::SyntaxContext::Rule);
+    assert_eq!(rule.grammar, "names-in-text");
+    assert_eq!(rule.diagnostics[0].severity, api::SyntaxSeverity::Info);
+    assert_eq!(rule.diagnostics[0].fix.as_deref(), Some("kPa"));
     // A site's own grammar beside its configuration is used for the place its settings name.
     let shipped = std::fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../syntax/packs/isa-5.1-tags.toml"),
@@ -3561,3 +3581,1023 @@ fn cancelled_document_read_keeps_its_slot_until_the_actual_worker_finishes() {
 
 #[path = "front_door_owned_changes_tests.rs"]
 mod owned_changes;
+
+fn tag_pattern(
+    ports: &Ports,
+    pattern: Option<api::NamePattern>,
+    show: api::TagShow,
+) -> api::TagPatternView {
+    match ports
+        .look_now(
+            api::LookQuery::TagPattern {
+                pattern,
+                show,
+                search: None,
+                after: None,
+                limit: NonZeroUsize::new(100).unwrap(),
+            },
+            budget(),
+        )
+        .unwrap()
+    {
+        api::LookReply::TagPattern(view) => view,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn site_tags_reads_the_naming_pattern_places_all_that_fit_as_one_group_and_undoes_it() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    let schema = kyubi_collector::workspace::load(&config)
+        .unwrap()
+        .context
+        .mapping_schema()
+        .unwrap();
+    let mut rows = kyubi_mapping_csv::read_mapping_with(&schema, &mapping_bytes(&config)).unwrap();
+    // The demo plant's 18 configured channels, renamed as a Dublin PLC would name them.
+    let mut names = Vec::new();
+    // Machine numbers are the site's: P101 is one machine, in one area.
+    for (area, from) in [("PK1", 101), ("PK2", 201)] {
+        for machine in from..from + 4 {
+            for (signal, unit) in [("SPD", "rpm"), ("PRS", "bar")] {
+                names.push((format!("DUB-{area}-U1-P{machine}-{signal}"), unit));
+            }
+        }
+    }
+    names.push(("FLOW_TOTAL_1".into(), "m3"));
+    names.push(("TMP_AMB".into(), "Cel"));
+    assert_eq!(rows.len(), names.len());
+    for (row, (name, unit)) in rows.iter_mut().zip(&names) {
+        row.tag_name.clone_from(name);
+        row.uom = (*unit).to_owned();
+        "pump".clone_into(&mut row.equipment_class);
+    }
+    let file = dir.path().join("pattern.csv");
+    let metadata = kyubi_context::mapping_revision::ExportMetadata {
+        base_digest: kyubi_collector::mapping_commit::head_digest(&kyubi_collector::state::store(
+            &config,
+        ))
+        .unwrap(),
+        captured_at: "2025-11-17T00:00:00Z".into(),
+    };
+    std::fs::write(
+        &file,
+        kyubi_mapping_csv::write_mapping_with_metadata(&schema, &rows, Some(&metadata)).unwrap(),
+    )
+    .unwrap();
+    import(&config, &file, "setup");
+    let ports = ports(&config);
+    let first = tag_pattern(&ports, None, api::TagShow::Waiting);
+    assert_eq!(
+        (first.total, first.waiting, first.fit, first.misfit),
+        (18, 18, 16, 2)
+    );
+    assert_eq!(first.positions.len(), 5);
+    assert_eq!(
+        first.positions[4]
+            .values
+            .iter()
+            .find(|v| v.value == "SPD")
+            .unwrap()
+            .unit
+            .as_deref(),
+        Some("rpm")
+    );
+    // Kyubi preselects the level it proposes for each position; the person confirms or changes.
+    assert!(
+        first
+            .pattern
+            .positions
+            .iter()
+            .zip(&first.positions)
+            .all(|(chosen, read)| Some(&chosen.role) == read.proposal.as_ref().map(|p| &p.role)),
+        "each position starts at its proposal"
+    );
+    // The person's meanings: what fits is placed where its name says.
+    let mut pattern = first.pattern.clone();
+    for (position, level) in
+        pattern
+            .positions
+            .iter_mut()
+            .zip(["site", "area", "unit", "equipment", "signal"])
+    {
+        position.role = level.into();
+    }
+    pattern.positions[0]
+        .meanings
+        .insert("DUB".into(), "Dublin".into());
+    let view = tag_pattern(&ports, Some(pattern.clone()), api::TagShow::Fit);
+    let row = view
+        .rows
+        .items
+        .iter()
+        .find(|r| r.name == "DUB-PK1-U1-P101-SPD")
+        .unwrap();
+    assert_eq!(row.place.first().map(String::as_str), Some("Dublin"));
+    assert_eq!(row.why, "fits pattern");
+    let evidence = view
+        .evidence
+        .iter()
+        .find(|e| !e.needs_shift)
+        .map(|e| e.id.clone())
+        .unwrap_or_default();
+    let place = |count: u64, digest: api::Digest| api::MappingEdit::Place {
+        pattern: pattern.clone(),
+        tags: vec![],
+        count,
+        digest,
+        cells: Default::default(),
+        evidence: evidence.clone(),
+    };
+    let tester = person("tester");
+    run(async {
+        // Not exactly the tags shown: refused, nothing stored.
+        let before = history(&config);
+        assert_eq!(
+            review(
+                &ports,
+                &tester,
+                change(view.view, place(view.fit + 1, view.fit_digest))
+            )
+            .await,
+            Err(api::Error::Conflict)
+        );
+        assert_eq!(history(&config), before);
+        let reviewed = review(
+            &ports,
+            &tester,
+            change(view.view, place(view.fit, view.fit_digest)),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            apply(&ports, &tester, reviewed).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
+        // One sealed group, then the one mapping change.
+        assert_eq!(history(&config).len(), before.len() + 2);
+        let after = tag_pattern(&ports, Some(pattern.clone()), api::TagShow::Placed);
+        assert_eq!((after.placed, after.waiting, after.fit), (16, 2, 0));
+        assert!(
+            after
+                .rows
+                .items
+                .iter()
+                .all(|r| r.placed && r.place.first().map(String::as_str) == Some("Dublin"))
+        );
+        // Undo as a group: the tags wait again.
+        let undo = api::MappingEdit::Unplace {
+            tags: after.rows.items.iter().map(|r| r.tag.clone()).collect(),
+        };
+        let reviewed = review(&ports, &tester, change(after.view, undo))
+            .await
+            .unwrap();
+        assert_eq!(
+            apply(&ports, &tester, reviewed).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
+        let undone = tag_pattern(&ports, Some(pattern.clone()), api::TagShow::Waiting);
+        assert_eq!((undone.placed, undone.waiting), (0, 18));
+    });
+}
+
+#[test]
+fn a_confirmed_machine_shows_where_it_sits_what_it_is_and_which_rules_its_signals_answer() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    let ports = ports(&config);
+    let view = unsure(&ports);
+    let stored = ports.prepared().unwrap();
+    let tag = view
+        .page
+        .items
+        .iter()
+        .find(|item| {
+            item.problems.is_empty()
+                && stored.rows.iter().any(|row| {
+                    row.device == item.tag.device
+                        && row.address == item.tag.address
+                        && row.uom == "degC"
+                })
+        })
+        .unwrap()
+        .tag
+        .clone();
+    run(async {
+        let digest = review(
+            &ports,
+            &person("operator"),
+            // A tank's temperature: "tank can have temperature", "tank is a vessel" (ONT-001).
+            change(
+                view.view,
+                api::MappingEdit::Correct {
+                    tag: tag.clone(),
+                    cells: BTreeMap::from([
+                        ("equipment_class".to_owned(), "tank".to_owned()),
+                        ("signal_property".to_owned(), "temperature".to_owned()),
+                    ]),
+                    evidence: String::new(),
+                },
+            ),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            apply(&ports, &person("operator"), digest).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
+    });
+    let prepared = ports.prepared().unwrap();
+    let owner = prepared.machines[0].clone();
+    // The machine carries its rows' kind (it used to sit only on the signal's node).
+    assert_eq!(owner.kind.as_deref(), Some("tank"));
+    let api::LookReply::Relationships(seen) = ports
+        .look_now(
+            api::LookQuery::Relationships {
+                machine: owner.node.id.clone(),
+            },
+            budget(),
+        )
+        .unwrap()
+    else {
+        panic!("relationships answers relationships");
+    };
+    assert_eq!(seen.machine.id, owner.node.id);
+    // "part of": its place first, up to the top of the plant tree.
+    assert_eq!(
+        seen.part_of.first().map(|n| n.label.as_str()),
+        Some(owner.place.as_str())
+    );
+    assert!(seen.part_of.iter().all(|n| n.level.is_some()));
+    // "is a": its own kind first, then what the packs say it is a kind of.
+    assert_eq!(seen.is_a, ["tank", "vessel"]);
+    // The kind's rules from the packs; the confirmed signal answers one of them.
+    assert!(!seen.rules.is_empty());
+    assert!(
+        seen.rules
+            .iter()
+            .all(|r| !r.sentence.is_empty() && !r.measures.is_empty())
+    );
+    assert!(
+        seen.rules
+            .iter()
+            .any(|r| r.found.iter().any(|f| f.tag == tag)),
+        "{:#?}",
+        seen.rules
+    );
+    // How a SQL output lays the model out: entities with their references.
+    assert!(seen.tables.iter().any(|t| !t.references.is_empty()));
+    // No relation between machines is confirmed yet; the packs declare "feeds".
+    assert!(seen.links_out.is_empty() && seen.links_in.is_empty());
+    assert!(
+        seen.link_kinds
+            .iter()
+            .any(|k| k.forward == "feeds" && k.back == "fed by")
+    );
+    // An unknown machine is not found.
+    assert_eq!(
+        ports
+            .look_now(
+                api::LookQuery::Relationships {
+                    machine: api::Name::new("n000").unwrap(),
+                },
+                budget(),
+            )
+            .err(),
+        Some(api::Error::NotFound)
+    );
+}
+
+fn link_proposals(ports: &Ports) -> api::LinkProposalsView {
+    match ports
+        .look_now(api::LookQuery::LinkProposals {}, budget())
+        .unwrap()
+    {
+        api::LookReply::LinkProposals(view) => view,
+        _ => panic!("proposals answer proposals"),
+    }
+}
+
+fn relationships_of(ports: &Ports, machine: &api::Name) -> api::RelationshipsView {
+    match ports
+        .look_now(
+            api::LookQuery::Relationships {
+                machine: machine.clone(),
+            },
+            budget(),
+        )
+        .unwrap()
+    {
+        api::LookReply::Relationships(view) => *view,
+        _ => panic!("relationships answer relationships"),
+    }
+}
+
+fn link_change(digest: api::Digest, change: api::RelationshipChange) -> api::ContextChange {
+    api::ContextChange {
+        resource: api::ContextResource::Model,
+        candidate: api::Artifact {
+            id: api::Name::new("relationships").unwrap(),
+            digest,
+        },
+        edit: None,
+        relationship: Some(change),
+        register: None,
+    }
+}
+
+#[test]
+fn a_proposed_relation_waits_for_a_person_and_once_approved_is_in_the_graph_and_the_context() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    let ports = ports(&config);
+    // Two machines in the confirmed model: confirm clean tags until two machines hold one.
+    let view = unsure(&ports);
+    let clean: Vec<api::TagRef> = view
+        .page
+        .items
+        .iter()
+        .filter(|item| item.problems.is_empty())
+        .map(|item| item.tag.clone())
+        .collect();
+    for tag in clean {
+        if ports.prepared().unwrap().machines.len() >= 2 {
+            break;
+        }
+        let now = unsure(&ports);
+        // Its place confirmed as shown (a guessed place is not in the sealed context).
+        let p = ports.prepared().unwrap();
+        let row = p
+            .rows
+            .iter()
+            .find(|r| r.device == tag.device && r.address == tag.address)
+            .unwrap();
+        let mut cells: BTreeMap<String, String> = p
+            .context
+            .pack
+            .levels
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .map(|l| l.field.clone().unwrap_or_else(|| l.id.clone()))
+            .filter(|f| !row.cell(f).is_empty())
+            .map(|f| (f.clone(), row.cell(&f).to_owned()))
+            .collect();
+        cells.insert("equipment_class".to_owned(), "tank".to_owned());
+        run(async {
+            if let Ok(digest) = review(
+                &ports,
+                &person("operator"),
+                change(
+                    now.view,
+                    api::MappingEdit::Correct {
+                        tag,
+                        cells,
+                        evidence: String::new(),
+                    },
+                ),
+            )
+            .await
+            {
+                apply(&ports, &person("operator"), digest).await.unwrap();
+            }
+        });
+    }
+    let machines = ports.prepared().unwrap().machines.clone();
+    assert!(machines.len() >= 2, "two machines confirmed");
+    let (a, b) = (machines[0].node.clone(), machines[1].node.clone());
+    // Ask's draft from a sentence, with the packs' words, either way round.
+    let draft = ports
+        .link_draft(&format!("{} feeds {}", a.label, b.label))
+        .unwrap();
+    assert_eq!(
+        (
+            draft.from.id.clone(),
+            draft.relation.as_str(),
+            draft.to.id.clone()
+        ),
+        (a.id.clone(), "feeds", b.id.clone())
+    );
+    let back = ports
+        .link_draft(&format!("The {} is fed by {}.", b.label, a.label))
+        .unwrap();
+    assert_eq!((back.from.id, back.to.id), (a.id.clone(), b.id.clone()));
+    assert_eq!(
+        ports
+            .link_draft(&format!("{} pours into {}", a.label, b.label))
+            .err(),
+        Some(api::Error::InvalidRequest),
+        "words the packs do not declare draft nothing"
+    );
+    let start = link_proposals(&ports);
+    assert_eq!(start.total, 0);
+    let propose = |relation: &str| api::RelationshipChange::ProposeRelationship {
+        from: a.id.clone(),
+        relation: relation.to_owned(),
+        to: b.id.clone(),
+        why: "the drawing shows the line".to_owned(),
+    };
+    run(async {
+        // A relation the packs do not declare is refused at review.
+        assert_eq!(
+            review(
+                &ports,
+                &person("operator"),
+                link_change(start.digest, propose("pours into"))
+            )
+            .await
+            .err(),
+            Some(api::Error::InvalidRequest)
+        );
+        let reviewed = review(
+            &ports,
+            &person("operator"),
+            link_change(start.digest, propose("feeds")),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            apply(&ports, &person("operator"), reviewed).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
+    });
+    // It waits: a decision for a person; nothing is confirmed yet.
+    let waiting = link_proposals(&ports);
+    assert_eq!(waiting.total, 1);
+    let proposal = waiting.items[0].clone();
+    assert_eq!(
+        (proposal.word.as_str(), proposal.by.as_str()),
+        ("feeds", "operator")
+    );
+    assert_eq!(relationships_of(&ports, &a.id).proposed.len(), 1);
+    assert!(relationships_of(&ports, &a.id).links_out.is_empty());
+    run(async {
+        // The same again is refused while it waits; a change on an older list too.
+        assert_eq!(
+            review(
+                &ports,
+                &person("operator"),
+                link_change(waiting.digest, propose("feeds"))
+            )
+            .await
+            .err(),
+            Some(api::Error::Conflict)
+        );
+        assert_eq!(
+            review(
+                &ports,
+                &person("engineer"),
+                link_change(
+                    start.digest,
+                    api::RelationshipChange::DecideRelationship {
+                        proposal: proposal.id.clone(),
+                        approve: true,
+                    },
+                ),
+            )
+            .await
+            .err(),
+            Some(api::Error::Conflict)
+        );
+        let reviewed = review(
+            &ports,
+            &person("engineer"),
+            link_change(
+                waiting.digest,
+                api::RelationshipChange::DecideRelationship {
+                    proposal: proposal.id.clone(),
+                    approve: true,
+                },
+            ),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            apply(&ports, &person("engineer"), reviewed).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
+    });
+    assert_eq!(link_proposals(&ports).total, 0);
+    // The graph: a feeds b, b is fed by a, in the packs' words.
+    let out = relationships_of(&ports, &a.id).links_out;
+    assert_eq!(
+        (out.len(), out[0].word.as_str(), out[0].node.id.clone()),
+        (1, "feeds", b.id.clone())
+    );
+    let into = relationships_of(&ports, &b.id).links_in;
+    assert_eq!(
+        (into.len(), into[0].word.as_str(), into[0].node.id.clone()),
+        (1, "fed by", a.id.clone())
+    );
+    // Sealed in the context hub as a person's confirmation, with who and why.
+    let links = ports.confirmed_links().unwrap();
+    assert_eq!(links.len(), 1);
+    let held = ports.hub_links().unwrap();
+    assert_eq!(held.len(), 1);
+    // The context the collector seals holds it: a row of the pack's flow shape.
+    // (The fixture's rows keep the pre-fill's guess marks; read as certain here, since what is
+    // checked is the relation, not how the places were confirmed.)
+    let p = ports.prepared().unwrap();
+    let mut rows = p.rows.clone();
+    for row in &mut rows {
+        row.guessed.clear();
+    }
+    let context = kyubi_context::context_mapping::snapshot_with_links(
+        &p.context,
+        &p.configured,
+        &rows,
+        &links,
+        "v".into(),
+        1,
+    )
+    .unwrap();
+    assert_eq!(
+        context.things.iter().filter(|t| t.entity == "flow").count(),
+        1
+    );
+    // Removing it goes the same way: proposed, waiting for a person, then approved.
+    let remove = |from: &api::Name, to: &api::Name| api::RelationshipChange::RemoveRelationship {
+        from: from.clone(),
+        relation: "feeds".to_owned(),
+        to: to.clone(),
+        why: "the line was cut at the last shutdown".to_owned(),
+    };
+    let before = link_proposals(&ports);
+    run(async {
+        // Only a confirmed relation can be removed.
+        assert_eq!(
+            review(
+                &ports,
+                &person("operator"),
+                link_change(before.digest, remove(&b.id, &a.id))
+            )
+            .await
+            .err(),
+            Some(api::Error::NotFound)
+        );
+        let reviewed = review(
+            &ports,
+            &person("operator"),
+            link_change(before.digest, remove(&a.id, &b.id)),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            apply(&ports, &person("operator"), reviewed).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
+    });
+    let waiting = link_proposals(&ports);
+    assert_eq!((waiting.total, waiting.items[0].remove), (1, true));
+    // While it waits the relation stands.
+    assert_eq!(relationships_of(&ports, &a.id).links_out.len(), 1);
+    run(async {
+        let reviewed = review(
+            &ports,
+            &person("engineer"),
+            link_change(
+                waiting.digest,
+                api::RelationshipChange::DecideRelationship {
+                    proposal: waiting.items[0].id.clone(),
+                    approve: true,
+                },
+            ),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            apply(&ports, &person("engineer"), reviewed).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
+    });
+    // Gone from the graph both ways and from the confirmed set; the hub keeps who removed it.
+    assert!(relationships_of(&ports, &a.id).links_out.is_empty());
+    assert!(relationships_of(&ports, &b.id).links_in.is_empty());
+    assert!(ports.confirmed_links().unwrap().is_empty());
+    assert_eq!(ports.hub_links().unwrap()[0].1, "removed");
+    let gone = kyubi_context::context_mapping::snapshot_with_links(
+        &p.context,
+        &p.configured,
+        &rows,
+        &ports.confirmed_links().unwrap(),
+        "v".into(),
+        1,
+    )
+    .unwrap();
+    assert_eq!(gone.things.iter().filter(|t| t.entity == "flow").count(), 0);
+    // And it can be proposed again.
+    run(async {
+        assert!(
+            review(
+                &ports,
+                &person("operator"),
+                link_change(link_proposals(&ports).digest, propose("feeds"))
+            )
+            .await
+            .is_ok()
+        );
+    });
+}
+
+/// A source set up and running whose points were never offered to name: its points enter the
+/// naming queue (unsure rows), the syntax engine reads their pattern, and nothing is added twice.
+#[test]
+fn every_configured_point_without_a_row_is_offered_to_name() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    assert_eq!(unsure(&ports).total, 0);
+    let added = ports.name_candidates("setup").unwrap() as u64;
+    let offered = unsure(&ports).total;
+    assert_eq!(added, offered);
+    let channels = kyubi_collector::workspace::load(&config).unwrap();
+    let configured = kyubi_base::mapping_import::configured_channels(&channels, true).unwrap();
+    assert_eq!(offered, configured.len() as u64);
+    assert_eq!(ports.name_candidates("setup").unwrap(), 0, "added twice");
+    let pattern = tag_pattern(&ports, None, api::TagShow::All);
+    assert!(pattern.total > 0, "{pattern:?}");
+}
+
+fn register_map(ports: &Ports) -> api::RegisterMapView {
+    match ports
+        .look_now(
+            api::LookQuery::RegisterMap {
+                limit: NonZeroUsize::new(50).unwrap(),
+            },
+            budget(),
+        )
+        .unwrap()
+    {
+        api::LookReply::RegisterMap(view) => view,
+        _ => panic!("not a register map reply"),
+    }
+}
+
+/// A register list in the documents folder proposes its rows; a person confirms one, changes
+/// one, declines one, and keeps the confirmed ones as a pack; all of it sealed and rebuilt.
+#[test]
+fn register_proposals_are_confirmed_changed_and_kept_as_a_pack() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    let keys = kyubi_collector::at_rest::keys(&config);
+    kyubi_security::keys::KeyProvider::issue_recovery(&keys).unwrap();
+    kyubi_security::keyring::KeyRing::open_or_create(
+        &kyubi_collector::at_rest::ring_file(&config),
+        &keys,
+        NonZeroUsize::new(1 << 20).unwrap(),
+        AT,
+    )
+    .unwrap();
+    let folder = dir.path().join("documents/registers");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("EXAMPLE-EM3.csv"),
+        "Register,Description,Data type,Unit,Word order\n30001,Voltage L1-N,FLOAT32,V,ABCD\n30007,Current L1,FLOAT32,A,CDAB\n40001,Spare,UINT16,,\n",
+    )
+    .unwrap();
+    // A meter at unit 1 already read: its voltage register is sealed in the raw log.
+    run(seal(
+        &config,
+        vec![Record::RawPayload(RawReading {
+            channel: SourceChannel {
+                device: DeviceId::new("EXAMPLE-meter").unwrap(),
+                adapter: "modbus".into(),
+                address: ChannelAddress::new("1/input/0/float32/ABCD").unwrap(),
+                encoding: PayloadEncoding::F32Be,
+            },
+            payload: 230.5f32.to_be_bytes().to_vec().into(),
+            run: RunId::new(1),
+            t_wall: TimestampMs::new(AT),
+            t_mono: MonoNs::new(1),
+            t_origin: None,
+            source_id: None,
+            source_quality: Some(SourceQuality {
+                class: QualityClass::Good,
+                native: None,
+            }),
+            late: None,
+        })],
+    ));
+    let ports = ports(&config);
+    let mut view = register_map(&ports);
+    for _ in 0..600 {
+        if view.proposals.len() == 3 && view.proposals.iter().any(|p| p.reading.is_some()) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        view = register_map(&ports);
+    }
+    assert_eq!(view.proposals.len(), 3, "{view:?}");
+    assert!(
+        view.proposals
+            .iter()
+            .all(|p| p.state == "proposed" && p.document == "EXAMPLE-EM3.csv")
+    );
+    // The latest value comes from the readings read side, by the point it names.
+    let voltage = view
+        .proposals
+        .iter()
+        .find(|p| p.name == "Voltage L1-N")
+        .unwrap();
+    let reading = voltage.reading.as_ref().unwrap();
+    assert_eq!(
+        (
+            reading.source.as_str(),
+            reading.address.as_str(),
+            reading.value.as_deref(),
+            reading.unit.as_deref()
+        ),
+        (
+            "EXAMPLE-meter",
+            "1/input/0/float32/ABCD",
+            Some("230.5"),
+            Some("V")
+        )
+    );
+    assert!(reading.quality.is_some() && reading.at_ms.is_some());
+    assert!(
+        view.proposals
+            .iter()
+            .find(|p| p.name == "Current L1")
+            .unwrap()
+            .reading
+            .is_none(),
+        "nothing reads it"
+    );
+    let id = |name: &str| {
+        view.proposals
+            .iter()
+            .find(|p| p.name == name)
+            .unwrap()
+            .id
+            .clone()
+    };
+    let who = person("engineer");
+    let change = |id: String, register: Option<api::RegisterEdit>| api::ContextChange {
+        resource: api::ContextResource::Model,
+        candidate: api::Artifact {
+            id: api::Name::new(id).unwrap(),
+            digest: api::Digest(kyubi_core::Hash32::from_bytes([0; 32])),
+        },
+        edit: None,
+        relationship: None,
+        register,
+    };
+    run(async {
+        // A pack before anything is confirmed is refused.
+        assert_eq!(
+            review(
+                &ports,
+                &who,
+                change("registers.keep-pack.EXAMPLE-EM3".into(), None)
+            )
+            .await,
+            Err(api::Error::InvalidRequest)
+        );
+        for c in [
+            change(format!("registers.confirm.{}", id("Voltage L1-N")), None),
+            change(
+                format!("registers.change.{}", id("Current L1")),
+                Some(api::RegisterEdit {
+                    name: "Current L1".into(),
+                    point: "input/6/float32/ABCD unit A".into(),
+                }),
+            ),
+            change(format!("registers.decline.{}", id("Spare")), None),
+            change("registers.keep-pack.EXAMPLE-EM3".into(), None),
+        ] {
+            let reviewed = review(&ports, &who, c).await.unwrap();
+            assert!(matches!(
+                apply(&ports, &who, reviewed).await,
+                Ok(api::Progress::Complete { .. })
+            ));
+        }
+        // A change without its point, or to an address nothing can read, is refused.
+        assert_eq!(
+            review(
+                &ports,
+                &who,
+                change(format!("registers.change.{}", id("Spare")), None)
+            )
+            .await,
+            Err(api::Error::InvalidRequest)
+        );
+        assert_eq!(
+            review(
+                &ports,
+                &who,
+                change(
+                    format!("registers.change.{}", id("Spare")),
+                    Some(api::RegisterEdit {
+                        name: "Spare".into(),
+                        point: "holding/70000/uint16".into()
+                    })
+                )
+            )
+            .await,
+            Err(api::Error::InvalidRequest)
+        );
+    });
+    let check = |view: api::RegisterMapView| {
+        let state = |name: &str| {
+            view.proposals
+                .iter()
+                .find(|p| p.name == name)
+                .map(|p| (p.state.clone(), p.point.clone()))
+                .unwrap()
+        };
+        assert_eq!(
+            state("Voltage L1-N"),
+            ("confirmed".into(), "input/0/float32/ABCD unit V".into())
+        );
+        assert_eq!(
+            state("Current L1"),
+            ("changed".into(), "input/6/float32/ABCD unit A".into())
+        );
+        assert_eq!(state("Spare").0, "declined");
+        assert_eq!(view.packs, ["EXAMPLE-EM3"]);
+    };
+    check(register_map(&ports));
+    drop(ports);
+    // A restart rebuilds it from the documents log.
+    let ports = self::ports(&config);
+    let mut view = register_map(&ports);
+    for _ in 0..600 {
+        if !view.packs.is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        view = register_map(&ports);
+    }
+    check(view);
+}
+
+/// Site › Tags on Sparkplug-style names (EXAMPLE values) with the naming and dictionary
+/// packs: each position comes preselected at the level Kyubi proposes, with its
+/// reason and confidence, and the measure position's values carry the dictionary's measure
+/// and unit.
+#[test]
+fn site_tags_preselects_each_position_and_reads_the_measures() {
+    let dir = TempDir::new().unwrap();
+    // The fixture selects the naming and dictionary packs.
+    let config = stored_prefill(dir.path());
+    let schema = kyubi_collector::workspace::load(&config)
+        .unwrap()
+        .context
+        .mapping_schema()
+        .unwrap();
+    let mut rows = kyubi_mapping_csv::read_mapping_with(&schema, &mapping_bytes(&config)).unwrap();
+    let signals = [
+        "PV",
+        "busVoltage",
+        "frequency",
+        "actuDayRunTime",
+        "pHValue",
+        "PV",
+    ];
+    let machines = ["DEV1", "DEV2", "MAA2"];
+    for (i, row) in rows.iter_mut().enumerate() {
+        row.tag_name = format!(
+            "Group/Site/PLC1/AREA3/{}/{}",
+            machines[i % machines.len()],
+            signals[i / machines.len() % signals.len()]
+        );
+        row.uom = String::new();
+    }
+    let file = dir.path().join("sparkplug.csv");
+    let metadata = kyubi_context::mapping_revision::ExportMetadata {
+        base_digest: kyubi_collector::mapping_commit::head_digest(&kyubi_collector::state::store(
+            &config,
+        ))
+        .unwrap(),
+        captured_at: "2025-11-17T00:00:00Z".into(),
+    };
+    std::fs::write(
+        &file,
+        kyubi_mapping_csv::write_mapping_with_metadata(&schema, &rows, Some(&metadata)).unwrap(),
+    )
+    .unwrap();
+    import(&config, &file, "setup");
+    let ports = ports(&config);
+    let view = tag_pattern(&ports, None, api::TagShow::All);
+    assert!(!view.levels.is_empty());
+    let roles: Vec<&str> = view.positions.iter().map(|p| p.role.as_str()).collect();
+    assert_eq!(roles[1..], ["site", "", "area", "equipment", "signal"]);
+    let chosen: Vec<&str> = view
+        .pattern
+        .positions
+        .iter()
+        .map(|p| p.role.as_str())
+        .collect();
+    assert_eq!(chosen, roles, "the proposal is preselected in the pattern");
+    for position in &view.positions {
+        let proposal = position.proposal.as_ref().unwrap();
+        assert!(!proposal.reason.is_empty() && !proposal.confidence.is_empty());
+    }
+    let measure = |value: &str| {
+        view.positions[5]
+            .values
+            .iter()
+            .find(|v| v.value == value)
+            .and_then(|v| v.measure.clone())
+            .map(|m| (m.measure, m.unit))
+    };
+    assert_eq!(
+        measure("frequency"),
+        Some(("frequency".into(), Some("Hz".into())))
+    );
+    assert_eq!(
+        measure("busVoltage"),
+        Some(("voltage".into(), Some("V".into())))
+    );
+    assert_eq!(measure("pHValue"), Some(("ph".into(), Some("pH".into()))));
+    assert_eq!(
+        measure("actuDayRunTime").map(|m| m.0),
+        Some("duration".into())
+    );
+    assert_eq!(measure("PV").map(|m| m.0), Some("reading".into()));
+    assert!(view.positions[4].values.iter().all(|v| v.measure.is_none()));
+}
+
+/// The cloud walk's shape (EXAMPLE values): Sparkplug metrics named by their metric path, one
+/// of them shorter. The proposed pattern, confirmed as it stands, places every tag that fits.
+#[test]
+fn site_tags_places_metric_paths_as_proposed() {
+    let dir = TempDir::new().unwrap();
+    // ISA-95 as the cloud walk chose it.
+    let config = stored_prefill_with(dir.path(), config_with(dir.path(), &["isa95"]));
+    let context = kyubi_collector::workspace::load(&config).unwrap().context;
+    let schema = context.mapping_schema().unwrap();
+    let mut rows = kyubi_mapping_csv::read_mapping_with(&schema, &mapping_bytes(&config)).unwrap();
+    // As set-up leaves them: only the site's defaults, nothing guessed, one area per machine.
+    let metrics = ["PV", "busVoltage", "frequency"];
+    for (i, row) in rows.iter_mut().enumerate() {
+        row.tag_name = if i == 0 {
+            "AREA5/pHValue".into()
+        } else {
+            let machine = i / 3;
+            let area = if machine % 2 == 0 { 3 } else { 5 };
+            format!("AREA{area}/DEV{machine}/{}", metrics[i % 3])
+        };
+        for column in schema.edit_fields() {
+            row.set_cell(column, String::new());
+        }
+        for (field, value) in context.defaults() {
+            row.set_cell(field, value.clone());
+        }
+        row.guessed.clear();
+    }
+    let file = dir.path().join("metrics.csv");
+    let metadata = kyubi_context::mapping_revision::ExportMetadata {
+        base_digest: kyubi_collector::mapping_commit::head_digest(&kyubi_collector::state::store(
+            &config,
+        ))
+        .unwrap(),
+        captured_at: "2025-11-17T00:00:00Z".into(),
+    };
+    std::fs::write(
+        &file,
+        kyubi_mapping_csv::write_mapping_with_metadata(&schema, &rows, Some(&metadata)).unwrap(),
+    )
+    .unwrap();
+    import(&config, &file, "setup");
+    let ports = ports(&config);
+    let first = tag_pattern(&ports, None, api::TagShow::Fit);
+    let roles: Vec<&str> = first
+        .pattern
+        .positions
+        .iter()
+        .map(|p| p.role.as_str())
+        .collect();
+    assert_eq!(roles, ["area", "equipment", "signal"]);
+    let pattern = first.pattern.clone();
+    let view = tag_pattern(&ports, Some(pattern.clone()), api::TagShow::Fit);
+    assert_eq!(view.fit, rows.len() as u64 - 1);
+    let evidence = view
+        .evidence
+        .iter()
+        .find(|e| !e.needs_shift)
+        .map(|e| e.id.clone())
+        .unwrap_or_default();
+    let place = api::MappingEdit::Place {
+        pattern,
+        tags: vec![],
+        count: view.fit,
+        digest: view.fit_digest,
+        cells: Default::default(),
+        evidence,
+    };
+    let tester = person("tester");
+    run(async {
+        let reviewed = review(&ports, &tester, change(view.view, place))
+            .await
+            .unwrap();
+        assert_eq!(
+            apply(&ports, &tester, reviewed).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
+    });
+    let after = tag_pattern(&ports, None, api::TagShow::Placed);
+    assert_eq!(after.placed, rows.len() as u64 - 1);
+}

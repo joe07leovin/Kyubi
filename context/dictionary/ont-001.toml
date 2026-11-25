@@ -173,6 +173,21 @@ description = "Total energy used or delivered over time."
 name = "count"
 description = "A number of items or events."
 
+[[signal_properties]]
+name = "voltage"
+description = "Electrical potential difference, such as a bus or supply voltage."
+synonyms = ["volt", "volts", "volt-age"]
+
+[[signal_properties]]
+name = "frequency"
+description = "How often something repeats per second, such as a supply or drive frequency."
+synonyms = ["freq"]
+
+[[signal_properties]]
+name = "duration"
+description = "A length of time, such as a run time or operating hours."
+synonyms = ["runtime", "run-time", "hours"]
+
 [[units]]
 code = "degC"
 display = "\u00b0C"
@@ -343,11 +358,24 @@ display = "mm"
 [[units]]
 code = "s"
 display = "s"
+measures = "duration"
 
 [[units]]
 code = "min"
 display = "min"
+measures = "duration"
 
 [[units]]
 code = "h"
 display = "h"
+measures = "duration"
+
+[[units]]
+code = "V"
+display = "V"
+measures = "voltage"
+
+[[units]]
+code = "Hz"
+display = "Hz"
+measures = "frequency"

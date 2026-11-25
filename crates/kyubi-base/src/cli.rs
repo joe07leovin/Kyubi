@@ -370,7 +370,7 @@ pub enum MappingCommand {
   kyubi mapping import tags.xlsx --yes   store without asking")]
     Import(MappingImportArgs),
     /// Open an exported draft CSV in a terminal UI: answer rows, then press `a` to apply.
-    /// CSV only â€” for xlsx, first run `mapping export --out x.csv`.
+    /// CSV only; for xlsx, first run `mapping export --out x.csv`.
     #[command(after_help = "Examples:
   kyubi mapping review draft.csv
   kyubi mapping review draft.csv --by alice")]
@@ -959,6 +959,16 @@ pub enum AdaptersCommand {
     /// Review exact local package bytes and capture the registry revision.
     Review {
         directory: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
+    /// The packages that came with this program: list them, or (`--set`) make the installed
+    /// ones exactly the given list. The installers run this for the adapters a person ticked.
+    Bundled {
+        /// Comma-separated package ids: those not installed are installed, other bundled
+        /// packages are unregistered unless a connection or the settings name them.
+        #[arg(long)]
+        set: Option<String>,
         #[arg(long)]
         json: bool,
     },

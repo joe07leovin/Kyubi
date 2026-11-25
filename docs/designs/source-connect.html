@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Source connect</title>
+<!-- Mockup for the owner (2026-11-23): ONE generic source form for every adapter, driven by its
+     manifest. Essentials only; everything else under Advanced (N) with the manifest's safe
+     defaults. Connect opens the adapter and discovers what is there; ticking writes the adapter's
+     own settings. Open with #empty, #found or #refused; ?theme=dark for dark.
+     Tokens are the app's (web/src/styles/tokens.css); fonts are the app's local files. -->
+<style>
+@font-face { font-family: Jost; src: url('../../web/src/fonts/jost/Jost[wght].ttf') format('truetype'); font-weight: 300 500; }
+@font-face { font-family: 'Atkinson Hyperlegible Mono'; src: url('../../web/src/fonts/atkinsonhyperlegiblemono/AtkinsonHyperlegibleMono[wght].ttf') format('truetype'); font-weight: 300 500; }
+:root, [data-theme='light'] { color-scheme: light; --bg-1:#f7f7f5; --bg-2:#e7e9e8; --bg-3:#d8dbdd; --edge-1:#e3e5e4; --edge-2:#d0d3d3; --edge-3:#bcc1c4; --fg-1:#111213; --fg-2:#46494c; --fg-3:#8a8e92; --sel-bg:#c8d2dd; --sel-fg:#14243d; --blued:#1f3c88; --on-blued:#f7f7f5; --signal:#d0342c; --gilt:#a8700f; --sage:#2f6a55; --tint-error:#f5d9d5; --tint-warning:#f2e3c4; --tint-ok:#d6e8de; }
+[data-theme='dark'] { color-scheme: dark; --bg-1:#0b1625; --bg-2:#15253b; --bg-3:#1f3554; --edge-1:#172638; --edge-2:#23374f; --edge-3:#2f4a6e; --fg-1:#eeeae0; --fg-2:#b9bcc2; --fg-3:#7d8796; --sel-bg:#2b4a76; --sel-fg:#eef2f8; --blued:#a9bff0; --on-blued:#0b1625; --signal:#ff8a70; --gilt:#e2bf68; --sage:#86c7b0; --tint-error:#44232b; --tint-warning:#3d3420; --tint-ok:#183d3a; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg-1); color: var(--fg-1); font: 400 14px/1.45 Jost, sans-serif; }
+.mono { font-family: 'Atkinson Hyperlegible Mono', monospace; }
+.shell { display: grid; grid-template-columns: 64px 1fr; min-height: 100vh; }
+.rail { background: var(--bg-2); border-right: 1px solid var(--edge-2); }
+main { padding: 32px; display: flex; flex-direction: column; gap: 24px; max-width: 1200px; }
+h1 { font: 400 24px/1.2 Jost; margin: 0; }
+.cap { font: 500 12px/1.3 Jost; color: var(--fg-2); margin: 0; }
+.steps { display: flex; gap: 8px; font-size: 12px; color: var(--fg-2); }
+.plate { background: var(--bg-2); border: 1px solid var(--edge-2); border-radius: 8px; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+.head { display: flex; align-items: center; gap: 12px; }
+.head .ic { width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--edge-3); display: grid; place-items: center; color: var(--fg-2); }
+.head b { font: 500 16px/1.3 Jost; }
+.head small { color: var(--fg-2); }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 24px; }
+.field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+label, .label { font: 500 12px/1.3 Jost; color: var(--fg-2); }
+input { padding: 8px 12px; border: 1px solid var(--edge-3); border-radius: 3px; background: var(--bg-1); color: var(--fg-1); font: 400 14px/1.45 Jost; }
+.help { font-size: 12px; color: var(--fg-2); margin: 0; }
+.problem { font-size: 12px; color: var(--signal); margin: 0; }
+input.bad { border-color: var(--signal); }
+.stored { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: var(--bg-3); border-radius: 3px; }
+.cert { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; background: var(--bg-3); border-radius: 3px; }
+.cert > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* State by tint only (design system): a refused field gets the error ground, never a red border. */
+.stored.err { background: var(--tint-error); }
+.btn, .btn-2, .link { font: 500 14px/1 Jost; border-radius: 6px; padding: 8px 16px; cursor: pointer; }
+.btn { background: var(--blued); color: var(--on-blued); border: 1px solid var(--blued); }
+.btn-2 { background: transparent; color: var(--blued); border: 1px solid var(--blued); }
+.link { background: none; border: 0; color: var(--blued); padding: 0; font-weight: 400; }
+.foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; border-top: 1px solid var(--edge-2); padding-top: 16px; }
+.foot .acts { display: flex; gap: 12px; align-items: center; }
+details summary { cursor: pointer; color: var(--blued); font-size: 14px; }
+details .grid { margin-top: 16px; }
+.found { display: flex; flex-direction: column; gap: 0; }
+.row { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--edge-2); }
+.row .what b { font-weight: 500; }
+.row .what small { display: block; color: var(--fg-2); font-size: 12px; }
+.row .n { font-variant-numeric: tabular-nums; color: var(--fg-2); }
+.chip { font-size: 12px; padding: 1px 8px; border-radius: 3px; background: var(--tint-warning); color: var(--fg-1); }
+.state { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; }
+.ok .dot { background: var(--sage); }
+.band { padding: 12px 16px; border-radius: 6px; background: var(--tint-error); display: flex; flex-direction: column; gap: 4px; }
+.band b { font-weight: 500; }
+.lang { display: flex; gap: 8px; align-items: baseline; }
+.state-empty, .state-found, .state-refused { display: none; }
+body[data-state='empty'] .state-empty, body[data-state='found'] .state-found, body[data-state='refused'] .state-refused { display: flex; }
+body[data-state='empty'] .grid.state-empty, body[data-state='refused'] .grid.state-refused { display: grid; }
+</style>
+</head>
+<body data-state="empty">
+<div class="shell">
+  <div class="rail"></div>
+  <main>
+    <div>
+      <p class="cap">Set up a site · 3 / 6 · Sources · EXAMPLE</p>
+      <h1>Add a source</h1>
+    </div>
+    <section class="plate" aria-label="Plant MQTT broker">
+      <div class="head">
+        <span class="ic" aria-hidden="true">⌁</span>
+        <span><b>MQTT and Sparkplug</b> <small>· reads a broker, read only</small></span>
+      </div>
+
+      <!-- (1) Essentials only: the manifest's `essential = true` fields. -->
+      <div class="grid">
+        <div class="field"><label for="name">Source name</label><input id="name" class="mono" value="plant-broker" spellcheck="false"></div>
+        <div class="field"><label for="host">Broker address</label><input id="host" class="mono" value="10.20.1.15" spellcheck="false"></div>
+        <div class="field"><label for="port">Port</label><input id="port" class="mono" value="8883" spellcheck="false"><p class="help">TLS port. 1 to 65,535.</p></div>
+        <div class="field"><label for="user">User name</label><input id="user" class="mono" value="kyubi-reader" spellcheck="false"></div>
+        <div class="field"><span class="label">Password</span><div class="stored" title="Stored · by Anna, 09:12"><span>Stored · by Anna, 09:12</span><button class="link" type="button">Change</button></div></div>
+        <div class="field"><span class="label">Broker certificate</span><div class="cert"><span title="plant-ca.pem · CN=Plant CA · valid until 3 Mar 2027"><span class="mono">plant-ca.pem</span> · CN=Plant CA · valid until 3 Mar 2027</span><button class="btn-2" type="button">Replace</button></div></div>
+      </div>
+
+      <!-- Everything else: under Advanced, with the manifest's safe defaults. -->
+      <details>
+        <summary>Advanced (7) · defaults from the package</summary>
+        <div class="grid">
+          <div class="field"><label>Client id prefix</label><input class="mono" value="kyubi-"></div>
+          <div class="field"><label>QoS</label><input class="mono" value="1"></div>
+          <div class="field"><label>Keep alive</label><input class="mono" value="30 s"></div>
+          <div class="field"><label>Wire language</label><input class="mono" value="Detected: Sparkplug B"><p class="help">Change only if the detection is wrong.</p></div>
+        </div>
+      </details>
+
+      <!-- (4) A refusal at Connect: in plain words, at the field it is about. -->
+      <div class="band state-refused" role="alert">
+        <b>Kyubi could not connect to 10.20.1.15:8883</b>
+        <span>The broker refused the user name or password. Nothing was changed.</span>
+      </div>
+
+      <!-- (2) After Connect: what is there, as tick boxes. Ticking writes the adapter's own settings. -->
+      <div class="found state-found" aria-label="Found on the broker">
+        <p class="cap">Found on the broker · listened 20 s</p>
+        <div class="lang"><span class="state ok"><span class="dot"></span>Connected</span><span class="help">Wire language detected from the first messages: <b>Sparkplug B</b> (change under Advanced)</span></div>
+        <div class="row"><input type="checkbox" checked aria-label="CSGroup"><span class="what"><b>CSGroup</b><small class="mono">spBv1.0/CSGroup/# · Edge1, Edge2</small></span><span class="n">7 points</span><span></span></div>
+        <div class="row"><input type="checkbox" aria-label="Utilities"><span class="what"><b>Utilities</b><small class="mono">spBv1.0/Utilities/# · Boiler</small></span><span class="n">12 points</span><span class="chip">no birth seen</span></div>
+        <div class="row"><input type="checkbox" aria-label="Line2"><span class="what"><b>Line2</b><small class="mono">spBv1.0/Line2/# · Filler, Capper</small></span><span class="n">31 points</span><span></span></div>
+      </div>
+
+      <div class="foot">
+        <button class="link" type="button">Cancel</button>
+        <span class="acts">
+          <span class="help state-found">7 points from 1 group</span>
+          <span class="help state-empty">Connect opens the broker and lists what is there.</span>
+          <button class="btn state-empty" type="button">Connect</button>
+          <button class="btn state-refused" type="button">Connect again</button>
+          <button class="btn-2 state-found" type="button">Connect again</button>
+          <button class="btn state-found" type="button">Add to site</button>
+        </span>
+      </div>
+    </section>
+  </main>
+</div>
+<script>
+  const params = new URLSearchParams(location.search);
+  if (params.get('theme') === 'dark') { document.documentElement.dataset.theme = 'dark'; }
+  const state = location.hash.slice(1);
+  if (['empty', 'found', 'refused'].includes(state)) { document.body.dataset.state = state; }
+  if (state === 'refused') { document.querySelector('.stored').classList.add('err'); }
+</script>
+</body>
+</html>

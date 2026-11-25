@@ -15,6 +15,9 @@ pub enum Kind {
     Tag,
     /// Words separated by spaces, one segment per word (a rule sentence).
     Sentence,
+    /// Free text (a rule as written, a question to Ask): every word that looks like a tag is
+    /// read with the `tags` grammar and the model, every unit against the `units` table.
+    Scan,
 }
 
 /// What a segment holds.
@@ -98,8 +101,14 @@ pub struct Grammar {
     #[serde(default)]
     pub tables: BTreeMap<String, BTreeMap<String, String>>,
     /// The segments, in order.
-    #[serde(rename = "segment")]
+    #[serde(rename = "segment", default)]
     pub segments: Vec<Segment>,
+    /// A scan's grammar for the tag-like words it finds (a pack name).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tags: Option<String>,
+    /// A scan's table of units, written as the site writes them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub units: Option<String>,
 }
 
 fn any() -> Case {
@@ -202,7 +211,22 @@ impl Grammar {
         if self.name.trim().is_empty() || self.version.trim().is_empty() {
             return fail("a pack names itself and its version".into());
         }
-        if self.segments.is_empty() {
+        if self.kind == Kind::Scan {
+            if !self.segments.is_empty() {
+                return fail("a scan reads words, it has no segments".into());
+            }
+            if self.tags.as_deref().is_none_or(str::is_empty) {
+                return fail("a scan names the grammar of its tags (`tags`)".into());
+            }
+            if let Some(units) = &self.units
+                && !self.tables.contains_key(units)
+            {
+                return fail(format!("units table {units}, which the pack does not have"));
+            }
+        } else if self.tags.is_some() || self.units.is_some() {
+            return fail("`tags` and `units` are for a scan".into());
+        }
+        if self.segments.is_empty() && self.kind != Kind::Scan {
             return fail("no segment".into());
         }
         if self.segments.len() > settings.segments {
@@ -227,7 +251,7 @@ impl Grammar {
                 ));
             }
         }
-        if !self.segments.iter().any(|s| !s.optional) {
+        if self.kind != Kind::Scan && !self.segments.iter().any(|s| !s.optional) {
             return fail("every segment is optional: an empty text would pass".into());
         }
         for segment in &self.segments {

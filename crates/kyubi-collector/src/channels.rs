@@ -142,19 +142,22 @@ impl Channels {
                     "[context] directory is required when packs are selected: no schema packs are shipped beside the program"
                 )
             })?;
-            Catalog::load(&directory, limit)?.select(&self.context_selection)?
+            let company = kyubi_context::schema_pack::company_texts(
+                &crate::state::schema_packs_of(self),
+                limit,
+            )?;
+            Catalog::load_with(&directory, &company, limit)?.select(&self.context_selection)?
         };
         let naming = if self.naming_selection.packs.is_empty() {
             kyubi_context::naming_pack::Naming::default()
         } else {
-            let directory =
-                self.naming_selection.directory.as_ref().ok_or_else(|| {
-                    anyhow!("[naming] directory is required when packs are selected")
-                })?;
-            let directory = if directory.is_absolute() {
-                directory.clone()
-            } else {
-                config.parent().unwrap_or(Path::new(".")).join(directory)
+            // No folder named: the naming packs shipped beside the program.
+            let directory = match &self.naming_selection.directory {
+                Some(d) if d.is_absolute() => d.clone(),
+                Some(d) => config.parent().unwrap_or(Path::new(".")).join(d),
+                None => crate::deploy_folder::context_folder("naming").ok_or_else(|| {
+                    anyhow!("[naming] directory is required when packs are selected: no naming packs are shipped beside the program")
+                })?,
             };
             kyubi_context::naming_pack::Naming::load(
                 &directory,
@@ -166,17 +169,13 @@ impl Channels {
         let dictionary = if self.dictionary_selection.packs.is_empty() {
             Default::default()
         } else {
-            let directory = self
-                .dictionary_selection
-                .directory
-                .as_ref()
-                .ok_or_else(|| {
-                    anyhow!("[dictionary] directory is required when packs are selected")
-                })?;
-            let directory = if directory.is_absolute() {
-                directory.clone()
-            } else {
-                config.parent().unwrap_or(Path::new(".")).join(directory)
+            // No folder named: the dictionary packs shipped beside the program.
+            let directory = match &self.dictionary_selection.directory {
+                Some(d) if d.is_absolute() => d.clone(),
+                Some(d) => config.parent().unwrap_or(Path::new(".")).join(d),
+                None => crate::deploy_folder::context_folder("dictionary").ok_or_else(|| {
+                    anyhow!("[dictionary] directory is required when packs are selected: no dictionary packs are shipped beside the program")
+                })?,
             };
             kyubi_context::dictionary_pack::Dictionary::load(
                 &directory,

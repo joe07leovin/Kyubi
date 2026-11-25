@@ -15,12 +15,16 @@ export interface DraftEdit {
   readonly busy: boolean;
   /** Which edit is running, so only its own button says so. */
   readonly running: SetupEdit['edit'] | null;
+  /** How far the running test or browse got: null before the engine says, then points found. */
+  readonly progress: number | null;
   /** Why the last edit was not kept, in plain words. */
   readonly problem: string | null;
   readonly clear: () => void;
   readonly submit: (edit: SetupEdit, done: () => void) => void;
   /** Two edits in one action (save, then test): the second is reviewed on the draft the first left. */
   readonly then: (first: SetupEdit, second: SetupEdit, done: () => void) => void;
+  /** Several edits in order, each on the draft the one before left; stops at the first refused. */
+  readonly chain: (edits: readonly SetupEdit[], done: () => void) => void;
 }
 
 export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdit {
@@ -30,9 +34,14 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
   const [running, setRunning] = useState<SetupEdit['edit'] | null>(null);
   const busy = running !== null;
   const [problem, setProblem] = useState<string | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
   // A finished edit goes on only once this screen holds the draft it left: the step it opens
   // must be one that draft can reach. Waits for the new draft, never for a timer.
   const waiting = useRef<{ readonly from: string; readonly done: () => void } | null>(null);
+  // The draft this screen holds now: a poll can bring the new draft before the edit's job has
+  // ended, and the step must then go on at once rather than wait for a change that already came.
+  const current = useRef(view.view);
+  useEffect(() => { current.current = view.view; }, [view.view]);
   useEffect(() => {
     const next = waiting.current;
     if (next !== null && next.from !== view.view) {
@@ -40,6 +49,20 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
       next.done();
     }
   }, [view.view]);
+  /** The cause the engine recorded for the connection these edits tested, if it refused. */
+  const testCause = async (edits: readonly SetupEdit[]): Promise<string | null> => {
+    const tested = edits.find((e) => e.edit === 'test' || e.edit === 'browse');
+    if (tested === undefined || !('id' in tested)) {
+      return null;
+    }
+    try {
+      const draft = await client.setupDraft();
+      const test = [...draft.draft.sources, ...draft.draft.outputs].find((c) => c.id === tested.id)?.test ?? null;
+      return test === null || test.ok || test.cause === null || test.cause === '' ? null : test.cause;
+    } catch {
+      return null;
+    }
+  };
   const run = (edits: readonly SetupEdit[], done: () => void) => {
     const first = edits[0];
     if (busy || first === undefined) {
@@ -47,7 +70,8 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
     }
     setRunning(edits.at(-1)?.edit ?? null);
     setProblem(null);
-    const one = (on: string, edit: SetupEdit) => engineChange(() => client.reviewSetup(on, edit).then((review) => client.applySetup(review)));
+    setProgress(null);
+    const one = (on: string, edit: SetupEdit) => engineChange(() => client.reviewSetup(on, edit).then((review) => client.applySetup(review)), setProgress);
     const all = async () => {
       let on = view.view;
       let last = await one(on, first);
@@ -63,10 +87,15 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
     };
     void all().then(async (outcome) => {
       if (outcome.kind === 'done') {
-        waiting.current = { from: view.view, done };
+        if (current.current !== view.view) {
+          done();
+        } else {
+          waiting.current = { from: view.view, done };
+        }
       }
       await cache.invalidateQueries({ queryKey: queryKeys.view('setup_draft') });
       setRunning(null);
+      setProgress(null);
       if (outcome.kind === 'done') {
         return;
       }
@@ -77,8 +106,11 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
       if (outcome.code === 'conflict') {
         reload();
       }
-      setProblem(outcome.code === 'conflict' ? t.conflict : outcome.code === 'invalid_request' ? t.badValue : en.refused[outcome.code]);
+      // A refused test leaves its cause in the draft ("settings refused: ..."): that is the
+      // reason to show, not the general line.
+      const cause = outcome.code === 'invalid_request' ? await testCause(edits) : null;
+      setProblem(outcome.code === 'conflict' ? t.conflict : cause !== null ? t.testRefused(cause) : outcome.code === 'invalid_request' ? t.badValue : en.refused[outcome.code]);
     });
   };
-  return { busy, running, problem, clear: () => { setProblem(null); }, submit: (edit, done) => { run([edit], done); }, then: (first, second, done) => { run([first, second], done); } };
+  return { busy, running, progress, problem, clear: () => { setProblem(null); }, submit: (edit, done) => { run([edit], done); }, then: (first, second, done) => { run([first, second], done); }, chain: (edits, done) => { run(edits, done); } };
 }

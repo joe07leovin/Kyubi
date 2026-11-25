@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { en } from '../strings/en';
 import { DismissButton } from './DismissButton';
+import { tone } from './State';
 export interface Fault { readonly id: string; readonly name: string; readonly reason: string; readonly since: number | null; readonly reaches: string; readonly action: { readonly label: string; readonly href: string } }
 export type BannerState = { readonly kind: 'clear' } | { readonly kind: 'offline'; readonly lastAnswer: number | null } | { readonly kind: 'stale'; readonly at: number | null } | { readonly kind: 'faults'; readonly faults: readonly Fault[]; readonly warnings?: readonly Pick<Fault, 'id' | 'name' | 'reason'>[]; readonly impact?: string };
 export function FaultBanner({ state, now, onDismiss }: { readonly state: BannerState; readonly now: number; readonly onDismiss?: () => void }) {
@@ -9,7 +10,7 @@ export function FaultBanner({ state, now, onDismiss }: { readonly state: BannerS
   const first = state.kind === 'faults' ? state.faults[0] : undefined;
   const at = state.kind === 'offline' ? state.lastAnswer : state.kind === 'stale' ? state.at : first?.since ?? null;
   const title = state.kind === 'offline' ? en.unreachable.title : state.kind === 'stale' ? en.r2.oldView : en.r3.fault;
-  return <section className={`band band-${state.kind === 'stale' ? 'warn' : 'fault'}`} role={state.kind === 'stale' ? 'status' : 'alert'} aria-label={state.kind === 'faults' ? en.r2.faultTitle : title}>
+  return <section className="band" {...tone(state.kind === 'stale' ? 'warn' : 'fault')} role={state.kind === 'stale' ? 'status' : 'alert'} aria-label={state.kind === 'faults' ? en.r2.faultTitle : title}>
     <span className="mark" aria-hidden="true" />
     <div className="fault-copy"><p className="fault-headline"><strong>{title}</strong>{first === undefined ? null : <span>{en.r3.stoppedAt(first.name)}</span>}{at === null ? null : <time dateTime={new Date(at).toISOString()} title={en.when(at, now)}>{en.r3.at(en.shortWhen(at))}</time>}</p>
       <p className="fault-detail">{state.kind === 'offline' ? en.unreachable.body : state.kind === 'stale' ? en.r3.lastKnown : first?.reaches}</p>

@@ -36,6 +36,7 @@ kyubi-business.workspace = true
 kyubi-command-contract.workspace = true
 kyubi-history-contract.workspace = true
 kyubi-health.workspace = true
+kyubi-formula = { path = "../kyubi-formula" }
 anyhow.workspace = true
 clap.workspace = true
 kyubi-base = { path = "../kyubi-base" }
@@ -58,6 +59,9 @@ serde.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
+kyubi-documents.workspace = true
+kyubi-sandbox.workspace = true
+rust_xlsxwriter.workspace = true
 kyubi-credentials.workspace = true
 kyubi-adapter-contract.workspace = true
 kyubi-context-contract = { workspace = true, features = ["test-support"] }

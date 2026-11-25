@@ -44,7 +44,7 @@ export function NameStep({ view, typed, onType, reload, onDone, label }: {
         {box === null ? null : <FixedField label={t.thisBox}><span className="mono">{box}</span></FixedField>}
       </div>
       {templates.length === 0 ? null : <Templates templates={templates} view={view} edit={edit} />}
-      <StepFoot back={null} label={edit.busy ? t.saving : label} disabled={name === '' || edit.busy} />
+      <StepFoot back={null} label={label} disabled={name === ''} busy={edit.busy} />
     </form>
   );
 }

@@ -164,6 +164,11 @@ pub enum Operation {
         /// absent when there are none. A package that reads envelope bytes itself may ignore it.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         old_layouts: Vec<OldLayout>,
+        /// Envelopes in the batch the host opened at rest for this authorised output: the inner
+        /// record beside the sealed (encrypted) bytes, which stay the evidence. Absent when
+        /// none; a package that ignores it sees the sealed records only.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        opened: Vec<Opened>,
     },
     /// Maintain destination sessions and rebirth obligations while the sealed head is idle.
     Maintain {},
@@ -248,6 +253,90 @@ pub struct OldLayout {
     pub record_len: Option<u32>,
 }
 
+/// The inner record of an envelope encrypted at rest, opened by the host for an output; the
+/// package never holds a key.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Opened {
+    /// Its place in the batch.
+    pub index: usize,
+    /// The inner record's canonical bytes (kind and body).
+    pub record: Vec<u8>,
+}
+
+/// Whether the host opened this envelope at rest: its record is not the one it stores.
+pub fn is_opened(envelope: &Envelope) -> bool {
+    Envelope::kind_of(&envelope.to_bytes()).is_ok_and(|stored| stored != envelope.kind())
+}
+
+/// An envelope as the host passes it to a delivery inside the engine: its wire bytes, and for
+/// one opened at rest, the inner record before them, so an output can read what was sealed.
+pub fn host_wire(envelope: &Envelope) -> Vec<u8> {
+    let wire = envelope.to_wire();
+    if wire.first() != Some(&2) || !is_opened(envelope) {
+        return wire;
+    }
+    let record = envelope.record().to_bytes();
+    let mut out = Vec::with_capacity(5 + record.len() + wire.len());
+    // Layout 3: an opened envelope, its inner record before the wire bytes.
+    out.push(3);
+    out.extend_from_slice(
+        &u32::try_from(record.len())
+            .unwrap_or(u32::MAX)
+            .to_be_bytes(),
+    );
+    out.extend_from_slice(&record);
+    out.extend_from_slice(&wire);
+    out
+}
+
+fn from_host_wire(bytes: &[u8]) -> Result<Envelope, &'static str> {
+    const INVALID: &str = "invalid sealed envelope";
+    if bytes.first() != Some(&3) {
+        return Envelope::from_wire(bytes).map_err(|_| INVALID);
+    }
+    let len = bytes.get(1..5).ok_or(INVALID)?;
+    let len = usize::try_from(u32::from_be_bytes([len[0], len[1], len[2], len[3]]))
+        .map_err(|_| INVALID)?;
+    let end = 5usize.checked_add(len).ok_or(INVALID)?;
+    let record =
+        kyubi_core::Record::from_bytes(bytes.get(5..end).ok_or(INVALID)?).map_err(|_| INVALID)?;
+    let sealed = Envelope::from_wire(bytes.get(end..).ok_or(INVALID)?).map_err(|_| INVALID)?;
+    Ok(sealed.opened(record))
+}
+
+/// The opened records of a batch, for [`Operation::Deliver`]'s `opened`.
+pub fn opened_of(envelopes: &[Envelope]) -> Vec<Opened> {
+    envelopes
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| is_opened(e))
+        .map(|(index, e)| Opened {
+            index,
+            record: e.record().to_bytes(),
+        })
+        .collect()
+}
+
+/// A decoded batch with the host's opened records in place; the sealed bytes stay as they are.
+///
+/// # Errors
+/// An opened record names no envelope of the batch, or does not decode.
+pub fn with_opened(
+    mut envelopes: Vec<Envelope>,
+    opened: &[Opened],
+) -> Result<Vec<Envelope>, &'static str> {
+    for item in opened {
+        let envelope = envelopes
+            .get_mut(item.index)
+            .ok_or("opened record names no envelope of the batch")?;
+        let record = kyubi_core::Record::from_bytes(&item.record)
+            .map_err(|_| "opened record does not decode")?;
+        *envelope = envelope.opened(record);
+    }
+    Ok(envelopes)
+}
+
 /// A batch as a package receives it: the stored bytes of each envelope, unchanged, and the
 /// old-layout hints for the few sealed before open records.
 pub fn to_delivery(envelopes: &[Envelope]) -> (Vec<Vec<u8>>, Vec<OldLayout>) {
@@ -315,7 +404,7 @@ pub fn decode_chain(bytes: &[Vec<u8>]) -> Result<Vec<Envelope>, &'static str> {
     }
     let mut records: Vec<Envelope> = Vec::with_capacity(bytes.len());
     for bytes in bytes {
-        let next = Envelope::from_wire(bytes).map_err(|_| "invalid sealed envelope")?;
+        let next = from_host_wire(bytes)?;
         if let Some(previous) = records.last()
             && (previous.id().next().ok() != Some(next.id()) || previous.hash() != next.prev_hash())
         {

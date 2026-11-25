@@ -83,6 +83,15 @@ jobs:
       - name: NSIS for the installer compile test
         run: sudo apt-get install -y -q nsis
 
+      # Kyubi's mark for the installers is drawn from the logo with Pillow (tools/brand_images.py).
+      - name: Pillow for the installer images
+        run: |
+          python3 - <<'PYTHON'
+          import subprocess, sys, tomllib
+          version = tomllib.load(open('.github/checks.toml', 'rb'))['python_fixtures']['pillow']
+          subprocess.check_call([sys.executable, '-m', 'pip', 'install', 'pillow==' + version])
+          PYTHON
+
       - name: Smoke runner and build setup tests
         env:
           KYUBI_TEST_CLEANUP_DOCKER: "1"
@@ -129,6 +138,13 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the web screens the program embeds (a release refuses a missing or old web/dist)
+        run: |
+          npm --prefix web ci --no-audit --no-fund
+          npm --prefix web run build
       - name: Build the program (everything profile)
         run: cargo build --locked --release -p kyubi-bin --bin kyubi
       - name: kyubi-host on macOS (launchd)

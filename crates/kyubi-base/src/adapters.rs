@@ -6,6 +6,9 @@ use std::path::Path;
 pub(crate) fn command(config: &Path, args: &crate::cli::AdaptersCommand) -> Result<()> {
     // State's legacy fallback is for diagnostic readers, never package selection.
     kyubi_collector::channels::Channels::load(config)?;
+    if let crate::cli::AdaptersCommand::Bundled { set, json } = args {
+        return bundled(config, set.as_deref(), *json);
+    }
     let policy = kyubi_collector::settings::effective(config)?;
     let repository = kyubi_config::packages::DirectoryPackages::in_state(
         &kyubi_collector::state::dir(config),
@@ -47,6 +50,8 @@ pub(crate) fn command(config: &Path, args: &crate::cli::AdaptersCommand) -> Resu
                 println!("Nothing installed, executed, connected or activated.");
             }
         }
+        // Answered above, before the package manager is made.
+        AdaptersCommand::Bundled { .. } => {}
         AdaptersCommand::Install {
             directory,
             confirm,
@@ -72,6 +77,148 @@ pub(crate) fn command(config: &Path, args: &crate::cli::AdaptersCommand) -> Resu
         }
     }
     Ok(())
+}
+
+/// The bundled packages: listed, or made exactly `set` (installed or unregistered, each with
+/// its own line: `installed`, `removed`, `kept` or `failed`, and why).
+fn bundled(config: &Path, set: Option<&str>, json: bool) -> Result<()> {
+    use kyubi_adapter_contract::adapter::PackageRepository as _;
+    use kyubi_config::packages::Entitlement as _;
+    let catalog = std::env::current_exe()?
+        .parent()
+        .context("Cannot locate the program folder")?
+        .join(kyubi_config::packages::DISTRIBUTION_CATALOG);
+    if !catalog.try_exists()? {
+        anyhow::bail!(
+            "No adapters came with this program ({} is missing)",
+            catalog.display()
+        );
+    }
+    // The site's package limits when this account can read the settings; otherwise (the
+    // installer's Modify as an administrator, the settings owned by the service) the shipped
+    // limits. Packages are files and their registry: no settings, keys or log are needed.
+    let limits = match kyubi_collector::settings::effective(config) {
+        Ok(policy) => policy.packages,
+        Err(why) => {
+            eprintln!("Package limits as shipped: the site settings cannot be read here ({why})");
+            kyubi_collector::settings::bootstrap().packages
+        }
+    };
+    let mut repository = kyubi_config::packages::DirectoryPackages::in_state(
+        &kyubi_collector::state::dir(config),
+        limits,
+    )
+    .map_err(anyhow::Error::msg)?;
+    let offered: std::collections::BTreeSet<String> = repository
+        .bundled(&catalog)
+        .map_err(anyhow::Error::msg)?
+        .into_iter()
+        .map(|b| b.package.manifest.id)
+        .collect();
+    let installed: std::collections::BTreeSet<String> = repository
+        .installed()
+        .map_err(|e| anyhow::anyhow!("{e}"))?
+        .into_iter()
+        .map(|p| p.manifest.id)
+        .collect();
+    let Some(set) = set else {
+        if json {
+            let rows: Vec<_> = offered
+                .iter()
+                .map(|id| serde_json::json!({"id": id, "installed": installed.contains(id)}))
+                .collect();
+            println!("{}", serde_json::to_string(&rows)?);
+        } else {
+            for id in &offered {
+                let state = if installed.contains(id) {
+                    "installed"
+                } else {
+                    "available"
+                };
+                println!("{id} {state}");
+            }
+        }
+        return Ok(());
+    };
+    let wanted: std::collections::BTreeSet<String> = set
+        .split(',')
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned)
+        .collect();
+    // A name that is no package of this program is reported, with the ids that are; the
+    // others are still installed (one wrong name never refuses the rest).
+    let unknown: Vec<_> = wanted.difference(&offered).cloned().collect();
+    let mut failed = unknown.len();
+    if !unknown.is_empty() {
+        println!(
+            "failed {}: not adapters that came with this program; these are: {}",
+            unknown.join(", "),
+            offered.iter().cloned().collect::<Vec<_>>().join(", ")
+        );
+    }
+    let wanted: std::collections::BTreeSet<String> =
+        wanted.intersection(&offered).cloned().collect();
+    let entitlement = kyubi_config::packages::AllFree;
+    let mut to_install = Vec::new();
+    for id in wanted.difference(&installed) {
+        match entitlement.allows(id) {
+            Ok(()) => to_install.push(id.clone()),
+            Err(why) => {
+                failed += 1;
+                println!("failed {id}: {why}");
+            }
+        }
+    }
+    repository
+        .install_bundled_each(&catalog, &to_install, &mut |id, result| match result {
+            Ok(_) => println!("installed {id}"),
+            Err(why) => {
+                failed += 1;
+                println!("failed {id}: {why}");
+            }
+        })
+        .map_err(anyhow::Error::msg)?;
+    // A package a connection or the settings name stays: removing it would stop that source.
+    let used = in_use(config);
+    for id in offered
+        .intersection(&installed)
+        .filter(|id| !wanted.contains(*id))
+    {
+        match &used {
+            Some(names) if !names.contains(id) => match repository.unregister(id) {
+                Ok(()) => println!("removed {id}"),
+                Err(why) => {
+                    failed += 1;
+                    println!("failed {id}: {why}");
+                }
+            },
+            Some(_) => println!("kept {id}: a connection or the settings use it"),
+            None => println!("kept {id}: the settings could not be read to check it is unused"),
+        }
+    }
+    if failed > 0 {
+        anyhow::bail!("{failed} adapter(s) could not be changed; see the lines above");
+    }
+    Ok(())
+}
+
+/// The package ids the connections use or the settings file names; `None` when they cannot be
+/// read (then nothing is removed).
+fn in_use(config: &Path) -> Option<std::collections::BTreeSet<String>> {
+    let text = std::fs::read_to_string(config).ok()?;
+    let connections = crate::connections::exported(config).ok()?;
+    let mut names: std::collections::BTreeSet<String> = connections
+        .connections
+        .iter()
+        .map(|c| c.adapter.clone())
+        .collect();
+    names.extend(
+        text.split(['"', '\'', ' ', ',', '[', ']', '='])
+            .filter(|w| !w.is_empty())
+            .map(str::to_owned),
+    );
+    Some(names)
 }
 
 fn describe(package: &InstalledAdapter) {

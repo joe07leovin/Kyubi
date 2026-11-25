@@ -20,6 +20,9 @@ member_template = "{signal}"
 
 [[levels]]
 id = "enterprise"
+label = "Enterprise"
+# A site of one enterprise need not name it.
+optional = true
 
 [[levels]]
 id = "site"
@@ -29,6 +32,7 @@ id = "area"
 
 [[levels]]
 id = "unit"
+optional = true
 
 [[levels]]
 id = "equipment"
@@ -162,7 +166,9 @@ example = "U200"
 always_visible = false
 enabled_for = ["isa95", "isa88"]
 required_always = false
-required_for = ["isa95", "isa88"]
+# Many plants name machines straight under an area (AREA3/DEV1/PV): ISA-95 alone does not
+# require a process unit; ISA-88's batch units do.
+required_for = ["isa88"]
 order = 4
 
 [[columns]]
@@ -569,3 +575,18 @@ enabled_for = []
 required_always = false
 required_for = []
 order = 26
+
+# How this pack is offered where a schema is chosen (owner 2026-11-22).
+[card]
+# The catalogue category it is filed under.
+category = "Standards"
+title = "ISA-95"
+line = "Plant hierarchy: enterprise, site, area, line, machine, signal"
+icon = ["M3 3.5h10v3H3z", "M3 9.5h4v3H3zM9 9.5h4v3H9z", "M8 6.5v1.5M5 8h6v1.5M5 8v1.5"]
+recommended = true
+machine_types = ["Pump", "Tank", "Valve", "Motor", "Conveyor"]
+# The field the site's own name fills in the preview.
+site_field = "site"
+# What each machine type measures.
+measures = { Pump = ["speed", "pressure", "flow"], Tank = ["level", "temperature"], Valve = ["position", "command"], Motor = ["speed", "current", "temperature"], Conveyor = ["speed", "load"] }
+example = { enterprise = "Group", site = "Site A", area = "Pumping", unit = "Line 1", equipment = "P-101", signal = "speed", uom = "rpm" }

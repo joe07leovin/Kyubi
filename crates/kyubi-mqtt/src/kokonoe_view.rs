@@ -12,8 +12,8 @@
 
 use std::collections::BTreeMap;
 
-use crate::kokonoe_payload::{Latest, replaces_latest};
 use kyubi_core::SeqId;
+use kyubi_payload::{Latest, replaces_latest};
 
 /// The latest message of one state topic.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -116,8 +116,8 @@ impl CompactedView {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kokonoe_payload::Origin;
     use kyubi_core::TimestampMs;
+    use kyubi_payload::Origin;
 
     fn s(n: u64) -> SeqId {
         SeqId::new(n).unwrap_or_else(|_| unreachable!())

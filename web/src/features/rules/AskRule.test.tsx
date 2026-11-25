@@ -32,6 +32,19 @@ beforeEach(() => {
 });
 
 describe('Ask for a rule', () => {
+  it('checks names as the rule is typed and does not send it while a name is red', async () => {
+    const red = { grammar: 'names-in-text', tokens: [], suggestions: [], not_shown: 0, diagnostics: [{ severity: 'error', start: 5, end: 11, message: 'not in this site; did you mean PT-101?', did_you_mean: ['PT-101'], fix: 'PT-101' }] };
+    const { fake } = await onRules({ 'look:syntax_check': (body) => ({ status: 200, body: String(body.text).includes('PT-10l') ? red : { ...red, diagnostics: [] } }) });
+    const panel = screen.getByRole('complementary', { name: en.ask });
+    fireEvent.change(await within(panel).findByLabelText(t.ask.label), { target: { value: 'When PT-10l is above 6' } });
+    expect(await within(panel).findByText(en.checking.toFix(1))).toBeTruthy();
+    expect(within(panel).getByRole('button', { name: t.ask.start })).toHaveProperty('disabled', true);
+    fireEvent.click(within(panel).getByRole('button', { name: en.checking.use('PT-101') }));
+    expect(await within(panel).findByText(en.checking.ready)).toBeTruthy();
+    expect(within(panel).getByRole('button', { name: t.ask.start })).toHaveProperty('disabled', false);
+    expect(fake.calls.some((c) => c.body.operation === 'syntax_check' && c.body.context === 'rule')).toBe(true);
+  });
+
   it('shows the cards as the answer streams in, then what to confirm, and sends it for approval only', async () => {
     // The engine's answers to the draft, in order: two while writing, then checked.
     const answers = [

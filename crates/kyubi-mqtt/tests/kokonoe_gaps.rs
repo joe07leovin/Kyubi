@@ -15,10 +15,11 @@ use kyubi_core::{
 };
 use kyubi_history_contract::{GapRecovery, RecoveryOutcome};
 use kyubi_mqtt::{
-    KokonoeProjection, KokonoeTransport, KokonoeTransportError, MappingVersion, PointPath,
-    PublishToken, TopicMap, TopicTree,
+    KokonoeProjection, KokonoeTransport, KokonoeTransportError, PointPath, PublishToken, TopicMap,
+    TopicTree,
 };
 use kyubi_mqtt::{KokonoePublisher, PositionFile, PublisherConfig};
+use kyubi_payload::MappingVersion;
 use serde_json::Value;
 
 const STATE: &str = "kokonoe/_unmapped/plc/ns-2-s-t/state";

@@ -27,6 +27,21 @@ pub fn set_override(dir: PathBuf) {
     let _ = OVERRIDE.set(dir);
 }
 
+/// Where the schema packs a person uploaded for this site are kept (the company's own), in the
+/// state folder so the service may write them.
+pub fn schema_packs_dir(config: &Path) -> PathBuf {
+    dir(config).join("schema-packs")
+}
+
+/// The same for configuration already read (no second read of it).
+pub(crate) fn schema_packs_of(channels: &Channels) -> PathBuf {
+    OVERRIDE
+        .get()
+        .cloned()
+        .unwrap_or_else(|| channels.state_dir())
+        .join("schema-packs")
+}
+
 /// The state folder: `[edge] state_dir`, else the folder that holds the log (`data/`). A
 /// configuration that cannot be read gives the default, as `read` says so itself.
 pub fn dir(config: &Path) -> PathBuf {

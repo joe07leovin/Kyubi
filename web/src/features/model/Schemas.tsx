@@ -2,6 +2,7 @@
 // the selected schema's names, one signal in every schema, and its file to edit, upload or
 // remove on the right. Every change is reviewed on the view it was read from, then applied.
 import { changeProblem } from '../../app/changeFeedback';
+import { Button } from '../../components/Button';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { SchemaChange, SchemasView, SignalRef } from '../../api/types';
@@ -63,7 +64,7 @@ function Editor({ view, id, text }: { readonly view: string; readonly id: string
       <InlineAsk id="schema-ask" label={t.ask} placeholder={t.askHelp} button={t.draft} ask={ask} />
       <textarea className="input mono" aria-label={t.edit} rows={7} value={draft} onChange={(e) => { setDraft(e.target.value); }} />
       <label className="btn-2">{t.upload}<input type="file" className="sr-only" aria-label={t.upload} accept=".toml,text/plain" onChange={(e) => { void e.target.files?.[0]?.text().then(setDraft); }} /></label>
-      <button type="button" className="btn" data-primary disabled={save.busy} onClick={() => { save.run(view, draftId, { change: 'put', text: draft }); }}>{t.save}</button>
+      <Button className="btn" data-primary busy={save.busy} onClick={() => { save.run(view, draftId, { change: 'put', text: draft }); }}>{t.save}</Button>
       {id === '' ? null : <button type="button" className="btn-2" disabled={save.busy} onClick={() => { save.run(view, id, { change: 'remove' }); }}>{t.remove}</button>}
       {save.said === null ? null : <p className={save.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{save.said.kind === 'done' ? t.saved : changeProblem(save.said)}</p>}
     </div>

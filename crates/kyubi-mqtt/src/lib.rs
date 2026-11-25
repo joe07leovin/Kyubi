@@ -25,17 +25,13 @@ pub use publisher::{
 pub use sparkplug::{BdSeqFile, RebirthRequest, RebirthRequests, SparkplugPublisher};
 pub use transport::MqttKokonoeTransport;
 
-pub mod kokonoe_payload;
 pub mod kokonoe_projection;
 pub mod kokonoe_sparkplug;
 pub mod kokonoe_template;
 pub mod kokonoe_topic;
 pub mod kokonoe_transport;
 pub mod kokonoe_view;
-pub use kokonoe_payload::{
-    KokonoeMessage, Latest, MappingVersion, MessageKind, Origin, PayloadContext, replaces_latest,
-    status_json,
-};
+pub mod payload;
 pub use kokonoe_projection::{KokonoeProjection, Projected, Projection};
 pub use kokonoe_sparkplug::{
     BdSeq, MetricDef, SparkplugError, SparkplugFace, SparkplugId, SparkplugMap, SparkplugMessage,
@@ -44,6 +40,7 @@ pub use kokonoe_sparkplug::{
 pub use kokonoe_topic::{PointPath, Topic, TopicError, TopicMap, TopicRoot, TopicTree};
 pub use kokonoe_transport::{BrokerAddr, PublishToken};
 pub use kokonoe_view::{CompactedView, ViewEntry};
+pub use payload::{PayloadContext, status_json};
 mod port;
 pub use port::{KokonoeTransport, KokonoeTransportError};
 

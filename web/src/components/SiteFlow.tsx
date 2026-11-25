@@ -1,3 +1,5 @@
+import { Selectable } from './Selectable';
+import { Stack } from './Stack';
 import { useId, useRef, type ReactNode } from 'react';
 import { en } from '../strings/en';
 import { AdapterIcon } from './AdapterIcon';
@@ -112,15 +114,15 @@ export function EndList({ ends, empty, selected, onSelect }: { readonly ends: re
   if (ends.length === 0) {
     return <p className="help">{empty}</p>;
   }
-  return <>
+  return <Stack className="flow-ends">
     {ends.map((end) => (
-      <button key={end.id} type="button" className="flow-end" data-flow-box={end.id} data-state={end.state} aria-pressed={selected === end.id} onClick={() => { onSelect(end.id); }}>
+      <Selectable key={end.id} className="flow-end" data-flow-box={end.id} data-state={end.state} state={end.state === 'down' ? 'failing' : end.state === 'stale' ? 'stale' : 'ok'} selected={selected === end.id} onSelect={() => { onSelect(end.id); }}>
         <AdapterIcon paths={end.icon} />
         <span className="flow-end-name">{end.name}<small>{end.kind}</small></span>
         <span className="flow-end-note">{end.note}</span>
         <span className={`mark mark-${marks[end.state]}`} aria-hidden="true" />
         <span className="sr-only">{en.site.states[end.state]}</span>
-      </button>
+      </Selectable>
     ))}
-  </>;
+  </Stack>;
 }

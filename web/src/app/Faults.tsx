@@ -6,6 +6,10 @@ import { en } from '../strings/en';
 import { useReachability, useEngine, usePages, usePoll } from './engine';
 import { useUrlState, useLocationHash } from './url';
 import { outputNodeState, useSite, useReadings } from './site';
+/** Screens that show a fault as a banner (owner 2026-11-22): Home and Site; elsewhere the Site
+ * rail item carries a red dot. Kyubi not answering, or every value old, still shows on every screen. */
+const BANNER_SCREENS = new Set(['#/', '#/site']);
+
 export function useAttention() {
   const [site] = useSite();
   const reach = useReachability();
@@ -24,12 +28,12 @@ export function useAttention() {
     const view = site.data;
     const faults: Fault[] = view.sources.filter((source) => source.state === 'stopped' || source.state === 'retrying').map((source) => ({ id: source.source, name: source.source, reason: source.cause ?? en.sources.state[source.state], since: source.down_since_ms, reaches: `${en.r2.routing} ${en.list(view.overview.outputs.map((output) => output.id))}`, action: { label: en.r2.openSource, href: `#/site?tab=in&selected=${encodeURIComponent(`source:${source.source}`)}` } }));
     for (const output of view.overview.outputs) {
-      if (outputNodeState(output) === 'stopped') { faults.push({ id: `output:${output.id}`, name: output.id, reason: output.cause ?? en.r2.stopped, since: null, reaches: view.overview.collector, action: { label: en.r2.openOutputs, href: `#/site?tab=out&selected=${encodeURIComponent(`output:${output.id}`)}` } }); }
+      if (outputNodeState(output, now, settings.stale_after_ms) === 'stopped') { faults.push({ id: `output:${output.id}`, name: output.id, reason: output.cause ?? en.r2.stopped, since: null, reaches: view.overview.collector, action: { label: en.r2.openOutputs, href: `#/site?tab=out&selected=${encodeURIComponent(`output:${output.id}`)}` } }); }
     }
     if (faults.length > 0) {
       const warnings = [
         ...view.sources.filter((source) => source.state === 'stale' || source.state === 'unknown').map((source) => ({ id: source.source, name: source.source, reason: source.cause ?? en.sources.state[source.state] })),
-        ...view.overview.outputs.filter((output) => outputNodeState(output) === 'warning').map((output) => ({ id: `output:${output.id}`, name: output.id, reason: output.cause ?? en.r3.late })),
+        ...view.overview.outputs.filter((output) => outputNodeState(output, now, settings.stale_after_ms) === 'warning').map((output) => ({ id: `output:${output.id}`, name: output.id, reason: output.cause ?? en.r3.late })),
       ];
       state = { kind: 'faults', faults, warnings, impact: `#/?selected=${encodeURIComponent(`site:${view.overview.site?.id ?? view.overview.collector}`)}` };
     }
@@ -40,7 +44,11 @@ export function useAttention() {
   if (reach.offline) { state = { kind: 'offline', lastAnswer: reach.lastAnswer }; }
   const signature = JSON.stringify(state);
   const preferences = usePreferences();
-  const visible = state.kind !== 'clear' && preferences.dismissedFault !== signature;
+  // A fault bands Home and Site only; Kyubi not answering or every value old bands every screen.
+  // A set-up step opened as its own page (from=setup) carries the step band: the only band there.
+  const [from] = useUrlState('from');
+  const here = from !== 'setup' && (BANNER_SCREENS.has(route ?? '') || state.kind !== 'faults');
+  const visible = here && state.kind !== 'clear' && preferences.dismissedFault !== signature;
   return { state, now, visible, ready: site.kind === 'ready', dismiss: () => { preferences.dismissFault(signature); } };
 }
 export function Faults() {

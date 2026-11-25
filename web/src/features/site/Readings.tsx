@@ -10,6 +10,7 @@ import { Panel } from '../../components/Panel';
 import { Quantity } from '../../components/Quantity';
 import { StatusBadge, type Tone } from '../../components/StatusBadge';
 import { Table, type Column } from '../../components/Table';
+import { Truncate } from '../../components/Truncate';
 import { en } from '../../strings/en';
 
 const s = en.sources;
@@ -18,14 +19,14 @@ const s = en.sources;
 function readingColumns(now: number, staleAfter: number): readonly Column<ReadingView>[] {
   const r = s.readingColumns;
   return [
-    { key: 'point', header: r.point, cell: (x) => <span className="mono">{x.point}</span> },
+    { key: 'point', header: r.point, cell: (x) => <span className="reading-tag"><Truncate text={x.point} mono /></span> },
     { key: 'meaning', header: r.meaning, cell: (x) => x.meaning ?? <span className="help">{s.noMeaning}</span> },
     {
       key: 'value', align: 'end',
       header: r.value,
-      cell: (x) => (x.gap === null ? <Quantity value={x.value} unit={x.unit} /> : <StatusBadge tone="fault" label={s.gap(x.gap.cause)} />),
+      cell: (x) => (x.gap !== null ? <StatusBadge tone="fault" label={s.gap(x.gap.cause)} /> : <ReadingValue reading={x} />),
     },
-    { key: 'quality', header: r.quality, cell: (x) => (x.gap === null ? (x.quality ?? <span className="help">{s.noQuality}</span>) : null) },
+    { key: 'quality', header: r.quality, cell: (x) => (x.gap === null ? <ReadingQuality reading={x} /> : null) },
     {
       key: 'at',
       header: r.at,
@@ -42,6 +43,46 @@ function readingColumns(now: number, staleAfter: number): readonly Column<Readin
       },
     },
   ];
+}
+
+/** A value a source sent as its own JSON ({"value": 4.09, "status": ["no_birth_seen"], ...}):
+ * the value, the source's status flags and the raw text; null when it is a plain value. */
+export function sourceJson(text: string | null): { readonly value: string | null; readonly unit: string | null; readonly flags: readonly string[]; readonly raw: string } | null {
+  if (!text?.trimStart().startsWith('{')) { return null; }
+  let parsed: unknown;
+  try { parsed = JSON.parse(text); } catch { return null; }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) { return null; }
+  const field = (name: string): unknown => Object.entries(parsed).find(([k]) => k === name)?.[1];
+  const value = field('value');
+  const unit = field('unit');
+  const status = field('status');
+  return {
+    value: typeof value === 'number' || typeof value === 'string' || typeof value === 'boolean' ? String(value) : null,
+    unit: typeof unit === 'string' && unit !== '' ? unit : null,
+    flags: Array.isArray(status) ? status.filter((f): f is string => typeof f === 'string') : [],
+    raw: text,
+  };
+}
+
+function ReadingValue({ reading }: { readonly reading: ReadingView }) {
+  const json = sourceJson(reading.value);
+  if (json === null) { return <Quantity value={reading.value} unit={reading.unit} />; }
+  return (
+    <span className="reading-value">
+      <Quantity value={json.value} unit={reading.unit ?? json.unit} />
+      <details className="reading-raw"><summary>{s.showRaw}</summary><code className="mono">{json.raw}</code></details>
+    </span>
+  );
+}
+
+function ReadingQuality({ reading }: { readonly reading: ReadingView }) {
+  const flags = sourceJson(reading.value)?.flags ?? [];
+  return (
+    <span className="reading-quality">
+      {reading.quality ?? (flags.length === 0 ? <span className="help">{s.noQuality}</span> : null)}
+      {flags.map((flag) => <StatusBadge key={flag} tone="warn" label={flag.replaceAll('_', ' ')} />)}
+    </span>
+  );
 }
 
 function readingTone(x: ReadingView, now: number, staleAfter: number): Tone {

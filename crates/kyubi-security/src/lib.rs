@@ -4,6 +4,7 @@ pub mod first_run;
 pub mod issue;
 pub mod keyring;
 pub mod keys;
+pub mod pem_file;
 pub mod release;
 pub mod secret_store;
 use kyubi_adapter_contract::connection_setup::{SetupReport, SetupReview};

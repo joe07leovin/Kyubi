@@ -560,10 +560,8 @@ fn settings_candidate(
     prepare_settings_candidate(config, editing, draft, retained_connection_guard)
 }
 
-pub(crate) fn retained_connection_guard(
-    config: &Path,
-    store: &Path,
-) -> anyhow::Result<Option<String>> {
+/// Refuses a settings change while a retained connection draft is not yet applied.
+pub fn retained_connection_guard(config: &Path, store: &Path) -> anyhow::Result<Option<String>> {
     let path = store.with_file_name(DRAFT);
     let retained = file_digest(&path)?;
     if retained.is_some() {

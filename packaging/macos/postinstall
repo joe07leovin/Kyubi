@@ -37,6 +37,8 @@ kyubi_role_from_choices() {
 kyubi_role_from_choices
 # The installer has no terminal: nobody is asked here.
 KYUBI_NO_TTY=1 kyubi_choose_role {program}/install.toml
+# The adapters: KYUBI_ADAPTERS, the kept list, or the role's (nobody is asked here either).
+KYUBI_NO_TTY=1 kyubi_choose_adapters "$KYUBI_CHOSEN" "{program}/adapters.list"
 
 if ! dscl . -read /Users/{user} >/dev/null 2>&1; then
     # A hidden service account and group with the first free id below 500.
@@ -66,6 +68,7 @@ if [ ! -e "{settings}/kyubi.toml" ]; then
     chown {user}:{user} "{settings}/kyubi.toml"
     chmod 0640 "{settings}/kyubi.toml"
 fi
+kyubi_install_adapters "{program}" "{settings}" "{data}" {user} "{program}/adapters.list"
 mkdir -p "$(dirname "{command}")"
 ln -sf "{program}/kyubi" "{command}"
 # A role with screens finishes set-up in a browser: the front door settings here (given to the
@@ -101,4 +104,8 @@ if [ -n "$first_run" ]; then
     if [ -n "$console" ] && [ "$console" != root ]; then
         sudo -u "$console" open "{first_run}" >/dev/null 2>&1 || true
     fi
+fi
+# Any adapter not installed or removed: the install reports a failure (the lines above say which).
+if [ "${KYUBI_ADAPTERS_FAILED:-0}" = 1 ]; then
+    exit 1
 fi

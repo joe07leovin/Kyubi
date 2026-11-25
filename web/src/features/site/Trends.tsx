@@ -5,6 +5,7 @@ import { usePoll, useEngine } from '../../app/engine';
 import { MAX_SIGNALS, useKeptView } from '../../app/views';
 import type { ReadingView, SignalRef } from '../../api/types';
 import { Chip } from '../../components/Chip';
+import { Truncate } from '../../components/Truncate';
 import { ViewTabs } from '../../components/ViewTabs';
 import { en } from '../../strings/en';
 import type { SignalLabel } from '../../visualisers/contract';
@@ -49,7 +50,7 @@ export function Trends() {
         <ul className="trend-signals" aria-label={t.signals}>
           {labels.map((s) => (
             <li key={key(s)}>
-              <Chip>{s.label}{s.unit === null ? null : <span className="unit">{s.unit}</span>}
+              <Chip><span className="chip-text"><Truncate text={s.label} /></span>{s.unit === null ? null : <span className="unit">{s.unit}</span>}
                 <button type="button" className="chip-remove" aria-label={t.remove(s.label)} onClick={() => { change((old) => ({ ...old, signals: old.signals.filter((o) => key(o) !== key(s)) })); }}>{t.removeMark}</button>
               </Chip>
             </li>

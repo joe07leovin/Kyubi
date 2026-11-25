@@ -13,12 +13,40 @@ fn name(text: &str) -> Name {
     Name::new(text).unwrap()
 }
 
+fn name_pattern() -> NamePattern {
+    NamePattern {
+        separator: "-".into(),
+        positions: vec![
+            PatternPosition {
+                role: String::new(),
+                typed: false,
+                meanings: BTreeMap::from([("DUB".to_owned(), "Dublin".to_owned())]),
+            },
+            PatternPosition {
+                role: "area".into(),
+                typed: false,
+                meanings: BTreeMap::from([("PK2".to_owned(), "Packing 2".to_owned())]),
+            },
+            PatternPosition {
+                role: "equipment".into(),
+                typed: true,
+                meanings: BTreeMap::from([("P".to_owned(), "Pump".to_owned())]),
+            },
+            PatternPosition {
+                role: "signal".into(),
+                typed: false,
+                meanings: BTreeMap::from([("SPD".to_owned(), "speed".to_owned())]),
+            },
+        ],
+    }
+}
+
 fn digest() -> Digest {
     serde_json::from_value(serde_json::json!("ab".repeat(32))).unwrap()
 }
 
 fn samples() -> serde_json::Value {
-    let connection = DraftConnection { replaces: false,
+    let connection = DraftConnection { replaces: false, certificates: BTreeMap::new(),
         id: "press-1".into(),
         adapter: "reader".into(),
         version: "1.0.0".into(),
@@ -98,6 +126,25 @@ fn samples() -> serde_json::Value {
         MappingEdit::Maintenance {
             machine: "Press 1".into(),
         },
+        MappingEdit::Place {
+            pattern: name_pattern(),
+            tags: vec![],
+            count: 1198,
+            digest: digest(),
+            cells: BTreeMap::new(),
+            evidence: String::new(),
+        },
+        MappingEdit::Place {
+            pattern: name_pattern(),
+            tags: vec![tag.clone()],
+            count: 1,
+            digest: digest(),
+            cells: BTreeMap::from([("area".to_owned(), "Utilities".to_owned())]),
+            evidence: "drawing".into(),
+        },
+        MappingEdit::Unplace {
+            tags: vec![tag.clone()],
+        },
     ];
     let queries = [
         LookQuery::Screens {},
@@ -125,6 +172,13 @@ fn samples() -> serde_json::Value {
             after: None,
             limit: NonZeroUsize::MIN,
         },
+        LookQuery::Relationships {
+            machine: name("n1"),
+        },
+        LookQuery::LinkProposals {},
+        LookQuery::LinkDraft {
+            sentence: "P-101 feeds Tank 2".into(),
+        },
         LookQuery::Unsure {
             after: None,
             limit: NonZeroUsize::MIN,
@@ -136,6 +190,11 @@ fn samples() -> serde_json::Value {
         LookQuery::SetupDraft {},
         LookQuery::Viewer {},
         LookQuery::SetupChoices {},
+        LookQuery::SchemaPreview {
+            pack: "isa95".into(),
+            levels: Some(vec!["Enterprise".into(), "Site".into()]),
+            site: Some("Cork packaging".into()),
+        },
         LookQuery::Rules {},
         LookQuery::Rule {
             id: name("hot-tank"),
@@ -149,6 +208,7 @@ fn samples() -> serde_json::Value {
         summary: "For each tank, flag when temperature is above 80 °C".into(),
         cross_site: false,
         waiting: true,
+        waiting_for: Vec::new(),
     };
     let card = |text: &str| RuleCard {
         text: text.into(),
@@ -239,6 +299,7 @@ fn samples() -> serde_json::Value {
             page_items: NonZeroUsize::new(100).unwrap(),
             stale_after_ms: std::num::NonZeroU64::new(15000).unwrap(),
             change_wait_ms: std::num::NonZeroU64::new(600000).unwrap(),
+            card_values: std::num::NonZeroUsize::new(12).unwrap(),
         },
         "sources": SourcesView {
             overview,
@@ -263,8 +324,8 @@ fn samples() -> serde_json::Value {
             not_tracked: 0,
             page: Page {
                 items: vec![
-                    ReadingView { source: Some("press-1".into()), address: Some("D:100".into()), point: "press-1 D:100".into(), meaning: Some("site/press/oil".into()), value: Some("41".into()), unit: Some("degC".into()), quality: Some("good".into()), at_ms: Some(1), gap: None, unconfirmed: false },
-                    ReadingView { source: Some("press-1".into()), address: Some("D:7".into()), point: "press-1 D:7".into(), meaning: None, value: None, unit: None, quality: None, at_ms: Some(1), gap: Some(GapView { cause: "disconnected".into(), last_seen_ms: 0 }), unconfirmed: true },
+                    ReadingView { source: Some("press-1".into()), address: Some("D:100".into()), point: "press-1 D:100".into(), meaning: Some("site/press/oil".into()), value: Some("41".into()), unit: Some("degC".into()), quality: Some("good".into()), at_ms: Some(1), gap: None, unconfirmed: false, parts: vec!["press-1".into(), "D:100".into()] },
+                    ReadingView { source: Some("press-1".into()), address: Some("D:7".into()), point: "press-1 D:7".into(), meaning: None, value: None, unit: None, quality: None, at_ms: Some(1), gap: Some(GapView { cause: "disconnected".into(), last_seen_ms: 0 }), unconfirmed: true, parts: vec!["press-1".into(), "D:7".into()] },
                 ],
                 next: Some(name("2")),
             },
@@ -275,7 +336,37 @@ fn samples() -> serde_json::Value {
             page: Page { items: vec![PlantNode { measures: 1, id: name("n1"), level: Some("site".into()), label: "Plant".into(), class: None, children: 1 }], next: None },
         },
         "machines": MachinesView { view: digest(), total: 1, places: 1, page: Page { items: vec![MachineView { node: PlantNode { id: name("n1"), label: "Press 1".into(), level: Some("custom-owner".into()), class: Some("press".into()), children: 0, measures: 1 }, place: "Packaging".into(), schema: "company-schema".into(), kind: Some("press".into()), requirements: vec!["press must have temperature".into()], sources: vec!["press-1".into()], last: None }], next: None } },
-        "measures": MeasuresView { machine: None, view: digest(), node: PlantNode { id: name("n1"), label: "Press 1".into(), level: None, class: None, children: 0, measures: 1 }, parent: None, total: 1, page: Page { items: vec![MeasureView { tag: tag.clone(), measure: "oil temperature".into(), kind: Some("reading".into()), unit: Some("degC".into()), reading: Some(ReadingView { source: Some("press-1".into()), address: Some("D:100".into()), point: "press-1 D:100".into(), meaning: None, value: Some("41".into()), unit: Some("degC".into()), quality: Some("good".into()), at_ms: Some(1), gap: None, unconfirmed: false }) }], next: None } },
+        "link_proposals": LinkProposalsView {
+            items: vec![LinkProposalView { id: name("l1"), from: PlantNode { id: name("n1"), label: "P-101".into(), level: Some("equipment".into()), class: Some("pump".into()), children: 0, measures: 1 }, relation: "feeds".into(), word: "feeds".into(), to: PlantNode { id: name("n5"), label: "Tank 2".into(), level: Some("equipment".into()), class: Some("tank".into()), children: 0, measures: 1 }, why: "the drawing shows the line".into(), by: "operator".into(), at_ms: 1, remove: false }],
+            total: 1,
+            digest: digest(),
+        },
+        "link_draft": LinkDraftView { from: PlantNode { id: name("n1"), label: "P-101".into(), level: Some("equipment".into()), class: Some("pump".into()), children: 0, measures: 1 }, relation: "feeds".into(), word: "feeds".into(), to: PlantNode { id: name("n5"), label: "Tank 2".into(), level: Some("equipment".into()), class: Some("tank".into()), children: 0, measures: 1 } },
+        "link_change": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name("relationships"), digest: digest() }, edit: None, relationship: Some(RelationshipChange::ProposeRelationship { from: name("n1"), relation: "feeds".into(), to: name("n5"), why: "the drawing shows the line".into() }), register: None },
+        "link_decision": RelationshipChange::DecideRelationship { proposal: name("l1"), approve: true },
+        "link_removal": RelationshipChange::RemoveRelationship { from: name("n1"), relation: "feeds".into(), to: name("n5"), why: "the line was cut".into() },
+        "relationships": RelationshipsView {
+            machine: PlantNode { id: name("n1"), label: "P-101".into(), level: Some("equipment".into()), class: Some("centrifugal pump".into()), children: 0, measures: 1 },
+            schema: "isa95-isa88".into(),
+            is_a: vec!["centrifugal pump".into(), "pump".into()],
+            part_of: vec![PlantNode { id: name("n2"), label: "Line 1".into(), level: Some("unit".into()), class: None, children: 0, measures: 1 }, PlantNode { id: name("n3"), label: "Packing 2".into(), level: Some("area".into()), class: None, children: 0, measures: 1 }],
+            has_part: vec![PlantNode { id: name("n4"), label: "Seal S-101".into(), level: Some("equipment".into()), class: Some("seal".into()), children: 0, measures: 1 }],
+            has_part_not_shown: 0,
+            links_out: vec![LinkedNode { relation: "feeds".into(), word: "feeds".into(), node: PlantNode { id: name("n5"), label: "Tank 2".into(), level: Some("equipment".into()), class: Some("tank".into()), children: 0, measures: 1 } }],
+            links_in: vec![],
+            link_kinds: vec![LinkKindView { id: "feeds".into(), forward: "feeds".into(), back: "fed by".into() }],
+            proposed: vec![],
+            rules: vec![
+                KindRuleView { effect: KindRuleEffect::Must, measures: vec!["pressure".into()], sentence: "pump must have pressure".into(), kind: "pump".into(), found: vec![RuleSignal { tag: tag.clone(), name: "PT-101".into(), unit: Some("bar".into()) }] },
+                KindRuleView { effect: KindRuleEffect::Must, measures: vec!["flow".into()], sentence: "pump must have flow".into(), kind: "pump".into(), found: vec![] },
+                KindRuleView { effect: KindRuleEffect::MustNot, measures: vec!["level".into()], sentence: "pump must not have level".into(), kind: "pump".into(), found: vec![] },
+            ],
+            tables: vec![
+                ModelTableView { entity: "asset".into(), columns: vec!["kind".into(), "label".into(), "level".into()], references: vec![] },
+                ModelTableView { entity: "part".into(), columns: vec!["child".into(), "parent".into()], references: vec![("child".into(), "asset".into()), ("parent".into(), "asset".into())] },
+            ],
+        },
+        "measures": MeasuresView { machine: None, view: digest(), node: PlantNode { id: name("n1"), label: "Press 1".into(), level: None, class: None, children: 0, measures: 1 }, parent: None, total: 1, page: Page { items: vec![MeasureView { tag: tag.clone(), measure: "oil temperature".into(), kind: Some("reading".into()), unit: Some("degC".into()), reading: Some(ReadingView { source: Some("press-1".into()), address: Some("D:100".into()), point: "press-1 D:100".into(), meaning: None, value: Some("41".into()), unit: Some("degC".into()), quality: Some("good".into()), at_ms: Some(1), gap: None, unconfirmed: false, parts: vec![] }) }], next: None } },
         "name_groups": NameGroupsView {
             view: digest(),
             sure_at_percent: 80,
@@ -297,13 +388,57 @@ fn samples() -> serde_json::Value {
         },
         "unknown_words": page(serde_json::to_value(vec![UnknownWord { column: "Machine type".into(), word: "glorbinator".into() }]).unwrap()),
         "queries": queries,
-        "change": ContextChange { resource: ContextResource::Mapping, candidate: Artifact { id: name("mapping"), digest: digest() }, edit: Some(edits[0].clone()) },
+        "change": ContextChange { resource: ContextResource::Mapping, candidate: Artifact { id: name("mapping"), digest: digest() }, edit: Some(edits[0].clone()), relationship: None, register: None },
         "edits": edits,
+        "tag_pattern": TagPatternView {
+            view: digest(),
+            example: "DUB-PK2-P101-SPD".into(),
+            patterned: 1198,
+            sources: vec!["plc-packing".into()],
+            levels: vec![ColumnView { column: "area".into(), header: "Area".into() }, ColumnView { column: "equipment".into(), header: "Equipment".into() }],
+            pattern: name_pattern(),
+            positions: vec![
+                PatternColumn { role: "area".into(), typed: false, distinct: 1, values: vec![PatternValue { value: "PK2".into(), meaning: "Packing 2".into(), count: 298, unit: None, measure: None }], not_shown: 0, proposal: Some(PositionProposal { role: "area".into(), reason: "few values (1): an area".into(), confidence: "medium".into() }) },
+                PatternColumn { role: "equipment".into(), typed: true, distinct: 186, values: vec![PatternValue { value: "P".into(), meaning: "Pump".into(), count: 64, unit: None, measure: None }], not_shown: 3, proposal: None },
+                PatternColumn { role: "signal".into(), typed: false, distinct: 9, values: vec![PatternValue { value: "SPD".into(), meaning: "speed".into(), count: 120, unit: Some("rpm".into()), measure: Some(MeasureProposal { measure: "speed".into(), unit: Some("rpm".into()), reason: "the dictionary reads speed".into() }) }], not_shown: 0, proposal: Some(PositionProposal { role: "signal".into(), reason: "the last part of every name: what is measured".into(), confidence: "high".into() }) },
+            ],
+            total: 1240,
+            placed: 0,
+            waiting: 1240,
+            fit: 1198,
+            fit_digest: digest(),
+            misfit: 42,
+            evidence: vec![EvidenceView { id: "drawing".into(), label: "Matches a drawing".into(), needs_shift: false }],
+            rows: Page {
+                items: vec![
+                    PatternRow { tag: TagRef { device: "plc-packing".into(), address: "DB10.0".into() }, name: "DUB-PK2-P101-SPD".into(), placed: false, fits: true, place: vec!["Packing 2".into(), "Pump 101".into(), "speed".into()], why: "fits pattern".into(), last: Some("1,482 rpm".into()), at_ms: Some(1_800_000_000_000) },
+                    PatternRow { tag: TagRef { device: "plc-packing".into(), address: "DB90.0".into() }, name: "FLOW_TOTAL_1".into(), placed: false, fits: false, place: vec![], why: "1 parts, not the pattern's".into(), last: None, at_ms: None },
+                ],
+                next: Some(Name::new("2").unwrap()),
+            },
+            listed: 1240,
+        },
+        "tag_pattern_query": LookQuery::TagPattern { pattern: Some(name_pattern()), show: TagShow::Misfit, search: Some("flow".into()), after: None, limit: NonZeroUsize::new(50).unwrap() },
+        "syntax": SyntaxView {
+            grammar: "names-in-text".into(),
+            tokens: vec![SyntaxToken { start: 5, end: 11, segment: "name".into(), text: "PT-101".into(), meaning: Some("Pressure, Pump 101 discharge · bar".into()) }],
+            diagnostics: vec![
+                SyntaxDiagnostic { severity: SyntaxSeverity::Error, start: 5, end: 11, message: "not in this site; did you mean PT-101?".into(), did_you_mean: vec!["PT-101".into()], fix: Some("PT-101".into()) },
+                SyntaxDiagnostic { severity: SyntaxSeverity::Warning, start: 30, end: 36, message: "a valid name, not in this site yet: kept as a placeholder".into(), did_you_mean: vec![], fix: None },
+                SyntaxDiagnostic { severity: SyntaxSeverity::Info, start: 24, end: 27, message: "the site writes this unit as kPa".into(), did_you_mean: vec![], fix: Some("kPa".into()) },
+            ],
+            suggestions: vec![SyntaxSuggestion { offer: "name".into(), insert: "PT-102".into(), label: "Pressure, Pump 102 discharge · bar".into() }],
+            not_shown: 0,
+        },
+        "syntax_query": LookQuery::SyntaxCheck { text: "When PT-10l is above 6 KPA".into(), context: SyntaxContext::Rule, cursor: 11 },
         "setup_drafts": [
             SetupDraftView { view: digest(), draft: SetupDraft::default() },
-            SetupDraftView { view: digest(), draft: SetupDraft { site_name: Some("Cork packaging".into()), schema: Some("isa95".into()), template: Some("water-wastewater".into()), stack: vec!["historian".into()], sources: vec![connection.clone()], outputs: vec![DraftConnection { replaces: false, id: "uns".into(), adapter: "mqtt-json".into(), version: "1.0.0".into(), values: BTreeMap::new(), secrets: BTreeMap::new(), points: vec![], found: vec![], test: None }], parts: BTreeMap::from([("name".to_owned(), DraftChange { by: "engineer".into(), at_ms: 1 })]), signed: Some(DraftSign { by: "engineer".into(), at_ms: 4, ok: false, cause: Some("Workspace changed during testing; review again".into()) }), changed: Some(DraftChange { by: "engineer".into(), at_ms: 1 }) } },
+            SetupDraftView { view: digest(), draft: SetupDraft { site_name: Some("Cork packaging".into()), schema: Some("isa95".into()), template: Some("water-wastewater".into()), stack: vec!["historian".into()], sources: vec![connection.clone()], outputs: vec![DraftConnection { replaces: false, certificates: BTreeMap::new(), id: "uns".into(), adapter: "mqtt-json".into(), version: "1.0.0".into(), values: BTreeMap::new(), secrets: BTreeMap::new(), points: vec![], found: vec![], test: None }], parts: BTreeMap::from([("name".to_owned(), DraftChange { by: "engineer".into(), at_ms: 1 })]), signed: Some(DraftSign { by: "engineer".into(), at_ms: 4, ok: false, cause: Some("Workspace changed during testing; review again".into()) }), changed: Some(DraftChange { by: "engineer".into(), at_ms: 1 }) } },
         ],
-        "setup_choices": SetupChoices { schemas: vec![SchemaChoice { id: "isa95".into(), levels: vec!["Enterprise".into(), "Site".into()], example: "demo-company/site".into(), in_use: true }], adapters: vec![AdapterChoice { direction: Direction::In, id: "reader".into(), version: "1.0.0".into(), setup: serde_json::from_value(serde_json::json!({
+        "schema_check": [SchemaCheck { id: Some("company-lines".into()), problem: None }, SchemaCheck { id: None, problem: Some("The file is not a schema pack: line 2: invalid string".into()) }],
+        "schema_check_query": LookQuery::SchemaCheck { text: "id = \"company-lines\"".into() },
+        "schema_preview": SchemaPreview { pack: "isa95".into(), tree: SchemaTree { levels: vec!["Enterprise".into(), "Site".into()], machine_types: vec!["Pump".into()] }, sample: SchemaSample { topic: "Group/Site A".into(), payload: r#"{"schemaVersion":1,"value":1482,"quality":"good"}"#.into(), lead: vec!["value".into(), "quality".into()] } },
+        "setup_choices": SetupChoices { schemas: vec![SchemaChoice { id: "isa95".into(), title: "ISA-95".into(), line: "Plant hierarchy".into(), icon: vec!["M3 3.5h10v3H3z".into()], recommended: true, machine_types: vec!["Pump".into()], measures: [("Pump".to_owned(), vec!["speed".into(), "pressure".into(), "flow".into()])].into_iter().collect(), levels: vec!["Enterprise".into(), "Site".into()], example: "demo-company/site".into(), category: "Standards".into(), in_use: true }], adapters: vec![AdapterChoice { direction: Direction::In, id: "reader".into(), version: "1.0.0".into(), setup: serde_json::from_value(serde_json::json!({
             "id": "reader", "label": "Reader", "description": "Reads a press", "actions": [],
             "fields": [
                 {"id": "host", "label": "Address", "help": "IP", "required": true, "max_bytes": 64, "kind": {"type": "text"}, "default": "127.0.0.1"},
@@ -320,6 +455,7 @@ fn samples() -> serde_json::Value {
             SetupEdit::Stack { starters: vec!["historian".into()] },
             SetupEdit::SiteName { name: "Cork packaging".into() },
             SetupEdit::Schema { pack: "isa95".into() },
+            SetupEdit::SchemaUpload { text: "id = \"company-lines\"".into() },
             SetupEdit::Add { direction: Direction::In, id: "press-1".into(), adapter: "reader".into(), version: "1.0.0".into() },
             SetupEdit::Settings { id: "press-1".into(), values: BTreeMap::from([("port".to_owned(), "502".to_owned())]) },
             SetupEdit::Points { id: "press-1".into(), points: vec!["D:100".into()] },
@@ -328,7 +464,7 @@ fn samples() -> serde_json::Value {
             SetupEdit::Remove { id: "press-1".into() },
             SetupEdit::Sign {},
         ],
-        "rules": RulesView { view: digest(), items: vec![summary, RuleSummary { id: "low-level".into(), name: "Low level".into(), state: RuleState::Draft, since_ms: None, summary: "For each tank, flag when level is below 5 %".into(), cross_site: false, waiting: false }] },
+        "rules": RulesView { view: digest(), items: vec![summary, RuleSummary { id: "low-level".into(), name: "Low level".into(), state: RuleState::Draft, since_ms: None, summary: "For each tank, flag when level is below 5 %".into(), cross_site: false, waiting: false, waiting_for: Vec::new() }, RuleSummary { id: "pt-205-high".into(), name: "PT-205 high".into(), state: RuleState::Waiting, since_ms: Some(1_800_000_000_000), summary: "Flag PT-205 above 6 bar".into(), cross_site: false, waiting: false, waiting_for: vec!["PT-205".into()] }] },
         "rule": rule,
         "rule_changes": [
             RuleChange::Pause {}, RuleChange::Resume {}, RuleChange::Send { version: 2 }, RuleChange::Discard { version: 2 }, RuleChange::Restore { version: 1 }, RuleChange::Offer { sites: vec!["Dublin bottling".into()] },
@@ -372,7 +508,7 @@ fn samples() -> serde_json::Value {
             indexed: 14,
             index_bytes: 26_880,
         },
-        "document_change": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name(&format!("documents.confirm.{}", "ab".repeat(32))), digest: digest() }, edit: None },
+        "document_change": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name(&format!("documents.confirm.{}", "ab".repeat(32))), digest: digest() }, edit: None, relationship: None, register: None },
         "learning": LearningView { view: digest(), packs: vec![
             LearningPackView { id: "drive-behaviour".into(), label: "Drive behaviour".into(), description: "Normal range per state".into(), kind: "normal-range".into(), inputs: vec!["frequency".into()], state: Some("state".into()), target: None, ranges: vec![LearnedRange { input: "frequency".into(), state: 1, count: 1_200, mean: 49.9, spread: 0.2, low: 49.1, high: 50.6 }], outside: 3, curve: None, samples: 2_400, versions: vec![], last_run: None },
             LearningPackView { id: "pump-curve".into(), label: "Pump curve".into(), description: "Flow against speed".into(), kind: "relation-curve".into(), inputs: vec!["speed".into()], state: None, target: Some("flow".into()), ranges: vec![], outside: 0, curve: Some(LearnedCurve { a: 1.0, b: 2.0, c: 0.02, r2: 0.98, samples: 800, bins: vec![(10.0, 22.0, 40)] }), samples: 800, versions: vec![], last_run: None },
@@ -444,6 +580,27 @@ fn samples() -> serde_json::Value {
         provider: AskProvider::Claude,
         key: None
     });
+    // The packages that came with the program, and installing some of them.
+    samples["packages"] = serde_json::json!(PackagesView {
+        view: digest(),
+        bundled: vec![BundledPackageView {
+            id: "native-mqtt-in".into(),
+            title: "MQTT in".into(),
+            version: "1.0.0".into(),
+            group: "plant".into(),
+            description: "Reads JSON readings from an MQTT broker.".into(),
+            icon: vec!["M2 2h4".into()],
+            tags: vec!["Plant".into(), "MQTT".into()],
+            suggested: true,
+            installed: false
+        }],
+        installing: false,
+        last: vec![InstallResultView {
+            id: "native-opcua-in".into(),
+            result: InstallOutcome::Failed,
+            reason: Some("does not match its pin".into())
+        }]
+    });
     samples["upload"] = serde_json::json!(UploadView {
         digest: digest(),
         name: "pumps.txt".into(),
@@ -451,6 +608,39 @@ fn samples() -> serde_json::Value {
         bytes: 25,
         by: "anna".into(),
         at_ms: 1_800_000_000_000
+    });
+    samples["register_map"] = serde_json::json!(RegisterMapView {
+        proposals: vec![RegisterProposalView {
+            id: format!("{}.3", "ab".repeat(32)),
+            name: "Voltage L1-N".into(),
+            point: "input/0/float32/CDAB unit V".into(),
+            document: "EXAMPLE-EM3 registers.xlsx".into(),
+            place: "sheet EXAMPLE, row 3".into(),
+            state: "proposed".into(),
+            reading: Some(RegisterReading {
+                source: "EXAMPLE-meter".into(),
+                address: "1/input/0/float32/CDAB".into(),
+                value: Some("230.1".into()),
+                unit: Some("V".into()),
+                quality: Some("good".into()),
+                at_ms: Some(1_800_000_000_000),
+            }),
+        }],
+        more: 0,
+        packs: vec!["EXAMPLE-EM3".into()],
+    });
+    samples["register_change"] = serde_json::json!(ContextChange {
+        resource: ContextResource::Model,
+        candidate: Artifact {
+            id: name(&format!("registers.change.{}.3", "ab".repeat(32))),
+            digest: digest()
+        },
+        edit: None,
+        relationship: None,
+        register: Some(RegisterEdit {
+            name: "Voltage L1-N".into(),
+            point: "input/0/float32/ABCD unit V".into()
+        }),
     });
     samples["upload_request"] = serde_json::json!(Upload {
         name: "pumps.txt".into(),

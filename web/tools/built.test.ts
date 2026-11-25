@@ -1,6 +1,7 @@
 // The built app makes no request outside Kyubi. Every absolute address in the built files is
 // listed; only XML namespace names and React's error-page text (never fetched) are allowed.
 // Run after `npm run build`; a missing build fails rather than passing empty.
+import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -19,6 +20,11 @@ describe('the built app', () => {
   const built = files(dist);
   it('exists', () => {
     expect(built.some((f) => f.endsWith('index.html'))).toBe(true);
+  });
+  it('is the build of this commit (its pages name it in <meta name="kyubi-build">)', () => {
+    const expected = process.env.KYUBI_BUILD_ID ?? execFileSync('git', ['rev-parse', 'HEAD'], { cwd: import.meta.dirname, encoding: 'utf8' }).trim();
+    const page = readFileSync(join(dist, 'index.html'), 'utf8');
+    expect(/<meta name="kyubi-build" content="([^"]*)">/.exec(page)?.[1]).toBe(expected);
   });
   it('ships the three local font families and their upstream licence notices', () => {
     expect(built.filter((path) => path.endsWith('.ttf'))).toHaveLength(3);
@@ -63,6 +69,13 @@ describe('the built app', () => {
     for (const file of built.filter((f) => f.endsWith('.js'))) {
       const text = readFileSync(file, 'utf8');
       expect(text).not.toMatch(/new WebSocket|sendBeacon|EventSource\(|importScripts\(/);
+    }
+  });
+  it('carries no generated test data (the screenshot tool\'s EXAMPLE packs never ship)', () => {
+    for (const path of built.filter((f) => /\.(js|css|html)$/u.test(f))) {
+      const text = readFileSync(path, 'utf8');
+      expect(text, path).not.toContain('native-example-');
+      expect(text, path).not.toMatch(/Pack \d+ · EXAMPLE/u);
     }
   });
 });

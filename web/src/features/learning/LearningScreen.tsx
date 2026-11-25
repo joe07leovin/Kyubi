@@ -13,8 +13,8 @@ import { EmptyState } from '../../components/EmptyState';
 import { RelationChart } from '../../components/RelationChart';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { Table } from '../../components/Table';
-import { Unavailable } from '../../components/Unavailable';
-import { ViewTabs, type Tab } from '../../components/ViewTabs';
+import { TabPanel } from '../../components/TabPanel';
+import type { Tab } from '../../components/ViewTabs';
 import { en } from '../../strings/en';
 
 const t = en.learning;
@@ -45,7 +45,7 @@ export function LearningScreen() {
           { id: 'waiting', label: t.waiting, count: count('waiting') },
         ];
         return <>
-          <ViewTabs label={t.filters} tabs={tabs.filter((x) => x.id === 'all' || (x.count ?? 0) > 0)} selected={chosenFilter} onSelect={setFilter} />
+          <TabPanel label={t.filters} tabs={tabs.filter((x) => x.id === 'all' || (x.count ?? 0) > 0)} selected={chosenFilter} onSelect={setFilter}>
           <div className="rules-split">
             <ul className="plain rule-list" aria-label={t.list}>
               {shown.map((pack) => (
@@ -60,6 +60,7 @@ export function LearningScreen() {
             </ul>
             {chosen === null ? null : <Pack key={chosen.id} view={view} pack={chosen} />}
           </div>
+          </TabPanel>
         </>;
       }}
     </Show>
@@ -98,15 +99,13 @@ function Pack({ view, pack }: { readonly view: LearningView; readonly pack: Lear
             <h3 className="caption">{t.checked}</h3>
             <DetailList rows={[{ label: t.outside, value: <span className="num">{t.outsideOf(pack.outside)}</span> }]} />
           </> : null}
-          {pack.kind === 'relation-curve' ? <Curve pack={pack} /> : null}
         </section>
-        <section aria-label={model ? t.versions : t.produces}>
-          {model ? <Versions pack={pack} /> : null}
-          <h3 className="caption">{t.produces}</h3>
-          <Unavailable />
+        {/* The right column holds what this pack shows beside its inputs: model versions, the
+            curve or the ranges (owner 2026-11-22: no empty column, nothing that isn't there). */}
+        <section aria-label={model ? t.versions : pack.kind === 'relation-curve' ? t.curve : t.ranges}>
+          {model ? <Versions pack={pack} /> : pack.kind === 'relation-curve' ? <Curve pack={pack} /> : pack.kind === 'normal-range' ? <Ranges pack={pack} /> : null}
         </section>
       </div>
-      {pack.kind === 'normal-range' ? <Ranges pack={pack} /> : null}
     </section>
   );
 }

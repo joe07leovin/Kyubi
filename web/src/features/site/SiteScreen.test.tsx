@@ -30,7 +30,7 @@ describe('Site', () => {
     expect(within(arrows).getByText(t.link(t.kyubi, 'plant-history', t.states.down))).toBeTruthy();
     // Kyubi holds the model and the sealed log; nothing not in this version is mentioned.
     expect(screen.getByText(t.uncertain(1))).toBeTruthy();
-    expect(screen.queryByText(t.notInVersion)).toBeNull();
+    expect(document.body.textContent).not.toMatch(/not available|in this version/iu);
     // Machines below.
     expect(await screen.findByText('Press 1')).toBeTruthy();
     // Adding a source is a plain link under the In boxes.
@@ -72,7 +72,7 @@ describe('Site tabs', () => {
     expect(await screen.findByRole('heading', { level: 2, name: /press-2/ })).toBeTruthy();
     expect(screen.getByText('connection refused')).toBeTruthy();
     expect(screen.getByText('test-adapter')).toBeTruthy();
-    expect(await screen.findByText('Plant/Press 1/oil temperature')).toBeTruthy();
+    expect(await screen.findByText('oil temperature')).toBeTruthy();
     expect(within(screen.getByRole('group', { name: t.sections })).getByRole('button', { name: /^In/ }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: /press-1/ }));
     expect(await screen.findByRole('heading', { level: 2, name: /press-1/ })).toBeTruthy();
@@ -80,7 +80,7 @@ describe('Site tabs', () => {
   });
 
   it('shows where each machine\'s signals come from and its newest reading', async () => {
-    const last = { source: 'press-7', address: 'D:1', point: 'oil', meaning: null, value: '41.5', unit: '°C', quality: null, at_ms: AT, gap: null, unconfirmed: false };
+    const last = { source: 'press-7', address: 'D:1', point: 'oil', meaning: null, value: '41.5', unit: '°C', quality: null, at_ms: AT, gap: null, unconfirmed: false, parts: [] };
     const withLast = { ...machines, page: { ...machines.page, items: machines.page.items.map((m) => ({ ...m, sources: ['press-7'], last })) } };
     const { node } = engineFor({ 'look:sources': ok(site), 'look:machines': ok(withLast) }, <SiteScreen />);
     render(node);
@@ -109,6 +109,15 @@ describe('Site tabs', () => {
     expect(screen.getByText(f.sealOrder)).toBeTruthy();
   });
 
+  it('shows the sealed log\'s account even when the log size is not measured', async () => {
+    window.location.hash = '#/site?tab=kept';
+    const kept = { records: 25_033, kinds: [{ kind: 'RawPayload', records: 24_208 }, { kind: 'SourcePosition', records: 819 }], head: { id: 25_033, hash: 'cd'.repeat(32) }, check: { state: 'holds', from: 1 } };
+    const unmeasured = { ...sources, overview: { ...sources.overview, log_bytes: null, capacity_bytes: null } };
+    render(engineFor({ 'look:sources': ok(unmeasured), 'look:kept': ok(kept), 'look:readings': ok(readings) }, <SiteScreen />).node);
+    expect(await screen.findByText(en.count(25_033))).toBeTruthy();
+    expect(screen.getByText(en.count(24_208))).toBeTruthy();
+  });
+
   it('shows what the sealed log holds, its chain check and newest record, and a break as a fault', async () => {
     window.location.hash = '#/site?tab=kept';
     const k = en.source.kept;
@@ -119,7 +128,8 @@ describe('Site tabs', () => {
     expect(screen.getByText(en.count(48_213))).toBeTruthy();
     expect(screen.getByText('Readings')).toBeTruthy();
     expect(screen.getByText('SomethingNew')).toBeTruthy();
-    expect(screen.getByText('ab'.repeat(32))).toBeTruthy();
+    // The head hash short, the whole on hover.
+    expect(screen.getByText(`${'ab'.repeat(6)}…`).getAttribute('title')).toBe('ab'.repeat(32));
     expectAccessible(container);
   });
 

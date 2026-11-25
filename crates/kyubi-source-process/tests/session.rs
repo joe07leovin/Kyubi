@@ -1974,3 +1974,30 @@ async fn a_real_worker_reads_faster_while_onboarding_never_above_the_device_cap_
         }
     }
 }
+
+#[tokio::test]
+async fn a_package_that_stops_early_is_shown_with_its_exit_and_what_it_said() {
+    let Some((host, _pool)) = fixture("exit-early") else {
+        return;
+    };
+    // Always kept (bounded by the shipped setting), so even the plain host says why.
+    let plain = host.start().await.err().unwrap().to_string();
+    assert!(
+        plain.contains("the CA file /missing/ca.pem cannot be read"),
+        "{plain}"
+    );
+    let (host, _pool) = fixture("exit-early").unwrap();
+    let kept = host.keeping(NonZeroUsize::new(256).unwrap());
+    let error = kept.start().await.err().unwrap();
+    let text = error.to_string();
+    assert!(text.contains("exit code 3"), "{text}");
+    assert!(
+        text.contains("the CA file /missing/ca.pem cannot be read"),
+        "{text}"
+    );
+    // Still the failure it explains, for retry and terminal decisions.
+    assert!(matches!(
+        error.cause(),
+        kyubi_source_process::Error::Io | kyubi_source_process::Error::Protocol
+    ));
+}

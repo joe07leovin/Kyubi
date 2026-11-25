@@ -1,0 +1,28 @@
+# Free text as people write it in a rule or a question to Ask: every word that looks like a
+# tag (letters and digits) is read with the site's tag grammar and its real names, and every
+# unit is checked against how the site writes it. A site points `tags` at its own grammar.
+name = "names-in-text"
+version = "1.0.0"
+licence = "Apache-2.0"
+cites = ["ANSI/ISA-5.1-2009 (through the tag grammar)", "UCUM case-sensitive unit codes, as the site writes them"]
+kind = "scan"
+tags = "isa-5.1-tags"
+units = "units"
+
+[tables.units]
+"°C" = "degree Celsius"
+"K" = "kelvin"
+"bar" = "bar"
+"mbar" = "millibar"
+"kPa" = "kilopascal"
+"MPa" = "megapascal"
+"%" = "percent"
+"rpm" = "revolutions per minute"
+"m³/h" = "cubic metre per hour"
+"m³" = "cubic metre"
+"A" = "ampere"
+"V" = "volt"
+"kW" = "kilowatt"
+"min" = "minute"
+"s" = "second"
+"h" = "hour"

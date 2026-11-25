@@ -17,7 +17,7 @@ LOOKUP = ROOT / "crates/kyubi-collector/src/deploy_folder.rs"
 # Crates that are not part of the program (benches and test support).
 NOT_SHIPPED = {"kyubi-context-bench"}
 # The simulated plant (the `test-support` feature only, never in a release).
-SIMULATOR = {"crates/kyubi-front-door/src/fake_plant.rs", "crates/kyubi-front-door/src/fake.rs"}
+SIMULATOR = {"crates/kyubi-front-door/src/fake_plant.rs", "crates/kyubi-front-door/src/fake.rs", "crates/kyubi-front-door/src/fake_tags.rs"}
 
 
 def run_time_source(path: Path) -> str:

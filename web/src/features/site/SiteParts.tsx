@@ -11,7 +11,7 @@ import { EndList, type FlowEnd } from '../../components/SiteFlow';
 import { StatusBadge } from '../../components/StatusBadge';
 import { en } from '../../strings/en';
 import { outputEnd, sourceEnd, tone } from './flow';
-import { Readings } from './Readings';
+import { ReadingList } from './ReadingList';
 import { Trends } from './Trends';
 
 const t = en.site;
@@ -112,12 +112,13 @@ function Source({ source, end, at }: { readonly source: SourceView; readonly end
         ]} />
       </section>
     </div>
-    <Readings key={source.source} source={source.source} />
+    <ReadingList key={source.source} source={source.source} />
   </>;
 }
 
 export function Outbound({ view, at }: { readonly view: SourcesView; readonly at: number }) {
-  const ends = view.overview.outputs.map((o) => outputEnd(o, at));
+  const { settings } = useEngine();
+  const ends = view.overview.outputs.map((o) => outputEnd(o, at, settings.stale_after_ms));
   return (
     <Split ends={ends} empty={t.noOutputs} add={{ label: t.addOutput, href: '#/setup?step=outputs' }}>
       {(id) => {
@@ -180,12 +181,12 @@ export function Kept({ view, at }: { readonly view: SourcesView; readonly at: nu
     <div className="detail-head">
       <h2 className="detail-name">{k.log}<small>{k.here}</small></h2>
     </div>
-    {o.log_bytes === null ? null : (
+    {o.log_bytes === null && account === null ? null : (
       <div className="cols3">
         <section aria-labelledby="kept-box">
           <h3 id="kept-box" className="caption">{k.onBox}</h3>
           <DetailList rows={[
-            { label: k.size, value: <span className="figure">{k.bytes(o.log_bytes)}</span> },
+            ...(o.log_bytes === null ? [] : [{ label: k.size, value: <span className="figure">{k.bytes(o.log_bytes)}</span> }]),
             ...(o.capacity_bytes === null ? [] : [{ label: k.room, value: <span className="figure">{k.bytes(o.capacity_bytes)}</span> }]),
             ...(o.storage_at_ms === null ? [] : [{ label: k.measured, value: <Age at={o.storage_at_ms} now={at} /> }]),
             ...(account === null ? [] : [{ label: k.records, value: <span className="figure">{en.count(account.records)}</span> }]),
@@ -196,6 +197,12 @@ export function Kept({ view, at }: { readonly view: SourcesView; readonly at: nu
     )}
     {account?.check.state === 'broken' ? <p className="field-problem" role="alert">{k.broken(account.check.at, account.check.reason)}</p> : null}
   </>;
+}
+
+/** A record hash as people compare it: its first twelve characters (the whole on hover). */
+const HASH_SHOWN = 12;
+export function shortHash(hash: string): string {
+  return hash.length > HASH_SHOWN ? `${hash.slice(0, HASH_SHOWN)}…` : hash;
 }
 
 /** What the sealed log holds, by kind in plant words, and its chain check and newest record. */
@@ -212,7 +219,7 @@ function LogAccount({ account }: { readonly account: KeptView }) {
       <DetailList rows={[
         { label: k.check, value: check.state === 'empty' ? k.empty : check.state === 'holds' ? <StatusBadge tone="ok" label={k.holdsFrom(check.from)} /> : <StatusBadge tone="fault" label={k.brokenShort(check.at)} /> },
         ...(account.head === null ? [] : [
-          { label: k.head, value: <span className="kept-head"><span className="figure">{k.record(account.head.id)}</span><span className="mono kept-hash">{account.head.hash}</span></span> },
+          { label: k.head, value: <span className="kept-head"><span className="figure">{k.record(account.head.id)}</span><span className="mono kept-hash" title={account.head.hash}>{shortHash(account.head.hash)}</span></span> },
         ]),
       ]} />
     </section>

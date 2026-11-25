@@ -589,12 +589,14 @@ impl Session {
         let expected = run.last().ok_or(Error::Protocol)?.id().get();
         let first = expected + 1 - run.len() as u64;
         let (envelopes, old_layouts) = kyubi_adapter_contract::adapter_sink::to_delivery(&run);
+        let opened = kyubi_adapter_contract::adapter_sink::opened_of(&run);
         match self
             .exchange(
                 Operation::Deliver {
                     envelopes,
                     window: self.window,
                     old_layouts,
+                    opened,
                 },
                 None,
             )
@@ -1028,6 +1030,7 @@ impl ProcessSink {
                 envelopes: vec![],
                 window: Some(std::num::NonZeroUsize::MAX),
                 old_layouts: vec![],
+                opened: vec![],
             },
         };
         let mut used = kyubi_process::encode_private(&empty, self.policy.request_bytes.get())
@@ -1066,6 +1069,21 @@ impl ProcessSink {
             } else {
                 0
             };
+            // An envelope opened at rest also carries its inner record (counted with room for
+            // the list's name, so never under).
+            let hint = hint
+                + if kyubi_adapter_contract::adapter_sink::is_opened(&envelope) {
+                    let entry = kyubi_adapter_contract::adapter_sink::Opened {
+                        index: usize::MAX,
+                        record: envelope.record().to_bytes(),
+                    };
+                    kyubi_process::encode_private(&entry, usize::MAX)
+                        .map_err(|_| Error::Protocol)?
+                        .len()
+                        + r#","opened":[]"#.len()
+                } else {
+                    0
+                };
             let comma = usize::from(!batch.is_empty());
             let remaining = self
                 .policy
@@ -1100,7 +1118,7 @@ impl ProcessSink {
             used += comma + encoded.len() + hint;
             old_hints += usize::from(hint > 0);
             last = encoded.len() + 1;
-            batch.push(envelope.to_wire());
+            batch.push(kyubi_adapter_contract::adapter_sink::host_wire(&envelope));
             through = Some(id);
         }
         // A full batch with no room for one more record like the last is at the byte

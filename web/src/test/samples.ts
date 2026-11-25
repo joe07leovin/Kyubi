@@ -14,8 +14,8 @@ export const downSource: SourceView = { profile, source: 'press-2', state: 'retr
 
 export const sources: SourcesView = { overview, at_ms: AT, sampled_ms: AT, not_shown: 0, sources: [upSource, downSource] };
 
-export const liveReading: ReadingView = { source: 'press-1', address: 'D:100', point: 'press-1 D:100', meaning: 'Plant/Press 1/oil temperature', value: '41', unit: 'degC', quality: 'good', at_ms: AT, gap: null, unconfirmed: false };
-export const gapReading: ReadingView = { source: 'press-2', address: 'D:7', point: 'press-2 D:7', meaning: null, value: null, unit: null, quality: null, at_ms: AT, gap: { cause: 'disconnected', last_seen_ms: AT }, unconfirmed: true };
+export const liveReading: ReadingView = { source: 'press-1', address: 'D:100', point: 'press-1 D:100', meaning: 'Plant/Press 1/oil temperature', value: '41', unit: 'degC', quality: 'good', at_ms: AT, gap: null, unconfirmed: false, parts: ['Plant', 'Press 1', 'oil temperature'] };
+export const gapReading: ReadingView = { source: 'press-2', address: 'D:7', point: 'press-2 D:7', meaning: null, value: null, unit: null, quality: null, at_ms: AT, gap: { cause: 'disconnected', last_seen_ms: AT }, unconfirmed: true, parts: [] };
 
 export const readings: ReadingsView = {
   total: 2,
@@ -87,15 +87,15 @@ export const machineMeasures = { ...measures, machine, node: machine.node, paren
 export const ruleList: import('../api/types').RulesView = {
   view: 'rules-1',
   items: [
-    { id: 'oil-hot-press-busy', name: 'Oil hot while the press is busy', state: 'firing', since_ms: AT - 360_000, summary: 'oil above 60 °C, press running, no work order', cross_site: false, waiting: true },
-    { id: 'oil-hot', name: 'Oil hot on press-1', state: 'running', since_ms: null, summary: 'press-1 oil temperature above 60 °C for 2 min', cross_site: false, waiting: false },
-    { id: 'line-b-predicts', name: 'Line B predicts line A', state: 'paused', since_ms: null, summary: 'Cross-site · line B stops, line A ticket after a day', cross_site: true, waiting: false },
+    { id: 'oil-hot-press-busy', name: 'Oil hot while the press is busy', state: 'firing', since_ms: AT - 360_000, summary: 'oil above 60 °C, press running, no work order', cross_site: false, waiting: true, waiting_for: [] },
+    { id: 'oil-hot', name: 'Oil hot on press-1', state: 'running', since_ms: null, summary: 'press-1 oil temperature above 60 °C for 2 min', cross_site: false, waiting: false, waiting_for: [] },
+    { id: 'line-b-predicts', name: 'Line B predicts line A', state: 'paused', since_ms: null, summary: 'Cross-site · line B stops, line A ticket after a day', cross_site: true, waiting: false, waiting_for: [] },
   ],
 };
 
 export const ruleDetail: import('../api/types').RuleView = {
   view: 'rule-oil-3',
-  rule: ruleList.items[0] ?? ruleList.items[1] ?? { id: '', name: '', state: 'running', since_ms: null, summary: '', cross_site: false, waiting: false },
+  rule: ruleList.items[0] ?? ruleList.items[1] ?? { id: '', name: '', state: 'running', since_ms: null, summary: '', cross_site: false, waiting: false, waiting_for: [] },
   site: 'Plant',
   origin: 'ask',
   version: 3,

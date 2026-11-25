@@ -1,6 +1,7 @@
 // How many decisions wait for a person, from one source: the rail's count and the Decisions
 // screen's All are this same number (the names Kyubi is not sure of plus the rule versions
-// waiting for approval, plus the model versions waiting for approval). The questions are the ones the Decisions screen asks, so both share
+// waiting for approval, plus the model versions waiting for approval, plus the relations between
+// machines waiting for a person). The questions are the ones the Decisions screen asks, so both share
 // the cache entries.
 import { useEngine, usePoll } from './engine';
 import { useLearning, waitingVersions } from './learning';
@@ -10,8 +11,9 @@ export function useDecisionCount(): number | undefined {
   const [names] = usePoll((client, signal) => client.unsure({ after: null, limit: settings.page_items }, signal), 'unsure:');
   const [rules] = usePoll((client, signal) => client.rules(signal), 'rules');
   const [learning] = useLearning();
+  const [links] = usePoll((client, signal) => client.linkProposals(signal), 'link-proposals');
   if (names.kind !== 'ready') {
     return undefined;
   }
-  return names.data.total + (rules.kind === 'ready' ? rules.data.items.filter((r) => r.waiting).length : 0) + (learning.kind === 'ready' ? waitingVersions(learning.data).length : 0);
+  return names.data.total + (rules.kind === 'ready' ? rules.data.items.filter((r) => r.waiting).length : 0) + (learning.kind === 'ready' ? waitingVersions(learning.data).length : 0) + (links.kind === 'ready' ? links.data.total : 0);
 }

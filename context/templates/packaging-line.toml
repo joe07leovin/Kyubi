@@ -6,8 +6,8 @@ description = "PackML: fillers, cappers and labellers with states, counts and OE
 schema = "isa95-isa88"
 naming = "industrial"
 ontology = "ONT-001"
-sources = ["native-opcua", "native-mqtt-in", "native-melsec-mc"]
-outputs = ["native-postgres", "native-mqtt"]
+sources = ["kyubi-opcua-native", "native-mqtt-in", "native-melsec-mc"]
+outputs = ["native-postgres", "kyubi-mqtt-json"]
 stack = ["historian", "dashboards"]
 samples = ["Packaging/Hall 2/Line 1/Filler F-1/count", "Packaging/Hall 2/Line 1/Capper C-1/state"]
 

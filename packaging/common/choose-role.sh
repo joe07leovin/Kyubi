@@ -100,3 +100,90 @@ kyubi_write_role() {
     chmod 0644 "$2.tmp"
     mv -f "$2.tmp" "$2"
 }
+
+# The adapters this build can install: one "card|group|packages|roles" per line, from
+# connectors/*/card.toml (data). Packages and roles are space-separated.
+kyubi_adapter_choices() {
+    cat <<'KYUBI_ADAPTER_LIST'
+{adapter_choices}
+KYUBI_ADAPTER_LIST
+}
+
+# kyubi_choose_adapters <role> <kept-file>: sets KYUBI_ADAPTERS_CHOSEN, the package ids
+# (space-separated) of the adapters to install:
+#   KYUBI_ADAPTERS set -> those (card keys or package ids, comma-separated); an unknown one is
+#                         refused (exit 3, nothing changed)
+#   an earlier install -> the adapters it kept (the kept file), unless KYUBI_ADAPTERS says otherwise
+#   otherwise          -> the role's adapters; a terminal may type another list
+kyubi_choose_adapters() {
+    role="$1"
+    kept="$2"
+    names=""
+    if [ -n "${KYUBI_ADAPTERS+set}" ]; then
+        names=$(printf '%s' "$KYUBI_ADAPTERS" | tr ',' ' ')
+    elif [ -f "$kept" ]; then
+        names=$(cat "$kept")
+    else
+        names=$(kyubi_adapter_choices | while IFS='|' read -r card group packages roles; do
+            case " $roles " in *" $role "*) printf '%s ' "$card" ;; esac
+        done)
+        if [ -z "${KYUBI_NO_TTY:-}" ] && (: </dev/tty) 2>/dev/null && (: >/dev/tty) 2>/dev/null; then
+            {
+                echo
+                echo "Kyubi · adapters for this box (change them later with KYUBI_ADAPTERS=... and reinstall)"
+                kyubi_adapter_choices | while IFS='|' read -r card group packages roles; do
+                    printf '  %-22s %s\n' "$card" "$group"
+                done
+                printf '\nAdapters [%s]: ' "$names"
+            } >/dev/tty
+            answer=""
+            read -r answer </dev/tty || answer=""
+            [ -n "$answer" ] && names=$(printf '%s' "$answer" | tr ',' ' ')
+        fi
+    fi
+    KYUBI_ADAPTERS_CHOSEN=""
+    for name in $names; do
+        case "$name" in
+            *[!a-z0-9-]*) echo "Kyubi: \"$name\" is not an adapter of this package." >&2; exit 3 ;;
+        esac
+        found=""
+        while IFS='|' read -r card group packages roles; do
+            [ -z "$card" ] && continue
+            if [ "$name" = "$card" ]; then
+                found="$packages"
+            else
+                for package in $packages; do
+                    [ "$name" = "$package" ] && found="$package"
+                done
+            fi
+        done <<KYUBI_ADAPTER_READ
+$(kyubi_adapter_choices)
+KYUBI_ADAPTER_READ
+        if [ -z "$found" ]; then
+            echo "Kyubi: \"$name\" is not an adapter of this package. Adapters:" >&2
+            kyubi_adapter_choices | cut -d'|' -f1 | sed 's/^/  /' >&2
+            exit 3
+        fi
+        KYUBI_ADAPTERS_CHOSEN="$KYUBI_ADAPTERS_CHOSEN $found"
+    done
+    KYUBI_ADAPTERS_NAMES="$names"
+}
+
+# kyubi_install_adapters <program> <settings> <data> <user> <kept-file>: installs the chosen
+# adapters this build ships (as root, then given to the service's account), unregisters the
+# others unless a connection uses them, and keeps the list for the next upgrade.
+# KYUBI_ADAPTERS_FAILED is 1 when any was not: the script then ends with a failure, after the
+# box is otherwise set up.
+kyubi_install_adapters() {
+    list=""
+    for package in $KYUBI_ADAPTERS_CHOSEN; do
+        list="$list,$package"
+    done
+    KYUBI_ADAPTERS_FAILED=0
+    if ! "$1/kyubi" --config "$2/kyubi.toml" adapters bundled --set "${list#,}"; then
+        echo "Kyubi: some adapters were not installed or removed; see the lines above." >&2
+        KYUBI_ADAPTERS_FAILED=1
+    fi
+    chown -R "$4:$4" "$3/adapter-packages" 2>/dev/null || true
+    printf '%s\n' "$KYUBI_ADAPTERS_NAMES" >"$5.tmp" && mv -f "$5.tmp" "$5"
+}

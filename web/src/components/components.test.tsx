@@ -103,7 +103,7 @@ describe('Nav', () => {
     const icon = <svg data-testid="icon" />;
     const { container } = render(<Nav label="Places" current="home" end={[]} items={[
       { id: 'home', label: 'Home', href: '#/', icon, state: 'ready' },
-      { id: 'decisions', label: 'Decisions', href: '#/decisions', icon, state: 'ready', count: 12, countDescription: '12 waiting' },
+      { id: 'decisions', label: 'Decisions', href: '#/decisions', icon, state: 'ready', countDescription: '12 waiting' },
     ]} />);
     expect(container.querySelector('.nav-count')).toBeNull();
     for (const link of container.querySelectorAll('.rail a, .rail .rail-later')) {
@@ -113,7 +113,19 @@ describe('Nav', () => {
         expect(child.textContent).not.toMatch(/\d/);
       }
     }
-    expect(container.querySelector('.rail-label .nav-note')?.textContent).toBe('12');
+    // No number shown in the rail at all; the count is said to screen readers.
+    for (const label of container.querySelectorAll('.rail-label')) expect(label.textContent).not.toMatch(/\d/u);
+    expect(container.querySelector('#count-decisions')?.textContent).toBe('12 waiting');
+  });
+
+  it('marks a fault behind a screen with a red dot and says it to screen readers', () => {
+    const icon = null;
+    const { container } = render(<Nav label="Main" current="rules" end={[]} items={[
+      { id: 'site', label: 'Site', href: '#/site', icon, state: 'ready', fault: 'A connection needs attention' },
+      { id: 'rules', label: 'Rules', href: '#/rules', icon, state: 'ready' },
+    ]} />);
+    expect(container.querySelectorAll('.rail-dot')).toHaveLength(1);
+    expect(container.querySelector('a[href="#/site"]')?.textContent).toContain('A connection needs attention');
   });
 });
 
@@ -167,8 +179,8 @@ describe('Table', () => {
     );
     expect(screen.getAllByRole('row')).toHaveLength(4);
     expect(screen.getByRole('columnheader', { name: 'Value' }).className).toBe('end');
-    expect(container.querySelectorAll('tr.row-fault')).toHaveLength(1);
-    expect(container.querySelectorAll('tr.row-warn')).toHaveLength(1);
+    expect(container.querySelectorAll('tr[data-tone="fault"]')).toHaveLength(1);
+    expect(container.querySelectorAll('tr[data-tone="warn"]')).toHaveLength(1);
     expectAccessible(container);
   });
 });
@@ -260,7 +272,7 @@ describe('ConfirmDialog', () => {
 });
 
 describe('Nav', () => {
-  it('marks the current screen and the ones not in this version', () => {
+  it('marks the current screen and draws no screen Kyubi does not have', () => {
     const icon = <svg aria-hidden="true" />;
     const { container } = render(
       <Nav
@@ -277,7 +289,7 @@ describe('Nav', () => {
     expect(screen.getByRole('link', { name: 'Sources' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('link', { name: 'Home' }).getAttribute('aria-current')).toBeNull();
     expect(screen.queryByRole('link', { name: 'Rules' })).toBeNull();
-    expect(screen.getByText('Rules').closest('.rail-later')?.getAttribute('aria-disabled')).toBe('true');
+    expect(screen.queryByText('Rules')).toBeNull();
     expectAccessible(container);
   });
 });

@@ -76,6 +76,15 @@ pub fn package_factory(
     let admission = Arc::new(kyubi_process::Admission::new(
         policy.runtime.max_source_workers,
     )?);
+    // What a package says when it stops is kept and shown, never discarded (source-host.toml).
+    let site = state.join(kyubi_config::installed_sources::SOURCE_HOST_FILE);
+    let site = match std::fs::read_to_string(&site) {
+        Ok(text) => Some(text),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(anyhow::anyhow!("{}: {error}", site.display())),
+    };
+    let hosting = kyubi_config::installed_sources::source_host(site.as_deref())
+        .map_err(|error| anyhow::anyhow!("source-host.toml: {error}"))?;
     Ok(Arc::new(
         kyubi_source_process::Factory::new(move |instance, draft, purpose| {
             let prepare = || -> anyhow::Result<kyubi_source_process::Host> {
@@ -141,7 +150,8 @@ pub fn package_factory(
                         cursor_bytes: p.cursor_bytes,
                     },
                     admission.clone(),
-                )?;
+                )?
+                .keeping(hosting.kept_output_bytes);
                 Ok(match credentials {
                     Some(values) => host.with_credentials(values),
                     None => host,
@@ -158,9 +168,14 @@ pub fn package_factory(
                         format!("{error:#}").replace(['\r', '\n'], " ").into(),
                     );
                 }
+                // The full cause (it may name paths) goes to the program's log only.
+                tracing::warn!(
+                    "source {}: the adapter could not be prepared: {}",
+                    instance.id,
+                    format!("{error:#}").replace(['\r', '\n'], " ")
+                );
                 SourceError::Configuration(
-                    "Package preparation failed; review the pinned runtime, package and settings"
-                        .into(),
+                    "The adapter could not be prepared; the reason is in Kyubi's log".into(),
                 )
             })
         })
@@ -240,7 +255,12 @@ fn run(program: role::Program) -> anyhow::Result<()> {
     }
     // Encryption at rest: the site's cipher for every log this process opens. `kyubi keys`
     // works on the keys themselves (a restore runs before the keys open).
-    if !matches!(cli.command, Some(Command::Keys(_))) {
+    // Bundled adapters are package files and their registry, never a log: the installer's
+    // Modify runs this as an administrator, who cannot (and need not) open the service's keys.
+    if !matches!(
+        cli.command,
+        Some(Command::Keys(_) | Command::Adapters(cli::AdaptersCommand::Bundled { .. }))
+    ) {
         kyubi_collector::at_rest::install(&cli.config, kyubi_collector::log_view::now().get())?;
     }
     let credentials: std::sync::Arc<dyn kyubi_credentials::CredentialProvider> =

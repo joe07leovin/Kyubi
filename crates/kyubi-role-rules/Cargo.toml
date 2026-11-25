@@ -21,6 +21,7 @@ kyubi-core.workspace = true
 kyubi-engine-api.workspace = true
 kyubi-rules-contract.workspace = true
 kyubi-rules-engine = { path = "../kyubi-rules-engine" }
+kyubi-formula = { path = "../kyubi-formula" }
 kyubi-wal.workspace = true
 kyubi-fs.workspace = true
 kyubi-process.workspace = true

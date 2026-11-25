@@ -44,6 +44,14 @@ pub(crate) enum FirstRunCommand {
     /// The schema packs the set-up Form offers (the configured folder, else the ones shipped
     /// beside the program); fails when there is none, as the Form cannot go on without one.
     Schemas,
+    /// Wait until the service's front door answers, then print `open` while the browser set-up
+    /// is still to be done or `finished` once it is; asked over HTTP on this computer, no state
+    /// or secret is read. Fails when nothing answers in time.
+    Wait {
+        /// How long to wait for the service, in seconds.
+        #[arg(long)]
+        seconds: u64,
+    },
 }
 
 /// The first run of the box this configuration belongs to.
@@ -250,11 +258,72 @@ fn prepare(config: &Path) -> anyhow::Result<SocketAddr> {
     }
 }
 
+/// Wait for the front door named beside `config` to answer `GET /v1/first-run`; print what it
+/// says (`open` or `finished`).
+fn wait(config: &Path, seconds: u64) -> anyhow::Result<()> {
+    let Some(door) = crate::front_door::door_settings(config)? else {
+        anyhow::bail!("{} names no front door", door_file(config).display());
+    };
+    let bind = local(door.bind);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(seconds);
+    loop {
+        if let Some(answer) = ask(bind) {
+            println!("{answer}");
+            return Ok(());
+        }
+        anyhow::ensure!(
+            std::time::Instant::now() < deadline,
+            "Kyubi did not answer at http://{bind} within {seconds} s; see its log"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+}
+
+/// A front door bound to every address is asked on this computer's loopback.
+fn local(bind: SocketAddr) -> SocketAddr {
+    if bind.ip().is_unspecified() {
+        let ip: std::net::IpAddr = if bind.is_ipv4() {
+            std::net::Ipv4Addr::LOCALHOST.into()
+        } else {
+            std::net::Ipv6Addr::LOCALHOST.into()
+        };
+        SocketAddr::new(ip, bind.port())
+    } else {
+        bind
+    }
+}
+
+/// `open` or `finished` from the front door's `GET /v1/first-run`; none while nothing answers
+/// or it answers anything else.
+fn ask(bind: SocketAddr) -> Option<&'static str> {
+    use std::io::{Read as _, Write as _};
+    let wait = std::time::Duration::from_secs(2);
+    let mut stream = std::net::TcpStream::connect_timeout(&bind, wait).ok()?;
+    stream.set_read_timeout(Some(wait)).ok()?;
+    stream.set_write_timeout(Some(wait)).ok()?;
+    // One write: `write!` on a socket sends each piece as it formats, and a peer may read the
+    // request before all of it arrived.
+    let request =
+        format!("GET /v1/first-run HTTP/1.1\r\nHost: {bind}\r\nConnection: close\r\n\r\n");
+    stream.write_all(request.as_bytes()).ok()?;
+    // "HTTP/1.1 200": the status is the three bytes after the version and a space.
+    let mut head = [0_u8; 12];
+    stream.read_exact(&mut head).ok()?;
+    match head.get(9..12)? {
+        b"200" => Some("open"),
+        b"410" => Some("finished"),
+        _ => None,
+    }
+}
+
 pub(crate) fn run(context: &kyubi_base::role::Context, command: Command) -> anyhow::Result<()> {
     let Command::FirstRun(command) = command;
     let config = &context.config;
     if matches!(command, FirstRunCommand::Schemas) {
         return schemas(config);
+    }
+    if let FirstRunCommand::Wait { seconds } = command {
+        return wait(config, seconds);
     }
     let bind = prepare(config)?;
     if matches!(command, FirstRunCommand::Prepare) {
@@ -287,6 +356,45 @@ pub(crate) fn run(context: &kyubi_base::role::Context, command: Command) -> anyh
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A front door that answers one request with `status`, on a free loopback port.
+    fn door(status: &'static str) -> SocketAddr {
+        use std::io::{Read as _, Write as _};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            // The whole request head, however it arrives.
+            let mut request = Vec::new();
+            let mut byte = [0_u8; 1];
+            while !request.ends_with(b"\r\n\r\n") {
+                assert_eq!(
+                    stream.read(&mut byte).unwrap(),
+                    1,
+                    "the request ended early"
+                );
+                request.push(byte[0]);
+            }
+            assert!(request.starts_with(b"GET /v1/first-run HTTP/1.1\r\n"));
+            let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Length: 0\r\n\r\n");
+        });
+        at
+    }
+
+    #[test]
+    fn wait_reads_open_or_finished_from_the_front_door_and_nothing_else() {
+        assert_eq!(ask(door("200 OK")), Some("open"));
+        assert_eq!(ask(door("410 Gone")), Some("finished"));
+        assert_eq!(ask(door("503 Service Unavailable")), None);
+        // Nothing listening: no answer.
+        let free = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap();
+        assert_eq!(ask(free), None);
+        let any: SocketAddr = "0.0.0.0:9470".parse().unwrap();
+        assert_eq!(local(any), "127.0.0.1:9470".parse().unwrap());
+    }
 
     #[test]
     fn the_wizard_settings_are_valid_and_local_only() {

@@ -32,6 +32,9 @@ struct File {
     icon: Vec<String>,
     #[serde(default)]
     tags: Vec<String>,
+    /// The package's name as people say it ("MQTT"); the cards show it, ids only in details.
+    #[serde(default)]
+    title: Option<String>,
     /// One plain line about the package (the first run's cards).
     #[serde(default)]
     description: Option<String>,
@@ -84,6 +87,7 @@ pub(crate) fn checked(
     let file = File {
         icon,
         tags,
+        title: None,
         description: None,
         suggested_for: Vec::new(),
         _packages: None,
@@ -119,6 +123,7 @@ pub(crate) fn checked(
 /// tags, its one-line description and the profiles it is ticked for.
 pub(crate) struct Offer {
     pub presentation: api::Presentation,
+    pub title: String,
     pub description: String,
     pub suggested_for: Vec<String>,
 }
@@ -142,6 +147,10 @@ pub(crate) fn offer(
     if !safe_line(&description, description_chars.get()) {
         return Err("the description is not one plain line within description_chars");
     }
+    let title = file.title.unwrap_or_default();
+    if !safe_line(&title, description_chars.get()) {
+        return Err("the title is not one plain line within description_chars");
+    }
     if file.suggested_for.iter().any(|p| {
         p.is_empty()
             || !p
@@ -153,6 +162,7 @@ pub(crate) fn offer(
     let suggested_for = file.suggested_for;
     Ok(Offer {
         presentation: checked(file.icon, file.tags, limits)?,
+        title,
         description,
         suggested_for,
     })

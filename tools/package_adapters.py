@@ -7,6 +7,7 @@ inside the generic package it names. There is no list here.
     python3 tools/package_adapters.py --plan                     # what would be made, no build
     python3 tools/package_adapters.py --out target/release/packages --built target/release
     python3 tools/package_adapters.py --out ... --built ... --build  # cargo build them first
+    python3 tools/package_adapters.py --coverage                 # the must-ship reads missing
 """
 import argparse
 import hashlib
@@ -39,6 +40,12 @@ def plan(connectors=ROOT / "connectors"):
             profiles.append((folder, data["profile"]["of"]))
         if "packages" not in data and "profile" not in data:
             raise SystemExit(f"{card} says neither how it is packaged nor which package carries it")
+    for p in packages:
+        if not p.get("id"):
+            raise SystemExit(f"{p['card']}: package {p['name']} has no id (its manifest's id)")
+    ids = [p["id"] for p in packages]
+    if len(ids) != len(set(ids)):
+        raise SystemExit(f"two cards give the same package id: {sorted(ids)}")
     names = [p["name"] for p in packages]
     if len(names) != len(set(names)):
         raise SystemExit(f"two cards name the same package: {sorted(names)}")
@@ -48,6 +55,13 @@ def plan(connectors=ROOT / "connectors"):
             raise SystemExit(f"{folder.name} ships in {of}, which no card packages")
         carrier["profiles"].append(folder)
     return packages
+
+
+def coverage(packages, must=ROOT / "packaging/must-ship.toml"):
+    """The must-ship read protocols no planned package covers (packaging/must-ship.toml)."""
+    names = {p["name"] for p in packages}
+    wanted = tomllib.loads(Path(must).read_text(encoding="utf-8"))["read"]
+    return [w["protocol"] for w in wanted if not names & set(w["packages"])]
 
 
 def build(packages, target_dir):
@@ -94,15 +108,32 @@ def make(entry, built, out):
             key = f"profile-{folder.name}-{document.stem}"
             package_card.add_document(package, key, f"profiles/{folder.name}/{document.name}", document.read_bytes())
     package_card.add(package, entry["card"])
-    tomllib.loads(manifest.read_text(encoding="utf-8"))
+    made = tomllib.loads(manifest.read_text(encoding="utf-8")).get("id")
+    # One identity: the card's id is the package's own, the name installers and --set use.
+    if made != entry["id"]:
+        raise SystemExit(f"{entry['card']}: package {entry['name']} says id {entry['id']!r}, its manifest {made!r}")
     return hashlib.sha256(manifest.read_bytes()).hexdigest()
 
 
 def catalogue(pins):
-    lines = ["# Every shipped adapter package, made by tools/package_adapters.py from the cards.", "version = 1", ""]
-    for name, digest in pins:
-        lines += ["[[packages]]", f'directory = "{name}"', f'digest = "{digest}"', ""]
+    lines = ["# Every shipped adapter package, made by tools/package_adapters.py from the cards.",
+             "# id is the package's own (its manifest's): the one name installers and --set use.",
+             "version = 1", ""]
+    for name, package_id, digest in pins:
+        lines += ["[[packages]]", f'directory = "{name}"', f'id = "{package_id}"', f'digest = "{digest}"', ""]
     return "\n".join(lines)
+
+
+def only(packages, ids):
+    """The packages whose ids are listed, in plan order; every package when no list is given."""
+    if not ids:
+        return packages
+    wanted = [i.strip() for i in ids.split(",") if i.strip()]
+    known = {p["id"] for p in packages}
+    unknown = [i for i in wanted if i not in known]
+    if unknown:
+        raise SystemExit(f"not shipped package ids: {', '.join(unknown)}; valid: {', '.join(sorted(known))}")
+    return [p for p in packages if p["id"] in wanted]
 
 
 def main():
@@ -113,13 +144,21 @@ def main():
     parser.add_argument("--built", type=Path, help="the folder of built binaries")
     parser.add_argument("--build", action="store_true", help="cargo build the crates first")
     parser.add_argument("--target-dir", type=Path, help="CARGO_TARGET_DIR for --build")
+    parser.add_argument("--only", help="comma-separated package ids: make only these (tests); unknown ids are refused")
+    parser.add_argument("--coverage", action="store_true", help="say which must-ship read adapters are missing; exit 1 if any")
     args = parser.parse_args()
-    packages = plan()
+    if args.coverage:
+        missing = coverage(plan())
+        for protocol in missing:
+            print(f"missing read adapter: {protocol}")
+        print("every must-ship read adapter is in the bundle" if not missing else f"{len(missing)} must-ship read adapters missing")
+        raise SystemExit(1 if missing else 0)
+    packages = only(plan(), args.only)
     if args.crates:
         print(" ".join(f"-p {crate}" for crate in sorted({p["crate"] for p in packages})))
         return
     if args.plan:
-        print(json.dumps([{"name": p["name"], "crate": p["crate"], "binary": p["binary"],
+        print(json.dumps([{"name": p["name"], "id": p["id"], "crate": p["crate"], "binary": p["binary"],
                            "card": p["card"].parent.name,
                            "profiles": [f.name for f in p["profiles"]]} for p in packages], indent=1))
         return
@@ -130,9 +169,12 @@ def main():
     if args.build:
         build(packages, args.target_dir)
     args.out.mkdir(parents=True, exist_ok=True)
-    pins = [(p["name"], make(p, args.built, args.out)) for p in packages]
+    pins = [(p["name"], p["id"], make(p, args.built, args.out)) for p in packages]
     (args.out / "catalog.toml").write_text(catalogue(pins), encoding="utf-8")
     print(f"PACKAGED {len(pins)} packages into {args.out}")
+    missing = coverage(packages)
+    print("COVERAGE every must-ship read adapter is in the bundle" if not missing
+          else "COVERAGE missing read adapters: " + "; ".join(missing))
 
 
 if __name__ == "__main__":

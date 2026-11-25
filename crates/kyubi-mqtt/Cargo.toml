@@ -42,6 +42,7 @@ kyubi-protocol.workspace = true
 rumqttc.workspace = true
 kyubi-security.workspace = true
 kyubi-core.workspace = true
+kyubi-payload.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "time", "macros", "io-std", "io-util", "net"] }
 tracing.workspace = true

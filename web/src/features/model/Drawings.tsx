@@ -3,6 +3,7 @@
 // confirms; the decision goes through the Context port's review and apply and is sealed.
 // Search finds passages across every page and always names the page.
 import { changeProblem } from '../../app/changeFeedback';
+import { Button } from '../../components/Button';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { DocumentFindingView, DocumentView, DocumentsView } from '../../api/types';
@@ -27,6 +28,7 @@ export function Drawings() {
   const [state, reload] = usePoll((client, signal) => client.documents(search, settings.page_items, signal), `documents:${search ?? ''}`);
   return (
     <Panel title={en.model.tabs.drawings}>
+      <div className="panel-body">
       <Upload client={client} />
       <form className="documents-search" role="search" onSubmit={(e) => { e.preventDefault(); setSearch(words.trim() === '' ? null : words.trim()); }}>
         <label htmlFor="documents-find" className="caption">{t.search}</label>
@@ -35,6 +37,7 @@ export function Drawings() {
         <span className="help">{t.searchHelp}</span>
       </form>
       <Show state={state}>{(view) => <Body view={view} searched={search !== null} reload={reload} />}</Show>
+      </div>
     </Panel>
   );
 }
@@ -113,7 +116,9 @@ function Document({ document: d, reload }: { readonly document: DocumentView; re
         <footer className="documents-actions">
           <span className="help">{t.unchanged}</span>
           <button type="button" className="btn-2" disabled={busy} onClick={() => { decide(false); }}>{t.decline}</button>
-          <button type="button" className="btn" data-primary disabled={busy || d.findings.length === 0} onClick={() => { decide(true); }}>{busy ? t.working : t.confirm(d.findings.length + d.not_shown)}</button>
+          {/* Never confirm what was not seen (UX-04): only when every finding is on screen. */}
+          {d.not_shown > 0 ? <span className="help" id={`unseen-${d.version}`}>{t.unseen(d.not_shown)}</span> : null}
+          <Button className="btn" data-primary disabled={d.findings.length === 0 || d.not_shown > 0} aria-describedby={d.not_shown > 0 ? `unseen-${d.version}` : undefined} busy={busy} onClick={() => { decide(true); }}>{t.confirm(d.findings.length)}</Button>
         </footer>
       ) : (
         <StatusBadge tone={d.decision.confirmed ? 'ok' : 'none'} label={d.decision.confirmed ? t.confirmed(d.decision.by) : t.declined(d.decision.by)} />

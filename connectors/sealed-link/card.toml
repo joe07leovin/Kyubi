@@ -1,13 +1,17 @@
 # What this package's card shows in the screens (its picture and tags); packed with the
 # package by tools/package_card.py and checked by the screens before they show it.
+# Its name as people say it; the cards show this, the id only in details.
+title = "Kyubi to Kyubi"
 icon = ["M6.5 9.5l3-3", "M5.5 7.5l-1.5 1.5a2.1 2.1 0 0 0 3 3l1.5-1.5", "M10.5 8.5l1.5-1.5a2.1 2.1 0 0 0-3-3l-1.5 1.5"]
 tags = ["Output", "Kyubi"]
 # One line for the first run's "Choose what to connect".
-description = "Sends the sealed log to another Kyubi."
+description = "Sends this site's sealed log to another Kyubi."
 
 # How the release packages it (tools/package_adapters.py): one package per entry.
 
 [[packages]]
 name = "sealed-link"
+# Its own id (the manifest's): the one name installers and `adapters bundled --set` use.
+id = "sealed-link"
 crate = "sealed-link"
 binary = "sealed-link"

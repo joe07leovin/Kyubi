@@ -34,7 +34,14 @@ pub(crate) struct AskJobs {
     definitions: Arc<kyubi_collector::definitions_log::Writing>,
     /// The wall clock, in milliseconds since 1970.
     now: fn() -> kyubi_core::TimestampMs,
+    /// The rule sentence's names checked as the screen checks them; a draft with an error is
+    /// refused by the engine, not only by the screen.
+    names: Option<NameCheck>,
 }
+
+/// A sentence's names checked: errors in plain words, and names the model does not have yet.
+pub(crate) type NameCheck =
+    Arc<dyn Fn(&str) -> Result<crate::front_door::RuleNames, api::Error> + Send + Sync>;
 
 impl AskJobs {
     pub(crate) fn new(
@@ -54,7 +61,21 @@ impl AskJobs {
             port: roles.rule_ask().ok(),
             book: roles.rule_book().ok(),
             now: kyubi_collector::log_view::now,
+            names: None,
         }
+    }
+
+    /// The same with the engine's name check for rule sentences.
+    pub(crate) fn with_names(mut self, names: NameCheck) -> Self {
+        self.names = Some(names);
+        self
+    }
+
+    /// The errors in `sentence`'s names, in plain words; none without a name check.
+    fn name_errors(&self, sentence: &str) -> Result<Vec<String>, api::Error> {
+        self.names
+            .as_ref()
+            .map_or(Ok(Vec::new()), |check| check(sentence).map(|n| n.errors))
     }
 
     /// The same with a drafting port of its own (tests).
@@ -111,6 +132,49 @@ impl AskJobs {
     }
 }
 
+/// Why a rule sentence is not kept, in plain words.
+fn refusal(errors: &[String]) -> String {
+    format!("Not kept: fix the names first. {}", errors.join("; "))
+}
+
+impl AskJobs {
+    /// A draft refused for its names before any drafting: a failed job saying why.
+    fn refused(
+        &self,
+        caller: &api::Caller,
+        text: String,
+        errors: &[String],
+    ) -> Result<api::JobHandle, api::Error> {
+        let id = format!("ask-{}", self.next.fetch_add(1, Ordering::Relaxed));
+        let mut drafts = self.drafts.lock().map_err(|_| api::Error::Unavailable)?;
+        drafts.insert(
+            id.clone(),
+            Entry {
+                owner: caller.clone(),
+                view: api::AskDraftView {
+                    sentence: text,
+                    state: api::AskState::Failed,
+                    for_each: None,
+                    when: None,
+                    only_if: None,
+                    then: None,
+                    assumptions: Vec::new(),
+                    id: None,
+                    provider: None,
+                    elapsed_ms: 0,
+                    problem: Some(refusal(errors)),
+                },
+                started: Instant::now(),
+                finished_ms: Some(0),
+                file: None,
+            },
+        );
+        Ok(api::JobHandle {
+            id: api::Name::new(id).map_err(|_| api::Error::Unavailable)?,
+        })
+    }
+}
+
 fn ms(started: Instant) -> u64 {
     u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
@@ -138,6 +202,10 @@ impl api::AskRules for AskJobs {
             || text.chars().any(char::is_control)
         {
             return Err(api::Error::InvalidRequest);
+        }
+        let errors = self.name_errors(&text)?;
+        if !errors.is_empty() {
+            return self.refused(caller, text, &errors);
         }
         let asking = match &self.port {
             Some(port) => port.clone(),
@@ -278,6 +346,15 @@ impl api::AskRules for AskJobs {
         };
         if !plain_id(&id) {
             return Err(api::Error::Conflict);
+        }
+        let errors = self.name_errors(&sentence)?;
+        if !errors.is_empty() {
+            let mut drafts = self.drafts.lock().map_err(|_| api::Error::Unavailable)?;
+            if let Some(entry) = drafts.get_mut(job.id.as_str()) {
+                entry.view.state = api::AskState::Failed;
+                entry.view.problem = Some(refusal(&errors));
+            }
+            return Err(api::Error::InvalidRequest);
         }
         let book = self.book()?;
         let (log, at_ms) = (self.definitions.clone(), (self.now)().get());
@@ -533,6 +610,93 @@ mod tests {
             jobs.keep(&anna, &job).await.unwrap_err(),
             api::Error::Conflict
         );
+    }
+
+    /// The engine's name check: red for ZZZZZZ-1, as the syntax engine says for a name not of
+    /// the site's pattern (the real check is tested through the door's ports).
+    fn names_check(red: &'static std::sync::atomic::AtomicBool) -> NameCheck {
+        Arc::new(move |sentence: &str| {
+            Ok(crate::front_door::RuleNames {
+                errors: (sentence.contains("ZZZZZZ-1")
+                    || red.load(std::sync::atomic::Ordering::Relaxed))
+                .then(|| "ZZZZZZ-1: not a tag name in this site's pattern".to_owned())
+                .into_iter()
+                .collect(),
+                waiting_for: Vec::new(),
+            })
+        })
+    }
+
+    #[tokio::test]
+    async fn a_sentence_with_a_red_name_is_refused_by_the_engine_with_why_and_never_kept() {
+        static RED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("kyubi.toml");
+        std::fs::write(
+            &config,
+            format!(
+                "[edge]\nid = \"box-a\"\nstate_dir = {:?}\n",
+                dir.path().join("state")
+            ),
+        )
+        .unwrap();
+        let go = Arc::new(tokio::sync::Notify::new());
+        let book = Arc::new(Book::default());
+        let jobs = AskJobs::new(
+            config.clone(),
+            Arc::new(NoKeys),
+            &kyubi_base::role::RolePorts::default(),
+            Arc::new(kyubi_collector::definitions_log::Writing::definitions(
+                &config,
+            )),
+            kyubi_documents::Settings::for_config(&config)
+                .unwrap()
+                .storage_budget(),
+        )
+        .with_port(Arc::new(Scripted {
+            go: go.clone(),
+            id: "hot-pump",
+            fail: false,
+        }))
+        .with_book(book.clone())
+        .with_names(names_check(&RED));
+        let anna = caller("anna");
+        // Red at the start: no drafting, a failed draft saying why.
+        let refused = jobs
+            .start(&anna, sentence("Flag ZZZZZZ-1 above 80"))
+            .await
+            .unwrap();
+        let view = jobs.draft(&anna, &refused).await.unwrap();
+        assert_eq!(view.state, api::AskState::Failed);
+        assert!(view.problem.unwrap().contains("ZZZZZZ-1: not a tag name"));
+        assert_eq!(
+            jobs.keep(&anna, &refused).await.unwrap_err(),
+            api::Error::Conflict
+        );
+        // Red by the time it is kept (the model changed): refused again, nothing proposed.
+        let job = jobs
+            .start(&anna, sentence("Flag a hot pump"))
+            .await
+            .unwrap();
+        go.notify_one();
+        assert_eq!(
+            settled(&jobs, &anna, &job).await.state,
+            api::AskState::Ready
+        );
+        RED.store(true, std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(
+            jobs.keep(&anna, &job).await.unwrap_err(),
+            api::Error::InvalidRequest
+        );
+        let after = jobs.draft(&anna, &job).await.unwrap();
+        assert_eq!(after.state, api::AskState::Failed);
+        assert!(
+            after
+                .problem
+                .unwrap()
+                .starts_with("Not kept: fix the names first.")
+        );
+        assert!(book.proposed.lock().unwrap().is_empty());
     }
 
     #[tokio::test]
