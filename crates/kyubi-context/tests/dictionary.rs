@@ -24,6 +24,35 @@ fn sample() -> Dictionary {
     )
     .unwrap()
 }
+#[test]
+fn seed_hints_do_not_create_schema_constraints() {
+    let d = sample();
+    let o = &d.ontology;
+    assert!(o.is_a("centrifugal-pump", "pump"));
+    assert_eq!(
+        o.suggest_class(Some("CentrifugalPumpType"), "").as_deref(),
+        Some("centrifugal-pump")
+    );
+    assert_eq!(
+        o.suggest_class(None, "pressurized container").as_deref(),
+        Some("pressure-vessel")
+    );
+    assert_eq!(
+        o.suggest_property(None, "AmbientTemperature").as_deref(),
+        Some("ambient-temperature")
+    );
+    assert!(
+        o.effective_rules("pump")
+            .can_have
+            .iter()
+            .any(|r| r.measure == "density")
+    );
+    assert!(o.parts("chamber-owner").contains(&"chamber".to_owned()));
+    assert!(o.relationships("centrifugal-pump").is_empty());
+    assert!(o.relationships("chamber-owner").is_empty());
+    assert!(o.expected("pump").is_empty());
+}
+
 fn child(sentence: &str) -> String {
     let mut value: toml::Value = toml::from_str(SAMPLE).unwrap();
     for key in ["equipment_classes", "signal_properties", "units", "sorts"] {
@@ -691,14 +720,14 @@ fn slash_levels_and_leaf_words_are_proposed_without_a_birth() {
             "EXAMPLE/Site/PLC1/AREA3/DEV1/busVoltage",
             "DEV1",
             "voltage",
-            "V",
+            "", // Both V and kV are possible without source metadata.
             "",
         ),
         (
             "EXAMPLE/Site/PLC1/AREA3/DEV1/frequency",
             "DEV1",
             "frequency",
-            "Hz",
+            "", // Both Hz and kHz are possible.
             "",
         ),
         (

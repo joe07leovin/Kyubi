@@ -1319,7 +1319,7 @@ count	kind	value
 
 shipped
 scope	right	wrong	unsure	uncovered
-total	4065	273	7302	1534
+total	4064	274	7302	1534
 role:study	3040	170	4698	844
 role:study/field:asset	755	127	0	0
 role:study/field:facility	0	0	882	0
@@ -1329,8 +1329,8 @@ role:study/field:production_block	182	0	700	0
 role:study/field:quantity	721	16	567	416
 role:study/field:signal_sort	815	6	287	0
 role:study/field:workcell	0	0	882	0
-role:unseen	1025	103	2604	690
-role:unseen/field:asset	504	0	0	0
+role:unseen	1024	104	2604	690
+role:unseen/field:asset	503	1	0	0
 role:unseen/field:facility	0	0	504	0
 role:unseen/field:machine	0	0	504	504
 role:unseen/field:measurement_unit	154	0	80	0
@@ -1338,7 +1338,7 @@ role:unseen/field:production_block	0	0	504	0
 role:unseen/field:quantity	290	25	189	186
 role:unseen/field:signal_sort	77	78	319	0
 role:unseen/field:workcell	0	0	504	0
-field:asset	1259	127	0	0
+field:asset	1258	128	0	0
 field:facility	0	0	1386	0
 field:machine	82	21	1577	820
 field:measurement_unit	639	0	387	112
@@ -1356,7 +1356,7 @@ set:rieth	0	0	3	0
 set:ua-di	0	0	46	46
 set:ua-padim-process	70	0	0	0
 set:water-pilot--district-register	524	39	1303	345
-set:water-pilot--shift-log	501	64	1301	345
+set:water-pilot--shift-log	500	65	1301	345
 style:dexpi-instruments	1	0	2	0
 style:district-register	524	39	1303	345
 style:honeywell	568	0	495	199
@@ -1365,7 +1365,7 @@ style:isa51	500	164	1575	199
 style:opaque-column	0	0	3	0
 style:padim-process	70	0	0	0
 style:rockwell	1039	5	1195	199
-style:shift-log	501	64	1301	345
+style:shift-log	500	65	1301	345
 style:siemens-db	860	1	1378	199
 style:ua-di	0	0	46	46
 

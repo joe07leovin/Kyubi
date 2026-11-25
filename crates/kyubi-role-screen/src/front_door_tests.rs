@@ -4325,14 +4325,8 @@ fn site_tags_preselects_each_position_and_reads_the_measures() {
             .and_then(|v| v.measure.clone())
             .map(|m| (m.measure, m.unit))
     };
-    assert_eq!(
-        measure("frequency"),
-        Some(("frequency".into(), Some("Hz".into())))
-    );
-    assert_eq!(
-        measure("busVoltage"),
-        Some(("voltage".into(), Some("V".into())))
-    );
+    assert_eq!(measure("frequency"), Some(("frequency".into(), None)));
+    assert_eq!(measure("busVoltage"), Some(("voltage".into(), None)));
     assert_eq!(measure("pHValue"), Some(("ph".into(), Some("pH".into()))));
     assert_eq!(
         measure("actuDayRunTime").map(|m| m.0),
