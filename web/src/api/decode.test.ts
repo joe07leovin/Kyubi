@@ -9,7 +9,12 @@ import * as d from './decode';
 
 describe('the engine contract', () => {
   it('has exactly the error codes the engine has', () => {
-    expect([...d.errorCodes].sort()).toEqual([...contract.errors].sort());
+    expect([...d.errorCodes].sort()).toEqual([...contract.errors, 'refused'].sort());
+  });
+  it('reads a stated reason: its code and plain sentence, and as a job\'s failure', () => {
+    expect(d.decode(d.refusal, contract.refusal)).toEqual({ error: 'refused', code: 'required_level_empty', message: contract.refusal.message });
+    expect(contract.reasons.length).toBeGreaterThan(0);
+    expect(d.decode(d.progress, contract.failed)).toEqual({ state: 'failed', error: 'refused' });
   });
   it('decodes every view the engine sends', () => {
     expect(d.decode(d.screenSettings, contract.screens).page_items).toBe(contract.screens.page_items);

@@ -1864,7 +1864,7 @@ impl SetupDraft {
         max_bytes: NonZeroUsize,
         packages: &[AdapterChoice],
     ) -> Result<Self, crate::Error> {
-        let invalid = crate::Error::InvalidRequest;
+        let invalid = crate::Error::Refused(crate::Reason::SetupValueInvalid);
         let mut next = self.clone();
         let change = DraftChange {
             by: by.as_str().to_owned(),
@@ -2104,7 +2104,7 @@ impl SetupDraft {
                         .chain(&self.outputs)
                         .any(|c| c.test.as_ref().is_none_or(|t| !t.ok))
                 {
-                    return Err(invalid);
+                    return Err(crate::Reason::SetupNotReady.into());
                 }
                 return Ok(next);
             }
@@ -2368,7 +2368,7 @@ mod setup_tests {
             SetupDraft::default()
                 .edited(&edit, &by(), 1, MAX, &[])
                 .err(),
-            Some(crate::Error::InvalidRequest)
+            Some(crate::Error::Refused(crate::Reason::SetupValueInvalid))
         );
     }
 
@@ -2441,7 +2441,7 @@ mod setup_tests {
             let edit = SetupEdit::SiteName { name: name.into() };
             assert_eq!(
                 SetupDraft::default().edited(&edit, &by(), 1, MAX, &[]),
-                Err(crate::Error::InvalidRequest),
+                Err(crate::Error::Refused(crate::Reason::SetupValueInvalid)),
                 "{name:?}"
             );
         }
@@ -2474,7 +2474,7 @@ mod setup_tests {
         ] {
             assert_eq!(
                 pick(hostile),
-                Err(crate::Error::InvalidRequest),
+                Err(crate::Error::Refused(crate::Reason::SetupValueInvalid)),
                 "{hostile:?}"
             );
         }
@@ -2514,7 +2514,10 @@ mod setup_tests {
             BTreeMap::from([("host".to_owned(), "127.0.0.1".to_owned())])
         );
         // The same name twice, a name that is not a log identity, a wrong direction, an unknown package.
-        assert_eq!(edit(&d, add.clone()), Err(crate::Error::InvalidRequest));
+        assert_eq!(
+            edit(&d, add.clone()),
+            Err(crate::Error::Refused(crate::Reason::SetupValueInvalid))
+        );
         for (id, direction, adapter) in [
             ("Press 1", Direction::In, "reader"),
             ("p2", Direction::Out, "reader"),
@@ -2547,7 +2550,7 @@ mod setup_tests {
         ] {
             assert_eq!(
                 edit(&d, set(field, value)),
-                Err(crate::Error::InvalidRequest),
+                Err(crate::Error::Refused(crate::Reason::SetupValueInvalid)),
                 "{field}={value}"
             );
         }
@@ -2575,7 +2578,7 @@ mod setup_tests {
         // Typing a secret into a field not declared secret is refused.
         assert_eq!(
             edit(&d, secret("host", Some("hunter2"))),
-            Err(crate::Error::InvalidRequest)
+            Err(crate::Error::Refused(crate::Reason::SetupValueInvalid))
         );
         let kept = edit(&d, secret("password", Some("hunter2"))).unwrap();
         let text = serde_json::to_string(&kept).unwrap();
@@ -2636,7 +2639,10 @@ mod setup_tests {
             )
         };
         assert_eq!(pick("D:100").unwrap().sources[0].points, ["D:100"]);
-        assert_eq!(pick("D:999"), Err(crate::Error::InvalidRequest));
+        assert_eq!(
+            pick("D:999"),
+            Err(crate::Error::Refused(crate::Reason::SetupValueInvalid))
+        );
     }
 }
 

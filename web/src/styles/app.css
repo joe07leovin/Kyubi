@@ -722,9 +722,12 @@ button.step-item:hover .t { color: var(--accent-primary); }
 .pkg[aria-pressed='true'] small, .pkg[aria-pressed='true'] .pkg-text { color: var(--sel-fg); }
 .pkg-icon { grid-row: span 3; padding-top: var(--space-1); }
 .pkg-icon .adapter-icon { width: var(--adapter-icon); height: var(--adapter-icon); }
-.pkg-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
+/* Title, then the version on one line: a long title wraps first, and when both cannot share the
+   line the version goes under it (it used to shrink to one character a line). */
+.pkg-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 var(--space-2); }
+.pkg-top .pkg-title { flex: 1 1 auto; min-width: 0; }
 .pkg-title { font-weight: var(--weight-strong); }
-.pkg-top small { font: var(--type-caption); color: var(--text-muted); overflow-wrap: anywhere; }
+.pkg-top small { flex: none; font: var(--type-caption); color: var(--text-muted); white-space: nowrap; }
 .pkg-text { font: var(--type-body-sm); color: var(--text-secondary); }
 .pkg-tags { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .pkg-tags span { padding: 0 var(--space-1); border: var(--rule) solid var(--edge-2); border-radius: var(--radius-sm); background: var(--bg-1); font: var(--type-caption); }
@@ -1254,9 +1257,13 @@ h3.caption, .flow-heading, .flow-heading:last-child, .field-label, th, dt, .fact
 .positions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(var(--card-min), 100%), 1fr)); gap: var(--space-3); align-items: start; }
 .position-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-3); border: var(--rule) solid var(--edge-3); border-radius: var(--radius-card); background: var(--bg-3); min-width: 0; }
 .position-role { width: auto; max-width: 100%; font-weight: var(--weight-strong); }
-.position-values { display: grid; grid-template-columns: fit-content(calc(100% / 3)) minmax(0, 1fr) max-content; gap: var(--space-1) var(--space-2); align-items: center; width: 100%; }
+.position-values { display: grid; grid-template-columns: fit-content(calc(100% / 3)) minmax(var(--meaning-min), 1fr) max-content; gap: var(--space-1) var(--space-2); align-items: center; width: 100%; }
+/* Each value is one row of the grid (value | meaning | count or unit); what the dictionary reads
+   in it is one line under its meaning, across the meaning and count columns, never a cell of its
+   own (it used to push every later row one cell along). */
 .position-value { display: contents; }
-.position-value .input { width: 100%; min-width: 0; min-height: var(--control); }
+.position-value .input { width: 100%; min-width: var(--meaning-min); min-height: var(--control); }
+.position-measure { grid-column: 2 / -1; min-width: 0; margin-top: calc(-1 * var(--space-1)); font: var(--type-caption); color: var(--text-secondary); }
 .position-value .figure { text-align: end; }
 .fit-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(var(--column-min), 100%), 1fr)); gap: var(--space-3); }
 .fit-half { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-card); background: var(--bg-3); }

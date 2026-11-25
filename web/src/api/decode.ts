@@ -179,11 +179,25 @@ export const errorCodes: readonly ErrorCode[] = [
   'unsupported',
   'unavailable',
   'audit_unavailable',
+  'refused',
 ];
 
-export const errorCode = oneOf(errorCodes);
+const word = oneOf(errorCodes);
+/** A refusal word; a stated reason (`{"refused": code}` in a job's failure) is `refused`. */
+export const errorCode: Decoder<ErrorCode> = (value, path) => (isRecord(value) && typeof value.refused === 'string' ? 'refused' : word(value, path));
 
-export const refusal = object<{ error: ErrorCode }>({ error: errorCode });
+/** The engine's refusal body: its word, and for a stated reason its code and plain sentence. */
+export const refusal: Decoder<{ readonly error: ErrorCode; readonly code: string | null; readonly message: string | null }> = (value, path) => {
+  if (!isRecord(value)) {
+    throw new ShapeError(path);
+  }
+  const error = errorCode(value.error, `${path}.error`);
+  return {
+    error,
+    code: error === 'refused' && typeof value.code === 'string' ? value.code : null,
+    message: error === 'refused' && typeof value.message === 'string' ? value.message : null,
+  };
+};
 
 export const screenSettings = object<ScreenSettings>({
   refresh_ms: count,

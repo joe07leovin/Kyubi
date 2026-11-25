@@ -329,6 +329,10 @@ fn samples() -> serde_json::Value {
     };
     let mut samples = serde_json::json!({
         "errors": Error::ALL,
+        // A stated reason: the refusal body the front door sends, and a job's failure.
+        "refusal": {"error": "refused", "code": Reason::RequiredLevelEmpty, "message": Reason::RequiredLevelEmpty.to_string()},
+        "reasons": Reason::ALL,
+        "failed": Progress::Failed { error: Error::Refused(Reason::NotPlaced) },
         "screens": ScreenSettings {
             refresh_ms: std::num::NonZeroU64::new(2000).unwrap(),
             page_items: NonZeroUsize::new(100).unwrap(),

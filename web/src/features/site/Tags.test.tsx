@@ -85,7 +85,10 @@ describe('Site › Tags', () => {
     expect(screen.getByLabelText<HTMLInputElement>(t.meaningOf('PK2')).value).toBe('Packing 2');
     expect(screen.getByText('rpm')).toBeTruthy();
     expect(screen.getByText(t.proposed('the last part of every name: what is measured', 'high'))).toBeTruthy();
-    expect(screen.getByText(t.measureOf('speed', 'rpm')).getAttribute('title')).toBe('the dictionary reads speed in SPD');
+    // One line under its value: the text whole on hover, the line saying why.
+    const measured = screen.getByText(t.measureOf('speed', 'rpm'));
+    expect(measured.getAttribute('title')).toBe('speed, rpm');
+    expect(measured.closest('.position-measure')?.getAttribute('title')).toBe('the dictionary reads speed in SPD');
     expect(screen.getByText(t.fit(2))).toBeTruthy();
     expect(screen.getByText(t.misfit(1))).toBeTruthy();
     expect(screen.getByText('Dublin › Packing 2 › Pump 101 › speed')).toBeTruthy();
@@ -99,6 +102,16 @@ describe('Site › Tags', () => {
     expect(await screen.findByText(t.kindsFound)).toBeTruthy();
     expect(screen.getByText(t.kindFound('Pump', 64))).toBeTruthy();
     expect(screen.getByText(t.kindFound('Valve', 81))).toBeTruthy();
+  });
+
+  it('says why Place all was refused, in the engine\'s own sentence', async () => {
+    window.location.hash = '#/site?tab=tags';
+    const said = 'A level every tag needs is empty: name a position as it, or give the site\'s value in set-up.';
+    const { node } = engineFor(engine({ '/v1/context/review': () => ({ status: 400, body: { error: 'refused', code: 'required_level_empty', message: said } }) }), <SiteScreen />);
+    render(node);
+    fireEvent.click(await screen.findByRole('button', { name: t.placeAll(2) }));
+    expect(await screen.findByText(said)).toBeTruthy();
+    expect(screen.queryByText(en.refused.invalid_request)).toBeNull();
   });
 
   it('re-reads the pattern as a meaning is changed, and places all that fit as one change with undo', async () => {
@@ -123,6 +136,32 @@ describe('Site › Tags', () => {
       expect(fake.calls.filter((c) => c.path === '/v1/context/review').at(-1)?.body.edit).toEqual({ edit: 'unplace', tags: [plc('DB10.0'), plc('DB10.1')] });
     });
     expect(await screen.findByText(t.undone(2))).toBeTruthy();
+  });
+
+  it('says how many were placed from the first moment, never "0 placed" while the list is read again', async () => {
+    window.location.hash = '#/site?tab=tags';
+    // Once placed, the list is slow to come back: the line must already say how many.
+    let applied = false;
+    const routes = engine();
+    const list = routes['look:tag_pattern'];
+    const { node } = engineFor({
+      ...routes,
+      '/v1/context/apply': () => { applied = true; return { status: 200, body: { id: 'change-1' } }; },
+      'look:tag_pattern': (body) => (applied ? 'hang' : list(body)),
+    }, <SiteScreen />);
+    const { container } = render(node);
+    const place = await screen.findByRole('button', { name: t.placeAll(2) });
+    // Every text the status line shows, from the press to the end.
+    const shown: string[] = [];
+    const watch = new MutationObserver(() => {
+      const said = container.querySelector('.said')?.textContent ?? '';
+      if (said !== '') { shown.push(said); }
+    });
+    watch.observe(container, { subtree: true, childList: true, characterData: true });
+    fireEvent.click(place);
+    expect(await screen.findByText(t.placed(2))).toBeTruthy();
+    watch.disconnect();
+    expect(shown.some((said) => said.includes(t.placed(0))), shown.join(' | ')).toBe(false);
   });
 
   it('keeps the pattern and leaves placement available when a fitting page fails', async () => {

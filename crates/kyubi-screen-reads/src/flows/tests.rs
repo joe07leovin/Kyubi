@@ -99,6 +99,23 @@ fn readings_per_second_cover_the_last_whole_seconds_only() {
 }
 
 #[test]
+fn a_source_that_started_moments_ago_is_rated_over_the_seconds_it_has_read() {
+    // Started part way through a second, then 10 readings a second: rated over the 2 whole
+    // seconds after its first, 10 a second, not spread over the 10 s window (the walk saw
+    // 0.0 /s while about 10 a second arrived).
+    let records: Vec<_> = (0..25)
+        .map(|i| reading("press-1", NOW - 2_500 + i * 100))
+        .collect();
+    let view = fed(records).view("press-1", NOW).unwrap();
+    assert_eq!((view.window_readings, view.window_s), (20, 2));
+    // In its first second there is no whole second yet: no rate.
+    let first = fed(vec![reading("press-1", NOW + 10)])
+        .view("press-1", NOW + 20)
+        .unwrap();
+    assert_eq!((first.window_readings, first.window_s), (0, 0));
+}
+
+#[test]
 fn a_reopen_after_a_fault_is_a_reconnect_a_clean_restart_is_not() {
     let flows = fed(vec![
         life("press-1", NOW - 10 * HOUR, SourceTransition::Opened),

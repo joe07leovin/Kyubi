@@ -268,6 +268,8 @@ pub(crate) struct Plant {
     state: Mutex<State>,
     /// Site › Tags: the EXAMPLE schema's levels, the ways to confirm, the syntax settings.
     tag_levels: Vec<ColumnView>,
+    /// The place levels in order, the measured one last (the EXAMPLE schema's).
+    tag_hierarchy: Vec<String>,
     tag_evidence: Vec<EvidenceView>,
     syntax: kyubi_syntax::Settings,
 }
@@ -360,6 +362,10 @@ impl Plant {
             });
         }
         Self {
+            tag_hierarchy: crate::fake_tags::LEVELS
+                .iter()
+                .map(|(id, _)| (*id).to_owned())
+                .collect(),
             tag_levels: crate::fake_tags::LEVELS
                 .iter()
                 .map(|(c, h)| ColumnView {
@@ -1801,8 +1807,8 @@ impl Plant {
             evidence: &self.tag_evidence,
             settings: &self.syntax,
             view: Self::view(state),
-            hierarchy: &[],
-            measure: &|_| None,
+            hierarchy: &self.tag_hierarchy,
+            measure: &crate::fake_tags::measure,
             needed: &[],
             site_wide: &[],
         }

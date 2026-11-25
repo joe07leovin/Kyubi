@@ -466,6 +466,41 @@ describe('design-system gate', () => {
     });
   }
 
+  it('adapter cards keep their version on one line beside or under the title, at 1280 and 1024', () => {
+    login('/#/setup?step=sources');
+    for (const [width, height] of [[1280, 720], [1024, 768]] as const) {
+      cy.viewport(width, height);
+      cy.get('.pkg-top small').should('have.length.at.least', 1).each(($version) => {
+        const element = $version[0];
+        const line = parseFloat(getComputedStyle(element).lineHeight) || 16;
+        expect(element.getBoundingClientRect().height, `"${$version.text()}" is one line at ${String(width)}`).to.be.at.most(line * 1.5);
+        expect(element.scrollWidth, `"${$version.text()}" is not cut at ${String(width)}`).to.be.at.most(element.clientWidth + 1);
+      });
+    }
+  });
+
+  it('Site › Tags position cards: value, meaning and count on one row, the measure under it, nothing overlapping', () => {
+    login('/#/site?tab=tags');
+    for (const [width, height] of [[1280, 720], [1024, 768]] as const) {
+      cy.viewport(width, height);
+      cy.get('.position-card').should('have.length.at.least', 3);
+      // The signal position carries what the dictionary reads in each value.
+      cy.get('.position-measure').should('have.length.at.least', 1);
+      cy.get('.position-values').each(($values) => {
+        const parts = $values.find('.position-value > *').toArray().map((e) => ({ e, r: e.getBoundingClientRect() }));
+        for (const [i, a] of parts.entries()) {
+          for (const b of parts.slice(i + 1)) {
+            const overlap = a.r.left < b.r.right - 1 && b.r.left < a.r.right - 1 && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1;
+            expect(overlap, `"${a.e.textContent}" and "${b.e.textContent}" overlap at ${String(width)}`).to.equal(false);
+          }
+        }
+        for (const input of $values.find('input').toArray()) {
+          expect(input.getBoundingClientRect().width, `a meaning field at ${String(width)}`).to.be.at.least(96);
+        }
+      });
+    }
+  });
+
   it('grows every box with long site, box, adapter and signal names; nothing is cut or overflows', () => {
     const long = 'Northern-packaging-hall-line-12-filler-and-capper-main-controller';
     cy.intercept('POST', '/v1/look', (request) => {

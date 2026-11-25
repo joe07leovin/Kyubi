@@ -456,10 +456,22 @@ fn hostile_changes_are_refused_and_audited_and_nothing_changes() {
             review(&ports, &alice, change(view.view, confirm(missing))).await,
             Err(api::Error::NotFound)
         );
-        for (column, value) in [
-            ("not-a-column".to_owned(), "x".to_owned()),
-            (view.columns[0].column.clone(), "line\nbreak".to_owned()),
-            (view.columns[0].column.clone(), "x".repeat(10_000)),
+        for (column, value, why) in [
+            (
+                "not-a-column".to_owned(),
+                "x".to_owned(),
+                api::Reason::LevelNotInSchema,
+            ),
+            (
+                view.columns[0].column.clone(),
+                "line\nbreak".to_owned(),
+                api::Reason::ValueNotPlain,
+            ),
+            (
+                view.columns[0].column.clone(),
+                "x".repeat(10_000),
+                api::Reason::ValueNotPlain,
+            ),
         ] {
             let edit = api::MappingEdit::Correct {
                 evidence: String::new(),
@@ -468,7 +480,7 @@ fn hostile_changes_are_refused_and_audited_and_nothing_changes() {
             };
             assert_eq!(
                 review(&ports, &alice, change(view.view, edit)).await,
-                Err(api::Error::InvalidRequest)
+                Err(api::Error::Refused(why))
             );
         }
         // A review is bound to its person and used once.
@@ -4499,4 +4511,62 @@ fn a_name_its_check_refuses_says_what_is_missing_and_is_not_proposed() {
         &schema,
     );
     assert_eq!(said, format!("Missing: {}", schema.label(&equipment)));
+}
+
+/// A refused Place says why (owner 2026-11-25): a level the schema does not have, and a level
+/// every tag needs left empty, each as its stated reason, never a bare "not valid".
+#[test]
+fn a_refused_place_says_why() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill_with(dir.path(), config_with(dir.path(), &["isa95"]));
+    let context = kyubi_collector::workspace::load(&config).unwrap().context;
+    let schema = context.mapping_schema().unwrap();
+    let mut rows = kyubi_mapping_csv::read_mapping_with(&schema, &mapping_bytes(&config)).unwrap();
+    for (i, row) in rows.iter_mut().enumerate() {
+        row.tag_name = format!("DEV{}/{}", i / 3, ["PV", "busVoltage", "frequency"][i % 3]);
+        for column in schema.edit_fields() {
+            row.set_cell(column, String::new());
+        }
+        row.guessed.clear();
+    }
+    let renamed = dir.path().join("renamed.csv");
+    let metadata = kyubi_context::mapping_revision::ExportMetadata {
+        base_digest: kyubi_collector::mapping_commit::head_digest(&kyubi_collector::state::store(
+            &config,
+        ))
+        .unwrap(),
+        captured_at: "2025-11-17T00:00:00Z".into(),
+    };
+    std::fs::write(
+        &renamed,
+        kyubi_mapping_csv::write_mapping_with_metadata(&schema, &rows, Some(&metadata)).unwrap(),
+    )
+    .unwrap();
+    import(&config, &renamed, "setup");
+    let ports = ports(&config);
+    let place = |roles: [&str; 2]| {
+        let mut pattern = tag_pattern(&ports, None, api::TagShow::Fit).pattern;
+        for (position, role) in pattern.positions.iter_mut().zip(roles) {
+            role.clone_into(&mut position.role);
+        }
+        let view = tag_pattern(&ports, Some(pattern.clone()), api::TagShow::Fit);
+        let edit = api::MappingEdit::Place {
+            pattern,
+            tags: vec![],
+            count: view.fit,
+            digest: view.fit_digest,
+            cells: Default::default(),
+            evidence: String::new(),
+        };
+        run(review(&ports, &person("tester"), change(view.view, edit)))
+    };
+    assert_eq!(
+        place(["no-such-level", "signal"]).err(),
+        Some(api::Error::Refused(api::Reason::LevelNotInSchema))
+    );
+    // The area and the site are required by ISA-95; the names give only machines and signals.
+    assert_eq!(
+        place(["equipment", "signal"]).err(),
+        Some(api::Error::Refused(api::Reason::RequiredLevelEmpty))
+    );
 }

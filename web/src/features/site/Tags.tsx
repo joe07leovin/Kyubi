@@ -7,7 +7,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import type { NamePattern, PatternColumn, PatternRow, TagPatternView, TagRef, TagShow } from '../../api/types';
 import { queryKeys } from '../../api/queryKeys';
-import { operation, useEngineChange, type Outcome } from '../../app/change';
+import { operation, useEngineChange, type Outcome, refusedText } from '../../app/change';
 import { useEngine, usePages, usePoll, type Pages } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { useUrlState } from '../../app/url';
@@ -103,10 +103,12 @@ function usePlacing(): Placing {
   const [last, setLast] = useState<readonly TagRef[]>([]);
   const [undone, setUndone] = useState(0);
   const finish = async (outcome: Outcome, placed: readonly TagRef[]) => {
+    // The outcome and what it placed together, before the list is read again: the line says
+    // how many from the first moment (it used to say "0 tags placed" until the refresh ended).
     setBusy(false);
     setSaid(outcome);
-    await cache.invalidateQueries({ queryKey: queryKeys.engine });
     setLast(outcome.kind === 'done' ? placed : []);
+    await cache.invalidateQueries({ queryKey: queryKeys.engine });
   };
   /** Every waiting tag that fits, page by page, so a placing of all of them can be undone. */
   const fitting = async (pattern: NamePattern): Promise<TagRef[]> => {
@@ -233,7 +235,7 @@ function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch, pa
       <div className="said" role="status">
         {placing.said === null ? null : placing.said.kind === 'done' ? (
           <p className="undo-line">{t.placed(placing.last.length)}{' '}<button type="button" className="linkish" disabled={placing.busy || placing.last.length === 0} onClick={() => { placing.undo(view); }}>{t.undo}</button></p>
-        ) : <p role="alert">{placing.said.kind === 'refused' ? en.refused[placing.said.code] : en.unreachable.title}</p>}
+        ) : <p role="alert">{placing.said.kind === 'refused' ? refusedText(placing.said) : en.unreachable.title}</p>}
         {placing.undone > 0 ? <p className="undo-line">{t.undone(placing.undone)}</p> : null}
       </div>
       {rows.length === 0 ? <EmptyState text={t.noRows} /> : (
@@ -335,7 +337,7 @@ function PositionCard({ at, column, view, role, meanings, onRole, onMeaning }: {
             <Truncate text={v.value} mono />
             <input className="input" aria-label={t.meaningOf(v.value)} value={meanings[v.value] ?? v.meaning} onChange={(e) => { onMeaning(v.value, e.target.value); }} />
             <span className="figure">{units ? (v.unit ?? '') : en.count(v.count)}</span>
-            {v.measure === null ? null : <span className="help" title={v.measure.reason}>{t.measureOf(v.measure.measure, v.measure.unit)}</span>}
+            {v.measure === null ? null : <span className="position-measure" title={v.measure.reason}><Truncate text={t.measureOf(v.measure.measure, v.measure.unit)} /></span>}
           </div>
         ))}
       </div>
