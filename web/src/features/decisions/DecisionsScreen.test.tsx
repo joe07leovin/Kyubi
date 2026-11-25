@@ -48,6 +48,18 @@ describe('Decisions', () => {
     // A group of two or more: its count and one action for all of them.
     expect(press.textContent).toContain(d.groupCount(2));
     expect(within(table).getByRole('button', { name: d.confirmGroup(2, 'press-1') })).toBeTruthy();
+    // The group reads as one block: its own body, a gap row first, then its head, then its tags
+    // inset under it; the group's Confirm stays on the head row, and a lone row is outside.
+    const block = press.closest('tbody');
+    expect(block?.classList.contains('decision-block')).toBe(true);
+    expect(block?.firstElementChild?.classList.contains('decision-gap')).toBe(true);
+    expect(block?.firstElementChild?.getAttribute('aria-hidden')).toBe('true');
+    expect(press.closest('tr')?.classList.contains('decision-group')).toBe(true);
+    const head = press.closest('tr');
+    if (head === null || block === null) throw new Error('the group has no head row or block');
+    expect(within(head).getByRole('button', { name: d.confirmGroup(2, 'press-1') })).toBeTruthy();
+    expect(within(block).getByText('TT101_PV').closest('tbody')).toBe(block);
+    expect(lone?.closest('tbody')?.classList.contains('decision-block')).toBe(false);
     // One header row, one header cell per column.
     const heads = table.querySelectorAll('thead tr');
     expect(heads).toHaveLength(1);

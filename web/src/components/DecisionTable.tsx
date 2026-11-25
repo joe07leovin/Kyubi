@@ -72,24 +72,25 @@ export function DecisionTable({ view, onCorrect, onConfirm }: {
     <table className="decisions">
       <caption className="sr-only">{d.names}</caption>
       <thead><tr className="decisions-head"><th scope="col">{d.columns.what}</th><th scope="col">{d.columns.proposes}</th><th scope="col">{d.columns.sure}</th><th scope="col" className="end"><span className="sr-only">{d.columns.action}</span></th></tr></thead>
-      <tbody>
-        {[...groups.entries()].map(([machine, tags]) => {
+      {[...groups.entries()].map(([machine, tags]) => {
           if (tags.length === 1) {
             const [only] = tags;
-            return only === undefined ? null : row(only, true);
+            return only === undefined ? null : <tbody key={machine}>{row(only, true)}</tbody>;
           }
           const ready = tags.filter(confirmable);
+          // A group reads as one block: a gap above it, then its head and its tags on one tint,
+          // the tags inset under the head.
           return (
-            <Fragment key={machine}>
+            <tbody key={machine} className="decision-block">
+              <tr className="decision-gap" aria-hidden="true"><td colSpan={4} /></tr>
               <tr className="decision-group">
                 <th colSpan={3} scope="colgroup"><span className="kind">{d.groupCount(tags.length)}</span><strong>{machine}</strong><span className="help">{why(tags)}</span></th>
                 <td className="end">{ready.length === 0 ? null : <button type="button" className="btn-2" onClick={() => { onConfirm(ready); }}>{d.confirmGroup(ready.length, machine)}</button>}</td>
               </tr>
               {tags.map((tag) => row(tag, false))}
-            </Fragment>
+            </tbody>
           );
         })}
-      </tbody>
     </table>
   );
 }

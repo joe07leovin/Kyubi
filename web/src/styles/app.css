@@ -928,10 +928,19 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .flow-add { font: var(--type-body-sm); font-weight: var(--weight-strong); padding: 0 var(--space-3); }
 /* Decisions (v27 decisions.html): groups by machine, the reason once, one action per row. */
 .decisions { width: 100%; }
-.decision-group > th { padding-top: var(--space-4); text-align: start; font: var(--type-body); color: var(--text-primary); }
+.decision-group > th { padding-top: var(--space-3); text-align: start; font: var(--type-body); color: var(--text-primary); }
 .decision-group .kind { margin-inline-end: var(--space-2); font: var(--type-caption); color: var(--text-secondary); }
 .decision-group strong { margin-inline-end: var(--space-3); font-weight: var(--weight-strong); }
 .decision-group .help { font-weight: var(--weight-regular); }
+/* A group of two or more tags: one block on the inset tint, a gap above it, its tags inset by
+   the standard indent step under the group line and given more room per row. */
+.decision-block > tr > th,
+.decision-block > tr > td { background: var(--layer-panel); }
+.decision-block > tr:not(.decision-group, .decision-gap, .detail-row) > td { padding-block: var(--space-3); }
+.decision-block > tr:not(.decision-group, .decision-gap) > td:first-child { padding-left: calc(var(--space-4) + var(--indent-tree)); }
+.decision-block > .decision-group > th { padding-left: var(--space-3); }
+.decision-block > tr:not(.decision-gap) > td:last-child { padding-right: var(--space-3); }
+.decision-block > .decision-gap > td { height: var(--app-gap); padding: 0; border-bottom: 0; background: none; }
 .decision-what { overflow-wrap: anywhere; }
 .decision-why { display: block; margin-top: var(--space-1); }
 .decisions-head > th { white-space: nowrap; vertical-align: bottom; }
