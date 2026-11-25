@@ -249,6 +249,15 @@ fn header(name: &str, value: &str) -> Result<(HeaderName, HeaderValue), Error> {
     Ok((name, value))
 }
 
+/// A prepared target. URLs may contain a query credential and must never be logged.
+pub struct Prepared {
+    /// Exact target, after credential placement.
+    pub url: Url,
+    /// Validated headers with sensitive values marked.
+    pub headers: HeaderMap,
+    _permit: tokio::sync::OwnedSemaphorePermit,
+}
+
 /// The client. No `Debug` of its contents: it holds credentials.
 pub struct Client {
     http: reqwest::Client,
@@ -256,7 +265,7 @@ pub struct Client {
     settings: HttpSettings,
     headers: HeaderMap,
     auth: Authorizer,
-    capacity: Semaphore,
+    capacity: Arc<Semaphore>,
     rate: RateLimit,
     clock: Arc<dyn Clock>,
 }
@@ -339,8 +348,7 @@ impl Client {
             builder = builder.tls_certs_only(roots);
         }
         if let Some(mtls) = &config.mtls {
-            let certificate = secrets.resolve(&mtls.certificate)?;
-            let key = secrets.resolve(&mtls.key)?;
+            let (certificate, key) = mtls.material(secrets)?;
             let pem = zeroize::Zeroizing::new(
                 [certificate.expose(), "\n", key.expose()]
                     .concat()
@@ -356,7 +364,7 @@ impl Client {
         Ok(Self {
             http,
             base,
-            capacity: Semaphore::new(limits.max_in_flight.get()),
+            capacity: Arc::new(Semaphore::new(limits.max_in_flight.get())),
             rate: RateLimit::new(&settings.rate),
             settings,
             headers,
@@ -425,18 +433,57 @@ impl Client {
         Ok(target)
     }
 
-    async fn attempt(
+    /// Prepare a fixed-origin request for an external transport. Keep the result alive
+    /// until its response or stream ends so it occupies its configured in-flight slot.
+    pub async fn prepare(&self, path: Vec<String>) -> Result<Prepared, Error> {
+        let url = self.target(&Request::new(Method::Get, path))?;
+        self.prepare_target(&url, &HeaderMap::new()).await
+    }
+
+    /// Issue one HTTP/1.1 upgrade over this client's authenticated TLS connection.
+    /// The concrete protocol constructs and verifies its handshake headers.
+    /// Redirects must be disabled, so the handshake always refers to the prepared target.
+    pub async fn upgrade(
         &self,
-        method: Method,
-        target: &Url,
-        headers: &HeaderMap,
-        body: Option<&Body>,
-        timeout: Option<Duration>,
-    ) -> Result<Response, Error> {
+        path: Vec<String>,
+        handshake: HeaderMap,
+    ) -> Result<reqwest::Response, Error> {
+        if self.settings.limits.max_redirects != 0 {
+            return Err(Error::Config("upgrades require zero redirects"));
+        }
+        let prepared = self.prepare(path).await?;
+        let mut headers = prepared.headers;
+        for name in handshake.keys() {
+            if headers.contains_key(name) {
+                return Err(Error::Config("duplicate upgrade header"));
+            }
+        }
+        headers.extend(handshake);
+        let reply = self
+            .http
+            .get(prepared.url)
+            .version(reqwest::Version::HTTP_11)
+            .headers(headers)
+            .send()
+            .await
+            .map_err(classify)?;
+        let header_bytes = reply.headers().iter().fold(0usize, |total, (key, value)| {
+            total
+                .saturating_add(key.as_str().len())
+                .saturating_add(value.len())
+        });
+        if header_bytes > self.settings.limits.response_header_bytes.get() {
+            return Err(Error::Budget("response headers"));
+        }
+        Ok(reply)
+    }
+
+    async fn prepare_target(&self, target: &Url, headers: &HeaderMap) -> Result<Prepared, Error> {
         self.rate.acquire(self.clock.as_ref()).await?;
-        let _permit = self
+        let permit = self
             .capacity
-            .acquire()
+            .clone()
+            .acquire_owned()
             .await
             .map_err(|_| Error::Config("the client is closed"))?;
         let mut url = target.clone();
@@ -455,6 +502,27 @@ impl Client {
             }
             None => {}
         }
+        Ok(Prepared {
+            url,
+            headers: request_headers,
+            _permit: permit,
+        })
+    }
+
+    async fn attempt(
+        &self,
+        method: Method,
+        target: &Url,
+        headers: &HeaderMap,
+        body: Option<&Body>,
+        timeout: Option<Duration>,
+    ) -> Result<Response, Error> {
+        let prepared = self.prepare_target(target, headers).await?;
+        let Prepared {
+            url,
+            headers: request_headers,
+            _permit,
+        } = prepared;
         let mut request = self
             .http
             .request(method.wire(), url)
@@ -485,6 +553,21 @@ impl Client {
     /// # Errors
     /// Target, budget, transport, TLS, timeout, rate-limit or authentication failures.
     pub async fn send(&self, request: &Request) -> Result<Response, Error> {
+        self.dispatch(request, true).await
+    }
+
+    /// Submit exactly once, including on a rejected OAuth token or Retry-After.
+    /// Configure zero redirects for a write connection to prevent redirect replay.
+    pub async fn send_once(&self, request: &Request) -> Result<Response, Error> {
+        if self.settings.limits.max_redirects != 0 {
+            return Err(Error::Config(
+                "single-attempt writes require zero redirects",
+            ));
+        }
+        self.dispatch(request, false).await
+    }
+
+    async fn dispatch(&self, request: &Request, replay: bool) -> Result<Response, Error> {
         let method = request.method.unwrap_or(Method::Get);
         let target = self.target(request)?;
         let mut headers = HeaderMap::new();
@@ -502,6 +585,17 @@ impl Client {
             if !crate::template::header_value_ok(&body.content_type) {
                 return Err(Error::Config("the content type is invalid"));
             }
+        }
+        if !replay {
+            return self
+                .attempt(
+                    method,
+                    &target,
+                    &headers,
+                    request.body.as_ref(),
+                    request.timeout,
+                )
+                .await;
         }
         let mut retry = Retry::new(&self.settings.retry);
         let mut renewed = false;

@@ -78,6 +78,16 @@ pub struct Mtls {
     pub key: SecretRef,
 }
 
+impl Mtls {
+    /// Resolve the certificate and private key for a protocol-specific TLS stack.
+    pub fn material(&self, secrets: &Secrets) -> Result<(SecretValue, SecretValue), Error> {
+        Ok((
+            secrets.resolve(&self.certificate)?,
+            secrets.resolve(&self.key)?,
+        ))
+    }
+}
+
 impl Auth {
     /// Every reference this authentication uses.
     pub fn references(&self) -> Vec<&SecretRef> {

@@ -2941,12 +2941,20 @@ dependencies = [
 name = "kyubi-http-common"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "httpdate",
+ "kyubi-adapter-contract",
+ "kyubi-clr",
+ "kyubi-core",
  "kyubi-credentials",
+ "kyubi-fs",
  "kyubi-http-authorization",
  "kyubi-http-common",
+ "kyubi-package",
+ "kyubi-plant-source",
  "kyubi-retry",
  "kyubi-security",
+ "kyubi-write-process",
  "reqwest",
  "rustls",
  "serde",
