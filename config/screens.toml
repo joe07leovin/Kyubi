@@ -21,6 +21,8 @@ reviews = 64
 jobs = 64
 # Engine-owned changes, including queued/sealing work, independent of HTTP requests.
 change_workers = 4
+# Largest stored mapping the screens read; a larger one is refused, never read whole.
+mapping_bytes = 67108864
 cell_bytes = 256
 change_file = "kyubi-web.csv"
 # The reason kept with tags whose placing was undone on Site › Tags; they wait again.

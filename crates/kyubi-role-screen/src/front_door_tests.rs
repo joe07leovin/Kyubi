@@ -4601,3 +4601,109 @@ fn site_tags_places_metric_paths_as_proposed() {
     let after = tag_pattern(&ports, None, api::TagShow::Placed);
     assert_eq!(after.placed, rows.len() as u64 - 1);
 }
+
+/// Copies of the shipped schema and dictionary packs, selected by `config` instead (N10).
+fn own_packs(dir: &Path, config: &Path) -> (PathBuf, PathBuf) {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context");
+    let mut copies = Vec::new();
+    for (folder, table) in [("schema", "context"), ("dictionary", "dictionary")] {
+        let copy = dir.join(format!("own-{folder}"));
+        std::fs::create_dir_all(&copy).unwrap();
+        for entry in std::fs::read_dir(root.join(folder)).unwrap() {
+            let entry = entry.unwrap();
+            std::fs::copy(entry.path(), copy.join(entry.file_name())).unwrap();
+        }
+        let mut document: toml::Table =
+            toml::from_str(&std::fs::read_to_string(config).unwrap()).unwrap();
+        document[table]
+            .as_table_mut()
+            .unwrap()
+            .insert("directory".into(), copy.display().to_string().into());
+        std::fs::write(config, toml::to_string(&document).unwrap()).unwrap();
+        copies.push(copy);
+    }
+    (copies.remove(0), copies.remove(0))
+}
+
+fn edit(path: &Path, from: &str, to: &str) {
+    let text = std::fs::read_to_string(path).unwrap();
+    assert!(text.contains(from), "{} has no {from:?}", path.display());
+    std::fs::write(path, text.replacen(from, to, 1)).unwrap();
+}
+
+#[test]
+fn the_screens_view_names_every_semantic_input_and_reuses_an_unchanged_preparation() {
+    let dir = TempDir::new().unwrap();
+    // No stored collection yet: the schema and dictionary are read from their packs, live.
+    let config = config_in(dir.path());
+    let (schema, dictionary) = own_packs(dir.path(), &config);
+    let limit = NonZeroUsize::new(64 << 20).unwrap();
+    let view = |demo| super::revision(&config, demo, limit).unwrap().view;
+    let mut seen = vec![view(true)];
+    // Unchanged inputs: the same revision, and the same preparation without preparing again.
+    assert_eq!(view(true), seen[0]);
+    // Each input alone changes the revision; the configuration text stays as it is.
+    let text = std::fs::read(&config).unwrap();
+    // The site column's header, wherever the selected packs declare it.
+    for pack in ["isa95.toml", "isa95-isa88.toml", "isa51.toml"] {
+        let path = schema.join(pack);
+        let text = std::fs::read_to_string(&path).unwrap();
+        std::fs::write(
+            &path,
+            text.replace("header = \"Site\"", "header = \"Plant site\""),
+        )
+        .unwrap();
+    }
+    seen.push(view(true));
+    edit(
+        &dictionary.join("ont-001.toml"),
+        "description = \"",
+        "description = \"Changed: ",
+    );
+    seen.push(view(true));
+    // Configured sources: without the demo plant's channels.
+    seen.push(view(false));
+    assert_eq!(std::fs::read(&config).unwrap(), text);
+    let ports = ports(&config);
+    let first = ports.prepared().unwrap();
+    assert!(Arc::ptr_eq(&first, &ports.prepared().unwrap()));
+    assert_eq!(first.view, view(true));
+    // The stored mapping (its base): the demo plant exported and stored.
+    let file = dir.path().join("first.csv");
+    kyubi_base::commands::mapping_export::run(
+        &kyubi_base::role::RolePorts::default(),
+        &config,
+        &MappingExportArgs {
+            device: None,
+            demo_plant: true,
+            edge: None,
+            format: Some(MappingFormat::Csv),
+            out: Some(file.clone()),
+            keep: None,
+        },
+        |_, _| panic!("the demo export starts no package"),
+    )
+    .unwrap();
+    import(&config, &file, "setup");
+    seen.push(view(true));
+    for (i, input) in [
+        "schema pack",
+        "dictionary pack",
+        "configured sources",
+        "stored mapping",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert!(
+            !seen[..=i].contains(&seen[i + 1]),
+            "changing the {input} did not change the view"
+        );
+    }
+    // The cache follows: a fresh preparation for the new revision.
+    let second = ports.prepared().unwrap();
+    assert!(!Arc::ptr_eq(&first, &second));
+    assert_eq!(second.view, view(true));
+    // An oversize mapping is refused unread.
+    assert!(super::revision(&config, true, NonZeroUsize::new(1).unwrap()).is_err());
+}

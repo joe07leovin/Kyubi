@@ -58,6 +58,8 @@ pub(crate) struct Screens {
     pub jobs: NonZeroUsize,
     /// Changes admitted through sealing, queued work and actual completion.
     pub change_workers: NonZeroUsize,
+    /// Largest stored mapping the screens read (N10): a larger one is refused, never read whole.
+    pub mapping_bytes: NonZeroUsize,
     /// Longest value a correction may set.
     pub cell_bytes: NonZeroUsize,
     /// Access records waiting to be sealed.
@@ -183,6 +185,7 @@ impl Screens {
             "description_chars",
             "learning_pack_bytes",
             "change_workers",
+            "mapping_bytes",
         ] {
             if !table.contains_key(name) {
                 table.insert(
@@ -330,10 +333,12 @@ fn guessed_columns(row: &RawMappingRow) -> Vec<String> {
         .collect()
 }
 
-/// The stored mapping prepared for the screens; rebuilt when its bytes change.
+/// The stored mapping prepared for the screens, for one effective-context revision.
 struct Prepared {
     /// The site's dictionary, for what Site › Tags reads in a value.
     ontology: kyubi_context::mapping_ontology::Ontology,
+    /// The revision (N10): every semantic input the preparation used, not the mapping alone.
+    /// Reviews are made and checked against it.
     view: api::Digest,
     base: String,
     rows: Vec<RawMappingRow>,
@@ -417,17 +422,87 @@ fn flatten(
     Ok(())
 }
 
-fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
+/// Every semantic input of a preparation, read once and bounded (N10).
+struct Revision {
+    /// Digest of all of them: the cache key and the view reviews are made against.
+    view: api::Digest,
+    channels: kyubi_collector::channels::Channels,
+    configured: Vec<kyubi_core::SourceChannel>,
+    bytes: Vec<u8>,
+    base: String,
+}
+
+/// Read the effective context once: configuration and its collection and rules, the captured
+/// schema and dictionary, the configured sources, and the stored mapping (at most `limit`
+/// bytes, refused unread when larger).
+fn revision(config: &Path, demo: bool, limit: NonZeroUsize) -> anyhow::Result<Revision> {
     let channels = kyubi_collector::workspace::load(config)?;
-    let schema = channels.context.mapping_schema()?;
     let store = kyubi_collector::state::store(config);
     let held = kyubi_collector::mapping_bundle::current(&store)?;
-    let bytes = match std::fs::read(&held.mapping) {
-        Ok(bytes) => bytes,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+    let (bytes, found) = match std::fs::File::open(&held.mapping) {
+        Ok(file) => {
+            use std::io::Read as _;
+            let mut bytes = Vec::new();
+            let cap = u64::try_from(limit.get()).unwrap_or(u64::MAX);
+            file.take(cap.saturating_add(1))
+                .read_to_end(&mut bytes)
+                .context("cannot read the stored mapping")?;
+            if bytes.len() > limit.get() {
+                return Err(anyhow!(
+                    "the stored mapping is larger than mapping_bytes ({})",
+                    limit.get()
+                ));
+            }
+            (bytes, true)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (Vec::new(), false),
         Err(e) => return Err(e).context("cannot read the stored mapping"),
     };
-    let base = kyubi_collector::mapping_commit::head_digest(&store)?;
+    // As `mapping_commit::head_digest`, from the bytes already read.
+    let base = if !found && kyubi_collector::mapping_bundle::current_name(&store)?.is_none() {
+        "none".to_owned()
+    } else {
+        kyubi_collector::mapping_commit::digest_of(&bytes)
+    };
+    let configured = kyubi_base::mapping_import::configured_channels(&channels, demo)?;
+    let mut digest = Sha256::new();
+    let mut part = |label: &[u8], value: &[u8]| {
+        digest.update((label.len() as u64).to_be_bytes());
+        digest.update(label);
+        digest.update((value.len() as u64).to_be_bytes());
+        digest.update(value);
+    };
+    part(b"kyubi-screen-revision-v1", &[u8::from(demo)]);
+    // Configuration text, the stored collection and the pattern rules.
+    part(
+        b"collection",
+        kyubi_collector::workspace::collection_head(config, &store)?.as_bytes(),
+    );
+    part(b"mapping", &bytes);
+    // The captured schema and dictionary as loaded (their packs are files outside the
+    // configuration) and the configured sources; their renderings are ordered (B-tree maps).
+    part(b"schema", format!("{:?}", channels.context).as_bytes());
+    part(b"dictionary", format!("{:?}", channels.ontology).as_bytes());
+    part(b"configured", format!("{configured:?}").as_bytes());
+    let view = api::Digest(kyubi_core::Hash32::from_bytes(digest.finalize().into()));
+    Ok(Revision {
+        view,
+        channels,
+        configured,
+        bytes,
+        base,
+    })
+}
+
+fn prepare(revision: Revision) -> anyhow::Result<Prepared> {
+    let Revision {
+        view,
+        channels,
+        configured,
+        bytes,
+        base,
+    } = revision;
+    let schema = channels.context.mapping_schema()?;
     let rows = if bytes.is_empty() {
         Vec::new()
     } else {
@@ -453,7 +528,6 @@ fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
             header: schema.label(c).to_owned(),
         })
         .collect();
-    let configured = kyubi_base::mapping_import::configured_channels(&channels, demo)?;
     // Each unsure row as if answered Yes alone: what would the import's check still refuse?
     let mut problems = HashMap::new();
     for &i in &unsure {
@@ -503,7 +577,7 @@ fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
         configured: configured.clone(),
         weights,
         naming,
-        view: sha(&bytes),
+        view,
         base,
         rows,
         unsure,
@@ -1104,20 +1178,18 @@ impl Ports {
     }
 
     fn prepared(&self) -> Result<Arc<Prepared>, api::Error> {
-        let store = kyubi_collector::state::store(&self.config);
-        let held = kyubi_collector::mapping_bundle::current(&store)
-            .map_err(|_| api::Error::Unavailable)?;
-        let bytes = match std::fs::read(&held.mapping) {
-            Ok(bytes) => bytes,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-            Err(_) => return Err(api::Error::Unavailable),
-        };
-        let view = sha(&bytes);
+        // One bounded read of every semantic input; a hit reuses the preparation, a miss
+        // prepares from what was just read (never reading the mapping twice).
+        let revision =
+            revision(&self.config, self.demo, self.screens.mapping_bytes).map_err(|e| {
+                tracing::warn!("screens cannot read the effective context: {e:#}");
+                api::Error::Unavailable
+            })?;
         let mut cached = self.prepared.lock().map_err(|_| api::Error::Unavailable)?;
-        if let Some(found) = cached.as_ref().filter(|p| p.view == view) {
+        if let Some(found) = cached.as_ref().filter(|p| p.view == revision.view) {
             return Ok(found.clone());
         }
-        let fresh = Arc::new(prepare(&self.config, self.demo).map_err(|e| {
+        let fresh = Arc::new(prepare(revision).map_err(|e| {
             tracing::warn!("screens cannot read the mapping: {e:#}");
             api::Error::Unavailable
         })?);
