@@ -55,11 +55,22 @@ pub struct Look {
 pub struct Documents {
     budget: Budget,
     kept: BTreeMap<String, Kept>,
+    /// Versions whose evidence is still being sealed: hidden until all of it is in.
+    sealing: BTreeMap<String, Sealing>,
     not_kept: u64,
     /// Register decisions by (version, line): the latest.
     registers: BTreeMap<(String, u32), Decided>,
     /// Packs kept from confirmed registers, by name: the latest.
     packs: BTreeMap<String, String>,
+}
+
+/// A version being sealed in batches: what it will show, how many evidence records it said
+/// follow, and how many have come.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Sealing {
+    kept: Kept,
+    expected: u32,
+    taken: u32,
 }
 
 /// A register decision: action, name, point, by, at.
@@ -92,6 +103,7 @@ impl Documents {
                 document_bytes: settings.document_bytes,
             },
             kept: BTreeMap::new(),
+            sealing: BTreeMap::new(),
             not_kept: 0,
             registers: BTreeMap::new(),
             packs: BTreeMap::new(),
@@ -209,6 +221,7 @@ impl Documents {
             bytes: u64::try_from(bytes.len()).unwrap_or(u64::MAX),
             pages: read.pages,
             at_ms,
+            evidence: Some(u32::try_from(read.findings.len()).unwrap_or(u32::MAX)),
         }];
         records.extend(
             read.findings
@@ -231,28 +244,53 @@ impl Documents {
                 bytes,
                 pages,
                 at_ms,
+                evidence,
             } => {
-                if self.kept.len() >= self.budget.documents && !self.kept.contains_key(&version) {
-                    self.not_kept += 1;
+                if self.kept.contains_key(&version) {
                     return;
                 }
-                self.kept.entry(version.clone()).or_insert(Kept {
+                let kept = Kept {
                     name,
                     kind,
-                    version,
+                    version: version.clone(),
                     pages,
                     bytes,
                     at_ms,
                     findings: vec![],
                     decision: None,
                     links: vec![],
-                });
+                };
+                match evidence {
+                    // Sealed in batches: shown once all of its evidence is in. A second start
+                    // (the first was cut short and read again differently) starts it over.
+                    Some(expected) if expected > 0 => {
+                        self.sealing.insert(
+                            version,
+                            Sealing {
+                                kept,
+                                expected,
+                                taken: 0,
+                            },
+                        );
+                    }
+                    _ => self.show(kept),
+                }
             }
             DocumentRecord::DocumentEvidence { version, finding } => {
-                if let Some(kept) = self.kept.get_mut(&version)
-                    && kept.findings.len() < self.budget.findings
-                {
-                    kept.findings.push(finding);
+                if let Some(kept) = self.kept.get_mut(&version) {
+                    if kept.findings.len() < self.budget.findings {
+                        kept.findings.push(finding);
+                    }
+                } else if let Some(sealing) = self.sealing.get_mut(&version) {
+                    if sealing.kept.findings.len() < self.budget.findings {
+                        sealing.kept.findings.push(finding);
+                    }
+                    sealing.taken = sealing.taken.saturating_add(1);
+                    if sealing.taken >= sealing.expected
+                        && let Some(done) = self.sealing.remove(&version)
+                    {
+                        self.show(done.kept);
+                    }
                 }
             }
             DocumentRecord::DocumentDecision {
@@ -290,6 +328,21 @@ impl Documents {
                 }
             }
         }
+    }
+
+    /// A version whose records are all in: kept, within the budget.
+    fn show(&mut self, kept: Kept) {
+        if self.kept.len() >= self.budget.documents {
+            self.not_kept += 1;
+            return;
+        }
+        self.kept.insert(kept.version.clone(), kept);
+    }
+
+    /// A version being sealed in batches: how many evidence records it said follow, and how
+    /// many are sealed, so a seal cut short goes on from there.
+    pub fn sealing(&self, version: &str) -> Option<(u32, u32)> {
+        self.sealing.get(version).map(|s| (s.expected, s.taken))
     }
 
     /// How many versions are kept.

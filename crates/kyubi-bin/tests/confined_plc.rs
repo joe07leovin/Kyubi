@@ -49,3 +49,34 @@ fn a_program_is_read_in_the_confined_child_and_a_hostile_one_is_refused() {
     let refused = confined(&fixture, &few).unwrap_err();
     assert!(refused.contains("findings"), "{refused}");
 }
+
+#[test]
+fn a_multi_megabyte_export_is_read_in_the_confined_child_within_its_limits() {
+    // The size of a real plant's export (several MB, thousands of symbols); EXAMPLE names.
+    let settings = kyubi_documents::Settings::shipped().unwrap();
+    let mut xml = String::from(
+        "<?xml version='1.0' encoding='utf-8'?>\n\
+         <project xmlns:xhtml=\"http://www.w3.org/1999/xhtml\" xmlns=\"http://www.plcopen.org/xml/tc6_0201\">\n\
+         <fileHeader companyName=\"EXAMPLE\" productName=\"EXAMPLE\" productVersion=\"1\" creationDateTime=\"2026-01-01T00:00:00\"/>\n\
+         <contentHeader name=\"EXAMPLE generated\"><coordinateInfo><fbd><scaling x=\"0\" y=\"0\"/></fbd>\
+         <ld><scaling x=\"0\" y=\"0\"/></ld><sfc><scaling x=\"0\" y=\"0\"/></sfc></coordinateInfo></contentHeader>\n\
+         <types><dataTypes/><pous><pou name=\"EXAMPLE_MAIN\" pouType=\"program\"><interface><localVars>\n",
+    );
+    let comment = "EXAMPLE comment words for a generated symbol. ".repeat(12);
+    for n in 0..5_000 {
+        xml.push_str(&format!(
+            "<variable name=\"EXAMPLE_V{n}\"><type><INT/></type><documentation><xhtml:p>{comment}{n}</xhtml:p></documentation></variable>\n"
+        ));
+    }
+    xml.push_str(
+        "</localVars></interface><body><ST><xhtml:p>EXAMPLE_V0 := EXAMPLE_V1;</xhtml:p></ST></body></pou></pous></types>\n\
+         <instances><configurations/></instances></project>\n",
+    );
+    assert!(xml.len() > 2_000_000);
+    let found = confined(xml.as_bytes(), &settings).unwrap();
+    assert_eq!(found.len(), 5_000);
+    assert_eq!(
+        found,
+        kyubi_documents::plc::read("", xml.as_bytes(), &settings).unwrap()
+    );
+}
