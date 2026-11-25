@@ -265,9 +265,11 @@ pub struct IndexEntry {
 
 /// Where envelopes start, for the first frame of every segment and then
 /// every `index_stride` frames. Readers seek to the nearest entry and scan.
+/// A reader's copy shares the entries of closed segments (audit N09): copying it does not
+/// grow with the retained history.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SparseIndex {
-    entries: Vec<IndexEntry>,
+    entries: crate::frozen::Frozen<IndexEntry>,
 }
 
 impl SparseIndex {
@@ -275,15 +277,37 @@ impl SparseIndex {
         self.entries.push(entry);
     }
 
+    /// Freeze the entries of every segment before `segment` (those segments are closed).
+    pub(crate) fn freeze_before(&mut self, segment: usize) {
+        let (_, tail) = self.entries.parts();
+        let open = tail.iter().filter(|e| e.segment >= segment).count();
+        self.entries.freeze_all_but(open);
+    }
+
     /// The last entry at or before `id`, if any.
     pub fn locate(&self, id: SeqId) -> Option<IndexEntry> {
-        let n = self.entries.partition_point(|e| e.id <= id);
-        n.checked_sub(1).map(|i| self.entries[i])
+        let (sealed, tail) = self.entries.parts();
+        let n = tail.partition_point(|e| e.id <= id);
+        if let Some(i) = n.checked_sub(1) {
+            return Some(tail[i]);
+        }
+        let n = sealed.partition_point(|e| e.id <= id);
+        n.checked_sub(1).map(|i| sealed[i])
     }
 
     /// All entries, in id order.
-    pub fn entries(&self) -> &[IndexEntry] {
-        &self.entries
+    pub fn entries(&self) -> Vec<IndexEntry> {
+        self.entries.iter().copied().collect()
+    }
+
+    /// The entries of closed segments are shared with `other`.
+    pub fn shares_with(&self, other: &Self) -> bool {
+        self.entries.shares_with(&other.entries)
+    }
+
+    /// How many entries a copy copies (the open segment's).
+    pub fn own_len(&self) -> usize {
+        self.entries.own_len()
     }
 }
 
@@ -1168,7 +1192,10 @@ mod tests {
     #[test]
     fn index_locates_the_nearest_entry_at_or_before() {
         let index = SparseIndex {
-            entries: vec![entry(1, 0, 81), entry(5, 0, 500), entry(9, 1, 81)],
+            entries: crate::frozen::Frozen::from_vec(
+                vec![entry(1, 0, 81), entry(5, 0, 500), entry(9, 1, 81)],
+                1,
+            ),
         };
         let at = |n| index.locate(SeqId::new(n).unwrap());
         assert_eq!(at(1), Some(entry(1, 0, 81)));
