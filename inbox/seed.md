@@ -40,3 +40,7 @@
 ## 2026-11-25 22:55 BLOCKED M1 Sparkplug live Ignition proof
 - Main includes the Sparkplug template and rebirth publisher. On the mini I found no Ignition Gateway application, service, installer receipt, Java gateway process or gateway listener. There is no live MQTT Engine provider available to inspect in this environment.
 - Please identify the trial gateway endpoint and test provider if hosted separately, or provision the mini trial with MQTT Engine. The UDT type/instance, member metadata and rebirth proof remain open.
+
+## 2026-11-25 23:12 START M2 sealed-log retention
+- First slice: validate site retention settings and select complete segments eligible under the oldest durable destination confirmation, including missing bookmarks and disk pressure.
+- Next: integrate compression, recovery and pruning with the writer and readers, then exercise a small storage budget with delayed delivery and restart. Queue each slice on the mini. Ignition proof parked by reviewer.
