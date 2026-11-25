@@ -21,7 +21,6 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 kyubi-clr = { path = "../kyubi-clr" }
 kyubi-context-contract.workspace = true
 toml.workspace = true
-kyubi-connectors.workspace = true
 
 [lints]
 workspace = true

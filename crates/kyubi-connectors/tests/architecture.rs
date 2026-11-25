@@ -3305,3 +3305,15 @@ fn credential_fixture_is_a_cargo_test_dependency() {
             .exists()
     );
 }
+
+#[test]
+fn workbook_mapping_does_not_pull_in_connectors() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    assert!(
+        ws["kyubi-mapping-xlsx"]
+            .dependencies
+            .iter()
+            .all(|d| d.name != "kyubi-connectors")
+    );
+}
