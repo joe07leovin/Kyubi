@@ -1,0 +1,144 @@
+{"id":"https://saref.etsi.org/saref4watr/12Dichloroethane","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"1,2-dichloroethane"}
+{"id":"https://saref.etsi.org/saref4watr/AcceptabilityProperty","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Acceptability property"}
+{"id":"https://saref.etsi.org/saref4watr/Acrylamide","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Acrylamide"}
+{"id":"https://saref.etsi.org/saref4watr/Agriculture","kind":"concept","main":"missing","seed":"missing","decision":"proposable","label":"Agriculture"}
+{"id":"https://saref.etsi.org/saref4watr/Aluminium","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Aluminium"}
+{"id":"https://saref.etsi.org/saref4watr/Ammonium","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Ammonium"}
+{"id":"https://saref.etsi.org/saref4watr/Antimony","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Antimony"}
+{"id":"https://saref.etsi.org/saref4watr/Aquaculture","kind":"concept","main":"missing","seed":"missing","decision":"proposable","label":"Aquaculture"}
+{"id":"https://saref.etsi.org/saref4watr/Aquifer","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Aquifer"}
+{"id":"https://saref.etsi.org/saref4watr/Arsenic","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Arsenic"}
+{"id":"https://saref.etsi.org/saref4watr/AtmosphericPressure","kind":"measurement","main":"partial","seed":"partial","decision":"proposable","label":"Atmospheric pressure","main_target":["signal/pressure"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/pressure"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"https://saref.etsi.org/saref4watr/BacterialProperty","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Bacterial property"}
+{"id":"https://saref.etsi.org/saref4watr/BatteryLastChange","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Battery last change"}
+{"id":"https://saref.etsi.org/saref4watr/BatteryOperatingTime","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Battery operating time"}
+{"id":"https://saref.etsi.org/saref4watr/BatteryRemainingTime","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Battery remaining time"}
+{"id":"https://saref.etsi.org/saref4watr/Benzene","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Benzene"}
+{"id":"https://saref.etsi.org/saref4watr/Benzoapyrene","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Benzo(a)pyrene"}
+{"id":"https://saref.etsi.org/saref4watr/Boron","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Boron"}
+{"id":"https://saref.etsi.org/saref4watr/Bromate","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Bromate"}
+{"id":"https://saref.etsi.org/saref4watr/Cadmium","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Cadmium"}
+{"id":"https://saref.etsi.org/saref4watr/Channel","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Channel"}
+{"id":"https://saref.etsi.org/saref4watr/ChemicalProperty","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"ChemicalProperty"}
+{"id":"https://saref.etsi.org/saref4watr/Chloride","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Chloride"}
+{"id":"https://saref.etsi.org/saref4watr/Chromium","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Chromium"}
+{"id":"https://saref.etsi.org/saref4watr/ClostridiumPerfringens","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Clostridium perfringens"}
+{"id":"https://saref.etsi.org/saref4watr/ColiformBacteria","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Coliform bacteria"}
+{"id":"https://saref.etsi.org/saref4watr/ColonyCount22C","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Colony count at 22 °C"}
+{"id":"https://saref.etsi.org/saref4watr/ColonyCount37C","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Colony count at 37 °C"}
+{"id":"https://saref.etsi.org/saref4watr/Colour","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Colour"}
+{"id":"https://saref.etsi.org/saref4watr/Conductivity","kind":"measurement","main":"covered","seed":"covered","decision":"proposable","label":"Conductivity","main_target":["signal/conductivity"],"main_basis":"same-axis name","seed_target":["signal/conductivity"],"seed_basis":"same-axis name"}
+{"id":"https://saref.etsi.org/saref4watr/ConsumptionBasedTariff","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Consumption-based tariff"}
+{"id":"https://saref.etsi.org/saref4watr/Copper","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Copper"}
+{"id":"https://saref.etsi.org/saref4watr/Cyanide","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Cyanide"}
+{"id":"https://saref.etsi.org/saref4watr/DistributionSystem","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Distribution system"}
+{"id":"https://saref.etsi.org/saref4watr/Domestic","kind":"concept","main":"missing","seed":"missing","decision":"proposable","label":"Domestic"}
+{"id":"https://saref.etsi.org/saref4watr/DrinkingWater","kind":"concept","main":"missing","seed":"missing","decision":"proposable","label":"Drinking water"}
+{"id":"https://saref.etsi.org/saref4watr/Enterococci","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Enterococci"}
+{"id":"https://saref.etsi.org/saref4watr/EnvironmentalProperty","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Environmental property"}
+{"id":"https://saref.etsi.org/saref4watr/Epichlorohydrin","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Epichlorohydrin"}
+{"id":"https://saref.etsi.org/saref4watr/EscherichiaColi","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"E. coli"}
+{"id":"https://saref.etsi.org/saref4watr/Estuary","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Estuary"}
+{"id":"https://saref.etsi.org/saref4watr/ExternalTemperature","kind":"measurement","main":"partial","seed":"partial","decision":"proposable","label":"External temperature","main_target":["signal/temperature"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/temperature"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"https://saref.etsi.org/saref4watr/FireHydrant","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Fire hydrant"}
+{"id":"https://saref.etsi.org/saref4watr/FlowPressure","kind":"measurement","main":"partial","seed":"partial","decision":"proposable","label":"Flow pressure","main_target":["signal/flow","signal/pressure"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/flow","signal/pressure"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"https://saref.etsi.org/saref4watr/FlowRate","kind":"measurement","main":"partial","seed":"partial","decision":"proposable","label":"Flow rate","main_target":["signal/flow"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/flow"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"https://saref.etsi.org/saref4watr/FlowTemperature","kind":"measurement","main":"partial","seed":"partial","decision":"proposable","label":"Flow temperature","main_target":["signal/flow","signal/temperature"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/flow","signal/temperature"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"https://saref.etsi.org/saref4watr/FlowVolume","kind":"measurement","main":"partial","seed":"partial","decision":"proposable","label":"Flow volume","main_target":["signal/flow"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/flow","signal/volume"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"https://saref.etsi.org/saref4watr/Fluoride","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Fluoride"}
+{"id":"https://saref.etsi.org/saref4watr/GaugingStation","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Gauging station"}
+{"id":"https://saref.etsi.org/saref4watr/Glacier","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Glacier"}
+{"id":"https://saref.etsi.org/saref4watr/Hardness","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Hardness"}
+{"id":"https://saref.etsi.org/saref4watr/Humidity","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Humidity"}
+{"id":"https://saref.etsi.org/saref4watr/HydroelectricPowerPlant","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Hydroelectric power plant"}
+{"id":"https://saref.etsi.org/saref4watr/HydrogenIonConcentration","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Hydrogen ion concentration"}
+{"id":"https://saref.etsi.org/saref4watr/Industry","kind":"concept","main":"missing","seed":"missing","decision":"proposable","label":"Industry"}
+{"id":"https://saref.etsi.org/saref4watr/Intake","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Intake"}
+{"id":"https://saref.etsi.org/saref4watr/Iron","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Iron"}
+{"id":"https://saref.etsi.org/saref4watr/Lagoon","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Lagoon"}
+{"id":"https://saref.etsi.org/saref4watr/Lake","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Lake"}
+{"id":"https://saref.etsi.org/saref4watr/Lead","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Lead"}
+{"id":"https://saref.etsi.org/saref4watr/Main","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Main"}
+{"id":"https://saref.etsi.org/saref4watr/Manganese","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Manganese"}
+{"id":"https://saref.etsi.org/saref4watr/Manhole","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Maintenance hole"}
+{"id":"https://saref.etsi.org/saref4watr/Mercury","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Mercury"}
+{"id":"https://saref.etsi.org/saref4watr/MeterOnTime","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Meter on time"}
+{"id":"https://saref.etsi.org/saref4watr/MeterOperatingTime","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Meter operating time"}
+{"id":"https://saref.etsi.org/saref4watr/MicrobialProperty","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Microbial property"}
+{"id":"https://saref.etsi.org/saref4watr/MonitoringInfrastructure","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Monitoring infrastructure"}
+{"id":"https://saref.etsi.org/saref4watr/Nickel","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Nickel"}
+{"id":"https://saref.etsi.org/saref4watr/Nitrate","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Nitrate"}
+{"id":"https://saref.etsi.org/saref4watr/Nitrite","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Nitrite"}
+{"id":"https://saref.etsi.org/saref4watr/Ocean","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Ocean"}
+{"id":"https://saref.etsi.org/saref4watr/Odour","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Odour"}
+{"id":"https://saref.etsi.org/saref4watr/Oxidisability","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Oxidisability"}
+{"id":"https://saref.etsi.org/saref4watr/Oxygen","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Dissolved oxygen"}
+{"id":"https://saref.etsi.org/saref4watr/Pipe","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Pipe"}
+{"id":"https://saref.etsi.org/saref4watr/Pit","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Pit"}
+{"id":"https://saref.etsi.org/saref4watr/PolycyclicAromaticHydrocarbons","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Polycyclic aromatic hydrocarbons"}
+{"id":"https://saref.etsi.org/saref4watr/Precipitation","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Precipitation"}
+{"id":"https://saref.etsi.org/saref4watr/PseudomonasAeruginosa","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Pseudomonas aeruginosa"}
+{"id":"https://saref.etsi.org/saref4watr/Pump","kind":"class","main":"covered","seed":"covered","decision":"proposable","label":"Pump","main_target":["equipment/pump"],"main_basis":"same-axis name","seed_target":["equipment/pump"],"seed_basis":"same-axis name"}
+{"id":"https://saref.etsi.org/saref4watr/RawWater","kind":"concept","main":"missing","seed":"missing","decision":"proposable","label":"Raw water"}
+{"id":"https://saref.etsi.org/saref4watr/Recreation","kind":"concept","main":"missing","seed":"missing","decision":"proposable","label":"Recreation"}
+{"id":"https://saref.etsi.org/saref4watr/Reservoir","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Reservoir"}
+{"id":"https://saref.etsi.org/saref4watr/River","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"River"}
+{"id":"https://saref.etsi.org/saref4watr/Sea","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Sea"}
+{"id":"https://saref.etsi.org/saref4watr/Selenium","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Selenium"}
+{"id":"https://saref.etsi.org/saref4watr/SinkAsset","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Sink asset"}
+{"id":"https://saref.etsi.org/saref4watr/Sodium","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Sodium"}
+{"id":"https://saref.etsi.org/saref4watr/SourceAsset","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Source asset"}
+{"id":"https://saref.etsi.org/saref4watr/StorageAsset","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Storage asset"}
+{"id":"https://saref.etsi.org/saref4watr/StorageInfrastructure","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Storage infrastructure"}
+{"id":"https://saref.etsi.org/saref4watr/Stormwater","kind":"concept","main":"missing","seed":"missing","decision":"proposable","label":"Storm water"}
+{"id":"https://saref.etsi.org/saref4watr/Sulphate","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Sulphate"}
+{"id":"https://saref.etsi.org/saref4watr/Tank","kind":"class","main":"covered","seed":"covered","decision":"proposable","label":"Tank","main_target":["equipment/tank"],"main_basis":"same-axis name","seed_target":["equipment/tank"],"seed_basis":"same-axis name"}
+{"id":"https://saref.etsi.org/saref4watr/Tariff","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Tariff"}
+{"id":"https://saref.etsi.org/saref4watr/Taste","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Taste"}
+{"id":"https://saref.etsi.org/saref4watr/Temperature","kind":"measurement","main":"covered","seed":"covered","decision":"proposable","label":"Temperature","main_target":["signal/temperature"],"main_basis":"same-axis name","seed_target":["signal/temperature"],"seed_basis":"same-axis name"}
+{"id":"https://saref.etsi.org/saref4watr/Tetrachloroethene","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Tetrachloroethene"}
+{"id":"https://saref.etsi.org/saref4watr/ThresholdBasedTariff","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Threshold-based tariff"}
+{"id":"https://saref.etsi.org/saref4watr/TimeBasedTariff","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Time-based tariff"}
+{"id":"https://saref.etsi.org/saref4watr/TotalDissolvedSolids","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Total dissolved solids"}
+{"id":"https://saref.etsi.org/saref4watr/TotalIndicativeDose","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Total indicative dose"}
+{"id":"https://saref.etsi.org/saref4watr/TotalOrganicCarbon","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"TOC"}
+{"id":"https://saref.etsi.org/saref4watr/TotalSuspendedSolids","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Total suspended solids"}
+{"id":"https://saref.etsi.org/saref4watr/TransportAsset","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Transport asset"}
+{"id":"https://saref.etsi.org/saref4watr/TreatmentPlant","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Treatment plant"}
+{"id":"https://saref.etsi.org/saref4watr/Trichloroethene","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Trichloroethene"}
+{"id":"https://saref.etsi.org/saref4watr/Trihalomethanes","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Trihalomethanes"}
+{"id":"https://saref.etsi.org/saref4watr/Tritium","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Tritium"}
+{"id":"https://saref.etsi.org/saref4watr/Turbidity","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Turbidity"}
+{"id":"https://saref.etsi.org/saref4watr/Valve","kind":"class","main":"covered","seed":"covered","decision":"proposable","label":"Valve","main_target":["equipment/valve"],"main_basis":"same-axis name","seed_target":["equipment/valve"],"seed_basis":"same-axis name"}
+{"id":"https://saref.etsi.org/saref4watr/Vent","kind":"class","main":"missing","seed":"covered","decision":"proposable","label":"Vent","seed_target":["equipment/vent"],"seed_basis":"same-axis name"}
+{"id":"https://saref.etsi.org/saref4watr/VinylChloride","kind":"measurement","main":"missing","seed":"missing","decision":"proposable","label":"Vinyl chloride"}
+{"id":"https://saref.etsi.org/saref4watr/Wastewater","kind":"concept","main":"missing","seed":"missing","decision":"proposable","label":"Waste water"}
+{"id":"https://saref.etsi.org/saref4watr/Water","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Water"}
+{"id":"https://saref.etsi.org/saref4watr/WaterAsset","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Water asset"}
+{"id":"https://saref.etsi.org/saref4watr/WaterDevice","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Water device"}
+{"id":"https://saref.etsi.org/saref4watr/WaterFlowProperty","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Water flow property"}
+{"id":"https://saref.etsi.org/saref4watr/WaterInfrastructure","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Water infrastructure"}
+{"id":"https://saref.etsi.org/saref4watr/WaterKind","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Water kind"}
+{"id":"https://saref.etsi.org/saref4watr/WaterMeter","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Water meter"}
+{"id":"https://saref.etsi.org/saref4watr/WaterMeterProperty","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Water meter property"}
+{"id":"https://saref.etsi.org/saref4watr/WaterProperty","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Water property"}
+{"id":"https://saref.etsi.org/saref4watr/WaterUse","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"Water use"}
+{"id":"https://saref.etsi.org/saref4watr/appliesTo","kind":"relation","main":"missing","seed":"missing","decision":"proposable","label":"applies to"}
+{"id":"https://saref.etsi.org/saref4watr/forAbsoluteTimeAtDay","kind":"relation","main":"missing","seed":"missing","decision":"proposable","label":"for absolute time at day"}
+{"id":"https://saref.etsi.org/saref4watr/forDayInMonth","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"for day in month"}
+{"id":"https://saref.etsi.org/saref4watr/forFinancialConsumption","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"for financial consumption"}
+{"id":"https://saref.etsi.org/saref4watr/forVolumeConsumption","kind":"property","main":"missing","seed":"partial","decision":"proposable","label":"for volume consumption","seed_target":["signal/volume"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"https://saref.etsi.org/saref4watr/forVolumeFlow","kind":"property","main":"partial","seed":"partial","decision":"proposable","label":"for volume flow","main_target":["signal/flow"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/flow","signal/volume"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"https://saref.etsi.org/saref4watr/forWeekDay","kind":"relation","main":"missing","seed":"missing","decision":"proposable","label":"for week day"}
+{"id":"https://saref.etsi.org/saref4watr/hasBillingDate","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"has billing date"}
+{"id":"https://saref.etsi.org/saref4watr/hasBillingPeriod","kind":"relation","main":"missing","seed":"missing","decision":"proposable","label":"has billing period"}
+{"id":"https://saref.etsi.org/saref4watr/hasDuration","kind":"relation","main":"missing","seed":"missing","decision":"proposable","label":"has duration"}
+{"id":"https://saref.etsi.org/saref4watr/hasFabricationNumber","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"has fabrication number"}
+{"id":"https://saref.etsi.org/saref4watr/hasFirmwareVersion","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"has firmware version"}
+{"id":"https://saref.etsi.org/saref4watr/hasHardwareVersion","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"has hardware version"}
+{"id":"https://saref.etsi.org/saref4watr/hasPeriod","kind":"relation","main":"missing","seed":"missing","decision":"proposable","label":"has period"}
+{"id":"https://saref.etsi.org/saref4watr/hasStartTimestamp","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"has start timestamp"}
+{"id":"https://saref.etsi.org/saref4watr/isDesignedFor","kind":"relation","main":"missing","seed":"missing","decision":"proposable","label":"is designed for"}
+{"id":"https://saref.etsi.org/saref4watr/isIntendedFor","kind":"relation","main":"missing","seed":"missing","decision":"proposable","label":"is intended for"}
+{"id":"https://saref.etsi.org/saref4watr/operatesAtRadioFrequency","kind":"property","main":"partial","seed":"partial","decision":"proposable","label":"operates at radio frequency","main_target":["signal/frequency"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/frequency"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"https://saref.etsi.org/saref4watr/requiresPower","kind":"property","main":"partial","seed":"partial","decision":"proposable","label":"requires power","main_target":["signal/power"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/power"],"seed_basis":"qualified equipment or quantity candidate"}

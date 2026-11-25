@@ -1,0 +1,1151 @@
+{"id":"absorption","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"absorption"}
+{"id":"ac","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"ac"}
+{"id":"ac-elec","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"ac-elec"}
+{"id":"ac-elec-meter","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"ac-elec-meter"}
+{"id":"ac-evse-port","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"ac-evse-port"}
+{"id":"ac-freq","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"ac-freq"}
+{"id":"accumulate","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"accumulate"}
+{"id":"active","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"active"}
+{"id":"active-energy","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"active-energy","main_target":["signal/energy"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/energy"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"active-power","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"active-power","main_target":["signal/power"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/power"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"actuator","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"actuator"}
+{"id":"ahu","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"ahu"}
+{"id":"ahuZoneDelivery","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"ahuZoneDelivery"}
+{"id":"air","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"air"}
+{"id":"air-conditioning-system","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"air-conditioning-system"}
+{"id":"air-exhaust-system","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"air-exhaust-system"}
+{"id":"air-input","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"air-input"}
+{"id":"air-output","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"air-output"}
+{"id":"air-system","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"air-system"}
+{"id":"air-temp","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"air-temp"}
+{"id":"air-velocity","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"air-velocity"}
+{"id":"air-ventilation-system","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"air-ventilation-system"}
+{"id":"airCooling","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"airCooling"}
+{"id":"airHandlingEquip","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"airHandlingEquip"}
+{"id":"airQuality","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"airQuality"}
+{"id":"airQualityZonePoints","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"airQualityZonePoints"}
+{"id":"airRef","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"airRef"}
+{"id":"airTerminalUnit","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"airTerminalUnit"}
+{"id":"airVolumeAdjustability","kind":"definition","main":"missing","seed":"partial","decision":"proposable","label":"airVolumeAdjustability","seed_target":["signal/volume"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"alarm","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"alarm"}
+{"id":"angle","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"angle"}
+{"id":"apparent","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"apparent"}
+{"id":"apparent-energy","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"apparent-energy","main_target":["signal/energy"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/energy"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"apparent-power","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"apparent-power","main_target":["signal/power"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/power"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"area","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"area"}
+{"id":"association","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"association"}
+{"id":"ates","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"ates"}
+{"id":"atesClosedLoop","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"atesClosedLoop"}
+{"id":"atesDesign","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"atesDesign"}
+{"id":"atesDoublet","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"atesDoublet"}
+{"id":"atesDoubletPaired","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"atesDoubletPaired"}
+{"id":"atesMono","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"atesMono"}
+{"id":"atesUnidirectional","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"atesUnidirectional"}
+{"id":"atmospheric","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"atmospheric"}
+{"id":"atmospheric-pressure","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"atmospheric-pressure","main_target":["signal/pressure"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/pressure"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"avg","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"avg"}
+{"id":"bacnet","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"bacnet"}
+{"id":"barometric","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"barometric"}
+{"id":"baseUri","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"baseUri"}
+{"id":"battery","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"battery"}
+{"id":"biomass","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"biomass"}
+{"id":"biomassHeating","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"biomassHeating"}
+{"id":"blowdown","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"blowdown"}
+{"id":"blowdown-water","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"blowdown-water"}
+{"id":"blowdown-water-input","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"blowdown-water-input"}
+{"id":"blowdown-water-output","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"blowdown-water-output"}
+{"id":"blowdownWaterRef","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"blowdownWaterRef"}
+{"id":"bluetooth","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"bluetooth"}
+{"id":"boiler","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"boiler","main_target":["equipment/boiler"],"main_basis":"name overlaps; role or scope differs","seed_target":["equipment/boiler"],"seed_basis":"name overlaps; role or scope differs"}
+{"id":"bool","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"bool"}
+{"id":"branchSelector","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"branchSelector"}
+{"id":"bypass","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"bypass"}
+{"id":"cable","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"cable"}
+{"id":"cav","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"cav"}
+{"id":"centrifugal","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"centrifugal"}
+{"id":"ch2o","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"ch2o"}
+{"id":"ch2o-concentration","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"ch2o-concentration"}
+{"id":"ch4","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"ch4"}
+{"id":"ch4-emission","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"ch4-emission"}
+{"id":"children","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"children"}
+{"id":"childrenFlatten","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"childrenFlatten"}
+{"id":"chilled","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"chilled"}
+{"id":"chilled-water","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"chilled-water"}
+{"id":"chilled-water-input","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"chilled-water-input"}
+{"id":"chilled-water-output","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"chilled-water-output"}
+{"id":"chilled-water-plant","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"chilled-water-plant"}
+{"id":"chilled-water-system","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"chilled-water-system"}
+{"id":"chilledBeam","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"chilledBeam"}
+{"id":"chilledBeamZone","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"chilledBeamZone"}
+{"id":"chilledWaterCooling","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"chilledWaterCooling"}
+{"id":"chilledWaterRef","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"chilledWaterRef"}
+{"id":"chiller","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"chiller"}
+{"id":"chiller-absorption","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"chiller-absorption"}
+{"id":"chiller-centrifugal","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"chiller-centrifugal"}
+{"id":"chiller-reciprocal","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"chiller-reciprocal"}
+{"id":"chiller-rotaryScrew","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"chiller-rotaryScrew"}
+{"id":"chillerMechanism","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"chillerMechanism"}
+{"id":"choice","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"choice"}
+{"id":"circ","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"circ"}
+{"id":"circuit","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"circuit"}
+{"id":"cloudage","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"cloudage"}
+{"id":"cmd","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"cmd"}
+{"id":"co","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"co"}
+{"id":"co-concentration","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"co-concentration"}
+{"id":"co2","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"co2"}
+{"id":"co2-concentration","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"co2-concentration"}
+{"id":"co2-emission","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"co2-emission"}
+{"id":"co2e","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"co2e"}
+{"id":"coal","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"coal"}
+{"id":"coalHeating","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"coalHeating"}
+{"id":"coap","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"coap"}
+{"id":"coil","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"coil","main_target":["equipment/heat-exchanger"],"main_basis":"declared broader class","seed_target":["equipment/heat-exchanger"],"seed_basis":"declared broader class"}
+{"id":"cold","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"cold"}
+{"id":"cold-water","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"cold-water"}
+{"id":"coldDeck","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"coldDeck"}
+{"id":"compressor","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"compressor","main_target":["equipment/compressor"],"main_basis":"name overlaps; role or scope differs","seed_target":["equipment/compressor"],"seed_basis":"name overlaps; role or scope differs"}
+{"id":"computed","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"computed"}
+{"id":"computed-point","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"computed-point"}
+{"id":"computedFromReciprocal","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"computedFromReciprocal"}
+{"id":"computedModel","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"computedModel"}
+{"id":"computer","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"computer"}
+{"id":"concentration","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"concentration"}
+{"id":"condensate","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"condensate"}
+{"id":"condensate-input","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"condensate-input"}
+{"id":"condensate-output","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"condensate-output"}
+{"id":"condensateRef","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"condensateRef"}
+{"id":"condenser","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"condenser"}
+{"id":"condenser-water","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"condenser-water"}
+{"id":"condenser-water-input","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"condenser-water-input"}
+{"id":"condenser-water-output","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"condenser-water-output"}
+{"id":"condenser-water-system","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"condenser-water-system"}
+{"id":"condenserClosedLoop","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"condenserClosedLoop"}
+{"id":"condenserCooling","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"condenserCooling"}
+{"id":"condenserLoop","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"condenserLoop"}
+{"id":"condenserOpenLoop","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"condenserOpenLoop"}
+{"id":"condenserWaterRef","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"condenserWaterRef"}
+{"id":"conditioning","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"conditioning"}
+{"id":"conduit","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"conduit"}
+{"id":"constantAirVolume","kind":"definition","main":"missing","seed":"partial","decision":"proposable","label":"constantAirVolume","seed_target":["signal/volume"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"containedBy","kind":"relation","main":"missing","seed":"missing","decision":"proposable","label":"containedBy"}
+{"id":"contains","kind":"relation","main":"missing","seed":"missing","decision":"proposable","label":"contains"}
+{"id":"controller","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"controller"}
+{"id":"controls","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"controls"}
+{"id":"controls-panel","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"controls-panel"}
+{"id":"cool","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"cool"}
+{"id":"cool-water","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"cool-water"}
+{"id":"cooling","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"cooling"}
+{"id":"coolingCapacity","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"coolingCapacity"}
+{"id":"coolingCoil","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"coolingCoil","main_target":["equipment/heat-exchanger"],"main_basis":"declared broader class","seed_target":["equipment/heat-exchanger"],"seed_basis":"declared broader class"}
+{"id":"coolingOnly","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"coolingOnly"}
+{"id":"coolingProcess","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"coolingProcess"}
+{"id":"coolingTower","kind":"definition","main":"missing","seed":"partial","decision":"proposable","label":"coolingTower","seed_target":["equipment/cooling-tower"],"seed_basis":"name overlaps; role or scope differs"}
+{"id":"coord","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"coord"}
+{"id":"crac","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"crac"}
+{"id":"cur","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"cur"}
+{"id":"cur-point","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"cur-point"}
+{"id":"curErr","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"curErr"}
+{"id":"curStatus","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"curStatus"}
+{"id":"curStatus/enum/disabled","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"disabled"}
+{"id":"curStatus/enum/down","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"down"}
+{"id":"curStatus/enum/fault","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"fault"}
+{"id":"curStatus/enum/ok","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"ok"}
+{"id":"curStatus/enum/remoteDisabled","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"remoteDisabled"}
+{"id":"curStatus/enum/remoteDown","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"remoteDown"}
+{"id":"curStatus/enum/remoteFault","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"remoteFault"}
+{"id":"curStatus/enum/remoteUnknown","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"remoteUnknown"}
+{"id":"curStatus/enum/stale","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"stale"}
+{"id":"curStatus/enum/unknown","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"unknown"}
+{"id":"curVal","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"curVal"}
+{"id":"current","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"current"}
+{"id":"current-angle","kind":"definition","main":"missing","seed":"partial","decision":"proposable","label":"current-angle","seed_target":["signal/electric-current"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"current-imbalance","kind":"definition","main":"missing","seed":"partial","decision":"proposable","label":"current-imbalance","seed_target":["signal/electric-current"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"current-magnitude","kind":"definition","main":"missing","seed":"partial","decision":"proposable","label":"current-magnitude","seed_target":["signal/electric-current"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"current-thd","kind":"definition","main":"missing","seed":"partial","decision":"proposable","label":"current-thd","seed_target":["signal/electric-current"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"dali","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"dali"}
+{"id":"damper","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"damper"}
+{"id":"damper-actuator","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"damper-actuator"}
+{"id":"dataCenter","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"dataCenter"}
+{"id":"date","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"date"}
+{"id":"dateTime","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"dateTime"}
+{"id":"daytime","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"daytime"}
+{"id":"daytime/enum/daytime","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"daytime"}
+{"id":"daytime/enum/nighttime","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"nighttime"}
+{"id":"dc","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"dc"}
+{"id":"dc-elec","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"dc-elec"}
+{"id":"dc-elec-meter","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"dc-elec-meter"}
+{"id":"dc-evse-port","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"dc-evse-port"}
+{"id":"deadband","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"deadband"}
+{"id":"def","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"def"}
+{"id":"defx","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"defx"}
+{"id":"delta","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"delta"}
+{"id":"demand","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"demand"}
+{"id":"depends","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"depends"}
+{"id":"deprecated","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"deprecated"}
+{"id":"design","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"design"}
+{"id":"dessicantDehumidifier","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"dessicantDehumidifier"}
+{"id":"device","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"device"}
+{"id":"deviceRef","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"deviceRef"}
+{"id":"dewPoint","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"dewPoint"}
+{"id":"dict","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"dict"}
+{"id":"diesel","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"diesel"}
+{"id":"directZone","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"directZone"}
+{"id":"direction","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"direction"}
+{"id":"dis","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"dis"}
+{"id":"discharge","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"discharge"}
+{"id":"dispenser","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"dispenser"}
+{"id":"diverting","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"diverting"}
+{"id":"doas","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"doas"}
+{"id":"doc","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"doc"}
+{"id":"docAssociations","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"docAssociations"}
+{"id":"docTaxonomy","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"docTaxonomy"}
+{"id":"domestic","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"domestic"}
+{"id":"domestic-cold-water-system","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"domestic-cold-water-system"}
+{"id":"domestic-hot-water-system","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"domestic-hot-water-system"}
+{"id":"domestic-water","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"domestic-water"}
+{"id":"domestic-water-input","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"domestic-water-input"}
+{"id":"domestic-water-output","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"domestic-water-output"}
+{"id":"domestic-water-system","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"domestic-water-system"}
+{"id":"domesticWaterRef","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"domesticWaterRef"}
+{"id":"dualDuct","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"dualDuct"}
+{"id":"duct","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"duct"}
+{"id":"ductArea","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"ductArea"}
+{"id":"ductConfig","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"ductConfig"}
+{"id":"ductDeck","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"ductDeck"}
+{"id":"ductSection","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"ductSection"}
+{"id":"duration","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"duration","main_target":["signal/duration"],"main_basis":"name overlaps; role or scope differs","seed_target":["signal/duration"],"seed_basis":"name overlaps; role or scope differs"}
+{"id":"dxCooling","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"dxCooling"}
+{"id":"dxHeating","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"dxHeating"}
+{"id":"economizer","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"economizer"}
+{"id":"economizing","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"economizing"}
+{"id":"effective","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"effective"}
+{"id":"efficiency","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"efficiency"}
+{"id":"elec","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"elec"}
+{"id":"elec-current","kind":"definition","main":"missing","seed":"partial","decision":"proposable","label":"elec-current","seed_target":["signal/electric-current"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"elec-demand","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"elec-demand"}
+{"id":"elec-energy","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"elec-energy","main_target":["signal/energy"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/energy"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"elec-input","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"elec-input"}
+{"id":"elec-meter","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"elec-meter"}
+{"id":"elec-output","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"elec-output"}
+{"id":"elec-panel","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"elec-panel"}
+{"id":"elec-power","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"elec-power","main_target":["signal/power"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/power"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"elec-system","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"elec-system"}
+{"id":"elec-volt","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"elec-volt"}
+{"id":"elecHeating","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"elecHeating"}
+{"id":"elecLine","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"elecLine"}
+{"id":"elecLine/enum/L1","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"L1"}
+{"id":"elecLine/enum/L2","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"L2"}
+{"id":"elecLine/enum/L3","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"L3"}
+{"id":"elecLineToLine","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"elecLineToLine"}
+{"id":"elecLineToLine/enum/L1-L2","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"L1-L2"}
+{"id":"elecLineToLine/enum/L2-L3","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"L2-L3"}
+{"id":"elecLineToLine/enum/L3-L1","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"L3-L1"}
+{"id":"elecLineToNeutral","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"elecLineToNeutral"}
+{"id":"elecLineToNeutral/enum/L1-N","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"L1-N"}
+{"id":"elecLineToNeutral/enum/L2-N","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"L2-N"}
+{"id":"elecLineToNeutral/enum/L3-N","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"L3-N"}
+{"id":"elecRef","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"elecRef"}
+{"id":"elevator","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"elevator"}
+{"id":"emission","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"emission"}
+{"id":"enable","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"enable"}
+{"id":"energy","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"energy","main_target":["signal/energy"],"main_basis":"name overlaps; role or scope differs","seed_target":["signal/energy"],"seed_basis":"name overlaps; role or scope differs"}
+{"id":"entering","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"entering"}
+{"id":"enthalpy","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"enthalpy"}
+{"id":"entity","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"entity"}
+{"id":"enum","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"enum"}
+{"id":"equip","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"equip"}
+{"id":"equipRef","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"equipRef"}
+{"id":"escalator","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"escalator"}
+{"id":"evaporator","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"evaporator"}
+{"id":"evse","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"evse"}
+{"id":"evse-cable","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"evse-cable"}
+{"id":"evse-dispenser","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"evse-dispenser"}
+{"id":"evse-equip","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"evse-equip"}
+{"id":"evse-port","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"evse-port"}
+{"id":"evse-powerConverter","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"evse-powerConverter","main_target":["signal/power"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/power"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"evse-system","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"evse-system"}
+{"id":"evseCableType","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"evseCableType"}
+{"id":"evseCableType/enum/ccs1","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"ccs1"}
+{"id":"evseCableType/enum/ccs2","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"ccs2"}
+{"id":"evseCableType/enum/chademo","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"chademo"}
+{"id":"evseCableType/enum/gbt","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"gbt"}
+{"id":"evseCableType/enum/iecType2","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"iecType2"}
+{"id":"evseCableType/enum/mcs","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"mcs"}
+{"id":"evseCableType/enum/saeJ1772","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"saeJ1772"}
+{"id":"evseCableType/enum/saeJ3068","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"saeJ3068"}
+{"id":"evseCableType/enum/saeJ3400","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"saeJ3400"}
+{"id":"evseSession","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"evseSession"}
+{"id":"evseStatus","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"evseStatus"}
+{"id":"evseStatus/enum/available","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"available"}
+{"id":"exhaust","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"exhaust"}
+{"id":"export","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"export"}
+{"id":"extraction","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"extraction"}
+{"id":"faceBypass","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"faceBypass"}
+{"id":"fan","kind":"definition","main":"missing","seed":"partial","decision":"proposable","label":"fan","seed_target":["equipment/fan"],"seed_basis":"name overlaps; role or scope differs"}
+{"id":"fan-motor","kind":"definition","main":"missing","seed":"partial","decision":"proposable","label":"fan-motor","seed_target":["equipment/motor"],"seed_basis":"declared broader class"}
+{"id":"fanPowered","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"fanPowered"}
+{"id":"fcu","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"fcu"}
+{"id":"feature","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"feature"}
+{"id":"feelsLike","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"feelsLike"}
+{"id":"fileExt","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"fileExt"}
+{"id":"filetype","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"filetype"}
+{"id":"filetype:csv","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"filetype:csv"}
+{"id":"filetype:json","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"filetype:json"}
+{"id":"filetype:jsonld","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"filetype:jsonld"}
+{"id":"filetype:trio","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"filetype:trio"}
+{"id":"filetype:turtle","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"filetype:turtle"}
+{"id":"filetype:zinc","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"filetype:zinc"}
+{"id":"filter","kind":"definition","main":"missing","seed":"partial","decision":"proposable","label":"filter","seed_target":["equipment/filter"],"seed_basis":"name overlaps; role or scope differs"}
+{"id":"filterStr","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"filterStr"}
+{"id":"floor","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"floor"}
+{"id":"floorNum","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"floorNum"}
+{"id":"flow","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"flow","main_target":["signal/flow"],"main_basis":"name overlaps; role or scope differs","seed_target":["signal/flow"],"seed_basis":"name overlaps; role or scope differs"}
+{"id":"flow-meter","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"flow-meter","main_target":["signal/flow"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/flow"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"flowInverter","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"flowInverter","main_target":["signal/flow"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/flow"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"flue","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"flue"}
+{"id":"fluid","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"fluid"}
+{"id":"flux","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"flux"}
+{"id":"freezeStat","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"freezeStat"}
+{"id":"freq","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"freq","main_target":["signal/frequency"],"main_basis":"name overlaps; role or scope differs","seed_target":["signal/frequency"],"seed_basis":"name overlaps; role or scope differs"}
+{"id":"ftp","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"ftp"}
+{"id":"fuelOil","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"fuelOil"}
+{"id":"fuelOil-input","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"fuelOil-input"}
+{"id":"fuelOil-output","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"fuelOil-output"}
+{"id":"fuelOilHeating","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"fuelOilHeating"}
+{"id":"fuelOilRef","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"fuelOilRef"}
+{"id":"fumeHood","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"fumeHood"}
+{"id":"gas","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"gas"}
+{"id":"gasoline","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"gasoline"}
+{"id":"gasoline-input","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"gasoline-input"}
+{"id":"gasoline-output","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"gasoline-output"}
+{"id":"gasolineRef","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"gasolineRef"}
+{"id":"geoAddr","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"geoAddr"}
+{"id":"geoCity","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"geoCity"}
+{"id":"geoCoord","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"geoCoord"}
+{"id":"geoCountry","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"geoCountry"}
+{"id":"geoCountry/enum/AD","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/AE","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/AF","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/AG","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/AI","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/AL","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/AM","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/AN","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/AO","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/AQ","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/AR","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/AS","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/AT","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/AU","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/AW","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/AX","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/AZ","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/BA","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/BB","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/BD","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/BE","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/BF","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/BG","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/BH","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/BI","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/BJ","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/BL","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/BM","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/BN","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/BO","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/BR","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/BS","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/BT","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/BV","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/BW","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/BY","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/BZ","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/CA","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/CC","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/CD","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/CF","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/CG","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/CH","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/CI","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/CK","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/CL","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/CM","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/CN","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/CO","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/CR","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/CU","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/CV","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/CX","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/CY","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/CZ","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/DE","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/DJ","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/DK","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/DM","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/DO","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/DZ","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/EC","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/EE","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/EG","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/EH","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/ER","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/ES","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/ET","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/FI","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/FJ","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/FK","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/FM","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/FO","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/FR","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/GA","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/GB","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/GD","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/GE","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/GF","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/GG","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/GH","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/GI","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/GL","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/GM","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/GN","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/GP","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/GQ","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/GR","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/GS","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/GT","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/GU","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/GW","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/GY","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/HK","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/HM","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/HN","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/HR","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/HT","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/HU","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/ID","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/IE","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/IL","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/IM","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/IN","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/IO","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/IQ","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/IR","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/IS","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/IT","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/JE","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/JM","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/JO","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/JP","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/KE","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/KG","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/KH","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/KI","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/KM","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/KN","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/KP","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/KR","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/KW","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/KY","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/KZ","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/LA","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/LB","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/LC","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/LI","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/LK","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/LR","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/LS","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/LT","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/LU","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/LV","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/LY","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/MA","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/MC","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/MD","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/ME","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/MF","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/MG","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/MH","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/MK","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/ML","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/MM","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/MN","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/MO","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/MP","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/MQ","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/MR","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/MS","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/MT","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/MU","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/MV","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/MW","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/MX","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/MY","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/MZ","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/NA","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/NC","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/NE","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/NF","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/NG","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/NI","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/NL","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/NO","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/NP","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/NR","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/NU","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/NZ","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/OM","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/PA","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/PE","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/PF","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/PG","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/PH","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/PK","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/PL","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/PM","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/PN","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/PR","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/PS","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/PT","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/PW","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/PY","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/QA","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/RE","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/RO","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/RS","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/RU","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/RW","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/SA","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/SB","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/SC","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/SD","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/SE","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/SG","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/SH","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/SI","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/SJ","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/SK","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/SL","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/SM","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/SN","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/SO","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/SR","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/ST","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/SV","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/SY","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/SZ","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/TC","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/TD","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/TF","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/TG","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/TH","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/TJ","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/TK","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/TL","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/TM","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/TN","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/TO","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/TR","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/TT","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/TV","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/TW","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/TZ","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/UA","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/UG","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/UM","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/US","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/UY","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/UZ","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/VA","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/VC","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/VE","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/VG","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/VI","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/VN","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/VU","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/WF","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/WS","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/YE","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/YT","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/ZA","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/ZM","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCountry/enum/ZW","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoCounty","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"geoCounty"}
+{"id":"geoElevation","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"geoElevation"}
+{"id":"geoPlace","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"geoPlace"}
+{"id":"geoPostalCode","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"geoPostalCode"}
+{"id":"geoState","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"geoState"}
+{"id":"geoState/enum/AK","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/AL","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/AR","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/AS","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/AZ","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/CA","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/CO","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/CT","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/DC","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/DE","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/FL","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/FM","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/GA","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/GU","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/HI","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/IA","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/ID","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/IL","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/IN","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/KS","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/KY","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/LA","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/MA","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/MD","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/ME","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/MH","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/MI","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/MN","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/MO","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/MP","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/MS","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/MT","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/NC","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/ND","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/NE","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/NH","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/NJ","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/NM","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/NV","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/NY","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/OH","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/OK","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/OR","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/PA","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/PR","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/PW","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/RI","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/SC","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/SD","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/TN","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/TX","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/UT","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/VA","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/VI","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/VT","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/WA","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/WI","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/WV","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoState/enum/WY","kind":"enum","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"geoStreet","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"geoStreet"}
+{"id":"grid","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"grid"}
+{"id":"ground","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"ground"}
+{"id":"ground-floor","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"ground-floor"}
+{"id":"ground-water","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"ground-water"}
+{"id":"haystack","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"haystack"}
+{"id":"header","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"header"}
+{"id":"heat","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"heat"}
+{"id":"heatExchanger","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"heatExchanger","main_target":["equipment/heat-exchanger"],"main_basis":"name overlaps; role or scope differs","seed_target":["equipment/heat-exchanger"],"seed_basis":"name overlaps; role or scope differs"}
+{"id":"heatPump","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"heatPump","main_target":["equipment/pump"],"main_basis":"qualified equipment or quantity candidate","seed_target":["equipment/pump"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"heatRecovery","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"heatRecovery"}
+{"id":"heatWheel","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"heatWheel"}
+{"id":"heating","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"heating"}
+{"id":"heatingCoil","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"heatingCoil","main_target":["equipment/heat-exchanger"],"main_basis":"declared broader class","seed_target":["equipment/heat-exchanger"],"seed_basis":"declared broader class"}
+{"id":"heatingOnly","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"heatingOnly"}
+{"id":"heatingProcess","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"heatingProcess"}
+{"id":"hfc","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"hfc"}
+{"id":"hfc-emission","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"hfc-emission"}
+{"id":"his","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"his"}
+{"id":"his-point","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"his-point"}
+{"id":"hisErr","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"hisErr"}
+{"id":"hisMode","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"hisMode"}
+{"id":"hisMode/enum/consumption","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"consumption"}
+{"id":"hisMode/enum/cov","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"cov"}
+{"id":"hisMode/enum/sampled","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"sampled"}
+{"id":"hisStatus","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"hisStatus"}
+{"id":"hisStatus/enum/disabled","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"disabled"}
+{"id":"hisStatus/enum/down","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"down"}
+{"id":"hisStatus/enum/fault","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"fault"}
+{"id":"hisStatus/enum/ok","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"ok"}
+{"id":"hisStatus/enum/pending","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"pending"}
+{"id":"hisStatus/enum/syncing","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"syncing"}
+{"id":"hisStatus/enum/unknown","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"unknown"}
+{"id":"hisTotalized","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"hisTotalized"}
+{"id":"hot","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"hot"}
+{"id":"hot-water","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"hot-water"}
+{"id":"hot-water-boiler","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"hot-water-boiler","main_target":["equipment/boiler"],"main_basis":"declared broader class","seed_target":["equipment/boiler"],"seed_basis":"declared broader class"}
+{"id":"hot-water-input","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"hot-water-input"}
+{"id":"hot-water-output","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"hot-water-output"}
+{"id":"hot-water-plant","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"hot-water-plant"}
+{"id":"hot-water-system","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"hot-water-system"}
+{"id":"hotDeck","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"hotDeck"}
+{"id":"hotWaterHeating","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"hotWaterHeating"}
+{"id":"hotWaterRef","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"hotWaterRef"}
+{"id":"http","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"http"}
+{"id":"humidifier","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"humidifier"}
+{"id":"humidifier-equip","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"humidifier-equip"}
+{"id":"humidity","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"humidity"}
+{"id":"hvac","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"hvac"}
+{"id":"hvac-zone-space","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"hvac-zone-space"}
+{"id":"hvacMode","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"hvacMode"}
+{"id":"hvacMode/enum/cooling","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"cooling"}
+{"id":"hvacMode/enum/depressurize","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"depressurize"}
+{"id":"hvacMode/enum/heating","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"heating"}
+{"id":"hvacMode/enum/manual","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"manual"}
+{"id":"hvacMode/enum/pressurize","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"pressurize"}
+{"id":"hvacMode/enum/purge","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"purge"}
+{"id":"hvacMode/enum/reheat","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"reheat"}
+{"id":"hvacMode/enum/warmup","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"warmup"}
+{"id":"hvacZonePoints","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"hvacZonePoints"}
+{"id":"ice","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"ice"}
+{"id":"id","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"id"}
+{"id":"illuminance","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"illuminance"}
+{"id":"imap","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"imap"}
+{"id":"imbalance","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"imbalance"}
+{"id":"import","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"import"}
+{"id":"indoorUnit","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"indoorUnit"}
+{"id":"infiltration","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"infiltration"}
+{"id":"inlet","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"inlet"}
+{"id":"input","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"input"}
+{"id":"inputs","kind":"relation","main":"missing","seed":"missing","decision":"proposable","label":"inputs"}
+{"id":"int","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"int"}
+{"id":"intensity","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"intensity"}
+{"id":"irradiance","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"irradiance"}
+{"id":"is","kind":"relation","main":"missing","seed":"missing","decision":"proposable","label":"is"}
+{"id":"isolation","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"isolation"}
+{"id":"kind","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"kind"}
+{"id":"kind/enum/Bool","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"Bool"}
+{"id":"kind/enum/Coord","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"Coord"}
+{"id":"kind/enum/Date","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"Date"}
+{"id":"kind/enum/DateTime","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"DateTime"}
+{"id":"kind/enum/Dict","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"Dict"}
+{"id":"kind/enum/Grid","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"Grid"}
+{"id":"kind/enum/List","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"List"}
+{"id":"kind/enum/Marker","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"Marker"}
+{"id":"kind/enum/NA","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"NA"}
+{"id":"kind/enum/Number","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"Number"}
+{"id":"kind/enum/Ref","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"Ref"}
+{"id":"kind/enum/Str","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"Str"}
+{"id":"kind/enum/Time","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"Time"}
+{"id":"kind/enum/Uri","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"Uri"}
+{"id":"kind/enum/XStr","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"XStr"}
+{"id":"knx","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"knx"}
+{"id":"laptop","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"laptop"}
+{"id":"leaving","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"leaving"}
+{"id":"level","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"level","main_target":["signal/level"],"main_basis":"name overlaps; role or scope differs","seed_target":["signal/level"],"seed_basis":"name overlaps; role or scope differs"}
+{"id":"lib","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"lib"}
+{"id":"lib:ph","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"lib:ph","main_target":["signal/ph"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/ph"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"lib:phIct","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"lib:phIct","main_target":["signal/ph"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/ph"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"lib:phIoT","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"lib:phIoT","main_target":["signal/ph"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/ph"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"lib:phScience","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"lib:phScience","main_target":["signal/ph"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/ph"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"light","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"light"}
+{"id":"light-level","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"light-level"}
+{"id":"lighting","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"lighting"}
+{"id":"lighting-system","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"lighting-system"}
+{"id":"lighting-zone-space","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"lighting-zone-space"}
+{"id":"lightingZonePoints","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"lightingZonePoints"}
+{"id":"lineAvg","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"lineAvg"}
+{"id":"lineCurrent","kind":"definition","main":"missing","seed":"partial","decision":"proposable","label":"lineCurrent","seed_target":["signal/electric-current"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"lineEnergy","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"lineEnergy","main_target":["signal/energy"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/energy"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"linePf","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"linePf"}
+{"id":"linePower","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"linePower","main_target":["signal/power"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/power"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"lineVolt","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"lineVolt"}
+{"id":"liquid","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"liquid"}
+{"id":"list","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"list"}
+{"id":"load","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"load"}
+{"id":"luminaire","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"luminaire"}
+{"id":"luminance","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"luminance"}
+{"id":"luminous","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"luminous"}
+{"id":"luminous-flux","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"luminous-flux"}
+{"id":"luminous-intensity","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"luminous-intensity"}
+{"id":"magnitude","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"magnitude"}
+{"id":"makeup","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"makeup"}
+{"id":"makeup-water","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"makeup-water"}
+{"id":"makeup-water-input","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"makeup-water-input"}
+{"id":"makeup-water-output","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"makeup-water-output"}
+{"id":"makeupWaterRef","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"makeupWaterRef"}
+{"id":"mandatory","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"mandatory"}
+{"id":"marker","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"marker"}
+{"id":"mau","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"mau"}
+{"id":"max","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"max"}
+{"id":"maxVal","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"maxVal"}
+{"id":"mech","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"mech"}
+{"id":"meter","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"meter"}
+{"id":"meterScope","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"meterScope"}
+{"id":"mime","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"mime"}
+{"id":"min","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"min"}
+{"id":"minVal","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"minVal"}
+{"id":"mixed","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"mixed"}
+{"id":"mixing","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"mixing"}
+{"id":"ml","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"ml"}
+{"id":"ml-point","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"ml-point"}
+{"id":"mlIdentificationPeriod","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"mlIdentificationPeriod"}
+{"id":"mlInputVarRefs","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"mlInputVarRefs"}
+{"id":"mlModel","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"mlModel"}
+{"id":"mlModelMetrics","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"mlModelMetrics"}
+{"id":"mlModelParameters","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"mlModelParameters"}
+{"id":"mlOutputVarRef","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"mlOutputVarRef"}
+{"id":"mlVar","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"mlVar"}
+{"id":"mlVarFilter","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"mlVarFilter"}
+{"id":"mlVarPoint","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"mlVarPoint"}
+{"id":"mlVarRef","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"mlVarRef"}
+{"id":"mobile","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"mobile"}
+{"id":"mobile-phone","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"mobile-phone"}
+{"id":"modbus","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"modbus"}
+{"id":"motor","kind":"definition","main":"missing","seed":"partial","decision":"proposable","label":"motor","seed_target":["equipment/motor"],"seed_basis":"name overlaps; role or scope differs"}
+{"id":"movingWalkway","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"movingWalkway"}
+{"id":"mqtt","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"mqtt"}
+{"id":"multiZone","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"multiZone"}
+{"id":"n2o","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"n2o"}
+{"id":"n2o-emission","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"n2o-emission"}
+{"id":"na","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"na"}
+{"id":"naturalGas","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"naturalGas"}
+{"id":"naturalGas-input","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"naturalGas-input"}
+{"id":"naturalGas-output","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"naturalGas-output"}
+{"id":"naturalGasHeating","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"naturalGasHeating"}
+{"id":"naturalGasRef","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"naturalGasRef"}
+{"id":"net","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"net"}
+{"id":"network","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"network"}
+{"id":"networkRef","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"networkRef"}
+{"id":"networking","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"networking"}
+{"id":"networking-device","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"networking-device"}
+{"id":"networking-router","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"networking-router"}
+{"id":"networking-switch","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"networking-switch"}
+{"id":"neutral","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"neutral"}
+{"id":"neutralDeck","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"neutralDeck"}
+{"id":"nf3","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"nf3"}
+{"id":"nf3-emission","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"nf3-emission"}
+{"id":"nh3","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"nh3"}
+{"id":"nh3-concentration","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"nh3-concentration"}
+{"id":"no2","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"no2"}
+{"id":"no2-concentration","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"no2-concentration"}
+{"id":"noSideEffects","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"noSideEffects"}
+{"id":"nodoc","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"nodoc"}
+{"id":"nosrc","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"nosrc"}
+{"id":"notInherited","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"notInherited"}
+{"id":"number","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"number"}
+{"id":"o2","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"o2"}
+{"id":"o3","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"o3"}
+{"id":"o3-concentration","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"o3-concentration"}
+{"id":"obix","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"obix"}
+{"id":"occ","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"occ"}
+{"id":"occupancy","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"occupancy"}
+{"id":"occupants","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"occupants"}
+{"id":"occupied","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"occupied"}
+{"id":"of","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"of"}
+{"id":"op","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"op"}
+{"id":"op:about","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"op:about"}
+{"id":"op:close","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"op:close"}
+{"id":"op:defs","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"op:defs"}
+{"id":"op:filetypes","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"op:filetypes"}
+{"id":"op:hisRead","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"op:hisRead"}
+{"id":"op:hisWrite","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"op:hisWrite"}
+{"id":"op:invokeAction","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"op:invokeAction"}
+{"id":"op:libs","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"op:libs"}
+{"id":"op:nav","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"op:nav"}
+{"id":"op:ops","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"op:ops"}
+{"id":"op:pointWrite","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"op:pointWrite"}
+{"id":"op:read","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"op:read"}
+{"id":"op:watchPoll","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"op:watchPoll"}
+{"id":"op:watchSub","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"op:watchSub"}
+{"id":"op:watchUnsub","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"op:watchUnsub"}
+{"id":"openEnum","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"openEnum"}
+{"id":"outdoorUnit","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"outdoorUnit"}
+{"id":"output","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"output"}
+{"id":"outputs","kind":"relation","main":"missing","seed":"missing","decision":"proposable","label":"outputs"}
+{"id":"outside","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"outside"}
+{"id":"panel","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"panel"}
+{"id":"parallel","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"parallel"}
+{"id":"perimeterHeat","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"perimeterHeat"}
+{"id":"pf","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"pf"}
+{"id":"pfDisplacement","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"pfDisplacement"}
+{"id":"pfDistortion","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"pfDistortion"}
+{"id":"pfIec","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"pfIec"}
+{"id":"pfIeee","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"pfIeee"}
+{"id":"pfScope","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"pfScope"}
+{"id":"pfStandard","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"pfStandard"}
+{"id":"pfTrue","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"pfTrue"}
+{"id":"pfc","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"pfc"}
+{"id":"pfc-emission","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"pfc-emission"}
+{"id":"phase","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"phase"}
+{"id":"phase/enum/A","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"A"}
+{"id":"phase/enum/AB","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"AB"}
+{"id":"phase/enum/B","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"B"}
+{"id":"phase/enum/BC","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"BC"}
+{"id":"phase/enum/C","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"C"}
+{"id":"phase/enum/CA","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"CA"}
+{"id":"phase/enum/N","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"N"}
+{"id":"phaseAvg","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"phaseAvg"}
+{"id":"phaseCount","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"phaseCount"}
+{"id":"phaseCurrent","kind":"definition","main":"missing","seed":"partial","decision":"proposable","label":"phaseCurrent","seed_target":["signal/electric-current"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"phaseEnergy","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"phaseEnergy","main_target":["signal/energy"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/energy"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"phasePf","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"phasePf"}
+{"id":"phasePower","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"phasePower","main_target":["signal/power"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/power"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"phaseVolt","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"phaseVolt"}
+{"id":"phenomenon","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"phenomenon"}
+{"id":"phone","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"phone"}
+{"id":"pipe","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"pipe"}
+{"id":"pipeFluid","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"pipeFluid"}
+{"id":"pipeSection","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"pipeSection"}
+{"id":"plant","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"plant"}
+{"id":"plantLoop","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"plantLoop"}
+{"id":"pm01","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"pm01"}
+{"id":"pm01-concentration","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"pm01-concentration"}
+{"id":"pm10","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"pm10"}
+{"id":"pm10-concentration","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"pm10-concentration"}
+{"id":"pm25","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"pm25"}
+{"id":"pm25-concentration","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"pm25-concentration"}
+{"id":"point","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"point"}
+{"id":"pointFunction","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"pointFunction"}
+{"id":"pointGroup","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"pointGroup"}
+{"id":"pointQuantity","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"pointQuantity"}
+{"id":"pointRef","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"pointRef"}
+{"id":"pointSubject","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"pointSubject"}
+{"id":"pop3","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"pop3"}
+{"id":"port","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"port"}
+{"id":"power","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"power","main_target":["signal/power"],"main_basis":"name overlaps; role or scope differs","seed_target":["signal/power"],"seed_basis":"name overlaps; role or scope differs"}
+{"id":"powerConverter","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"powerConverter","main_target":["signal/power"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/power"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"precipitation","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"precipitation"}
+{"id":"prefUnit","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"prefUnit"}
+{"id":"pressure","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"pressure","main_target":["signal/pressure"],"main_basis":"name overlaps; role or scope differs","seed_target":["signal/pressure"],"seed_basis":"name overlaps; role or scope differs"}
+{"id":"pressureDependent","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"pressureDependent","main_target":["signal/pressure"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/pressure"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"pressureIndependent","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"pressureIndependent","main_target":["signal/pressure"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/pressure"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"primaryFunction","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"primaryFunction"}
+{"id":"primaryLoop","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"primaryLoop"}
+{"id":"process","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"process"}
+{"id":"propane","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"propane"}
+{"id":"propaneHeating","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"propaneHeating"}
+{"id":"protocol","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"protocol"}
+{"id":"pump","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"pump","main_target":["equipment/pump"],"main_basis":"name overlaps; role or scope differs","seed_target":["equipment/pump"],"seed_basis":"name overlaps; role or scope differs"}
+{"id":"pump-motor","kind":"definition","main":"missing","seed":"partial","decision":"proposable","label":"pump-motor","seed_target":["equipment/motor"],"seed_basis":"declared broader class"}
+{"id":"purge","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"purge"}
+{"id":"purge-water","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"purge-water"}
+{"id":"quality","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"quality"}
+{"id":"quantities","kind":"relation","main":"missing","seed":"missing","decision":"proposable","label":"quantities"}
+{"id":"quantity","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"quantity"}
+{"id":"quantityOf","kind":"relation","main":"missing","seed":"missing","decision":"proposable","label":"quantityOf"}
+{"id":"rack","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"rack"}
+{"id":"radiantEquip","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"radiantEquip"}
+{"id":"radiantFloor","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"radiantFloor"}
+{"id":"radiator","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"radiator"}
+{"id":"rated","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"rated"}
+{"id":"reactive","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"reactive"}
+{"id":"reactive-energy","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"reactive-energy","main_target":["signal/energy"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/energy"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"reactive-power","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"reactive-power","main_target":["signal/power"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/power"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"reciprocal","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"reciprocal"}
+{"id":"reciprocalOf","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"reciprocalOf"}
+{"id":"ref","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"ref"}
+{"id":"refrig","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"refrig"}
+{"id":"refrig-input","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"refrig-input"}
+{"id":"refrig-output","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"refrig-output"}
+{"id":"refrig-system","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"refrig-system"}
+{"id":"refrigRef","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"refrigRef"}
+{"id":"reheat","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"reheat"}
+{"id":"relationship","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"relationship"}
+{"id":"remove","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"remove"}
+{"id":"return","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"return"}
+{"id":"roof","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"roof"}
+{"id":"roof-floor","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"roof-floor"}
+{"id":"room","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"room"}
+{"id":"rotaryScrew","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"rotaryScrew"}
+{"id":"router","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"router"}
+{"id":"rtu","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"rtu"}
+{"id":"run","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"run"}
+{"id":"scalar","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"scalar"}
+{"id":"secondaryLoop","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"secondaryLoop"}
+{"id":"sensor","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"sensor"}
+{"id":"series","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"series"}
+{"id":"server","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"server"}
+{"id":"server-computer","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"server-computer"}
+{"id":"serviceFactor","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"serviceFactor"}
+{"id":"sf6","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"sf6"}
+{"id":"sf6-emission","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"sf6-emission"}
+{"id":"sim","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"sim"}
+{"id":"sim-point","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"sim-point"}
+{"id":"simBaseline","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"simBaseline"}
+{"id":"simModel","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"simModel"}
+{"id":"simOperation","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"simOperation"}
+{"id":"simOptimum","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"simOptimum"}
+{"id":"simScenario","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"simScenario"}
+{"id":"singleDuct","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"singleDuct"}
+{"id":"singlePhase","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"singlePhase"}
+{"id":"site","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"site"}
+{"id":"siteMeter","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"siteMeter"}
+{"id":"siteRef","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"siteRef"}
+{"id":"smtp","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"smtp"}
+{"id":"snmp","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"snmp"}
+{"id":"solar","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"solar"}
+{"id":"solar-irradiance","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"solar-irradiance"}
+{"id":"solid","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"solid"}
+{"id":"sox","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"sox"}
+{"id":"sp","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"sp"}
+{"id":"space","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"space"}
+{"id":"spaceRef","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"spaceRef"}
+{"id":"span","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"span"}
+{"id":"speed","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"speed","main_target":["signal/speed"],"main_basis":"name overlaps; role or scope differs","seed_target":["signal/speed"],"seed_basis":"name overlaps; role or scope differs"}
+{"id":"splitPhase","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"splitPhase"}
+{"id":"stage","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"stage"}
+{"id":"standby","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"standby"}
+{"id":"stateOfCharge","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"stateOfCharge"}
+{"id":"steam","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"steam"}
+{"id":"steam-boiler","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"steam-boiler","main_target":["equipment/boiler"],"main_basis":"declared broader class","seed_target":["equipment/boiler"],"seed_basis":"declared broader class"}
+{"id":"steam-input","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"steam-input"}
+{"id":"steam-output","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"steam-output"}
+{"id":"steam-plant","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"steam-plant"}
+{"id":"steam-system","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"steam-system"}
+{"id":"steamHeating","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"steamHeating"}
+{"id":"steamRef","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"steamRef"}
+{"id":"str","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"str"}
+{"id":"submeter","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"submeter"}
+{"id":"submeterOf","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"submeterOf"}
+{"id":"substance","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"substance"}
+{"id":"subterranean","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"subterranean"}
+{"id":"subterranean-floor","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"subterranean-floor"}
+{"id":"switch","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"switch"}
+{"id":"symbol","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"symbol"}
+{"id":"synthetic","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"synthetic"}
+{"id":"synthetic-point","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"synthetic-point"}
+{"id":"syntheticModel","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"syntheticModel"}
+{"id":"syntheticModelRef","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"syntheticModelRef"}
+{"id":"system","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"system"}
+{"id":"systemRef","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"systemRef"}
+{"id":"tablet","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"tablet"}
+{"id":"tagOn","kind":"relation","main":"missing","seed":"missing","decision":"proposable","label":"tagOn"}
+{"id":"tags","kind":"relation","main":"missing","seed":"missing","decision":"proposable","label":"tags"}
+{"id":"tank","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"tank","main_target":["equipment/tank"],"main_basis":"name overlaps; role or scope differs","seed_target":["equipment/tank"],"seed_basis":"name overlaps; role or scope differs"}
+{"id":"tankSubstance","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"tankSubstance"}
+{"id":"temp","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"temp","main_target":["signal/temperature"],"main_basis":"name overlaps; role or scope differs","seed_target":["signal/temperature"],"seed_basis":"name overlaps; role or scope differs"}
+{"id":"tertiaryLoop","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"tertiaryLoop"}
+{"id":"thd","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"thd"}
+{"id":"thermal","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"thermal"}
+{"id":"thermostat","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"thermostat"}
+{"id":"threePhase","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"threePhase"}
+{"id":"time","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"time"}
+{"id":"total","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"total"}
+{"id":"transient","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"transient"}
+{"id":"transitive","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"transitive"}
+{"id":"tripleDuct","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"tripleDuct"}
+{"id":"tvoc","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"tvoc"}
+{"id":"tvoc-concentration","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"tvoc-concentration"}
+{"id":"twoPhase","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"twoPhase"}
+{"id":"tz","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"tz"}
+{"id":"unit","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"unit"}
+{"id":"unit/%","kind":"unit","main":"covered","seed":"covered","decision":"proposable","label":"%","main_target":["unit/pct"],"main_basis":"unit code or symbol","seed_target":["unit/pct"],"seed_basis":"unit code or symbol"}
+{"id":"unit/%RH","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"%RH"}
+{"id":"unit/A","kind":"unit","main":"missing","seed":"covered","decision":"proposable","label":"A","seed_target":["unit/A"],"seed_basis":"QUDT unit crosswalk"}
+{"id":"unit/BTU/h","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"BTU/h"}
+{"id":"unit/BTU/lb","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"BTU/lb"}
+{"id":"unit/Hz","kind":"unit","main":"covered","seed":"covered","decision":"proposable","label":"Hz","main_target":["unit/Hz"],"main_basis":"unit code or symbol","seed_target":["unit/Hz"],"seed_basis":"QUDT unit crosswalk"}
+{"id":"unit/L","kind":"unit","main":"missing","seed":"covered","decision":"proposable","label":"L","seed_target":["unit/L"],"seed_basis":"unit code or symbol"}
+{"id":"unit/W/m²","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"W/m²"}
+{"id":"unit/candela","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"candela"}
+{"id":"unit/candelas_per_square_foot","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"candelas_per_square_foot"}
+{"id":"unit/candelas_per_square_meter","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"candelas_per_square_meter"}
+{"id":"unit/deg","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"deg"}
+{"id":"unit/footcandle","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"footcandle"}
+{"id":"unit/ft/min","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"ft/min"}
+{"id":"unit/ft²","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"ft²"}
+{"id":"unit/ft³","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"ft³"}
+{"id":"unit/gal","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"gal"}
+{"id":"unit/gal/min","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"gal/min"}
+{"id":"unit/in","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"in"}
+{"id":"unit/inHg","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"inHg"}
+{"id":"unit/kJ/kg","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"kJ/kg"}
+{"id":"unit/kPa","kind":"unit","main":"covered","seed":"covered","decision":"proposable","label":"kPa","main_target":["unit/kPa"],"main_basis":"unit code or symbol","seed_target":["unit/kPa"],"seed_basis":"QUDT unit crosswalk"}
+{"id":"unit/kVA","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"kVA"}
+{"id":"unit/kVAR","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"kVAR"}
+{"id":"unit/kW","kind":"unit","main":"covered","seed":"covered","decision":"proposable","label":"kW","main_target":["unit/kW"],"main_basis":"unit code or symbol","seed_target":["unit/kW"],"seed_basis":"QUDT unit crosswalk"}
+{"id":"unit/kWh","kind":"unit","main":"covered","seed":"covered","decision":"proposable","label":"kWh","main_target":["unit/kWh"],"main_basis":"unit code or symbol","seed_target":["unit/kWh"],"seed_basis":"unit code or symbol"}
+{"id":"unit/kg","kind":"unit","main":"covered","seed":"covered","decision":"proposable","label":"kg","main_target":["unit/kg"],"main_basis":"unit code or symbol","seed_target":["unit/kg"],"seed_basis":"QUDT unit crosswalk"}
+{"id":"unit/km","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"km"}
+{"id":"unit/km/h","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"km/h"}
+{"id":"unit/lb","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"lb"}
+{"id":"unit/lumen","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"lumen"}
+{"id":"unit/lux","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"lux"}
+{"id":"unit/m/sec","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"m/sec"}
+{"id":"unit/mile","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"mile"}
+{"id":"unit/millibar","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"millibar"}
+{"id":"unit/mm","kind":"unit","main":"covered","seed":"covered","decision":"proposable","label":"mm","main_target":["unit/mm"],"main_basis":"unit code or symbol","seed_target":["unit/mm"],"seed_basis":"QUDT unit crosswalk"}
+{"id":"unit/mph","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"mph"}
+{"id":"unit/m²","kind":"unit","main":"missing","seed":"covered","decision":"proposable","label":"m²","seed_target":["unit/m²"],"seed_basis":"QUDT unit crosswalk"}
+{"id":"unit/m³","kind":"unit","main":"missing","seed":"covered","decision":"proposable","label":"m³","seed_target":["unit/m³"],"seed_basis":"QUDT unit crosswalk"}
+{"id":"unit/m³/s","kind":"unit","main":"covered","seed":"covered","decision":"proposable","label":"m³/s","main_target":["unit/m3/s"],"main_basis":"unit code or symbol","seed_target":["unit/m3/s"],"seed_basis":"QUDT unit crosswalk"}
+{"id":"unit/pf","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"pf"}
+{"id":"unit/phot","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"phot"}
+{"id":"unit/ppb","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"ppb"}
+{"id":"unit/ppm","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"ppm"}
+{"id":"unit/psi","kind":"unit","main":"covered","seed":"covered","decision":"proposable","label":"psi","main_target":["unit/psi"],"main_basis":"unit code or symbol","seed_target":["unit/psi"],"seed_basis":"unit code or symbol"}
+{"id":"unit/ton","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"ton"}
+{"id":"unit/tonref","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"tonref"}
+{"id":"unit/°C","kind":"unit","main":"covered","seed":"covered","decision":"proposable","label":"°C","main_target":["unit/degC"],"main_basis":"unit code or symbol","seed_target":["unit/degC"],"seed_basis":"QUDT unit crosswalk"}
+{"id":"unit/°F","kind":"unit","main":"covered","seed":"covered","decision":"proposable","label":"°F","main_target":["unit/degF"],"main_basis":"unit code or symbol","seed_target":["unit/degF"],"seed_basis":"unit code or symbol"}
+{"id":"unit/µg/m³","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"µg/m³"}
+{"id":"unitVent","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"unitVent"}
+{"id":"unocc","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"unocc"}
+{"id":"ups","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"ups"}
+{"id":"uri","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"uri"}
+{"id":"val","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"val"}
+{"id":"valve","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"valve","main_target":["equipment/valve"],"main_basis":"name overlaps; role or scope differs","seed_target":["equipment/valve"],"seed_basis":"name overlaps; role or scope differs"}
+{"id":"valve-actuator","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"valve-actuator"}
+{"id":"variableAirVolume","kind":"definition","main":"missing","seed":"partial","decision":"proposable","label":"variableAirVolume","seed_target":["signal/volume"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"vav","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"vav"}
+{"id":"vav-parallel","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"vav-parallel"}
+{"id":"vav-series","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"vav-series"}
+{"id":"vavAirCircuit","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"vavAirCircuit"}
+{"id":"vavModulation","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"vavModulation"}
+{"id":"vavZone","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"vavZone"}
+{"id":"velocity","kind":"definition","main":"missing","seed":"partial","decision":"proposable","label":"velocity","seed_target":["signal/velocity"],"seed_basis":"name overlaps; role or scope differs"}
+{"id":"ventilation","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"ventilation"}
+{"id":"version","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"version"}
+{"id":"verticalTransport","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"verticalTransport"}
+{"id":"vfd","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"vfd"}
+{"id":"vfd-freq","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"vfd-freq"}
+{"id":"vfd-speed","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"vfd-speed","main_target":["signal/speed"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/speed"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"visibility","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"visibility"}
+{"id":"volt","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"volt","main_target":["signal/voltage"],"main_basis":"name overlaps; role or scope differs","seed_target":["signal/voltage"],"seed_basis":"name overlaps; role or scope differs"}
+{"id":"volt-angle","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"volt-angle"}
+{"id":"volt-imbalance","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"volt-imbalance"}
+{"id":"volt-magnitude","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"volt-magnitude"}
+{"id":"volt-thd","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"volt-thd"}
+{"id":"volume","kind":"definition","main":"missing","seed":"partial","decision":"proposable","label":"volume","seed_target":["signal/volume"],"seed_basis":"name overlaps; role or scope differs"}
+{"id":"vrf","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"vrf"}
+{"id":"vrf-coolingOnly-system","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"vrf-coolingOnly-system"}
+{"id":"vrf-equip","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"vrf-equip"}
+{"id":"vrf-heatPump-system","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"vrf-heatPump-system"}
+{"id":"vrf-heatRecovery-system","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"vrf-heatRecovery-system"}
+{"id":"vrf-indoorUnit","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"vrf-indoorUnit"}
+{"id":"vrf-indoorUnit-fcu","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"vrf-indoorUnit-fcu"}
+{"id":"vrf-outdoorUnit","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"vrf-outdoorUnit"}
+{"id":"vrf-refrig-plant","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"vrf-refrig-plant"}
+{"id":"vrf-system","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"vrf-system"}
+{"id":"warm","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"warm"}
+{"id":"warm-water","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"warm-water"}
+{"id":"water","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"water"}
+{"id":"water-system","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"water-system"}
+{"id":"waterCooling","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"waterCooling"}
+{"id":"weather","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"weather"}
+{"id":"weather-point","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"weather-point"}
+{"id":"weatherCond","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"weatherCond"}
+{"id":"weatherStation","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"weatherStation"}
+{"id":"weatherStationRef","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"weatherStationRef"}
+{"id":"well","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"well"}
+{"id":"wetBulb","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"wetBulb"}
+{"id":"wikipedia","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"wikipedia"}
+{"id":"wind","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"wind"}
+{"id":"wind-direction","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"wind-direction"}
+{"id":"wind-speed","kind":"definition","main":"partial","seed":"partial","decision":"proposable","label":"wind-speed","main_target":["signal/speed"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/speed"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"wire","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"wire"}
+{"id":"writable","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"writable"}
+{"id":"writable-point","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"writable-point"}
+{"id":"writeErr","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"writeErr"}
+{"id":"writeLevel","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"writeLevel"}
+{"id":"writeStatus","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"writeStatus"}
+{"id":"writeStatus/enum/disabled","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"disabled"}
+{"id":"writeStatus/enum/down","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"down"}
+{"id":"writeStatus/enum/fault","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"fault"}
+{"id":"writeStatus/enum/ok","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"ok"}
+{"id":"writeStatus/enum/unbound","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"unbound"}
+{"id":"writeStatus/enum/unknown","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"unknown"}
+{"id":"writeVal","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"writeVal"}
+{"id":"xstr","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"xstr"}
+{"id":"yearBuilt","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"yearBuilt"}
+{"id":"zigbee","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"zigbee"}
+{"id":"zone","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"zone"}
+{"id":"zone-space","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"zone-space"}
+{"id":"zwave","kind":"definition","main":"missing","seed":"missing","decision":"proposable","label":"zwave"}

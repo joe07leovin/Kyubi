@@ -1,0 +1,298 @@
+{"id":"UA-base-reference/i=117","kind":"relation","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"UA-base-reference/i=35","kind":"relation","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"UA-base-reference/i=37","kind":"relation","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"UA-base-reference/i=38","kind":"relation","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"UA-base-reference/i=39","kind":"relation","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"UA-base-reference/i=40","kind":"relation","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"UA-base-reference/i=45","kind":"relation","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"UA-base-reference/i=46","kind":"relation","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"UA-base-reference/i=47","kind":"relation","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"UA-base-reference/i=51","kind":"relation","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"UA-base-reference/i=52","kind":"relation","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"UA-base-reference/i=53","kind":"relation","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"UA-base-reference/ns=1;i=21","kind":"relation","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"UA-base-reference/ns=1;i=22","kind":"relation","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"UA-base-reference/ns=1;i=23","kind":"relation","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"UA-base-reference/ns=1;i=24","kind":"relation","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"UA-base-reference/ns=1;i=25","kind":"relation","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=1","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"PackMLExecuteStateMachineType"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=100","kind":"transition","main":"missing","seed":"missing","decision":"proposable","label":"UnsuspendingToHolding"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=101","kind":"transition","main":"missing","seed":"missing","decision":"proposable","label":"SuspendedToHolding"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=102","kind":"transition","main":"missing","seed":"missing","decision":"proposable","label":"SuspendingToHolding"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=103","kind":"transition","main":"missing","seed":"missing","decision":"proposable","label":"UnholdingToHolding"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=11","kind":"datatype","main":"missing","seed":"missing","decision":"proposable","label":"ProductionMaintenanceModeEnum"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=11/field/Invalid","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"Invalid"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=11/field/Maintenance","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"Maintenance"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=11/field/Manual","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"Manual"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=11/field/Produce","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"Produce"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=117","kind":"object","main":"missing","seed":"missing","decision":"proposable","label":"//opcfoundation.org/UA/PackML/"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=118","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"InputArguments"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=119","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"ProdDefectiveCount"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=120","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"ProdProcessedCount"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=121","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"Parameter"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=122","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"Product"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=123","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"RemoteParameter"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=124","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"ProdConsumedCount"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=125","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"AvailableStates"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=126","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"AvailableTransitions"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=127","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"StateNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=128","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"StateNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=129","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"StateNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=130","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"StateNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=131","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"StateNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=132","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"StateNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=133","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"StateNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=134","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"StateNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=135","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"StateNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=136","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"StateNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=137","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"StateNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=138","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"StateNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=139","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"TransitionNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=14","kind":"datatype","main":"missing","seed":"missing","decision":"proposable","label":"PackMLCountDataType"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=14/field/AccCount","kind":"field","main":"missing","seed":"missing","decision":"proposable","label":"AccCount"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=14/field/Count","kind":"field","main":"partial","seed":"partial","decision":"proposable","label":"Count","main_target":["signal/count"],"main_basis":"name overlaps; role or scope differs","seed_target":["signal/count"],"seed_basis":"name overlaps; role or scope differs"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=14/field/ID","kind":"field","main":"missing","seed":"missing","decision":"proposable","label":"ID"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=14/field/Name","kind":"field","main":"missing","seed":"missing","decision":"proposable","label":"Name"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=14/field/Unit","kind":"field","main":"missing","seed":"missing","decision":"proposable","label":"Unit"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=140","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"TransitionNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=141","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"TransitionNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=142","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"TransitionNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=143","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"TransitionNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=144","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"TransitionNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=145","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"TransitionNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=146","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"TransitionNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=147","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"TransitionNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=148","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"TransitionNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=149","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"TransitionNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=15","kind":"datatype","main":"missing","seed":"missing","decision":"proposable","label":"PackMLAlarmDataType"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=15/field/AckDateTime","kind":"field","main":"missing","seed":"missing","decision":"proposable","label":"AckDateTime"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=15/field/Category","kind":"field","main":"missing","seed":"missing","decision":"proposable","label":"Category"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=15/field/DateTime","kind":"field","main":"missing","seed":"missing","decision":"proposable","label":"DateTime"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=15/field/ID","kind":"field","main":"missing","seed":"missing","decision":"proposable","label":"ID"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=15/field/Message","kind":"field","main":"missing","seed":"missing","decision":"proposable","label":"Message"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=15/field/Trigger","kind":"field","main":"missing","seed":"missing","decision":"proposable","label":"Trigger"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=15/field/Value","kind":"field","main":"missing","seed":"missing","decision":"proposable","label":"Value"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=150","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"TransitionNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=151","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"TransitionNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=152","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"TransitionNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=153","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"AvailableStates"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=154","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"AvailableTransitions"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=155","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"StateNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=156","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"StateNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=157","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"StateNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=158","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"AvailableTransitions"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=16","kind":"datatype","main":"missing","seed":"missing","decision":"proposable","label":"PackMLDescriptorDataType"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=16/field/ID","kind":"field","main":"missing","seed":"missing","decision":"proposable","label":"ID"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=16/field/Name","kind":"field","main":"missing","seed":"missing","decision":"proposable","label":"Name"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=16/field/Unit","kind":"field","main":"missing","seed":"missing","decision":"proposable","label":"Unit"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=16/field/Value","kind":"field","main":"missing","seed":"missing","decision":"proposable","label":"Value"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=160","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"AvailableTransitions"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=161","kind":"property","main":"missing","seed":"partial","decision":"proposable","label":"CurrentState","seed_target":["signal/electric-current"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=162","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"Id"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=163","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"TransitionNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=164","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"TransitionNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=165","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"TransitionNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=166","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"TransitionNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=167","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"AvailableStates"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=168","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"StateNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=169","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"StateNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=17","kind":"datatype","main":"missing","seed":"missing","decision":"proposable","label":"PackMLIngredientsDataType"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=17/field/IngredientID","kind":"field","main":"missing","seed":"missing","decision":"proposable","label":"IngredientID"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=17/field/Parameter","kind":"field","main":"missing","seed":"missing","decision":"proposable","label":"Parameter"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=171","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"StateNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=172","kind":"property","main":"missing","seed":"partial","decision":"proposable","label":"CurrentState","seed_target":["signal/electric-current"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=173","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"Id"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=174","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"TransitionNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=175","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"TransitionNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=176","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"TransitionNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=177","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"AvailableStates"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=178","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"StateNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=179","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"TransitionNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=18","kind":"datatype","main":"missing","seed":"missing","decision":"proposable","label":"PackMLProductDataType"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=18/field/Ingredients","kind":"field","main":"missing","seed":"missing","decision":"proposable","label":"Ingredients"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=18/field/ProcessVariables","kind":"field","main":"missing","seed":"missing","decision":"proposable","label":"ProcessVariables"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=18/field/ProductID","kind":"field","main":"missing","seed":"missing","decision":"proposable","label":"ProductID"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=180","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"PackMLCountDataType"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=181","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"PackMLCountDataType"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=182","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"PackMLAlarmDataType"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=183","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"PackMLAlarmDataType"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=184","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"PackMLDescriptorDataType"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=185","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"PackMLDescriptorDataType"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=186","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"PackMLIngredientsDataType"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=187","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"PackMLRemoteInterfaceDataType"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=188","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"PackMLRemoteInterfaceDataType"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=189","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"PackMLIngredientsDataType"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=19","kind":"datatype","main":"missing","seed":"missing","decision":"proposable","label":"PackMLRemoteInterfaceDataType"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=19/field/CmdValue","kind":"field","main":"missing","seed":"missing","decision":"proposable","label":"CmdValue"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=19/field/ControlCmdNumber","kind":"field","main":"missing","seed":"missing","decision":"proposable","label":"ControlCmdNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=19/field/Number","kind":"field","main":"missing","seed":"missing","decision":"proposable","label":"Number"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=19/field/Parameter","kind":"field","main":"missing","seed":"missing","decision":"proposable","label":"Parameter"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=190","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"PackMLProductDataType"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=191","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"PackMLProductDataType"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=192","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"UnitModeRequested"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=193","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"UnitSupportedModes"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=194","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"EnumValues"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=194/enum/Invalid","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"Invalid"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=194/enum/Maintenance","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"Maintenance"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=194/enum/Manual","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"Manual"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=194/enum/Produce","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"Produce"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=195","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"TypeDictionary"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=196","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"NamespaceUri"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=197","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"TypeDictionary"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=198","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"NamespaceUri"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=2","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"PackMLMachineStateMachineType"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=200","kind":"property","main":"missing","seed":"partial","decision":"proposable","label":"UnitModeCurrent","seed_target":["signal/electric-current"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=201","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"UnitModeChangeInProcess"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=202","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"AvailableTransitions"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=204","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"AvailableTransitions"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=208","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"TransitionNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=209","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"StateRequested"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=21","kind":"relation","main":"missing","seed":"missing","decision":"proposable","label":"HasInterlock"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=210","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"StateChangeInProcess"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=211","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"EquipmentBlocked"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=212","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"AvailableStates"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=213","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"AvailableTransitions"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=214","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"AvailableStates"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=215","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"TransitionNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=216","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"TransitionNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=217","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"TransitionNumber"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=218","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"TagID"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=219","kind":"property","main":"partial","seed":"partial","decision":"proposable","label":"MachSpeed","main_target":["signal/speed"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/speed"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=22","kind":"relation","main":"missing","seed":"missing","decision":"proposable","label":"HasAlarm"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=220","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"EURange"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=221","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"PackMLVersion"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=222","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"AvailableTransitions"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=223","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"AvailableStates"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=224","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"EquipmentStarved"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=225","kind":"property","main":"missing","seed":"partial","decision":"proposable","label":"UnitModeCurrent","seed_target":["signal/electric-current"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=227","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"Id"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=23","kind":"relation","main":"missing","seed":"missing","decision":"proposable","label":"HasAlarmHistory"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=232","kind":"property","main":"partial","seed":"partial","decision":"proposable","label":"CurMachSpeed","main_target":["signal/speed"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/speed"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=233","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"EURange"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=236","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"MaterialInterlocked"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=237","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"MaterialInterlock"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=238","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"Alarm"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=239","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"AlarmExtent"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=24","kind":"relation","main":"missing","seed":"missing","decision":"proposable","label":"HasWarning"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=240","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"AlarmHistory"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=241","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"AlarmHistoryExtent"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=242","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"Warning"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=243","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"WarningExtent"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=244","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"StopReason"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=245","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"StopReasonExtent"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=246","kind":"property","main":"missing","seed":"partial","decision":"proposable","label":"ModeCurrentTime","seed_target":["signal/electric-current"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=247","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"ModeCumulativeTime"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=248","kind":"property","main":"missing","seed":"partial","decision":"proposable","label":"StateCurrentTime","seed_target":["signal/electric-current"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=249","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"StateCumulativeTime"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=25","kind":"relation","main":"missing","seed":"missing","decision":"proposable","label":"HasStopReason"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=252","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"AccTimeSinceReset"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=253","kind":"property","main":"partial","seed":"partial","decision":"proposable","label":"MachDesignSpeed","main_target":["signal/speed"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/speed"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=255","kind":"property","main":"partial","seed":"partial","decision":"proposable","label":"CurMachSpeed","main_target":["signal/speed"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/speed"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=256","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"EURange"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=257","kind":"property","main":"partial","seed":"partial","decision":"proposable","label":"MachSpeed","main_target":["signal/speed"],"main_basis":"qualified equipment or quantity candidate","seed_target":["signal/speed"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=258","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"EURange"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=259","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"AvailableStates"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=262","kind":"property","main":"missing","seed":"partial","decision":"proposable","label":"CurrentState","seed_target":["signal/electric-current"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=263","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"Id"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=266","kind":"property","main":"missing","seed":"partial","decision":"proposable","label":"CurrentState","seed_target":["signal/electric-current"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=27","kind":"state","main":"partial","seed":"partial","decision":"proposable","label":"Resetting","main_target":["signal/state"],"main_basis":"generic state carrier","seed_target":["signal/state"],"seed_basis":"generic state carrier"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=272","kind":"property","main":"missing","seed":"partial","decision":"proposable","label":"CurrentState","seed_target":["signal/electric-current"],"seed_basis":"qualified equipment or quantity candidate"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=273","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"Id"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=274","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"EquipmentBlocked"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=275","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"EquipmentStarved"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=276","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"Parameter"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=28","kind":"state","main":"partial","seed":"partial","decision":"proposable","label":"Idle","main_target":["signal/state"],"main_basis":"generic state carrier","seed_target":["signal/state"],"seed_basis":"generic state carrier"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=29","kind":"state","main":"partial","seed":"partial","decision":"proposable","label":"Starting","main_target":["signal/state"],"main_basis":"generic state carrier","seed_target":["signal/state"],"seed_basis":"generic state carrier"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=290","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"UnitSupportedModes"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=3","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"PackMLBaseStateMachineType"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=30","kind":"state","main":"partial","seed":"partial","decision":"proposable","label":"Suspending","main_target":["signal/state"],"main_basis":"generic state carrier","seed_target":["signal/state"],"seed_basis":"generic state carrier"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=31","kind":"state","main":"partial","seed":"partial","decision":"proposable","label":"Suspended","main_target":["signal/state"],"main_basis":"generic state carrier","seed_target":["signal/state"],"seed_basis":"generic state carrier"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=32","kind":"state","main":"partial","seed":"partial","decision":"proposable","label":"Unsuspending","main_target":["signal/state"],"main_basis":"generic state carrier","seed_target":["signal/state"],"seed_basis":"generic state carrier"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=33","kind":"state","main":"partial","seed":"partial","decision":"proposable","label":"Holding","main_target":["signal/state"],"main_basis":"generic state carrier","seed_target":["signal/state"],"seed_basis":"generic state carrier"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=34","kind":"state","main":"partial","seed":"partial","decision":"proposable","label":"Held","main_target":["signal/state"],"main_basis":"generic state carrier","seed_target":["signal/state"],"seed_basis":"generic state carrier"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=342","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"InputArguments"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=348","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"InputArguments"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=349","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"InputArguments"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=35","kind":"state","main":"partial","seed":"partial","decision":"proposable","label":"Unholding","main_target":["signal/state"],"main_basis":"generic state carrier","seed_target":["signal/state"],"seed_basis":"generic state carrier"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=350","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"InputArguments"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=351","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"InputArguments"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=352","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"InputArguments"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=354","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"IsNamespaceSubset"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=355","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"NamespacePublicationDate"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=356","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"NamespaceUri"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=357","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"NamespaceVersion"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=358","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"StaticNodeIdTypes"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=359","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"StaticNumericNodeIdRange"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=36","kind":"state","main":"partial","seed":"partial","decision":"proposable","label":"Execute","main_target":["signal/state"],"main_basis":"generic state carrier","seed_target":["signal/state"],"seed_basis":"generic state carrier"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=360","kind":"property","main":"missing","seed":"missing","decision":"proposable","label":"StaticStringNodeIdPattern"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=361","kind":"method","main":"missing","seed":"missing","decision":"proposable","label":"Reset"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=362","kind":"method","main":"missing","seed":"missing","decision":"proposable","label":"SetUnitMode"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=363","kind":"method","main":"missing","seed":"missing","decision":"proposable","label":"Clear"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=364","kind":"method","main":"missing","seed":"missing","decision":"proposable","label":"Abort"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=365","kind":"method","main":"missing","seed":"missing","decision":"proposable","label":"ToComplete"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=366","kind":"method","main":"missing","seed":"missing","decision":"proposable","label":"Hold"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=367","kind":"method","main":"missing","seed":"missing","decision":"proposable","label":"Suspend"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=368","kind":"method","main":"missing","seed":"missing","decision":"proposable","label":"Unhold"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=369","kind":"method","main":"missing","seed":"missing","decision":"proposable","label":"Start"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=37","kind":"state","main":"partial","seed":"partial","decision":"proposable","label":"Completing","main_target":["signal/state"],"main_basis":"generic state carrier","seed_target":["signal/state"],"seed_basis":"generic state carrier"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=372","kind":"method","main":"missing","seed":"missing","decision":"proposable","label":"Unsuspend"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=375","kind":"method","main":"missing","seed":"missing","decision":"proposable","label":"Stop"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=376","kind":"method","main":"missing","seed":"missing","decision":"proposable","label":"Reset"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=38","kind":"state","main":"partial","seed":"partial","decision":"proposable","label":"Complete","main_target":["signal/state"],"main_basis":"generic state carrier","seed_target":["signal/state"],"seed_basis":"generic state carrier"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=39","kind":"transition","main":"missing","seed":"missing","decision":"proposable","label":"ResettingToIdle"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=4","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"PackMLStatusObjectType"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=40","kind":"transition","main":"missing","seed":"missing","decision":"proposable","label":"IdleToStarting"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=400","kind":"method","main":"missing","seed":"missing","decision":"proposable","label":"SetMachSpeed"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=401","kind":"method","main":"missing","seed":"missing","decision":"proposable","label":"SetProduct"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=402","kind":"method","main":"missing","seed":"missing","decision":"proposable","label":"SetParameter"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=403","kind":"method","main":"missing","seed":"missing","decision":"proposable","label":"RemoteCommand"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=404","kind":"method","main":"missing","seed":"missing","decision":"proposable","label":"SetInterlock"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=41","kind":"transition","main":"missing","seed":"missing","decision":"proposable","label":"StartingToExecute"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=42","kind":"transition","main":"missing","seed":"missing","decision":"proposable","label":"ExecuteToSuspending"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=43","kind":"transition","main":"missing","seed":"missing","decision":"proposable","label":"SuspendingToSuspended"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=44","kind":"transition","main":"missing","seed":"missing","decision":"proposable","label":"UnsuspendingToExecute"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=45","kind":"transition","main":"missing","seed":"missing","decision":"proposable","label":"ExecuteToHolding"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=46","kind":"transition","main":"missing","seed":"missing","decision":"proposable","label":"HoldingToHeld"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=47","kind":"transition","main":"missing","seed":"missing","decision":"proposable","label":"HeldToUnholding"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=48","kind":"transition","main":"missing","seed":"missing","decision":"proposable","label":"UnholdingToExecute"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=49","kind":"transition","main":"missing","seed":"missing","decision":"proposable","label":"ExecuteToCompleting"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=5","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"PackMLAdminObjectType"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=50","kind":"transition","main":"missing","seed":"missing","decision":"proposable","label":"CompletingToComplete"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=51","kind":"transition","main":"missing","seed":"missing","decision":"proposable","label":"CompleteToResetting"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=52","kind":"transition","main":"missing","seed":"missing","decision":"proposable","label":"SuspendedToUnsuspending"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=53","kind":"state","main":"partial","seed":"partial","decision":"proposable","label":"Stopped","main_target":["signal/state"],"main_basis":"generic state carrier","seed_target":["signal/state"],"seed_basis":"generic state carrier"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=54","kind":"state","main":"partial","seed":"partial","decision":"proposable","label":"Stopping","main_target":["signal/state"],"main_basis":"generic state carrier","seed_target":["signal/state"],"seed_basis":"generic state carrier"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=55","kind":"state","main":"partial","seed":"partial","decision":"proposable","label":"Clearing","main_target":["signal/state"],"main_basis":"generic state carrier","seed_target":["signal/state"],"seed_basis":"generic state carrier"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=56","kind":"object","main":"missing","seed":"missing","decision":"proposable","label":"ExecuteState"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=57","kind":"transition","main":"missing","seed":"missing","decision":"proposable","label":"StoppingToStopped"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=58","kind":"transition","main":"missing","seed":"missing","decision":"proposable","label":"ClearingToStopped"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=59","kind":"transition","main":"missing","seed":"missing","decision":"proposable","label":"StoppedToRunning"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=6","kind":"class","main":"missing","seed":"missing","decision":"proposable","label":"PackMLBaseObjectType"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=60","kind":"transition","main":"missing","seed":"missing","decision":"proposable","label":"RunningToStopping"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=61","kind":"state","main":"partial","seed":"partial","decision":"proposable","label":"Aborting","main_target":["signal/state"],"main_basis":"generic state carrier","seed_target":["signal/state"],"seed_basis":"generic state carrier"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=62","kind":"state","main":"partial","seed":"partial","decision":"proposable","label":"Aborted","main_target":["signal/state"],"main_basis":"generic state carrier","seed_target":["signal/state"],"seed_basis":"generic state carrier"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=64","kind":"object","main":"missing","seed":"missing","decision":"proposable","label":"MachineState"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=65","kind":"transition","main":"missing","seed":"missing","decision":"proposable","label":"AbortedToCleared"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=66","kind":"transition","main":"missing","seed":"missing","decision":"proposable","label":"AbortingToAborted"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=67","kind":"transition","main":"missing","seed":"missing","decision":"proposable","label":"ClearedToAborting"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=69","kind":"object","main":"missing","seed":"missing","decision":"proposable","label":"Default Binary"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=70","kind":"object","main":"missing","seed":"missing","decision":"proposable","label":"Default XML"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=71","kind":"state","main":"partial","seed":"partial","decision":"proposable","label":"Cleared","main_target":["signal/state"],"main_basis":"generic state carrier","seed_target":["signal/state"],"seed_basis":"generic state carrier"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=72","kind":"object","main":"missing","seed":"missing","decision":"proposable","label":"PackMLObjects"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=73","kind":"object","main":"missing","seed":"missing","decision":"proposable","label":"Admin"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=74","kind":"object","main":"missing","seed":"missing","decision":"proposable","label":"Default Binary"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=75","kind":"state","main":"partial","seed":"partial","decision":"proposable","label":"Running","main_target":["signal/state"],"main_basis":"generic state carrier","seed_target":["signal/state"],"seed_basis":"generic state carrier"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=76","kind":"object","main":"missing","seed":"missing","decision":"proposable","label":"Default XML"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=77","kind":"object","main":"missing","seed":"missing","decision":"proposable","label":"Default Binary"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=78","kind":"object","main":"missing","seed":"missing","decision":"proposable","label":"Default XML"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=79","kind":"object","main":"missing","seed":"missing","decision":"proposable","label":"Default Binary"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=80","kind":"object","main":"missing","seed":"missing","decision":"proposable","label":"Default XML"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=81","kind":"object","main":"missing","seed":"missing","decision":"proposable","label":"Default Binary"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=82","kind":"object","main":"missing","seed":"missing","decision":"proposable","label":"Default XML"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=83","kind":"object","main":"missing","seed":"missing","decision":"proposable","label":"Default Binary"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=84","kind":"object","main":"missing","seed":"missing","decision":"proposable","label":"Default XML"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=87","kind":"object","main":"missing","seed":"missing","decision":"proposable","label":"Status"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=88","kind":"object","main":"missing","seed":"missing","decision":"proposable","label":"BaseStateMachine"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=89","kind":"object","main":"missing","seed":"missing","decision":"proposable","label":"MachineState"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=90","kind":"object","main":"missing","seed":"missing","decision":"proposable","label":"ExecuteState"}
+{"id":"http://opcfoundation.org/UA/PackML/#ns=1;i=99","kind":"transition","main":"missing","seed":"missing","decision":"proposable","label":"StartingToHolding"}

@@ -1,0 +1,17 @@
+{"id":"http://schema.org/Organization","kind":"class","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"http://schema.org/Person","kind":"class","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"http://schema.org/affiliation","kind":"relation","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"http://schema.org/familyName","kind":"property","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"http://schema.org/givenName","kind":"property","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"http://schema.org/name","kind":"property","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"http://www.opengis.net/ont/geosparql#Feature","kind":"class","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"http://www.opengis.net/ont/geosparql#Geometry","kind":"class","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"http://www.opengis.net/ont/geosparql#SpatialObject","kind":"class","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"http://www.opengis.net/ont/geosparql#hasGeometry","kind":"relation","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"http://www.opengis.net/ont/geosparql#sfContains","kind":"relation","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"http://www.opengis.net/ont/geosparql#sfWithin","kind":"relation","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"http://www.opengis.net/ont/sf#Point","kind":"class","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"http://www.opengis.net/ont/sf#Polygon","kind":"class","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"http://www.w3.org/2006/time#DayOfWeek","kind":"class","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"http://www.w3.org/2006/time#Interval","kind":"class","main":"missing","seed":"missing","decision":"reference only"}
+{"id":"http://www.w3.org/2006/time#TemporalDuration","kind":"class","main":"missing","seed":"missing","decision":"reference only"}

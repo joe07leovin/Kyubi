@@ -1,0 +1,122 @@
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#ALERT_AIR_QUALITY","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"ALERT_AIR_QUALITY"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#ALERT_BLACK_START","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"ALERT_BLACK_START"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#ALERT_FIRE","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"ALERT_FIRE"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#ALERT_FLEX_ALERT","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"ALERT_FLEX_ALERT"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#ALERT_FREEZING","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"ALERT_FREEZING"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#ALERT_GRID_EMERGENCY","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"ALERT_GRID_EMERGENCY"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#ALERT_OTHER","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"ALERT_OTHER"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#ALERT_POSSIBLE_OUTAGE","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"ALERT_POSSIBLE_OUTAGE"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#ALERT_TSUNAMI","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"ALERT_TSUNAMI"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#ALERT_WIND","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"ALERT_WIND"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#CHARGE_STATE_SETPOINT","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"CHARGE_STATE_SETPOINT"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#CONTROL_LEVEL_OFFSET","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"CONTROL_LEVEL_OFFSET"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#CONTROL_LEVEL_OFFSET_PERCENT","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"CONTROL_LEVEL_OFFSET_PERCENT"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#CONTROL_SETPOINT","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"CONTROL_SETPOINT"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#CTA2045_REBOOT","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"CTA2045_REBOOT"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#CTA2045_SET_OVERRIDE_STATUS","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"CTA2045_SET_OVERRIDE_STATUS"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#CURVE","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"CURVE"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#DISPATCH_INSTRUCTION","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"DISPATCH_INSTRUCTION"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#DISPATCH_SETPOINT","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"DISPATCH_SETPOINT"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#DISPATCH_SETPOINT_RELATIVE","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"DISPATCH_SETPOINT_RELATIVE"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#EXPORT_CAPACITY_AVAILABLE","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"EXPORT_CAPACITY_AVAILABLE"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#EXPORT_CAPACITY_AVAILABLE_PRICE","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"EXPORT_CAPACITY_AVAILABLE_PRICE"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#EXPORT_CAPACITY_LIMIT","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"EXPORT_CAPACITY_LIMIT"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#EXPORT_CAPACITY_RESERVATION","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"EXPORT_CAPACITY_RESERVATION"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#EXPORT_CAPACITY_RESERVATION_FEE","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"EXPORT_CAPACITY_RESERVATION_FEE"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#EXPORT_CAPACITY_SUBSCRIPTION","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"EXPORT_CAPACITY_SUBSCRIPTION"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#EXPORT_PRICE","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"EXPORT_PRICE"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#GHG","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"GHG"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#IMPORT_CAPACITY_AVAILABLE","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"IMPORT_CAPACITY_AVAILABLE"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#IMPORT_CAPACITY_AVAILABLE_PRICE","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"IMPORT_CAPACITY_AVAILABLE_PRICE"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#IMPORT_CAPACITY_LIMIT","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"IMPORT_CAPACITY_LIMIT"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#IMPORT_CAPACITY_RESERVATION","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"IMPORT_CAPACITY_RESERVATION"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#IMPORT_CAPACITY_RESERVATION_FEE","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"IMPORT_CAPACITY_RESERVATION_FEE"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#IMPORT_CAPACITY_SUBSCRIPTION","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"IMPORT_CAPACITY_SUBSCRIPTION"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#OLS","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"OLS"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#PRICE","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"PRICE"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#PRICE_ALTERNATE","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"PRICE_ALTERNATE"}
+{"id":"OpenADR_Alliance/event-interval-payloads.schema.yaml#SIMPLE","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"SIMPLE"}
+{"id":"OpenADR_Alliance/notifications.schema.yaml#ANONYMOUS","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"ANONYMOUS"}
+{"id":"OpenADR_Alliance/notifications.schema.yaml#CERTIFICATE","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"CERTIFICATE"}
+{"id":"OpenADR_Alliance/notifications.schema.yaml#JSON","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"JSON"}
+{"id":"OpenADR_Alliance/notifications.schema.yaml#MQTT","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"MQTT"}
+{"id":"OpenADR_Alliance/notifications.schema.yaml#OAUTH2_BEARER_TOKEN","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"OAUTH2_BEARER_TOKEN"}
+{"id":"OpenADR_Alliance/notifications.schema.yaml#WEBHOOK","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"WEBHOOK"}
+{"id":"OpenADR_Alliance/notifications.schema.yaml#WEBSOCKET","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"WEBSOCKET"}
+{"id":"OpenADR_Alliance/program-attributes.schema.yaml#BINDING_EVENTS","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"BINDING_EVENTS"}
+{"id":"OpenADR_Alliance/program-attributes.schema.yaml#COUNTRY","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"COUNTRY"}
+{"id":"OpenADR_Alliance/program-attributes.schema.yaml#LOCAL","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"LOCAL"}
+{"id":"OpenADR_Alliance/program-attributes.schema.yaml#PRINCIPAL_SUBDIVISION","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"PRINCIPAL_SUBDIVISION"}
+{"id":"OpenADR_Alliance/program-attributes.schema.yaml#PROGRAM_LONG_NAME","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"PROGRAM_LONG_NAME"}
+{"id":"OpenADR_Alliance/program-attributes.schema.yaml#PROGRAM_TYPE","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"PROGRAM_TYPE"}
+{"id":"OpenADR_Alliance/program-attributes.schema.yaml#RETAILER_LONG_NAME","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"RETAILER_LONG_NAME"}
+{"id":"OpenADR_Alliance/program-attributes.schema.yaml#RETAILER_NAME","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"RETAILER_NAME"}
+{"id":"OpenADR_Alliance/reading-types.schema.yaml#AVERAGE","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"AVERAGE"}
+{"id":"OpenADR_Alliance/reading-types.schema.yaml#DIRECT_READ","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"DIRECT_READ"}
+{"id":"OpenADR_Alliance/reading-types.schema.yaml#ERROR","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"ERROR"}
+{"id":"OpenADR_Alliance/reading-types.schema.yaml#ESTIMATED","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"ESTIMATED"}
+{"id":"OpenADR_Alliance/reading-types.schema.yaml#FORECAST","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"FORECAST"}
+{"id":"OpenADR_Alliance/reading-types.schema.yaml#MEAN","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"MEAN"}
+{"id":"OpenADR_Alliance/reading-types.schema.yaml#NORMAL","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"NORMAL"}
+{"id":"OpenADR_Alliance/reading-types.schema.yaml#PEAK","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"PEAK"}
+{"id":"OpenADR_Alliance/reading-types.schema.yaml#SUMMED","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"SUMMED"}
+{"id":"OpenADR_Alliance/report-conditions.schema.yaml#DELTA_ABSOLUTE","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"DELTA_ABSOLUTE"}
+{"id":"OpenADR_Alliance/report-conditions.schema.yaml#DELTA_RELATIVE","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"DELTA_RELATIVE"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#BASELINE","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"BASELINE"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#DATA_QUALITY","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"DATA_QUALITY"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#DATA_QUALITY/enum/BAD","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"BAD"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#DATA_QUALITY/enum/ESTIMATED","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"ESTIMATED"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#DATA_QUALITY/enum/MISSING","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"MISSING"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#DATA_QUALITY/enum/OK","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"OK"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#DELTA_USAGE","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"DELTA_USAGE"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#DEMAND","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"DEMAND"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#DOWN_REGULATION_AVAILABLE","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"DOWN_REGULATION_AVAILABLE"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#EXPORT_RESERVATION_CAPACITY","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"EXPORT_RESERVATION_CAPACITY"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#EXPORT_RESERVATION_FEE","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"EXPORT_RESERVATION_FEE"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#GENERATION_DELTA_AVAILABLE","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"GENERATION_DELTA_AVAILABLE"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#IMPORT_RESERVATION_CAPACITY","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"IMPORT_RESERVATION_CAPACITY"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#IMPORT_RESERVATION_FEE","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"IMPORT_RESERVATION_FEE"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#LOAD_SHED_DELTA_AVAILABLE","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"LOAD_SHED_DELTA_AVAILABLE"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#OPERATING_STATE","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"OPERATING_STATE"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#OPERATING_STATE/enum/AGGREGATED_REPORT","kind":"state","main":"partial","seed":"partial","decision":"proposable","label":"AGGREGATED_REPORT","main_target":["signal/state"],"main_basis":"generic state carrier","seed_target":["signal/state"],"seed_basis":"generic state carrier"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#OPERATING_STATE/enum/ERROR","kind":"state","main":"partial","seed":"partial","decision":"proposable","label":"ERROR","main_target":["signal/state"],"main_basis":"generic state carrier","seed_target":["signal/state"],"seed_basis":"generic state carrier"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#OPERATING_STATE/enum/IDLE_CURTAILED","kind":"state","main":"partial","seed":"partial","decision":"proposable","label":"IDLE_CURTAILED","main_target":["signal/state"],"main_basis":"generic state carrier","seed_target":["signal/state"],"seed_basis":"generic state carrier"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#OPERATING_STATE/enum/IDLE_HEIGHTENED","kind":"state","main":"partial","seed":"partial","decision":"proposable","label":"IDLE_HEIGHTENED","main_target":["signal/state"],"main_basis":"generic state carrier","seed_target":["signal/state"],"seed_basis":"generic state carrier"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#OPERATING_STATE/enum/IDLE_NORMAL","kind":"state","main":"partial","seed":"partial","decision":"proposable","label":"IDLE_NORMAL","main_target":["signal/state"],"main_basis":"generic state carrier","seed_target":["signal/state"],"seed_basis":"generic state carrier"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#OPERATING_STATE/enum/IDLE_OPTED_OUT","kind":"state","main":"partial","seed":"partial","decision":"proposable","label":"IDLE_OPTED_OUT","main_target":["signal/state"],"main_basis":"generic state carrier","seed_target":["signal/state"],"seed_basis":"generic state carrier"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#OPERATING_STATE/enum/NORMAL","kind":"state","main":"partial","seed":"partial","decision":"proposable","label":"NORMAL","main_target":["signal/state"],"main_basis":"generic state carrier","seed_target":["signal/state"],"seed_basis":"generic state carrier"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#OPERATING_STATE/enum/RUNNING_CURTAILED","kind":"state","main":"partial","seed":"partial","decision":"proposable","label":"RUNNING_CURTAILED","main_target":["signal/state"],"main_basis":"generic state carrier","seed_target":["signal/state"],"seed_basis":"generic state carrier"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#OPERATING_STATE/enum/RUNNING_HEIGHTENED","kind":"state","main":"partial","seed":"partial","decision":"proposable","label":"RUNNING_HEIGHTENED","main_target":["signal/state"],"main_basis":"generic state carrier","seed_target":["signal/state"],"seed_basis":"generic state carrier"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#OPERATING_STATE/enum/RUNNING_NORMAL","kind":"state","main":"partial","seed":"partial","decision":"proposable","label":"RUNNING_NORMAL","main_target":["signal/state"],"main_basis":"generic state carrier","seed_target":["signal/state"],"seed_basis":"generic state carrier"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#OPERATING_STATE/enum/RUNNING_OPTED_OUT","kind":"state","main":"partial","seed":"partial","decision":"proposable","label":"RUNNING_OPTED_OUT","main_target":["signal/state"],"main_basis":"generic state carrier","seed_target":["signal/state"],"seed_basis":"generic state carrier"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#OPERATING_STATE/enum/SGD_ERROR_CONDITION","kind":"state","main":"partial","seed":"partial","decision":"proposable","label":"SGD_ERROR_CONDITION","main_target":["signal/state"],"main_basis":"generic state carrier","seed_target":["signal/state"],"seed_basis":"generic state carrier"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#READING","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"READING"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#REGULATION_SETPOINT","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"REGULATION_SETPOINT"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#SETPOINT","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"SETPOINT"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#SIMPLE_LEVEL","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"SIMPLE_LEVEL"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#STORAGE_CHARGE_LEVEL","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"STORAGE_CHARGE_LEVEL"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#STORAGE_DISPATCH_FORECAST","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"STORAGE_DISPATCH_FORECAST"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#STORAGE_MAX_CHARGE_POWER","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"STORAGE_MAX_CHARGE_POWER"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#STORAGE_MAX_DISCHARGE_POWER","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"STORAGE_MAX_DISCHARGE_POWER"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#STORAGE_USABLE_CAPACITY","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"STORAGE_USABLE_CAPACITY"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#UP_REGULATION_AVAILABLE","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"UP_REGULATION_AVAILABLE"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#USAGE","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"USAGE"}
+{"id":"OpenADR_Alliance/report-payloads.schema.yaml#USAGE_FORECAST","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"USAGE_FORECAST"}
+{"id":"OpenADR_Alliance/units.schema.yaml#AMPS","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"AMPS"}
+{"id":"OpenADR_Alliance/units.schema.yaml#CELSIUS","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"CELSIUS"}
+{"id":"OpenADR_Alliance/units.schema.yaml#FAHRENHEIT","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"FAHRENHEIT"}
+{"id":"OpenADR_Alliance/units.schema.yaml#GHG","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"GHG"}
+{"id":"OpenADR_Alliance/units.schema.yaml#KVA","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"KVA"}
+{"id":"OpenADR_Alliance/units.schema.yaml#KVAH","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"KVAH"}
+{"id":"OpenADR_Alliance/units.schema.yaml#KVAR","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"KVAR"}
+{"id":"OpenADR_Alliance/units.schema.yaml#KVARH","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"KVARH"}
+{"id":"OpenADR_Alliance/units.schema.yaml#KW","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"KW"}
+{"id":"OpenADR_Alliance/units.schema.yaml#KWH","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"KWH"}
+{"id":"OpenADR_Alliance/units.schema.yaml#PERCENT","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"PERCENT"}
+{"id":"OpenADR_Alliance/units.schema.yaml#THERMS","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"THERMS"}
+{"id":"OpenADR_Alliance/units.schema.yaml#VOLTS","kind":"unit","main":"missing","seed":"missing","decision":"proposable","label":"VOLTS"}
+{"id":"OpenADR_Alliance/ven-resource-attributes.schema.yaml#AREA","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"AREA"}
+{"id":"OpenADR_Alliance/ven-resource-attributes.schema.yaml#DESCRIPTION","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"DESCRIPTION"}
+{"id":"OpenADR_Alliance/ven-resource-attributes.schema.yaml#LOCATION","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"LOCATION"}
+{"id":"OpenADR_Alliance/ven-resource-attributes.schema.yaml#MAX_POWER_CONSUMPTION","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"MAX_POWER_CONSUMPTION"}
+{"id":"OpenADR_Alliance/ven-resource-attributes.schema.yaml#MAX_POWER_EXPORT","kind":"enum","main":"missing","seed":"missing","decision":"proposable","label":"MAX_POWER_EXPORT"}

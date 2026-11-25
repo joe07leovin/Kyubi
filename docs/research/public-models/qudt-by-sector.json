@@ -1,0 +1,5338 @@
+{
+  "buildings": {
+    "http://qudt.org/vocab/unit/2PiRAD": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/A": [
+      "Haystack"
+    ],
+    "http://qudt.org/vocab/unit/AC-FT": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/AC-FT_US": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/ANGSTROM3": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/ARCMIN": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/ARCSEC": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/ATM": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/ATM_T": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/BAR": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/BARAD": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/BARYE": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/BBL": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/BBL_UK_PET": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/BFT": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/BQ-PER-M3": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/BTU_IT": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/BTU_IT-PER-HR": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/BTU_TH-PER-HR": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/BU_US_DRY": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/CentiBAR": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/CentiM": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/CentiM3": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/CentiM_H2O": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/CentiM_H2O_4DEG_C": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/CentiM_HG": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/CentiM_HG_0DEG_C": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/DEG": [
+      "Brick",
+      "Haystack"
+    ],
+    "http://qudt.org/vocab/unit/DEG-PER-HR": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/DEG-PER-MIN": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/DEG-PER-SEC": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/DEG_C": [
+      "Brick",
+      "Haystack"
+    ],
+    "http://qudt.org/vocab/unit/DEG_F": [
+      "Brick",
+      "Haystack"
+    ],
+    "http://qudt.org/vocab/unit/DEG_R": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/DYN-PER-CentiM2": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/DecaK": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/DecaL": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/DecaM3": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/DecaPA": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/DeciBAR": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/DeciB_M": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/DeciL": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/DeciM": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/DeciM3": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/FBM": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/FT": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/FT-PER-HR": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/FT-PER-MIN": [
+      "Haystack"
+    ],
+    "http://qudt.org/vocab/unit/FT-PER-SEC": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/FT2": [
+      "Brick",
+      "Haystack"
+    ],
+    "http://qudt.org/vocab/unit/FT3": [
+      "Brick",
+      "Haystack"
+    ],
+    "http://qudt.org/vocab/unit/FT3-PER-MIN-FT2": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/FT_H2O": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/FT_H2O_39dot2DEG_F": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/FT_HG": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/FemtoL": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/GI_UK": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/GI_US": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/GM_F-PER-CentiM2": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/GON": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/GRAD": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/GRAIN": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/GT": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/GigaHZ": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/GigaHZ-M": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/GigaPA": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/HZ": [
+      "Brick",
+      "Haystack"
+    ],
+    "http://qudt.org/vocab/unit/HZ-M": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/HectoBAR": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/HectoL": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/HectoPA": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/IN": [
+      "Brick",
+      "Haystack"
+    ],
+    "http://qudt.org/vocab/unit/IN-PER-YR": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/IN3": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/IN_H2O": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/IN_H2O_39dot2DEG_F": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/IN_H2O_60DEG_F": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/IN_HG": [
+      "Brick",
+      "Haystack"
+    ],
+    "http://qudt.org/vocab/unit/IN_HG_32DEG_F": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/IN_HG_60DEG_F": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/J": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/K": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/KIP_F-PER-IN2": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/KiloBAR": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/KiloCubicFT": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM": [
+      "Haystack"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-M-SEC2": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM_F-PER-CentiM2": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM_F-PER-M2": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM_F-PER-MilliM2": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/KiloHZ": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/KiloJ-PER-KiloGM": [
+      "Haystack"
+    ],
+    "http://qudt.org/vocab/unit/KiloL": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/KiloLB_F-PER-IN2": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/KiloM": [
+      "Brick",
+      "Haystack"
+    ],
+    "http://qudt.org/vocab/unit/KiloM-PER-HR": [
+      "Brick",
+      "Haystack"
+    ],
+    "http://qudt.org/vocab/unit/KiloM-PER-SEC": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/KiloN-PER-M2": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/KiloPA": [
+      "Brick",
+      "Haystack"
+    ],
+    "http://qudt.org/vocab/unit/KiloPA_A": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/KiloV-A-HR": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/KiloV-A_Reactive-HR": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/KiloVA": [
+      "Haystack"
+    ],
+    "http://qudt.org/vocab/unit/KiloW": [
+      "Haystack"
+    ],
+    "http://qudt.org/vocab/unit/KiloW-HR": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/L": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/LB_F-PER-FT2": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/LB_F-PER-IN2": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/M": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/M-PER-HR": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/M-PER-SEC": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/M2": [
+      "Brick",
+      "Haystack"
+    ],
+    "http://qudt.org/vocab/unit/M3": [
+      "Brick",
+      "Haystack"
+    ],
+    "http://qudt.org/vocab/unit/M3-PER-SEC": [
+      "Haystack"
+    ],
+    "http://qudt.org/vocab/unit/MI-PER-HR": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MI-PER-SEC": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MI3": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MIL": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MIN_Angle": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MI_UK3": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/M_H2O": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MegaBAR": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MegaHZ": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MegaHZ-M": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MegaK": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MegaL": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MegaPA": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MegaPSI": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MegaV-A-HR": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MegaV-A_Reactive-HR": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MegaW-HR": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MicroATM": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MicroBAR": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MicroGM-PER-M3": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MicroL": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MicroM": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MicroM-PER-MIN": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MicroM-PER-SEC": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MicroM3": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MicroPA": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MicroRAD": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MicroTORR": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MilliARCSEC": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MilliBAR": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MilliDEG_C": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MilliK": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MilliL": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MilliM": [
+      "Brick",
+      "Haystack"
+    ],
+    "http://qudt.org/vocab/unit/MilliM3": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MilliM_H2O": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MilliM_HG": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MilliM_HGA": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MilliPA": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MilliRAD": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/MilliTORR": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/N-PER-CentiM2": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/N-PER-M2": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/N-PER-MilliM2": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/NT": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/NanoL": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/OKTA": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/OZ_VOL_UK": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/PA": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/PDL-PER-FT2": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/PDL-PER-IN2": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/PERCENT": [
+      "Brick",
+      "Haystack"
+    ],
+    "http://qudt.org/vocab/unit/PERCENT_RH": [
+      "Haystack"
+    ],
+    "http://qudt.org/vocab/unit/PINT": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/PINT_UK": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/PK_UK": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/PPB": [
+      "Brick",
+      "Haystack"
+    ],
+    "http://qudt.org/vocab/unit/PPM": [
+      "Brick",
+      "Haystack"
+    ],
+    "http://qudt.org/vocab/unit/PSI": [
+      "Brick",
+      "Haystack"
+    ],
+    "http://qudt.org/vocab/unit/PicoL": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/PicoPA": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/PlanckPressure": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/PlanckTemperature": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/PlanckVolume": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/QT_UK": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/QT_US": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/RAD": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/RAD-PER-HR": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/RAD-PER-MIN": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/RAD-PER-SEC": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/REV": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/STANDARD": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/STR": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/TBSP": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/TON_FG": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/TON_Register": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/TON_SHIPPING_UK": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/TON_SHIPPING_US": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/TORR": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/TSP": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/V-A-HR": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/V-A_Reactive-HR": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/W": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/W-HR": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/W-PER-M2": [
+      "Brick",
+      "Haystack"
+    ],
+    "http://qudt.org/vocab/unit/W-PER-M2-K": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/W-PER-M2-SR": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/YD": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/YD-PER-HR": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/YD-PER-MIN": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/YD-PER-SEC": [
+      "Brick"
+    ],
+    "http://qudt.org/vocab/unit/YD3": [
+      "Brick"
+    ]
+  },
+  "manufacturing": {
+    "http://qudt.org/vocab/unit/A": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/C": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/CYC": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/CentiM": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/DEG": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/DEG_C": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/DeciB": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/HR": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/HZ": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/J": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/J-PER-CentiM2": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-SEC": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/KiloV": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/KiloW": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/M": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/M-PER-SEC": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/M-PER-SEC2": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/MIN": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/MegaHZ": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/MegaPA": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/MilliA": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/MilliM": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/N": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/NanoM": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/PERCENT": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/PERCENT-PER-HR": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/RAD-PER-SEC": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/RAD-PER-SEC2": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/SEC": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/UNITLESS": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/V": [
+      "IDTA-templates"
+    ],
+    "http://qudt.org/vocab/unit/W": [
+      "IDTA-templates"
+    ]
+  },
+  "power-energy": {
+    "http://qudt.org/vocab/unit/A": [
+      "OCPP",
+      "SunSpec"
+    ],
+    "http://qudt.org/vocab/unit/C": [
+      "SunSpec"
+    ],
+    "http://qudt.org/vocab/unit/DEG": [
+      "SunSpec"
+    ],
+    "http://qudt.org/vocab/unit/DeciB": [
+      "OCPP"
+    ],
+    "http://qudt.org/vocab/unit/HZ": [
+      "OCPP",
+      "SunSpec"
+    ],
+    "http://qudt.org/vocab/unit/HZ-PER-SEC": [
+      "SunSpec"
+    ],
+    "http://qudt.org/vocab/unit/KiloPA": [
+      "OCPP"
+    ],
+    "http://qudt.org/vocab/unit/KiloVA": [
+      "OCPP"
+    ],
+    "http://qudt.org/vocab/unit/KiloVAR": [
+      "OCPP"
+    ],
+    "http://qudt.org/vocab/unit/KiloW": [
+      "OCPP"
+    ],
+    "http://qudt.org/vocab/unit/LUX": [
+      "OCPP"
+    ],
+    "http://qudt.org/vocab/unit/M": [
+      "OCPP"
+    ],
+    "http://qudt.org/vocab/unit/M-PER-SEC": [
+      "SunSpec"
+    ],
+    "http://qudt.org/vocab/unit/MilliHZ": [
+      "OCPP"
+    ],
+    "http://qudt.org/vocab/unit/MilliM": [
+      "SunSpec"
+    ],
+    "http://qudt.org/vocab/unit/N": [
+      "OCPP"
+    ],
+    "http://qudt.org/vocab/unit/OHM": [
+      "OCPP"
+    ],
+    "http://qudt.org/vocab/unit/PERCENT": [
+      "OCPP",
+      "SunSpec"
+    ],
+    "http://qudt.org/vocab/unit/S": [
+      "SunSpec"
+    ],
+    "http://qudt.org/vocab/unit/SEC": [
+      "OCPP"
+    ],
+    "http://qudt.org/vocab/unit/V": [
+      "OCPP",
+      "SunSpec"
+    ],
+    "http://qudt.org/vocab/unit/V-PER-SEC": [
+      "SunSpec"
+    ],
+    "http://qudt.org/vocab/unit/VA": [
+      "OCPP",
+      "SunSpec"
+    ],
+    "http://qudt.org/vocab/unit/VAR": [
+      "OCPP",
+      "SunSpec"
+    ],
+    "http://qudt.org/vocab/unit/W": [
+      "OCPP",
+      "SunSpec"
+    ]
+  },
+  "process": {
+    "http://qudt.org/vocab/unit/A": [
+      "DEXPI",
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/A-PER-M": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/BAR": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/BTU_IT-FT-PER-FT2-HR-DEG_F": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/BTU_IT-PER-DEG_F": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/BTU_IT-PER-LB_F-DEG_F": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/BTU_TH-PER-DEG_F": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/CentiM": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/CentiM2": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/CentiM2-PER-SEC": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/CentiM3": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/CentiPOISE": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/CentiST": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/DAY": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/DEG": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/DEG_C": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/DEG_F": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/DEG_F-HR-FT2-PER-BTU_TH": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/DYN-PER-CentiM": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/DeciB": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/DeciM3": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/FT": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/FT-PER-SEC": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/FT2": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/FT3": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/FT3-PER-HR": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/FT3-PER-MIN": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/GAL_US": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/GM": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-HR": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/HR": [
+      "DEXPI",
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/HZ": [
+      "DEXPI",
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/IN": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/IN2": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/J": [
+      "DEXPI",
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/J-PER-M3": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/J-PER-MOL": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/K": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/KN": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/KiloA": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/KiloA-PER-M": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-HR": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-L": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-M3": [
+      "DEXPI",
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-MIN": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-SEC": [
+      "DEXPI",
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/KiloHZ": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/KiloJ": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/KiloJ-PER-KiloGM": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/KiloJ-PER-KiloGM-K": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/KiloJ-PER-MOL": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/KiloM": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/KiloM-PER-HR": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/KiloMOL-PER-SEC": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/KiloN": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/KiloPA": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/KiloV": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/KiloW": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/KiloW-HR": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/KiloW-PER-M2-K": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/L": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/L-PER-SEC": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-FT3": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-GAL_US": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-HR": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-MIN": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-SEC": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/LB_F-PER-IN": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/M": [
+      "DEXPI",
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/M-PER-SEC": [
+      "DEXPI",
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/M-PER-SEC2": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/M2": [
+      "DEXPI",
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/M2-K-PER-W": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/M2-PER-SEC": [
+      "DEXPI",
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/M3": [
+      "DEXPI",
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/M3-PER-DAY": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/M3-PER-HR": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/M3-PER-MIN": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/M3-PER-SEC": [
+      "DEXPI",
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/MI-PER-HR": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/MIN": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/MOL-PER-L": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/MOL_LB-PER-SEC": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/MegaHZ": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/MegaJ": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/MegaJ-PER-KiloGM": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/MegaPA": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/MegaV": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/MegaW": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/MegaW-HR": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/MicroM": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/MilliA": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/MilliBAR": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/MilliM": [
+      "DEXPI",
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/MilliM-PER-SEC": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/MilliM2": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/MilliMOL-PER-L": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/MilliPA-SEC": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/MilliSEC": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/N": [
+      "DEXPI",
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/N-M": [
+      "DEXPI",
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/N-PER-M": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/NanoM": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/OERSTED": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/OZ_VOL_US": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/PA": [
+      "DEXPI",
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/PA-M3-PER-SEC": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/PA-SEC": [
+      "DEXPI",
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/PER-MIN": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/PER-SEC": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/PERCENT": [
+      "DEXPI",
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/POISE": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/PPB": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/PPM": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/SEC": [
+      "DEXPI",
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/ST": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/T": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/UNITLESS": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/V": [
+      "DEXPI",
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/W": [
+      "DEXPI",
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/W-PER-K": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/W-PER-M-K": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/W-PER-M2-K": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/YD2": [
+      "DEXPI"
+    ],
+    "http://qudt.org/vocab/unit/YR": [
+      "DEXPI"
+    ]
+  },
+  "supply-chain": {
+    "http://qudt.org/vocab/unit/A": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/A-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/A-M2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/A-M2-PER-J-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/A-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/A-PER-CentiM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/A-PER-CentiM2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/A-PER-KiloGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/A-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/A-PER-M2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/A-PER-M2-K2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/A-PER-MilliM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/A-PER-MilliM2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/A-PER-PA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/A-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/A2-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/AC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/AC-FT_US": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/ANGSTROM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/ARCSEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/ARE": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/ATM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/ATM-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/ATM_T": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/ATM_T-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/AU": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/AWG": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/AttoFARAD": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/AttoJ": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/B": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/B-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BAR-L-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BAR-M3-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BAR-PER-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BAR-PER-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BARN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BARN-PER-EV": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BARN-PER-SR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BARN-PER-SR-EV": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BBL_UK_PET": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BBL_UK_PET-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BBL_UK_PET-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BBL_UK_PET-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BBL_UK_PET-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BBL_US": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BBL_US-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BBL_US_DRY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BBL_US_PET-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BBL_US_PET-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BIOT": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BIT": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BQ": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BQ-PER-KiloGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BQ-PER-M3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_39DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_59DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_60DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_IT": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_IT-FT-PER-FT2-HR-DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_IT-IN-PER-HR-FT2-DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_IT-IN-PER-SEC-FT2-DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_IT-PER-DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_IT-PER-DEG_R": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_IT-PER-FT2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_IT-PER-FT2-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_IT-PER-FT3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_IT-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_IT-PER-HR-FT2-DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_IT-PER-HR-FT2-DEG_R": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_IT-PER-IN2-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_IT-PER-LB": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_IT-PER-LB_F-DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_IT-PER-LB_F-DEG_R": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_IT-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_IT-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_IT-PER-SEC-FT-DEG_R": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_IT-PER-SEC-FT2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_IT-PER-SEC-FT2-DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_IT-PER-SEC-FT2-DEG_R": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_MEAN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_TH-FT-PER-HR-FT2-DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_TH-IN-PER-FT2-HR-DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_TH-PER-DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_TH-PER-DEG_R": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_TH-PER-FT2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_TH-PER-FT2-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_TH-PER-FT2-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_TH-PER-FT2-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_TH-PER-FT3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_TH-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_TH-PER-HR-FT2-DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_TH-PER-LB": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_TH-PER-LB-DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_TH-PER-LB-DEG_R": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_TH-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_TH-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BTU_TH-PER-SEC-FT2-DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BU_UK": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BU_UK-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BU_UK-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BU_UK-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BU_UK-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BU_US": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BU_US_DRY-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BU_US_DRY-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BU_US_DRY-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/BU_US_DRY-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/C": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/C-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/C-M2-PER-KiloGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/C-M2-PER-V": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/C-PER-CentiM2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/C-PER-CentiM3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/C-PER-KiloGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/C-PER-KiloGM-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/C-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/C-PER-M2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/C-PER-M3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/C-PER-MOL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/C-PER-MilliM2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/C-PER-MilliM3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CAL_15_DEG_C": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CAL_20DEG_C": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CAL_IT": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CAL_IT-PER-GM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CAL_IT-PER-GM-DEG_C": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CAL_IT-PER-GM-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CAL_IT-PER-SEC-CentiM-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CAL_IT-PER-SEC-CentiM2-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CAL_MEAN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CAL_TH": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CAL_TH-PER-CentiM-SEC-DEG_C": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CAL_TH-PER-CentiM2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CAL_TH-PER-CentiM2-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CAL_TH-PER-CentiM2-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CAL_TH-PER-GM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CAL_TH-PER-GM-DEG_C": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CAL_TH-PER-GM-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CAL_TH-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CAL_TH-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CAL_TH-PER-SEC-CentiM-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CAL_TH-PER-SEC-CentiM2-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CCY_AWG": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CD": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CD-PER-FT2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CD-PER-IN2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CD-PER-M2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CD_IN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CH": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CHAIN_US": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CI": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CI-PER-KiloGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CLO": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CORD": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CUP_US": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM-PER-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM-PER-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM-PER-SEC-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM-PER-SEC-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM-PER-SEC2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM2-PER-ERG": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM2-PER-GM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM2-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM2-PER-SR-ERG": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM3-PER-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM3-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM3-PER-DAY-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM3-PER-DAY-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM3-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM3-PER-HR-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM3-PER-HR-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM3-PER-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM3-PER-M3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM3-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM3-PER-MIN-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM3-PER-MIN-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM3-PER-MOL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM3-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM3-PER-SEC-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM3-PER-SEC-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM_H2O": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM_H2O_4DEG_C": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM_HG": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiM_HG_0DEG_C": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiN-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiPOISE": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiPOISE-PER-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiPOISE-PER-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/CentiST": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DECADE": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DEG": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DEG-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DEG-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DEG-PER-SEC2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DEG_C": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DEG_C-PER-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DEG_C-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DEG_C-PER-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DEG_C-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DEG_C-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DEG_F-HR-FT2-PER-BTU_IT": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DEG_F-HR-FT2-PER-BTU_IT-IN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DEG_F-HR-FT2-PER-BTU_TH": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DEG_F-HR-FT2-PER-BTU_TH-IN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DEG_F-HR-PER-BTU_IT": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DEG_F-HR-PER-BTU_TH": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DEG_F-PER-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DEG_F-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DEG_F-PER-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DEG_F-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DEG_F-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DEG_F-SEC-PER-BTU_IT": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DEG_F-SEC-PER-BTU_TH": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DEG_R": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DEG_R-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DEG_R-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DEG_R-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DYN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DYN-CentiM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DYN-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DYN-PER-CentiM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DYN-PER-CentiM2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DYN-SEC-PER-CentiM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DYN-SEC-PER-CentiM3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DYN-SEC-PER-CentiM5": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DecaARE": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DecaGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DecaL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DecaM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DecaM3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DecaPA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DeciB": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DeciB-PER-KiloM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DeciB-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DeciGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DeciL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DeciL-PER-GM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DeciM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DeciM2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DeciM3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DeciM3-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DeciM3-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DeciM3-PER-KiloGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DeciM3-PER-M3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DeciM3-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DeciM3-PER-MOL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DeciM3-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DeciN-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DeciSEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/DeciTON_Metric": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/ERG": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/ERG-CentiM2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/ERG-CentiM2-PER-GM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/ERG-PER-CentiM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/ERG-PER-CentiM2-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/ERG-PER-CentiM3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/ERG-PER-GM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/ERG-PER-GM-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/ERG-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/EV": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/EV-M2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/EV-M2-PER-KiloGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/EV-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/ExaJ": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FARAD": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FARAD-PER-KiloM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FARAD-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FATH": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FT": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FT-LB_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FT-LB_F-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FT-LB_F-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FT-LB_F-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FT-PDL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FT-PER-DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FT-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FT-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FT-PER-PSI": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FT-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FT-PER-SEC-DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FT-PER-SEC-PSI": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FT-PER-SEC2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FT2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FT2-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FT2-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FT3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FT3-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FT3-PER-DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FT3-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FT3-PER-LB": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FT3-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FT3-PER-MIN-FT2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FT3-PER-PSI": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FT4": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FT_H2O": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FT_H2O_39dot2DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FT_HG": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FT_US": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FUR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FemtoJ": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FemtoL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/FemtoM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/G": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GALILEO": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GAL_UK": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GAL_UK-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GAL_UK-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GAL_UK-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GAL_UK-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GAL_US": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GAL_US-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GAL_US-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GAL_US-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GAL_US_DRY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GAUGE_FR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GI": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GI_UK-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GI_UK-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GI_UK-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GI_UK-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GI_US-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GI_US-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GI_US-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GI_US-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-CentiM-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-MilliM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-CentiM-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-CentiM2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-CentiM3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-CentiM3-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-CentiM3-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-DAY-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-DAY-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-DeciM3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-DeciM3-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-DeciM3-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-HR-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-HR-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-HZ": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-L": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-L-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-L-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-M2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-M3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-M3-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-M3-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-MIN-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-MIN-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-MOL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-MilliL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-MilliL-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-MilliL-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-MilliM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-MilliM2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-SEC-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-SEC-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GM_F-PER-CentiM2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GON": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GRAIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GRAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GRAY-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GRAY-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GRAY-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/Gamma": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GigaBQ": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GigaC-PER-M3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GigaEV": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GigaHZ": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GigaHZ-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GigaJ": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GigaJ-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GigaOHM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GigaOHM-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GigaOHM-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GigaPA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GigaW": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/GigaW-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/H": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/H-PER-KiloOHM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/H-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/H-PER-OHM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/HA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/HK": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/HP_Boiler": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/HP_Brake": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/HP_Electric": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/HP_H2O": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/HP_Metric": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/HZ": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/HZ-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/HectoBAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/HectoGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/HectoL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/HectoM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/HectoPA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/HectoPA-L-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/HectoPA-M3-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/HectoPA-PER-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/HectoPA-PER-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/HectoPA-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/Hundredweight_UK": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/Hundredweight_US": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/IN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/IN-PDL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/IN-PER-2PiRAD": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/IN-PER-DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/IN-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/IN-PER-PSI": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/IN-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/IN-PER-SEC-DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/IN-PER-SEC-PSI": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/IN-PER-SEC2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/IN-PER-YR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/IN2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/IN2-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/IN3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/IN3-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/IN3-PER-LB": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/IN3-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/IN3-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/IN4": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/IN_H2O": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/IN_H2O_39dot2DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/IN_H2O_60DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/IN_HG": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/IN_HG_32DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/IN_HG_60DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/J": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/J-M2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/J-M2-PER-KiloGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/J-PER-CentiM2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/J-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/J-PER-GM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/J-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/J-PER-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/J-PER-KiloGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/J-PER-KiloGM-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/J-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/J-PER-M2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/J-PER-M3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/J-PER-M4": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/J-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/J-PER-MOL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/J-PER-MOL-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/J-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/J-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/K-PER-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/K-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/K-PER-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/K-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/K-PER-PA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/K-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/K-PER-W": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KAT": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KIP_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KIP_F-PER-IN2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloA-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloA-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloA-PER-M2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloBAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloBQ": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloBQ-PER-KiloGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloC-PER-M2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloC-PER-M3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloCAL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloCAL_IT": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloCAL_IT-PER-GM-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloCAL_IT-PER-HR-M-DEG_C": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloCAL_Mean": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloCAL_TH-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloCAL_TH-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloCAL_TH-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloCD": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloCi": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloEV": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloFARAD": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-CentiM-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-CentiM2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-M-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-M-PER-SEC2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-M2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-M2-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-MilliM2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-CentiM2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-CentiM3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-CentiM3-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-CentiM3-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-DAY-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-DAY-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-DeciM3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-DeciM3-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-DeciM3-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-HR-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-HR-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-KiloGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-KiloM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-KiloMOL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-L": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-L-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-L-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-M-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-M-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-M-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-M-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-M2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-M2-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-M3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-M3-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-M3-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-M3-PA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-MIN-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-MIN-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-MOL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-MilliM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-PA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-SEC-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-SEC-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-SEC-PA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM_F-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM_F-M-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM_F-PER-CentiM2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM_F-PER-M2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM_F-PER-MilliM2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloH": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloHZ": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloHZ-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloJ": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloJ-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloJ-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloJ-PER-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloJ-PER-KiloGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloJ-PER-KiloGM-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloJ-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloJ-PER-MOL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloJ-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloL-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloLB-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloLB_F-FT-PER-A": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloLB_F-FT-PER-LB": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloLB_F-PER-FT": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloLB_F-PER-IN2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloM-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloM-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloM-PER-SEC2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloM2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloMOL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloMOL-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloMOL-PER-KiloGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloMOL-PER-M3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloMOL-PER-M3-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloMOL-PER-M3-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloMOL-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloMOL-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloN-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloN-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloOHM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloOHM-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloPA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloPA-M2-PER-GM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloPA-PER-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloPA-PER-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloPA-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloPA-PER-MilliM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloPOND": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloS": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloS-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloSEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloT": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloTON_Metric": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloV": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloV-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloVA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloVAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloW": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloW-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloW-PER-M-DEG_C": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloW-PER-M-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloW-PER-M2-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloWB": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/KiloWB-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/L": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/L-PER-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/L-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/L-PER-DAY-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/L-PER-DAY-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/L-PER-HR-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/L-PER-HR-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/L-PER-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/L-PER-KiloGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/L-PER-L": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/L-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/L-PER-MIN-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/L-PER-MIN-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/L-PER-MOL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/L-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/L-PER-SEC-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/L-PER-SEC-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LANGLEY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LA_FT": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-FT-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-FT2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-IN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-IN-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-IN2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-FT": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-FT-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-FT-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-FT-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-FT-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-FT2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-FT3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-FT3-DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-FT3-PSI": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-GAL_UK": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-GAL_US": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-HR-DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-IN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-IN2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-IN3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-IN3-DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-IN3-PSI": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-LB": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-MIN-DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-PSI": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-SEC-DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-YD": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-YD2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB-PER-YD3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB_F-FT": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB_F-IN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB_F-PER-FT2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB_F-PER-IN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB_F-PER-IN2-DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB_F-PER-YD": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB_F-SEC-PER-FT2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB_F-SEC-PER-IN2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LB_M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LM-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LM-PER-FT2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LM-PER-M2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LM-PER-W": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LM-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LUX": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LUX-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LUX-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/LY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M-K-PER-W": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M-PER-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M-PER-DEG_C-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M-PER-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M-PER-PA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M-PER-RAD": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M-PER-SEC-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M-PER-SEC-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M-PER-SEC-PA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M-PER-SEC2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M-PER-V-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M2-HR-DEG_C-PER-KiloCAL_IT": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M2-K-PER-W": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M2-PER-J": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M2-PER-KiloGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M2-PER-MOL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M2-PER-N": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M2-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M2-PER-SEC-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M2-PER-SEC-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M2-PER-SEC-PA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M2-PER-SR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M2-PER-SR-J": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M2-PER-V-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M3-PER-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M3-PER-C": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M3-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M3-PER-DAY-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M3-PER-DAY-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M3-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M3-PER-HR-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M3-PER-HR-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M3-PER-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M3-PER-KiloGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M3-PER-M3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M3-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M3-PER-MIN-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M3-PER-MIN-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M3-PER-MOL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M3-PER-PA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M3-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M3-PER-SEC-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M3-PER-SEC-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M3-PER-SEC-M2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M3-PER-SEC-PA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M4": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MHO": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MI": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MI-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MI-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MI-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MI2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MI3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MIL_Circ": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MIN_Angle": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MI_N": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MI_US": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MI_US-PER-SEC2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MO": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MOL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MOL-PER-DeciM3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MOL-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MOL-PER-KiloGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MOL-PER-KiloGM-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MOL-PER-KiloGM-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MOL-PER-KiloGM-PA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MOL-PER-L": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MOL-PER-L-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MOL-PER-L-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MOL-PER-M3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MOL-PER-M3-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MOL-PER-M3-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MOL-PER-M3-PA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MOL-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MOL-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MOL_LB": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MOL_LB-PER-LB": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MOL_LB-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MOL_LB-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/M_H2O": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaA-PER-M2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaBQ": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaBQ-PER-KiloGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaC-PER-M2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaC-PER-M3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaEV": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaGM-PER-M3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaHZ": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaHZ-KiloM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaHZ-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaJ": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaJ-PER-KiloGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaJ-PER-M3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaN-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaOHM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaOHM-KiloM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaOHM-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaOHM-PER-KiloM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaOHM-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaPA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaPA-L-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaPA-M3-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaPA-PER-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaPA-PER-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaS-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaV": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaV-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaVA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaVAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaW": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MegaW-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroBAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroBQ": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroC-PER-M2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroC-PER-M3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroCi": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroFARAD": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroFARAD-PER-KiloM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroFARAD-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroGM-PER-KiloGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroGM-PER-L": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroGM-PER-M3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroGM-PER-M3-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroGM-PER-M3-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroGRAY-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroGRAY-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroGRAY-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroH": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroH-PER-KiloOHM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroH-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroH-PER-OHM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroL-PER-L": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroM-PER-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroM2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroMHO": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroMOL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroN-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroOHM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroOHM-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroPA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroPOISE": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroRAD": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroS": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroS-PER-CentiM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroS-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroSEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroSV-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroSV-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroSV-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroT": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroV": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroV-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroW": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MicroW-PER-M2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliA-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliA-IN2-PER-LB_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliA-PER-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliA-PER-IN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliA-PER-L-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliA-PER-MilliM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliBAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliBAR-L-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliBAR-M3-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliBAR-PER-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliBAR-PER-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliC-PER-KiloGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliC-PER-M2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliC-PER-M3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliCD": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliCi": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliFARAD": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliGAL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliGM-PER-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliGM-PER-CentiM2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliGM-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliGM-PER-DAY-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliGM-PER-DAY-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliGM-PER-GM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliGM-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliGM-PER-HR-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliGM-PER-HR-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliGM-PER-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliGM-PER-KiloGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliGM-PER-L": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliGM-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliGM-PER-M2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliGM-PER-M3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliGM-PER-M3-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliGM-PER-M3-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliGM-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliGM-PER-MIN-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliGM-PER-MIN-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliGM-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliGM-PER-SEC-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliGM-PER-SEC-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliGRAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliGRAY-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliGRAY-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliGRAY-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliH": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliH-PER-KiloOHM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliH-PER-OHM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliHZ": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliJ": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliL-PER-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliL-PER-CentiM2-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliL-PER-CentiM2-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliL-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliL-PER-DAY-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliL-PER-DAY-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliL-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliL-PER-HR-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliL-PER-HR-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliL-PER-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliL-PER-KiloGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliL-PER-L": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliL-PER-M3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliL-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliL-PER-MIN-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliL-PER-MIN-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliL-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliL-PER-SEC-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliL-PER-SEC-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliM-PER-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliM-PER-DEG_C-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliM-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliM-PER-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliM-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliM-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliM-PER-SEC2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliM-PER-YR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliM2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliM2-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliM3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliM3-PER-M3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliM4": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliMOL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliMOL-PER-GM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliMOL-PER-KiloGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliMOL-PER-L": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliM_H2O": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliM_HG": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliN-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliN-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliOHM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliOHM-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliOHM-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliPA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliPA-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliPA-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliPA-SEC-PER-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliPA-SEC-PER-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliRAD": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliR_man": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliS": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliS-PER-CentiM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliSEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliSV": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliSV-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliSV-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliSV-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliT": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliV": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliV-A": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliV-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliV-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliW": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliW-PER-M2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/MilliWB": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/N": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/N-CentiM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/N-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/N-M-PER-A": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/N-M-PER-DEG": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/N-M-PER-KiloGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/N-M-PER-M2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/N-M-PER-RAD": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/N-M-PER-W0dot5": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/N-M-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/N-M2-PER-A": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/N-M2-PER-KiloGM2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/N-PER-A": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/N-PER-CentiM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/N-PER-CentiM2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/N-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/N-PER-M2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/N-PER-MilliM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/N-PER-MilliM2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/N-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/N-SEC-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/N-SEC-PER-M2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/NP": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/NP-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/NanoA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/NanoC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/NanoFARAD": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/NanoFARAD-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/NanoGM-PER-KiloGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/NanoGRAY-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/NanoGRAY-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/NanoGRAY-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/NanoH": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/NanoH-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/NanoL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/NanoM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/NanoMOL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/NanoOHM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/NanoOHM-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/NanoS-PER-CentiM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/NanoS-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/NanoSEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/NanoSV-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/NanoSV-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/NanoSV-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/NanoT": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/NanoW": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OCT": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OHM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OHM-CentiM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OHM-KiloM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OHM-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OHM-PER-KiloM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OHM-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OHM-PER-MI": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OHM_CIRC-MIL-PER-FT": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OZ-FT": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OZ-IN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OZ-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OZ-PER-FT2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OZ-PER-GAL_UK": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OZ-PER-GAL_US": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OZ-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OZ-PER-IN2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OZ-PER-IN3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OZ-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OZ-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OZ-PER-YD2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OZ-PER-YD3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OZ_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OZ_F-IN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OZ_M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OZ_TROY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OZ_VOL_UK": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OZ_VOL_UK-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OZ_VOL_UK-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OZ_VOL_UK-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OZ_VOL_UK-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OZ_VOL_US": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OZ_VOL_US-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OZ_VOL_US-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OZ_VOL_US-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/OZ_VOL_US-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PA-L-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PA-M2-PER-KiloGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PA-M3-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PA-PER-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PA-PER-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PA-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PA-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PA-SEC-PER-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PA-SEC-PER-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PA-SEC-PER-L": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PA-SEC-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PA-SEC-PER-M3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PA2-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PARSEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PDL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PDL-FT": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PDL-IN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PDL-PER-FT2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PDL-PER-IN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PDL-PER-IN2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PDL-SEC-PER-FT2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PDL-SEC-PER-IN2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-ANGSTROM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-CentiM3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-EV-M3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-FT3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-H": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-IN2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-IN3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-J": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-J-M3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-L": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-M2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-M2-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-M3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-M3-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-MO": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-MOL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-MegaK": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-MilliM3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-PA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-PSI": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-SEC-M2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-SEC-M3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-SEC-SR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-SEC-SR-M2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-WK": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-YD3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PER-YR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PFERDESTAERKE": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PFUND": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PHON": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PHOT": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PINT_UK": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PINT_UK-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PINT_UK-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PINT_UK-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PINT_UK-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PINT_US": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PINT_US-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PINT_US-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PINT_US-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PINT_US-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PINT_US_DRY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PK_UK": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PK_UK-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PK_UK-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PK_UK-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PK_UK-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PK_US_DRY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PK_US_DRY-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PK_US_DRY-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PK_US_DRY-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PK_US_DRY-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/POISE": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/POISE-PER-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/POISE-PER-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/POISE-PER-PA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/POND": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PSI": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PSI-IN3-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PSI-L-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PSI-M3-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PSI-PER-IN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PSI-PER-PSI": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PSI-YD3-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PetaJ": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PicoA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PicoC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PicoFARAD": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PicoFARAD-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PicoH": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PicoL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PicoM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PicoPA-PER-KiloM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PicoS": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PicoS-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PicoSEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PicoV": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PicoW": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/PicoW-PER-M2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/QT_UK": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/QT_UK-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/QT_UK-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/QT_UK-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/QT_UK-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/QT_US": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/QT_US-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/QT_US-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/QT_US-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/QT_US-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/QT_US_DRY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/QUAD": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/R": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/R-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/RAD": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/RAD-M2-PER-KiloGM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/RAD-M2-PER-MOL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/RAD-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/RAD-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/RAD-PER-SEC2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/RAD_R": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/REM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/REM-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/REV": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/REV-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/REV-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/ROD": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/S": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/S-M2-PER-MOL": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/S-PER-CentiM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/S-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/SEC-PER-M3-RAD": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/SH": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/SLUG": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/SLUG-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/SLUG-PER-FT-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/SLUG-PER-FT3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/SLUG-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/SLUG-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/SLUG-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/SON": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/SR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/ST": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/ST-PER-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/ST-PER-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/ST-PER-PA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/STILB": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/STR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/SV": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/SV-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/SV-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/SV-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/Stone_UK": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/T": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TBSP": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/THERM_EC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/THM_US": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TONNE-PER-M3-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TONNE-PER-MO": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TONNE-PER-YR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_Assay": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_F_US": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_LONG-PER-YD3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_Metric-PER-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_Metric-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_Metric-PER-DAY-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_Metric-PER-DAY-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_Metric-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_Metric-PER-HR-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_Metric-PER-HR-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_Metric-PER-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_Metric-PER-M3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_Metric-PER-M3-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_Metric-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_Metric-PER-MIN-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_Metric-PER-MIN-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_Metric-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_Metric-PER-SEC-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_Metric-PER-SEC-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_Register": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_SHIPPING_UK": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_SHIPPING_US": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_SHORT-PER-DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_SHORT-PER-HR-DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_SHORT-PER-HR-PSI": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_SHORT-PER-PSI": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_UK": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_UK-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_US": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_US-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_US-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TON_US-PER-YD3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TORR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TORR-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TSP": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TeraHZ": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TeraJ": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TeraOHM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TeraW": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/TeraW-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/U": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/UNITLESS": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/UnitPole": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/V": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/V-IN2-PER-LB_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/V-PER-BAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/V-PER-CentiM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/V-PER-IN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/V-PER-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/V-PER-L-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/V-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/V-PER-MicroSEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/V-PER-MilliM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/V-PER-PA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/V-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/V-SEC-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/V2-PER-K2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/VA": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/VAR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/W": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/W-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/W-PER-CentiM2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/W-PER-IN2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/W-PER-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/W-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/W-PER-M-DEG_C": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/W-PER-M-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/W-PER-M2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/W-PER-M2-K": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/W-PER-M2-K4": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/W-PER-M2-SR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/W-PER-M3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/W-PER-SR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/W-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/WB": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/WB-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/WB-PER-M": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/WB-PER-MilliM": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/WK": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/YD": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/YD-PER-DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/YD-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/YD-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/YD-PER-PSI": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/YD-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/YD-PER-SEC2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/YD2": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/YD3": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/YD3-PER-DAY": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/YD3-PER-DEG_F": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/YD3-PER-HR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/YD3-PER-MIN": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/YD3-PER-PSI": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/YD3-PER-SEC": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/YR": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/YR_Common": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/YR_Sidereal": [
+      "UN-CEFACT"
+    ],
+    "http://qudt.org/vocab/unit/YR_TROPICAL": [
+      "UN-CEFACT"
+    ]
+  },
+  "water": {
+    "http://qudt.org/vocab/unit/A": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/DEG": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/DeciB": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/GM-PER-HR": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/HR": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/HZ": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/J": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-M3": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/KiloGM-PER-SEC": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/M": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/M-PER-SEC": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/M-PER-SEC2": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/M2": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/M2-PER-SEC": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/M3": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/M3-PER-SEC": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/MilliM": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/MilliM-PER-SEC": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/N": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/N-M": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/PA": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/PA-M3-PER-SEC": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/PA-SEC": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/PERCENT": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/SEC": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/V": [
+      "Pumps"
+    ],
+    "http://qudt.org/vocab/unit/W": [
+      "Pumps"
+    ]
+  }
+}
