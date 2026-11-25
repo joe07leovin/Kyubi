@@ -938,7 +938,7 @@ fn a_confirmed_measure_is_joined_by_tag_with_its_parent_unit_and_latest_value() 
         assert!(measures.parent.is_some());
         assert_eq!(measures.total, 1);
         assert_eq!(measures.page.items[0].tag, tag);
-        assert_eq!(measures.page.items[0].unit.as_deref(), Some("°C"));
+        assert_eq!(measures.page.items[0].unit.as_deref(), Some("Â°C"));
         assert_eq!(
             measures.page.items[0]
                 .reading
@@ -4253,7 +4253,7 @@ fn register_proposals_are_confirmed_changed_and_kept_as_a_pack() {
     check(view);
 }
 
-/// Site › Tags on Sparkplug-style names (EXAMPLE values) with the naming and dictionary
+/// Site â€º Tags on Sparkplug-style names (EXAMPLE values) with the naming and dictionary
 /// packs: each position comes preselected at the level Kyubi proposes, with its
 /// reason and confidence, and the measure position's values carry the dictionary's measure
 /// and unit.
@@ -4488,6 +4488,7 @@ fn a_schema_change_reaches_the_next_tags_look_without_a_restart() {
         view.levels.iter().map(|l| l.column.clone()).collect()
     };
     let before = levels(&tag_pattern(&ports, None, api::TagShow::All));
+    let before_revision = ports.prepared().unwrap().view;
     let mapping = mapping_bytes(&config);
     ports
         .apply_schema(
@@ -4505,6 +4506,11 @@ fn a_schema_change_reaches_the_next_tags_look_without_a_restart() {
     );
     let after = levels(&tag_pattern(&ports, None, api::TagShow::All));
     assert_ne!(after, before, "the new schema's levels, without a restart");
+    assert_ne!(
+        before_revision,
+        ports.prepared().unwrap().view,
+        "a review made under the previous schema must have a different revision"
+    );
     // The new schema's place levels, in its order.
     let schema = kyubi_collector::workspace::load(&config)
         .unwrap()
@@ -4521,7 +4527,7 @@ fn a_schema_change_reaches_the_next_tags_look_without_a_restart() {
 }
 
 /// A fresh site set up with `pack` (and the site's own `site_levels`), its demo points named
-/// `name(i)`: Site › Tags proposes a pattern, nothing required is missing, Place all succeeds
+/// `name(i)`: Site â€º Tags proposes a pattern, nothing required is missing, Place all succeeds
 /// and Model shows the machines. `company` is a pack the site uploaded first.
 fn place_all_with(
     pack: &str,
