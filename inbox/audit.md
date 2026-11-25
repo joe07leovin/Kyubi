@@ -23,3 +23,12 @@
 
 ## 2026-11-25 22:43 UTC START N17
 - Taking policy/declared-metadata bypasses next on main-work/audit-n17 from origin/main; continuing the assigned queue while mini results are pending.
+
+## 2026-11-25 22:55 UTC COMPLETE main-work/audit-n17 defd681239eb420ed81d3f925a12efc0f00077b4
+- N17 candidate: gateway global dispatch and document seal queue captured from typed owner settings, existing defaults retained; host admission and per-point ceilings remain. Seven native SQL-family packages declare credential purposes/bounds in data; profiles inherit/override; existing manifest linkage validation reused, no new engine edge.
+- Tests added: non-default dispatch and FIFO queue/backpressure, zero/missing/over-admission refusal, equivalent renamed credential fields, and missing/duplicate/unknown/non-reference/hostile metadata refusal without credential echoes. queued on the mini.
+- No local builds/tests; only editor rustfmt, TOML/reference checks and git diff --check. New shared policy field legitimately selects its consumer crates; no full-workspace command or weakened gate.
+- Integration dependency: seed-owned N13 7943fd9e removes the 50 ms poll loop. N17 deliberately does not edit health.rs; its fourth audit location closes only when N13 is merged and the combined revision is checked. Current Result is candidate, not BUILT; old-code/full gate/tutorial proofs remain pending.
+
+## 2026-11-25 22:55 UTC START N19
+- Taking the declared-list-vs-English-help classification finding next on main-work/audit-n19 from origin/main, then N18 as assigned.
