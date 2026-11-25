@@ -1,4 +1,4 @@
-# Lane: audit-p2 — the remaining P2/P3 items of the system audit
+# Lane: audit-p2 — the remaining P2/P3 items of the system audit (edit on the laptop, build on the Mac mini)
 
 Source: docs/reviews/system-audit-2026-11-23.md (read each item's full text there first).
 Not yours: N01–N06, N08, N09 (done or with the core lane). N11 is open (the restart work was not N11).
@@ -23,12 +23,12 @@ Not yours: N01–N06, N08, N09 (done or with the core lane). N11 is open (the re
 - No hardcoded lists or limits: settings or pack data. No new coupling: read the architecture test before adding a dependency.
 - Every fix proves load, failure and hostile input with tests (rules 14). "Assumed" is not done.
 - Windows, Linux and macOS: no platform-only code without the other two.
-- Never touch the plant run: ~/plant, ~/pgdata, ~/pg16, ~/kyubi (the build checkout). Work only in ~/kyubi-audit.
+- Edit on the laptop in C:\Users\User\Documents\ChatGPT\kyubi-audit only. Builds and tests run on the Mac mini, never on the laptop (16 GB): `powershell -File mini-check.ps1` pushes the branch there and runs the check.
 - No tool or vendor names in branches, commits or files.
 
 ## Proof per item (paste to the architect)
 1. What it was, with the file and line.
 2. The fix in plain words.
 3. The tests added, and that each fails on the old code.
-4. `python3 tools/build_setup.py -- python3 tools/affected.py` passed (base origin/main), with the crate count.
-Push: `git push origin main-work/audit-n<NN>` (origin is the mini's repo). The architect reviews and merges.
+4. `powershell -File mini-check.ps1` passed on the mini (affected check, base origin/main), with the crate count.
+Push: `git push origin main-work/audit-n<NN>` (GitHub). The architect reviews and merges.
