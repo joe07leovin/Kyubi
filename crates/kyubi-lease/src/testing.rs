@@ -202,10 +202,16 @@ impl Drop for Link {
 }
 
 impl Link {
-    /// A link to the `http://host:port` at `target`.
+    /// A link to the `http://host:port` at `target`, listening on loopback.
     pub async fn to(target: &str) -> Self {
+        Self::on(std::net::Ipv4Addr::LOCALHOST.into(), target).await
+    }
+
+    /// A link to `target` listening on `address` (a box reaches its witness by a name that is
+    /// neither loopback nor its own).
+    pub async fn on(address: std::net::IpAddr, target: &str) -> Self {
+        let listener = tokio::net::TcpListener::bind((address, 0)).await.unwrap();
         let address: std::net::SocketAddr = target.trim_start_matches("http://").parse().unwrap();
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         let cut: Arc<std::sync::atomic::AtomicBool> = Arc::default();
         let open: Arc<Mutex<Vec<tokio::task::JoinHandle<()>>>> = Arc::default();

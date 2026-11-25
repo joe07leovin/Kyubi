@@ -10,7 +10,7 @@ publish.workspace = true
 test-support = ["dep:axum", "tokio/net", "tokio/rt", "tokio/sync", "tokio/io-util"]
 
 [dependencies]
-axum = { version = "0.8", optional = true }
+axum = { workspace = true, optional = true }
 kyubi-fs.workspace = true
 kyubi-lease-contract.workspace = true
 kyubi-process.workspace = true

@@ -681,6 +681,10 @@ async fn worker(
                         None => false,
                     };
                     let outcome = if fenced {
+                        eprintln!(
+                            "{}: not sent: this box does not hold the site's lease",
+                            job.id.as_str()
+                        );
                         WriteOutcome::NotSent(kyubi_command_contract::write::NotSentReason::Fenced)
                     } else {
                         tokio::time::timeout(budget.duration(), driver.write(&operation))

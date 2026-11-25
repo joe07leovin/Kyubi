@@ -298,6 +298,9 @@ impl Keeper {
 fn said(renewal: &Renewal) -> String {
     match renewal {
         Renewal::Holds(g) => format!("this box holds the site (fencing number {g})"),
+        Renewal::Standby(Lease { holder, generation }) if holder.is_empty() => format!(
+            "no box holds the site (last fencing number {generation}); this box does not write"
+        ),
         Renewal::Standby(Lease { holder, generation }) => {
             format!(
                 "{holder} holds the site (fencing number {generation}); this box does not write"

@@ -106,5 +106,32 @@ disposable target that keeps the highest fencing number on its own disk.
 - **Refused at start.** A margin that breaks the rule for the longest write, a witness on
   either box, two witnesses, or none.
 
-**Limits of this proof.** The boxes are lease keepers and writers inside one test process, not
-two gateway processes. The partition is a cut TCP link, not network namespaces.
+### With real processes
+
+`crates/kyubi-gateway/tests/lease_walk.rs` runs the same walk with two `kyubi-gateway`
+processes, each with its own state folder and installed packages. The broker runs as its own
+`kyubi-broker` process, and each box reaches it through the pinned `kyubi-broker-witness`
+package and its own TCP proxy on the machine's network address. The target is a device that
+timestamps each command and notes which box (Sparkplug node) sent it. The test builds the
+broker binaries from the checkout. It needs no namespaces, so it runs on Linux, macOS and
+Windows.
+
+The walk was run 8 times (ttl 3 s, margin 0.8 s, longest write 0.4 s), all passed:
+
+- **Handover.** A's last write landed 1187 to 1198 ms after the cut. B's first landed
+  3590 to 4799 ms after it, a gap of 2403 to 3607 ms. A always wrote before B, and the writers
+  never interleaved.
+- **Witness down** (broker process killed). The last write landed 1182 to 1202 ms after, and
+  none in the 3.8 s that followed. After the broker restarted, B's next write landed about
+  4.6 s later.
+- **Restart and replay.** A was killed while holding a pending request, its link was rejoined,
+  and it restarted (B holds the lease). The same request and its approval were sent again. A
+  refused it ("not sent: this box does not hold the site's lease") about 0.6 s later, and A
+  wrote nothing after its restart.
+
+The walk found a gap that the in-process proof could not: the gateway never created a
+point's driver state folder, so a package could not keep its fencing number and refused every
+fenced write. The gateway now creates the folder at start.
+
+**Limits of this proof.** The partition is a cut TCP link, not network namespaces, and all
+processes share one machine's clock.

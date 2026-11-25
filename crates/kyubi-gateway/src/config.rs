@@ -565,6 +565,16 @@ impl Config {
                 (true, Some(launch), Some(document)) => (launch, document),
                 (true, ..) => return Err(anyhow!("target {}: no business package", point.alias)),
             };
+            // The package keeps the highest fencing number it has seen in its state folder; a
+            // folder that is not there refuses every fenced write (audit N02).
+            let state = self.driver_dir.join(&point.alias);
+            kyubi_fs::create_dir_durable(&state).map_err(|e| {
+                anyhow!(
+                    "target {}: state folder {}: {e}",
+                    point.alias,
+                    state.display()
+                )
+            })?;
             let (driver, canonical) = kyubi_write_process::host::PackageDriver::open(
                 launch.spec.clone(),
                 launch.declaration.clone(),
