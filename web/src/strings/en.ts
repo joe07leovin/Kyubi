@@ -177,7 +177,7 @@ export const en = {
     siteSummary: (_sources: number, faults: number, warnings: number) => `${plural(1, 'site', 'sites')}. ${plural(faults, 'fault', 'faults')}, ${plural(warnings, 'warning', 'warnings')}.`,
     sites: 'Sites', siteColumns: { site: 'Site', sources: 'Sources', outputs: 'Outputs', signatures: 'Signatures', state: 'State' },
     affected: 'Affected now', needs: 'Needs', reaches: 'Also reaches', noFault: 'No fault reported.',
-    shared: 'What they share', edge: 'Kyubi edge', sources: 'Sources', outputs: 'Outputs', flow: 'Data flow',
+    shared: 'What they share', edge: 'Kyubi edge', boxes: 'Kyubi boxes', nexo: 'Nexo', nexoNotSetUp: 'Model, cross-site rules, replica and sealed vault for all sites.', nexoSetUp: 'Set up a Nexo', sources: 'Sources', outputs: 'Outputs', flow: 'Data flow',
     notSetup: 'Not set up', testing: 'In testing', stopped: 'Stopped', late: 'Late', notKnown: 'Not known yet', healthy: 'Working', sending: 'Sending',
     faultTitle: 'A connection needs attention', more: (n: number) => `Show ${count(n)} more`, openSource: 'Open source', openOutputs: 'See outputs',
     routing: 'Known outputs of this collector; effects beyond it are not established.', oldView: 'This view is not live: its observations are old.',
