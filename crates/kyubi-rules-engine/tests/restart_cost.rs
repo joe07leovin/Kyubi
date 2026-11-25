@@ -41,7 +41,12 @@ impl RowReader for Counted {
 }
 
 fn engine(rules: bool) -> Engine {
-    let policy = support::policy();
+    let mut policy = support::policy();
+    if !rules {
+        // The shipped interval (ten minutes): with no rule a checkpoint is still sealed every
+        // ten ticks.
+        policy.checkpoint_interval = 600_000;
+    }
     let pack = support::pack();
     let plans = if rules {
         vec![

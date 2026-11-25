@@ -1526,7 +1526,7 @@ impl Engine {
             ));
         }
         self.phases.retain = self.clock().saturating_sub(retaining);
-        if tick.event_time.rem_euclid(self.policy.checkpoint_interval) == 0 {
+        if tick.event_time.rem_euclid(self.checkpoint_every()) == 0 {
             let started = self.clock();
             let encoded = self.phases.encode;
             self.checkpoint(&mut out)?;
@@ -1538,6 +1538,19 @@ impl Engine {
         self.phases.wake = self.clock().saturating_sub(waking);
         self.phases_last_records = out.len();
         Ok(out)
+    }
+    /// How often a checkpoint is sealed: the policy's interval, or with no rule (a checkpoint of
+    /// a few hundred bytes) every ten ticks, so a restart replays seconds, not the interval
+    /// (audit N11). It depends only on the engine's state, so a replay seals the same records.
+    fn checkpoint_every(&self) -> i64 {
+        if self.plans.is_empty() {
+            self.policy
+                .tick_interval
+                .saturating_mul(10)
+                .clamp(1, self.policy.checkpoint_interval.max(1))
+        } else {
+            self.policy.checkpoint_interval
+        }
     }
     fn schedule_idle(&mut self) {
         let Some(now) = self.now else {
@@ -1561,7 +1574,7 @@ impl Engine {
                 .and_then(|n| n.checked_mul(interval))
                 .unwrap_or(i64::MAX)
         };
-        let mut wake = next_boundary(self.policy.checkpoint_interval);
+        let mut wake = next_boundary(self.checkpoint_every());
         for plan in &self.plans {
             for w in plan.windows.values() {
                 wake = wake.min(next_boundary(w.interval));
