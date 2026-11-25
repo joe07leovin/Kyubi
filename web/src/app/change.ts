@@ -87,7 +87,12 @@ export async function change(client: Pick<Client, 'progress'>, submit: () => Pro
     const job = await bounded(submit(), deadline, waiting.signal);
     for (;;) {
       if (waiting.signal.aborted) { throw new Stopped(); }
-      const progress = await bounded(client.progress(job), deadline, waiting.signal);
+      const progress = await bounded(client.progress(job), deadline, waiting.signal).catch((error: unknown) => {
+        // The engine no longer knows the job (it restarted): its outcome is not known, which
+        // is not a refusal. Said as a timeout: nothing confirmed, look again (audit N06).
+        if (error instanceof Refused && error.code === 'not_found') { throw new Late(); }
+        throw error;
+      });
       if (progress.state === 'complete') { return { kind: 'done' }; }
       if (progress.state === 'failed') { return { kind: 'refused', code: progress.error }; }
       if (progress.state === 'running') { waiting.progress?.(progress.completed); }
