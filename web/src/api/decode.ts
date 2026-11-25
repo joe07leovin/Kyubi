@@ -376,6 +376,12 @@ export const reviewResult: Decoder<Review> = (value, path) => {
   return review(value.value, `${path}.value`);
 };
 
+export const writeReviewResult: Decoder<Review & { readonly command_id: string | null }> = (value, path) => {
+  const reviewed = reviewResult(value, path);
+  const body = isRecord(value) && isRecord(value.value) ? value.value : {};
+  return { ...reviewed, command_id: nullable(text)(body.command_id, `${path}.value.command_id`) };
+};
+
 export const jobHandle = object<JobHandle>({ id: text });
 const askStates: readonly AskState[] = ['drafting', 'ready', 'failed', 'kept'];
 export const askDraftView = object<AskDraftView>({
@@ -470,11 +476,17 @@ export const documentsView = object<DocumentsView>({
   index_bytes: count,
 });
 
+const receiptStep = object<import('./types').WriteReceiptStep>({ at_ms: count, actor: nullable(text), value: nullable(count), evidence: text });
+const writeReceipt = object<import('./types').WriteReceipt>({
+  requested: nullable(receiptStep), expires_ms: nullable(count), approved: nullable(receiptStep),
+  attempted: nullable(receiptStep), before: nullable(receiptStep), readback: nullable(receiptStep), evidence: text,
+});
+
 export const writesView = object<WritesView>({
   points: list(object<WritablePoint>({ alias: text, source: text, address: text, minimum: count, maximum: count, max_step: count, ttl_ms: count, business: flag })),
   approvers: count,
   waiting: list(object<WaitingWrite>({ id: text, source: text, address: text, value: count, by: text, at_ms: count, expires_ms: count, reason: text, fields: list(object<WriteField>({ name: text, value: text })) })),
-  last: list(object<LastWrite>({ id: text, source: nullable(text), address: nullable(text), value: nullable(count), outcome: oneOf<WriteOutcome>(['rejected', 'sent', 'refused', 'not_sent', 'uncertain', 'confirmed', 'manual_check', 'approved', 'cancelled', 'reached', 'not_reached', 'created']), at_ms: count })),
+  last: list(object<LastWrite>({ id: text, source: nullable(text), address: nullable(text), value: nullable(count), outcome: oneOf<WriteOutcome>(['rejected', 'sent', 'refused', 'not_sent', 'uncertain', 'confirmed', 'manual_check', 'approved', 'cancelled', 'reached', 'not_reached', 'created']), at_ms: count, receipt: nullable(writeReceipt) })),
   not_kept: count,
   policy: nullable(text),
   you_request: flag,
@@ -560,6 +572,7 @@ const draftConnection = object<DraftConnection>({
 export const setupDraftView = object<SetupDraftView>({
   view: text,
   draft: object({ site_name: nullable(text), schema: nullable(text), template: nullable(text), stack: list(text), sources: list(draftConnection), outputs: list(draftConnection), parts: record(draftChange), signed: nullable(object({ by: text, at_ms: count, ok: flag, cause: nullable(text) })), changed: nullable(draftChange) }),
+  active: nullable(object({ revision: text, connections: record(object({ values: record(text), points: list(text) })) })),
 });
 
 export const progress: Decoder<Progress> = (value, path) => {

@@ -1,3 +1,4 @@
+import { Truncate } from './Truncate';
 // One catalogue for every list of packs a person picks from: schemas, and adapters in the first
 // run, set-up › Sources and Outputs, and Settings › Packages (owner 2026-11-22). Up to three
 // suggested cards on top, ranked by data; a search box and filter chips from the packs' own
@@ -266,8 +267,8 @@ function ActionRows({ label, items, size, action }: {
         {items.slice(start, end).flatMap((item) => [
           <li key={item.id} className="pkg pkg-act">
             <span className="pkg-icon"><AdapterIcon paths={item.icon} /></span>
-            <span className="pkg-top"><span className="pkg-title">{item.title}</span>{item.badge === undefined || item.badge === '' ? null : <small>{item.badge}</small>}</span>
-            <span className="pkg-text">{item.line}</span>
+            <span className="pkg-top"><span className="pkg-title"><Truncate text={item.title} /></span>{item.badge === undefined || item.badge === '' ? null : <small>{item.badge}</small>}</span>
+            <span className="pkg-text" title={item.line}>{/\s/u.test(item.line.trim()) ? item.line : <Truncate text={item.line} />}</span>
             <Tags words={item.words} />
             <Button className="btn-2" busy={action.busy === true && action.running === item.id} disabled={action.busy === true} aria-expanded={action.open?.id === item.id} aria-label={`${action.label(item)} ${item.title}`} onClick={() => { action.run(item.id); }}>{action.label(item)}</Button>
           </li>,

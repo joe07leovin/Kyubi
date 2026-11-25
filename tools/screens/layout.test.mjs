@@ -10,6 +10,9 @@ const pages = {
   clean: `<main style="display:flex;flex-direction:column;gap:8px;padding:16px"><div style="${box}">one</div><div style="${box}">two</div></main>`,
   touching: `<main style="padding:16px"><div style="${box}">one</div><div style="${box}">two</div></main>`,
   cramped: `<main style="padding:16px"><div style="border:1px solid #888;padding:2px;width:300px;height:60px">text at the edge</div></main>`,
+  crampedLabel: `<main><section style="border:1px solid #888;padding:16px 0;width:300px"><div><label for="machines"><span>Search machines</span></label></div><input id="machines" type="search"></section></main>`,
+  spacedLabel: `<main><section style="border:1px solid #888;padding:16px;width:300px"><div><label for="machines"><span>Search machines</span></label></div><input id="machines" type="search"></section></main>`,
+  joinedSetting: `<main><ul><li><div style="${box}">Reader</div><section style="${box};margin-top:1px">Settings</section></li></ul></main>`,
   wide: `<main><div style="width:3000px;height:30px"></div></main>`,
   nested: `<main style="padding:16px"><div style="${box};height:auto"><div style="${box}">only child</div></div></main>`,
   tabs: `<main><div class="tab-panel"><div class="view-tabs" style="height:30px">tabs</div><div class="tab-body" style="padding-top:8px"><p style="margin:0">body</p></div></div></main>`,
@@ -21,6 +24,9 @@ const check = async (html) => { await page.setContent(`<body style="margin:0">${
 assert.deepEqual(await check(pages.clean), []);
 assert.match((await check(pages.touching)).join('\n'), /0px apart/u);
 assert.match((await check(pages.cramped)).join('\n'), /from the border/u);
+assert.match((await check(pages.crampedLabel)).join('\n'), /Search machines.*from the border/u);
+assert.deepEqual(await check(pages.spacedLabel), []);
+assert.match((await check(pages.joinedSetting)).join('\n'), /1px apart/u);
 assert.match((await check(pages.wide)).join('\n'), /wider than the window/u);
 assert.match((await check(pages.nested)).join('\n'), /only holds another bordered box/u);
 assert.match((await check(pages.tabs)).join('\n'), /8px below it, not 24/u);
@@ -39,4 +45,4 @@ assert.match((await longTextProblems(page)).join('\n'), /wraps mid-word/u);
 await page.setContent(`<body style="margin:0"><main><div style="width:300px"><span style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${word}</span></div></main></body>`);
 assert.deepEqual(await longTextProblems(page), []);
 await browser.close();
-console.log('layout check: 11 ok');
+console.log('layout and long-text checks passed');

@@ -737,6 +737,9 @@ pub struct Review {
     pub expires_at_ms: i64,
     /// Existing sealed approvals still required before applying.
     pub approval_required: bool,
+    /// Stable request identity for a reviewed write, available before handing it off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command_id: Option<String>,
 }
 /// Reviews that need long work return an engine-owned handle too.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

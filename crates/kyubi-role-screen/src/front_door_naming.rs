@@ -40,6 +40,23 @@ impl Ports {
     /// Add every configured channel that has no mapping row yet as an unsure row to name, kept
     /// as imported `by` (the person who signed, or `kyubi` when the engine offers them at start).
     /// Returns how many were added; none to add stores nothing.
+    /// Offer a signed set-up's points to name again, when signing found the mapping busy;
+    /// recorded as the person who signed, never silently dropped.
+    pub(crate) fn retry_naming(&self) {
+        let Some(by) = self.naming_pending.lock().ok().and_then(|p| p.clone()) else {
+            return;
+        };
+        match self.name_candidates(&by) {
+            Ok(added) => {
+                tracing::info!("{added} points offered to name after the set-up {by} signed");
+                if let Ok(mut pending) = self.naming_pending.lock() {
+                    *pending = None;
+                }
+            }
+            Err(e) => tracing::debug!("the points to name are not added yet: {e:#}"),
+        }
+    }
+
     pub(crate) fn name_candidates(&self, by: &str) -> anyhow::Result<usize> {
         // One at a time, as every set-up edit: the start and a signing may both ask; the second
         // then finds nothing to add.

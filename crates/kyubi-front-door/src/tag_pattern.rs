@@ -44,6 +44,8 @@ pub struct Ask<'a> {
     pub limit: NonZeroUsize,
     /// The schema's levels.
     pub levels: &'a [api::ColumnView],
+    /// How the sources' packages build their names, when one profile covers every tag.
+    pub profile: Option<&'a kyubi_syntax::roles::Profile>,
     /// Ways to confirm.
     pub evidence: &'a [api::EvidenceView],
     /// Syntax settings (bounds).
@@ -239,11 +241,24 @@ pub fn view(items: &[Item], ask: &Ask<'_>) -> Result<api::TagPatternView, api::E
         })
         .collect();
     let reading = read(&named, ask.settings).ok_or(api::Error::NotFound)?;
-    let proposals = propose(&reading, ask.hierarchy);
+    // Kyubi's first reading: each value meaning itself, each position at the level Kyubi
+    // proposes, for a person to confirm or change: from what the names show, else from how the
+    // sources' packages build their names (their naming profile, else the position's shape).
+    let mut proposals = propose(&reading, ask.hierarchy);
+    if proposals.iter().any(Option::is_none) {
+        let levels: Vec<String> = ask.levels.iter().map(|l| l.column.clone()).collect();
+        let by_profile =
+            kyubi_syntax::roles::propose(&reading, &levels, ask.profile, &ask.settings.roles);
+        let mut taken: std::collections::BTreeSet<String> =
+            proposals.iter().flatten().map(|p| p.role.clone()).collect();
+        for (slot, p) in proposals.iter_mut().zip(by_profile) {
+            if slot.is_none() && !p.role.is_empty() && taken.insert(p.role.clone()) {
+                *slot = proposal(&p.role, p.why, "medium");
+            }
+        }
+    }
     let pattern = match ask.pattern {
         Some(sent) => pattern(sent, ask.settings)?,
-        // Kyubi's first reading: each value meaning itself, each position at the level Kyubi
-        // proposes, for a person to confirm or change.
         None => {
             let mut first = reading.proposed();
             for (position, proposed) in first.positions.iter_mut().zip(&proposals) {

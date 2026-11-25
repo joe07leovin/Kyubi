@@ -14,10 +14,10 @@ const plc = (address: string) => ({ device: 'plc-packing', address });
 const pattern = {
   separator: '-',
   positions: [
-    { role: 'site', typed: false, meanings: { DUB: 'Dublin' } },
-    { role: 'area', typed: false, meanings: { PK1: 'Packing 1', PK2: 'Packing 2' } },
-    { role: 'equipment', typed: true, meanings: { P: 'Pump', V: 'Valve' } },
-    { role: 'signal', typed: false, meanings: { SPD: 'speed', PRS: 'pressure' } },
+    { role: 'site', proposed: 'the same in every name', typed: false, meanings: { DUB: 'Dublin' } },
+    { role: 'area', proposed: null, typed: false, meanings: { PK1: 'Packing 1', PK2: 'Packing 2' } },
+    { role: 'equipment', proposed: null, typed: true, meanings: { P: 'Pump', V: 'Valve' } },
+    { role: 'signal', proposed: null, typed: false, meanings: { SPD: 'speed', PRS: 'pressure' } },
   ],
 };
 const view = (over: Partial<TagPatternView> = {}): TagPatternView => ({
@@ -70,6 +70,8 @@ describe('Site › Tags', () => {
     expect(await screen.findByText(t.pattern)).toBeTruthy();
     expect(screen.getByText('DUB-PK2-P101-SPD', { selector: '.lead .mono' })).toBeTruthy();
     expect(screen.getByLabelText<HTMLSelectElement>(t.positionIs(3)).value).toBe('equipment');
+    expect(screen.getByText('P', { selector: '.position-value > .truncate' }).getAttribute('title')).toBe('P');
+    expect(screen.queryByText('P…')).toBeNull();
     expect(screen.getByText(t.typed(3, 186))).toBeTruthy();
     expect(screen.getByLabelText<HTMLInputElement>(t.meaningOf('PK2')).value).toBe('Packing 2');
     expect(screen.getByText('rpm')).toBeTruthy();
@@ -114,12 +116,31 @@ describe('Site › Tags', () => {
     expect(await screen.findByText(t.undone(2))).toBeTruthy();
   });
 
+  it('keeps the pattern and leaves placement available when a fitting page fails', async () => {
+    window.location.hash = '#/site?tab=tags';
+    const { node, fake } = engineFor(engine({
+      'look:tag_pattern': (body: Record<string, unknown>) => {
+        if (body.show !== 'fit') { return byShow(body); }
+        return body.after === null
+          ? { status: 200, body: view({ rows: { items: view().rows.items.slice(0, 1), next: 'second-page' } }) }
+          : { status: 503, body: { error: 'unavailable' } };
+      },
+    }), <SiteScreen />);
+    render(node);
+    const place = await screen.findByRole('button', { name: t.placeAll(2) });
+    fireEvent.click(place);
+    expect(await screen.findByText(en.refused.unavailable)).toBeTruthy();
+    expect(place).toHaveProperty('disabled', false);
+    expect(screen.getByLabelText(t.meaningOf('PK2'))).toHaveProperty('value', 'Packing 2');
+    expect(fake.calls.find((call) => call.path === '/v1/context/apply')).toBeUndefined();
+  });
+
   it('places selected tags, or one place chosen for them, with the digest of exactly those tags', async () => {
     window.location.hash = '#/site?tab=tags';
     const { node, fake } = engineFor(engine(), <SiteScreen />);
     render(node);
     fireEvent.click(await screen.findByRole('checkbox', { name: t.select('FLOW_TOTAL_1') }));
-    expect(screen.getByText(t.selected(1))).toBeTruthy();
+    expect(screen.getByText(t.selectionScope(1, 0))).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: t.changePlace }));
     const dialog = screen.getByRole('dialog');
     await userEvent.setup().type(within(dialog).getByLabelText('Area'), 'Utilities');

@@ -458,9 +458,20 @@ export interface SetupDraft {
   readonly changed: DraftChange | null;
 }
 
+export interface SetupActiveConnection {
+  readonly values: Readonly<Record<string, string>>;
+  readonly points: readonly string[];
+}
+
+export interface SetupActive {
+  readonly revision: string;
+  readonly connections: Readonly<Record<string, SetupActiveConnection>>;
+}
+
 export interface SetupDraftView {
   readonly view: string;
   readonly draft: SetupDraft;
+  readonly active?: SetupActive | null;
 }
 
 /** A machine type and what it measures, as typed in the Schema step. */
@@ -565,7 +576,17 @@ export interface WritablePoint { readonly alias: string; readonly source: string
 export interface WriteField { readonly name: string; readonly value: string }
 export interface WaitingWrite { readonly id: string; readonly source: string; readonly address: string; readonly value: number; readonly by: string; readonly at_ms: number; readonly expires_ms: number; readonly reason: string; readonly fields: readonly WriteField[] }
 export type WriteOutcome = 'rejected' | 'sent' | 'refused' | 'not_sent' | 'uncertain' | 'confirmed' | 'manual_check' | 'approved' | 'cancelled' | 'reached' | 'not_reached' | 'created';
-export interface LastWrite { readonly id: string; readonly source: string | null; readonly address: string | null; readonly value: number | null; readonly outcome: WriteOutcome; readonly at_ms: number }
+export interface WriteReceiptStep { readonly at_ms: number; readonly actor: string | null; readonly value: number | null; readonly evidence: string }
+export interface WriteReceipt {
+  readonly requested: WriteReceiptStep | null;
+  readonly expires_ms: number | null;
+  readonly approved: WriteReceiptStep | null;
+  readonly attempted: WriteReceiptStep | null;
+  readonly before: WriteReceiptStep | null;
+  readonly readback: WriteReceiptStep | null;
+  readonly evidence: string;
+}
+export interface LastWrite { readonly id: string; readonly source: string | null; readonly address: string | null; readonly value: number | null; readonly outcome: WriteOutcome; readonly at_ms: number; readonly receipt?: WriteReceipt | null }
 export interface WritesView { readonly points: readonly WritablePoint[]; readonly approvers: number; readonly waiting: readonly WaitingWrite[]; readonly last: readonly LastWrite[]; readonly not_kept: number; readonly policy: string | null; readonly you_request: boolean; readonly you_approve: boolean }
 /** What a person does on the Writes screen; `candidate` is the point (a request) or the request's id. */
 export type WriteChange =

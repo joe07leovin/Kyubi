@@ -72,6 +72,10 @@ function Body({ view, open }: { readonly view: RelationshipsView; readonly open:
             {view.has_part.length === 0 ? null : <><dt>{t.hasPart}</dt><dd>{view.has_part.map((n, i) => <span key={n.id}>{i === 0 ? null : t.and}<button type="button" className="linkish" onClick={() => { open(n.id); }}><Truncate text={n.label} /></button></span>)}{view.has_part_not_shown > 0 ? <span className="help">{t.more(view.has_part_not_shown)}</span> : null}</dd></>}
             {[...byWord(view.links_out), ...byWord(view.links_in)].map(([word, nodes]) => <Linked key={word} word={word} nodes={nodes} open={open} />)}
           </dl>
+          {view.links_in.length === 0 && view.links_out.length === 0 ? null : <div className="acts">
+            <button className="btn-2" type="button" disabled aria-describedby="relationship-removal-status">{t.remove}</button>
+            <span id="relationship-removal-status" className="help">{en.model.machineTabs.unavailable}</span>
+          </div>}
         </section>
         {kind === null || view.rules.length === 0 ? null : (
           <section className="rel-section" aria-labelledby="rel-rules">

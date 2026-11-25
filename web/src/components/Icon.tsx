@@ -1,7 +1,7 @@
 // Every icon on the screens comes from here (owner 2026-11-22): Lucide (ISC licence, bundled from
 // npm, no network), drawn at 16 or 20 px (tokens) with a 1.5 px stroke at any size. Adapter pictures are
 // package data and drawn by AdapterIcon in the same style. A test refuses any other icon.
-import { Activity, Archive, Brain, Check, ChevronRight, Factory, House, MessageSquare, Network, SlidersHorizontal, SquareCheckBig, Upload, Vault, X } from 'lucide-react';
+import { Activity, Archive, Bell, Brain, Check, ChevronRight, Factory, House, MessageSquare, Network, SlidersHorizontal, SquareCheckBig, Upload, Vault, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 const shapes = {
@@ -16,6 +16,7 @@ const shapes = {
   settings: SlidersHorizontal,
   ask: MessageSquare,
   close: X,
+  bell: Bell,
   'chevron-right': ChevronRight,
   check: Check,
   upload: Upload,

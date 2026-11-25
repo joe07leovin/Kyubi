@@ -1,4 +1,7 @@
+import type { ReactNode } from 'react';
 import { Brand } from './Brand';
+import { Icon } from './Icon';
+import { tone } from './State';
 import { en } from '../strings/en';
 
 export interface Crumb {
@@ -11,7 +14,7 @@ export interface Crumb {
  * The frame's one top row, the watch case: Kyubi (home) above the rail, where you are, this
  * box's name and Ask. Who is viewing, the theme and Log out live in Settings.
  */
-export function TopBar({ crumb, box, askOpen, onAsk }: { readonly crumb: readonly Crumb[]; readonly box: string | null; readonly askOpen: boolean; readonly onAsk: () => void }) {
+export function TopBar({ crumb, box, askOpen, onAsk, noticesOpen, onNotices, hasFault, hasWarning, toast }: { readonly crumb: readonly Crumb[]; readonly box: string | null; readonly askOpen: boolean; readonly onAsk: () => void; readonly noticesOpen: boolean; readonly onNotices: () => void; readonly hasFault: boolean; readonly hasWarning: boolean; readonly toast?: ReactNode }) {
   return (
     <header className="top-bar">
       <a className="brand" href="#/" aria-label={en.shell.home}><Brand /></a>
@@ -24,7 +27,12 @@ export function TopBar({ crumb, box, askOpen, onAsk }: { readonly crumb: readonl
       </nav>
       <div className="top-right">
         {box === null ? null : <span className="mono" title={en.shell.box}>{box}</span>}
-        <button type="button" className="linkish" aria-expanded={askOpen} onClick={onAsk}>{en.ask}</button>
+        <button type="button" id="notifications-toggle" className="linkish notification-bell" aria-expanded={noticesOpen} aria-label={en.notifications.title} onClick={onNotices}>
+          <Icon name="bell" />
+          {hasFault || hasWarning ? <span className="notification-dot" {...tone(hasFault ? 'fault' : 'warn')} /> : null}
+        </button>
+        {toast}
+        <button type="button" id="ask-toggle" className="linkish" aria-expanded={askOpen} onClick={onAsk}>{en.ask}</button>
       </div>
     </header>
   );

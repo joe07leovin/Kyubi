@@ -45,6 +45,70 @@ impl Ports {
         Ok((sha(&bytes), draft))
     }
 
+    pub(crate) fn setup_view(&self) -> Result<api::SetupDraftView, api::Error> {
+        let (view, draft) = self.setup_draft()?;
+        let replaces: std::collections::BTreeSet<_> = draft
+            .sources
+            .iter()
+            .chain(&draft.outputs)
+            .filter(|connection| connection.replaces)
+            .map(|connection| connection.id.as_str())
+            .collect();
+        let active = if replaces.is_empty() {
+            None
+        } else {
+            self.setup_active(&replaces).ok()
+        };
+        Ok(api::SetupDraftView {
+            view,
+            draft,
+            active,
+        })
+    }
+
+    fn setup_active(
+        &self,
+        replaces: &std::collections::BTreeSet<&str>,
+    ) -> Result<api::SetupActive, api::Error> {
+        use kyubi_adapter_contract::connection_setup::SetupValueKind;
+        let active =
+            kyubi_base::connections::exported(&self.config).map_err(|_| api::Error::Unavailable)?;
+        let packages = self.packages()?;
+        let connections = active
+            .connections
+            .into_iter()
+            .filter(|connection| replaces.contains(connection.id.as_str()))
+            .filter_map(|connection| {
+                let package = packages
+                    .iter()
+                    .find(|p| p.id == connection.adapter && p.version == connection.version)?;
+                let values = package
+                    .setup
+                    .fields
+                    .iter()
+                    .filter(|field| !matches!(field.kind, SetupValueKind::Reference))
+                    .filter_map(|field| {
+                        connection
+                            .settings
+                            .values
+                            .get(&field.id)
+                            .map(|value| (field.id.clone(), value.clone()))
+                    })
+                    .collect();
+                let points = connection
+                    .channels
+                    .into_iter()
+                    .map(|channel| channel.address)
+                    .collect();
+                Some((connection.id, api::SetupActiveConnection { values, points }))
+            })
+            .collect();
+        Ok(api::SetupActive {
+            revision: active.expected,
+            connections,
+        })
+    }
+
     /// The texts of the schema packs a person uploaded for this site.
     fn company_packs(&self, limit: std::num::NonZeroUsize) -> Result<Vec<String>, api::Error> {
         kyubi_context::schema_pack::company_texts(
@@ -872,7 +936,12 @@ impl Ports {
             if applied.is_ok()
                 && let Err(e) = self.name_candidates(person.as_str())
             {
-                tracing::warn!("set-up signed, but the points to name were not added: {e:#}");
+                tracing::warn!(
+                    "set-up signed, but the points to name were not added yet (tried again): {e:#}"
+                );
+                if let Ok(mut pending) = self.naming_pending.lock() {
+                    *pending = Some(person.as_str().to_owned());
+                }
             }
             let _one = self
                 .setup_draft
