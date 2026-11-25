@@ -6,29 +6,33 @@ mod book;
 mod rules_ask;
 mod runtime;
 
-use kyubi_base::role::{Behaviour, Commands, Context, Group, Role};
+use kyubi_role_interface::{Behaviour, Commands, Context, Group, Role};
 
 /// The rules role.
-#[derive(Debug, Default)]
-pub struct Rules;
+pub struct Rules(pub std::sync::Arc<dyn kyubi_role_interface::CapturedMapping>);
 
 impl Role for Rules {
     fn name(&self) -> &str {
         "rules"
     }
-    fn rule_ask(&self) -> Option<std::sync::Arc<dyn kyubi_base::role::RuleAsk>> {
-        Some(std::sync::Arc::new(Asking))
+    fn rule_ask(&self) -> Option<std::sync::Arc<dyn kyubi_role_interface::RuleAsk>> {
+        Some(std::sync::Arc::new(Asking(self.0.clone())))
     }
     fn commands(&self) -> Vec<Box<dyn Commands>> {
-        vec![Box::new(Group::new(run).behaviour(|_| Behaviour {
-            info_log: true,
-            ..Behaviour::default()
-        }))]
+        let mapping = self.0.clone();
+        vec![Box::new(
+            Group::new(move |ctx, args| run(mapping.as_ref(), ctx, args)).behaviour(|_| {
+                Behaviour {
+                    info_log: true,
+                    ..Behaviour::default()
+                }
+            }),
+        )]
     }
-    fn services(&self) -> Vec<std::sync::Arc<dyn kyubi_base::role::Service>> {
+    fn services(&self) -> Vec<std::sync::Arc<dyn kyubi_role_interface::Service>> {
         vec![std::sync::Arc::new(runtime::Host)]
     }
-    fn rule_book(&self) -> Option<std::sync::Arc<dyn kyubi_base::role::RuleBook>> {
+    fn rule_book(&self) -> Option<std::sync::Arc<dyn kyubi_role_interface::RuleBook>> {
         Some(std::sync::Arc::new(book::Kept))
     }
 }
@@ -105,11 +109,18 @@ enum RulesCommand {
     },
 }
 
-fn run(context: &Context, command: Command) -> anyhow::Result<()> {
+fn run(
+    mapping: &dyn kyubi_role_interface::CapturedMapping,
+    context: &Context,
+    command: Command,
+) -> anyhow::Result<()> {
     match command {
-        Command::Rules(RulesCommand::Draft { sentence }) => {
-            rules_ask::run(&context.config, &sentence, context.credentials.as_ref())
-        }
+        Command::Rules(RulesCommand::Draft { sentence }) => rules_ask::run(
+            mapping,
+            &context.config,
+            &sentence,
+            context.credentials.as_ref(),
+        ),
         Command::Rules(RulesCommand::Export { tree }) => book::export(&context.config, &tree),
         Command::Rules(RulesCommand::Drift { tree }) => book::drift(&context.config, &tree),
         Command::Rules(RulesCommand::Receive { file }) => {
@@ -176,27 +187,28 @@ fn run(context: &Context, command: Command) -> anyhow::Result<()> {
 }
 
 /// Drafting a rule from a sentence for the screens: the same path as `kyubi rules draft`.
-struct Asking;
+struct Asking(std::sync::Arc<dyn kyubi_role_interface::CapturedMapping>);
 
-impl kyubi_base::role::RuleAsk for Asking {
+impl kyubi_role_interface::RuleAsk for Asking {
     fn ask(
         &self,
         config: std::path::PathBuf,
         sentence: String,
-        documents: Vec<kyubi_base::role::AskDocument>,
+        documents: Vec<kyubi_role_interface::AskDocument>,
         credentials: std::sync::Arc<dyn kyubi_credentials::CredentialProvider>,
-        partial: kyubi_base::role::PartialCards,
-    ) -> kyubi_base::role::BoxFuture<kyubi_base::role::RuleDraft> {
+        partial: kyubi_role_interface::PartialCards,
+    ) -> kyubi_role_interface::BoxFuture<kyubi_role_interface::RuleDraft> {
+        let mapping = self.0.clone();
         Box::pin(async move {
             let (prepared, sentence) = tokio::task::spawn_blocking(move || {
-                rules_ask::prepare(&config, &sentence, credentials.as_ref())
+                rules_ask::prepare(mapping.as_ref(), &config, &sentence, credentials.as_ref())
                     .map(|p| (p.with_documents(documents), sentence))
             })
             .await??;
             let report = move |text: &str| partial(rules_ask::partial_cards(text));
             let asked = rules_ask::ask(&prepared, &sentence, &report).await?;
             let rule = asked.value.rule;
-            Ok(kyubi_base::role::RuleDraft {
+            Ok(kyubi_role_interface::RuleDraft {
                 id: rule.value()["id"].as_str().unwrap_or_default().to_owned(),
                 cards: rules_ask::cards(rule.value(), prepared.pack(), prepared.depth()),
                 assumptions: asked.value.assumptions,

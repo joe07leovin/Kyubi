@@ -36,7 +36,7 @@ fn view() -> api::Digest {
     serde_json::from_value(serde_json::json!(VIEW)).unwrap()
 }
 
-impl kyubi_base::role::RuleBook for Book {
+impl kyubi_role_interface::RuleBook for Book {
     fn rules(&self, _: &Path, items: usize) -> Result<api::RulesView, api::Error> {
         Ok(api::RulesView {
             view: view(),
@@ -105,7 +105,7 @@ impl kyubi_base::role::RuleBook for Book {
     }
     fn record(
         &self,
-        config: &kyubi_collector::definitions_log::Writing,
+        config: &kyubi_site_log::Writing,
         person: &str,
         change: &api::RuleChangeRequest,
         _: i64,
@@ -121,7 +121,7 @@ impl kyubi_base::role::RuleBook for Book {
     }
     fn propose(
         &self,
-        _: &kyubi_collector::definitions_log::Writing,
+        _: &kyubi_site_log::Writing,
         _: &str,
         _: &str,
         _: &[u8],
@@ -131,7 +131,7 @@ impl kyubi_base::role::RuleBook for Book {
     }
     fn hold(
         &self,
-        _: &kyubi_collector::definitions_log::Writing,
+        _: &kyubi_site_log::Writing,
         rule: &str,
         waiting_for: &[String],
         _: i64,

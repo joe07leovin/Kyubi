@@ -257,9 +257,9 @@ pub struct ProbeServices {
 pub fn add_connection(
     config: &Path,
     candidate: &mut SourceCandidate,
-    adapter: &String,
-    version: &String,
-    id: &String,
+    adapter: &str,
+    version: &str,
+    id: &str,
     program: Option<&std::path::PathBuf>,
 ) -> Result<()> {
     let policy = kyubi_collector::settings::effective(config)?;
@@ -272,10 +272,10 @@ pub fn add_connection(
         .installed()
         .map_err(anyhow::Error::msg)?
         .into_iter()
-        .find(|p| &p.manifest.id == adapter && &p.manifest.version == version)
+        .find(|p| p.manifest.id == adapter && p.manifest.version == version)
         .context("Install the selected adapter/version first")?;
     ensure!(
-        candidate.connections.iter().all(|c| &c.id != id),
+        candidate.connections.iter().all(|c| c.id != id),
         "Connection already exists; export and edit its current candidate instead"
     );
     let runtime = if let EntryPoint::Runtime { runtime, .. } = &package.manifest.entry {
@@ -311,14 +311,14 @@ pub fn add_connection(
     }
     candidate.connections.push(InstalledConnection {
         resource: package.manifest.resources,
-        id: id.clone(),
-        adapter: adapter.clone(),
-        version: version.clone(),
+        id: id.into(),
+        adapter: adapter.into(),
+        version: version.into(),
         digest: package.digest,
         runtime,
         enabled: true,
         settings: kyubi_adapter_contract::connection_setup::SetupDraft {
-            adapter: adapter.clone(),
+            adapter: adapter.into(),
             values: package
                 .manifest
                 .setup

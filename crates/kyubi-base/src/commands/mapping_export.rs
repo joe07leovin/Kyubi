@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 
 /// Runs the command.
 pub fn run(
-    ports: &crate::role::RolePorts,
+    ports: &kyubi_role_interface::RolePorts,
     config: &Path,
     args: &MappingExportArgs,
     build: impl FnOnce(
@@ -307,7 +307,7 @@ pub(crate) fn kept_file(config: &Path, args: &MappingExportArgs) -> Option<PathB
 /// its rows, and the pattern rules of a workbook (a CSV has none).
 #[cfg(test)]
 pub(crate) fn read_state(
-    ports: &crate::role::RolePorts,
+    ports: &kyubi_role_interface::RolePorts,
     schema: &MappingSchema,
     path: &Path,
 ) -> anyhow::Result<(
@@ -320,7 +320,7 @@ pub(crate) fn read_state(
 /// [`read_state`], and what the workbook's Equipment summary answered (nothing for a CSV).
 #[cfg(test)]
 pub(crate) fn read_state_and_answers(
-    ports: &crate::role::RolePorts,
+    ports: &kyubi_role_interface::RolePorts,
     schema: &MappingSchema,
     path: &Path,
 ) -> anyhow::Result<(
@@ -333,7 +333,7 @@ pub(crate) fn read_state_and_answers(
 
 /// Rows and provenance parsed from one consistent file snapshot.
 pub(crate) fn read_state_context(
-    ports: &crate::role::RolePorts,
+    ports: &kyubi_role_interface::RolePorts,
     schema: &MappingSchema,
     path: &Path,
 ) -> anyhow::Result<WorkbookData> {
@@ -343,7 +343,7 @@ pub(crate) fn read_state_context(
 
 /// As [`read_state_context`], for bytes already read (and scanned) from `path`.
 pub(crate) fn read_state_context_bytes(
-    ports: &crate::role::RolePorts,
+    ports: &kyubi_role_interface::RolePorts,
     schema: &MappingSchema,
     path: &Path,
     bytes: &[u8],

@@ -7,6 +7,8 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+kyubi-role-interface.workspace = true
+kyubi-site-log.workspace = true
 kyubi-json.workspace = true
 kyubi-hex.workspace = true
 kyubi-strict.workspace = true
@@ -18,7 +20,6 @@ kyubi-lease.workspace = true
 kyubi-lease-contract.workspace = true
 kyubi-credentials.workspace = true
 kyubi-context-contract.workspace = true
-kyubi-base = { path = "../kyubi-base" }
 kyubi-rules-lang = { path = "../kyubi-rules-lang" }
 kyubi-context.workspace = true
 kyubi-core.workspace = true
@@ -47,10 +48,10 @@ url.workspace = true
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time", "sync", "process", "io-util"] }
 
 [dev-dependencies]
+kyubi-context = { workspace = true, features = ["test-support"] }
 kyubi-lease = { workspace = true, features = ["test-support"] }
 kyubi-collector = { workspace = true, features = ["test-support"] }
 kyubi-core = { workspace = true, features = ["test-support"] }
-kyubi-base = { path = "../kyubi-base", features = ["test-support"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 

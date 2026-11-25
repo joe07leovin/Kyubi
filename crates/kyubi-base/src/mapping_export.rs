@@ -888,13 +888,9 @@ mod tests {
             .unwrap(),
         )
         .unwrap();
-        let mut read = read_state(
-            &crate::role::RolePorts::for_tests(),
-            &schema_fixture::schema(),
-            &path,
-        )
-        .unwrap()
-        .0;
+        let mut read = read_state(&crate::role::test_ports(), &schema_fixture::schema(), &path)
+            .unwrap()
+            .0;
         assert_eq!(read.len(), 1);
         read[0].row = 0;
         assert_eq!(read, std::slice::from_ref(&edited));
@@ -935,13 +931,9 @@ mod tests {
             let path = dir.path().join(name);
             std::fs::write(&path, bytes).unwrap();
             let merged = merge(
-                read_state(
-                    &crate::role::RolePorts::for_tests(),
-                    &schema_fixture::schema(),
-                    &path,
-                )
-                .unwrap()
-                .0,
+                read_state(&crate::role::test_ports(), &schema_fixture::schema(), &path)
+                    .unwrap()
+                    .0,
                 "d",
                 &[],
                 &[],
@@ -967,13 +959,9 @@ mod tests {
             };
             std::fs::write(&path, again).unwrap();
             assert_eq!(
-                read_state(
-                    &crate::role::RolePorts::for_tests(),
-                    &schema_fixture::schema(),
-                    &path
-                )
-                .unwrap()
-                .0[0]
+                read_state(&crate::role::test_ports(), &schema_fixture::schema(), &path)
+                    .unwrap()
+                    .0[0]
                     .cell("Plant note"),
                 "check the span"
             );

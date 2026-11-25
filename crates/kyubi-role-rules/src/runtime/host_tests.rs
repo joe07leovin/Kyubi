@@ -2,7 +2,6 @@
 //! asked, approved by another person, then paused; the host seals results only while the rule
 //! runs, and a restart recovers without sealing anything twice.
 use super::*;
-use kyubi_base::role::RuleBook as _;
 use kyubi_context_contract::context_rows::{Definition, Snapshot, Thing};
 use kyubi_core::Limit;
 use kyubi_core::{
@@ -10,10 +9,10 @@ use kyubi_core::{
     SourceChannel, TimestampMs,
 };
 use kyubi_engine_api as api;
+use kyubi_role_interface::RuleBook as _;
 use kyubi_rules_contract::rules::RulesRecord;
 
-#[path = "../../../kyubi-base/tests/support/context_fixture.rs"]
-mod context_fixture;
+use kyubi_context::context_fixture;
 
 const RULE: &str = "schema: kyubi.rule/v1\nid: hot-tank\nversion: 1\nabout: Hot tank\nowner: role:operator\nscope:\n  for_each:\n    kind: tank\n    where: this.name == \"TK-201\"\ninputs:\n  temp:\n    of: this\n    measure: temperature\n    unit: Cel\n    quality: good\n    hold_up_to: 10s\nwhen:\n- on_change:\n  - temp\nresult:\n  name: high temperature\n  kind: flag\n  condition: temp > 80\ntests: rules/hot-tank.test.yaml\n";
 const T0: i64 = 1_700_000_000_000;
@@ -173,7 +172,7 @@ fn an_approved_rule_runs_on_the_sealed_readings_until_it_is_paused() {
     let config = config(dir.path());
     let book = crate::book::Kept;
     book.propose(
-        &kyubi_collector::definitions_log::Writing::definitions(&config),
+        &kyubi_collector::definitions_log::writing(&config),
         "engineer",
         "Flag tank TK-201 above 80 degrees Celsius",
         RULE.as_bytes(),
@@ -182,7 +181,7 @@ fn an_approved_rule_runs_on_the_sealed_readings_until_it_is_paused() {
     .unwrap();
     let view = book.rule(&config, "hot-tank").unwrap().view;
     book.record(
-        &kyubi_collector::definitions_log::Writing::definitions(&config),
+        &kyubi_collector::definitions_log::writing(&config),
         "supervisor",
         &change(view, api::RuleChange::Send { version: 1 }),
         T0,
@@ -235,7 +234,7 @@ fn an_approved_rule_runs_on_the_sealed_readings_until_it_is_paused() {
         .replace("hot-tank", "warm-tank")
         .replace("temp > 80", "temp > 50");
     book.propose(
-        &kyubi_collector::definitions_log::Writing::definitions(&config),
+        &kyubi_collector::definitions_log::writing(&config),
         "engineer",
         "Flag tank TK-201 above 50",
         warm.as_bytes(),
@@ -251,7 +250,7 @@ fn an_approved_rule_runs_on_the_sealed_readings_until_it_is_paused() {
     // Paused: a new hot reading gives no new result. A restart recovers, sealing nothing twice.
     let view = book.rule(&config, "hot-tank").unwrap().view;
     book.record(
-        &kyubi_collector::definitions_log::Writing::definitions(&config),
+        &kyubi_collector::definitions_log::writing(&config),
         "supervisor",
         &change(view, api::RuleChange::Pause {}),
         T0 + 6_000,
@@ -278,7 +277,7 @@ fn a_soak_shows_the_rules_engine_holds_bounded_memory() {
     let config = config(dir.path());
     let book = crate::book::Kept;
     book.propose(
-        &kyubi_collector::definitions_log::Writing::definitions(&config),
+        &kyubi_collector::definitions_log::writing(&config),
         "engineer",
         "Flag tank TK-201 above 80",
         RULE.as_bytes(),
@@ -287,7 +286,7 @@ fn a_soak_shows_the_rules_engine_holds_bounded_memory() {
     .unwrap();
     let view = book.rule(&config, "hot-tank").unwrap().view;
     book.record(
-        &kyubi_collector::definitions_log::Writing::definitions(&config),
+        &kyubi_collector::definitions_log::writing(&config),
         "supervisor",
         &change(view, api::RuleChange::Send { version: 1 }),
         T0,
@@ -373,7 +372,7 @@ fn a_version_whose_tests_do_not_all_pass_is_not_approved_and_its_tests_go_into_i
     use api::RuleTestExpect::{Fires, Quiet};
     let dir = tempfile::tempdir().unwrap();
     let config = config(dir.path());
-    let log = || kyubi_collector::definitions_log::Writing::definitions(&config);
+    let log = || kyubi_collector::definitions_log::writing(&config);
     let book = crate::book::Kept;
     raw_log(&config, vec![snapshot(), reading(T0 + 1_000, 85)]);
     book.propose(

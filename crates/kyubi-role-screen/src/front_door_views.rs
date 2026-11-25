@@ -5,7 +5,7 @@ use kyubi_context_contract::context::ContextResolver as _;
 
 pub(super) fn bindings(
     path: &str,
-    nodes: &BTreeMap<String, kyubi_base::model_show::Node>,
+    nodes: &BTreeMap<String, kyubi_role_interface::Node>,
     rows: &[RawMappingRow],
     out: &mut HashMap<api::Name, Vec<usize>>,
 ) -> Result<(), api::Error> {
@@ -16,7 +16,7 @@ pub(super) fn bindings(
         .collect();
     fn visit(
         path: &str,
-        nodes: &BTreeMap<String, kyubi_base::model_show::Node>,
+        nodes: &BTreeMap<String, kyubi_role_interface::Node>,
         index: &HashMap<(&str, &str), usize>,
         out: &mut HashMap<api::Name, Vec<usize>>,
     ) -> Result<(), api::Error> {
@@ -242,8 +242,7 @@ impl Ports {
             })
             .collect();
         let storage = snapshot.and_then(|s| s.storage.as_ref());
-        use clap::CommandFactory as _;
-        let command = kyubi_base::cli::Cli::command();
+        let command = self.host.command();
         let command_help = [
             ("install", "adapters", "install"),
             ("source", "connections", "template"),

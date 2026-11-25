@@ -7,7 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-kyubi-base = { path = "../kyubi-base" }
+kyubi-role-interface.workspace = true
 kyubi-context.workspace = true
 kyubi-adapter-contract.workspace = true
 kyubi-mapping-xlsx.workspace = true

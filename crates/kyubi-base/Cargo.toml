@@ -11,6 +11,7 @@ publish.workspace = true
 test-support = []
 
 [dependencies]
+kyubi-role-interface.workspace = true
 kyubi-hex.workspace = true
 kyubi-collector.workspace = true
 kyubi-credentials.workspace = true
@@ -55,6 +56,7 @@ termtree.workspace = true
 indicatif.workspace = true
 
 [dev-dependencies]
+kyubi-context = { workspace = true, features = ["test-support"] }
 kyubi-credential-test-support.workspace = true
 kyubi-collector = { workspace = true, features = ["test-support"] }
 kyubi-rules-contract.workspace = true

@@ -10,6 +10,9 @@ publish = false
 
 # Third-party dependencies are added here in the step that first uses them.
 [workspace.dependencies]
+kyubi-screen-integration = { path = "crates/kyubi-screen-integration" }
+kyubi-role-interface = { path = "crates/kyubi-role-interface" }
+kyubi-site-log = { path = "crates/kyubi-site-log" }
 kyubi-sink-conformance = { path = "crates/kyubi-sink-conformance" }
 kyubi-source-conformance = { path = "crates/kyubi-source-conformance" }
 kyubi-package-data = { path = "crates/kyubi-package-data" }

@@ -374,7 +374,18 @@ fn site_without_provider_exits_before_loading_context() {
         if let Some(site) = site {
             std::fs::write(root.path().join("site.toml"), site).unwrap();
         }
-        let error = super::run(&config, "Tank 1", &credentials).unwrap_err();
+        struct Unused;
+        impl kyubi_role_interface::CapturedMapping for Unused {
+            fn captured_rows(
+                &self,
+                _: &std::path::Path,
+                _: &kyubi_context::mapping_schema::MappingSchema,
+                _: std::num::NonZeroUsize,
+            ) -> anyhow::Result<Vec<kyubi_context::mapping_rules::RawMappingRow>> {
+                panic!("context loaded before provider configuration")
+            }
+        }
+        let error = super::run(&Unused, &config, "Tank 1", &credentials).unwrap_err();
         assert_eq!(error.to_string(), "Ask is not set up here");
     }
 }
@@ -679,7 +690,7 @@ fn cards_appear_as_the_answer_streams_in() {
         }
     }
     // Nothing is made up from half a word: a card shows only once its value is complete.
-    assert_eq!(seen[0], kyubi_base::role::RuleCards::default());
+    assert_eq!(seen[0], kyubi_role_interface::RuleCards::default());
     let last = seen.last().unwrap();
     assert_eq!(last.for_each.as_deref(), Some("every pump"));
     assert_eq!(last.when.as_deref(), Some("temperature > 80 (Cel)"));
@@ -690,7 +701,7 @@ fn cards_appear_as_the_answer_streams_in() {
     // Cards appear one by one while the answer streams, not all at the end.
     let first = seen
         .iter()
-        .position(|c| *c != kyubi_base::role::RuleCards::default())
+        .position(|c| *c != kyubi_role_interface::RuleCards::default())
         .unwrap();
     assert!(first < seen.len() - 1, "no card before the whole answer");
     for cards in &seen {

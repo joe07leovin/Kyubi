@@ -8,7 +8,7 @@ use kyubi_collector::names::*;
 use std::{path::Path, sync::Arc};
 
 pub(crate) fn command(
-    ports: &crate::role::RolePorts,
+    ports: &kyubi_role_interface::RolePorts,
     config: &Path,
     args: &crate::cli::NamesCommand,
     owners: &kyubi_core::KindOwners,

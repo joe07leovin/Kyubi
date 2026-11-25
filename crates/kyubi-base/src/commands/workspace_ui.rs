@@ -110,7 +110,7 @@ struct Backend {
 
 /// Open configured connections directly, resuming a retained draft if present.
 pub(crate) fn open(
-    ports: &crate::role::RolePorts,
+    ports: &kyubi_role_interface::RolePorts,
     config: &Path,
     by: Option<String>,
     owners: &kyubi_core::KindOwners,
@@ -123,7 +123,7 @@ pub(crate) fn open(
 }
 /// A candidate only preloads the common form; it does not connect or activate anything.
 pub(crate) fn open_with_setup(
-    ports: &crate::role::RolePorts,
+    ports: &kyubi_role_interface::RolePorts,
     config: &Path,
     by: Option<String>,
     candidate: Option<&Path>,
@@ -162,7 +162,7 @@ pub(crate) fn open_with_setup(
     let policy = backend.policy;
     let diagnostics = backend.diagnostics.clone();
     tracing::dispatcher::with_default(&diagnostics, || {
-        terminal.workspace(crate::role::WorkspaceScreens {
+        terminal.workspace(kyubi_role_interface::WorkspaceScreens {
             io: Box::new(backend),
             evidence: Box::new(
                 crate::inspect::Backend::with_capacity(
@@ -1494,7 +1494,7 @@ impl Drop for WorkerAlive {
 
 /// Export the retained workspace, never an implicit current-state rebase.
 pub(crate) fn export_book(
-    ports: &crate::role::RolePorts,
+    ports: &kyubi_role_interface::RolePorts,
     config: &Path,
     out: &Path,
 ) -> anyhow::Result<()> {
@@ -1544,7 +1544,7 @@ pub(crate) fn export_book(
 /// the exact retained-draft fingerprint before save/apply. Legacy workbooks keep
 /// their existing mapping-only import path.
 pub(crate) fn import_book(
-    ports: &crate::role::RolePorts,
+    ports: &kyubi_role_interface::RolePorts,
     config: &Path,
     args: &crate::cli::WorkspaceBookImportArgs,
 ) -> anyhow::Result<()> {

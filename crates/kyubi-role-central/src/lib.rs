@@ -7,24 +7,32 @@ mod replica;
 
 use std::path::PathBuf;
 
-use kyubi_base::role::{Behaviour, Commands, Context, Group, Role};
+use kyubi_role_interface::{Behaviour, Commands, Context, Group, Role};
 
 /// The central role.
-#[derive(Debug, Default)]
-pub struct Central;
+pub struct Central(pub std::sync::Arc<dyn kyubi_role_interface::Launch>);
 
 impl Role for Central {
     fn name(&self) -> &str {
         "central"
     }
     fn commands(&self) -> Vec<Box<dyn Commands>> {
+        let host = self.0.clone();
+        let publisher = self.0.clone();
         vec![
-            Box::new(Group::new(run).behaviour(|name| Behaviour {
-                workspace: name == "sites",
-                layout: name != "nexo",
-                ..Behaviour::default()
-            })),
-            Box::new(Group::new(run_published).under(&[kyubi_collector::run_kokonoe::COMMAND])),
+            Box::new(
+                Group::new(move |ctx, args| run(host.as_ref(), ctx, args)).behaviour(|name| {
+                    Behaviour {
+                        workspace: name == "sites",
+                        layout: name != "nexo",
+                        ..Behaviour::default()
+                    }
+                }),
+            ),
+            Box::new(
+                Group::new(move |ctx, args| run_published(publisher.as_ref(), ctx, args))
+                    .under(&[kyubi_collector::run_kokonoe::COMMAND]),
+            ),
         ]
     }
 }
@@ -66,21 +74,34 @@ enum Published {
     },
 }
 
-fn run(context: &Context, command: Command) -> anyhow::Result<()> {
+fn run(
+    host: &dyn kyubi_role_interface::Launch,
+    context: &Context,
+    command: Command,
+) -> anyhow::Result<()> {
     match command {
-        Command::Nexo { settings } => {
-            nexo::run(&settings, context.credentials.clone(), &context.owners).map_err(Into::into)
-        }
+        Command::Nexo { settings } => nexo::run(
+            host,
+            &settings,
+            context.credentials.clone(),
+            &context.owners,
+        )
+        .map_err(Into::into),
         Command::Sites => nexo::plant_sites(&context.config, &context.owners).map_err(Into::into),
         Command::Replica(ReplicaCommand::Import { from, to }) => {
-            replica::import_command(&context.config, &from, &to, &context.owners)
+            replica::import_command(host, &context.config, &from, &to, &context.owners)
         }
     }
 }
 
-fn run_published(context: &Context, command: Published) -> anyhow::Result<()> {
+fn run_published(
+    host: &dyn kyubi_role_interface::Launch,
+    context: &Context,
+    command: Published,
+) -> anyhow::Result<()> {
     match command {
         Published::Run { replica } => replica::run_command(
+            host,
             &context.config,
             &replica,
             context.credentials.clone(),

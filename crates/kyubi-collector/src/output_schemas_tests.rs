@@ -74,7 +74,7 @@ fn site_with(outputs: &str) -> (tempfile::TempDir, PathBuf) {
         at_ms: 1,
     })
     .unwrap();
-    crate::definitions_log::Writing::definitions(&config)
+    crate::definitions_log::writing(&config)
         .seal(vec![record])
         .unwrap();
     (dir, config)
@@ -139,7 +139,7 @@ fn a_change_is_sealed_with_the_next_version_on_its_view_and_a_stale_one_is_refus
     let view = view_of(&config, head);
     let oee = LAKE.replace("data-lake", "oee");
     apply(
-        &crate::definitions_log::Writing::definitions(&config),
+        &crate::definitions_log::writing(&config),
         &view,
         "oee",
         Some(&oee),
@@ -149,7 +149,7 @@ fn a_change_is_sealed_with_the_next_version_on_its_view_and_a_stale_one_is_refus
     .unwrap();
     assert_eq!(
         apply(
-            &crate::definitions_log::Writing::definitions(&config),
+            &crate::definitions_log::writing(&config),
             &view,
             "oee",
             None,
@@ -162,7 +162,7 @@ fn a_change_is_sealed_with_the_next_version_on_its_view_and_a_stale_one_is_refus
     assert_eq!(kept.len(), 2);
     let view = view_of(&config, head);
     apply(
-        &crate::definitions_log::Writing::definitions(&config),
+        &crate::definitions_log::writing(&config),
         &view,
         "oee",
         None,

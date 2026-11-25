@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use anyhow::anyhow;
-use kyubi_base::role::{MappingReview, Role, Terminal, WorkspaceScreens};
+use kyubi_role_interface::{MappingReview, Role, Terminal, WorkspaceScreens};
 
 /// The terminal role.
 #[derive(Debug, Default)]

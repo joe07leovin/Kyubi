@@ -9,8 +9,8 @@ use kyubi_core::{Envelope, Limit, LogKind};
 use std::path::{Path, PathBuf};
 
 /// The site's learning log, to seal into one change at a time.
-pub fn writing(config: &Path) -> crate::definitions_log::Writing {
-    crate::definitions_log::Writing::at(config, dir(config), LogKind::Derived)
+pub fn writing(config: &Path) -> kyubi_site_log::Writing {
+    crate::definitions_log::writer_at(config, dir(config), LogKind::Derived)
 }
 
 /// The log's folder.

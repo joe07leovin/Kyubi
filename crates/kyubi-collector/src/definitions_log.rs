@@ -6,65 +6,18 @@ use anyhow::{Context as _, Result};
 use kyubi_core::{Envelope, Limit, LogId, LogKind, LogStore as _, Record};
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalReader, WalWriter};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
-/// A log beside the state store that one change at a time is sealed into: the handle owns the
-/// lock, so a check and its records see one log. Built once per log and passed to its writers.
-pub struct Writing {
-    config: PathBuf,
-    folder: PathBuf,
-    kind: LogKind,
-    lock: Mutex<()>,
+/// One serialized writer for the site's definitions.
+pub fn writing(config: &Path) -> kyubi_site_log::Writing {
+    writer_at(config, dir(config), LogKind::Definitions)
 }
 
-impl Writing {
-    /// The site's definitions log for the configuration `config`.
-    pub fn definitions(config: &Path) -> Self {
-        Self::at(config, dir(config), LogKind::Definitions)
-    }
-
-    pub(crate) fn at(config: &Path, folder: PathBuf, kind: LogKind) -> Self {
-        Self {
-            config: config.to_owned(),
-            folder,
-            kind,
-            lock: Mutex::new(()),
-        }
-    }
-
-    /// The configuration the log belongs to.
-    pub fn config(&self) -> &Path {
-        &self.config
-    }
-
-    /// Run `change` (its check and the records it makes) while no other change of this log
-    /// runs, and seal the records it returns; `unavailable` says a log that cannot be written.
-    ///
-    /// # Errors
-    /// What `change` refuses, or `unavailable` when the log cannot be written.
-    pub fn seal_if<T, E>(
-        &self,
-        change: impl FnOnce() -> std::result::Result<(Vec<Record>, T), E>,
-        unavailable: impl FnOnce(anyhow::Error) -> E,
-    ) -> std::result::Result<T, E> {
-        let Ok(_held) = self.lock.lock() else {
-            return Err(unavailable(anyhow::anyhow!(
-                "the {} log's writer failed",
-                self.kind.as_str()
-            )));
-        };
-        let (records, value) = change()?;
-        seal_at(&self.config, self.folder.clone(), self.kind, records).map_err(unavailable)?;
-        Ok(value)
-    }
-
-    /// Seal `records` with no check (a log's first records, a test's).
-    ///
-    /// # Errors
-    /// The log cannot be written.
-    pub fn seal(&self, records: Vec<Record>) -> Result<()> {
-        self.seal_if(|| Ok((records, ())), |e| e)
-    }
+pub(crate) fn writer_at(config: &Path, folder: PathBuf, kind: LogKind) -> kyubi_site_log::Writing {
+    let path = config.to_owned();
+    kyubi_site_log::Writing::new(config, kind, move |records| {
+        seal_at(&path, folder.clone(), kind, records)
+    })
 }
 
 /// The log's folder.

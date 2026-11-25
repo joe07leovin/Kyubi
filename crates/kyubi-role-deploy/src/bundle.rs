@@ -144,12 +144,15 @@ pub fn plan_bundle(request: &Request, out: &Path) -> anyhow::Result<usize> {
 /// A plan from this Kyubi's configuration: its edge, its sources and outputs with the host and
 /// port their settings name, secrets as references. Machine kinds come from a saved plan
 /// (`--model`) until the model's view reaches this role.
-pub fn plan_from_config(config: &Path) -> anyhow::Result<Plan> {
+pub fn plan_from_config(
+    host: &dyn kyubi_role_interface::ConnectionExport,
+    config: &Path,
+) -> anyhow::Result<Plan> {
     let channels = kyubi_collector::workspace::load(config)?;
     let edge = channels.edge_id(None)?.to_string();
     let mut sources = Vec::new();
     let mut outputs = Vec::new();
-    if let Ok(candidate) = kyubi_base::connections::exported(config) {
+    if let Ok(candidate) = host.exported(config) {
         for c in candidate.connections {
             let values = &c.settings.values;
             let endpoint = values.get("endpoint").cloned().unwrap_or_default();

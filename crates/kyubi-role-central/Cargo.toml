@@ -7,11 +7,11 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+kyubi-role-interface.workspace = true
 kyubi-json.workspace = true
 kyubi-collector.workspace = true
 kyubi-adapter-contract.workspace = true
 kyubi-credentials.workspace = true
-kyubi-base = { path = "../kyubi-base" }
 kyubi-nexo = { path = "../kyubi-nexo" }
 kyubi-front-door.workspace = true
 kyubi-engine-api.workspace = true
@@ -33,7 +33,6 @@ tokio-util.workspace = true
 
 [dev-dependencies]
 kyubi-collector = { workspace = true, features = ["test-support"] }
-kyubi-base = { path = "../kyubi-base", features = ["test-support"] }
 kyubi-core = { workspace = true, features = ["test-support"] }
 kyubi-wal = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true

@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 impl Ports {
     /// The rule book, or `Unsupported` when no installed role keeps rules.
-    pub(super) fn book(&self) -> Result<Arc<dyn kyubi_base::role::RuleBook>, api::Error> {
+    pub(super) fn book(&self) -> Result<Arc<dyn kyubi_role_interface::RuleBook>, api::Error> {
         self.rule_book
             .lock()
             .map_err(|_| api::Error::Unavailable)?
@@ -20,7 +20,7 @@ impl Ports {
     }
 
     #[cfg(test)]
-    pub(super) fn use_rule_book(&self, book: Arc<dyn kyubi_base::role::RuleBook>) {
+    pub(super) fn use_rule_book(&self, book: Arc<dyn kyubi_role_interface::RuleBook>) {
         if let Ok(mut held) = self.rule_book.lock() {
             *held = Some(book);
         }
@@ -133,7 +133,7 @@ impl api::Rules for Ports {
 
 /// The sentence of the version `change` approves (Send), or None for any other change.
 fn sent_sentence(
-    book: &dyn kyubi_base::role::RuleBook,
+    book: &dyn kyubi_role_interface::RuleBook,
     config: &std::path::Path,
     change: &api::RuleChangeRequest,
 ) -> Result<Option<String>, api::Error> {

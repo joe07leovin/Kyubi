@@ -79,8 +79,7 @@ pub mod workspace;
 use kyubi_credential_test_support as credential_tests;
 
 #[cfg(test)]
-#[path = "../../kyubi-base/tests/support/context_fixture.rs"]
-mod context_fixture;
+use kyubi_context::context_fixture;
 
 #[cfg(test)]
 #[path = "../../kyubi-context/tests/support/schema.rs"]

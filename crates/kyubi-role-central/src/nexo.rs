@@ -70,6 +70,7 @@ impl Clock for SystemClock {
 /// # Errors
 /// Returns configuration, identity, storage-safety, listener or shutdown failures with their causes.
 pub(crate) fn run(
+    host: &dyn kyubi_role_interface::Launch,
     path: &Path,
     credentials: Arc<dyn CredentialProvider>,
     owners: &kyubi_core::KindOwners,
@@ -136,7 +137,7 @@ pub(crate) fn run(
             server.local_addr()?
         );
         let stop = tokio_util::sync::CancellationToken::new();
-        let signal = tokio::spawn(kyubi_base::launch::stop_on_signal(stop.clone()));
+        let signal = tokio::spawn(host.stop_on_signal(stop.clone()));
         let served = server.serve(stop.cancelled()).await;
         let closed = service.shutdown().await;
         signal.abort();

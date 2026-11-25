@@ -1,0 +1,23 @@
+[package]
+name = "kyubi-role-interface"
+description = "Interfaces and values through which the program registers optional roles and supplies host services."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+kyubi-adapter-contract.workspace = true
+kyubi-context.workspace = true
+kyubi-context-contract.workspace = true
+kyubi-core.workspace = true
+kyubi-credentials.workspace = true
+kyubi-engine-api.workspace = true
+kyubi-site-log.workspace = true
+tokio-util.workspace = true
+
+[lints]
+workspace = true

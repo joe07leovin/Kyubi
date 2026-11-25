@@ -34,7 +34,7 @@ pub struct Slice {
     pub actions: BTreeSet<Action>,
     /// Files the person attached to this sentence: context, never instructions.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub documents: Vec<kyubi_base::role::AskDocument>,
+    pub documents: Vec<kyubi_role_interface::AskDocument>,
 }
 
 #[derive(Deserialize)]

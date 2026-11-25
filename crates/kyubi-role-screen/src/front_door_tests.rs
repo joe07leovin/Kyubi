@@ -63,7 +63,7 @@ fn stored_prefill(dir: &Path) -> PathBuf {
 fn stored_prefill_with(dir: &Path, config: PathBuf) -> PathBuf {
     let file = dir.join("first.csv");
     kyubi_base::commands::mapping_export::run(
-        &kyubi_base::role::RolePorts::default(),
+        &kyubi_role_interface::RolePorts::default(),
         &config,
         &MappingExportArgs {
             device: None,
@@ -82,7 +82,7 @@ fn stored_prefill_with(dir: &Path, config: PathBuf) -> PathBuf {
 
 fn import(config: &Path, file: &Path, by: &str) {
     kyubi_base::commands::mapping_import::run_with_clock(
-        &kyubi_base::role::RolePorts::default(),
+        &kyubi_role_interface::RolePorts::default(),
         config,
         &MappingImportArgs {
             allow_unprotected: false,
@@ -102,22 +102,26 @@ fn import(config: &Path, file: &Path, by: &str) {
 }
 
 /// The role context a test's ports start from: no other role's ports, the site's log handles.
-fn context(config: &Path) -> kyubi_base::role::Context {
-    kyubi_base::role::Context {
+fn context(config: &Path) -> kyubi_role_interface::Context {
+    kyubi_role_interface::Context {
         config: config.to_owned(),
         state: None,
         credentials: Arc::new(crate::credential_tests::provider()),
         owners: Default::default(),
         ports: Arc::default(),
-        definitions: Arc::new(kyubi_collector::definitions_log::Writing::definitions(
-            config,
-        )),
+        definitions: Arc::new(kyubi_collector::definitions_log::writing(config)),
         learning: Arc::new(kyubi_collector::learning_log::writing(config)),
     }
 }
 
 fn ports(config: &Path) -> Arc<Ports> {
-    Ports::start_with(&context(config), pinned, true).unwrap()
+    Ports::start_with(
+        Arc::new(kyubi_base::host_services::Host),
+        &context(config),
+        pinned,
+        true,
+    )
+    .unwrap()
 }
 
 fn unsure(ports: &Ports) -> api::UnsureView {
@@ -1785,6 +1789,7 @@ fn a_taken_port_stops_only_the_door_says_why_once_and_status_shows_it() {
         identity.reference = "test:front-door".into();
     }
     let door = Box::new(crate::Prepared {
+        host: Arc::new(kyubi_base::host_services::Host),
         settings,
         config: config.clone(),
         credentials: std::sync::Arc::new(crate::credential_tests::provider()),
@@ -2777,7 +2782,13 @@ fn a_model_is_trained_approved_through_review_and_apply_and_used_only_then_and_k
         drop(ports);
         // Started again: the version and its decision come back from the learning log.
         tokio::time::sleep(Duration::from_millis(200)).await;
-        let again = super::Ports::start_with(&context(&config), pinned, true).unwrap();
+        let again = super::Ports::start_with(
+            Arc::new(kyubi_base::host_services::Host),
+            &context(&config),
+            pinned,
+            true,
+        )
+        .unwrap();
         let _ = again.prepared();
         again.reads.bind(bindings());
         let view = wait_for(&again, &|v| {
@@ -3180,11 +3191,17 @@ fn syntax_check_reads_a_tag_against_the_places_grammar_and_completes_real_names(
 /// A front door that can seal the context hub's kinds, as the program's composition root does.
 fn hub_ports(config: &Path) -> Arc<Ports> {
     let owners: kyubi_core::KindOwners = Arc::new(kyubi_context_contract::owners());
-    let context = kyubi_base::role::Context {
+    let context = kyubi_role_interface::Context {
         owners,
         ..context(config)
     };
-    Ports::start_with(&context, pinned, true).unwrap()
+    Ports::start_with(
+        Arc::new(kyubi_base::host_services::Host),
+        &context,
+        pinned,
+        true,
+    )
+    .unwrap()
 }
 
 fn why(ports: &Ports, tag: &api::TagRef) -> api::WhyView {
@@ -4446,7 +4463,7 @@ fn a_schema_change_reaches_the_next_tags_look_without_a_restart() {
     .unwrap();
     let file = dir.path().join("first.csv");
     kyubi_base::commands::mapping_export::run(
-        &kyubi_base::role::RolePorts::default(),
+        &kyubi_role_interface::RolePorts::default(),
         &config,
         &MappingExportArgs {
             device: None,
@@ -4562,7 +4579,7 @@ fn place_all_with(
         .unwrap();
     let file = dir.path().join("first.csv");
     kyubi_base::commands::mapping_export::run(
-        &kyubi_base::role::RolePorts::default(),
+        &kyubi_role_interface::RolePorts::default(),
         &config,
         &MappingExportArgs {
             device: None,

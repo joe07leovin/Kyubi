@@ -519,7 +519,7 @@ pub(crate) fn read_upload(
     config: &Path,
     settings: &UploadSettings,
     digest: &api::Digest,
-) -> Result<kyubi_base::role::AskDocument, api::Error> {
+) -> Result<kyubi_role_interface::AskDocument, api::Error> {
     let dir = uploads_dir(config);
     let name = digest.0.to_string();
     let (store, ring) = sealed_store(config)?;
@@ -536,7 +536,7 @@ pub(crate) fn read_upload(
     let entry = entries_of(&dir.join(format!("{name}.json")), settings)
         .pop()
         .ok_or(api::Error::NotFound)?;
-    Ok(kyubi_base::role::AskDocument {
+    Ok(kyubi_role_interface::AskDocument {
         name: entry.name,
         media_type: entry.media_type,
         text: String::from_utf8(bytes.to_vec()).map_err(|_| api::Error::Unavailable)?,

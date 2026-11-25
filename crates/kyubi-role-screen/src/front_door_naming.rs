@@ -66,7 +66,7 @@ impl Ports {
             .map_err(|_| anyhow::anyhow!("the naming candidates' lock is poisoned"))?;
         let channels = kyubi_collector::workspace::load(&self.config)?;
         let schema = channels.context.mapping_schema()?;
-        let configured = kyubi_base::mapping_import::configured_channels(&channels, self.demo)?;
+        let configured = super::configured_channels(self.host.as_ref(), &channels, self.demo)?;
         let store = kyubi_collector::state::store(&self.config);
         let held = kyubi_collector::mapping_bundle::current(&store)?;
         let bytes = match std::fs::read(&held.mapping) {
@@ -100,12 +100,13 @@ impl Ports {
         let draft = self.setup_draft().ok().map(|(_, draft)| draft);
         let named = found_names(draft.as_ref());
         let ontology = kyubi_collector::ontology::selected(channels.ontology.as_ref());
-        let rules: Vec<kyubi_context::mapping_prefill::SiteRule> =
-            kyubi_base::mapping_export::read_stored_rules(&schema, &held.rules)?
-                .into_iter()
-                .filter(|line| line.status == MappingStatus::Confirmed)
-                .map(|line| line.rule)
-                .collect();
+        let rules: Vec<kyubi_context::mapping_prefill::SiteRule> = self
+            .host
+            .stored_rules(&schema, &held.rules)?
+            .into_iter()
+            .filter(|line| line.status == MappingStatus::Confirmed)
+            .map(|line| line.rule)
+            .collect();
         let mut rows = existing;
         let mut added = 0;
         for (device, points) in &missing {
@@ -173,21 +174,12 @@ impl Ports {
         std::fs::create_dir_all(&dir)?;
         let path = dir.join(&self.screens.change_file);
         kyubi_collector::files::save(&path, &csv)?;
-        let stored = kyubi_base::commands::mapping_import::run_with_clock(
+        let stored = self.host.apply_mapping(
             &self.roles,
             &self.config,
-            &kyubi_base::cli::MappingImportArgs {
-                allow_unprotected: false,
-                file: path.clone(),
-                yes: true,
-                into: None,
-                demo_plant: self.demo,
-                by: Some(by.to_owned()),
-                edge: None,
-            },
-            &mut std::io::empty(),
-            &mut std::io::sink(),
-            &mut std::io::sink(),
+            &path,
+            self.demo,
+            Some(by.to_owned()),
             self.now,
         );
         let _ = std::fs::remove_dir_all(&dir);

@@ -11,24 +11,26 @@ mod plan;
 
 use std::path::PathBuf;
 
-use kyubi_base::role::{Behaviour, Commands, Context, Group, Role};
+use kyubi_role_interface::{Behaviour, Commands, Context, Group, Role};
 
 pub use bundle::{Request, plan_bundle, run_here};
 pub use plan::{Endpoint, MachineKind, Plan};
 
 /// The deploy role.
-#[derive(Debug, Default)]
-pub struct Deploy;
+pub struct Deploy(pub std::sync::Arc<dyn kyubi_role_interface::ConnectionExport>);
 
 impl Role for Deploy {
     fn name(&self) -> &str {
         "deploy"
     }
     fn commands(&self) -> Vec<Box<dyn Commands>> {
-        vec![Box::new(Group::new(run).behaviour(|_| Behaviour {
-            workspace: false,
-            ..Behaviour::default()
-        }))]
+        let host = self.0.clone();
+        vec![Box::new(
+            Group::new(move |ctx, args| run(host.as_ref(), ctx, args)).behaviour(|_| Behaviour {
+                workspace: false,
+                ..Behaviour::default()
+            }),
+        )]
     }
 }
 
@@ -70,7 +72,11 @@ enum DeployCommand {
     },
 }
 
-fn run(context: &Context, command: Command) -> anyhow::Result<()> {
+fn run(
+    host: &dyn kyubi_role_interface::ConnectionExport,
+    context: &Context,
+    command: Command,
+) -> anyhow::Result<()> {
     match command {
         Command::Deploy(DeployCommand::Plan {
             out,
@@ -81,7 +87,7 @@ fn run(context: &Context, command: Command) -> anyhow::Result<()> {
         }) => {
             let plan = match model {
                 Some(path) => Plan::read(&path)?,
-                None => bundle::plan_from_config(&context.config)?,
+                None => bundle::plan_from_config(host, &context.config)?,
             };
             let request = Request {
                 plan,

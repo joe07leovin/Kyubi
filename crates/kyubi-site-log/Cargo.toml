@@ -1,0 +1,14 @@
+[package]
+name = "kyubi-site-log"
+description = "Serialized check-and-append operations over a caller-provided sealed record writer."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+kyubi-core.workspace = true
+
+[lints]
+workspace = true

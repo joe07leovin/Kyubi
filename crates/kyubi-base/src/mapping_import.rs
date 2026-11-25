@@ -100,25 +100,26 @@ pub(crate) fn plain(
 /// The channels a mapped tag may be on: the configured ones, or the demo plant's tags.
 pub fn configured_channels(channels: &Channels, demo: bool) -> anyhow::Result<Vec<SourceChannel>> {
     if demo {
-        let (report, _) = crate::demo_plant::browse()?;
-        let device = DeviceId::new(crate::demo_plant::DEVICE).map_err(|e| anyhow!("{e}"))?;
-        return report
-            .variables
-            .iter()
-            .map(|v| {
-                Ok(SourceChannel {
-                    device: device.clone(),
-                    adapter: "demo".into(),
-                    address: ChannelAddress::new(v.node.to_string()).map_err(|e| anyhow!("{e}"))?,
-                    encoding: v.suggested,
-                })
+        return demo_channels();
+    }
+    Ok(kyubi_collector::workspace::mapping_channels(channels))
+}
+
+pub(crate) fn demo_channels() -> anyhow::Result<Vec<SourceChannel>> {
+    let (report, _) = crate::demo_plant::browse()?;
+    let device = DeviceId::new(crate::demo_plant::DEVICE).map_err(|e| anyhow!("{e}"))?;
+    report
+        .variables
+        .iter()
+        .map(|v| {
+            Ok(SourceChannel {
+                device: device.clone(),
+                adapter: "demo".into(),
+                address: ChannelAddress::new(v.node.to_string()).map_err(|e| anyhow!("{e}"))?,
+                encoding: v.suggested,
             })
-            .collect();
-    }
-    if let Some(catalog) = &channels.mapping_catalog {
-        return Ok(catalog.clone());
-    }
-    Ok(kyubi_collector::workspace::sources(channels))
+        })
+        .collect()
 }
 
 /// The rows of the stored mapping; none if there is no file. A stored file that cannot be read is
@@ -258,7 +259,7 @@ mod tests {
             keep: None,
         };
         crate::commands::mapping_export::run(
-            &crate::role::RolePorts::for_tests(),
+            &crate::role::test_ports(),
             &config_in(dir_of(file)),
             &args,
             |_, _| panic!("Demo export must not construct a package host"),
@@ -283,7 +284,7 @@ mod tests {
         };
         let (mut out, mut problems) = (Vec::new(), Vec::new());
         let result = run_with(
-            &crate::role::RolePorts::for_tests(),
+            &crate::role::test_ports(),
             &config_in(dir_of(file)),
             &args,
             &mut answer.as_bytes(),
@@ -440,7 +441,7 @@ mod tests {
         };
         let (mut out, mut problems) = (Vec::new(), Vec::new());
         let result = check_with(
-            &crate::role::RolePorts::for_tests(),
+            &crate::role::test_ports(),
             &config_in(dir_of(file)),
             &args,
             &mut out,
@@ -855,7 +856,7 @@ mod tests {
             keep: None,
         };
         crate::commands::mapping_export::run(
-            &crate::role::RolePorts::for_tests(),
+            &crate::role::test_ports(),
             &dir.path().join("channels.toml"),
             &args,
             |_, _| panic!("Demo export must not construct a package host"),
@@ -913,7 +914,7 @@ mod tests {
         };
         let mut warnings = Vec::new();
         let result = run_with(
-            &crate::role::RolePorts::for_tests(),
+            &crate::role::test_ports(),
             &config_in(dir_of(file)),
             &args,
             &mut std::io::empty(),
@@ -939,13 +940,13 @@ mod tests {
             export_demo(&bb, format);
             let schema = schema_fixture::schema();
             let mut ad = crate::commands::mapping_export::read_state_context(
-                &crate::role::RolePorts::for_tests(),
+                &crate::role::test_ports(),
                 &schema,
                 &a,
             )
             .unwrap();
             let mut bd = crate::commands::mapping_export::read_state_context(
-                &crate::role::RolePorts::for_tests(),
+                &crate::role::test_ports(),
                 &schema,
                 &bb,
             )
@@ -992,7 +993,7 @@ mod tests {
             let fresh = dir.path().join(format!("fresh.{ext}"));
             export_demo(&fresh, format);
             let mut data = crate::commands::mapping_export::read_state_context(
-                &crate::role::RolePorts::for_tests(),
+                &crate::role::test_ports(),
                 &schema,
                 &fresh,
             )

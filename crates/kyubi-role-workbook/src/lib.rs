@@ -8,8 +8,8 @@
 
 use std::sync::Arc;
 
-use kyubi_base::role::Role;
 use kyubi_context::ports::WorkbookFormat;
+use kyubi_role_interface::Role;
 
 /// The workbook role.
 #[derive(Debug, Default)]

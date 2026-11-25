@@ -66,15 +66,23 @@ impl Prepared {
         &self.pack
     }
     /// Send `documents` with the sentence; the request's byte limit still holds.
-    pub(crate) fn with_documents(mut self, documents: Vec<kyubi_base::role::AskDocument>) -> Self {
+    pub(crate) fn with_documents(
+        mut self,
+        documents: Vec<kyubi_role_interface::AskDocument>,
+    ) -> Self {
         self.context.documents = documents;
         self
     }
 }
 
 /// `kyubi rules draft`: draft, check and print a rule for `sentence`.
-pub fn run(config: &Path, sentence: &str, credentials: &dyn CredentialProvider) -> Result<()> {
-    let prepared = prepare(config, sentence, credentials)?;
+pub fn run(
+    mapping: &dyn kyubi_role_interface::CapturedMapping,
+    config: &Path,
+    sentence: &str,
+    credentials: &dyn CredentialProvider,
+) -> Result<()> {
+    let prepared = prepare(mapping, config, sentence, credentials)?;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
@@ -111,6 +119,7 @@ pub(crate) async fn ask(
 
 /// Read the site's Ask settings, its model and its approved examples for `sentence`.
 pub(crate) fn prepare(
+    mapping: &dyn kyubi_role_interface::CapturedMapping,
     config: &Path,
     sentence: &str,
     credentials: &dyn CredentialProvider,
@@ -150,7 +159,7 @@ pub(crate) fn prepare(
     let bundle = kyubi_collector::mapping_bundle::current(&store)?;
     let channels = kyubi_collector::workspace::load(config)?;
     let schema = channels.context.mapping_schema()?;
-    let mut stored = kyubi_base::mapping_view::load_captured(&bundle.mapping, &schema, limit)?;
+    let mut rows = mapping.captured_rows(&bundle.mapping, &schema, limit)?;
     ensure!(
         bundle == kyubi_collector::mapping_bundle::current(&store)?,
         "Site context changed while drafting. Try again."
@@ -165,15 +174,13 @@ pub(crate) fn prepare(
                     .any(|column| column.name == scope.field),
             "Ask site context scope must use a declared mapping field and a site value"
         );
-        stored
-            .rows
-            .retain(|row| !row.is_guess(&scope.field) && row.cell(&scope.field) == scope.value);
+        rows.retain(|row| !row.is_guess(&scope.field) && row.cell(&scope.field) == scope.value);
     }
-    let configured = kyubi_base::mapping_import::configured_channels(&channels, false)?;
+    let configured = kyubi_collector::workspace::mapping_channels(&channels);
     let snapshot = kyubi_context::context_mapping::snapshot(
         &channels.context,
         &configured,
-        &stored.rows,
+        &rows,
         "ask".into(),
         0,
     )
@@ -436,7 +443,7 @@ pub(crate) fn cards(
     rule: &serde_json::Value,
     pack: &Pack,
     depth: usize,
-) -> kyubi_base::role::RuleCards {
+) -> kyubi_role_interface::RuleCards {
     let scope = &rule["scope"];
     let (every, selected) = match scope.get("for_each") {
         Some(each) => ("every", each),
@@ -462,7 +469,7 @@ pub(crate) fn cards(
             ));
         }
     }
-    kyubi_base::role::RuleCards {
+    kyubi_role_interface::RuleCards {
         for_each: selected["kind"]
             .as_str()
             .map(|kind| format!("{every} {kind}")),
@@ -498,7 +505,7 @@ pub(crate) fn cards(
 
 /// The cards known so far from an answer still streaming in: the kind, the condition with its
 /// inputs named by what they measure, and the flag, as soon as each is complete.
-pub(crate) fn partial_cards(text: &str) -> kyubi_base::role::RuleCards {
+pub(crate) fn partial_cards(text: &str) -> kyubi_role_interface::RuleCards {
     fn string_after<'a>(text: &'a str, key: &str) -> Option<&'a str> {
         let at = text.find(&format!("\"{key}\""))?;
         let rest = text[at + key.len() + 2..].trim_start().strip_prefix(':')?;
@@ -530,7 +537,7 @@ pub(crate) fn partial_cards(text: &str) -> kyubi_base::role::RuleCards {
         }
     });
     let flag = result.and_then(|r| string_after(r, "name"));
-    kyubi_base::role::RuleCards {
+    kyubi_role_interface::RuleCards {
         for_each: kind.map(|kind| format!("every {kind}")),
         when: condition,
         only_if: None,

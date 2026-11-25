@@ -378,7 +378,7 @@ fn flatten(
     parent: Option<api::Name>,
     path: &str,
     levels: &[(String, String)],
-    nodes: &BTreeMap<String, kyubi_base::model_show::Node>,
+    nodes: &BTreeMap<String, kyubi_role_interface::Node>,
     tree: &mut HashMap<Option<api::Name>, Vec<api::PlantNode>>,
     paths: &mut Paths,
 ) -> Result<(), api::Error> {
@@ -415,7 +415,23 @@ fn flatten(
     Ok(())
 }
 
-fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
+fn configured_channels(
+    host: &dyn kyubi_role_interface::ScreenHost,
+    channels: &kyubi_collector::channels::Channels,
+    demo: bool,
+) -> anyhow::Result<Vec<kyubi_core::SourceChannel>> {
+    if demo {
+        host.demo_channels()
+    } else {
+        Ok(kyubi_collector::workspace::mapping_channels(channels))
+    }
+}
+
+fn prepare(
+    host: &dyn kyubi_role_interface::ScreenHost,
+    config: &Path,
+    demo: bool,
+) -> anyhow::Result<Prepared> {
     let channels = kyubi_collector::workspace::load(config)?;
     let schema = channels.context.mapping_schema()?;
     let store = kyubi_collector::state::store(config);
@@ -451,7 +467,7 @@ fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
             header: schema.label(c).to_owned(),
         })
         .collect();
-    let configured = kyubi_base::mapping_import::configured_channels(&channels, demo)?;
+    let configured = configured_channels(host, &channels, demo)?;
     // Each unsure row as if answered Yes alone: what would the import's check still refuse?
     let mut problems = HashMap::new();
     for &i in &unsure {
@@ -469,9 +485,7 @@ fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
             );
         }
     }
-    let stored = kyubi_base::mapping_view::Stored { rows: rows.clone() };
-    let model =
-        kyubi_base::model_show::Model::build(&stored, &configured, None, &channels.context)?;
+    let model = host.model(rows.clone(), &configured, &channels.context)?;
     let mut tree = HashMap::new();
     let mut paths = HashMap::new();
     flatten(None, "", &[], &model.nodes, &mut tree, &mut paths).map_err(|e| anyhow!("{e}"))?;
@@ -693,6 +707,7 @@ impl Replay {
 
 impl Tracker {
     fn start(
+        host: Arc<dyn kyubi_role_interface::ScreenHost>,
         config: PathBuf,
         screens: &Screens,
         behaviour: Arc<kyubi_collector::behaviour::Behaviour>,
@@ -704,9 +719,7 @@ impl Tracker {
         // mapping the same door prepares; otherwise their confirmed names never reach a reading.
         let load_names = move |config: &Path| match kyubi_collector::workspace::load(config) {
             Ok(mut channels) if demo => {
-                if let Ok(catalog) =
-                    kyubi_base::mapping_import::configured_channels(&channels, true)
-                {
+                if let Ok(catalog) = host.demo_channels() {
                     channels.mapping_catalog = Some(catalog);
                 }
                 kyubi_collector::log_view::Names::from_channels(config, &channels)
@@ -908,6 +921,7 @@ type Doubts = (api::Digest, u64, i64, Arc<Vec<usize>>);
 
 /// The real engine behind the door's Look, Context, Jobs and audit ports.
 pub(crate) struct Ports {
+    host: Arc<dyn kyubi_role_interface::ScreenHost>,
     me: std::sync::Weak<Ports>,
     /// Record kind owners, built once at the composition root.
     owners: kyubi_core::KindOwners,
@@ -945,13 +959,13 @@ pub(crate) struct Ports {
     /// One writer of the set-up draft at a time: its digest check and store are one step.
     setup_draft: Mutex<()>,
     /// The site's rule book, when the rules role is installed.
-    rule_book: Mutex<Option<Arc<dyn kyubi_base::role::RuleBook>>>,
+    rule_book: Mutex<Option<Arc<dyn kyubi_role_interface::RuleBook>>>,
     /// What the installed roles brought (workbook formats for the mapping checks).
-    roles: Arc<kyubi_base::role::RolePorts>,
+    roles: Arc<kyubi_role_interface::RolePorts>,
     /// The site's definitions log, one writer at a time (shared with the rules role).
-    definitions: Arc<kyubi_collector::definitions_log::Writing>,
+    definitions: Arc<kyubi_site_log::Writing>,
     /// The site's learning log, one writer at a time.
-    learning: Arc<kyubi_collector::definitions_log::Writing>,
+    learning: Arc<kyubi_site_log::Writing>,
     /// Packages' checked pictures and tags, read once per package digest.
     presentations: crate::presentation::Cache,
     /// One writer of the uploads folder at a time.
@@ -969,10 +983,11 @@ impl Ports {
     /// # Errors
     /// The settings, the edge identity or the access log cannot be opened.
     pub(crate) fn start(
-        context: &kyubi_base::role::Context,
+        host: Arc<dyn kyubi_role_interface::ScreenHost>,
+        context: &kyubi_role_interface::Context,
         now: Clock,
     ) -> anyhow::Result<Arc<Self>> {
-        Self::start_with(context, now, false)
+        Self::start_with(host, context, now, false)
     }
 
     /// The same, optionally over the built-in demo plant's tags.
@@ -980,7 +995,8 @@ impl Ports {
     /// # Errors
     /// As [`Self::start`].
     pub(crate) fn start_with(
-        context: &kyubi_base::role::Context,
+        host: Arc<dyn kyubi_role_interface::ScreenHost>,
+        context: &kyubi_role_interface::Context,
         now: Clock,
         demo: bool,
     ) -> anyhow::Result<Arc<Self>> {
@@ -1006,6 +1022,7 @@ impl Ports {
         let (stop, stopped) = mpsc::sync_channel(1);
         let behaviour = kyubi_collector::behaviour::Behaviour::load(config)?;
         let tracker = Tracker::start(
+            host.clone(),
             config.to_owned(),
             &screens,
             behaviour.clone(),
@@ -1034,6 +1051,7 @@ impl Ports {
             owners,
         )?;
         let ports = Arc::new_cyclic(|me| Self {
+            host,
             me: me.clone(),
             config: config.to_owned(),
             demo,
@@ -1173,7 +1191,7 @@ impl Ports {
         {
             return Ok(found.clone());
         }
-        let mut fresh = prepare(&self.config, self.demo).map_err(|e| {
+        let mut fresh = prepare(self.host.as_ref(), &self.config, self.demo).map_err(|e| {
             tracing::warn!("screens cannot read the mapping: {e:#}");
             api::Error::Unavailable
         })?;
@@ -2748,17 +2766,9 @@ impl Ports {
         })?;
         // The same checks `mapping check` makes; a failing edit is refused at review.
         let mut problems = Vec::new();
-        let checked = kyubi_base::commands::mapping_import::check_with(
-            &self.roles,
-            &self.config,
-            &kyubi_base::cli::MappingCheckArgs {
-                file: draft.clone(),
-                into: None,
-                demo_plant: self.demo,
-            },
-            &mut std::io::sink(),
-            &mut problems,
-        );
+        let checked = self
+            .host
+            .check(&self.roles, &self.config, &draft, self.demo, &mut problems);
         if let Err(error) = checked {
             tracing::warn!(
                 "a page edit was refused by the mapping check: {error:#}; {}",
@@ -3063,21 +3073,12 @@ impl Ports {
     }
 
     fn store(&self, caller: &api::Caller, draft: &Path) -> Result<(), api::Error> {
-        let result = kyubi_base::commands::mapping_import::run_with_clock(
+        let result = self.host.apply_mapping(
             &self.roles,
             &self.config,
-            &kyubi_base::cli::MappingImportArgs {
-                allow_unprotected: false,
-                file: draft.to_owned(),
-                yes: true,
-                into: None,
-                demo_plant: self.demo,
-                by: caller.person.as_ref().map(|p| p.as_str().to_owned()),
-                edge: None,
-            },
-            &mut std::io::empty(),
-            &mut std::io::sink(),
-            &mut std::io::sink(),
+            draft,
+            self.demo,
+            caller.person.as_ref().map(|p| p.as_str().to_owned()),
             self.now,
         );
         let _ = std::fs::remove_dir_all(draft.parent().unwrap_or(draft));

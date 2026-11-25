@@ -816,3 +816,11 @@ pub fn component_declaration(
             .runtime_input_max_bytes,
     )?)
 }
+
+/// The catalog selected for mapping, falling back to the workspace's source channels.
+pub fn mapping_channels(channels: &crate::channels::Channels) -> Vec<kyubi_core::SourceChannel> {
+    channels
+        .mapping_catalog
+        .clone()
+        .unwrap_or_else(|| sources(channels))
+}

@@ -24,11 +24,15 @@ fn main() -> std::process::ExitCode {
     if let Some(code) = kyubi_role_screen::confined_child(&args) {
         return std::process::ExitCode::from(u8::try_from(code).unwrap_or(1));
     }
-    let roles: Vec<Box<dyn kyubi_base::role::Role>> = vec![
+    let roles: Vec<Box<dyn kyubi_role_interface::Role>> = vec![
         #[cfg(feature = "central")]
-        Box::new(kyubi_role_central::Central),
+        Box::new(kyubi_role_central::Central(std::sync::Arc::new(
+            kyubi_base::host_services::Host,
+        ))),
         #[cfg(feature = "screen")]
-        Box::new(kyubi_role_screen::Screen),
+        Box::new(kyubi_role_screen::Screen(std::sync::Arc::new(
+            kyubi_base::host_services::Host,
+        ))),
         #[cfg(feature = "exports")]
         Box::new(kyubi_role_exports::Exports),
         #[cfg(feature = "terminal")]
@@ -36,9 +40,13 @@ fn main() -> std::process::ExitCode {
         #[cfg(feature = "workbook")]
         Box::new(kyubi_role_workbook::Workbook),
         #[cfg(feature = "rules")]
-        Box::new(kyubi_role_rules::Rules),
+        Box::new(kyubi_role_rules::Rules(std::sync::Arc::new(
+            kyubi_base::host_services::Host,
+        ))),
         #[cfg(feature = "deploy")]
-        Box::new(kyubi_role_deploy::Deploy),
+        Box::new(kyubi_role_deploy::Deploy(std::sync::Arc::new(
+            kyubi_base::host_services::Host,
+        ))),
         #[cfg(feature = "generate")]
         Box::new(kyubi_role_generate::Generate),
     ];

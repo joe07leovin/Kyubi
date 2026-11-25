@@ -316,7 +316,7 @@ fn ask(bind: SocketAddr) -> Option<&'static str> {
     }
 }
 
-pub(crate) fn run(context: &kyubi_base::role::Context, command: Command) -> anyhow::Result<()> {
+pub(crate) fn run(context: &kyubi_role_interface::Context, command: Command) -> anyhow::Result<()> {
     let Command::FirstRun(command) = command;
     let config = &context.config;
     if matches!(command, FirstRunCommand::Schemas) {

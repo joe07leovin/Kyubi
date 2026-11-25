@@ -8,8 +8,8 @@
 //! steps: at most the engine's input budget per tick, so a tick never refuses for size.
 
 use super::{Settings, model::SiteModel};
-use kyubi_base::role::{BoxFuture, Context, Service, Start};
 use kyubi_core::{Hash32, LogId, LogKind, RowReader};
+use kyubi_role_interface::{BoxFuture, Context, Service, Start};
 use kyubi_rules_engine::{host, runtime::Engine};
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalReader, WalWriter};
 use sha2::{Digest as _, Sha256};

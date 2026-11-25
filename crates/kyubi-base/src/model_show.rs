@@ -3,44 +3,10 @@ use crate::{cli::ModelShowArgs, mapping_view::Stored};
 use kyubi_context::{mapping_rules::RawMappingRow, schema_pack::Engine};
 use kyubi_context_contract::context::{ContextResolver, Level};
 use kyubi_core::{SourceChannel, WorkspaceReference, WorkspaceReferenceEntry};
-use serde::Serialize;
-use std::{
-    collections::{BTreeMap, HashSet},
-    io::Write,
-    path::Path,
-};
+use std::{collections::HashSet, io::Write, path::Path};
 
-/// One level of the plant tree.
-#[derive(Default, Serialize)]
-pub struct Node {
-    /// The level's id from the schema pack and its segment; not part of `model show --json`.
-    #[serde(skip)]
-    pub level: (String, String),
-    /// Exact bound tags in this subtree; shared by the screen projection.
-    #[serde(skip)]
-    pub bindings: Vec<(String, String)>,
-    /// Exact bound tags of this level's own details.
-    #[serde(skip)]
-    pub detail_bindings: Vec<(String, String)>,
-    /// The machine type, when the level is equipment.
-    pub class: Option<String>,
-    /// The signals at this level, as `model show` prints them.
-    pub details: Vec<String>,
-    /// The levels below, by segment.
-    pub children: BTreeMap<String, Node>,
-}
-/// The plant tree of the current mapping and the tags left out of it.
-#[derive(Default, Serialize)]
-pub struct Model {
-    /// The top levels, by segment.
-    pub nodes: BTreeMap<String, Node>,
-    /// Tags answered No.
-    pub declined: usize,
-    /// Tags answered Not sure.
-    pub not_sure: usize,
-    /// Tags the mapping does not name.
-    pub not_in_mapping: usize,
-}
+use kyubi_role_interface::Model;
+use kyubi_role_interface::Node;
 fn details(row: &RawMappingRow) -> String {
     [
         row.signal_property.clone(),
@@ -77,74 +43,70 @@ fn resolved(
     fields.insert("device".into(), row.device.clone());
     Ok(engine.resolve(&fields, &row.address)?)
 }
-impl Model {
-    /// Build the tree from a stored mapping.
-    pub fn build(
-        stored: &Stored,
-        configured: &[SourceChannel],
-        classes: Option<&HashSet<&str>>,
-        engine: &Engine,
-    ) -> anyhow::Result<Self> {
-        let mut model = Self {
-            declined: stored.declined(),
-            ..Default::default()
-        };
-        let mapped = stored.mapped().count();
-        model.not_sure = stored.rows.len() - mapped - model.declined;
-        let known: HashSet<_> = stored
-            .rows
-            .iter()
-            .map(|r| (r.device.as_str(), r.address.as_str()))
-            .collect();
-        model.not_in_mapping = configured
-            .iter()
-            .filter(|c| !known.contains(&(c.device.as_str(), c.address.as_str())))
-            .count();
-        for row in stored.mapped() {
-            if classes.is_some_and(|set| !set.contains(row.equipment_class.as_str())) {
-                continue;
-            }
-            let context = resolved(engine, row)?;
-            let mut levels = context.path.components().to_vec();
-            if levels.is_empty() {
-                levels.push(Level {
-                    id: row.device.clone(),
-                    segment: row.address.clone(),
-                });
-            }
-            let mut children = &mut model.nodes;
-            for (at, level) in levels.iter().enumerate() {
-                let node = children
-                    .entry(format!("{} {}", level.id, level.segment))
-                    .or_insert_with(|| Node {
-                        level: (level.id.clone(), level.segment.clone()),
-                        ..Node::default()
-                    });
-                node.bindings
-                    .push((row.device.clone(), row.address.clone()));
-                // The machine (the schema's owner level) is what the row's kind names: "is a".
-                if engine.pack.owner_level.as_deref() == Some(level.id.as_str())
-                    && !row.equipment_class.is_empty()
-                {
-                    node.class
-                        .get_or_insert_with(|| row.equipment_class.clone());
-                }
-                if at + 1 == levels.len() {
-                    node.detail_bindings
-                        .push((row.device.clone(), row.address.clone()));
-                    node.class
-                        .get_or_insert_with(|| row.equipment_class.clone());
-                    node.details
-                        .push(format!("{} | {}", row.device, details(row)));
-                }
-                children = &mut node.children;
-            }
+
+/// Build the tree from a stored mapping.
+pub fn build(
+    stored: &Stored,
+    configured: &[SourceChannel],
+    classes: Option<&HashSet<&str>>,
+    engine: &Engine,
+) -> anyhow::Result<Model> {
+    let mut model = Model {
+        declined: stored.declined(),
+        ..Default::default()
+    };
+    let mapped = stored.mapped().count();
+    model.not_sure = stored.rows.len() - mapped - model.declined;
+    let known: HashSet<_> = stored
+        .rows
+        .iter()
+        .map(|r| (r.device.as_str(), r.address.as_str()))
+        .collect();
+    model.not_in_mapping = configured
+        .iter()
+        .filter(|c| !known.contains(&(c.device.as_str(), c.address.as_str())))
+        .count();
+    for row in stored.mapped() {
+        if classes.is_some_and(|set| !set.contains(row.equipment_class.as_str())) {
+            continue;
         }
-        Ok(model)
+        let context = resolved(engine, row)?;
+        let mut levels = context.path.components().to_vec();
+        if levels.is_empty() {
+            levels.push(Level {
+                id: row.device.clone(),
+                segment: row.address.clone(),
+            });
+        }
+        let mut children = &mut model.nodes;
+        for (at, level) in levels.iter().enumerate() {
+            let node = children
+                .entry(format!("{} {}", level.id, level.segment))
+                .or_insert_with(|| Node {
+                    level: (level.id.clone(), level.segment.clone()),
+                    ..Node::default()
+                });
+            node.bindings
+                .push((row.device.clone(), row.address.clone()));
+            // The machine (the schema's owner level) is what the row's kind names: "is a".
+            if engine.pack.owner_level.as_deref() == Some(level.id.as_str())
+                && !row.equipment_class.is_empty()
+            {
+                node.class
+                    .get_or_insert_with(|| row.equipment_class.clone());
+            }
+            if at + 1 == levels.len() {
+                node.detail_bindings
+                    .push((row.device.clone(), row.address.clone()));
+                node.class
+                    .get_or_insert_with(|| row.equipment_class.clone());
+                node.details
+                    .push(format!("{} | {}", row.device, details(row)));
+            }
+            children = &mut node.children;
+        }
     }
-    fn unmapped(&self) -> usize {
-        self.declined + self.not_sure + self.not_in_mapping
-    }
+    Ok(model)
 }
 pub(crate) fn reference(config: &Path) -> anyhow::Result<WorkspaceReference> {
     let channels = kyubi_collector::workspace::load(config)?;
@@ -159,7 +121,7 @@ pub(crate) fn reference(config: &Path) -> anyhow::Result<WorkspaceReference> {
         });
     }
     let configured = crate::mapping_import::configured_channels(&channels, false)?;
-    let model = Model::build(&stored, &configured, None, &channels.context)?;
+    let model = build(&stored, &configured, None, &channels.context)?;
     Ok(WorkspaceReference {
         summary: format!(
             "Applied mapping | {} members | {} unmapped tags",
@@ -192,7 +154,7 @@ pub(crate) fn run_with(
         None => None,
     };
     render(
-        &Model::build(&stored, &configured, classes.as_ref(), &channels.context)?,
+        &build(&stored, &configured, classes.as_ref(), &channels.context)?,
         args.json,
         out,
     )
@@ -264,12 +226,12 @@ mod tests {
                 },
             ],
         };
-        let model = Model::build(&stored, &[], None, &engine).unwrap();
+        let model = build(&stored, &[], None, &engine).unwrap();
         assert!(model.nodes.contains_key("d raw/+/#"));
         assert_eq!(model.unmapped(), 2);
         let classes = HashSet::from(["tank"]);
         assert!(
-            Model::build(&stored, &[], Some(&classes), &engine)
+            build(&stored, &[], Some(&classes), &engine)
                 .unwrap()
                 .nodes
                 .is_empty()

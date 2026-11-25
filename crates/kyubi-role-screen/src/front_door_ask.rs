@@ -26,11 +26,11 @@ pub(crate) struct AskJobs {
     drafts: Arc<Mutex<BTreeMap<String, Entry>>>,
     next: AtomicU64,
     /// The drafting port; the installed rules role's when not given.
-    port: Option<Arc<dyn kyubi_base::role::RuleAsk>>,
+    port: Option<Arc<dyn kyubi_role_interface::RuleAsk>>,
     /// The rule book a kept draft is proposed to; the installed rules role's when not given.
-    book: Option<Arc<dyn kyubi_base::role::RuleBook>>,
+    book: Option<Arc<dyn kyubi_role_interface::RuleBook>>,
     /// The definitions log the book seals proposals into.
-    definitions: Arc<kyubi_collector::definitions_log::Writing>,
+    definitions: Arc<kyubi_site_log::Writing>,
     /// The wall clock, in milliseconds since 1970.
     now: fn() -> kyubi_core::TimestampMs,
     /// The rule sentence's names checked as the screen checks them; a draft with an error is
@@ -46,8 +46,8 @@ impl AskJobs {
     pub(crate) fn new(
         config: PathBuf,
         credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
-        roles: &kyubi_base::role::RolePorts,
-        definitions: Arc<kyubi_collector::definitions_log::Writing>,
+        roles: &kyubi_role_interface::RolePorts,
+        definitions: Arc<kyubi_site_log::Writing>,
     ) -> Self {
         Self {
             definitions,
@@ -77,14 +77,14 @@ impl AskJobs {
 
     /// The same with a drafting port of its own (tests).
     #[cfg(test)]
-    fn with_port(mut self, port: Arc<dyn kyubi_base::role::RuleAsk>) -> Self {
+    fn with_port(mut self, port: Arc<dyn kyubi_role_interface::RuleAsk>) -> Self {
         self.port = Some(port);
         self
     }
 
     /// The same with a rule book of its own (tests).
     #[cfg(test)]
-    fn with_book(mut self, book: Arc<dyn kyubi_base::role::RuleBook>) -> Self {
+    fn with_book(mut self, book: Arc<dyn kyubi_role_interface::RuleBook>) -> Self {
         self.book = Some(book);
         self
     }
@@ -93,7 +93,7 @@ impl AskJobs {
     async fn documents(
         &self,
         attachments: Vec<api::Digest>,
-    ) -> Result<Vec<kyubi_base::role::AskDocument>, api::Error> {
+    ) -> Result<Vec<kyubi_role_interface::AskDocument>, api::Error> {
         if attachments.is_empty() {
             return Ok(Vec::new());
         }
@@ -118,7 +118,7 @@ impl AskJobs {
         .map_err(|_| api::Error::Unavailable)?
     }
 
-    fn book(&self) -> Result<Arc<dyn kyubi_base::role::RuleBook>, api::Error> {
+    fn book(&self) -> Result<Arc<dyn kyubi_role_interface::RuleBook>, api::Error> {
         match &self.book {
             Some(book) => Ok(book.clone()),
             None => Err(api::Error::Unsupported),
@@ -245,7 +245,7 @@ impl api::AskRules for AskJobs {
         let partial_drafts = self.drafts.clone();
         let job = id.clone();
         let partial_job = id.clone();
-        let partial: kyubi_base::role::PartialCards = Arc::new(move |cards| {
+        let partial: kyubi_role_interface::PartialCards = Arc::new(move |cards| {
             if let Ok(mut drafts) = partial_drafts.lock()
                 && let Some(entry) = drafts.get_mut(&partial_job)
                 && entry.view.state == api::AskState::Drafting
@@ -376,8 +376,8 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
     use api::AskRules as _;
-    use kyubi_base::role::{BoxFuture, PartialCards, RuleAsk, RuleCards, RuleDraft};
     use kyubi_credentials::{CredentialError, CredentialProvider, SecretValue};
+    use kyubi_role_interface::{BoxFuture, PartialCards, RuleAsk, RuleCards, RuleDraft};
 
     struct NoKeys;
     impl CredentialProvider for NoKeys {
@@ -400,7 +400,7 @@ mod tests {
     /// A drafting port that keeps the documents it was given and answers at once.
     #[derive(Default)]
     struct Reading {
-        documents: Mutex<Vec<kyubi_base::role::AskDocument>>,
+        documents: Mutex<Vec<kyubi_role_interface::AskDocument>>,
     }
 
     impl RuleAsk for Reading {
@@ -408,7 +408,7 @@ mod tests {
             &self,
             _: PathBuf,
             _: String,
-            documents: Vec<kyubi_base::role::AskDocument>,
+            documents: Vec<kyubi_role_interface::AskDocument>,
             _: Arc<dyn CredentialProvider>,
             _: PartialCards,
         ) -> BoxFuture<RuleDraft> {
@@ -422,7 +422,7 @@ mod tests {
             &self,
             _: PathBuf,
             _: String,
-            _: Vec<kyubi_base::role::AskDocument>,
+            _: Vec<kyubi_role_interface::AskDocument>,
             _: Arc<dyn CredentialProvider>,
             partial: PartialCards,
         ) -> BoxFuture<RuleDraft> {
@@ -459,7 +459,7 @@ mod tests {
     struct Book {
         proposed: Mutex<Vec<(String, String, Vec<u8>)>>,
     }
-    impl kyubi_base::role::RuleBook for Book {
+    impl kyubi_role_interface::RuleBook for Book {
         fn rules(&self, _: &std::path::Path, _: usize) -> Result<api::RulesView, api::Error> {
             Err(api::Error::Unsupported)
         }
@@ -476,7 +476,7 @@ mod tests {
         }
         fn record(
             &self,
-            _: &kyubi_collector::definitions_log::Writing,
+            _: &kyubi_site_log::Writing,
             _: &str,
             _: &api::RuleChangeRequest,
             _: i64,
@@ -485,7 +485,7 @@ mod tests {
         }
         fn propose(
             &self,
-            _: &kyubi_collector::definitions_log::Writing,
+            _: &kyubi_site_log::Writing,
             person: &str,
             sentence: &str,
             file: &[u8],
@@ -539,10 +539,8 @@ mod tests {
         let jobs = AskJobs::new(
             config.clone(),
             Arc::new(NoKeys),
-            &kyubi_base::role::RolePorts::default(),
-            Arc::new(kyubi_collector::definitions_log::Writing::definitions(
-                &config,
-            )),
+            &kyubi_role_interface::RolePorts::default(),
+            Arc::new(kyubi_collector::definitions_log::writing(&config)),
         )
         .with_port(Arc::new(Scripted {
             go: go.clone(),
@@ -636,10 +634,8 @@ mod tests {
         let jobs = AskJobs::new(
             config.clone(),
             Arc::new(NoKeys),
-            &kyubi_base::role::RolePorts::default(),
-            Arc::new(kyubi_collector::definitions_log::Writing::definitions(
-                &config,
-            )),
+            &kyubi_role_interface::RolePorts::default(),
+            Arc::new(kyubi_collector::definitions_log::writing(&config)),
         )
         .with_port(Arc::new(Scripted {
             go: go.clone(),
@@ -694,8 +690,8 @@ mod tests {
         let jobs = AskJobs::new(
             dir.path().join("kyubi.toml").clone(),
             Arc::new(NoKeys),
-            &kyubi_base::role::RolePorts::default(),
-            Arc::new(kyubi_collector::definitions_log::Writing::definitions(
+            &kyubi_role_interface::RolePorts::default(),
+            Arc::new(kyubi_collector::definitions_log::writing(
                 &dir.path().join("kyubi.toml"),
             )),
         )
@@ -731,8 +727,8 @@ mod tests {
         let jobs = AskJobs::new(
             dir.path().join("kyubi.toml").clone(),
             Arc::new(NoKeys),
-            &kyubi_base::role::RolePorts::default(),
-            Arc::new(kyubi_collector::definitions_log::Writing::definitions(
+            &kyubi_role_interface::RolePorts::default(),
+            Arc::new(kyubi_collector::definitions_log::writing(
                 &dir.path().join("kyubi.toml"),
             )),
         )
@@ -769,8 +765,8 @@ mod tests {
         let jobs = AskJobs::new(
             dir.path().join("kyubi.toml").clone(),
             Arc::new(NoKeys),
-            &kyubi_base::role::RolePorts::default(),
-            Arc::new(kyubi_collector::definitions_log::Writing::definitions(
+            &kyubi_role_interface::RolePorts::default(),
+            Arc::new(kyubi_collector::definitions_log::writing(
                 &dir.path().join("kyubi.toml"),
             )),
         );
@@ -812,10 +808,8 @@ mod tests {
         let jobs = AskJobs::new(
             config.clone(),
             Arc::new(NoKeys),
-            &kyubi_base::role::RolePorts::default(),
-            Arc::new(kyubi_collector::definitions_log::Writing::definitions(
-                &config,
-            )),
+            &kyubi_role_interface::RolePorts::default(),
+            Arc::new(kyubi_collector::definitions_log::writing(&config)),
         )
         .with_port(port.clone());
         let anna = caller("anna");
@@ -845,7 +839,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             *port.documents.lock().unwrap(),
-            [kyubi_base::role::AskDocument {
+            [kyubi_role_interface::AskDocument {
                 name: "pumps.txt".into(),
                 media_type: "text/plain".into(),
                 text: "Pump 1 trips above 80 C.".into(),

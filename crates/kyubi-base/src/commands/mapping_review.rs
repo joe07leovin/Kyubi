@@ -9,7 +9,7 @@ use kyubi_collector::mapping_commit::head_digest;
 
 /// Runs `mapping review` on the terminal.
 pub fn run(
-    ports: &crate::role::RolePorts,
+    ports: &kyubi_role_interface::RolePorts,
     config: &Path,
     args: &MappingReviewArgs,
 ) -> anyhow::Result<()> {
@@ -79,7 +79,7 @@ pub fn run(
     };
     let saver = BinDraftSave(metadata);
 
-    terminal.review(crate::role::MappingReview {
+    terminal.review(kyubi_role_interface::MappingReview {
         session,
         open_digest,
         draft_meta,

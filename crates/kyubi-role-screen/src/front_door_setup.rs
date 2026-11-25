@@ -71,8 +71,10 @@ impl Ports {
         replaces: &std::collections::BTreeSet<&str>,
     ) -> Result<api::SetupActive, api::Error> {
         use kyubi_adapter_contract::connection_setup::SetupValueKind;
-        let active =
-            kyubi_base::connections::exported(&self.config).map_err(|_| api::Error::Unavailable)?;
+        let active = self
+            .host
+            .exported(&self.config)
+            .map_err(|_| api::Error::Unavailable)?;
         let packages = self.packages()?;
         let connections = active
             .connections
@@ -396,7 +398,7 @@ impl Ports {
         person: &api::Name,
         now: i64,
     ) -> Result<api::SetupDraft, api::Error> {
-        let configured = kyubi_base::connections::exported(&self.config).map_err(|e| {
+        let configured = self.host.exported(&self.config).map_err(|e| {
             tracing::warn!("the configured connections cannot be read: {e:#}");
             api::Error::Unavailable
         })?;
@@ -474,7 +476,7 @@ impl Ports {
         kyubi_adapter_contract::installed_sources::SourceCandidate,
         String,
     )> {
-        let mut candidate = kyubi_base::connections::exported(&self.config)?;
+        let mut candidate = self.host.exported(&self.config)?;
         for connection in connections {
             if connection.replaces {
                 // A configured connection being changed: this one takes its place.
@@ -491,13 +493,12 @@ impl Ports {
                 "A connection named {} is already configured here; choose another name",
                 connection.id
             );
-            kyubi_base::connections::add_connection(
+            self.host.add_connection(
                 &self.config,
                 &mut candidate,
                 &connection.adapter,
                 &connection.version,
                 &connection.id,
-                None,
             )?;
             let added = candidate
                 .connections
@@ -521,23 +522,6 @@ impl Ports {
         Ok((candidate, text))
     }
 
-    fn services(
-        credentials: std::sync::Arc<dyn kyubi_credentials::CredentialProvider>,
-    ) -> impl FnOnce(
-        &std::path::Path,
-        kyubi_core::EdgeId,
-        kyubi_adapter_contract::configuration::ConfigurationPolicy,
-    ) -> anyhow::Result<kyubi_base::connections::ProbeServices> {
-        move |config, edge, policy| {
-            let factory = kyubi_base::package_factory(config, edge, policy, credentials)?;
-            Ok(kyubi_base::connections::ProbeServices {
-                source: factory.clone(),
-                browse: factory.clone(),
-                setup: factory,
-            })
-        }
-    }
-
     /// Apply the signed draft's sources and outputs through the same path as
     /// `connections apply`: test again, review again, store the desired revision. A running
     /// collector then activates it. Ok(Err(cause)) is a refusal in the engine's own words.
@@ -546,19 +530,9 @@ impl Ports {
             let all: Vec<&api::DraftConnection> =
                 draft.sources.iter().chain(&draft.outputs).collect();
             let (candidate, text) = self.candidate(&all, false)?;
-            let credentials = kyubi_base::secrets::resolver(&self.config);
-            let outcome = kyubi_base::connections::apply_candidate(
-                &self.config,
-                candidate,
-                text,
-                None,
-                false,
-                credentials.as_ref(),
-                &self.owners,
-                &mut |_| true,
-                Self::services(credentials.clone()),
-                Some(by),
-            )?;
+            let outcome =
+                self.host
+                    .apply_candidate(&self.config, candidate, text, &self.owners, by)?;
             tracing::info!("set-up signed by {by}: {outcome}");
             self.apply_schema(draft, by)?;
             Ok(())
@@ -670,7 +644,7 @@ impl Ports {
         if kyubi_collector::workspace::apply_settings(
             &self.config,
             &next,
-            kyubi_base::connections::retained_connection_guard,
+            |config, store| self.host.retained_guard(config, store),
             Some(by),
         )? {
             tracing::info!("set-up signed by {by}: the site's schema is {schema}");
@@ -724,17 +698,8 @@ impl Ports {
         let what = if browse { "Browse" } else { "Test" };
         tracing::info!("{what} of source {}: starting the adapter", connection.id);
         report(0);
-        let preview = kyubi_base::connections::Preview::new(self.screens.preview_readings);
-        let attempt = || -> anyhow::Result<Vec<api::FoundPoint>> {
+        let attempt = || -> anyhow::Result<_> {
             let (candidate, text) = self.candidate(&[connection], browse)?;
-            let credentials = kyubi_base::secrets::resolver(&self.config);
-            let (_, mut launches, _) = kyubi_base::connections::review_candidate(
-                &self.config,
-                candidate,
-                text,
-                credentials.as_ref(),
-            )?;
-            launches.retain(|l| l.connection.id == connection.id);
             let mut found = Vec::new();
             let mut collect =
                 |named: &kyubi_adapter_contract::adapter_capabilities::DiscoveredChannel| {
@@ -750,28 +715,24 @@ impl Ports {
                     }
                     found.len() < limit
                 };
-            let runtime = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()?;
-            runtime.block_on(kyubi_base::connections::probe(
+            let seen = self.host.probe(
                 &self.config,
-                launches,
-                false,
-                kyubi_base::connections::ProbeContext {
-                    credentials: credentials.as_ref(),
-                    owners: &self.owners,
-                    preview: Some(&preview),
+                candidate,
+                text,
+                &self.owners,
+                kyubi_role_interface::Probe {
+                    id: connection.id.as_str(),
+                    browse,
+                    keep: self.screens.preview_readings,
                 },
-                browse.then_some((connection.id.as_str(), None)),
                 &mut collect,
-                Self::services(credentials.clone()),
-            ))?;
-            Ok(found)
+            )?;
+            Ok((found, seen))
         };
         let outcome = attempt();
         // Never silent: the outcome is in the program's log as it is on the screen.
         match &outcome {
-            Ok(found) if browse => {
+            Ok((found, _)) if browse => {
                 tracing::info!(
                     "{what} of source {}: {} points found",
                     connection.id,
@@ -785,23 +746,26 @@ impl Ports {
                 format!("{error:#}").replace(['\r', '\n'], " ")
             ),
         }
-        let seen = preview
-            .newest()
-            .into_iter()
-            .map(|s| api::SeenReading {
-                address: s.address,
-                value: s
-                    .value
-                    .chars()
-                    .take(self.screens.cell_bytes.get())
-                    .collect(),
-                at_ms: s.at_ms,
-            })
-            .collect();
-        Ok(outcome.map(|found| (found, seen)).map_err(|e| {
-            let cause: String = format!("{e:#}").replace(['\r', '\n'], " ");
-            cause.chars().take(self.screens.cell_bytes.get()).collect()
-        }))
+        let seen = |readings: Vec<api::SeenReading>| {
+            readings
+                .into_iter()
+                .map(|s| api::SeenReading {
+                    address: s.address,
+                    value: s
+                        .value
+                        .chars()
+                        .take(self.screens.cell_bytes.get())
+                        .collect(),
+                    at_ms: s.at_ms,
+                })
+                .collect()
+        };
+        Ok(outcome
+            .map(|(found, readings)| (found, seen(readings)))
+            .map_err(|e| {
+                let cause: String = format!("{e:#}").replace(['\r', '\n'], " ");
+                cause.chars().take(self.screens.cell_bytes.get()).collect()
+            }))
     }
 
     fn setup_review_now(
@@ -900,7 +864,7 @@ impl Ports {
         }
         // A secret is refused with its reason when the store cannot keep it; nothing is kept.
         if matches!(edit, api::SetupEdit::Secret { .. }) {
-            kyubi_base::secrets::store(&self.config).map_err(|e| {
+            self.host.check_secrets(&self.config).map_err(|e| {
                 tracing::warn!("{e}");
                 api::Error::Unavailable
             })?;
@@ -1062,24 +1026,16 @@ impl Ports {
                     self.screens.cell_bytes,
                     &self.packages()?,
                 )?;
-                let store = || {
-                    kyubi_base::secrets::store(&self.config).map_err(|e| {
-                        tracing::warn!("{e}");
-                        api::Error::Unavailable
-                    })
-                };
                 match edit {
                     api::SetupEdit::Secret { id, field, value } => {
                         let reference = api::secret_reference(id, field);
                         let name = reference.split_once(':').map_or("", |(_, n)| n);
-                        match value {
-                            Some(text) => store()?.put(name, &text.0),
-                            None => store()?.remove(name),
-                        }
-                        .map_err(|e| {
-                            tracing::warn!("{e}");
-                            api::Error::Unavailable
-                        })?;
+                        self.host
+                            .change_secret(&self.config, name, value.as_ref().map(|t| t.0.as_str()))
+                            .map_err(|e| {
+                                tracing::warn!("{e}");
+                                api::Error::Unavailable
+                            })?;
                         tracing::info!("secret {field} of {id} changed by {}", person.as_str());
                     }
                     api::SetupEdit::Remove { id } => {
@@ -1087,7 +1043,9 @@ impl Ports {
                             for field in gone.secrets.keys() {
                                 let reference = api::secret_reference(id, field);
                                 let name = reference.split_once(':').map_or("", |(_, n)| n);
-                                store()?.remove(name).map_err(|_| api::Error::Unavailable)?;
+                                self.host
+                                    .change_secret(&self.config, name, None)
+                                    .map_err(|_| api::Error::Unavailable)?;
                             }
                         }
                     }

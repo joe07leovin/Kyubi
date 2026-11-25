@@ -1159,8 +1159,8 @@ fn receive_within(config: &Path, file: &Path, at_ms: i64, most: usize) -> anyhow
         "this site already holds {waiting} offers from central waiting for a decision; \
          decide some before more are received"
     );
-    let log = kyubi_collector::definitions_log::Writing::definitions(config);
-    let (id, version) = kyubi_base::role::RuleBook::propose(
+    let log = kyubi_collector::definitions_log::writing(config);
+    let (id, version) = kyubi_role_interface::RuleBook::propose(
         &Kept,
         &log,
         CENTRAL,
@@ -1175,7 +1175,7 @@ fn receive_within(config: &Path, file: &Path, at_ms: i64, most: usize) -> anyhow
 /// The rules role's rule book port.
 pub(crate) struct Kept;
 
-impl kyubi_base::role::RuleBook for Kept {
+impl kyubi_role_interface::RuleBook for Kept {
     fn rules(&self, config: &Path, items: usize) -> Result<api::RulesView, api::Error> {
         Book::read(config)?.rules(config, items)
     }
@@ -1195,7 +1195,7 @@ impl kyubi_base::role::RuleBook for Kept {
 
     fn record(
         &self,
-        log: &kyubi_collector::definitions_log::Writing,
+        log: &kyubi_site_log::Writing,
         person: &str,
         change: &api::RuleChangeRequest,
         at_ms: i64,
@@ -1223,7 +1223,7 @@ impl kyubi_base::role::RuleBook for Kept {
 
     fn hold(
         &self,
-        log: &kyubi_collector::definitions_log::Writing,
+        log: &kyubi_site_log::Writing,
         rule: &str,
         waiting_for: &[String],
         at_ms: i64,
@@ -1288,7 +1288,7 @@ impl kyubi_base::role::RuleBook for Kept {
 
     fn propose(
         &self,
-        log: &kyubi_collector::definitions_log::Writing,
+        log: &kyubi_site_log::Writing,
         person: &str,
         sentence: &str,
         file: &[u8],

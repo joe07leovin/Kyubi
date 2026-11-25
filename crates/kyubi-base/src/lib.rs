@@ -8,6 +8,7 @@ mod business_preview;
 mod cert;
 /// Command handlers apart from the engine library (refactor R1).
 pub mod commands;
+pub mod host_services;
 /// `kyubi run`: the roles' services composed around the engine.
 pub mod launch;
 pub mod scan;
@@ -269,15 +270,15 @@ fn run(program: role::Program) -> anyhow::Result<()> {
         commands, matches, ..
     }) = &target
     {
-        let context = role::Context {
+        let context = kyubi_role_interface::Context {
             config: cli.config.clone(),
             state: cli.state.clone(),
             credentials,
             owners,
             ports: role_ports.clone(),
-            definitions: std::sync::Arc::new(
-                kyubi_collector::definitions_log::Writing::definitions(&cli.config),
-            ),
+            definitions: std::sync::Arc::new(kyubi_collector::definitions_log::writing(
+                &cli.config,
+            )),
             learning: std::sync::Arc::new(kyubi_collector::learning_log::writing(&cli.config)),
         };
         return commands.run(&context, matches);
@@ -482,8 +483,7 @@ fn run(program: role::Program) -> anyhow::Result<()> {
 use kyubi_credential_test_support as credential_tests;
 
 #[cfg(test)]
-#[path = "../tests/support/context_fixture.rs"]
-mod context_fixture;
+use kyubi_context::context_fixture;
 
 #[cfg(test)]
 #[path = "../../kyubi-context/tests/support/schema.rs"]

@@ -345,7 +345,7 @@ pub fn check(
 /// # Errors
 /// As [`check`], or the log cannot be written.
 pub fn apply(
-    log: &crate::definitions_log::Writing,
+    log: &kyubi_site_log::Writing,
     view: &[u8; 32],
     id: &str,
     put: Option<&str>,

@@ -184,7 +184,10 @@ const GENERIC: [&str; 19] = [
 ];
 /// What the protocol layer and the codec crates may build on.
 const INFRASTRUCTURE: [&str; 4] = [CORE, FS, SECURITY, PROCESS];
-const NEW: [&str; 37] = [
+const NEW: [&str; 40] = [
+    "kyubi-screen-integration",
+    "kyubi-role-interface",
+    "kyubi-site-log",
     "kyubi-sink-conformance",
     "kyubi-source-conformance",
     "kyubi-package-data",
@@ -826,7 +829,13 @@ fn only_bin_depends_on_anyhow() {
         // one composition crate held before the roles moved out of it.
         if matches!(
             package.name.as_str(),
-            BIN | BASE | COLLECTOR | HOST | "kyubi-gateway" | BENCH
+            BIN | BASE
+                | COLLECTOR
+                | HOST
+                | "kyubi-gateway"
+                | "kyubi-role-interface"
+                | "kyubi-site-log"
+                | BENCH
         ) || role_package(package)
         {
             continue;
@@ -854,6 +863,7 @@ fn the_base_names_no_role_and_roles_never_depend_on_each_other() {
         .filter(|(_, p)| role_package(p))
         .map(|(name, _)| name.clone())
         .collect();
+    assert!(!normal_closure(&meta, &ws["kyubi-role-interface"].id).contains("kyubi-collector"));
     assert!(!roles.is_empty(), "no package is marked as a role");
     let base = normal_closure(&meta, &ws[BASE].id);
     let leaked: Vec<_> = roles.iter().filter(|r| base.contains(*r)).collect();
@@ -861,8 +871,13 @@ fn the_base_names_no_role_and_roles_never_depend_on_each_other() {
     for role in &roles {
         let closure = normal_closure(&meta, &ws[role.as_str()].id);
         assert!(
-            closure.contains(BASE),
-            "{role} does not join through {BASE}"
+            normal_workspace_deps(ws[role.as_str()], &ws).contains("kyubi-role-interface")
+                && !closure.contains(BASE)
+                && ws[role.as_str()]
+                    .dependencies
+                    .iter()
+                    .all(|d| d.name != BASE),
+            "{role} must join through the interface without depending on {BASE}"
         );
         let others: Vec<_> = roles.iter().filter(|r| closure.contains(*r)).collect();
         assert!(others.is_empty(), "{role} depends on role {others:?}");
@@ -3009,7 +3024,7 @@ const COMMANDS_REACHING_THE_ENGINE: [(&str, usize); 38] = [
     ("model_show.rs", 3),
     ("ontology_proposals.rs", 1),
     ("ontology_show.rs", 6),
-    ("role.rs", 7),
+    ("role.rs", 2),
     ("scan.rs", 5),
     ("secrets.rs", 4),
     ("status.rs", 9),

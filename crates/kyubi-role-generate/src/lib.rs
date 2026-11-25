@@ -5,9 +5,9 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, anyhow, ensure};
-use kyubi_base::role::{Behaviour, Commands, Context, Group, Role};
 use kyubi_generator::views::{Signal, Site, Views};
 use kyubi_generator::{Limits, Pack};
+use kyubi_role_interface::{Behaviour, Commands, Context, Group, Role};
 
 /// The generate role.
 #[derive(Debug, Default)]

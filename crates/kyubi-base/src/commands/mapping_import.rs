@@ -20,7 +20,7 @@ use std::path::Path;
 /// Runs `mapping check` on the terminal: every import check and the change list, nothing written.
 /// Fails (exit status 1) if the file cannot be imported.
 pub fn check(
-    ports: &crate::role::RolePorts,
+    ports: &kyubi_role_interface::RolePorts,
     config: &Path,
     args: &MappingCheckArgs,
 ) -> anyhow::Result<()> {
@@ -36,7 +36,7 @@ pub fn check(
 
 /// `mapping check` with its outputs given.
 pub fn check_with(
-    ports: &crate::role::RolePorts,
+    ports: &kyubi_role_interface::RolePorts,
     config: &Path,
     args: &MappingCheckArgs,
     out: &mut dyn Write,
@@ -65,7 +65,7 @@ pub fn check_with(
 
 /// Runs the command on the terminal.
 pub fn run(
-    ports: &crate::role::RolePorts,
+    ports: &kyubi_role_interface::RolePorts,
     config: &Path,
     args: &MappingImportArgs,
 ) -> anyhow::Result<()> {
@@ -84,7 +84,7 @@ pub fn run(
 /// Runs the command with its input and outputs given: `out` gets the change list and the answer,
 /// `problems` the warnings and the problem report.
 pub fn run_with(
-    ports: &crate::role::RolePorts,
+    ports: &kyubi_role_interface::RolePorts,
     config: &Path,
     args: &MappingImportArgs,
     input: &mut dyn BufRead,
@@ -113,7 +113,7 @@ pub(crate) fn run_with_at(
     at: kyubi_core::TimestampMs,
 ) -> anyhow::Result<Outcome> {
     process(
-        &crate::role::RolePorts::for_tests(),
+        &crate::role::test_ports(),
         config,
         args,
         Mode::Import,
@@ -126,7 +126,7 @@ pub(crate) fn run_with_at(
 
 /// The same import with the engine's injected clock, for callers that are not a terminal.
 pub fn run_with_clock(
-    ports: &crate::role::RolePorts,
+    ports: &kyubi_role_interface::RolePorts,
     config: &Path,
     args: &MappingImportArgs,
     input: &mut dyn BufRead,
@@ -140,7 +140,7 @@ pub fn run_with_clock(
 // The roles' ports join the existing seven: the check reads workbooks through them.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn process(
-    ports: &crate::role::RolePorts,
+    ports: &kyubi_role_interface::RolePorts,
     config: &Path,
     args: &MappingImportArgs,
     mode: Mode,

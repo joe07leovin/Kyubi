@@ -41,15 +41,13 @@ pub(crate) fn run(
     } = ports;
     let credentials = credentials.clone();
     let options = RunOptions::from(args);
-    let context = crate::role::Context {
+    let context = kyubi_role_interface::Context {
         config: config.to_path_buf(),
         state: None,
         credentials: credentials.clone(),
         owners: owners.clone(),
         ports: registry.ports(),
-        definitions: Arc::new(kyubi_collector::definitions_log::Writing::definitions(
-            config,
-        )),
+        definitions: Arc::new(kyubi_collector::definitions_log::writing(config)),
         learning: Arc::new(kyubi_collector::learning_log::writing(config)),
     };
     let mut services = Vec::new();
@@ -74,7 +72,7 @@ pub(crate) fn run(
     runtime.spawn(stop_on_signal(stop.clone()));
     // In this process: no second program to start, and they stop with the run (joined below).
     let serving = std::cell::RefCell::new(Vec::new());
-    let start_services = |services: Vec<(String, Box<dyn crate::role::Start>)>| {
+    let start_services = |services: Vec<(String, Box<dyn kyubi_role_interface::Start>)>| {
         runtime.block_on(async {
             for (name, service) in services {
                 if let Some(task) =

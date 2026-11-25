@@ -7,6 +7,8 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+kyubi-role-interface.workspace = true
+kyubi-site-log.workspace = true
 kyubi-sealed-reader.workspace = true
 kyubi-hex.workspace = true
 kyubi-collector.workspace = true
@@ -15,7 +17,6 @@ kyubi-adapter-contract.workspace = true
 kyubi-command-contract.workspace = true
 kyubi-context-contract.workspace = true
 kyubi-context-hub.workspace = true
-kyubi-base = { path = "../kyubi-base" }
 kyubi-front-door.workspace = true
 # The first run: its state, the one-time code and the key port.
 kyubi-security.workspace = true
@@ -51,20 +52,11 @@ toml.workspace = true
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "sync", "time"] }
 tokio-util.workspace = true
 
-[dev-dependencies]
-kyubi-credential-test-support.workspace = true
-kyubi-collector = { workspace = true, features = ["test-support"] }
-kyubi-base = { path = "../kyubi-base", features = ["test-support"] }
-kyubi-security.workspace = true
-kyubi-config = { workspace = true, features = ["test-support"] }
-kyubi-core = { workspace = true, features = ["test-support"] }
-kyubi-wal = { workspace = true, features = ["test-support"] }
-tempfile.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "test-util"] }
+[lib]
+test = false
 
 [lints]
 workspace = true
 
 [package.metadata.kyubi]
-# An optional role of the program (crates/kyubi-bin/profiles.toml).
 role = true
