@@ -17,3 +17,6 @@
 - The web client preserves the engine reason from review and failed jobs. Added Vitest coverage and a Cypress walk that captures the refusal in both v27 themes and sizes.
 - queued on the mini
 - Vitest, Cypress, and the generated v27 screenshots await the queued run.
+
+## 2026-11-25 22:29 START safety audit N13
+- Seed lane has taken N13 on main-work/audit-n13, including the regression check.
