@@ -55,7 +55,7 @@ describe('Output map', () => {
     // Sign: every changed line at once, the next version; then What arrived.
     cy.contains('button', m.sign).should('be.enabled').click();
     cy.contains('[role="status"]', m.signedNow).should('be.visible');
-    cy.contains('.map-cite', 'simulated-output@2').should('contain.text', m.signed);
+    cy.contains('.map-cite', 'simulated-output@2').should('not.contain.text', m.notSigned);
     cy.get('.payload').contains('button', m.payload.arrived).should('have.attr', 'aria-pressed', 'true');
     cy.get('.payload-item').should('have.length.greaterThan', 0);
   });

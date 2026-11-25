@@ -30,7 +30,7 @@ export function fieldWords(name: string): string {
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 /** The technical name beside the words, when it says something the words do not. */
-function techOf(name: string): string | null {
+export function techOf(name: string): string | null {
   const leaf = name.split(/[.:/]/u).pop() ?? name;
   return leaf.toLowerCase().replace(/[^a-z]/gu, '') === fieldWords(name).toLowerCase().replace(/[^a-z]/gu, '') ? null : leaf;
 }
@@ -52,7 +52,7 @@ export function OutputMap({ output }: { readonly output: string }) {
   const base = view.contract ?? view.proposal;
   return base === null
     ? <><ScreenHeader title={m.title(output)} breadcrumb={site} /><p className="caption">{en.contract.none}</p></>
-    : <MapPage view={view} base={base} reload={reload} back={site} />;
+    : <MapPage key={output} view={view} base={base} reload={reload} back={site} />;
 }
 
 function MapPage({ view, base, reload, back }: { readonly view: OutputContractView; readonly base: ContractView; readonly reload: () => void; readonly back: ReactNode }) {
