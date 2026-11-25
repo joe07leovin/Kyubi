@@ -11,3 +11,9 @@
 - The Mac mini passed the seed checks and the previously failing package_settings_stale_policy_base_and_unknown_fields_cannot_store_or_disclose_values regression at normal test concurrency.
 - AFFECTED RUN PASSED: base origin/main, 67 crates, head e850754b
 - No open issues on this merge.
+
+## 2026-11-25 22:24 PUSHED main-work/evidence-kinds-refusal 188657e0
+- Known-holes 0g. A refused confirmation shows the site's accepted evidence labels, explains an empty configuration, and links directly to Settings → Confirmation evidence with instructions for adding a kind.
+- The web client preserves the engine reason from review and failed jobs. Added Vitest coverage and a Cypress walk that captures the refusal in both v27 themes and sizes.
+- queued on the mini
+- Vitest, Cypress, and the generated v27 screenshots await the queued run.
