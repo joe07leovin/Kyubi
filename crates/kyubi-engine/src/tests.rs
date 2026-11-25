@@ -557,3 +557,268 @@ async fn only_the_governor_is_asked_and_its_directives_are_applied_after_the_ste
     assert_eq!(of("guard").class, Class::Keep);
     bus.stop().await.unwrap();
 }
+
+/// What a troubled engine does.
+enum Trouble {
+    /// Every step refuses.
+    Refuses,
+    /// A step says it has begun, then waits until it is let go (a step that does not return).
+    Stuck(
+        std::sync::mpsc::Sender<()>,
+        Arc<Mutex<std::sync::mpsc::Receiver<()>>>,
+    ),
+    /// Steps well, but its finish never returns.
+    NeverFinishes,
+}
+struct Troubled {
+    name: &'static str,
+    trouble: Trouble,
+    order: Arc<Mutex<Vec<String>>>,
+}
+impl Engine for Troubled {
+    fn name(&self) -> &str {
+        self.name
+    }
+    fn subscribe(&self) -> Subscription {
+        Subscription::default()
+    }
+    fn results(&self) -> BTreeSet<String> {
+        BTreeSet::new()
+    }
+    fn limits(&self) -> Limits {
+        Limits {
+            class: Class::Deferrable,
+            memory_bytes: NonZeroU64::new(1 << 20).unwrap(),
+            cpu_ms_per_s: NonZeroU32::new(10).unwrap(),
+            pools: Vec::new(),
+        }
+    }
+    fn start<'a>(
+        &'a mut self,
+        _logs: &'a Logs,
+        _out: &'a mut dyn LogStore,
+    ) -> EngineFuture<'a, Result<(), String>> {
+        Box::pin(async { Ok(()) })
+    }
+    fn step<'a>(
+        &'a mut self,
+        _now: TimestampMs,
+        _logs: &'a Logs,
+        _out: &'a mut dyn LogStore,
+    ) -> EngineFuture<'a, Result<usize, String>> {
+        Box::pin(async move {
+            match &self.trouble {
+                Trouble::Refuses => Err("the fixture refuses".into()),
+                Trouble::Stuck(entered, release) => {
+                    entered.send(()).unwrap();
+                    // The dedicated test thread blocks here until the test lets it go.
+                    release.lock().unwrap().recv().unwrap();
+                    Ok(0)
+                }
+                Trouble::NeverFinishes => Ok(0),
+            }
+        })
+    }
+    fn look(&self, _question: &str) -> Option<serde_json::Value> {
+        None
+    }
+    fn health(&self) -> Health {
+        Health::Running
+    }
+    fn held_bytes(&self) -> u64 {
+        0
+    }
+    fn finish<'a>(
+        &'a mut self,
+        _out: &'a mut dyn LogStore,
+    ) -> EngineFuture<'a, Result<(), String>> {
+        self.order
+            .lock()
+            .unwrap()
+            .push(format!("{} finishes", self.name));
+        if matches!(self.trouble, Trouble::NeverFinishes) {
+            return Box::pin(std::future::pending());
+        }
+        Box::pin(async { Ok(()) })
+    }
+}
+
+/// The governor of these tests: keep, and it remembers every state it was shown.
+struct Seer(Counter, Arc<Mutex<Vec<Vec<EngineState>>>>);
+impl Engine for Seer {
+    fn name(&self) -> &str {
+        self.0.name()
+    }
+    fn subscribe(&self) -> Subscription {
+        self.0.subscribe()
+    }
+    fn results(&self) -> BTreeSet<String> {
+        self.0.results()
+    }
+    fn limits(&self) -> Limits {
+        self.0.limits()
+    }
+    fn start<'a>(
+        &'a mut self,
+        logs: &'a Logs,
+        out: &'a mut dyn LogStore,
+    ) -> EngineFuture<'a, Result<(), String>> {
+        self.0.start(logs, out)
+    }
+    fn step<'a>(
+        &'a mut self,
+        now: TimestampMs,
+        logs: &'a Logs,
+        out: &'a mut dyn LogStore,
+    ) -> EngineFuture<'a, Result<usize, String>> {
+        self.0.step(now, logs, out)
+    }
+    fn look(&self, question: &str) -> Option<serde_json::Value> {
+        self.0.look(question)
+    }
+    fn health(&self) -> Health {
+        Health::Running
+    }
+    fn held_bytes(&self) -> u64 {
+        self.0.held_bytes()
+    }
+    fn directives(&mut self, engines: &[EngineState]) -> Vec<Directive> {
+        self.1.lock().unwrap().push(engines.to_vec());
+        Vec::new()
+    }
+}
+
+/// Audit N08: an engine registered before the others that keeps refusing hides nothing. The
+/// healthy engines after it are still stepped, and the governor still sees every state, the
+/// refusing one marked with its fault; the bus says the refusal; a good step clears the fault.
+#[tokio::test]
+async fn an_engine_that_refuses_neither_stops_the_others_nor_hides_the_bus_from_its_governor() {
+    let order = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let mut bus = Bus::new();
+    bus.register(
+        Box::new(Troubled {
+            name: "maths",
+            trouble: Trouble::Refuses,
+            order: order.clone(),
+        }),
+        out().0,
+    )
+    .unwrap();
+    bus.register(Box::new(Counter::new("rules")), out().0)
+        .unwrap();
+    let mut guard = Counter::new("guard");
+    guard.class = Class::Keep;
+    bus.register(Box::new(Seer(guard, seen.clone())), out().0)
+        .unwrap();
+    bus.govern("guard").unwrap();
+    for n in 1..=3 {
+        let refused = bus.step(now(), &raw(n).await).await;
+        assert!(
+            matches!(&refused, Err(EngineError::Engine { engine, .. }) if engine == "maths"),
+            "{refused:?}"
+        );
+    }
+    // The engine after the refusing one read every check.
+    assert_eq!(
+        bus.look("rules", "seen").unwrap(),
+        Some(serde_json::json!(3))
+    );
+    // The governor was asked on every step and saw the fault each time.
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.len(), 3);
+    for states in seen.iter() {
+        let maths = states.iter().find(|s| s.name == "maths").unwrap();
+        assert_eq!(maths.fault.as_deref(), Some("the fixture refuses"));
+        let rules = states.iter().find(|s| s.name == "rules").unwrap();
+        assert_eq!(rules.fault, None);
+    }
+    drop(seen);
+    bus.stop().await.unwrap();
+}
+
+/// Audit N08: a step that does not return is seen and named from outside the bus (a watchdog's
+/// thread), with when it began, while the bus is stuck in it; the bus never cuts it in half.
+#[test]
+fn a_step_that_does_not_return_is_seen_from_outside_the_bus() {
+    let (entered, began) = std::sync::mpsc::channel();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let (watch_to, watch_from) = std::sync::mpsc::channel();
+    let order = Arc::new(Mutex::new(Vec::new()));
+    let busy = std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        runtime.block_on(async move {
+            let mut bus = Bus::new();
+            bus.register(
+                Box::new(Troubled {
+                    name: "maths",
+                    trouble: Trouble::Stuck(entered, Arc::new(Mutex::new(released))),
+                    order,
+                }),
+                out().0,
+            )
+            .unwrap();
+            watch_to.send(bus.watch()).unwrap();
+            bus.step(now(), &Logs::new()).await.unwrap();
+            bus.stop().await.unwrap();
+        });
+    });
+    let watch = watch_from.recv().unwrap();
+    began.recv().unwrap();
+    // The bus is inside the step now: the watchdog sees which engine, which call, since when.
+    let stuck = watch.busy().unwrap();
+    assert_eq!((stuck.engine.as_str(), stuck.call), ("maths", "step"));
+    assert!(stuck.since <= std::time::Instant::now());
+    assert_eq!(watch.busy().unwrap().since, stuck.since, "the same call");
+    release.send(()).unwrap();
+    busy.join().unwrap();
+    assert_eq!(watch.busy(), None, "nothing in a call once it returned");
+}
+
+/// Audit N08: a finish that never returns does not keep the logs open. Shutdown waits for it
+/// until the caller's deadline, says so, and still closes its log and every later one, in
+/// reverse order as always.
+#[tokio::test]
+async fn a_finish_that_never_returns_does_not_keep_the_other_logs_open() {
+    let order = Arc::new(Mutex::new(Vec::new()));
+    let mut bus = Bus::new();
+    let (engine, log) = hoarder("first", &order);
+    bus.register(engine, log).unwrap();
+    let stuck_log = InMemoryLogStore::new(LogId::derived(EdgeId::new("edge-a").unwrap()));
+    bus.register(
+        Box::new(Troubled {
+            name: "stuck",
+            trouble: Trouble::NeverFinishes,
+            order: order.clone(),
+        }),
+        Box::new(Ordered(
+            Out(stuck_log, Arc::default()),
+            "stuck",
+            order.clone(),
+        )),
+    )
+    .unwrap();
+    let (engine, log) = hoarder("last", &order);
+    bus.register(engine, log).unwrap();
+    bus.step(now(), &raw(1).await).await.unwrap();
+    // The deadline the caller gives: here one that has already passed, so no clock is waited on.
+    let passed: &dyn Fn() -> EngineFuture<'static, ()> = &|| Box::pin(std::future::ready(()));
+    let stopped = bus.stop_within(Some(passed)).await;
+    assert!(
+        matches!(&stopped, Err(EngineError::Engine { engine, reason }) if engine == "stuck" && reason.contains("in time")),
+        "{stopped:?}"
+    );
+    assert_eq!(
+        *order.lock().unwrap(),
+        [
+            "last finishes",
+            "last closes",
+            "stuck finishes",
+            "stuck closes",
+            "first finishes",
+            "first closes"
+        ]
+    );
+}
