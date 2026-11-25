@@ -127,3 +127,27 @@ async fn encrypted_wal_keeps_readable_postgres_fields() {
         );
     }
 }
+
+/// Every major from 14 through 18 opens; 13 and 19 are refused before any remote row.
+#[tokio::test]
+async fn majors_fourteen_through_eighteen_open_and_others_are_refused() {
+    use kyubi_sink_process::DeliveryFactory;
+    for accepted in ["14.13", "15.8", "16.4", "17.2", "18.0"] {
+        let f = fixture(Some(accepted));
+        assert!(
+            f.open(&kyubi_core::testing::sample_log()).await.is_ok(),
+            "{accepted}"
+        );
+    }
+    for refused in ["13.16", "19.0"] {
+        let f = fixture(Some(refused));
+        let error = f
+            .open(&kyubi_core::testing::sample_log())
+            .await
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(error.contains("announced"), "{refused}: {error}");
+        assert!(f.rows().is_empty(), "{refused}");
+    }
+}
