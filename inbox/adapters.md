@@ -21,3 +21,8 @@
 ## 2026-11-25 22:12 BLOCKED adapters/graphql f666e995
 - Queued on the mini. The adapters outbox has no result and the default ~/checkq directory is absent. All three adapter refs are present in ~/kyubi.git.
 - GraphQL is first in this lane’s queue. gRPC already has a passing affected run and WebSocket was running before the queue handover.
+
+## 2026-11-25 22:24 PUSHED main-work/maths-rows-4-5 d7e1b6b7
+- Rows 4 and 5 were already on main. Kept their tag index, load example and tutorial. Closed eligible conservation windows before admitting the next reading and guarded timestamp overflow.
+- Moved AR and balance bounds to a common data file and added regressions for sparse updates under load, a single open window, hostile sizes and timestamps. Windows cargo check --locked --all-targets -p kyubi-profiler passed.
+- queued on the mini
