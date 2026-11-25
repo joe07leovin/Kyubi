@@ -113,36 +113,43 @@ names, and the REST paths (`/services/rest/v3/classes/{class}/cards`, `/domains/
 Tests run against a fake CMDBuild v3 server that serves classes, attributes and domains, and records
 cards and relations. They cover a broken contract (a class removed) pausing with the reason.
 
-## 2c. The schema library: three shelves
+## 2c. One central schema, edge schemas around it
 
-Today `setup_choices.schemas` has one category, "Standards" (isa95, isa88, isa95-isa88). That shelf is
-the Kyubi model. The library gets three shelves, built as one piece with the mapping work:
+There is **one central schema**: Kyubi's canonical model of things, parts, kinds, readings and
+relations. It's fixed and always present. It's not in the library, and nobody chooses it.
+
+**Every other schema is an edge schema**, kept in one library and usable inbound or outbound:
+ISA-95, ISA-88, a company's own, Sparkplug paths, OPC UA trees, openMAINT classes, the Postgres
+context layout, REST/JSON shapes. Each is a two-way profile to the central schema: pack data,
+versioned, signed and reusable across sites. There are no closed lists in code, and users can add
+their own (an upload, a confirmed tag pattern, or a discovered target such as information_schema or
+CMDBuild classes, saved as an edge schema).
 
 ```
- 1 Namespace (UNS)            2 Kyubi model                3 Outputs
- how data arrives             what Kyubi knows             where data goes
-+----------------------+     +----------------------+     +----------------------+
-| Sparkplug B path     |     | ISA-95               |     | Postgres context     |
-| ISA-95 UNS path      | ──► | ISA-88               | ──► | openMAINT (REST v3)  |
-| OPC UA tree          |     | ISA-95 + ISA-88      |     | REST / JSON          |
-| Porto's tag pattern  |     | your own types       |     | Kafka · MQTT · …     |
-+----------------------+     +----------------------+     +----------------------+
-       inbound contract (1→2)              outbound contract (2→3) = the mapping
+   inbound edge schemas            central schema             outbound edge schemas
+ +----------------------+      +--------------------+      +----------------------+
+ | Sparkplug paths      |      | things · parts     |      | ISA-95 UNS (MQTT)    |
+ | OPC UA tree          | ═══► | kinds · readings   | ═══► | Postgres context     |
+ | Porto's tag pattern  |      | relations          |      | openMAINT classes    |
+ | documents, messy     |      | (fixed, always on) |      | REST / JSON · Kafka  |
+ | names                |      +--------------------+      +----------------------+
+ +----------------------+
+        ingress mapping (sealed contract)      egress mapping (sealed contract)
 ```
 
-1. **Namespace (UNS): the inbound contract.** It describes how data arrives: a Sparkplug B
-   group/edge/device path, an ISA-95 UNS path, an OPC UA tree. The tag pattern a site confirms on
-   Tags (on Porto, area/equipment/signal) can be saved as a namespace schema and reused at the next
-   site. Placing tags is then the 1→2 mapping.
-2. **Kyubi model:** today's Standards shelf, plus the owner's own types.
-3. **Outputs: the outbound contract.** Target schemas: Postgres context, openMAINT, generic REST/JSON,
-   Kafka, MQTT, and so on. An output's mapping (section 2) is made between a shelf-2 schema and a
-   shelf-3 schema. Discovering a target (information_schema, CMDBuild classes) can save what it
-   found as a shelf-3 entry.
-
-Every entry is pack data: versioned, signed and reusable across sites, with no closed lists in code.
-Users can add their own to any shelf; the upload card works on every shelf. Model › Schemas and the
-set-up's Schema step show all three shelves, as the same Catalogue grid filtered by shelf.
+- **Ingress** = an edge schema plus a mapping into the central schema. That includes unstructured
+  input (documents, messy names): Kyubi proposes, and a person confirms. Placing tags on Tags is
+  this mapping.
+- **Egress** = the central schema plus a mapping out to an edge schema: every output, as in
+  sections 1–2.
+- **Both mappings are sealed contracts** (section 2b): versioned, drift-checked, and "contract broken"
+  pauses the flow.
+- **The UNS is just one egress.** The company picks its edge schema (ISA-95, or its own). Wording
+  change for the build: today's set-up "Schema" step (pack isa95) becomes "How your UNS output looks".
+  The screens change at build time, not now.
+- **Adapter cards name their default edge schema**, and it can be swapped:
+  `edge_schema = "sparkplug-paths"` on Sparkplug in, `edge_schema = "postgres-context"` on Postgres out.
+  Model › Schemas shows the one library, as the same Catalogue grid filtered by direction.
 
 ## 3. The fit check
 
@@ -190,9 +197,9 @@ On the output's screen, below the map, a "What arrived" panel shows what actuall
    target self-description), review/apply/seal, the contract version on each batch, and drift checks
    before each batch.
 2b. The openMAINT REST profile as data, with a fake CMDBuild v3 server for its tests.
-2c. Schema library shelves: a `shelf` field in the pack data; save a confirmed tag pattern as a
-    namespace entry; save a discovered target as an outputs entry; signed and versioned like other
-    packs. The Catalogue grid in Model › Schemas and the Schema step filters by shelf.
+2c. Edge-schema library: one pack kind for every edge schema, `edge_schema` on the adapter cards,
+    saving a confirmed tag pattern or a discovered target as an edge schema, and the central schema
+    fixed in the engine (not a pack). The Schema step becomes "How your UNS output looks".
 3. The fit-check engine, unit tests, and hostile-input tests (huge, looping, unknown parts).
 4. The sinks read the mapping instead of fixed layout code paths; byte-identical output for the
    proposed default.
@@ -204,5 +211,6 @@ On the output's screen, below the map, a "What arrived" panel shows what actuall
 
 1. Should "loses" need a second person to sign, as writes do, or is one person enough?
 2. How many recent rows or payloads should What arrived show by default (proposal: 10)?
-3. Should Kyubi re-propose a mapping when the model grows, or only flag the gap in Decisions?
+3. When the central model grows, should Kyubi re-propose egress lines, or only flag the gap in Decisions?
 4. On a broken contract, should only that output pause, or the whole delivery queue behind it?
+5. Can an edge schema saved at one site be shared with other customers, or only across this owner's sites?
