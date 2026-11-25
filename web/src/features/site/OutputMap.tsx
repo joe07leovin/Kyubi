@@ -68,7 +68,14 @@ function MapPage({ view, base, reload, back }: { readonly view: OutputContractVi
   const [preview, setPreview] = useState<OutputPreviewView | null>(null);
   // The last answer for the map itself (no choice tried): where the choices' examples come from.
   const [settled, setSettled] = useState<OutputPreviewView | null>(null);
-  const [arrived, setArrived] = useState<{ readonly items: readonly PayloadItem[]; readonly said: string | null } | null>(null);
+  const [arrived, setArrived] = useState<{ readonly items: readonly PayloadItem[]; readonly said: string | null; readonly next: string | null } | null>(null);
+  // What arrived, paged by the engine's cursor: the cursors of the pages walked so far (the
+  // first page has none), so Newer goes back the way Older came.
+  // A new contract starts again from the newest.
+  const [walked, setWalked] = useState<{ readonly digest: string; readonly pages: readonly (string | null)[] }>({ digest: base.digest, pages: [null] });
+  const pages = walked.digest === base.digest ? walked.pages : [null];
+  const setPages = (next: readonly (string | null)[]) => { setWalked({ digest: base.digest, pages: next }); };
+  const cursor = pages[pages.length - 1] ?? null;
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
 
@@ -102,12 +109,12 @@ function MapPage({ view, base, reload, back }: { readonly view: OutputContractVi
   useEffect(() => {
     if (pane !== 'arrived') { return; }
     const controller = new AbortController();
-    void client.outputArrived(output, null, controller.signal).then(
-      (v) => { setArrived({ items: v.items.map((i) => ({ place: i.place, pieces: [{ text: i.text, field: null }] })), said: v.unavailable }); },
-      () => { if (!controller.signal.aborted) { setArrived({ items: [], said: en.refused.unavailable }); } },
+    void client.outputArrived(output, cursor, controller.signal).then(
+      (v) => { setArrived({ items: v.items.map((i) => ({ place: i.place, pieces: [{ text: i.text, field: null }] })), said: v.unavailable, next: v.next }); },
+      () => { if (!controller.signal.aborted) { setArrived({ items: [], said: en.refused.unavailable, next: null }); } },
     );
     return () => { controller.abort(); };
-  }, [client, output, pane, base.digest]);
+  }, [client, output, pane, base.digest, cursor]);
 
   // Examples come from what the output's code rendered: a field's own value, and for a choice
   // the value of any field filled from that part. None is ever made up.
@@ -269,6 +276,14 @@ function MapPage({ view, base, reload, back }: { readonly view: OutputContractVi
         highlight={pane === 'send' ? highlight : null}
         unavailable={pane === 'send' ? (preview === null ? m.payload.waiting : preview.unavailable) : arrived?.said ?? null}
         foot={pane === 'send' ? (preview === null || preview.items.length === 0 ? null : m.payload.foot(preview.items.length, preview.more)) : m.payload.arrivedFoot}
+        pager={pane !== 'arrived' || arrived === null || (pages.length === 1 && arrived.next === null) ? null : {
+          label: m.payload.pages,
+          at: m.payload.page(pages.length, arrived.items.length),
+          newer: m.payload.newer,
+          older: m.payload.older,
+          onNewer: pages.length === 1 ? null : () => { setPages(pages.slice(0, -1)); },
+          onOlder: arrived.next === null ? null : () => { const next = arrived.next; setPages([...pages, next]); },
+        }}
       />
     </div>
   </>;

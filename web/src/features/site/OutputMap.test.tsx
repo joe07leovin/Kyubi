@@ -169,4 +169,32 @@ describe('OutputMap', () => {
     expect(await screen.findByText('this output cannot show what it will send without sending it')).toBeTruthy();
     expect(row('area.name').textContent).not.toContain(m.eg);
   });
+
+  it('pages through what arrived, older and back to newer, by the engine cursor', async () => {
+    const user = userEvent.setup();
+    const page = (after: unknown) => {
+      const at = typeof after === 'string' ? Number(after) : 0;
+      const items = [0, 1].map((i) => ({ place: 'readings', text: `{"position":${String(100 - at - i)}}` }));
+      return { output: 'example-db', items, next: at < 4 ? String(at + 2) : null, unavailable: null };
+    };
+    const { fake, node } = engineFor(routes({ 'look:output_arrived': (body) => ({ status: 200, body: page(body.after) }) }), <OutputMap output="example-db" />);
+    render(node);
+    await user.click(await screen.findByRole('button', { name: m.payload.arrived }));
+    expect(await screen.findByText('{"position":100}')).toBeTruthy();
+    const pager = screen.getByRole('navigation', { name: m.payload.pages });
+    const newer = within(pager).getByRole('button', { name: m.payload.newer });
+    const older = within(pager).getByRole('button', { name: m.payload.older });
+    expect(newer.hasAttribute('disabled')).toBe(true);
+    await user.click(older);
+    expect(await screen.findByText('{"position":98}')).toBeTruthy();
+    expect(fake.calls.some((c) => c.body.operation === 'output_arrived' && c.body.after === '2')).toBe(true);
+    await user.click(within(pager).getByRole('button', { name: m.payload.older }));
+    expect(await screen.findByText('{"position":96}')).toBeTruthy();
+    // The last page: no older one.
+    await waitFor(() => { expect(within(pager).getByRole('button', { name: m.payload.older }).hasAttribute('disabled')).toBe(true); });
+    await user.click(within(pager).getByRole('button', { name: m.payload.newer }));
+    expect(await screen.findByText('{"position":98}')).toBeTruthy();
+    expect(within(pager).getByText(m.payload.page(2, 2))).toBeTruthy();
+    expectAccessible(document.body);
+  });
 });

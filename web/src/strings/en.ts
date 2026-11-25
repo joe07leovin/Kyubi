@@ -1145,6 +1145,8 @@ export const en = {
       foot: (shown: number, more: number) => `Built by the code that delivers, not a copy of it. Secrets masked. ${more === 0 ? plural(shown, 'item', 'items') : `First ${count(shown)} of ${count(shown + more)} (limit in settings)`}.`,
       waiting: 'Asking the output\'s own code what it would send...',
       arrivedFoot: 'Read back from the target itself, newest first. Nothing is changed.',
+      pages: 'Pages of what arrived', newer: 'Newer', older: 'Older',
+      page: (page: number, shown: number) => `Page ${count(page)}, ${plural(shown, 'item', 'items')} (page size in settings)`,
     },
   },
 };

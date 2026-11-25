@@ -4,6 +4,17 @@ import { ViewTabs } from './ViewTabs';
 
 export interface PayloadPiece { readonly text: string; readonly field: string | null }
 export interface PayloadItem { readonly place: string; readonly pieces: readonly PayloadPiece[] }
+/** Paging through a long list (What arrived): where it is and the two ways on. */
+export interface PayloadPager {
+  readonly label: string;
+  readonly at: string;
+  readonly newer: string;
+  readonly older: string;
+  /** Null: no newer page (the first). */
+  readonly onNewer: (() => void) | null;
+  /** Null: no older page (the last). */
+  readonly onOlder: (() => void) | null;
+}
 
 /** Stable keys: each item and piece by where its text starts in what is shown. */
 function keyed(items: readonly PayloadItem[]) {
@@ -24,7 +35,7 @@ function keyed(items: readonly PayloadItem[]) {
  * by the code that delivers with the pieces the highlighted line produced marked, and "What
  * arrived", read back from the target; on a source what is waiting and why. Every word and item
  * comes from the screen; nothing here renders a payload of its own. */
-export function PayloadPreview<T extends string>({ label, tabs, view, onView, source, items, highlight, unavailable, foot }: {
+export function PayloadPreview<T extends string>({ label, tabs, view, onView, source, items, highlight, unavailable, foot, pager = null }: {
   readonly label: string;
   /** The views it switches between (one is shown without a switch). */
   readonly tabs: { readonly label: string; readonly views: readonly { readonly id: T; readonly label: string }[] };
@@ -38,6 +49,8 @@ export function PayloadPreview<T extends string>({ label, tabs, view, onView, so
   /** Why nothing is shown, in plain words. */
   readonly unavailable: string | null;
   readonly foot: string | null;
+  /** Previous and next page, when the list is paged. */
+  readonly pager?: PayloadPager | null;
 }) {
   return (
     <Aperture element="aside" label={label} className="payload">
@@ -56,6 +69,13 @@ export function PayloadPreview<T extends string>({ label, tabs, view, onView, so
           </pre>
         ))}
       </div>
+      {pager === null ? null : (
+        <nav className="payload-pager" aria-label={pager.label}>
+          <button type="button" className="btn-2" disabled={pager.onNewer === null} onClick={pager.onNewer ?? undefined}>{pager.newer}</button>
+          <span className="caption" aria-live="polite">{pager.at}</span>
+          <button type="button" className="btn-2" disabled={pager.onOlder === null} onClick={pager.onOlder ?? undefined}>{pager.older}</button>
+        </nav>
+      )}
       {foot === null ? null : <p className="payload-foot">{foot}</p>}
     </Aperture>
   );

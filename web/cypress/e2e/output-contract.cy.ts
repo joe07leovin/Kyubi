@@ -58,6 +58,12 @@ describe('Output map', () => {
     cy.contains('.map-cite', 'simulated-output@2').should('not.contain.text', m.notSigned);
     cy.get('.payload').contains('button', m.payload.arrived).should('have.attr', 'aria-pressed', 'true');
     cy.get('.payload-item').should('have.length.greaterThan', 0);
+    // What arrived pages through everything by the engine's cursor: older, then back.
+    cy.get('.payload-pager').contains('button', m.payload.newer).should('be.disabled');
+    cy.get('.payload-pager').contains('button', m.payload.older).click();
+    cy.get('.payload-pager').should('contain.text', 'Page 2');
+    cy.get('.payload-pager').contains('button', m.payload.newer).should('be.enabled').click();
+    cy.get('.payload-pager').should('contain.text', 'Page 1');
   });
 
   it('renames a table in place and shows why a name carries a suffix', () => {
