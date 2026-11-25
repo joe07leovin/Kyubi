@@ -162,9 +162,14 @@ const STEPS: readonly (readonly [string, () => void])[] = [
     cy.wait(2000);
     cy.get('body').then((body) => {
       const rows = body.find('tr').filter((_, e) => /AREA\d/.test(e.textContent));
+      // Each tag Kyubi is not sure of has a proposal, or says why not: a name its own check
+      // would refuse (a two-part name has no machine part) is not proposed, it says it is not
+      // complete. Never "nothing to go on".
       const proposed = rows.filter((_, e) => !e.textContent.includes('No proposal'));
-      cy.task('log', `names: ${String(rows.length)} rows, ${String(proposed.length)} with a proposal`);
-      expect(proposed.length, 'tags with a proposed name').to.be.greaterThan(0);
+      const incomplete = rows.filter((_, e) => e.textContent.includes('the name is not complete'));
+      cy.task('log', `names: ${String(rows.length)} rows, ${String(proposed.length)} with a proposal, ${String(incomplete.length)} not complete`);
+      expect(rows.length, 'tags Kyubi is not sure of').to.be.greaterThan(0);
+      expect(proposed.length + incomplete.length, 'tags with a proposal or the reason there is none').to.equal(rows.length);
     });
   }],
   ['15-model-names-confirmed', () => {

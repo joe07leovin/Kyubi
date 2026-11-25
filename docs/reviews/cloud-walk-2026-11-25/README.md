@@ -10,6 +10,29 @@ tags that fit are placed, Model › Names proposes the fifth, a person completes
 Model › Plant shows 3 machines in 2 places, Site › Out flows, and PostgreSQL holds typed rows for
 all 5 points. The first walk (13 of 18, below the table) is kept for comparison.
 
+## Fifth walk: the edit panel that closed by itself (main-work/edit-panel-race)
+
+The fourth walk's run 2 failed at step 06: Edit was clicked, then the panel was not open when
+Choose points was looked for. A race in the set-up screen, fixed at its cause; the walk's waits are
+unchanged. On main 6fc0a79d plus this branch, **3 runs in a row, 18 of 18 each**:
+
+| Run | Result | Names (step 14) | psql `site|box|rows` |
+|---|---|---|---|
+| 1 | **18 of 18** | 1 tag not sure of: no proposal, "the name is not complete" | `Example Plant|example-edge|380` |
+| 2 | **18 of 18** | the same | `Example Plant|example-edge|360` |
+| 3 | **18 of 18** | the same | `Example Plant|example-edge|370` |
+
+| Cause | Fix | Test |
+|---|---|---|
+| Adding a source is a chain of edits (add, then its settings and secrets). The draft is polled while the chain runs, so the new row and its Edit show ("Not tested") before the chain ends. The chain's end then closed "the open panel" (`setOpen(null)`), which by then was the panel the person had just opened with Edit. | Add already closes any open panel when it starts; its end now closes only its own new-connection form, never a panel opened since. | ConnectionStep.test: with the add's settings held by the engine, Edit on the new row opens its panel, and after the add ends it is still the same panel (fails before: the panel was gone). |
+
+Step 14 changed with main, not with this fix: since 1afe2458, Kyubi does not propose a name its
+own check would refuse. `AREA5/pHValue` (two parts, no machine part) now shows "No proposal" with
+"Unknown: the name is not complete" instead of a proposal that confirming refused. The walk now
+expects, for each tag Kyubi is not sure of, a proposal or that stated reason (never "nothing to go
+on"). The three runs before this change failed only there, 17 of 18 each, with step 06 passing.
+Step 15 is unchanged: the person opens Correct, gives the equipment and confirms.
+
 ## Fourth walk: the readings' site column (main-work/site-name-rows)
 
 Seen in the real plant's PostgreSQL: the readings table's `site` column held the collector's id
