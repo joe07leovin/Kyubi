@@ -592,37 +592,46 @@ impl Ports {
                     .selectable()
                     .into_iter()
                     .collect();
-            // The site's name fills the field the pack names for it (`site_field`), so every new
-            // tag starts in this site; other defaults are kept.
+            // What every new tag starts with: the site's name in the field the pack names for it
+            // (`site_field`) and the site's one value for each level that is not a column of every
+            // tag (the pack's own levels, by its data); other defaults are kept.
             let catalog =
                 kyubi_context::schema_pack::Catalog::load_with(&directory, &company, limit)?;
-            if let Some(name) = draft
-                .site_name
-                .as_deref()
-                .map(str::trim)
-                .filter(|n| !n.is_empty())
-                && let Ok(engine) = catalog.select(&kyubi_context::schema_pack::Selection {
-                    packs: vec![schema.clone()],
-                    ..Default::default()
-                })
-                && let Some(field) = engine
-                    .pack
-                    .card
-                    .as_ref()
-                    .map(|c| c.site_field.clone())
-                    .filter(|f| !f.is_empty())
-            {
-                let mut pairs: Vec<(String, String)> = next
+            if let Ok(engine) = catalog.select(&kyubi_context::schema_pack::Selection {
+                packs: vec![schema.clone()],
+                ..Default::default()
+            }) {
+                let mut pairs: std::collections::BTreeMap<String, String> = next
                     .values
                     .get("defaults")
                     .map_or("", String::as_str)
                     .split(';')
                     .filter_map(|p| p.split_once('='))
-                    .filter(|(k, _)| *k != field)
                     .map(|(k, v)| (k.to_owned(), v.to_owned()))
                     .collect();
-                pairs.push((field, name.replace([';', '='], " ")));
-                pairs.sort();
+                let plain = |v: &str| v.trim().replace([';', '='], " ");
+                if let Some(name) = draft
+                    .site_name
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|n| !n.is_empty())
+                    && let Some(field) = engine
+                        .pack
+                        .card
+                        .as_ref()
+                        .map(|c| c.site_field.clone())
+                        .filter(|f| !f.is_empty())
+                {
+                    pairs.insert(field, plain(name));
+                }
+                for level in engine.place_levels().into_iter().filter(|l| !l.per_tag) {
+                    match draft.site_levels.get(&level.field).map(|v| plain(v)) {
+                        Some(value) if !value.is_empty() => {
+                            pairs.insert(level.field, value);
+                        }
+                        _ => {}
+                    }
+                }
                 next.values.insert(
                     "defaults".into(),
                     pairs
@@ -842,6 +851,20 @@ impl Ports {
             if !fits {
                 return Err(api::Error::NotFound);
             }
+        }
+        // A site level must be one the chosen schema asks the site for.
+        if let api::SetupEdit::SiteLevel { level, .. } = &edit
+            && !self
+                .setup_choices(api::ReadBudget {
+                    items: std::num::NonZeroUsize::MAX,
+                    bytes: std::num::NonZeroUsize::MAX,
+                })?
+                .schemas
+                .iter()
+                .filter(|s| Some(&s.id) == draft.schema.as_ref())
+                .any(|s| s.site_levels.iter().any(|l| &l.field == level))
+        {
+            return Err(api::Error::NotFound);
         }
         if let api::SetupEdit::Schema { pack } = &edit
             && upload.is_none()

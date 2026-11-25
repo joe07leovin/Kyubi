@@ -4018,7 +4018,9 @@ fn site_tags_preselects_each_position_and_reads_the_measures() {
     let view = tag_pattern(&ports, None, api::TagShow::All);
     assert!(!view.levels.is_empty());
     let roles: Vec<&str> = view.positions.iter().map(|p| p.role.as_str()).collect();
-    assert_eq!(roles[1..], ["site", "", "area", "equipment", "signal"]);
+    // A complete chain of the schema's levels, right-aligned (the first part is the site-wide
+    // enterprise's one value).
+    assert_eq!(roles, ["", "site", "area", "unit", "equipment", "signal"]);
     let chosen: Vec<&str> = view
         .pattern
         .positions

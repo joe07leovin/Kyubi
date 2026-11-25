@@ -1221,6 +1221,10 @@ pub struct SetupDraft {
     /// The schema pack chosen to hold the site's context; None until chosen.
     #[serde(default)]
     pub schema: Option<String>,
+    /// The site's one value for each level of its schema that is not a column of every tag
+    /// (ISA-95's enterprise, say), by the level's field: new tags start with these.
+    #[serde(default)]
+    pub site_levels: BTreeMap<String, String>,
     /// The site template it was started from, if any.
     #[serde(default)]
     pub template: Option<String>,
@@ -1425,6 +1429,18 @@ pub struct SetupActiveConnection {
     pub points: Vec<String>,
 }
 
+/// A level of a schema the site gives one value for: its field and how people name it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SiteLevelChoice {
+    /// The level's field (the key the value is kept under).
+    pub field: String,
+    /// The words people use for it, from the pack.
+    pub label: String,
+    /// Whether a tag cannot be placed without it.
+    pub required: bool,
+}
+
 /// One edit a person makes to the set-up draft.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "edit", rename_all = "snake_case", deny_unknown_fields)]
@@ -1459,6 +1475,14 @@ pub enum SetupEdit {
     Schema {
         /// One of the engine's offered packs; the engine checks it is offered.
         pack: String,
+    },
+    /// Give the site's one value for a level of its schema that is not a column of every tag
+    /// (empty clears it). The engine checks the chosen schema has that level.
+    SiteLevel {
+        /// The level's field, as the schema choice lists it.
+        level: String,
+        /// The value, as typed; surrounding spaces are dropped.
+        value: String,
     },
     /// Add a source or an output on an installed package, with its declared defaults.
     Add {
@@ -1713,6 +1737,9 @@ pub struct SchemaChoice {
     pub measures: std::collections::BTreeMap<String, Vec<String>>,
     /// Its levels in order, by the pack's own column headers.
     pub levels: Vec<String>,
+    /// The levels the site gives one value for, not each tag (asked in set-up).
+    #[serde(default)]
+    pub site_levels: Vec<SiteLevelChoice>,
     /// How a value is named under it, from the pack's template and column examples.
     pub example: String,
     /// The catalogue category the pack files itself under, from its card.
@@ -1898,6 +1925,24 @@ impl SetupDraft {
                 }
                 next.schema = Some(pack.clone());
             }
+            SetupEdit::SiteLevel { level, value } => {
+                let value = value.trim();
+                if level.is_empty()
+                    || level.len() > max_bytes.get()
+                    || !level
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+                    || (!value.is_empty() && !plain_text(value, max_bytes.get()))
+                    || value.contains([';', '='])
+                {
+                    return Err(invalid);
+                }
+                if value.is_empty() {
+                    next.site_levels.remove(level);
+                } else {
+                    next.site_levels.insert(level.clone(), value.to_owned());
+                }
+            }
             SetupEdit::Add {
                 direction,
                 id,
@@ -2068,7 +2113,9 @@ impl SetupDraft {
             SetupEdit::SiteName { .. } | SetupEdit::Template { .. } | SetupEdit::Stack { .. } => {
                 "name"
             }
-            SetupEdit::Schema { .. } | SetupEdit::SchemaUpload { .. } => "schema",
+            SetupEdit::Schema { .. }
+            | SetupEdit::SchemaUpload { .. }
+            | SetupEdit::SiteLevel { .. } => "schema",
             SetupEdit::Add {
                 direction: Direction::Out,
                 ..
@@ -2366,6 +2413,7 @@ mod setup_tests {
             next,
             Ok(SetupDraft {
                 site_name: Some("Cork packaging".into()),
+                site_levels: BTreeMap::new(),
                 schema: None,
                 template: None,
                 stack: vec![],
@@ -3771,6 +3819,10 @@ pub struct TagPatternView {
     pub sources: Vec<String>,
     /// The levels a position can fill (the schema's columns).
     pub levels: Vec<ColumnView>,
+    /// The levels a tag cannot be placed without that the pattern does not fill and the site
+    /// has no value for: name a position as each, or give the site's value, before placing.
+    #[serde(default)]
+    pub missing: Vec<ColumnView>,
     /// The pattern in use (as sent, or as Kyubi read it).
     pub pattern: NamePattern,
     /// The positions with their values.

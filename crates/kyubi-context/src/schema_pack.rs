@@ -40,6 +40,20 @@ pub struct LevelRule {
     #[serde(default)]
     pub optional: bool,
 }
+/// One place level of the selected schema, as `Engine::place_levels` reads it from the pack.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlaceLevel {
+    /// Stable level identifier.
+    pub id: String,
+    /// The field that holds its value (a tag's column, or the site's default).
+    pub field: String,
+    /// The words people use for it: the level's label, else its column's header.
+    pub label: String,
+    /// Whether every tag has its own value (a column); otherwise the site has one for all.
+    pub per_tag: bool,
+    /// Whether a resolved tag needs a value for it.
+    pub required: bool,
+}
 /// Segment validation and normalization, owned by data rather than a named standard.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -810,6 +824,34 @@ impl Engine {
         };
         engine.mapping_schema()?;
         Ok(engine)
+    }
+    /// The selected pack's place levels, top first, as its data declares them: each level's
+    /// field, the words people use for it, whether a resolved tag needs it, and whether every
+    /// tag has its own value (a column) or the site has one value for all (asked in set-up).
+    pub fn place_levels(&self) -> Vec<PlaceLevel> {
+        self.pack
+            .levels
+            .iter()
+            .flatten()
+            .map(|level| {
+                let field = level.field.clone().unwrap_or_else(|| level.id.clone());
+                let column = self.columns().find(|c| c.name == field);
+                let column_required = column.is_some_and(|c| {
+                    c.required_always || c.required_for.iter().any(|id| self.active.contains(id))
+                });
+                PlaceLevel {
+                    id: level.id.clone(),
+                    label: level
+                        .label
+                        .clone()
+                        .or_else(|| column.map(|c| c.header.clone()))
+                        .unwrap_or_else(|| field.clone()),
+                    per_tag: column.is_some(),
+                    required: !level.optional || column_required,
+                    field,
+                }
+            })
+            .collect()
     }
     /// Applicable columns, ordered for stable mapping files.
     pub fn columns(&self) -> impl Iterator<Item = &Column> {

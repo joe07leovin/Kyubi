@@ -120,6 +120,22 @@ impl Ports {
             .cloned()
             .collect();
         let measure = |value: &str| measure_of(&p.ontology, &schema, value);
+        // From the pack's own data: the place levels a tag needs that the site has no value for
+        // (they must come from the names), and how people name the levels the site gives once.
+        let place = p.context.place_levels();
+        let defaults = p.context.defaults();
+        let has_default = |field: &str| defaults.get(field).is_some_and(|v| !v.trim().is_empty());
+        let needed: Vec<String> = place
+            .iter()
+            .filter(|l| l.per_tag && l.required && !has_default(&l.field))
+            .filter(|l| hierarchy.contains(&l.field))
+            .map(|l| l.field.clone())
+            .collect();
+        let site_wide: Vec<String> = place
+            .iter()
+            .filter(|l| !l.per_tag)
+            .map(|l| l.label.clone())
+            .collect();
         kyubi_front_door::tag_pattern::view(
             &items,
             &kyubi_front_door::tag_pattern::Ask {
@@ -135,6 +151,8 @@ impl Ports {
                 view: p.view,
                 hierarchy: &hierarchy,
                 measure: &measure,
+                needed: &needed,
+                site_wide: &site_wide,
             },
         )
     }
