@@ -475,9 +475,15 @@ fn a_tag_confirmed_where_kyubi_proposed_it_is_in_the_plant_model() {
     let rows = snapshot.rows();
     let point = rows.iter().find(|r| r.entity == "point");
     assert!(point.is_some(), "{rows:?}");
-    assert!(rows.iter().filter(|r| r.entity == "asset").count() >= 2, "{rows:?}");
+    assert!(
+        rows.iter().filter(|r| r.entity == "asset").count() >= 2,
+        "{rows:?}"
+    );
     // The meaning Kyubi guessed and nobody changed stays unknown.
-    assert_eq!(point.unwrap().fields.get("measure").cloned().flatten(), None);
+    assert_eq!(
+        point.unwrap().fields.get("measure").cloned().flatten(),
+        None
+    );
     // Not confirmed: nothing.
     row.status = "suggested".into();
     assert!(build(&row).rows().is_empty());
