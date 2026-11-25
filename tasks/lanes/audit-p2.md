@@ -47,3 +47,14 @@ Port the idea and its tests onto today's main; never merge the old branch. One b
 | rule-history-ui | Rules › History: why a version is as it is, compare any two, go back with approval; screenshots in the v27 style |
 
 ## (Parquet output moved to its own lane: tasks/lanes/parquet-output.md, another builder)
+
+## Result — N19 (candidate; mini gate queued)
+Cause: web ConnectionStep inferred lists from English help plus default samples, and String-coerced arbitrary array entries; empty Modbus groups [] were misclassified despite its Vec<Group> parser.
+Changed: SetupValueKind::List declares string/object element shape and uniqueness, host-validated inside existing byte budgets; 13 fields in 12 shipped packages explicitly migrated, including object Modbus groups and Telegraf points. No vendor/name/prose checks in shared runtime.
+Form: existing line editor for declared string lists only, accessible inline errors, invalid text retained, Save/Test/Add gated from actual values. No object-to-string coercion, trim/drop or object JSON rewrite; localized help shown unchanged. Existing text fields remain text.
+Tests: Rust empty string/object lists, localized declaration, CRLF, mixed shapes/controls/duplicates/oversize; Vitest all shipped declarations, locale/default independence, exact large-integer object transport, invalid value preservation and full normal-form refusal/correction/submission.
+Gate: queued on mini; no builds/tests on laptop. Editor rustfmt, TOML/source inspection and git diff --check only; compilation, frontend checks/browser walk and separate old-code execution remain unverified, not BUILT.
+Tutorial: docs/tutorials/typed-list-settings.md. Kyubi UI skill and supporting React/composition/UX skills consulted; no layout/theme/token changes or new dependencies.
+Design: retained the existing form and parser per closure; object lists keep their prior object-value editor, not a new raw-data flow or a string editor. A new structured object editor is outside this scoped transport fix.
+Safety: host repeats shape/byte/unique checks; declared values do not grant source/network/activation rights. Wire values remain JSON arrays and existing drafts/data are preserved.
+Limits: no throughput/platform/browser acceptance claim before queued proof; no arbitrary JSON Schema editor. Protocol-specific point/group checks remain in their adapters.

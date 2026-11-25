@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DraftConnection, SetupDraft, SetupDraftView } from '../../api/types';
+import type { DraftConnection, SetupDraft, SetupDraftView, SetupField } from '../../api/types';
 import { en } from '../../strings/en';
 import { expectAccessible } from '../../test/a11y';
 import { engineFor, ok, settings } from '../../test/fakeEngine';
@@ -498,5 +498,38 @@ describe('changing a configured source', () => {
     await waitFor(() => { expect(sent.length).toBeGreaterThan(0); });
     // Only the address goes: the port this person never touched is not sent back.
     expect(JSON.stringify(sent.at(-1)?.edit)).toContain('"values":{"host":"10.0.0.5"}');
+  });
+});
+
+describe('declared list settings', () => {
+  it('keeps localized list input editable, blocks invalid submissions and sends canonical values', async () => {
+    const list: SetupField = { id: 'targets', label: 'Point choices', help: 'Werte auswählen', required: true,
+      max_bytes: 256, default: '[]', draft: null, essential: true,
+      kind: { type: 'list', element: 'string', unique: true } };
+    const offer = { ...choices, adapters: choices.adapters.map((adapter) => ({ ...adapter,
+      setup: { ...adapter.setup, fields: [...adapter.setup.fields, list] } })) };
+    const engine = stateful(base);
+    const review = engine['/v1/set-up/review'];
+    const sent: Record<string, unknown>[] = [];
+    const { node } = engineFor({ ...engine, 'look:setup_choices': ok(offer),
+      '/v1/set-up/review': (body: Record<string, unknown>) => { sent.push(body); return review(body); } }, <SetupScreen />);
+    render(node);
+    const region = await addSource('press-list');
+    const entry = within(region).getByRole('textbox', { name: 'Point choices' });
+    const before = sent.length;
+    fireEvent.change(entry, { target: { value: '[{"not":"a text value"},1]' } });
+    expect((await within(region).findByRole('alert')).textContent).toContain(t.listStrings);
+    expect(entry.getAttribute('aria-invalid')).toBe('true');
+    expect((entry as HTMLTextAreaElement).value).toBe('[{"not":"a text value"},1]');
+    expect(within(region).getByRole('button', { name: t.save }).hasAttribute('disabled')).toBe(true);
+    expect(within(region).getByRole('button', { name: t.test }).hasAttribute('disabled')).toBe(true);
+    expect(sent).toHaveLength(before);
+    fireEvent.change(entry, { target: { value: 'A\r\nB\r\n' } });
+    await waitFor(() => { expect(within(region).queryByRole('alert')).toBeNull(); });
+    fireEvent.click(within(region).getByRole('button', { name: t.save }));
+    await waitFor(() => { expect(sent.some((request) => {
+      const edit = request.edit as { readonly edit?: string; readonly values?: Record<string, string> };
+      return edit.edit === 'settings' && edit.values?.targets === '["A","B"]';
+    })).toBe(true); });
   });
 });

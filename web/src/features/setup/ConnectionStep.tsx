@@ -199,8 +199,8 @@ function NewConnection({ direction, pack, taken, edit, onAdded, onCancel }: {
   const [name, setName] = useState(() => freeName(pack, taken));
   const fields = pack.setup.fields;
   const [invalid, setInvalid] = useState<Record<string, boolean>>({});
-  const hasInvalid = Object.values(invalid).some(Boolean);
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(fields.filter((f) => f.kind.type !== 'reference' && !isFileField(f)).map((f) => [f.id, f.default ?? ''])));
+  const hasInvalid = Object.values(invalid).some(Boolean) || fields.some((field) => listProblem(field, values[field.id] ?? '') !== null);
   const [secrets, setSecrets] = useState<Record<string, string>>({});
   const [pems, setPems] = useState<Record<string, string>>({});
   const local = name !== freeName(pack, taken) || Object.entries(values).some(([id, value]) => value !== (fields.find((field) => field.id === id)?.default ?? ''));
@@ -256,85 +256,98 @@ function NewConnection({ direction, pack, taken, edit, onAdded, onCancel }: {
   );
 }
 
-/** A field whose package words say it holds a JSON array (topic filters, addresses): typed one
- * per line here, sent as the package's JSON array. */
+/** A declared text-entry list uses the existing line editor. Object lists keep their objects. */
 export function isListField(field: SetupField): boolean {
-  if (field.kind.type !== 'text' || !/^JSON array\b/u.test(field.help)) {
-    return false;
-  }
-  // Lines are words: an array of objects (telegraf's measurement, tags and field) stays as written.
-  try {
-    const parsed: unknown = JSON.parse(field.default ?? '[]');
-    return Array.isArray(parsed) && parsed.every((x) => typeof x === 'string');
-  } catch {
-    return false;
-  }
+  return field.kind.type === 'list' && field.kind.element === 'string';
 }
 
-/** A list field's value as its package takes it: a JSON array of the entries, each trimmed,
- * empty ones dropped, whether the value came as that array or as lines typed or drafted. */
-export function asList(value: string): string {
-  let entries: string[];
+/** Entries typed as lines or pasted as an array; malformed/mixed arrays never become strings. */
+export function typedLines(text: string): string[] | null {
+  if (text.trim().startsWith('[')) {
+    try {
+      const parsed: unknown = JSON.parse(text);
+      return Array.isArray(parsed) && parsed.every((entry) => typeof entry === 'string') ? parsed : null;
+    } catch { return null; }
+  }
+  return text.split(/\r\n|\r|\n/u).filter((line, at, all) => !(line === '' && at === all.length - 1));
+}
+
+/** Canonical transport text, preserving entries exactly; invalid input remains an edit. */
+export function asList(value: string): string | null {
+  const entries = typedLines(value);
+  return entries === null ? null : JSON.stringify(entries);
+}
+
+/** Safe display: objects/numbers are never coerced into line entries. */
+export function linesOf(value: string): string[] {
+  if (value === '') { return []; }
   try {
     const parsed: unknown = JSON.parse(value);
-    entries = Array.isArray(parsed) ? parsed.map(String) : value.split(/\r?\n/u);
-  } catch {
-    entries = value.split(/\r?\n/u);
-  }
-  return JSON.stringify(entries.map((e) => e.trim()).filter((e) => e !== ''));
+    return Array.isArray(parsed) && parsed.every((entry) => typeof entry === 'string') ? parsed : [value];
+  } catch { return [value]; }
 }
 
-/** The values to send: every list field as its package's JSON array; the rest as typed. */
-export function sendable(fields: readonly SetupField[], values: Readonly<Record<string, string>>): Record<string, string> {
-  const lists = new Set(fields.filter(isListField).map((f) => f.id));
-  return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, lists.has(k) && v !== '' ? asList(v) : v]));
-}
-
-/** The lines a list value holds (its JSON array), or the text as one line when it is not one. */
-export function linesOf(value: string): string[] {
-  try {
-    const parsed: unknown = JSON.parse(value === '' ? '[]' : value);
-    return Array.isArray(parsed) ? parsed.map(String) : [value];
-  } catch {
-    return [value];
-  }
-}
-
-/** Why each line cannot be one entry, in plain words; empty when all are fine. */
-export function lineProblems(lines: readonly string[]): string[] {
+/** Why a line cannot be an entry. Uniqueness comes from the package declaration. */
+export function lineProblems(lines: readonly string[], unique: boolean): string[] {
   const seen = new Set<string>();
   return lines.flatMap((line, at) => {
-    const entry = line.trim();
-    const why = entry === '' ? t.lineEmpty : entry !== line ? t.lineSpaces : seen.has(entry) ? t.lineTwice : null;
-    seen.add(entry);
+    const why = line === '' ? t.lineEmpty : line.trim() !== line ? t.lineSpaces
+      : /\p{Cc}/u.test(line) ? t.listStrings : unique && seen.has(line) ? t.lineTwice : null;
+    seen.add(line);
     return why === null ? [] : [t.lineProblem(at + 1, why)];
   });
 }
 
-/** The entries typed in a list box: one per line (Windows line ends too), or, when the whole
- * text is a JSON array (pasted from a package's own settings), its entries. */
-export function typedLines(text: string): string[] {
-  const whole = text.trim();
-  if (whole.startsWith('[')) {
-    try {
-      const parsed: unknown = JSON.parse(whole);
-      if (Array.isArray(parsed)) { return parsed.map(String); }
-    } catch { /* not an array: read as lines */ }
+/** Validate without changing the person's text; the engine repeats the declared shape check. */
+export function listProblem(field: SetupField, value: string): string | null {
+  if (field.kind.type !== 'list' || value === '') { return null; }
+  if (value.length > field.max_bytes) { return t.listBytes(field.max_bytes); }
+  if (field.kind.element === 'string') {
+    const entries = typedLines(value);
+    if (entries === null) { return t.listStrings; }
+    const encoded = JSON.stringify(entries);
+    if (new TextEncoder().encode(encoded).length > field.max_bytes) { return t.listBytes(field.max_bytes); }
+    return lineProblems(entries, field.kind.unique)[0] ?? null;
   }
-  return text.split(/\r?\n/u).filter((line, at, all) => !(line === '' && at === all.length - 1));
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!Array.isArray(parsed) || !parsed.every((entry) => typeof entry === 'object' && entry !== null && !Array.isArray(entry))) {
+      return t.listObjects;
+    }
+    if (new TextEncoder().encode(value).length > field.max_bytes) { return t.listBytes(field.max_bytes); }
+    // Keep object bytes verbatim: parsing must not round large integers or rewrite their fields.
+    return null;
+  } catch { return t.listObjects; }
+}
+
+/** Only explicitly declared string lists are serialized as lines, never prose/default samples. */
+export function sendable(fields: readonly SetupField[], values: Readonly<Record<string, string>>): Record<string, string> {
+  const lists = new Map(fields.filter(isListField).map((field) => [field.id, field]));
+  return Object.fromEntries(Object.entries(values).map(([key, value]) => {
+    const field = lists.get(key);
+    return [key, field !== undefined && value !== '' && listProblem(field, value) === null ? asList(value) ?? value : value];
+  }));
 }
 
 function ListField({ id, field, value, onChange }: { readonly id: string; readonly field: SetupField; readonly value: string; readonly onChange: (v: string) => void }) {
-  const [text, setText] = useState(() => linesOf(value).join('\n'));
-  const lines = typedLines(text);
-  const problems = lineProblems(lines);
+  const [shown, setShown] = useState(() => ({ source: value, text: linesOf(value).join('\n') }));
+  if (shown.source !== value) { setShown({ source: value, text: linesOf(value).join('\n') }); }
+  const text = shown.source === value ? shown.text : linesOf(value).join('\n');
+  const lines = text.length <= field.max_bytes ? typedLines(text) : null;
+  const problem = listProblem(field, text);
   return (
     <div className="field-with-help">
       <label htmlFor={id}><Truncate text={field.label} /></label>
-      <textarea id={id} className="input" {...TECHNICAL} rows={Math.min(LIST_ROWS.most, Math.max(LIST_ROWS.least, lines.length + 1))} value={text} required={field.required}
-        onChange={(e) => { setText(e.target.value); onChange(asList(JSON.stringify(typedLines(e.target.value)))); }} />
-      <p className="help">{t.onePerLine} {field.help.replace(/^JSON array[;,.]?\s*/u, '')}</p>
-      {problems.map((why) => <p key={why} className="field-problem" role="alert">{why}</p>)}
+      <textarea id={id} className="input" {...TECHNICAL} rows={Math.min(LIST_ROWS.most, Math.max(LIST_ROWS.least, (lines?.length ?? 0) + 1))} value={text} required={field.required}
+        aria-invalid={problem !== null} aria-describedby={problem === null ? `${id}-help` : `${id}-help ${id}-problem`}
+        onChange={(e) => {
+          const raw = e.target.value;
+          const next = raw.length > field.max_bytes ? raw : asList(raw) ?? raw;
+          setShown({ source: next, text: raw });
+          onChange(next);
+        }} />
+      <p id={`${id}-help`} className="help">{t.onePerLine} {field.help}</p>
+      {problem === null ? null : <p id={`${id}-problem`} className="field-problem" role="alert">{problem}</p>}
     </div>
   );
 }
@@ -482,8 +495,8 @@ function Connection({ connection, direction, pack, edit }: {
   const secret = fields.filter((f) => f.kind.type === 'reference');
   const shown = (k: string) => connection.values[k] ?? plain.find((f) => f.id === k)?.default ?? '';
   const [invalid, setInvalid] = useState<Record<string, boolean>>({});
-  const hasInvalid = Object.values(invalid).some(Boolean);
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(plain.map((f) => [f.id, shown(f.id)])));
+  const hasInvalid = Object.values(invalid).some(Boolean) || plain.some((field) => listProblem(field, values[field.id] ?? '') !== null);
   // What each field held when this person began (UX-03): only fields they changed are sent; a
   // field they left follows the draft; a field the draft changed under their edit is a conflict.
   const [base, setBase] = useState<Record<string, string>>(() => Object.fromEntries(plain.map((f) => [f.id, shown(f.id)])));
@@ -502,7 +515,7 @@ function Connection({ connection, direction, pack, edit }: {
   const dirty = Object.keys(changed).length > 0 && conflicts.length === 0;
   useMarkDraft('connection-settings', dirty || conflicts.length > 0);
   const test = connection.test;
-  const save = () => { edit.submit({ edit: 'settings', id: connection.id, values: changed }, () => undefined); };
+  const save = () => { if (!hasInvalid) { edit.submit({ edit: 'settings', id: connection.id, values: changed }, () => undefined); } };
   const run = (what: 'test' | 'browse') => {
     if (hasInvalid) { return; }
     if (dirty) {
@@ -546,7 +559,7 @@ function Connection({ connection, direction, pack, edit }: {
       ))}
       <div className="cfg-acts">
         <span className="acts">
-          <Button className="btn-2" disabled={edit.busy || conflicts.length > 0} busy={edit.running === 'test'} onClick={() => { run('test'); }}>{direction === 'in' ? t.test : t.check}</Button>
+          <Button className="btn-2" disabled={hasInvalid || edit.busy || conflicts.length > 0} busy={edit.running === 'test'} onClick={() => { run('test'); }}>{direction === 'in' ? t.test : t.check}</Button>
           {edit.running === 'test' || edit.running === 'browse' ? <span className="help" role="status">{edit.progress === null || edit.progress === 0 ? t.connecting : t.listening(edit.progress)}</span> : null}
           {test === null ? <span className="help">{direction === 'in' ? t.testHelp : t.checkHelp}</span> : (
             <span className={test.ok ? 'state state-ok' : 'field-problem'} role="status">
@@ -599,7 +612,7 @@ function Field({ id, field, value, onChange, onInvalid, connection }: { readonly
   }
   return (
     <div className="field-with-help">
-      <TextField id={id} label={<Truncate text={field.label} />} value={value} onChange={onChange} required={field.required} technical />
+      <TextField id={id} label={<Truncate text={field.label} />} value={value} onChange={onChange} error={listProblem(field, value)} required={field.required} technical />
       {help === '' ? null : <p className="help">{help}</p>}
       {field.draft === null || connection === undefined ? null : <FieldAsk id={id} connection={connection} field={field} onDraft={onChange} />}
     </div>

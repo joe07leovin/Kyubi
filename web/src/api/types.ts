@@ -360,6 +360,7 @@ export type FieldKind =
   | { readonly type: 'decimal'; readonly min: number; readonly max: number; readonly unit: string }
   | { readonly type: 'boolean' }
   | { readonly type: 'choice'; readonly options: readonly { readonly value: string; readonly label: string }[] }
+  | { readonly type: 'list'; readonly element: 'string' | 'object'; readonly unique: boolean }
   | { readonly type: 'reference' };
 
 export interface SetupField {

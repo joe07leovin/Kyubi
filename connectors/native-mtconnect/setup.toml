@@ -23,3 +23,7 @@ help = "JSON array of protocol addresses; Browse discovers supported points"
 required = true
 max_bytes = 4096
 default = "[\"temp\"]"
+[fields.kind]
+type = "list"
+element = "string"
+unique = true
