@@ -387,6 +387,34 @@ impl<'a> From<&'a EdgeId> for Writer<'a> {
         }
     }
 }
+/// "What arrived" at one output: its package opens the target as the running output would,
+/// reads back what landed (newest first, at most `limit`, after page `after`) and closes.
+/// Nothing is delivered and no position changes.
+///
+/// # Errors
+/// The package cannot read its target back, or the target cannot be opened.
+pub async fn arrived(
+    config: &Path,
+    launch: kyubi_config::installed_sources::Launch,
+    provider: &dyn CredentialProvider,
+    owners: &kyubi_core::KindOwners,
+    limit: std::num::NonZeroUsize,
+    after: Option<String>,
+) -> Result<(
+    Vec<kyubi_adapter_contract::adapter_sink::ArrivedItem>,
+    Option<String>,
+)> {
+    let policy = crate::settings::effective(config)?;
+    let edge = crate::channels::Channels::load(config)?.edge_id(None)?;
+    let admission = Arc::new(kyubi_process::Admission::new(
+        policy.runtime.max_source_workers,
+    )?);
+    let root = std::path::absolute(crate::state::dir(config).join(DIR))?;
+    let (host, _) = host(&edge, launch, provider, &root, vec![], admission, owners)?;
+    Ok(host
+        .arrived(&kyubi_core::LogId::raw(edge), limit, after)
+        .await?)
+}
 /// Resolve one pinned package. Same composition is used by review/test and running delivery.
 pub fn host<'a>(
     writer: impl Into<Writer<'a>>,

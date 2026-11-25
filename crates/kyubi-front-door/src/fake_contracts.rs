@@ -47,6 +47,47 @@ pub(crate) fn view() -> Result<OutputContractsView, Error> {
     Ok(OutputContractsView { outputs })
 }
 
+/// The simulated "What arrived": EXAMPLE rows for a SQL output, a plain refusal for one that
+/// cannot read back (as the real packages answer), paged by the shipped settings.
+pub(crate) fn arrived(
+    output: &str,
+    after: Option<&str>,
+) -> Result<kyubi_engine_api::OutputArrivedView, Error> {
+    let settings = Settings::shipped().map_err(|_| Error::Unavailable)?;
+    let limit = settings.arrived.default.min(settings.arrived.max);
+    if output.contains("mqtt") {
+        return Ok(kyubi_engine_api::OutputArrivedView {
+            output: output.to_owned(),
+            items: vec![],
+            next: None,
+            unavailable: Some(
+                "an MQTT broker keeps no history to read back; subscribe to the output's topics to see what arrives".into(),
+            ),
+        });
+    }
+    let total = 120usize;
+    let skip: usize = after
+        .map_or(Ok(0), str::parse)
+        .map_err(|_| Error::InvalidRequest)?;
+    let items = (skip..total.min(skip + limit))
+        .map(|i| kyubi_engine_api::ArrivedRow {
+            place: "example_readings".into(),
+            text: format!(
+                r#"{{"log_id":"EXAMPLE","position":{},"point":"EXAMPLE-P-101/speed","value_f64":{}}}"#,
+                total - i,
+                1480 + (i % 7)
+            ),
+        })
+        .collect::<Vec<_>>();
+    let next = (skip + items.len() < total).then(|| (skip + items.len()).to_string());
+    Ok(kyubi_engine_api::OutputArrivedView {
+        output: output.to_owned(),
+        items,
+        next,
+        unavailable: None,
+    })
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {

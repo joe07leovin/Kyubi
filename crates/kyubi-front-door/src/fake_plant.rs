@@ -583,6 +583,10 @@ impl Plant {
             LookQuery::OutputContracts {} => {
                 crate::fake_contracts::view().map(LookReply::OutputContracts)
             }
+            LookQuery::OutputArrived { output, after } => {
+                crate::fake_contracts::arrived(output, after.as_deref())
+                    .map(LookReply::OutputArrived)
+            }
             LookQuery::Screens {} => Ok(LookReply::Screens(ScreenSettings {
                 refresh_ms: self.settings.refresh_ms,
                 page_items: self.settings.page_items.min(budget.items),

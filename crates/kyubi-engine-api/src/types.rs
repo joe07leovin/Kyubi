@@ -378,6 +378,14 @@ pub enum LookQuery {
     Screens {},
     /// Every output's mapping contract, fit, map and pause.
     OutputContracts {},
+    /// What actually landed at one output's target, newest first, bounded and paged.
+    OutputArrived {
+        /// The output.
+        output: String,
+        /// The page token a previous answer gave; absent for the newest page.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        after: Option<String>,
+    },
     /// Sources and whether each is reading.
     Sources {},
     /// Latest reading or declared gap per point.
@@ -611,6 +619,7 @@ impl LookQuery {
             | Self::Lag {}
             | Self::Screens {}
             | Self::OutputContracts {}
+            | Self::OutputArrived { .. }
             | Self::Sources {}
             | Self::SetupDraft {}
             | Self::Viewer {}
@@ -703,6 +712,8 @@ pub enum LookReply {
     Screens(ScreenSettings),
     /// Every output's mapping contract.
     OutputContracts(crate::OutputContractsView),
+    /// What landed at one output.
+    OutputArrived(crate::OutputArrivedView),
     /// Sources.
     Sources(SourcesView),
     /// Latest readings.
@@ -789,6 +800,7 @@ impl LookReply {
                 | (LookQuery::ReadLog { .. }, Self::Log(_))
                 | (LookQuery::Screens {}, Self::Screens(_))
                 | (LookQuery::OutputContracts {}, Self::OutputContracts(_))
+                | (LookQuery::OutputArrived { .. }, Self::OutputArrived(_))
                 | (LookQuery::Sources {}, Self::Sources(_))
                 | (LookQuery::Readings { .. }, Self::Readings(_))
                 | (LookQuery::Plant { .. }, Self::Plant(_))
@@ -873,6 +885,7 @@ impl LookReply {
             Self::Packages(v) => v.bundled.len().max(v.last.len()),
             Self::Documents(v) => v.documents.len().max(v.passages.len()),
             Self::OutputContracts(v) => v.outputs.len(),
+            Self::OutputArrived(v) => v.items.len(),
             Self::RegisterMap(v) => v.proposals.len(),
             Self::Health(_) | Self::Screens(_) | Self::SetupDraft(_) => 0,
         }

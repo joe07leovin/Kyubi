@@ -1,6 +1,6 @@
 // The one checked boundary: every byte from the engine is parsed here into the types in
 // types.ts or refused. Type assertions are allowed in this file only, and only after a check.
-import type { SiteLevelChoice, DraftCertificate, ContractLine, ContractView, FitView, MapField, MapPart, OutputContractView, OutputContractsView,
+import type { SiteLevelChoice, DraftCertificate, ContractLine, ContractView, FitView, MapField, MapPart, ArrivedRow, OutputArrivedView, OutputContractView, OutputContractsView,
   NamePattern, PatternPosition, PatternValue, PatternColumn, MeasureProposal, PositionProposal, PatternRow, TagPatternView, SyntaxToken, SyntaxDiagnostic, SyntaxSuggestion, SyntaxView,
   GroupBy,
   NameGroup,
@@ -749,6 +749,12 @@ const fitView: Decoder<FitView> = (value, path) => {
       throw new ShapeError(`${path}.state`);
   }
 };
+export const outputArrivedView = object<OutputArrivedView>({
+  output: text,
+  items: list(object<ArrivedRow>({ place: text, text })),
+  next: nullable(text),
+  unavailable: nullable(text),
+});
 export const outputContractsView = object<OutputContractsView>({
   outputs: list(object<OutputContractView>({
     output: text, contract: nullable(contractView), fit: fitView, proposal: nullable(contractView), paused: nullable(text),

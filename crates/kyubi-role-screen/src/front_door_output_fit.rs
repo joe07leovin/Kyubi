@@ -119,6 +119,80 @@ impl Ports {
         Ok(out)
     }
 
+    /// What actually landed at `output`'s target, newest first: its package reads it back
+    /// (bounded by the output-mapping settings: 50 by default, a hard upper bound, paged).
+    /// A package that cannot read back says why, in plain words; nothing is changed.
+    pub(crate) fn arrived_view(
+        &self,
+        output: &str,
+        after: Option<String>,
+    ) -> Result<api::OutputArrivedView, api::Error> {
+        let (_, settings) =
+            kyubi_collector::output_contracts::library().map_err(|_| api::Error::Unavailable)?;
+        let limit = std::num::NonZeroUsize::new(settings.arrived.default.min(settings.arrived.max))
+            .ok_or(api::Error::Unavailable)?;
+        let credentials = kyubi_base::secrets::resolver(&self.config);
+        let read = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|_| api::Error::Unavailable)
+            .map(|runtime| {
+                runtime.block_on(async {
+                    let candidate = kyubi_base::connections::exported(&self.config)?;
+                    let text = toml::to_string_pretty(&candidate)?;
+                    let (_, launches, _) = kyubi_base::connections::review_candidate(
+                        &self.config,
+                        candidate,
+                        text,
+                        credentials.as_ref(),
+                    )?;
+                    let launch = launches
+                        .into_iter()
+                        .find(|l| {
+                            l.connection.id == output
+                                && l.connection.resource
+                                    == kyubi_adapter_contract::adapter::ResourceKind::Sink
+                        })
+                        .ok_or_else(|| {
+                            anyhow::anyhow!("no output named {output} is configured here")
+                        })?;
+                    kyubi_collector::run_kokonoe::arrived(
+                        &self.config,
+                        launch,
+                        credentials.as_ref(),
+                        &self.owners,
+                        limit,
+                        after,
+                    )
+                    .await
+                })
+            })?;
+        Ok(match read {
+            Ok((items, next)) => api::OutputArrivedView {
+                output: output.to_owned(),
+                items: items
+                    .into_iter()
+                    .map(|i| api::ArrivedRow {
+                        place: i.place,
+                        text: i.text,
+                    })
+                    .collect(),
+                next,
+                unavailable: None,
+            },
+            Err(error) => {
+                let why = format!("{error:#}").replace(['\r', '\n'], " ");
+                tracing::info!("What arrived at {output}: {why}");
+                api::OutputArrivedView {
+                    output: output.to_owned(),
+                    items: Vec::new(),
+                    next: None,
+                    unavailable: Some(why),
+                }
+            }
+        })
+    }
+
     /// Every output's contract as the screens show it: its map, its lines, the fit now, the
     /// change Kyubi proposes when the model grew (never applied by itself), and why its host
     /// holds deliveries when the contract broke.

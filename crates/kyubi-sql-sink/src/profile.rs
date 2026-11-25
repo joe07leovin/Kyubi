@@ -1426,6 +1426,82 @@ mod register_tests {
         row.position = position.into();
         row
     }
+    #[derive(Default)]
+    struct Rows {
+        sent: Vec<String>,
+        rows: Vec<String>,
+    }
+    #[async_trait]
+    impl Database for Rows {
+        fn binds(&self) -> bool {
+            true
+        }
+        async fn statement(&mut self, sql: &str) -> Result<(), Error> {
+            self.sent.push(sql.into());
+            Ok(())
+        }
+        async fn scalar(&mut self, sql: &str) -> Result<Option<String>, Error> {
+            let offset: usize = sql
+                .rsplit("OFFSET ")
+                .next()
+                .and_then(|t| t.split(')').next())
+                .and_then(|t| t.trim().parse().ok())
+                .unwrap_or(usize::MAX);
+            Ok(self.rows.iter().rev().nth(offset).cloned())
+        }
+    }
+    #[tokio::test]
+    async fn a_changed_contract_line_adds_its_column_and_what_arrived_reads_back_newest_first() {
+        let plan: SqlPlan =
+            toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml")).unwrap();
+        let layout = crate::layout::Layout::parse(include_str!("../layouts/default.toml")).unwrap();
+        let driver = Rows {
+            rows: (1..=5).map(|i| format!("{{\"position\":{i}}}")).collect(),
+            ..Rows::default()
+        };
+        let mut database = Planned::with_layout(driver, plan, layout, "fixture").unwrap();
+        let line = |part: &str, field: &str| kyubi_adapter_contract::adapter_sink::MappedLine {
+            part: part.into(),
+            field: field.into(),
+        };
+        database
+            .map(&[
+                line("value", "reading.measured"),
+                line("signal", "reading.tag"),
+            ])
+            .await
+            .unwrap();
+        assert!(
+            database
+                .driver
+                .sent
+                .iter()
+                .any(|s| s.contains("ADD COLUMN IF NOT EXISTS measured")),
+            "{:?}",
+            database.driver.sent
+        );
+        assert!(database.layout.names().contains(",tag,"));
+        // The same lines again change nothing.
+        let sent = database.driver.sent.len();
+        database
+            .map(&[
+                line("value", "reading.measured"),
+                line("signal", "reading.tag"),
+            ])
+            .await
+            .unwrap();
+        assert_eq!(database.driver.sent.len(), sent);
+        let two = std::num::NonZeroUsize::new(2).unwrap();
+        let (first, next) = database.arrived(two, None).await.unwrap();
+        assert_eq!(
+            first.iter().map(|i| i.text.as_str()).collect::<Vec<_>>(),
+            ["{\"position\":5}", "{\"position\":4}"]
+        );
+        let (_, next) = database.arrived(two, next).await.unwrap();
+        let (last, end) = database.arrived(two, next).await.unwrap();
+        assert_eq!(last.len(), 1);
+        assert!(end.is_none());
+    }
     #[tokio::test]
     async fn a_channel_is_registered_once_and_forgotten_when_its_transaction_rolls_back() {
         let plan: SqlPlan =

@@ -3,7 +3,7 @@
 // here; it is reviewed and applied as the contract's next version. The fit says whether the
 // output takes everything the model holds; a pause says why the host holds its deliveries.
 import { useState } from 'react';
-import type { OutputContractView, FitView } from '../../api/types';
+import type { ArrivedRow, OutputContractView, FitView } from '../../api/types';
 import { useEngine, usePoll } from '../../app/engine';
 import { refusedText, useEngineChange } from '../../app/change';
 import { within } from '../../lib/timers';
@@ -35,7 +35,43 @@ function fitText(fit: FitView): string {
 export function OutputContract({ output }: { readonly output: string }) {
   const [polled, reload] = usePoll((client, signal) => client.outputContracts(signal), 'output-contracts');
   const view = polled.kind === 'ready' ? polled.data.outputs.find((o) => o.output === output) ?? null : null;
-  return view === null ? null : <ContractMap view={view} reload={reload} />;
+  return view === null ? null : <><ContractMap view={view} reload={reload} /><Arrived output={output} /></>;
+}
+
+/** What actually landed at the target, read back on request (it starts the output's package):
+ * newest first, one page at a time, never polled. */
+export function Arrived({ output }: { readonly output: string }) {
+  const { client } = useEngine();
+  const [busy, setBusy] = useState(false);
+  const [rows, setRows] = useState<readonly ArrivedRow[] | null>(null);
+  const [next, setNext] = useState<string | null>(null);
+  const [said, setSaid] = useState<string | null>(null);
+  const read = (after: string | null) => {
+    if (busy) {
+      return;
+    }
+    setBusy(true);
+    void client.outputArrived(output, after)
+      .then((view) => {
+        setSaid(view.unavailable);
+        setRows((before) => (after === null ? view.items : [...(before ?? []), ...view.items]));
+        setNext(view.next);
+      }, () => { setSaid(en.refused.unavailable); })
+      .finally(() => { setBusy(false); });
+  };
+  const a = c.arrived;
+  return (
+    <Plate title={a.title} className="arrived" action={<Button busy={busy} onClick={() => { read(null); }}>{a.read}</Button>}>
+      <p className="caption">{a.note}</p>
+      {said === null ? null : <p className="contract-fit" {...tone('warn')} role="status">{said}</p>}
+      {rows === null ? null : rows.length === 0 && said === null ? <p>{a.empty}</p> : (
+        <ol className="arrived-rows">
+          {rows.map((row, index) => <li key={`${row.place}#${String(index)}`}><span className="caption">{row.place}</span><code>{row.text}</code></li>)}
+        </ol>
+      )}
+      {next === null ? null : <Button busy={busy} onClick={() => { read(next); }}>{a.older}</Button>}
+    </Plate>
+  );
 }
 
 export function ContractMap({ view, reload }: { readonly view: OutputContractView; readonly reload: () => void }) {

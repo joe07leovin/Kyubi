@@ -584,6 +584,9 @@ fn samples() -> serde_json::Value {
         }, OutputContractView {
             output: "example-kafka".into(), contract: None, fit: FitView::TakesEverything {}, proposal: None, paused: None, parts: vec![], fields: vec![],
         }] },
+        "output_arrived_query": LookQuery::OutputArrived { output: "example-db".into(), after: Some("50".into()) },
+        "output_arrived": OutputArrivedView { output: "example-db".into(), items: vec![ArrivedRow { place: "example_readings".into(), text: "{\"position\":120,\"value_f64\":1482}".into() }], next: Some("100".into()), unavailable: None },
+        "output_arrived_unavailable": OutputArrivedView { output: "example-uns".into(), items: vec![], next: None, unavailable: Some("an MQTT broker keeps no history to read back".into()) },
         "learning_changes": [
             LearningChangeRequest { resource: LearningResource::Pack, candidate: Artifact { id: name("energy-per-machine"), digest: digest() }, change: LearningChange::Train {} },
             LearningChangeRequest { resource: LearningResource::Model, candidate: Artifact { id: name("energy-per-machine-v2-0011aabb"), digest: digest() }, change: LearningChange::Approve {} },

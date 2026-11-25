@@ -1505,6 +1505,9 @@ button.rel-box:focus-visible { outline: var(--focus) solid var(--blued); outline
 /* What goes where (output mapping): Kyubi's model left, the output's fields right, one line
    between each mapped pair. States by tint only. */
 .contract-fit, .contract-paused, .contract-proposal { padding: var(--space-2) var(--space-3); border-radius: var(--radius-card); margin: 0 0 var(--space-2); }
+.arrived-rows { list-style: none; margin: 0 0 var(--space-3); padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.arrived-rows li { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) var(--space-3); background: var(--layer-inset); border-radius: var(--radius-card); }
+.arrived-rows code { font-family: var(--font-data); overflow-wrap: anywhere; }
 .contract-fit[data-tone='ok'] { background: var(--tint-ok); }
 .contract-fit[data-tone='warn'], .contract-proposal[data-tone='warn'] { background: var(--tint-warning); }
 .contract-fit[data-tone='fault'], .contract-paused[data-tone='fault'] { background: var(--tint-error); }

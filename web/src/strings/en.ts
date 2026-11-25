@@ -1060,6 +1060,13 @@ export const en = {
     stillRaw: 'No values to draw yet: these readings are still raw.',
   },
   contract: {
+    arrived: {
+      title: 'What arrived',
+      read: 'Read what arrived',
+      older: 'Older',
+      empty: 'Nothing has arrived yet.',
+      note: 'Read back from the target itself, newest first. Nothing is changed.',
+    },
     title: 'What goes where',
     model: 'Kyubi model', output: 'This output',
     cite: (cite: string) => `Contract ${cite}`,

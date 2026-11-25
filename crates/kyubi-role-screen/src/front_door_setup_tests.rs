@@ -1452,3 +1452,29 @@ fn an_outputs_contract_is_shown_with_its_map_and_a_line_changes_it_through_revie
         );
     });
 }
+
+#[test]
+fn what_arrived_at_an_output_that_is_not_configured_says_so_plainly_and_changes_nothing() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    let reply = ports
+        .look_now(
+            api::LookQuery::OutputArrived {
+                output: "example-missing".into(),
+                after: None,
+            },
+            budget(),
+        )
+        .unwrap();
+    let api::LookReply::OutputArrived(view) = reply else {
+        panic!("{reply:?}")
+    };
+    assert!(view.items.is_empty() && view.next.is_none());
+    assert!(
+        view.unavailable
+            .as_deref()
+            .is_some_and(|why| why.contains("example-missing")),
+        "{view:?}"
+    );
+}

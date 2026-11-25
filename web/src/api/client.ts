@@ -16,6 +16,7 @@ import type {
   AskSetupView,
   PackagesView,
   OutputContractsView,
+  OutputArrivedView,
   UploadView,
   SchemaNamesView,
   SchemasView,
@@ -344,6 +345,9 @@ export class Client {
   }
 
   /** Every output's mapping contract: its map, lines, fit, proposal and pause. */
+  outputArrived(output: string, after: string | null, signal: AbortSignal | null = null): Promise<OutputArrivedView> {
+    return this.look({ operation: 'output_arrived', output, ...(after === null ? {} : { after }) }, d.outputArrivedView, signal);
+  }
   outputContracts(signal: AbortSignal | null = null): Promise<OutputContractsView> {
     return this.look({ operation: 'output_contracts' }, d.outputContractsView, signal);
   }

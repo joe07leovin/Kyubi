@@ -314,7 +314,8 @@ export type LookQuery =
   | { readonly operation: 'signal_names'; readonly signal: SignalRef }
   | { readonly operation: 'ask_setup' }
   | { readonly operation: 'packages' }
-  | { readonly operation: 'output_contracts' };
+  | { readonly operation: 'output_contracts' }
+  | { readonly operation: 'output_arrived'; readonly output: string; readonly after?: string };
 
 /** A schema's structure and one sample signal as published, from the engine's real encoder. */
 export interface SchemaPreview {
@@ -939,3 +940,6 @@ export interface OutputContractView {
   readonly fields: readonly MapField[];
 }
 export interface OutputContractsView { readonly outputs: readonly OutputContractView[] }
+/** What actually landed at one output's target, newest first; bounded and paged, read-only. */
+export interface ArrivedRow { readonly place: string; readonly text: string }
+export interface OutputArrivedView { readonly output: string; readonly items: readonly ArrivedRow[]; readonly next: string | null; readonly unavailable: string | null }

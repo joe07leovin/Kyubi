@@ -752,6 +752,28 @@
     "unknown_total": 1,
     "view": "abababababababababababababababababababababababababababababababab"
   },
+  "output_arrived": {
+    "items": [
+      {
+        "place": "example_readings",
+        "text": "{\"position\":120,\"value_f64\":1482}"
+      }
+    ],
+    "next": "100",
+    "output": "example-db",
+    "unavailable": null
+  },
+  "output_arrived_query": {
+    "after": "50",
+    "operation": "output_arrived",
+    "output": "example-db"
+  },
+  "output_arrived_unavailable": {
+    "items": [],
+    "next": null,
+    "output": "example-uns",
+    "unavailable": "an MQTT broker keeps no history to read back"
+  },
   "output_contracts": {
     "outputs": [
       {

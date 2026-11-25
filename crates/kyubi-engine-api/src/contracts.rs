@@ -101,3 +101,28 @@ pub struct MapField {
     /// Whether the output can't do without it.
     pub required: bool,
 }
+
+/// What actually landed at one output's target ("What arrived"), newest first: bounded by the
+/// screens' setting (50 by default, a hard upper bound) and paged. Read-only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OutputArrivedView {
+    /// The output.
+    pub output: String,
+    /// Rows or payloads as the target holds them.
+    pub items: Vec<ArrivedRow>,
+    /// The token for the next older page; absent at the end.
+    pub next: Option<String>,
+    /// Why nothing could be read back, in plain words; absent when it was read.
+    pub unavailable: Option<String>,
+}
+
+/// One row or payload that landed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ArrivedRow {
+    /// Where it is (a table, a path, a bucket).
+    pub place: String,
+    /// The row or payload as text.
+    pub text: String,
+}
