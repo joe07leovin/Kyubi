@@ -1127,6 +1127,26 @@ h3.caption, .flow-heading, .flow-heading:last-child, .field-label, th, dt, .fact
 .relation-fit { fill: none; stroke: var(--text-primary); stroke-width: var(--rule); vector-effect: non-scaling-stroke; }
 .relation-bin { fill: var(--text-muted); }
 .relation-scale { display: flex; justify-content: space-between; gap: var(--space-2); font: var(--type-caption); font-family: var(--font-data); color: var(--text-muted); }
+/* NodeGraph: boxes top-down, thin lines whose dash says the relation; only the selection is coloured. */
+.node-graph { overflow: auto; max-width: 100%; }
+.node-graph svg { display: block; font-family: var(--font-body); }
+.ng-edge { fill: none; stroke: var(--text-muted); stroke-width: var(--rule); }
+.ng-words rect { fill: var(--bg-canvas); }
+.ng-words text { font: var(--type-caption); fill: var(--text-muted); }
+.ng-box { cursor: pointer; }
+.ng-box rect { fill: var(--bg-surface); stroke: var(--border-strong); stroke-width: var(--rule); }
+.ng-box.ng-empty rect { stroke-dasharray: 2 2; }
+.ng-box text { font: var(--type-body-sm); fill: var(--text-primary); }
+.ng-box text.ng-caption { font: var(--type-caption); fill: var(--text-muted); }
+.ng-box.ng-sel rect { fill: var(--sel-bg); stroke: var(--sel-bg); }
+.ng-box.ng-sel text, .ng-box.ng-sel text.ng-caption { fill: var(--sel-fg); }
+.ng-box:focus-visible { outline: none; }
+.ng-box:focus-visible rect { stroke: var(--focus-ring); stroke-width: var(--focus); }
+.ng-legend { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: center; font: var(--type-caption); color: var(--text-muted); margin-bottom: var(--space-2); }
+.ng-legend svg { width: calc(var(--space-4) + var(--space-1)); height: var(--space-2); margin-right: var(--space-1); vertical-align: middle; }
+.ng-legend path { stroke: currentColor; stroke-width: var(--rule); }
+.ontology-split { display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--space-7) * 4 + var(--space-4)); gap: var(--space-5); align-items: start; }
+@media (max-width: 63.9375em) { .ontology-split { grid-template-columns: minmax(0, 1fr); } }
 .version-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-3); }
 @media (max-width: 63.9375em) { .cols2 { grid-template-columns: minmax(0, 1fr); } }
 .facts-list { display: flex; flex-direction: column; gap: var(--space-1); }

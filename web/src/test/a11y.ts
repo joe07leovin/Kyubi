@@ -12,8 +12,12 @@ export function expectAccessible(root: HTMLElement) {
   }
   const ids = [...root.querySelectorAll('[id]')].map((e) => e.id);
   expect(new Set(ids).size, 'ids are unique').toBe(ids.length);
+  // An icon is hidden; a picture is a named image; an interactive figure (a graph whose boxes
+  // are buttons) is a named group, so its buttons stay reachable.
   for (const svg of root.querySelectorAll('svg')) {
-    expect(svg.getAttribute('aria-hidden') === 'true' || svg.getAttribute('role') === 'img').toBe(true);
+    const role = svg.getAttribute('role');
+    const labelled = (svg.getAttribute('aria-label') ?? '').trim() !== '';
+    expect(svg.getAttribute('aria-hidden') === 'true' || role === 'img' || (role === 'group' && labelled)).toBe(true);
   }
   for (const element of root.querySelectorAll('[tabindex]')) {
     expect(Number(element.getAttribute('tabindex'))).toBeLessThanOrEqual(0);

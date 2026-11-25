@@ -5,11 +5,12 @@ import { NameGroups } from '../../app/NameGroups';
 import { en } from '../../strings/en';
 import { Naming, Words, useUnsure } from '../../app/Naming';
 import { Drawings } from './Drawings';
+import { Ontology } from './Ontology';
 import { Plant } from './Plant';
 import { Schemas } from './Schemas';
 
 const m = en.model;
-const BUILT = new Set(['plant', 'schemas', 'drawings', 'naming']);
+const BUILT = new Set(['plant', 'ontology', 'schemas', 'drawings', 'naming']);
 
 export function ModelScreen() {
   const [tab, setTab] = useUrlState('tab', window.location.hash.split('?')[0]?.endsWith('/naming') === true ? 'naming' : 'plant');
@@ -20,7 +21,7 @@ export function ModelScreen() {
   return <>
     <ScreenHeader title={m.title} actions={<a className={(tab === 'naming' && state.kind === 'ready' && state.data.total > 0) ? 'btn-2' : 'btn'} data-primary={(tab === 'naming' && state.kind === 'ready' && state.data.total > 0) ? undefined : true} href="#/model?tab=drawings">{en.r2.addDrawing}</a>} />
     <TabPanel label={m.sections} tabs={tabs} selected={tab} onSelect={setTab}>
-      {tab === 'schemas' ? <Schemas /> : tab === 'drawings' ? <Drawings /> : tab === 'naming' ? <div className="column"><NameGroups /><Naming {...naming} /><Words /></div> : <Plant />}
+      {tab === 'ontology' ? <Ontology /> : tab === 'schemas' ? <Schemas /> : tab === 'drawings' ? <Drawings /> : tab === 'naming' ? <div className="column"><NameGroups /><Naming {...naming} /><Words /></div> : <Plant />}
     </TabPanel>
   </>;
 }

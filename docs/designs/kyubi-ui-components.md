@@ -106,6 +106,14 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
 - **VersionList**: versions with state (v5 in use, v6 waiting) and a note. Used: Outputs.
 
 ## Pictures and cards
+- **NodeGraph**: boxes drawn top-down by what holds or defines them (a parent above its
+  children), each with a small caption line and a title (a third line when given), joined by
+  thin orthogonal lines whose dash says the relation: dotted "is a", solid "has part" or "part
+  of", dashed for a relation people confirmed or a pack declares, its words on the line. One box
+  can be selected (the selection colour, nothing else coloured); a box with nothing behind it
+  yet (a kind with no machine) is drawn with a dashed outline. A legend of the dashes above it.
+  Scrolls inside its pane when wider. Takes nodes (id, caption, title, sub, parent and the
+  relation to it) and the other edges (from, to, kind, words). Used: Model › Ontology.
 - **FlowMap**: columns of nodes, links with state (ok, broken red with x, late, testing
   dashed), a centre node with stats, selection raised to the page. Used: Home (how the sites
   connect), Sources (data flow); later Nexo, impact, Outputs.

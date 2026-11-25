@@ -298,9 +298,9 @@ describe('ModelScreen', () => {
     expect(screen.getByText('D:100')).toBeTruthy();
     expect(screen.getByText('41')).toBeTruthy();
     expect(screen.getByText(en.age.ago(4000))).toBeTruthy();
-    // Only what Kyubi has (owner 2026-11-22): no context panel, no Ontology tab.
+    // Only what Kyubi has (owner 2026-11-22): no context panel; the Ontology tab is built.
     expect(screen.queryByRole('region', { name: m.context })).toBeNull();
-    expect(screen.queryByRole('button', { name: m.tabs.ontology })).toBeNull();
+    expect(screen.getByRole('button', { name: m.tabs.ontology })).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/not available|in this version/iu);
   });
 
