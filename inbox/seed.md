@@ -44,3 +44,8 @@
 ## 2026-11-25 23:12 START M2 sealed-log retention
 - First slice: validate site retention settings and select complete segments eligible under the oldest durable destination confirmation, including missing bookmarks and disk pressure.
 - Next: integrate compression, recovery and pruning with the writer and readers, then exercise a small storage budget with delayed delivery and restart. Queue each slice on the mini. Ignition proof parked by reviewer.
+
+## 2026-11-25 23:14 COMPLETE main-work/sealed-log-retention 0997f29b (settings and eligibility slice)
+- Site chooses positive whole days or decimal GB. Planner counts the active tail, retains it, and stops at the slowest delivered prefix. Missing confirmations and empty destination sets pin history.
+- Tests added for invalid settings, cutoffs, unknown seal times, and lag. queued on the mini; AFFECTED RUN pending.
+- Runtime pruning, checkpoint recovery, compression and small-disk proof remain open. A handled bookmark alone cannot prove every row was delivered.
