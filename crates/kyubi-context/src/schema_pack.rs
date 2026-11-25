@@ -916,6 +916,15 @@ impl Engine {
     pub fn defaults(&self) -> &BTreeMap<String, String> {
         &self.defaults
     }
+    /// The site's name: the default of the field the pack's card names for it (`site_field`),
+    /// which the signed set-up fills with the name a person gave; None when not named.
+    pub fn site_name(&self) -> Option<&str> {
+        let field = self.pack.card.as_ref().map(|c| c.site_field.as_str())?;
+        self.defaults
+            .get(field)
+            .map(|name| name.trim())
+            .filter(|name| !field.is_empty() && !name.is_empty())
+    }
     fn render(
         &self,
         template: &str,

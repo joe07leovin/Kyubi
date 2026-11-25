@@ -66,6 +66,13 @@ pub struct SqlPlan {
     /// A query answering 0 when that key is not there yet; absent when the statements check.
     #[serde(default)]
     pub context_readings_reference_exists: Option<String>,
+    /// Statements giving a readings table made before a layout's added column that column,
+    /// over `{readings}`, `{column}` and `{definition}`. Empty: tables are only ever created.
+    #[serde(default)]
+    pub readings_add_column: Vec<String>,
+    /// A query answering 0 when that column is not there yet; absent when the statements check.
+    #[serde(default)]
+    pub readings_column_exists: Option<String>,
     /// Transaction begin, or absent for acknowledged individual statements.
     pub begin: Option<String>,
     /// Transaction commit; must accompany begin and rollback.
@@ -510,6 +517,30 @@ impl<D: Database> Database for Planned<D> {
             if !there {
                 for sql in statements {
                     self.driver.statement(&sql).await?;
+                }
+            }
+        }
+        // Columns the layout added since a readings table was made: that table gains them.
+        if !self.layout.existing && !self.plan.readings_add_column.is_empty() {
+            let readings = self.layout.table(&self.table)?;
+            for (column, definition) in self.layout.added(&self.plan.types)? {
+                let bindings = BTreeMap::from([
+                    ("readings".into(), readings.clone()),
+                    ("column".into(), column),
+                    ("definition".into(), definition),
+                ]);
+                let there = match &self.plan.readings_column_exists {
+                    Some(query) => self
+                        .driver
+                        .scalar(&render(query, &bindings)?)
+                        .await?
+                        .is_some_and(|n| n.trim() != "0"),
+                    None => false,
+                };
+                if !there {
+                    for sql in &self.plan.readings_add_column {
+                        self.driver.statement(&render(sql, &bindings)?).await?;
+                    }
                 }
             }
         }
@@ -1159,6 +1190,7 @@ placeholder="$"
         let envelope = kyubi_core::testing::sealed_chain(&log, 1).remove(0);
         let mut row = Row {
             site: log.edge.to_string(),
+            site_name: None,
             context: None,
             log_name: log.to_string(),
             log: "abc".into(),
@@ -1465,5 +1497,69 @@ mod existing_tests {
             assert!(cause.contains("fixture_assets"), "{cause}");
             assert!(database.driver.statements.is_empty());
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod added_column_tests {
+    use super::*;
+    /// Records statements; answers the column-exists query with `there`.
+    struct Old {
+        there: &'static str,
+        statements: Vec<String>,
+    }
+    #[async_trait]
+    impl Database for Old {
+        async fn scalar(&mut self, sql: &str) -> Result<Option<String>, Error> {
+            assert!(
+                sql.contains("'fixture_readings'") && sql.contains("'box'"),
+                "{sql}"
+            );
+            Ok(Some(self.there.into()))
+        }
+        async fn statement(&mut self, sql: &str) -> Result<(), Error> {
+            self.statements.push(sql.into());
+            Ok(())
+        }
+    }
+    async fn prepared(profile: &str, there: &'static str) -> Vec<String> {
+        let mut database = Planned {
+            driver: Old {
+                there,
+                statements: vec![],
+            },
+            plan: toml::from_str(profile).unwrap(),
+            layout: crate::layout::Layout::parse(include_str!("../layouts/default.toml")).unwrap(),
+            table: "fixture".into(),
+            registered: Default::default(),
+            registering: Default::default(),
+        };
+        database.prepare().await.unwrap();
+        database.driver.statements
+    }
+    #[tokio::test]
+    async fn a_readings_table_made_before_the_box_column_gains_it() {
+        let postgres = prepared(
+            include_str!("../../../connectors/native-postgres/sql.toml"),
+            "0",
+        )
+        .await;
+        assert!(postgres.contains(
+            &"ALTER TABLE fixture_readings ADD COLUMN IF NOT EXISTS box VARCHAR(256)".to_owned()
+        ));
+        let mysql = include_str!("../../../connectors/native-mysql/sql.toml");
+        let alter = "ALTER TABLE fixture_readings ADD COLUMN box VARCHAR(256)".to_owned();
+        assert!(prepared(mysql, "0").await.contains(&alter));
+        // Already there: not added twice.
+        assert!(!prepared(mysql, "1").await.contains(&alter));
+        let sqlserver = prepared(
+            include_str!("../../../connectors/native-sqlserver/sql.toml"),
+            "0",
+        )
+        .await;
+        assert!(sqlserver.iter().any(|s| s.starts_with(
+            "IF COL_LENGTH(N'fixture_readings', N'box') IS NULL ALTER TABLE fixture_readings ADD box"
+        )), "{sqlserver:?}");
     }
 }

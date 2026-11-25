@@ -7,7 +7,10 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Field {
+    /// The site's signed name; the box's site id when no name was signed.
     Site,
+    /// The box's site id, sealed with the record.
+    Box,
     RecordKind,
     SourceTime,
     ObservedTime,
@@ -77,6 +80,10 @@ pub struct Column {
     pub influx_name: Option<String>,
     #[serde(default)]
     pub tag: bool,
+    /// Added after readings tables were first made: a table made before gains it (nullable;
+    /// rows already there keep it empty) where the SQL profile can add a column.
+    #[serde(default)]
+    pub added: bool,
     pub point: Option<String>,
 }
 #[derive(Clone, Deserialize)]
@@ -286,10 +293,24 @@ impl Layout {
             .collect::<Result<Vec<_>, Error>>()
             .map(|s| s.join(","))
     }
+    /// The added columns (name, definition) a readings table made before them gains.
+    pub fn added(&self, types: &BTreeMap<String, String>) -> Result<Vec<(String, String)>, Error> {
+        self.column
+            .iter()
+            .filter(|c| c.added)
+            .map(|c| {
+                let sql = types
+                    .get(self.type_key(c))
+                    .ok_or_else(|| invalid(format!("unsupported SQL type {}", self.type_key(c))))?;
+                Ok((c.name.clone(), format!("{} {sql}", c.name)))
+            })
+            .collect()
+    }
     pub fn field(row: &Row, field: Field, log_name: &str) -> Value {
         let r = &row.readable;
         match field {
-            Field::Site => serde_json::json!(row.site),
+            Field::Site => serde_json::json!(row.site_name.as_deref().unwrap_or(&row.site)),
+            Field::Box => serde_json::json!(row.site),
             Field::RecordKind => serde_json::json!(r.kind),
             Field::SourceTime => serde_json::json!(r.source_time_ms),
             Field::ObservedTime => serde_json::json!(r.observed_time_ms),
@@ -549,6 +570,7 @@ mod tests {
         readable.value_text = None;
         Row {
             site: log.edge.to_string(),
+            site_name: None,
             context: None,
             log_name: log.to_string(),
             log: log.genesis().to_string(),
@@ -563,7 +585,7 @@ mod tests {
         let r = row();
         assert_eq!(
             l.names(),
-            "log_id,position,kind,source_time_ms,observed_time_ms,device,point,value_type,value_i64,value_u64,value_f64,value_bool,value_text,quality,native_status,site"
+            "log_id,position,kind,source_time_ms,observed_time_ms,device,point,value_type,value_i64,value_u64,value_f64,value_bool,value_text,quality,native_status,site,box"
         );
         let j = l.object(&r, "fixture/raw", true).unwrap();
         assert_eq!(j["log"], "fixture/raw");
@@ -574,6 +596,26 @@ mod tests {
         assert_eq!(j["readable"]["source_time_ms"], 1_700_000_000_001_i64);
         assert_eq!(j["readable"]["value_i64"], 21);
         assert!(j["readable"]["value_bool"].is_null());
+    }
+    #[test]
+    fn readable_rows_carry_the_sites_signed_name_and_the_box_apart() {
+        let l = Layout::parse(SHIPPED).unwrap();
+        let plan: crate::profile::SqlPlan =
+            toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml")).unwrap();
+        let named = row().named(Some("Porto Plant"));
+        let at = |name: &str| l.column.iter().position(|c| c.name == name).unwrap();
+        let params = l.sql_params(&named, &plan).unwrap();
+        use crate::values::Param;
+        assert_eq!(params[at("site")], Param::Text("Porto Plant".into()));
+        assert_eq!(params[at("box")], Param::Text(named.site.clone()));
+        // Not named: the site column keeps the box's site id, never empty.
+        let params = l.sql_params(&row(), &plan).unwrap();
+        assert_eq!(params[at("site")], Param::Text(row().site));
+        // A readings table made before the box column gains it, nullable.
+        assert_eq!(
+            l.added(&plan.types).unwrap(),
+            vec![("box".to_owned(), "box VARCHAR(256)".to_owned())]
+        );
     }
     #[test]
     fn renamed_reduced_projection_keeps_the_same_values_and_references() {

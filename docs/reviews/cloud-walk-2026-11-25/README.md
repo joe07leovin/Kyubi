@@ -10,6 +10,21 @@ tags that fit are placed, Model › Names proposes the fifth, a person completes
 Model › Plant shows 3 machines in 2 places, Site › Out flows, and PostgreSQL holds typed rows for
 all 5 points. The first walk (13 of 18, below the table) is kept for comparison.
 
+## Fourth walk: the readings' site column (main-work/site-name-rows)
+
+Seen in the real plant's PostgreSQL: the readings table's `site` column held the collector's id
+(`local-test5`), not the site's signed name. On main 8884b668 plus this branch, 3 runs:
+
+| Run | Result | What was seen |
+|---|---|---|
+| 1 | 17 of 18 | psql: `site|box|rows` = `Example Plant|example-edge|970`. Step 15 failed in the walk, not the product: main now refuses with "A level every tag needs is empty: name a position as it, or give the site's value in set-up." and no longer names the level, so the walk's handler did not recognise it. The walk now knows both wordings and reopens the correction form. |
+| 2 | 5 of 18 | Step 06: Edit was clicked but the source's panel was not open when "Choose points" was looked for; every later step follows from it. Not seen in the other 2 runs or the third walk's 4; recorded as a flaky open of the edit panel, not chased here. |
+| 3 | **18 of 18** | psql: `Example Plant|example-edge|350`: every typed reading carries the site's name in `site` and the box in `box`. |
+
+| Cause | Fix | Test |
+|---|---|---|
+| A readable row's `site` was the record's sealed site identity, the box's edge id unless `[edge] site` is set. The signed name ("Porto Plant") lived only in the schema settings (the default of the pack's `site_field`) and never reached an output. | The schema engine names the site (`Engine::site_name`, the pack's `site_field` default the signed set-up fills). The delivery host gives it to each output as `KYUBI_SITE_NAME`. The SQL outputs (PostgreSQL, MySQL, SQL Server), the webhook and InfluxDB write it in `site`; with no signed name, `site` keeps the box id, never empty. The box id gets its own column `box` (Influx tag `box`). A readings table made before the column gains it, nullable: PostgreSQL `ADD COLUMN IF NOT EXISTS`, SQL Server `IF COL_LENGTH … IS NULL`, MySQL after an `information_schema` check. The evidence key and the sealed identity are unchanged. | kyubi-sql-sink: a named row writes "Porto Plant" in `site` and the box in `box` (fails before: `site` held the box id); an old readings table gains `box` in all three dialects, MySQL only when missing. kyubi-context: the signed name is the pack's `site_field` default, none when blank or no pack. |
+
 ## Third walk: the second walk's findings fixed (main-work/walk-findings)
 
 Four runs after the fixes, 18 of 18 each, with no retry or workaround left in the walk:

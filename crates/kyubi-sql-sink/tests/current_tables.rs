@@ -102,6 +102,7 @@ fn row(context: Snapshot, position: &str) -> kyubi_sql_sink::Row {
     let evidence = kyubi_context_contract::testing::evidence();
     kyubi_sql_sink::Row {
         site: "fixture".into(),
+        site_name: None,
         log_name: "fixture".into(),
         log: "fixture".into(),
         position: position.into(),

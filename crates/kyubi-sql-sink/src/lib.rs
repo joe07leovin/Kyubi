@@ -23,6 +23,9 @@ pub use values::Param;
 pub struct Row {
     /// Immutable site identity, sealed or the original box for older evidence.
     pub site: String,
+    /// The site's name as its signed set-up gave it ("Porto Plant"), for readable rows; None
+    /// when no name was signed. Never part of the evidence key.
+    pub site_name: Option<String>,
     /// Complete log name from the host header.
     pub log_name: String,
     /// Full log identity, independent of the destination session.
@@ -45,6 +48,7 @@ impl Row {
     pub fn from_envelope(log: &LogId, envelope: &Envelope) -> Result<Self, RowRefused> {
         Ok(Self {
             site: envelope.site(log)?.to_string(),
+            site_name: None,
             log_name: log.to_string(),
             log: log.genesis().to_string(),
             position: envelope.id().get().to_string(),
@@ -55,6 +59,19 @@ impl Row {
                 .transpose()?,
         })
     }
+    /// The same row carrying the site's signed name.
+    #[must_use]
+    pub fn named(mut self, site_name: Option<&str>) -> Self {
+        self.site_name = site_name.map(str::to_owned);
+        self
+    }
+}
+/// The site's signed name the host gives a destination (`SITE_NAME_ENV`); None when not named.
+pub fn site_name() -> Option<String> {
+    std::env::var(kyubi_adapter_contract::adapter_sink::SITE_NAME_ENV)
+        .ok()
+        .map(|name| name.trim().to_owned())
+        .filter(|name| !name.is_empty())
 }
 /// The reviewed table is an unqualified ASCII identifier, never a SQL fragment.
 pub fn table(value: &str) -> Result<&str, Error> {
@@ -145,12 +162,21 @@ pub async fn deliver(
     log: &LogId,
     envelopes: Vec<Envelope>,
 ) -> Result<SeqId, Error> {
+    deliver_named(database, log, None, envelopes).await
+}
+/// [`deliver`], with readable rows carrying the site's signed name.
+pub async fn deliver_named(
+    database: &mut dyn Database,
+    log: &LogId,
+    site_name: Option<&str>,
+    envelopes: Vec<Envelope>,
+) -> Result<SeqId, Error> {
     let through = envelopes.last().ok_or(Error::Protocol)?.id();
-    match transaction(database, log, &envelopes).await {
+    match transaction(database, log, site_name, &envelopes).await {
         Ok(()) => Ok(through),
         Err((index, error)) if index < envelopes.len() && database.refused(&error) => {
             if index > 0 {
-                transaction(database, log, &envelopes[..index])
+                transaction(database, log, site_name, &envelopes[..index])
                     .await
                     .map_err(|(_, error)| error)?;
             }
@@ -182,17 +208,23 @@ fn site_refused(error: RowRefused) -> Error {
 async fn transaction(
     database: &mut dyn Database,
     log: &LogId,
+    site_name: Option<&str>,
     envelopes: &[Envelope],
 ) -> Result<(), (usize, Error)> {
+    let row = |index: usize, envelope: &Envelope| {
+        Row::from_envelope(log, envelope)
+            .map(|row| row.named(site_name))
+            .map_err(|e| (index, site_refused(e)))
+    };
     for (index, envelope) in envelopes.iter().enumerate() {
         database
-            .preflight(&Row::from_envelope(log, envelope).map_err(|e| (index, site_refused(e)))?)
+            .preflight(&row(index, envelope)?)
             .await
             .map_err(|e| (index, e))?;
     }
     database.begin().await.map_err(|e| (envelopes.len(), e))?;
     for (index, envelope) in envelopes.iter().enumerate() {
-        let row = Row::from_envelope(log, envelope).map_err(|e| (index, site_refused(e)))?;
+        let row = row(index, envelope)?;
         if let Err(error) = database.put(&row).await {
             database.rollback().await;
             return Err((index, error));
@@ -350,6 +382,7 @@ pub struct Sql<'a, D> {
     profile: Option<profile::SqlPlan>,
     _driver: std::marker::PhantomData<D>,
     log: Option<LogId>,
+    site_name: Option<String>,
     peers: Vec<kyubi_adapter_contract::adapter_versions::PeerVersion>,
 }
 impl<'a, D> Sql<'a, D> {
@@ -366,6 +399,7 @@ impl<'a, D> Sql<'a, D> {
             profile: None,
             _driver: std::marker::PhantomData,
             log: None,
+            site_name: None,
             peers: Vec::new(),
         }
     }
@@ -473,12 +507,14 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
             .map_err(|error| Error::Detail(format!("Destination table preparation: {error}")))?;
         self.database = Some(database);
         self.log = Some(log);
+        self.site_name = site_name();
         Ok(())
     }
     async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
-        let result = deliver(
+        let result = deliver_named(
             self.database.as_mut().ok_or(Error::Io)?.as_mut(),
             self.log.as_ref().ok_or(Error::Protocol)?,
+            self.site_name.as_deref(),
             envelopes,
         )
         .await;

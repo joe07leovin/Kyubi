@@ -411,3 +411,29 @@ fn optional_levels_are_left_out_of_the_path_and_topic() {
     fields.remove("area");
     assert!(engine.resolve(&fields, "raw").is_err());
 }
+
+#[test]
+fn the_signed_site_name_is_the_default_of_the_packs_site_field() {
+    let named = catalog()
+        .select(&Selection {
+            packs: vec!["isa95".into()],
+            defaults: [("site".into(), " Porto Plant ".into())].into(),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(named.site_name(), Some("Porto Plant"));
+    // Not named (or named only with spaces), and no pack at all: no name, never the box id.
+    assert_eq!(
+        catalog().select(&selection("isa95")).unwrap().site_name(),
+        None
+    );
+    let blank = catalog()
+        .select(&Selection {
+            packs: vec!["isa95".into()],
+            defaults: [("site".into(), "  ".into())].into(),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(blank.site_name(), None);
+    assert_eq!(Engine::empty(budget()).site_name(), None);
+}

@@ -251,7 +251,10 @@ impl Pinned {
                 kyubi_config::installed_sinks::destination_host(site_host.as_deref(), &id)
                     .context("destination-host settings are invalid")?;
             let (host, policy) = host(
-                &self.edge,
+                Writer {
+                    edge: &self.edge,
+                    site_name: self.channels.context.site_name(),
+                },
                 launch,
                 provider,
                 &root,
@@ -360,9 +363,27 @@ fn namespace(launch: &kyubi_config::installed_sources::Launch) -> Result<String>
         &launch.package.digest,
     ))?))
 }
+/// Who a destination writes for: the box's id (its records' identity) and the site's signed
+/// name for readable rows, when one was signed.
+#[derive(Clone, Copy)]
+pub struct Writer<'a> {
+    /// The box's edge id.
+    pub edge: &'a EdgeId,
+    /// The site's name as its signed set-up gave it ("Porto Plant").
+    pub site_name: Option<&'a str>,
+}
+impl<'a> From<&'a EdgeId> for Writer<'a> {
+    /// A box whose site has no signed name (settings checks, which write nothing).
+    fn from(edge: &'a EdgeId) -> Self {
+        Self {
+            edge,
+            site_name: None,
+        }
+    }
+}
 /// Resolve one pinned package. Same composition is used by review/test and running delivery.
-pub fn host(
-    edge: &EdgeId,
+pub fn host<'a>(
+    writer: impl Into<Writer<'a>>,
     launch: kyubi_config::installed_sources::Launch,
     provider: &dyn CredentialProvider,
     root: &Path,
@@ -370,6 +391,7 @@ pub fn host(
     admission: Arc<kyubi_process::Admission>,
     owners: &kyubi_core::KindOwners,
 ) -> Result<(kyubi_sink_process::Host, DeliveryPolicy)> {
+    let writer = writer.into();
     let manifest = &launch.package.manifest;
     ensure!(
         manifest.resources == ResourceKind::Sink
@@ -420,8 +442,15 @@ pub fn host(
     );
     environment.insert(
         kyubi_adapter_contract::adapter_source::COLLECTOR_ID_ENV.into(),
-        edge.as_str().into(),
+        writer.edge.as_str().into(),
     );
+    // The site's signed name for readable rows ("Porto Plant"); the box's id stays the identity.
+    if let Some(name) = writer.site_name {
+        environment.insert(
+            kyubi_adapter_contract::adapter_sink::SITE_NAME_ENV.into(),
+            name.into(),
+        );
+    }
     let host = kyubi_sink_process::Host::new(
         kyubi_sink_process::Configuration {
             package: launch.package,
