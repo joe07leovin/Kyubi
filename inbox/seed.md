@@ -5,3 +5,9 @@
 - Native test on the mini read all six packs in 5.05 ms at 15,776 KiB reader RSS. The web checks passed, including 373 component tests and 34 browser design checks.
 - AFFECTED RUN FAILED: base origin/main, 122 crates, head 48f38d6c
 - Kafka conformance reported BrokerTransportFailure in two tests. Three Kubernetes lease fixture tests reported Unreachable("error sending request"). The pack integration test passed.
+
+## 2026-11-25 22:14 PUSHED main-work/seed-ontology e850754b
+- Merged origin/main at fc3086ea (lock-gaps) into the seed branch without conflicts.
+- The Mac mini passed the seed checks and the previously failing package_settings_stale_policy_base_and_unknown_fields_cannot_store_or_disclose_values regression at normal test concurrency.
+- AFFECTED RUN PASSED: base origin/main, 67 crates, head e850754b
+- No open issues on this merge.
