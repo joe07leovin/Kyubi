@@ -689,7 +689,13 @@ impl Ports {
             return Ok(None);
         };
         Ok(package.setup.fields.iter().find_map(|field| {
-            let value = connection.values.get(&field.id).map_or("", String::as_str);
+            // What the package will be given: the value a person typed (or cleared); a value
+            // kept in the secret store; else the field's own default, as the package takes it.
+            let value = match connection.values.get(&field.id) {
+                Some(value) => value.as_str(),
+                None if connection.secrets.contains_key(&field.id) => return None,
+                None => field.default.as_deref().unwrap_or(""),
+            };
             field
                 .validate_value(value)
                 .err()
