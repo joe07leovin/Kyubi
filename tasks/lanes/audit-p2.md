@@ -57,3 +57,17 @@ Gate prerequisites: explicitly release a lease despite copied descriptors; repla
 Load/security: excess connections/frames refuse under configured budgets; cancellation keeps the storage permit until actual completion; stopped/malformed listeners never fall back to cached status. Regression coverage is in `kyubi-process` health, runtime CLI, WAL writer and Nexo tests.
 Tutorial: `docs/tutorials/048-runtime-probes.md`.
 Limits: native checks ran on macOS; Windows/Linux execution and a real Kubernetes deployment were not run here. No live plant or evidence data changed.
+
+## Result — N13 (BUILT)
+Commit: code verified at `95c31057`; the final branch commit adds this Result only. Stacked on gated N07 (`1b81e55e`).
+Cause: `crates/kyubi-host/src/update/health.rs:27–59` waited for exit before draining stdout, so a healthy large answer filled the pipe and triggered rollback.
+Fix: reuse the shared child owner, read a bounded whole JSON document concurrently with exit, under one captured deadline; stop/reap before returning errors and retain cancellation cleanup.
+Settings: `probe_output_bytes` comes from update.toml; older settings inherit only this new shipped policy, while explicit zero/overflow refuses. No new engine dependency or hardcoded operating limit.
+Old-code red: the unchanged wait-before-drain algorithm times out on the valid large-answer regression in an isolated mini worktree (`/tmp/n13-pipe-red.log`). Other cases are explicit negative/cleanup controls, not all individually run on an old binary.
+Focused: 33 host tests and 6 normal updater CLI tests passed (`/tmp/n13-focused.log`).
+Load: several pipe capacities of valid JSON finish; oversize stdout refuses its captured cap and the child is absent afterward.
+Failure/security: silent child expires and is reaped; bad JSON and failed exit refuse without echoing fixture secrets; cancellation uses the existing owner to kill/reap; malformed explicit settings refuse.
+Check output: `== fmt: ok`; `== clippy: ok`; `== architecture: ok`; `== tests: ok`.
+`AFFECTED RUN PASSED: base origin/main, 119 crates, head 95c31057` — `powershell -ExecutionPolicy Bypass -File mini-check.ps1`, on the Mac mini.
+Tutorial: `docs/tutorials/self-update.md`; actual signed-update CLI accepts the padded answer, rolls back a failed exit and refuses an oversized answer while keeping 9.0.0 active. `TUTORIAL CHECK PASSED`.
+Limits: native execution verified on macOS; Windows/Linux execution and real service-manager upgrades were not run. No live service or plant evidence changed.

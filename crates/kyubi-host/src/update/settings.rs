@@ -1,6 +1,7 @@
 //! update.toml: the update's settings, all data (source, trusted keys, caps, health window,
 //! schedule window, restart commands).
 
+use std::num::NonZeroUsize;
 use std::path::Path;
 
 use anyhow::Context as _;
@@ -38,6 +39,7 @@ pub struct Settings {
     pub program_bytes: u64,
     pub health_seconds: u64,
     pub probe_every_seconds: u64,
+    pub probe_output_bytes: NonZeroUsize,
     pub probe: Vec<String>,
     pub keep_versions: usize,
     pub window: Option<Window>,
@@ -76,7 +78,24 @@ impl Settings {
     }
 
     pub fn parse(text: &str) -> anyhow::Result<Self> {
-        let s: Self = toml::from_str(text)?;
+        // Existing installed settings inherit only this newly introduced policy from
+        // the shipped data. Unknown fields and missing older required fields still refuse.
+        let mut table: toml::Table = toml::from_str(text)?;
+        if !table.contains_key("probe_output_bytes") {
+            let shipped: toml::Table = toml::from_str(include_str!("../../update.toml"))?;
+            table.insert(
+                "probe_output_bytes".into(),
+                shipped
+                    .get("probe_output_bytes")
+                    .cloned()
+                    .ok_or_else(|| anyhow::anyhow!("shipped probe_output_bytes is missing"))?,
+            );
+        }
+        let s: Self = toml::Value::Table(table).try_into()?;
+        anyhow::ensure!(
+            s.probe_output_bytes.checked_add(1).is_some(),
+            "probe_output_bytes cannot represent an overflow sentinel"
+        );
         anyhow::ensure!(
             s.keep_versions >= 2,
             "keep_versions must be at least 2: the active version and the one to go back to"

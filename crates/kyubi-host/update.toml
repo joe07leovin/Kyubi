@@ -23,6 +23,9 @@ program_bytes = 536870912
 # How long a new version has to answer healthy through its own probe, and how often it is asked.
 health_seconds = 120
 probe_every_seconds = 5
+# Largest stdout answer from one health probe, in bytes. It is drained while the
+# program runs; exceeding this budget refuses the answer and stops/reaps the child.
+probe_output_bytes = 4194304
 # The probe: the new program run with these arguments and the running configuration; healthy
 # when it reports the run as running, sampled after the switch by a new instance, no role stopped.
 probe = ["status", "--json"]
