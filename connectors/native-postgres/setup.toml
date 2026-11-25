@@ -75,9 +75,13 @@ type = "reference"
 
 [[fields]]
 id = "layout"
-essential = false
-label = "Readable layout"
-help = "shipped, or a reviewed package data key mapped in adapter.toml data; files are pinned by the host"
+essential = true
+label = "What is written"
+help = "Readings and their evidence only, or also the plant model: machines, places and signals as their own tables, with references between them and a current table per kind"
 required = true
 max_bytes = 4096
 default = "shipped"
+[fields.kind]
+type = "choice"
+options = [{value="shipped",label="Readings and evidence"},{value="context",label="Readings, evidence and the plant model"}]
+
