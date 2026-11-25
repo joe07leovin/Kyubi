@@ -1,5 +1,8 @@
+import { Selectable } from './Selectable';
+import { StatusBadge } from './StatusBadge';
+import { Truncate } from './Truncate';
+import { Stack } from './Stack';
 import { useId, useRef, type ReactNode } from 'react';
-import { tone } from './State';
 import { en } from '../strings/en';
 import { AdapterIcon } from './AdapterIcon';
 import { useBoxes } from './useBoxes';
@@ -15,8 +18,9 @@ export interface FlowEnd {
   readonly kind: string;
   readonly icon?: readonly string[] | null | undefined;
   readonly state: EndState;
-  /** Beside the state: an age, a time it went down, a count waiting. */
   readonly note: string;
+  readonly at?: number | null;
+  readonly now?: number;
 }
 
 export interface FlowSide {
@@ -77,8 +81,12 @@ export function SiteFlow({ inbound, outbound, hub, selected, onSelect }: {
   const side = (part: FlowSide, where: 'in' | 'out') => (
     <section className={`flow-side flow-${where}`} aria-label={part.title}>
       <div className="flow-side-head"><span>{part.title}</span><span>{part.summary}</span></div>
-      <EndList ends={part.ends} empty={part.empty} selected={selected} onSelect={onSelect} />
-      <a className="flow-add" data-primary={part.add.primary === true ? true : undefined} href={part.add.href}>{part.add.label}</a>
+      <EndList ends={part.ends} empty={part.empty} selected={selected} onSelect={(id) => {
+        onSelect(id);
+        const card = root.current?.querySelector(`[data-flow-box="${CSS.escape(id)}"]`);
+        if (typeof card?.scrollIntoView === 'function') { card.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+      }} />
+      <a className={part.add.primary === true ? 'btn flow-add' : 'flow-add'} data-primary={part.add.primary === true ? true : undefined} href={part.add.href}>{part.add.label}</a>
     </section>
   );
   return (
@@ -113,15 +121,18 @@ export function EndList({ ends, empty, selected, onSelect }: { readonly ends: re
   if (ends.length === 0) {
     return <p className="help">{empty}</p>;
   }
-  return <>
+  return <Stack className="flow-ends">
     {ends.map((end) => (
-      <button key={end.id} type="button" className="flow-end" data-flow-box={end.id} data-state={end.state} {...tone(end.state === 'down' ? 'fault' : end.state === 'stale' ? 'warn' : 'none')} aria-pressed={selected === end.id} onClick={() => { onSelect(end.id); }}>
+      <Selectable key={end.id} className="flow-end" data-flow-box={end.id} data-state={end.state} state={end.state === 'down' ? 'failing' : end.state === 'stale' ? 'stale' : 'ok'} selected={selected === end.id} onSelect={() => { onSelect(end.id); }}>
         <AdapterIcon paths={end.icon} />
-        <span className="flow-end-name">{end.name}<small>{end.kind}</small></span>
-        <span className="flow-end-note">{end.note}</span>
-        <span className={`mark mark-${marks[end.state]}`} aria-hidden="true" />
-        <span className="sr-only">{en.site.states[end.state]}</span>
-      </button>
+        <span className="flow-end-name"><Truncate text={end.name} /><small><Truncate text={end.kind} /></small></span>
+        <span className="flow-end-state">
+          <StatusBadge tone={marks[end.state]} label={end.state === 'down' ? en.site.stopped : en.site.states[end.state]} />
+          {end.at === null || end.at === undefined || end.now === undefined
+            ? <span className="flow-end-note"><Truncate text={end.note} /></span>
+            : <time className="flow-end-note" dateTime={new Date(end.at).toISOString()} title={new Date(end.at).toLocaleString()}>{en.site.shortAge(end.now - end.at)}</time>}
+        </span>
+      </Selectable>
     ))}
-  </>;
+  </Stack>;
 }

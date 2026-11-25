@@ -33,10 +33,11 @@ describe('Site', () => {
     expect(document.body.textContent).not.toMatch(/not available|in this version/iu);
     // Machines below.
     expect(await screen.findByText('Press 1')).toBeTruthy();
-    // Adding a source is a plain link under the In boxes.
+    // Overview has one filled action, under the In boxes.
     const add = within(inbound).getByRole('link', { name: t.addSource });
     expect(add.getAttribute('href')).toBe('#/setup?step=sources');
-    expect(add.className).toBe('flow-add');
+    expect(container.querySelectorAll('.btn')).toHaveLength(1);
+    expect(container.querySelector('.btn')).toBe(add);
     expectAccessible(container);
   });
 
@@ -72,7 +73,7 @@ describe('Site tabs', () => {
     expect(await screen.findByRole('heading', { level: 2, name: /press-2/ })).toBeTruthy();
     expect(screen.getByText('connection refused')).toBeTruthy();
     expect(screen.getByText('test-adapter')).toBeTruthy();
-    expect(await screen.findByText('Plant/Press 1/oil temperature')).toBeTruthy();
+    expect(await screen.findByText('oil temperature')).toBeTruthy();
     expect(within(screen.getByRole('group', { name: t.sections })).getByRole('button', { name: /^In/ }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: /press-1/ }));
     expect(await screen.findByRole('heading', { level: 2, name: /press-1/ })).toBeTruthy();
@@ -80,7 +81,7 @@ describe('Site tabs', () => {
   });
 
   it('shows where each machine\'s signals come from and its newest reading', async () => {
-    const last = { source: 'press-7', address: 'D:1', point: 'oil', meaning: null, value: '41.5', unit: '°C', quality: null, at_ms: AT, gap: null, unconfirmed: false };
+    const last = { source: 'press-7', address: 'D:1', point: 'oil', meaning: null, value: '41.5', unit: '°C', quality: null, at_ms: AT, gap: null, unconfirmed: false, parts: [] };
     const withLast = { ...machines, page: { ...machines.page, items: machines.page.items.map((m) => ({ ...m, sources: ['press-7'], last })) } };
     const { node } = engineFor({ 'look:sources': ok(site), 'look:machines': ok(withLast) }, <SiteScreen />);
     render(node);
@@ -101,6 +102,11 @@ describe('Site tabs', () => {
     expect(await screen.findByText(f.rateOver(600, 60))).toBeTruthy();
     expect(screen.getByText(f.missingFor(42_000))).toBeTruthy();
     expect(screen.getByText(f.reconnects)).toBeTruthy();
+    for (const label of [f.last, f.connectedSince]) {
+      const date = screen.getByText(label).parentElement?.querySelector('.age-first time');
+      expect(date?.textContent).toBe(date?.getAttribute('title'));
+      expect(date?.getAttribute('datetime')).toBeTruthy();
+    }
     expectAccessible(container);
     fireEvent.click(within(screen.getByRole('group', { name: t.sections })).getByRole('button', { name: /^Out/ }));
     expect(await screen.findByText('kokonoe-json')).toBeTruthy();

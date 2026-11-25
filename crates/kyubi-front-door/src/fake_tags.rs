@@ -323,6 +323,8 @@ mod tests {
                 digest: view,
             },
             edit: Some(edit),
+            relationship: None,
+            register: None,
         };
         let ReviewResult::Ready(review) = plant.review(&caller, &change)? else {
             panic!("immediate")

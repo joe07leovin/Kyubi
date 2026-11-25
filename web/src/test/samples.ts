@@ -14,8 +14,8 @@ export const downSource: SourceView = { profile, source: 'press-2', state: 'retr
 
 export const sources: SourcesView = { overview, at_ms: AT, sampled_ms: AT, not_shown: 0, sources: [upSource, downSource] };
 
-export const liveReading: ReadingView = { source: 'press-1', address: 'D:100', point: 'press-1 D:100', meaning: 'Plant/Press 1/oil temperature', value: '41', unit: 'degC', quality: 'good', at_ms: AT, gap: null, unconfirmed: false };
-export const gapReading: ReadingView = { source: 'press-2', address: 'D:7', point: 'press-2 D:7', meaning: null, value: null, unit: null, quality: null, at_ms: AT, gap: { cause: 'disconnected', last_seen_ms: AT }, unconfirmed: true };
+export const liveReading: ReadingView = { source: 'press-1', address: 'D:100', point: 'press-1 D:100', meaning: 'Plant/Press 1/oil temperature', value: '41', unit: 'degC', quality: 'good', at_ms: AT, gap: null, unconfirmed: false, parts: ['Plant', 'Press 1', 'oil temperature'] };
+export const gapReading: ReadingView = { source: 'press-2', address: 'D:7', point: 'press-2 D:7', meaning: null, value: null, unit: null, quality: null, at_ms: AT, gap: { cause: 'disconnected', last_seen_ms: AT }, unconfirmed: true, parts: [] };
 
 export const readings: ReadingsView = {
   total: 2,
@@ -112,6 +112,7 @@ export const ruleDetail: import('../api/types').RuleView = {
     { text: 'After 10 min still on, notify the shift lead', detail: 'shift lead on duty', now: 'in 4 min', state: 'waiting' },
   ],
   would_have_fired: null,
+  tests: [],
   proposed: {
     version: 4,
     asked: 'Only on weekdays, and also watch press-2.',

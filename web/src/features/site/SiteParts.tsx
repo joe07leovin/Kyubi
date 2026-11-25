@@ -9,9 +9,10 @@ import { Age } from '../../components/Age';
 import { DetailList } from '../../components/DetailList';
 import { EndList, type FlowEnd } from '../../components/SiteFlow';
 import { StatusBadge } from '../../components/StatusBadge';
+import { Truncate } from '../../components/Truncate';
 import { en } from '../../strings/en';
 import { outputEnd, sourceEnd, tone } from './flow';
-import { Readings } from './Readings';
+import { ReadingList } from './ReadingList';
 import { Trends } from './Trends';
 
 const t = en.site;
@@ -82,13 +83,13 @@ function Source({ source, end, at }: { readonly source: SourceView; readonly end
       <section aria-labelledby="source-now">
         <h3 id="source-now" className="caption">{s.now}</h3>
         <DetailList rows={[
-          { label: f.last, value: source.last_received_ms === null ? null : <Age at={source.last_received_ms} now={at} /> },
+          { label: f.last, value: source.last_received_ms === null ? null : <Age at={source.last_received_ms} now={at} ageFirst /> },
           { label: f.received, value: <span className="figure">{en.count(source.received)}</span> },
           ...(source.down_since_ms === null ? [] : [{ label: f.downSince, value: <Age at={source.down_since_ms} now={at} /> }]),
           ...(source.next_try_ms === null ? [] : [{ label: f.nextTry, value: <span className="figure">{en.when(source.next_try_ms, at)}</span> }]),
           ...(flow === undefined ? [] : [
             { label: f.rate, value: <span className="figure" title={f.rateHelp(flow.window_s)}>{f.rateOver(flow.window_readings, flow.window_s)}</span> },
-            ...(flow.connected_since_ms === null ? [] : [{ label: f.connectedSince, value: <Age at={flow.connected_since_ms} now={at} /> }]),
+            ...(flow.connected_since_ms === null ? [] : [{ label: f.connectedSince, value: <Age at={flow.connected_since_ms} now={at} ageFirst /> }]),
             { label: f.reconnects, value: <span className="figure">{en.count(flow.reconnects_24h)}</span> },
             { label: f.gaps, value: <span className="line"><span className="figure">{en.count(flow.gaps_24h)}</span>{flow.missing_ms_24h === 0 ? null : <span className="help">{f.missingFor(flow.missing_ms_24h)}</span>}</span> },
           ]),
@@ -98,7 +99,7 @@ function Source({ source, end, at }: { readonly source: SourceView; readonly end
         <h3 id="source-plant" className="caption">{s.plant}</h3>
         <DetailList rows={[
           { label: f.protocol, value: p?.protocol ?? null },
-          { label: f.address, value: p?.address == null ? null : <span className="mono">{p.address}</span> },
+          { label: f.address, value: p?.address == null ? null : <Truncate text={p.address} mono /> },
           { label: f.tags, value: <span className="figure">{en.count(p?.tags ?? 0)}</span> },
           { label: f.access, value: f.readOnly },
         ]} />
@@ -112,12 +113,13 @@ function Source({ source, end, at }: { readonly source: SourceView; readonly end
         ]} />
       </section>
     </div>
-    <Readings key={source.source} source={source.source} />
+    <ReadingList key={source.source} source={source.source} />
   </>;
 }
 
 export function Outbound({ view, at }: { readonly view: SourcesView; readonly at: number }) {
-  const ends = view.overview.outputs.map((o) => outputEnd(o, at));
+  const { settings } = useEngine();
+  const ends = view.overview.outputs.map((o) => outputEnd(o, at, settings.stale_after_ms));
   return (
     <Split ends={ends} empty={t.noOutputs} add={{ label: t.addOutput, href: '#/setup?step=outputs' }}>
       {(id) => {

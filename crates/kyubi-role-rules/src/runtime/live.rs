@@ -154,8 +154,37 @@ pub(crate) fn read(config: &Path) -> BTreeMap<String, Live> {
     )
 }
 
-type Remembered = Option<((Hash32, u64), Option<(u32, Vec<i64>)>)>;
+/// A draft's replay with what it was worked out from: the document and the raw log head.
+type Replayed = ((Hash32, u64), Option<(u32, Vec<i64>)>);
+
+/// What the Rules screen asked about one rule before, so asking again does not run again: a
+/// draft's replay, and a version's test results, each with what it was worked out from.
+#[derive(Debug, Default)]
+pub(crate) struct Remembered {
+    replay: Option<Replayed>,
+    pub(crate) tests: Option<super::trial::Ran>,
+}
 static REMEMBERED: Mutex<BTreeMap<String, Remembered>> = Mutex::new(BTreeMap::new());
+
+/// What is remembered about rule `id`, read by `read`.
+pub(crate) fn recall<T>(id: &str, read: impl FnOnce(&Remembered) -> Option<T>) -> Option<T> {
+    REMEMBERED.lock().ok()?.get(id).and_then(read)
+}
+
+/// Change what is remembered about rule `id` with `write`, keeping at most the site's
+/// `replays_kept` rules.
+pub(crate) fn keep(settings: &super::Settings, id: &str, write: impl FnOnce(&mut Remembered)) {
+    let kept = settings
+        .reads
+        .replays_kept
+        .or(super::Settings::shipped().reads.replays_kept)
+        .map_or(0, std::num::NonZeroUsize::get);
+    if let Ok(mut remembered) = REMEMBERED.lock()
+        && let Some(entry) = room(&mut remembered, kept, id)
+    {
+        write(entry);
+    }
+}
 
 /// When the draft `canonical` of rule `id` would have become true over the site's recent raw
 /// readings: the days covered and the times. None when it cannot be worked out (no raw log or
@@ -166,56 +195,42 @@ pub(crate) fn would_have_fired(
     canonical: &[u8],
 ) -> Option<(u32, Vec<i64>)> {
     let settings = super::Settings::load(config).ok()?;
-    let edge = edge(config)?;
-    let raw = LogId {
-        edge,
-        kind: LogKind::Raw,
-    };
-    let reader = reader(
-        &kyubi_collector::log_view::log_dir(config, None),
-        raw.clone(),
-    )?;
+    let (raw, reader) = raw_log(config)?;
     let head = reader.durable_head().ok().flatten()?.id().get();
     let key = (
         kyubi_rules_contract::rules::definition_hash(canonical),
         head,
     );
-    if let Ok(remembered) = REMEMBERED.lock()
-        && let Some(Some((at, answer))) = remembered.get(id)
-        && *at == key
-    {
-        return answer.clone();
+    if let Some(answer) = recall(id, |r| {
+        r.replay
+            .as_ref()
+            .filter(|(at, _)| *at == key)
+            .map(|(_, answer)| answer.clone())
+    }) {
+        return answer;
     }
     let answer = replay(config, &settings, &reader, raw, id, canonical);
-    let kept = settings
-        .reads
-        .replays_kept
-        .or(super::Settings::shipped().reads.replays_kept)
-        .map_or(0, std::num::NonZeroUsize::get);
-    if let Ok(mut remembered) = REMEMBERED.lock() {
-        remember(&mut remembered, kept, id, Some((key, answer.clone())));
-    }
+    keep(&settings, id, |r| r.replay = Some((key, answer.clone())));
     answer
 }
 
-/// Keep `answer` for `id`, at most `kept` drafts: one forgotten (the first by id) to make room.
-fn remember(
-    remembered: &mut BTreeMap<String, Remembered>,
+/// The entry for `id`, at most `kept` rules: one forgotten (the first by id) to make room. None
+/// when nothing is kept.
+fn room<'a, T: Default>(
+    remembered: &'a mut BTreeMap<String, T>,
     kept: usize,
     id: &str,
-    answer: Remembered,
-) {
+) -> Option<&'a mut T> {
+    if kept == 0 {
+        return None;
+    }
     if !remembered.contains_key(id) {
         while remembered.len() >= kept {
-            let Some(first) = remembered.keys().next().cloned() else {
-                return;
-            };
+            let first = remembered.keys().next().cloned()?;
             remembered.remove(&first);
         }
     }
-    if kept > 0 {
-        remembered.insert(id.to_owned(), answer);
-    }
+    Some(remembered.entry(id.to_owned()).or_default())
 }
 
 fn replay(
@@ -226,24 +241,9 @@ fn replay(
     id: &str,
     canonical: &[u8],
 ) -> Option<(u32, Vec<i64>)> {
-    let channels = kyubi_collector::workspace::load(config).ok()?;
-    let site = plans::site(raw.edge.as_str())?;
-    let pack = crate::book::shipped_pack().ok()?;
-    let checked = plans::check(
-        &[(id.to_owned(), canonical.to_vec())],
-        &site,
-        &pack,
-        &settings.policy,
-    );
-    let plan = checked.running.into_iter().next()?;
     let mut rows = tail(reader, settings.reads.replay_records, settings.reads.page());
     // The context the readings are read in: the latest snapshot at or before the tail.
-    let is_context = |e: &Envelope| {
-        <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
-            &e.record().kind(),
-        )
-    };
-    if !rows.first().is_some_and(is_context) && !rows.iter().any(is_context) {
+    if !rows.iter().any(is_context) {
         return None;
     }
     let newest = rows.iter().filter_map(time).max()?;
@@ -258,6 +258,65 @@ fn replay(
         .map(|(_, e)| e)
         .collect();
     let oldest = rows.iter().filter_map(time).min()?;
+    let fired = fired_over(config, settings, &raw, id, canonical, rows)
+        .map_err(|error| tracing::info!("would have fired for {id}: {error}"))
+        .ok()?;
+    let days = u32::try_from((newest - oldest).div_euclid(DAY_MS) + 1).unwrap_or(u32::MAX);
+    Some((days.min(settings.replay_days), fired))
+}
+
+/// A context snapshot.
+pub(crate) fn is_context(e: &Envelope) -> bool {
+    <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
+        &e.record().kind(),
+    )
+}
+
+/// The site's raw log and a reader of it; None without one.
+pub(crate) fn raw_log(config: &Path) -> Option<(LogId, WalReader)> {
+    let raw = LogId {
+        edge: edge(config)?,
+        kind: LogKind::Raw,
+    };
+    let reader = reader(
+        &kyubi_collector::log_view::log_dir(config, None),
+        raw.clone(),
+    )?;
+    Some((raw, reader))
+}
+
+/// The newest records of the raw log, as a draft is replayed over.
+pub(crate) fn raw_tail(settings: &super::Settings, reader: &WalReader) -> Vec<Envelope> {
+    tail(reader, settings.reads.replay_records, settings.reads.page())
+}
+
+/// When rule `id` (`canonical`) became true, per instance, over `rows` of the raw log `raw`,
+/// in derived time and never written anywhere. Why not, when it cannot be worked out.
+pub(crate) fn fired_over(
+    config: &Path,
+    settings: &super::Settings,
+    raw: &LogId,
+    id: &str,
+    canonical: &[u8],
+    rows: Vec<Envelope>,
+) -> Result<Vec<i64>, String> {
+    let channels = kyubi_collector::workspace::load(config).map_err(|e| e.to_string())?;
+    let site = plans::site(raw.edge.as_str()).ok_or("this site's name is not a rules site")?;
+    let pack = crate::book::shipped_pack().map_err(|e| e.to_string())?;
+    let checked = plans::check(
+        &[(id.to_owned(), canonical.to_vec())],
+        &site,
+        &pack,
+        &settings.policy,
+    );
+    if let Some(reason) = checked.refused.get(id) {
+        return Err(reason.to_string());
+    }
+    let plan = checked
+        .running
+        .into_iter()
+        .next()
+        .ok_or("the rule does not check here")?;
     let mut policy = settings.policy.clone();
     policy.report_records = policy.report_records.max(rows.len().saturating_mul(4));
     let engine = Engine::new(
@@ -271,20 +330,19 @@ fn replay(
         policy,
         Hash32::from_bytes([0; 32]),
     )
-    .ok()?;
+    .map_err(|e| e.to_string())?;
     let model = Arc::new(SiteModel::new(&channels.context.pack.projection));
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .ok()?;
+        .map_err(|e| e.to_string())?;
     let report = runtime
         .block_on(kyubi_rules_engine::host::replay_derived(
             engine,
-            BTreeMap::from([(raw, rows)]),
+            BTreeMap::from([(raw.clone(), rows)]),
             model,
         ))
-        .map_err(|error| tracing::info!("would have fired for {id}: {error}"))
-        .ok()?;
+        .map_err(|e| e.to_string())?;
     // Each time an instance became true.
     let mut was: BTreeSet<String> = BTreeSet::new();
     let mut fired = Vec::new();
@@ -304,12 +362,11 @@ fn replay(
             }
         }
     }
-    let days = u32::try_from((newest - oldest).div_euclid(DAY_MS) + 1).unwrap_or(u32::MAX);
-    Some((days.min(settings.replay_days), fired))
+    Ok(fired)
 }
 
 /// A reading's event time.
-fn time(envelope: &Envelope) -> Option<i64> {
+pub(crate) fn time(envelope: &Envelope) -> Option<i64> {
     match envelope.record() {
         Record::RawPayload(r) => Some(r.t_origin.unwrap_or(r.t_wall).get()),
         Record::DataGap(_) => None,
@@ -322,18 +379,18 @@ mod tests {
 
     #[test]
     fn remembered_replays_stay_within_their_setting() {
-        let mut remembered = BTreeMap::new();
+        let mut remembered = BTreeMap::<String, Remembered>::new();
         for n in 0..10 {
-            remember(&mut remembered, 3, &format!("rule-{n}"), None);
+            assert!(room(&mut remembered, 3, &format!("rule-{n}")).is_some());
             assert!(remembered.len() <= 3);
         }
-        // The same draft again replaces its own entry, nothing else is forgotten.
+        // The same rule again keeps its own entry, nothing else is forgotten.
         let before: Vec<_> = remembered.keys().cloned().collect();
-        remember(&mut remembered, 3, &before[1], None);
+        assert!(room(&mut remembered, 3, &before[1]).is_some());
         assert_eq!(remembered.keys().cloned().collect::<Vec<_>>(), before);
         // None kept: nothing is remembered.
-        let mut none = BTreeMap::new();
-        remember(&mut none, 0, "rule", None);
+        let mut none = BTreeMap::<String, Remembered>::new();
+        assert!(room(&mut none, 0, "rule").is_none());
         assert!(none.is_empty());
     }
 

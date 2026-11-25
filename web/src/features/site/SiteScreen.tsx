@@ -8,7 +8,6 @@ import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { siteName, useSite } from '../../app/site';
 import { useUrlState } from '../../app/url';
-import { useAttention } from '../../app/Faults';
 import type { SourcesView } from '../../api/types';
 import { AdapterIcon } from '../../components/AdapterIcon';
 import { Age } from '../../components/Age';
@@ -17,8 +16,9 @@ import { EmptyState } from '../../components/EmptyState';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { SiteFlow } from '../../components/SiteFlow';
 import { StatusBadge } from '../../components/StatusBadge';
+import { Truncate } from '../../components/Truncate';
 import { Table } from '../../components/Table';
-import { ViewTabs } from '../../components/ViewTabs';
+import { TabPanel } from '../../components/TabPanel';
 import { en } from '../../strings/en';
 import { outputEnd, sideSummary, sourceEnd, tone } from './flow';
 import { Kept, Outbound, Inbound } from './SiteParts';
@@ -36,8 +36,8 @@ export function SiteScreen() {
   const view = state.kind === 'ready' ? state.data : null;
   const title = view === null ? en.nav.site : siteName(view);
   return <>
-    <ScreenHeader title={title} />
-    <ViewTabs
+    <ScreenHeader title={title} truncate />
+    <TabPanel
       label={t.sections}
       selected={tab}
       onSelect={setTab}
@@ -50,7 +50,7 @@ export function SiteScreen() {
         { id: 'kept', label: t.tabs.kept },
         { id: 'writes', label: t.tabs.writes },
       ]}
-    />
+    >
     <Show state={state}>
       {(data, at) => tab === 'in' ? <Inbound view={data} at={at} />
         : tab === 'out' ? <Outbound view={data} at={at} />
@@ -59,20 +59,20 @@ export function SiteScreen() {
         : tab === 'tags' ? <Tags />
         : <Overview view={data} at={at} />}
     </Show>
+    </TabPanel>
   </>;
 }
 
 function Overview({ view, at }: { readonly view: SourcesView; readonly at: number }) {
   const { settings } = useEngine();
-  const attention = useAttention();
   const [selected, setSelected] = useUrlState('selected');
   const ins = view.sources.map((s) => sourceEnd(s, at, settings.stale_after_ms));
-  const outs = view.overview.outputs.map((o) => outputEnd(o, at));
+  const outs = view.overview.outputs.map((o) => outputEnd(o, at, settings.stale_after_ms));
   const chosen = selected !== '' ? selected : (ins[0]?.id ?? outs[0]?.id ?? '');
-  return <>
+  return <div className="site-overview">
     <SiteFlow
-      inbound={{ title: t.boxes(t.in, ins.length + view.not_shown), summary: sideSummary(ins, view.not_shown), ends: ins, empty: t.noSources, add: { label: t.addSource, href: '#/setup?step=sources', primary: !attention.visible } }}
-      outbound={{ title: t.boxes(t.out, outs.length + view.overview.outputs_not_shown), summary: sideSummary(outs, view.overview.outputs_not_shown), ends: outs, empty: t.noOutputs, add: { label: t.addOutput, href: '#/setup?step=outputs' } }}
+      inbound={{ title: t.boxes(t.in, ins.length + view.not_shown), summary: sideSummary(ins), ends: ins, empty: t.noSources, add: { label: t.addSource, href: '#/setup?step=sources', primary: true } }}
+      outbound={{ title: t.boxes(t.out, outs.length + view.overview.outputs_not_shown), summary: sideSummary(outs), ends: outs, empty: t.noOutputs, add: { label: t.addOutput, href: '#/setup?step=outputs' } }}
       hub={<Hub view={view} />}
       selected={chosen}
       onSelect={setSelected}
@@ -81,14 +81,14 @@ function Overview({ view, at }: { readonly view: SourcesView; readonly at: numbe
       <Machines />
       <Selected view={view} id={chosen} at={at} />
     </div>
-  </>;
+  </div>;
 }
 
 /** Kyubi itself: what it holds for this site, each part one line. */
 function Hub({ view }: { readonly view: SourcesView }) {
   const o = view.overview;
   return <>
-    <div className="hub-head"><strong>{t.kyubi}</strong><span className="mono">{en.list([o.collector, siteName(view)])}</span></div>
+    <div className="hub-head"><strong>{t.kyubi}</strong><Truncate text={en.list([o.collector, siteName(view)])} mono /></div>
     <ul className="plain hub-parts">
       <li><Icon name="model" /><span>{t.model}<small>{t.modelLine(o.assets, o.named)}</small></span>{o.needs_naming > 0 ? <a href="#/model?tab=naming">{t.uncertain(o.needs_naming)}</a> : <span />}</li>
     </ul>
@@ -113,7 +113,7 @@ function Machines() {
             rows={view.page.items}
             rowKey={(m) => m.node.id}
             columns={[
-              { key: 'machine', header: t.machineColumns.machine, cell: (m) => m.node.label },
+              { key: 'machine', header: t.machineColumns.machine, cell: (m) => <Truncate text={m.node.label} /> },
               { key: 'kind', header: t.machineColumns.kind, cell: (m) => <span className="help">{m.kind ?? en.r3.noType}</span> },
               { key: 'place', header: t.machineColumns.place, cell: (m) => <span className="help">{m.place || en.r3.noPlace}</span> },
               { key: 'from', header: t.machineColumns.from, cell: (m) => <span className="mono">{m.sources.join(', ')}</span> },
@@ -142,18 +142,18 @@ function Selected({ view, id, at }: { readonly view: SourcesView; readonly id: s
         <DetailList rows={[
           { label: f.state, value: <StatusBadge tone={tone(end.state)} label={t.states[end.state]} /> },
           { label: f.speaks, value: source.profile?.protocol ?? null },
-          { label: f.address, value: source.profile?.address == null ? null : <span className="mono">{source.profile.address}</span> },
+          { label: f.address, value: source.profile?.address == null ? null : <Truncate text={source.profile.address} mono /> },
           { label: f.tags, value: <span className="figure">{en.count(source.profile?.tags ?? 0)}</span> },
           { label: f.last, value: source.last_received_ms === null ? null : <Age at={source.last_received_ms} now={at} /> },
           { label: f.received, value: <span className="figure">{en.count(source.received)}</span> },
         ]} />
-        {source.cause === null ? null : <p className="field-problem">{source.cause}</p>}
+        {source.cause === null ? null : <p className="field-problem"><Truncate text={source.cause} /></p>}
         <a href={`#/site?tab=in&selected=${encodeURIComponent(id)}`}>{t.open(source.source)}</a>
       </aside>
     );
   }
   if (output !== undefined) {
-    const end = outputEnd(output, at);
+    const end = outputEnd(output, at, settings.stale_after_ms);
     return (
       <aside className="site-detail" aria-label={t.selected(t.out)}>
         <p className="caption">{t.selected(t.out)}</p>
@@ -161,11 +161,11 @@ function Selected({ view, id, at }: { readonly view: SourcesView; readonly id: s
         <DetailList rows={[
           { label: f.state, value: <StatusBadge tone={tone(end.state)} label={t.states[end.state]} /> },
           { label: f.speaks, value: output.profile.protocol },
-          { label: f.address, value: output.profile.address === null ? null : <span className="mono">{output.profile.address}</span> },
+          { label: f.address, value: output.profile.address === null ? null : <Truncate text={output.profile.address} mono /> },
           { label: f.backlog, value: output.backlog === null ? null : <span className="figure">{en.count(output.backlog)}</span> },
           { label: f.delivered, value: output.at_ms === null ? null : <Age at={output.at_ms} now={at} /> },
         ]} />
-        {output.cause === null ? null : <p className="field-problem">{output.cause}</p>}
+        {output.cause === null ? null : <p className="field-problem"><Truncate text={output.cause} /></p>}
         <a href={`#/site?tab=out&selected=${encodeURIComponent(id)}`}>{t.open(output.id)}</a>
       </aside>
     );

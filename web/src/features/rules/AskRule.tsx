@@ -5,7 +5,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import type { AskDraftView, AskSetupView, RuleCard, UploadView } from '../../api/types';
-import { useAttention } from '../../app/Faults';
 import { useEngine, usePoll } from '../../app/engine';
 import { useUrlState } from '../../app/url';
 import { CheckedText, type Checked } from '../../app/CheckedText';
@@ -21,9 +20,9 @@ const MS_PER_SECOND = 1000;
 const seconds = (ms: number) => `${(ms / MS_PER_SECOND).toFixed(1)} s`;
 
 /** The draft of the job in the URL, polled while it is being written. */
-export function useAskDraft(): { readonly job: string; readonly draft: AskDraftView | null; readonly clear: () => void } {
+export function useAskDraft(lastJob = ''): { readonly job: string; readonly draft: AskDraftView | null; readonly clear: () => void } {
   const { client } = useEngine();
-  const [job, setJob] = useUrlState('ask');
+  const [job, setJob] = useUrlState('ask', lastJob);
   const query = useQuery({
     queryKey: queryKeys.askJob(job),
     enabled: job !== '',
@@ -39,7 +38,8 @@ export function useAskDraft(): { readonly job: string; readonly draft: AskDraftV
 export function AskRule() {
   const { client } = useEngine();
   const [, setJob] = useUrlState('ask');
-  const { draft } = useAskDraft();
+  const [lastJob, rememberJob] = useState('');
+  const { draft, job } = useAskDraft(lastJob);
   const [setup] = usePoll((c, signal) => c.askSetup(signal), 'ask-setup');
   const [sentence, setSentence] = useState('');
   const [files, setFiles] = useState<readonly UploadView[]>([]);
@@ -54,14 +54,17 @@ export function AskRule() {
     setProblem(null);
     client
       .askStart(sentence.trim(), files.map((f) => f.digest))
-      .then((handle) => { setJob(handle.id); setSentence(''); setFiles([]); })
+      .then((handle) => { rememberJob(handle.id); setJob(handle.id); setSentence(''); setFiles([]); })
       .catch(() => { setProblem(t.ask.failed); })
       .finally(() => { setBusy(false); });
   };
   return (
     <>
       <div className="ask-body">
-        {draft === null ? null : <AskStatus draft={draft} />}
+        {draft === null
+          ? <div className="ask-suggestions"><button type="button" className="btn-2" onClick={() => { setSentence(en.notifications.ruleExample); }}>{en.notifications.ruleExample}</button></div>
+          : <><blockquote className="asked"><p>{draft.sentence}</p></blockquote><AskStatus draft={draft} />
+            {draft.state === 'ready' ? <a href={`#/rules?ask=${encodeURIComponent(job)}`}>{en.notifications.openDraft}</a> : null}</>}
         {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}
       </div>
       <div className="ask-files">
@@ -80,7 +83,7 @@ export function AskRule() {
       <form className="ask-input" onSubmit={start}>
         <CheckedText id="ask-text" label={t.ask.label} hideLabel context="rule" value={sentence} placeholder={t.ask.placeholder} onChange={setSentence} onChecked={setChecked} onEnter={() => { if (!blocked) { start({ preventDefault: () => undefined }); } }} />
         {sentence.trim() === '' ? null : <p className="help" role="status">{checked.errors > 0 ? c.toFix(checked.errors) : checked.notes > 0 ? c.readyNotes : c.ready}</p>}
-        <button type="submit" className="btn-2" disabled={blocked}>{t.ask.start}</button>
+        <button type="submit" className="btn" data-primary disabled={blocked}>{t.ask.start}</button>
       </form>
     </>
   );
@@ -158,8 +161,6 @@ export function AskDraftReview({ cards: Cards }: { readonly cards: (props: { rea
   const cache = useQueryClient();
   const { job, draft, clear } = useAskDraft();
   const [sending, setSending] = useState(false);
-  // While a fault banner shows, its action is the one primary; sending steps back to secondary.
-  const attention = useAttention();
   if (draft === null) {
     return null;
   }
@@ -177,7 +178,7 @@ export function AskDraftReview({ cards: Cards }: { readonly cards: (props: { rea
         <p className="caption">{t.draftHead}</p>
         <div className="acts">
           <button type="button" className="btn-2" onClick={clear}>{t.discard}</button>
-          <button type="button" className={attention.visible ? 'btn-2' : 'btn'} data-primary={attention.visible ? undefined : true} disabled={draft.state !== 'ready' || sending} onClick={keep}>{t.send}</button>
+          <button type="button" className="btn" data-primary disabled={draft.state !== 'ready' || sending} onClick={keep}>{t.send}</button>
         </div>
       </div>
       <blockquote className="asked">

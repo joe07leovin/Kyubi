@@ -5,7 +5,7 @@ import { useEffect, useRef } from 'react';
 import { Refused, Unreachable, type Client } from '../api/client';
 import type { ErrorCode, JobHandle } from '../api/types';
 import { useEngine } from './engine';
-import { DeadlinePassed, sleep, within } from '../lib/timers';
+import { after, DeadlinePassed, sleep } from '../lib/timers';
 
 export type Outcome = { readonly kind: 'done' } | { readonly kind: 'refused'; readonly code: ErrorCode } | { readonly kind: 'unreachable' };
 
@@ -50,21 +50,38 @@ export interface Waiting {
 
 /** Thrown inside `change` when the screen that asked has closed. */
 class Stopped extends Error {}
+/** Thrown inside `change` when an answer did not come before the change's deadline. */
+class Late extends Error {}
+
+/** `promise`, or `Late` once `deadline` (ms since the epoch) passes, or `Stopped` with the signal:
+ * no call in a change waits past its deadline (UX-02), however the network behaves. */
+function bounded<T>(promise: Promise<T>, deadline: number, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const late = after(Math.max(0, deadline - Date.now()), () => { reject(new Late()); });
+    const stop = () => { late(); reject(new Stopped()); };
+    signal.addEventListener('abort', stop, { once: true });
+    promise.then(
+      (value) => { late(); signal.removeEventListener('abort', stop); resolve(value); },
+      (error: unknown) => { late(); signal.removeEventListener('abort', stop); reject(error instanceof Error ? error : new Error(String(error))); },
+    );
+  });
+}
 
 /**
  * `submit` reviews and applies; the result is the engine's own job, asked about until it ends,
  * the deadline passes (a `timeout` refusal: the job may still finish, the screens show it then),
- * or the signal stops it (`null`: nobody is left to tell).
+ * or the signal stops it (`null`: nobody is left to tell). The deadline bounds every call: a
+ * review, apply or progress that never answers ends as `timeout` too, and the screens read
+ * their views again, so a change that did apply shows as applied.
  */
 export async function change(client: Pick<Client, 'progress'>, submit: () => Promise<JobHandle>, waiting: Waiting): Promise<Outcome | null> {
   const deadline = Date.now() + waiting.deadline_ms;
   try {
-    const job = await submit();
+    waiting.signal.throwIfAborted();
+    const job = await bounded(submit(), deadline, waiting.signal);
     for (;;) {
       if (waiting.signal.aborted) { throw new Stopped(); }
-      const remaining = deadline - Date.now();
-      if (remaining <= 0) { return { kind: 'refused', code: 'timeout' }; }
-      const progress = await within(remaining, (signal) => client.progress(job, AbortSignal.any([signal, waiting.signal])));
+      const progress = await bounded(client.progress(job), deadline, waiting.signal);
       if (progress.state === 'complete') { return { kind: 'done' }; }
       if (progress.state === 'failed') { return { kind: 'refused', code: progress.error }; }
       if (progress.state === 'running') { waiting.progress?.(progress.completed); }
@@ -73,6 +90,7 @@ export async function change(client: Pick<Client, 'progress'>, submit: () => Pro
     }
   } catch (error: unknown) {
     if (error instanceof Stopped || waiting.signal.aborted) { return null; }
+    if (error instanceof Late) { return { kind: 'refused', code: 'timeout' }; }
     return failure(error);
   }
 }

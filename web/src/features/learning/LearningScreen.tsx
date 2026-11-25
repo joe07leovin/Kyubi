@@ -3,7 +3,6 @@
 // its versions and the last training, and what it produces. Models are trained here and wait
 // for approval in Decisions; ranges and curves learn as readings arrive.
 import type { LearningPackView, LearningView } from '../../api/types';
-import { useAttention } from '../../app/Faults';
 import { isModel, packState, Said, useLearning, useLearningChange, type PackState } from '../../app/learning';
 import { useEngine } from '../../app/engine';
 import { Show } from '../../app/Polled';
@@ -13,7 +12,8 @@ import { EmptyState } from '../../components/EmptyState';
 import { RelationChart } from '../../components/RelationChart';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { Table } from '../../components/Table';
-import { ViewTabs, type Tab } from '../../components/ViewTabs';
+import { TabPanel } from '../../components/TabPanel';
+import type { Tab } from '../../components/ViewTabs';
 import { en } from '../../strings/en';
 
 const t = en.learning;
@@ -25,9 +25,8 @@ export function LearningScreen() {
   const [state] = useLearning();
   const [filter, setFilter] = useUrlState('filter', 'all');
   const [picked, setPicked] = useUrlState('pack');
-  const attention = useAttention();
   return <>
-    <ScreenHeader title={t.title} actions={<a className={attention.visible ? 'btn-2' : 'btn'} data-primary={attention.visible ? undefined : true} href="#/learning/teach">{t.teach}</a>} />
+    <ScreenHeader title={t.title} actions={<a className="btn" data-primary href="#/learning/teach">{t.teach}</a>} />
     <Show state={state}>
       {(view) => {
         if (view.packs.length === 0) {
@@ -44,7 +43,7 @@ export function LearningScreen() {
           { id: 'waiting', label: t.waiting, count: count('waiting') },
         ];
         return <>
-          <ViewTabs label={t.filters} tabs={tabs.filter((x) => x.id === 'all' || (x.count ?? 0) > 0)} selected={chosenFilter} onSelect={setFilter} />
+          <TabPanel label={t.filters} tabs={tabs.filter((x) => x.id === 'all' || (x.count ?? 0) > 0)} selected={chosenFilter} onSelect={setFilter}>
           <div className="rules-split">
             <ul className="plain rule-list" aria-label={t.list}>
               {shown.map((pack) => (
@@ -59,6 +58,7 @@ export function LearningScreen() {
             </ul>
             {chosen === null ? null : <Pack key={chosen.id} view={view} pack={chosen} />}
           </div>
+          </TabPanel>
         </>;
       }}
     </Show>

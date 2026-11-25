@@ -1,0 +1,92 @@
+[
+ {
+  "step": "01-first-run-admin",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "02-first-run-recovery-key",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "03-setup-site-name",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "04-setup-schema-isa95",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "05-source-mqtt-added",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "06-source-browse-all-points",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "07-source-test",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "08-setup-tag-names",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "09-output-postgres-added",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "10-sign",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "11-site-in-values",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "12-site-tags-proposed-levels",
+  "state": "failed",
+  "error": "positions with a proposed level: expected 0 to be above 0"
+ },
+ {
+  "step": "13-site-tags-placed",
+  "state": "failed",
+  "error": "expected 'Kyubi cannot accept this as it stands.' to match /placed\\./"
+ },
+ {
+  "step": "14-model-names-proposals",
+  "state": "failed",
+  "error": "tags with a proposed name: expected 0 to be above 0"
+ },
+ {
+  "step": "15-model-names-confirmed",
+  "state": "failed",
+  "error": "a proposal to confirm: expected 0 to be above 0"
+ },
+ {
+  "step": "16-model-plant-machines",
+  "state": "failed",
+  "error": "Timed out retrying after 60000ms: Expected to find content: '/[1-9]\\d* machines? in/' but never did."
+ },
+ {
+  "step": "17-site-out-delivered",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "18-postgres-typed-rows",
+  "state": "passed",
+  "error": ""
+ }
+]

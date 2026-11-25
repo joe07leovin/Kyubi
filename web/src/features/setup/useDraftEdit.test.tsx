@@ -17,7 +17,7 @@ vi.mock('../../app/change', async (original) => ({
   useEngineChange: () => () => new Promise<Outcome>((resolve) => { finish = resolve; }),
 }));
 vi.mock('../../app/engine', () => ({
-  useEngine: () => ({ client: { setupDraft } }),
+  useEngine: () => ({ client: { setupDraft }, settings: { change_wait_ms: 500 } }),
 }));
 
 const { useDraftEdit } = await import('./useDraftEdit');
@@ -64,6 +64,7 @@ describe('useDraftEdit', () => {
     await act(async () => { finish({ kind: 'done' }); await Promise.resolve(); });
     expect(result.current.busy).toBe(false);
     expect(result.current.problem).toBe(en.changePartial(1, 2));
+    expect(setupDraft).toHaveBeenCalled();
     expect(reload).toHaveBeenCalledOnce();
     expect(done).not.toHaveBeenCalled();
   });

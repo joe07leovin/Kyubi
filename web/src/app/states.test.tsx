@@ -21,7 +21,8 @@ interface Case {
   readonly full: unknown;
   readonly fullText: string;
   /** Old data and what the panel shows for it; null where the panel has no time (the mapping). */
-  readonly old: { readonly data: unknown; readonly text: string } | null;
+  /** Old data and the words that say so; `ago` false where the age is said in those words. */
+  readonly old: { readonly data: unknown; readonly text: string; readonly ago?: boolean } | null;
 }
 
 const oldReading = { ...readings, page: { next: null, items: [{ ...liveReading, at_ms: NOW - 3 * 60_000 }] } };
@@ -55,8 +56,9 @@ const cases: readonly Case[] = [
     empty: { total: 0, not_tracked: 0, page: { items: [], next: null } },
     emptyText: en.sources.readingsEmpty,
     full: readings,
-    fullText: 'Plant/Press 1/oil temperature',
-    old: { data: oldReading, text: en.age.stale },
+    // A named tag sits at its place in the model: its last part is the signal.
+    fullText: 'oil temperature',
+    old: { data: oldReading, text: en.sources.staleFor(3), ago: false },
   },
   { panel: en.model.unsure, Screen: ModelScreen, view: 'look:unsure', empty: unsure([]), emptyText: en.model.unsureEmpty, full: unsure([tag('TT1')]), fullText: 'TT1', old: null },
   {
@@ -110,6 +112,6 @@ describe.each(cases)('$panel', (c) => {
   it.runIf(c.old !== null)('old: shows the age and marks it old, never as live', async () => {
     const { panel } = await show(c, ok(c.old?.data));
     expect((await within(panel()).findAllByText(c.old?.text ?? '')).length).toBeGreaterThan(0);
-    expect(within(panel()).getAllByText(en.age.ago(3 * 60_000))).toBeTruthy();
+    if (c.old?.ago !== false) { expect(within(panel()).getAllByText(en.age.ago(3 * 60_000))).toBeTruthy(); }
   });
 });

@@ -6,13 +6,14 @@ import { Button } from '../../components/Button';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { operation, useEngineChange, type Outcome } from '../../app/change';
-import { useAttention } from '../../app/Faults';
 import { useEngine, usePoll } from '../../app/engine';
+import { writeReceiptHref as receiptHref } from '../../app/site';
 import { Show } from '../../app/Polled';
 import type { WritablePoint, WriteChange, WriteOutcome, WritesView } from '../../api/types';
 import { DetailList } from '../../components/DetailList';
 import { EmptyState } from '../../components/EmptyState';
 import { StatusBadge, type Tone } from '../../components/StatusBadge';
+import { Truncate } from '../../components/Truncate';
 import { TextField } from '../../components/TextField';
 import { en } from '../../strings/en';
 import { queryKeys } from '../../api/queryKeys';
@@ -21,7 +22,6 @@ import { useUrlState } from '../../app/url';
 import type { WriteReceiptStep } from '../../api/types';
 
 const w = en.writes;
-const receiptHref = (id: string) => `#/site?tab=writes&write=${encodeURIComponent(id)}`;
 
 const TONES: Readonly<Record<WriteOutcome, Tone>> = { rejected: 'none', sent: 'ok', refused: 'fault', not_sent: 'warn', uncertain: 'warn', confirmed: 'ok', manual_check: 'fault', approved: 'none', cancelled: 'none', reached: 'ok', not_reached: 'fault', created: 'ok' };
 
@@ -103,10 +103,11 @@ function useWriteChange(): Decide {
 function WritesBody({ view }: { readonly view: WritesView }) {
   const decide = useWriteChange();
   const [write, setWrite] = useUrlState('write');
-  // One primary action per screen: a fault's own action comes first while its banner shows.
-  const attention = useAttention();
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const shown = write !== '' ? write : decide.receipt !== dismissed ? decide.receipt : null;
+  const closeReceipt = () => { setDismissed(decide.receipt); setWrite(''); };
   if (view.points.length === 0 && view.waiting.length === 0 && view.last.length === 0) {
-    return write === '' ? <EmptyState text={w.none} /> : <Receipt id={write} view={view} close={() => { setWrite(''); }} />;
+    return shown === null ? <EmptyState text={w.none} /> : <Receipt id={shown} view={view} close={closeReceipt} acknowledged={shown === decide.receipt} />;
   }
   const ttl = Math.max(0, ...view.points.map((p) => p.ttl_ms));
   const policy = view.policy;
@@ -128,11 +129,11 @@ function WritesBody({ view }: { readonly view: WritesView }) {
       <p className="field-problem" role="status">{decide.checked ? w.stillUnknown(decide.unresolved) : w.unknown(decide.unresolved)}</p>
       <Button type="button" className="btn-2" busy={decide.busy} onClick={decide.reconcile}>{w.reconcile}</Button>
     </div>}
-    {write === '' ? null : <Receipt id={write} view={view} close={() => { setWrite(''); }} />}
+    {shown === null ? null : <Receipt id={shown} view={view} close={closeReceipt} acknowledged={shown === decide.receipt} />}
     <div className="cols3">
       <section aria-labelledby="writes-points">
         <h3 id="writes-points" className="caption">{w.points}</h3>
-        <DetailList rows={view.points.map((p) => ({ label: p.alias, value: <span><span className="mono">{p.source} {p.address}</span><span className="help writes-limits">{p.business ? w.business : w.limits(p.minimum, p.maximum, p.max_step)}</span></span> }))} />
+        <DetailList rows={view.points.map((p) => ({ label: p.alias, value: <span><Truncate text={`${p.source} ${p.address}`} mono /><span className="help writes-limits">{p.business ? w.business : w.limits(p.minimum, p.maximum, p.max_step)}</span></span> }))} />
         {/* A business point is asked for by a rule or a requester's system, with its fields. */}
         {view.you_request && policy !== null && asking.points.length > 0 ? <Ask view={asking} policy={policy} decide={decide} /> : null}
       </section>
@@ -143,15 +144,15 @@ function WritesBody({ view }: { readonly view: WritesView }) {
             {view.waiting.map((r, i) => (
               <li key={r.id}>
                 <a className="mono" href={receiptHref(r.id)}>{w.requestId(r.id)}</a>
-                <strong>{r.fields.length > 0 ? w.create(r.source, r.address) : w.set(`${r.source} ${r.address}`, r.value)}</strong>
-                {r.fields.length > 0 ? <span className="mono">{w.fields(r.fields)}</span> : null}
+                <strong><Truncate text={r.fields.length > 0 ? w.create(r.source, r.address) : w.set(`${r.source} ${r.address}`, r.value)} /></strong>
+                {r.fields.length > 0 ? <Truncate text={w.fields(r.fields)} mono /> : null}
                 <span className="help">{w.asked(r.by, en.shortWhen(r.at_ms), en.shortWhen(r.expires_ms))}</span>
-                <span>{w.because(r.reason)}</span>
+                <Truncate text={w.because(r.reason)} />
                 {approves ? (
                   <span className="acts">
                     <button type="button" className="btn-2" disabled={decide.busy || decide.unresolved !== null} onClick={() => { decide.run(policy, r.id, { change: 'refuse', id: r.id }); }}>{w.refuse}</button>
                     {/* One primary action on the page: the oldest request's, unless a fault's. */}
-                    <button type="button" className={i === 0 && !attention.visible ? 'btn' : 'btn-2'} data-primary={i === 0 && !attention.visible ? true : undefined} disabled={decide.busy || decide.unresolved !== null} onClick={() => { decide.run(policy, r.id, { change: 'approve', id: r.id }); }}>{w.approve}</button>
+                    <button type="button" className={i === 0 ? 'btn' : 'btn-2'} data-primary={i === 0 ? true : undefined} disabled={decide.busy || decide.unresolved !== null} onClick={() => { decide.run(policy, r.id, { change: 'approve', id: r.id }); }}>{w.approve}</button>
                   </span>
                 ) : null}
               </li>
@@ -169,7 +170,7 @@ function WritesBody({ view }: { readonly view: WritesView }) {
               <li key={`${l.id}:${String(l.at_ms)}:${l.outcome}`}>
                 <a className="mono" href={receiptHref(l.id)}>{w.requestId(l.id)}</a>
                 <span className="figure">{en.shortWhen(l.at_ms)}</span>
-                <span className="mono">{w.write(l.source, l.address, l.value)}</span>
+                <Truncate text={w.write(l.source, l.address, l.value)} mono />
                 <StatusBadge tone={TONES[l.outcome]} label={w.outcomes[l.outcome]} />
               </li>
             ))}
@@ -180,7 +181,7 @@ function WritesBody({ view }: { readonly view: WritesView }) {
   </>;
 }
 
-function Receipt({ id, view, close }: { readonly id: string; readonly view: WritesView; readonly close: () => void }) {
+function Receipt({ id, view, close, acknowledged }: { readonly id: string; readonly view: WritesView; readonly close: () => void; readonly acknowledged: boolean }) {
   const { now } = useEngine();
   const when = (at: number) => en.when(at, now());
   const separator = ' · ';
@@ -198,8 +199,8 @@ function Receipt({ id, view, close }: { readonly id: string; readonly view: Writ
       <Button type="button" className="btn-2" onClick={close}>{w.closeReceipt}</Button>
     </div>
     <div className="panel-body">
-      {target === undefined ? <p role="status">{w.stillUnknown(id)}</p> : <DetailList rows={[
-        { label: w.receiptTarget, value: w.write(target.source, target.address, target.value) },
+      {target === undefined ? <p role="status">{acknowledged ? w.receiptRefreshing : w.stillUnknown(id)}</p> : <DetailList rows={[
+        { label: w.receiptTarget, value: <Truncate text={w.write(target.source, target.address, target.value)} /> },
         { label: w.requested, value: step(evidence?.requested) ?? (waiting === undefined ? null : `${when(waiting.at_ms)}${separator}${waiting.by}`) },
         { label: w.receiptExpiry, value: expires == null ? null : when(expires) },
         { label: w.approved, value: step(evidence?.approved) },

@@ -22,7 +22,7 @@ describe('Shipped visualisers', () => {
   it('the table names itself and its sort buttons', () => {
     const { container } = render(<Table />);
     send({ kyubi: CONTRACT, type: 'init', theme: {}, settings: {} });
-    send({ kyubi: CONTRACT, type: 'data', request: 0, take: 'latest_table', signals, from_ms: null, to_ms: null, now_ms: 2_000, data: { items: [{ source: 'press-1', address: 'D:100', point: 'D100', meaning: 'Oil temperature', value: '41.5', unit: '°C', quality: 'good', at_ms: 1_000, gap: null, unconfirmed: false }] } });
+    send({ kyubi: CONTRACT, type: 'data', request: 0, take: 'latest_table', signals, from_ms: null, to_ms: null, now_ms: 2_000, data: { items: [{ source: 'press-1', address: 'D:100', point: 'D100', meaning: 'Oil temperature', value: '41.5', unit: '°C', quality: 'good', at_ms: 1_000, gap: null, unconfirmed: false, parts: [] }] } });
     expect(container.querySelector('caption')?.textContent).toBeTruthy();
     expectAccessible(container);
   });

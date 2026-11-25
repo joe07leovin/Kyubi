@@ -207,6 +207,9 @@
   /* Every field (input, textarea, select, file): 8px above and below, 12px at the sides. */
   --field-pad-block: var(--space-2);
   --field-pad-inline: 12px;
+  /* A row in a list (a source in the flow, a version): 12px at the sides. */
+  --row-pad-inline: 12px;
+  --disabled: 0.5;
   --column-min: 440px;
   /* A card in a row of cards (Site › Tags positions): four fit at 1280 px. */
   --card-min: 216px;
@@ -222,7 +225,10 @@
   --dialog-width: 560px;
   --login-width: 416px;
   --wizard-wide-width: 880px;
-  --ask-width: 320px;
+  --ask-width: 400px;
+  --panel-min: 240px;
+  --panel-motion: 200ms;
+  --panel-slide: 100%;
   --link-dash: 4 4;
   --flow-gap: var(--space-6);
   --sr-size: 1px;
@@ -232,6 +238,7 @@
   /* Short set-up steps: list and form as one block, centred in the content (owner 2026-11-19). */
   --setup-block: 1100px;
   /* v27 Site: source and output boxes, the wire between them and Kyubi, the selected-box detail. */
+  --site-node-min: 224px;
   --site-hub: 290px;
   --site-wire: 76px;
   --site-detail: 300px;
@@ -241,7 +248,19 @@
   --trend-side: 320px;
   --reading-tag-min: 12ch; /* a tag column never narrower */
   --reading-tag-max: 36ch; /* a tag name's room before its ellipsis */
-  --chip-text: 32ch; /* a chip's words before they end in an ellipsis */
+  --chip-text: 32ch;
+  /* Model › Relationships: the drawing's height and a box's width. */
+  --rel-graph: 360px;
+  --rel-box: 160px;
+  --rel-box-min: 112px;
+  --rel-side-min: 320px;
+  --rel-ask-min: 240px;
+  /* Site › In latest readings: the list's window, a row, a group header, the columns. */
+  --readings-window: 600px;
+  --readings-row: 36px;
+  --readings-group: 44px;
+  --readings-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 8rem) 6rem 7rem 5.5rem;
+  --readings-columns-flat: minmax(0, 2.5fr) minmax(0, 8rem) 6rem 7rem 5.5rem; /* a chip's words before they end in an ellipsis */
   --trend-frame: 352px;
   --adapter-icon: 22px;
   /* A catalogue's list and details sit side by side down to this width each, then stack. */
@@ -285,6 +304,7 @@
   :root {
     --dur-fast: 0ms;
     --dur-base: 0ms;
+    --panel-motion: 0ms;
     --dur-slow: 0ms;
     --press-scale: 1;
     --dur-sweep: 0ms;

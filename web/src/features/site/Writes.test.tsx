@@ -59,3 +59,15 @@ it('reconciles an ambiguous handoff by reading the same request receipt without 
   expect(within(receipt).getByText('raw #14')).toBeTruthy();
   expect(within(receipt).getByText('write #15')).toBeTruthy();
 });
+it('opens the acknowledged receipt while the refreshed write view has no sealed row yet', async () => {
+  const { node } = engineFor({
+    'look:writes': ok(view),
+    '/v1/writes/review': reviewed,
+    '/v1/writes/apply': ok({ id: 'change-1' }),
+    '/v1/jobs/progress': ok({ state: 'complete', result: null }),
+  }, <Writes />);
+  render(node);
+  await submit();
+  const receipt = await screen.findByRole('region', { name: w.requestId('request-42') });
+  expect(within(receipt).getByText(w.receiptRefreshing)).toBeTruthy();
+});

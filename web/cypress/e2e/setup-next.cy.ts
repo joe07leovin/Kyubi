@@ -41,4 +41,17 @@ describe('set-up', () => {
       }
     });
   });
+
+  it('ends a change that never answers at the deadline, in plain words, and reads the draft again (UX-02)', () => {
+    login('/#/setup?step=name');
+    // The apply never answers.
+    cy.intercept('POST', '/v1/set-up/apply', () => new Promise<never>(() => undefined));
+    cy.intercept('POST', '/v1/look').as('look');
+    cy.get('#site-name').clear();
+    cy.get('#site-name').type('Porto Plant');
+    cy.contains('button', t.nextTo(t.step.schema)).click();
+    // The disposable engine's change deadline is 10 s (config/front-door-fake.toml).
+    cy.contains(en.refused.timeout, { timeout: 20_000 }).should('be.visible');
+    cy.wait('@look');
+  });
 });

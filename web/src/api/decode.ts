@@ -1,7 +1,7 @@
 // The one checked boundary: every byte from the engine is parsed here into the types in
 // types.ts or refused. Type assertions are allowed in this file only, and only after a check.
 import type { DraftCertificate,
-  NamePattern, PatternPosition, PatternValue, PatternColumn, PatternRow, TagPatternView, SyntaxToken, SyntaxDiagnostic, SyntaxSuggestion, SyntaxView,
+  NamePattern, PatternPosition, PatternValue, PatternColumn, MeasureProposal, PositionProposal, PatternRow, TagPatternView, SyntaxToken, SyntaxDiagnostic, SyntaxSuggestion, SyntaxView,
   GroupBy,
   NameGroup,
   NameGroupsView,
@@ -71,9 +71,23 @@ import type { DraftCertificate,
   RuleCard,
   RuleDiffLine,
   RuleSiteFit,
+  RuleSignal,
+  KindRuleView,
+  ModelTableView,
+  RelationshipsView,
+  ModelOutputView,
+  LinkKindView,
+  LinkedNode,
+  LinkProposalView,
+  LinkProposalsView,
+  LinkDraftView,
   RuleSummary,
   RuleVersion,
   RuleView,
+  RuleMomentView,
+  RuleTestCase,
+  RuleTestReading,
+  RuleTestResult,
   RulesView, DataAnswerView, DataColumnView, DataFilledView, DataQueryState, DataTableView, DataValue, DataViewsView } from './types';
 
 export class ShapeError extends Error {
@@ -223,6 +237,8 @@ const readingView = object<ReadingView>({
   at_ms: nullable(count),
   gap: nullable(gapView),
   unconfirmed: flag,
+  // A reading from an engine before name parts: its name is one part.
+  parts: (value, path) => (value === undefined ? [] : list(text)(value, path)),
 });
 
 const signalRef = object<SignalRef>({ source: text, address: text });
@@ -311,8 +327,10 @@ const meanings: Decoder<Readonly<Record<string, string>>> = (value, path) => {
 };
 const patternPosition = object<PatternPosition>({ role: text, typed: flag, meanings });
 export const namePattern = object<NamePattern>({ separator: text, positions: list(patternPosition) });
-const patternValue = object<PatternValue>({ value: text, meaning: text, count, unit: nullable(text) });
-const patternColumn = object<PatternColumn>({ role: text, proposed: nullable(text), typed: flag, distinct: count, values: list(patternValue), not_shown: count });
+const measureProposal = object<MeasureProposal>({ measure: text, unit: nullable(text), reason: text });
+const positionProposal = object<PositionProposal>({ role: text, reason: text, confidence: text });
+const patternValue = object<PatternValue>({ value: text, meaning: text, count, unit: nullable(text), measure: nullable(measureProposal) });
+const patternColumn = object<PatternColumn>({ role: text, typed: flag, distinct: count, values: list(patternValue), not_shown: count, proposal: nullable(positionProposal) });
 const patternRow = object<PatternRow>({ tag: tagRef, name: text, placed: flag, fits: flag, place: list(text), why: text, last: nullable(text), at_ms: nullable(count) });
 export const tagPatternView = object<TagPatternView>({
   view: text,
@@ -415,7 +433,7 @@ const fieldKind: Decoder<FieldKind> = (value, path) => {
   }
 };
 
-const setupField = object<SetupField>({ id: text, label: text, help: text, required: flag, max_bytes: count, kind: fieldKind, default: nullable(text), draft: nullable(text) });
+const setupField = object<SetupField>({ id: text, label: text, help: text, required: flag, max_bytes: count, kind: fieldKind, default: nullable(text), draft: nullable(text), essential: nullable(flag) });
 
 export const flowsView = object<FlowsView>({
   at_ms: count,
@@ -541,19 +559,20 @@ const draftConnection = object<DraftConnection>({
     details: (value, path) => (value === undefined ? {} : record(text)(value, path)),
   })),
   test: nullable(object<DraftTest>({
-    at_ms: count, ok: flag, cause: nullable(text),
+    at_ms: count, ok: flag, cause: nullable(text), field: nullable(text),
     // Left out by the engine when the test saw nothing.
     preview: (value, path) => (value === undefined ? [] : list(object<SeenReading>({ address: text, value: text, at_ms: count }))(value, path)),
   })),
   // Left out by the engine for a new connection.
   replaces: (value, path) => (value === undefined ? false : flag(value, path)),
   // Left out by the engine when no file was uploaded.
-  certificates: (value, path) => (value === undefined ? {} : record(object<DraftCertificate>({ subject: text, not_after_ms: nullable(count), by: text, at_ms: count }))(value, path)),
+  certificates: (value, path) => (value === undefined ? {} : record(object<DraftCertificate>({ subject: text, not_after_ms: nullable(count), by: text, at_ms: count, name: nullable(text) }))(value, path)),
 });
 
 export const setupDraftView = object<SetupDraftView>({
   view: text,
   draft: object({ site_name: nullable(text), schema: nullable(text), template: nullable(text), stack: list(text), sources: list(draftConnection), outputs: list(draftConnection), parts: record(draftChange), signed: nullable(object({ by: text, at_ms: count, ok: flag, cause: nullable(text) })), changed: nullable(draftChange) }),
+  active: nullable(object({ revision: text, connections: record(object({ values: record(text), points: list(text) })) })),
 });
 
 export const progress: Decoder<Progress> = (value, path) => {
@@ -594,6 +613,27 @@ export const runtimeView = object<RuntimeView>({
 const measureView = object<MeasureView>({ tag: tagRef, measure: text, kind: nullable(text), unit: nullable(text), reading: nullable(readingView) });
 const machineView = object<MachineView>({ node: plantNode, place: text, schema: text, kind: nullable(text), requirements: list(text), sources: list(text), last: nullable(readingView) });
 export const machinesView = object<MachinesView>({ view: text, total: count, places: count, page: page(machineView) });
+/** A pair's length. */
+const PAIR = 2;
+const pairOfText: Decoder<readonly [string, string]> = (value, path) => {
+  if (!Array.isArray(value) || value.length !== PAIR || typeof value[0] !== 'string' || typeof value[1] !== 'string') { throw new ShapeError(path); }
+  return [value[0], value[1]];
+};
+const ruleSignal = object<RuleSignal>({ tag: tagRef, name: text, unit: nullable(text) });
+const kindRuleView = object<KindRuleView>({ effect: oneOf(['must', 'usual', 'can', 'must_not'] as const), measures: list(text), sentence: text, kind: text, found: list(ruleSignal) });
+const modelTableView = object<ModelTableView>({ entity: text, columns: list(text), references: list(pairOfText) });
+const linkKindView = object<LinkKindView>({ id: text, forward: text, back: text });
+const linkedNode = object<LinkedNode>({ relation: text, word: text, node: plantNode });
+const linkProposalView = object<LinkProposalView>({ id: text, from: plantNode, relation: text, word: text, to: plantNode, why: text, by: text, at_ms: count, remove: flag });
+export const linkProposalsView = object<LinkProposalsView>({ items: list(linkProposalView), total: count, digest: text });
+export const linkDraftView = object<LinkDraftView>({ from: plantNode, relation: text, word: text, to: plantNode });
+const modelOutputView = object<ModelOutputView>({ id: text, table: nullable(text), layout: text, register: nullable(text), kind_views: list(pairOfText) });
+export const relationshipsView = object<RelationshipsView>({
+  machine: plantNode, schema: text, is_a: list(text), part_of: list(plantNode), has_part: list(plantNode), has_part_not_shown: count,
+  links_out: list(linkedNode), links_in: list(linkedNode), link_kinds: list(linkKindView), proposed: list(linkProposalView),
+  rules: list(kindRuleView), tables: list(modelTableView),
+  kinds: list(text), outputs: list(modelOutputView),
+});
 export const measuresView = object<MeasuresView>({ machine: nullable(machineView), view: text, node: plantNode, parent: nullable(plantNode), total: count, page: page(measureView) });
 
 // ---- Rules: the shapes the v27 Rules screen needs (not served by the front door yet).
@@ -603,6 +643,10 @@ const ruleCard = object<RuleCard>({ text, detail: nullable(text), now: nullable(
 const ruleVersion = object<RuleVersion>({ version: count, summary: text, asked_by: nullable(text), approved_by: nullable(text), commit: nullable(text), at_ms: count, running: flag, from_git: flag });
 const diffLine = object<RuleDiffLine>({ change: oneOf(['same', 'added', 'removed', 'changed'] as const), text, detail: nullable(text), was: nullable(text) });
 const siteFit = object<RuleSiteFit>({ site: text, box: text, this_site: flag, fits: flag, note: text, state: text });
+const ruleTestReading = object<RuleTestReading>({ device: text, adapter: text, address: text, encoding: text, at_ms: count, value: text });
+const ruleTestCase = object<RuleTestCase>({ name: text, why: text, readings: list(ruleTestReading), expect: oneOf(['fires', 'quiet'] as const) });
+const ruleTestResult = object<RuleTestResult>({ case: ruleTestCase, outcome: oneOf(['passed', 'failed', 'not_run'] as const), fired_at_ms: list(count), note: nullable(text) });
+export const ruleMomentView = object<RuleMomentView>({ readings: list(ruleTestReading), truncated: flag });
 export const ruleView = object<RuleView>({
   view: text,
   rule: ruleSummary,
@@ -615,6 +659,7 @@ export const ruleView = object<RuleView>({
   only_if: list(ruleCard),
   then: list(ruleCard),
   would_have_fired: nullable(object({ days: count, at_ms: list(count) })),
+  tests: list(ruleTestResult),
   proposed: nullable(object({ version: count, asked: text, before: list(diffLine), after: list(diffLine) })),
   versions: list(ruleVersion),
   git: nullable(object({ repo: text, branch: text, in_sync: flag, at_ms: count })),

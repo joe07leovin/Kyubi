@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { SetupDraftView, SetupEdit } from '../../api/types';
 import { sequence, useEngineChange } from '../../app/change';
 import { useEngine } from '../../app/engine';
+import { within } from '../../lib/timers';
 import { en } from '../../strings/en';
 import { queryKeys } from '../../api/queryKeys';
 
@@ -27,7 +28,7 @@ export interface DraftEdit {
 }
 
 export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdit {
-  const { client } = useEngine();
+  const { client, settings } = useEngine();
   const engineChange = useEngineChange();
   const cache = useQueryClient();
   const [running, setRunning] = useState<SetupEdit['edit'] | null>(null);
@@ -55,7 +56,7 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
       return null;
     }
     try {
-      const draft = await client.setupDraft();
+      const draft = await within(settings.change_wait_ms, (signal) => client.setupDraft(signal));
       const test = [...draft.draft.sources, ...draft.draft.outputs].find((c) => c.id === tested.id)?.test ?? null;
       return test === null || test.ok || test.cause === null || test.cause === '' ? null : test.cause;
     } catch {
@@ -72,7 +73,7 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
     setProgress(null);
     const one = (on: string, edit: SetupEdit) => engineChange(() => client.reviewSetup(on, edit).then((review) => client.applySetup(review)), setProgress);
     void sequence(edits, async (edit, completed) => {
-      const on = completed === 0 ? view.view : (await client.setupDraft()).view;
+      const on = completed === 0 ? view.view : (await within(settings.change_wait_ms, (signal) => client.setupDraft(signal))).view;
       return one(on, edit);
     }).then(async ({ outcome, completed }) => {
       if (outcome.kind === 'done') {
@@ -82,15 +83,17 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
           waiting.current = { from: view.view, done };
         }
       }
-      await cache.invalidateQueries({ queryKey: queryKeys.view('setup_draft') });
       setRunning(null);
       setProgress(null);
+      void cache.invalidateQueries({ queryKey: queryKeys.view('setup_draft') });
       if (outcome.kind === 'done') {
         return;
       }
       if (completed > 0) {
         reload();
-        setProblem(en.changePartial(completed, edits.length));
+        const partial = en.changePartial(completed, edits.length);
+        const cause = outcome.kind === 'refused' && outcome.code === 'invalid_request' ? await testCause(edits) : null;
+        setProblem(cause === null ? partial : `${partial} ${t.testRefused(cause)}`);
         return;
       }
       if (outcome.kind === 'unreachable') {

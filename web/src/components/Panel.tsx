@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Truncate } from './Truncate';
 
 export interface PanelProps {
   readonly title: string;
@@ -12,8 +13,8 @@ export function Panel({ title, sub, actions, children }: PanelProps) {
   return (
     <section className="panel" aria-label={title}>
       <header className="panel-head">
-        <div>
-          <h2 className="h3">{title}</h2>
+        <div className="panel-title">
+          <h2 className="h3"><Truncate text={title} /></h2>
           {sub === undefined ? null : <p className="help">{sub}</p>}
         </div>
         {actions}

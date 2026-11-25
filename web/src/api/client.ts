@@ -56,6 +56,11 @@ import type {
   RuleChange,
   RulesView,
   RuleView,
+  RuleMomentView,
+  RelationshipsView,
+  LinkProposalsView,
+  LinkDraftView,
+  RelationshipChange,
 } from './types';
 
 /** The engine did not answer at all: Kyubi is stopped or the network is down. */
@@ -147,6 +152,11 @@ export class Client {
     return this.look({ operation: 'measures', parent, ...page }, d.measuresView, signal);
   }
 
+  /** One machine's relationships and its kind's rules. */
+  relationships(machine: string, signal: AbortSignal | null = null): Promise<RelationshipsView> {
+    return this.look({ operation: 'relationships', machine }, d.relationshipsView, signal);
+  }
+
   /** Every tag still to name, grouped: Sure, Likely groups, Unknown (biggest machine first). */
   nameGroups(limit: number, signal: AbortSignal | null = null): Promise<NameGroupsView> {
     return this.look({ operation: 'name_groups', limit }, d.nameGroupsView, signal);
@@ -186,6 +196,25 @@ export class Client {
   /** The one upload flow: the file goes into the document store; filing is proposed on it. */
   uploadDocument(upload: DocumentUpload): Promise<DocumentUploaded> {
     return this.call('/v1/documents/upload', upload, (v) => d.decode(d.documentUploaded, v));
+  }
+
+  /** The relations between machines waiting for a person. */
+  linkProposals(signal: AbortSignal | null = null): Promise<LinkProposalsView> {
+    return this.look({ operation: 'link_proposals' }, d.linkProposalsView, signal);
+  }
+
+  /** A sentence read as a relation between two machines, with the packs' words. */
+  linkDraft(sentence: string, signal: AbortSignal | null = null): Promise<LinkDraftView> {
+    return this.look({ operation: 'link_draft', sentence }, d.linkDraftView, signal);
+  }
+
+  /** Propose or decide a relation, made on the proposals with digest `view`. */
+  reviewRelationship(view: string, change: RelationshipChange): Promise<Review> {
+    return this.call(
+      '/v1/context/review',
+      { resource: 'model', candidate: { id: 'relationships', digest: view }, relationship: change },
+      (v) => d.decode(d.reviewResult, v),
+    );
   }
 
   reviewDocument(view: string, version: string, confirmed: boolean): Promise<Review> {
@@ -244,6 +273,11 @@ export class Client {
 
   rule(id: string, signal: AbortSignal | null = null): Promise<RuleView> {
     return this.look({ operation: 'rule', id }, d.ruleView, signal);
+  }
+
+  /** The readings Kyubi kept between two times, to copy into a rule test. */
+  ruleMoment(fromMs: number, toMs: number, signal: AbortSignal | null = null): Promise<RuleMomentView> {
+    return this.look({ operation: 'rule_moment', from_ms: fromMs, to_ms: toMs }, d.ruleMomentView, signal);
   }
 
   schemas(signal: AbortSignal | null = null): Promise<SchemasView> {

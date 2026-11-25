@@ -7,6 +7,8 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+kyubi-strict.workspace = true
+kyubi-promotion.workspace = true
 kyubi-collector.workspace = true
 kyubi-engine.workspace = true
 kyubi-health.workspace = true
@@ -19,6 +21,7 @@ kyubi-core.workspace = true
 kyubi-engine-api.workspace = true
 kyubi-rules-contract.workspace = true
 kyubi-rules-engine = { path = "../kyubi-rules-engine" }
+kyubi-formula = { path = "../kyubi-formula" }
 kyubi-wal.workspace = true
 kyubi-fs.workspace = true
 kyubi-process.workspace = true

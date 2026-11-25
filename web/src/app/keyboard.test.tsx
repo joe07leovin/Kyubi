@@ -32,14 +32,15 @@ beforeEach(() => {
 
 describe('the six goal steps by keyboard alone', () => {
   it('logs in, reads sources and readings, opens the plant, confirms and corrects, and sees the meaning', async () => {
-    const user = userEvent.setup();
+    // Exercise the real focus order without test-driver delays between keystrokes.
+    const user = userEvent.setup({ delay: null });
     const meaning = 'Plant/Press 1/door closed';
     let open: UnsureTag[] = [tag('TT101_PV', { look_alikes: 0 }), tag('M7', { problems: ['`signal`: required value is empty'] })];
     let mapped = false;
     const readingsNow = (): ReadingsView => ({
       total: 1,
       not_tracked: 0,
-      page: { next: null, items: [{ ...liveReading, point: 'press-1 M:7', meaning: mapped ? meaning : null }] },
+      page: { next: null, items: [{ ...liveReading, point: 'press-1 M:7', parts: mapped ? ['Plant', 'Press 1', 'door closed'] : ['press-1 M:7'], meaning: mapped ? meaning : null }] },
     });
     const tree = { ...plant, page: { next: null, items: [{ measures: 1, id: 'n1', level: 'site', label: 'Plant', class: null, children: 1 }] } };
     const child = { ...plant, page: { next: null, items: [{ measures: 1, id: 'n2', level: 'machine', label: 'Press 1', class: null, children: 0 }] } };
@@ -109,11 +110,11 @@ describe('the six goal steps by keyboard alone', () => {
     await user.keyboard('{Enter}');
     expect(await screen.findByText(en.model.unsureEmpty)).toBeTruthy();
 
-    // 6: the reading now shows under its meaning.
+    // 6: the reading now shows at its place in the model (the engine's parts follow the meaning).
     await tabTo(user, en.nav.site);
     await user.keyboard('{Enter}');
     await tabTo(user, en.site.open('press-1'));
     await user.keyboard('{Enter}');
-    expect(await screen.findByText(meaning)).toBeTruthy();
+    expect(await screen.findByText('door closed')).toBeTruthy();
   }, JOURNEY_TIMEOUT_MS);
 });

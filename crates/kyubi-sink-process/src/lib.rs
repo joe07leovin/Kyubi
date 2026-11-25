@@ -2,7 +2,6 @@
 mod adapt;
 /// The JSON the hint list adds to a deliver request when it is not empty.
 const OLD_LAYOUTS_FIELD: &str = ",\"old_layouts\":[]";
-const OPENED_RECORDS_FIELD: &str = ",\"opened_records\":[]";
 #[cfg(feature = "test-support")]
 mod contract_clock;
 
@@ -163,17 +162,6 @@ pub trait Delivery: Send {
     }
     /// Confirm the whole batch at the destination, or fail without advancing progress.
     async fn deliver(&mut self, envelopes: Vec<Vec<u8>>) -> Result<SeqId, Error>;
-    /// Confirm a batch with any opened record views supplied by the host.
-    async fn deliver_opened(
-        &mut self,
-        envelopes: Vec<Vec<u8>>,
-        opened: Vec<(usize, Vec<u8>)>,
-    ) -> Result<SeqId, Error> {
-        if !opened.is_empty() {
-            return Err(Error::Protocol);
-        }
-        self.deliver(envelopes).await
-    }
     /// Unconfirmed messages to keep on the wire from the next delivery on. Returns whether
     /// the destination takes the host's window; one that does not keeps its own number.
     fn window(&mut self, _in_flight: std::num::NonZeroUsize) -> bool {
@@ -601,19 +589,14 @@ impl Session {
         let expected = run.last().ok_or(Error::Protocol)?.id().get();
         let first = expected + 1 - run.len() as u64;
         let (envelopes, old_layouts) = kyubi_adapter_contract::adapter_sink::to_delivery(&run);
-        let opened_records = run
-            .iter()
-            .enumerate()
-            .filter(|(_, envelope)| envelope.record() != envelope.stored())
-            .map(|(index, envelope)| (index, envelope.record().to_bytes()))
-            .collect();
+        let opened = kyubi_adapter_contract::adapter_sink::opened_of(&run);
         match self
             .exchange(
                 Operation::Deliver {
                     envelopes,
                     window: self.window,
                     old_layouts,
-                    opened_records,
+                    opened,
                 },
                 None,
             )
@@ -702,15 +685,7 @@ impl Delivery for Session {
         self.applied
     }
     async fn deliver(&mut self, envelopes: Vec<Vec<u8>>) -> Result<SeqId, Error> {
-        self.deliver_opened(envelopes, Vec::new()).await
-    }
-
-    async fn deliver_opened(
-        &mut self,
-        envelopes: Vec<Vec<u8>>,
-        opened: Vec<(usize, Vec<u8>)>,
-    ) -> Result<SeqId, Error> {
-        match self.deliver_all(envelopes, opened).await {
+        match self.deliver_all(envelopes).await {
             Ok(through) => Ok(through),
             Err(error) => Err(self.explained(error).await),
         }
@@ -730,14 +705,8 @@ impl Delivery for Session {
     }
 }
 impl Session {
-    async fn deliver_all(
-        &mut self,
-        envelopes: Vec<Vec<u8>>,
-        opened: Vec<(usize, Vec<u8>)>,
-    ) -> Result<SeqId, Error> {
-        let mut decoded = kyubi_adapter_contract::adapter_sink::decode_chain(&envelopes)
-            .map_err(|_| Error::Protocol)?;
-        kyubi_adapter_contract::adapter_sink::attach_opened(&mut decoded, opened)
+    async fn deliver_all(&mut self, envelopes: Vec<Vec<u8>>) -> Result<SeqId, Error> {
+        let decoded = kyubi_adapter_contract::adapter_sink::decode_chain(&envelopes)
             .map_err(|_| Error::Protocol)?;
         let through = decoded.last().ok_or(Error::Protocol)?.id();
         // Legacy binaries never see the new record code. Confirm every non-context run
@@ -1050,7 +1019,6 @@ impl ProcessSink {
         };
         let mut replay = log.replay(from);
         let mut batch = Vec::new();
-        let mut opened_records = Vec::new();
         let mut old_hints = 0;
         let mut through = None;
         // Reserve the exact empty frame and longest correlation spelling once.
@@ -1062,7 +1030,7 @@ impl ProcessSink {
                 envelopes: vec![],
                 window: Some(std::num::NonZeroUsize::MAX),
                 old_layouts: vec![],
-                opened_records: vec![],
+                opened: vec![],
             },
         };
         let mut used = kyubi_process::encode_private(&empty, self.policy.request_bytes.get())
@@ -1101,30 +1069,29 @@ impl ProcessSink {
             } else {
                 0
             };
-            let comma = usize::from(!batch.is_empty());
-            let opened = (envelope.record() != envelope.stored())
-                .then(|| (batch.len(), envelope.record().to_bytes()));
-            let opened_size = match &opened {
-                Some(entry) => {
-                    serde_json::to_vec(entry)
+            // An envelope opened at rest also carries its inner record (counted with room for
+            // the list's name, so never under).
+            let hint = hint
+                + if kyubi_adapter_contract::adapter_sink::is_opened(&envelope) {
+                    let entry = kyubi_adapter_contract::adapter_sink::Opened {
+                        index: usize::MAX,
+                        record: envelope.record().to_bytes(),
+                    };
+                    kyubi_process::encode_private(&entry, usize::MAX)
                         .map_err(|_| Error::Protocol)?
                         .len()
-                        + if opened_records.is_empty() {
-                            OPENED_RECORDS_FIELD.len()
-                        } else {
-                            1
-                        }
-                }
-                None => 0,
-            };
+                        + r#","opened":[]"#.len()
+                } else {
+                    0
+                };
+            let comma = usize::from(!batch.is_empty());
             let remaining = self
                 .policy
                 .request_bytes
                 .get()
                 .saturating_sub(used)
                 .saturating_sub(comma)
-                .saturating_sub(hint)
-                .saturating_sub(opened_size);
+                .saturating_sub(hint);
             let encoded = match kyubi_process::encode_bounded(&stored, remaining) {
                 Ok(encoded) => encoded,
                 // No package can ever take a record larger than its whole request budget.
@@ -1144,16 +1111,14 @@ impl ProcessSink {
                     break;
                 }
             };
-            let added = comma + encoded.len() + hint + opened_size;
-            if !batch.is_empty() && used + added > memory {
+            if !batch.is_empty() && used + comma + encoded.len() + hint > memory {
                 filled = adapt::Filled::Bytes;
                 break;
             }
-            used += added;
+            used += comma + encoded.len() + hint;
             old_hints += usize::from(hint > 0);
-            last = added;
-            batch.push(envelope.to_wire());
-            opened_records.extend(opened);
+            last = encoded.len() + 1;
+            batch.push(kyubi_adapter_contract::adapter_sink::host_wire(&envelope));
             through = Some(id);
         }
         // A full batch with no room for one more record like the last is at the byte
@@ -1177,8 +1142,7 @@ impl ProcessSink {
             .is_some_and(|window| session.window(window));
         let started = tokio::time::Instant::now();
         let deadline = Duration::from_millis(self.policy.ack_timeout_ms.get());
-        let answer =
-            tokio::time::timeout(deadline, session.deliver_opened(batch, opened_records)).await;
+        let answer = tokio::time::timeout(deadline, session.deliver(batch)).await;
         let elapsed = started.elapsed();
         drop(held);
         let ack = match answer {

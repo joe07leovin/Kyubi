@@ -14,11 +14,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import pathlib
+import runpy
 import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+BUDGET = runpy.run_path(str(pathlib.Path(__file__).with_name("build_budget.py")))
+# Check runs build from scratch or from a shared cache, never incrementally (build diet).
+os.environ["CARGO_INCREMENTAL"] = "0"
 
 
 def run(cmd: list[str], **kw) -> str:
@@ -103,9 +108,20 @@ def main() -> int:
     print("affected: " + (", ".join(affected) or "none"))
     if args.list:
         return 0
+    # Low disk: the target folder goes before the build starts (tools/build-budget.toml).
+    BUDGET["clean_if_low"]()
     packages = [arg for crate in affected for arg in ("-p", crate)]
     results = []
-    results.append(step("fmt", ["cargo", "fmt", "--all", "--check"]))
+    if sys.platform == "win32":
+        # cargo fmt passes every target's absolute path to rustfmt. Checking the full workspace
+        # in one invocation can exceed Windows' process command-line length.
+        names = sorted(dirs)
+        batch_size = 16
+        for start in range(0, len(names), batch_size):
+            fmt_packages = [flag for name in names[start:start + batch_size] for flag in ("-p", name)]
+            results.append(step("fmt", ["cargo", "fmt", *fmt_packages, "--check"]))
+    else:
+        results.append(step("fmt", ["cargo", "fmt", "--all", "--check"]))
     if packages:
         results.append(step("clippy", ["cargo", "clippy", "--locked", "--all-targets", *packages,
                                        "--", "-D", "warnings"]))

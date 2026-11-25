@@ -27,6 +27,7 @@ serde_json.workspace = true
 toml.workspace = true
 tokio = { workspace = true, features = ["net", "io-util", "process", "io-std", "rt-multi-thread"] }
 [dev-dependencies]
+kyubi-context.workspace = true
 kyubi-context-contract = { workspace = true, features = ["test-support"] }
 kyubi-core = { workspace = true, features = ["test-support"] }
 kyubi-config.workspace = true

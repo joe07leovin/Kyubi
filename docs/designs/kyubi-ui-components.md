@@ -40,6 +40,15 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
   Across sites 2) and view (Systems / Schema / Documents / Missing 6; Plant / Ontology / From
   drawings; Sentence / YAML in Git; Rules 9 / Names used 1 773; All 14 / Tag names 3 ...).
   Used: Sources, Approvals, Rules, Model, Outputs.
+- **Truncate** (components/Truncate.tsx, owner 2026-11-23): every displayed value (file name,
+  certificate subject, address, tag name, id) on ONE line with an ellipsis; the whole text on hover
+  (a screen reader reads it whole). Used: certificate summary, readings' tags, trend chips; every new value.
+- **TabPanel** (components/TabPanel.tsx, owner 2026-11-23): a screen's tab bar and the open tab's
+  body, 24px (--space-4) between them; the only owner of that gap. Used: Site, Model, Rules (list
+  and a rule), Learning, Decisions.
+- **Stack** (components/Stack.tsx, owner 2026-11-23): every list of cards or rows: one column, the
+  token gap between items (tight 4, rows 8, cards 16); two items never touch. Used: the Site
+  flow's In and Out columns; every new list.
 - **Panel**: titled card with optional subtitle and header action. Used: all.
 - **ListDetail**: list on the left (optional search, grouped headings, selected row, counts
   on rows), detail on the right reading the selection. Used: Model (plant tree + machine),

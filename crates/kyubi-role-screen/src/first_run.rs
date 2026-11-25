@@ -301,11 +301,11 @@ fn ask(bind: SocketAddr) -> Option<&'static str> {
     let mut stream = std::net::TcpStream::connect_timeout(&bind, wait).ok()?;
     stream.set_read_timeout(Some(wait)).ok()?;
     stream.set_write_timeout(Some(wait)).ok()?;
-    write!(
-        stream,
-        "GET /v1/first-run HTTP/1.1\r\nHost: {bind}\r\nConnection: close\r\n\r\n"
-    )
-    .ok()?;
+    // One write: `write!` on a socket sends each piece as it formats, and a peer may read the
+    // request before all of it arrived.
+    let request =
+        format!("GET /v1/first-run HTTP/1.1\r\nHost: {bind}\r\nConnection: close\r\n\r\n");
+    stream.write_all(request.as_bytes()).ok()?;
     // "HTTP/1.1 200": the status is the three bytes after the version and a space.
     let mut head = [0_u8; 12];
     stream.read_exact(&mut head).ok()?;
@@ -364,9 +364,18 @@ mod tests {
         let at = listener.local_addr().unwrap();
         std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
-            let mut request = [0_u8; 512];
-            let read = stream.read(&mut request).unwrap();
-            assert!(request[..read].starts_with(b"GET /v1/first-run HTTP/1.1\r\n"));
+            // The whole request head, however it arrives.
+            let mut request = Vec::new();
+            let mut byte = [0_u8; 1];
+            while !request.ends_with(b"\r\n\r\n") {
+                assert_eq!(
+                    stream.read(&mut byte).unwrap(),
+                    1,
+                    "the request ended early"
+                );
+                request.push(byte[0]);
+            }
+            assert!(request.starts_with(b"GET /v1/first-run HTTP/1.1\r\n"));
             let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Length: 0\r\n\r\n");
         });
         at

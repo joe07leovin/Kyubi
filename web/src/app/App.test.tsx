@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { en } from '../strings/en';
 import { expectAccessible } from '../test/a11y';
 import { fakeEngine, ok, refuse, settings, type Handler } from '../test/fakeEngine';
-import { NOW, readings, ruleDetail, ruleList, sources, unsure, tag, liveReading } from '../test/samples';
+import { NOW, askClaude, readings, ruleDetail, ruleList, sources, unsure, tag, liveReading } from '../test/samples';
 import { App } from './App';
 
 function go(hash: string) {
@@ -22,6 +23,11 @@ async function logIn(routes: Record<string, Handler>, screenSettings = settings)
   return { fake, ...view };
 }
 
+function openNotifications() {
+  fireEvent.click(screen.getByRole('button', { name: en.notifications.title }));
+  return within(screen.getByRole('complementary', { name: en.notifications.title }));
+}
+
 beforeEach(() => {
   window.sessionStorage.clear();
   window.localStorage.clear();
@@ -29,6 +35,25 @@ beforeEach(() => {
 });
 
 describe('App', () => {
+  it('unmounts the closed Ask frame and preserves its draft when reopened', async () => {
+    localStorage.setItem('kyubi.panel.width', '360');
+    const { container } = await logIn({
+      'look:sources': ok(sources),
+      'look:ask_setup': ok(askClaude),
+      '/v1/data/views': ok({ views: [], answer_rows: 1, answer_bytes: 1, time_ms: 1, view_rows: 1 }),
+    });
+    expect(container.querySelector('aside.ask-panel')).toBeNull();
+    const toggle = screen.getByRole('button', { name: en.ask });
+    fireEvent.click(toggle);
+    expect(container.querySelector<HTMLElement>('.shell')?.style.getPropertyValue('--panel-preferred')).toBe('360px');
+    const question = await screen.findByRole('combobox', { name: en.data.label });
+    await userEvent.type(question, 'Show press temperatures');
+    fireEvent.click(screen.getByRole('button', { name: en.r3.closeAsk }));
+    await waitFor(() => { expect(container.querySelector('aside.ask-panel')).toBeNull(); });
+    fireEvent.click(toggle);
+    expect(await screen.findByRole('combobox', { name: en.data.label })).toHaveProperty('value', 'Show press temperatures');
+  });
+
   it('starts with Ask closed and remembers opening, closing and theme without changing the URL', async () => {
     const { fake, unmount } = await logIn({ 'look:sources': ok(sources) });
     expect(screen.queryByRole('complementary', { name: en.ask })).toBeNull();
@@ -47,18 +72,13 @@ describe('App', () => {
     expect(window.localStorage.getItem('kyubi.viewer.preferences.v1')).not.toContain('good-token');
   });
 
-  it('remembers dismissal of this fault through reload but resurfaces a changed fault', async () => {
+  it('updates the current notice when its source recovers', async () => {
     let current = sources;
-    const { fake, unmount } = await logIn({ 'look:sources': () => ({ status: 200, body: current }) }, { ...settings, refresh_ms: 20 });
-    await screen.findByRole('alert', { name: en.r2.faultTitle });
-    fireEvent.click(screen.getByRole('button', { name: en.r3.hideFault }));
-    expect(screen.queryByRole('alert', { name: en.r2.faultTitle })).toBeNull();
-    unmount();
-    render(<App fetcher={fake.fetcher} now={() => NOW} />);
-    await screen.findByText(en.r2.siteSummary(2, 1, 0));
-    expect(screen.queryByRole('alert', { name: en.r2.faultTitle })).toBeNull();
-    current = { ...sources, sources: sources.sources.map((source) => ({ ...source, down_since_ms: NOW })) };
-    expect(await screen.findByRole('alert', { name: en.r2.faultTitle })).toBeTruthy();
+    await logIn({ 'look:sources': () => ({ status: 200, body: current }) }, { ...settings, refresh_ms: 20 });
+    const notice = openNotifications();
+    expect(await notice.findByText(/press-2/u)).toBeTruthy();
+    current = { ...sources, sources: sources.sources.slice(0, 1) };
+    expect(await notice.findByText(en.notifications.clear)).toBeTruthy();
   });
 
   it('asks for the login first and refuses a wrong token', async () => {
@@ -74,9 +94,7 @@ describe('App', () => {
   it('shows Home with the sources reading and what needs a person', async () => {
     const { container } = await logIn({ 'look:sources': ok(sources), 'look:unsure': ok(unsure([tag('TT1')])) });
     expect(await screen.findByText(en.r2.siteSummary(2, 1, 0))).toBeTruthy();
-    const down = screen.getByRole('alert', { name: en.r2.faultTitle });
-    expect(down.textContent).toContain('press-2');
-    expect(down.textContent).toContain('stopped');
+    expect(openNotifications().getByText(/press-2/u)).toBeTruthy();
     expect(await screen.findAllByText(en.home.unsure(1))).toHaveLength(1);
     expectAccessible(container);
   });
@@ -106,16 +124,17 @@ describe('App', () => {
       'look:readings': () => (answering ? { status: 200, body: readings } : 'unreachable'),
     }, { ...settings, refresh_ms: 20 });
     go('#/site?tab=in&selected=source%3Apress-1');
-    expect(await screen.findByText('Plant/Press 1/oil temperature')).toBeTruthy();
+    expect(await screen.findByText('oil temperature')).toBeTruthy();
     answering = false;
-    expect(await screen.findByRole('alert', { name: en.unreachable.title })).toBeTruthy();
+    const notice = openNotifications();
+    expect(await notice.findByText(en.unreachable.body)).toBeTruthy();
     await waitFor(() => {
       expect(screen.queryByText('Plant/Press 1/oil temperature')).toBeNull();
     });
     expect(fake.calls.length).toBeGreaterThan(0);
   });
 
-  it('treats a Kyubi that stops answering mid-call like a stopped one: values dropped, banner up', async () => {
+  it('treats a Kyubi that stops answering mid-call like a stopped one: values dropped, notice visible', async () => {
     let hanging = false;
     await logIn(
       {
@@ -125,17 +144,18 @@ describe('App', () => {
       { refresh_ms: 20, page_items: 50, stale_after_ms: 120, change_wait_ms: 600_000, card_values: 12 },
     );
     go('#/site?tab=in&selected=source%3Apress-1');
-    expect(await screen.findByText('Plant/Press 1/oil temperature')).toBeTruthy();
+    expect(await screen.findByText('oil temperature')).toBeTruthy();
     hanging = true;
-    expect(await screen.findByRole('alert', { name: en.unreachable.title })).toBeTruthy();
+    const notice = openNotifications();
+    expect(await notice.findByText(en.unreachable.body)).toBeTruthy();
     await waitFor(() => {
       expect(screen.queryByText('Plant/Press 1/oil temperature')).toBeNull();
     });
     hanging = false;
     await waitFor(() => {
-      expect(screen.queryByRole('alert', { name: en.unreachable.title })).toBeNull();
+      expect(notice.queryByText(en.unreachable.body)).toBeNull();
     });
-    expect(await screen.findByText('Plant/Press 1/oil temperature')).toBeTruthy();
+    expect(await screen.findByText('oil temperature')).toBeTruthy();
   });
 
   it('never has two calls for the same view open at once, however slow Kyubi is', async () => {
@@ -173,22 +193,21 @@ describe('App', () => {
     });
   });
 
-  it('shows no banner for one old reading, one banner for an entirely old view, and never stacks faults', async () => {
+  it('groups entirely stale readings with their cause in Notifications', async () => {
     const healthy = { ...sources, sources: sources.sources.slice(0, 1) };
     const old = { ...liveReading, at_ms: NOW - 180_000 };
     let values = { ...readings, page: { next: null, items: [old, { ...liveReading, point: 'another point' }] } };
     let site: typeof sources = healthy;
     await logIn({ 'look:sources': () => ({ status: 200, body: site }), 'look:readings': () => ({ status: 200, body: values }) }, { ...settings, refresh_ms: 20 });
     go('#/site?tab=in&selected=source%3Apress-1');
-    await screen.findByText(en.age.stale);
-    expect(document.querySelectorAll('.band')).toHaveLength(0);
+    await screen.findByText(en.sources.staleFor(3));
+    const notice = openNotifications();
+    expect(notice.queryByText(en.r3.lastKnown)).toBeNull();
     values = { ...readings, page: { next: null, items: [old] } };
-    expect(await screen.findByRole('status', { name: en.r2.oldView })).toBeTruthy();
-    expect(document.querySelectorAll('.band')).toHaveLength(1);
+    expect(await notice.findByText(en.r3.lastKnown)).toBeTruthy();
     site = sources;
-    expect(await screen.findByRole('alert', { name: en.r2.faultTitle })).toBeTruthy();
-    expect(document.querySelectorAll('.band')).toHaveLength(1);
-    expect(screen.queryByRole('status', { name: en.r2.oldView })).toBeNull();
+    expect(await notice.findByText(/press-2/u)).toBeTruthy();
+    expect(notice.queryByText(en.r3.lastKnown)).toBeNull();
   });
 });
 
