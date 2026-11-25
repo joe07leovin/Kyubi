@@ -67,17 +67,44 @@ const STEPS: readonly (readonly [string, () => void])[] = [
   }],
   ['06-source-browse-all-points', () => {
     // The source list re-renders while the draft is read again: Edit until its panel is open.
+    // Edit toggles the panel: click only while it is closed, then give it up to 5 s to open.
+    const shown = (body: JQuery) => body.find('button').filter((_, e) => exact('Choose points').test(e.textContent)).length > 0;
     const open = (tries: number): void => {
-      cy.get('button[aria-label="Edit mqtt-1"]').first().should('be.visible').click();
-      cy.wait(1500);
       cy.get('body').then((body) => {
-        const shown = body.find('button').filter((_, e) => exact('Choose points').test(e.textContent)).length > 0;
-        if (!shown && tries > 1) { open(tries - 1); }
+        if (shown(body)) { return; }
+        cy.get('button[aria-label="Edit mqtt-1"]').first().should('be.visible').click();
+        const wait = (left: number): void => {
+          cy.get('body').then((now) => {
+            if (shown(now)) { return; }
+            if (left > 0) { cy.wait(500); wait(left - 1); return; }
+            if (tries > 1) { open(tries - 1); }
+          });
+        };
+        wait(10);
       });
     };
-    open(4);
-    cy.contains('button', exact('Choose points'), { timeout: 30000 }).should('be.visible').click();
-    see('Group/SiteA/PLC1/AREA3/DEV1/PV', 60);
+    // Open the panel, press Choose points, and wait for the points; the panel sometimes closes
+    // by itself while the draft is read again (said in the log): then all of it once more.
+    const browse = (tries: number): void => {
+      open(4);
+      cy.contains('button', exact('Choose points'), { timeout: 30000 }).should('be.visible');
+      cy.get('body').then((body) => {
+        const buttons = body.find('button').filter((_, e) => exact('Choose points').test(e.textContent)).toArray();
+        expect(buttons.length, 'Choose points is on the page').to.be.greaterThan(0);
+        buttons.forEach((button, i) => { if (i === 0) { button.click(); } });
+      });
+      const listed = (left: number): void => {
+        cy.get('body').then((now) => {
+          if (now.text().includes('Group/SiteA/PLC1/AREA3/DEV1/PV')) { return; }
+          if (left > 0) { cy.wait(1000); listed(left - 1); return; }
+          if (tries <= 1) { throw new Error('no points were listed after three tries'); }
+          cy.task('log', 'choose points: nothing listed in 20 s (the panel closed?); trying again');
+          browse(tries - 1);
+        });
+      };
+      listed(20);
+    };
+    browse(3);
     cy.get('input[type="checkbox"][aria-label^="Read "]').check({ force: true });
     press('Use the chosen points');
     cy.contains('button', exact('Use the chosen points')).should('be.disabled');
@@ -102,11 +129,23 @@ const STEPS: readonly (readonly [string, () => void])[] = [
     });
     cy.get('#new-out-tls').select('Explicit plaintext fixture');
     press('Check settings');
-    see('Settings checked', 60);
+    // Checked, or refused: then the output's panel says why (recorded in the log).
+    cy.contains(/Settings checked|Did not answer/, { timeout: 60000 }).should('be.visible').then(($said: JQuery) => {
+      if (!$said.text().includes('Did not answer')) { return; }
+      cy.get('button[aria-label="Edit postgres-1"]').first().click();
+      cy.wait(1500);
+      cy.get('main').then(($main) => {
+        const why = $main.find('[role="alert"], .field-problem, .cause, .help').toArray().map((e) => e.textContent.trim()).filter((t) => t !== '');
+        cy.task('log', `postgres-1 check refused: ${JSON.stringify(why).slice(0, 1500)}`);
+      });
+    });
+    see('Settings checked', 5);
   }],
   ['10-sign', () => {
     press('Next: Check and sign');
     see('6 / 6 · Check and sign');
+    // The person says they reviewed this exact draft revision before signing it.
+    cy.contains('label', 'I reviewed this draft revision').click();
     press('Sign and start');
     see('sources and outputs are applied', 60);
   }],
@@ -136,18 +175,12 @@ const STEPS: readonly (readonly [string, () => void])[] = [
     cy.get('#position-2').select('Equipment');
     cy.get('#position-3').select('Signal');
     cy.contains('button', /^\s*Place all \d+\s*$/).should('not.be.disabled').click();
-    // The page says how placing went: "N tags placed.", or why not. Refused with a signal
-    // position, it is tried once more with that position ignored (said in the log).
-    cy.get('.said', { timeout: 60000 }).should(($s) => { expect($s.text().trim()).to.not.equal(''); }).then(($s) => {
-      cy.task('log', `placing (Area, Equipment, Signal) said: ${$s.text().trim()}`);
-      if ($s.text().includes('placed.')) { return; }
-      cy.get('#position-3').select('Ignore');
-      cy.contains('button', /^\s*Place all \d+\s*$/).should('not.be.disabled').click();
-      cy.get('.said', { timeout: 60000 }).should(($t) => { expect($t.text().trim()).to.not.equal(''); }).then(($t) => {
-        cy.task('log', `placing (Area, Equipment, Ignore) said: ${$t.text().trim()}`);
-        cy.wrap($t).scrollIntoView();
-        expect($t.text()).to.match(/placed\./);
-      });
+    // The page says how placing went: "N tags placed." (it may say 0 for a moment while the list
+    // is read again), or why not.
+    cy.get('.said', { timeout: 60000 }).should(($s) => { expect($s.text()).to.match(/[1-9]\d* tags? placed\.|cannot|not /); }).then(($s) => {
+      cy.task('log', `placing said: ${$s.text().trim()}`);
+      cy.wrap($s).scrollIntoView();
+      expect($s.text()).to.match(/[1-9]\d* tags? placed\./);
     });
   }],
   ['14-model-names-proposals', () => {
@@ -162,13 +195,37 @@ const STEPS: readonly (readonly [string, () => void])[] = [
     });
   }],
   ['15-model-names-confirmed', () => {
+    // A sure proposal is confirmed as it stands; one Kyubi is less sure of is opened (Correct)
+    // with its proposal filled in and confirmed with those values, as a person would.
     cy.get('body').then((body) => {
-      const buttons = body.find('button').filter((_, e) => /^\s*(Confirm|Accept|Yes)/.test(e.textContent));
-      cy.task('log', `confirm buttons: ${String(buttons.length)}`);
-      expect(buttons.length, 'a proposal to confirm').to.be.greaterThan(0);
-      cy.wrap(buttons.first()).click();
+      const sure = body.find('button').filter((_, e) => /^\s*Confirm\b/.test(e.textContent));
+      if (sure.length > 0) {
+        cy.task('log', 'names: confirmed as proposed');
+        cy.wrap(sure.first()).click();
+        return;
+      }
+      cy.contains('button', exact('Correct')).first().click();
+      cy.contains('button', exact('Confirm with these values'), { timeout: 20000 }).click();
+      cy.get('[role="dialog"], dialog').contains('button', exact('Confirm')).click();
+      cy.task('log', 'names: opened with the proposal, confirmed with these values');
     });
+    // Refused for a level the proposal left empty: a person gives it and confirms again.
     cy.wait(3000);
+    cy.get('body').then((body) => {
+      const missing = /Missing: `([a-z_]+)`: required value is empty/.exec(body.text());
+      if (missing === null) { return; }
+      cy.task('log', `names: the proposal was refused, missing ${missing[1]}; a person gives it`);
+      // The correction form is the one holding "Confirm with these values": its Equipment field.
+      cy.contains('button', exact('Confirm with these values')).closest('form, .correction, section, div:has(> button)').parents().filter((_, e) => e.querySelector('label') !== null).first().within(() => {
+        cy.contains('label', /^\s*Equipment\s*$/).invoke('attr', 'for').then((id) => {
+          cy.get(`[id="${String(id)}"]`).clear().type('pH analyser');
+          cy.get(`[id="${String(id)}"]`).should('have.value', 'pH analyser');
+        });
+      });
+      cy.contains('button', exact('Confirm with these values')).click();
+      cy.get('[role="dialog"], dialog').contains('button', exact('Confirm')).click();
+    });
+    cy.contains(/Names \(0 to confirm\)|^\s*Names\s*$|Kyubi is sure of every tag/, { timeout: 60000 }).should('be.visible');
   }],
   ['16-model-plant-machines', () => {
     cy.visit('/#/model?tab=plant');

@@ -1739,6 +1739,13 @@
           ]
         },
         "recommended": true,
+        "site_levels": [
+          {
+            "field": "enterprise",
+            "label": "Enterprise",
+            "required": true
+          }
+        ],
         "title": "ISA-95"
       }
     ],
@@ -1794,6 +1801,7 @@
         "parts": {},
         "schema": null,
         "signed": null,
+        "site_levels": {},
         "site_name": null,
         "sources": [],
         "stack": [],
@@ -1831,6 +1839,9 @@
           "by": "engineer",
           "cause": "Workspace changed during testing; review again",
           "ok": false
+        },
+        "site_levels": {
+          "enterprise": "Example Group"
         },
         "site_name": "Cork packaging",
         "sources": [
@@ -1914,6 +1925,11 @@
     {
       "edit": "schema",
       "pack": "isa95"
+    },
+    {
+      "edit": "site_level",
+      "level": "enterprise",
+      "value": "Example Group"
     },
     {
       "edit": "schema_upload",
@@ -2230,6 +2246,12 @@
     ],
     "listed": 1240,
     "misfit": 42,
+    "missing": [
+      {
+        "column": "unit",
+        "header": "Process unit"
+      }
+    ],
     "pattern": {
       "positions": [
         {

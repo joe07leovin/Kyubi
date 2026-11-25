@@ -1803,6 +1803,8 @@ impl Plant {
             view: Self::view(state),
             hierarchy: &[],
             measure: &|_| None,
+            needed: &[],
+            site_wide: &[],
         }
     }
 

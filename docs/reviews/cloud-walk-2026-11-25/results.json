@@ -56,28 +56,28 @@
  },
  {
   "step": "12-site-tags-proposed-levels",
-  "state": "failed",
-  "error": "positions with a proposed level: expected 0 to be above 0"
+  "state": "passed",
+  "error": ""
  },
  {
   "step": "13-site-tags-placed",
-  "state": "failed",
-  "error": "expected 'Kyubi cannot accept this as it stands.' to match /placed\\./"
+  "state": "passed",
+  "error": ""
  },
  {
   "step": "14-model-names-proposals",
-  "state": "failed",
-  "error": "tags with a proposed name: expected 0 to be above 0"
+  "state": "passed",
+  "error": ""
  },
  {
   "step": "15-model-names-confirmed",
-  "state": "failed",
-  "error": "a proposal to confirm: expected 0 to be above 0"
+  "state": "passed",
+  "error": ""
  },
  {
   "step": "16-model-plant-machines",
-  "state": "failed",
-  "error": "Timed out retrying after 60000ms: Expected to find content: '/[1-9]\\d* machines? in/' but never did."
+  "state": "passed",
+  "error": ""
  },
  {
   "step": "17-site-out-delivered",

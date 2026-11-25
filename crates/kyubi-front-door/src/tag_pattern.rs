@@ -56,6 +56,10 @@ pub struct Ask<'a> {
     pub hierarchy: &'a [String],
     /// What the dictionary reads in one value, if anything.
     pub measure: &'a dyn Fn(&str) -> Option<api::MeasureProposal>,
+    /// The levels a tag cannot be placed without that the site has no value for, by field.
+    pub needed: &'a [String],
+    /// How people name the levels the site gives one value for (shown as a reason).
+    pub site_wide: &'a [String],
 }
 
 /// Whether `value` is named like `level` (`AREA3`, `Area-3` for `area`; not `Areal`).
@@ -74,97 +78,123 @@ fn proposal(role: &str, reason: String, confidence: &str) -> Option<api::Positio
     })
 }
 
-/// Kyubi's proposal of each position's level, from what the names show: a position named
-/// like a level is that level; the last one is what is measured; the one with the most
-/// values is the machine; one value in every name is the site, or tells nothing apart; a few
-/// values fill the levels between. Levels stay in the schema's order, top first.
-pub fn propose(reading: &Reading, hierarchy: &[String]) -> Vec<Option<api::PositionProposal>> {
+/// Kyubi's proposal of each position's level, from the schema's data and the names alone (no
+/// level is known by name here): the last position is what is measured (the schema's last
+/// level); the positions before it take the schema's other levels in order, right-aligned, so
+/// the levels nearest the measure sit nearest it. With fewer positions than levels, a level the
+/// site already has a value for or one the schema does not require is left out first, from the
+/// top; a required level left over is missing (`missing`). Positions left of the chain are
+/// ignored: one value in every name is the site's own (`site_wide`, the levels the site names
+/// once), else it tells no tag apart.
+pub fn propose(
+    reading: &Reading,
+    hierarchy: &[String],
+    needed: &[String],
+    site_wide: &[String],
+) -> Vec<Option<api::PositionProposal>> {
     let n = reading.positions.len();
     let mut out: Vec<Option<api::PositionProposal>> = vec![None; n];
-    let mut level: Vec<Option<usize>> = vec![None; n];
     let (Some(last), true) = (hierarchy.len().checked_sub(1), n > 0) else {
         return out;
     };
-    let taken = |level: &[Option<usize>], k: usize| level.contains(&Some(k));
-    level[n - 1] = Some(last);
     out[n - 1] = proposal(
         &hierarchy[last],
         "the last part of every name: what is measured".into(),
         "high",
     );
-    for (i, learned) in reading.positions.iter().enumerate().take(n - 1) {
-        let total: u64 = learned.values.iter().map(|v| v.count).sum();
-        let found = (0..last).filter(|k| !taken(&level, *k)).find(|k| {
-            let like: u64 = learned
-                .values
-                .iter()
-                .filter(|v| named_like(&v.value, &hierarchy[*k]))
-                .map(|v| v.count)
-                .sum();
-            total > 0 && like * 2 > total
-        });
-        if let Some(k) = found {
-            level[i] = Some(k);
-            let example = learned.values.first().map_or("", |v| v.value.as_str());
-            out[i] = proposal(
-                &hierarchy[k],
-                format!("its values are named like the level: {example}"),
-                "high",
-            );
+    let before = n - 1;
+    // The levels to place, top first; dropped from the top while they outnumber the positions.
+    let mut chain: Vec<usize> = (0..last).collect();
+    while chain.len() > before {
+        match chain.iter().position(|k| !needed.contains(&hierarchy[*k])) {
+            Some(at) => {
+                chain.remove(at);
+            }
+            None => {
+                chain.drain(..chain.len() - before);
+            }
         }
     }
-    if let Some(machine) = last.checked_sub(1).filter(|k| !taken(&level, *k))
-        && let Some(i) = (0..n - 1)
-            .filter(|i| level[*i].is_none() && reading.positions[*i].distinct > 1)
-            .max_by_key(|i| (reading.positions[*i].distinct, *i))
-    {
-        let d = reading.positions[i].distinct;
-        level[i] = Some(machine);
-        out[i] = proposal(
-            &hierarchy[machine],
-            format!("{d} different values, the most of any part: the machines"),
-            if d >= 3 { "medium" } else { "low" },
+    let start = before - chain.len();
+    for (offset, k) in chain.iter().enumerate() {
+        let at = start + offset;
+        let learned = &reading.positions[at];
+        let d = learned.distinct;
+        let total: u64 = learned.values.iter().map(|v| v.count).sum();
+        let like: u64 = learned
+            .values
+            .iter()
+            .filter(|v| named_like(&v.value, &hierarchy[*k]))
+            .map(|v| v.count)
+            .sum();
+        out[at] = proposal(
+            &hierarchy[*k],
+            if total > 0 && like * 2 > total {
+                let example = learned.values.first().map_or("", |v| v.value.as_str());
+                format!("its values are named like the level: {example}")
+            } else {
+                format!(
+                    "part {} of {n}, where the schema's {} level stands ({d} {})",
+                    at + 1,
+                    hierarchy[*k],
+                    if d == 1 { "value" } else { "values" }
+                )
+            },
+            if total > 0 && like * 2 > total {
+                "high"
+            } else {
+                "medium"
+            },
         );
     }
-    for i in 0..n - 1 {
-        if level[i].is_some() {
-            continue;
-        }
-        let above = level[..i].iter().flatten().max().map_or(0, |k| k + 1);
-        let below = level[i + 1..]
-            .iter()
-            .flatten()
-            .min()
-            .copied()
-            .unwrap_or(last);
-        let free = (above..below).find(|k| !taken(&level, *k));
-        let d = reading.positions[i].distinct;
-        out[i] = match (free, d) {
-            (Some(k), 1) => {
-                level[i] = Some(k);
-                proposal(
-                    &hierarchy[k],
-                    "the same in every name: the whole site".into(),
-                    "medium",
-                )
-            }
-            (Some(k), _) => {
-                level[i] = Some(k);
-                proposal(
-                    &hierarchy[k],
-                    format!("few values ({d}): a {}", hierarchy[k]),
-                    "low",
-                )
-            }
-            (None, 1) => proposal(
+    for (at, slot) in out.iter_mut().enumerate().take(start) {
+        let learned = &reading.positions[at];
+        *slot = if learned.distinct == 1 {
+            let value = learned.values.first().map_or("", |v| v.value.as_str());
+            proposal(
                 "",
-                "the same in every name: it tells no tag apart".into(),
+                if site_wide.is_empty() {
+                    format!("the same in every name ({value}): it tells no tag apart")
+                } else {
+                    format!(
+                        "the same in every name ({value}): the site's own {}, given once in set-up",
+                        site_wide.join(" or ")
+                    )
+                },
                 "medium",
-            ),
-            (None, _) => proposal("", "no level is left between its neighbours".into(), "low"),
+            )
+        } else {
+            proposal(
+                "",
+                "before the levels the schema has: not placed".into(),
+                "low",
+            )
         };
     }
     out
+}
+
+/// The levels a tag cannot be placed without that the pattern does not fill: `needed` (the
+/// schema's required levels the site has no value for) less the pattern's levels.
+pub fn missing(
+    pattern: &Pattern,
+    needed: &[String],
+    levels: &[api::ColumnView],
+) -> Vec<api::ColumnView> {
+    needed
+        .iter()
+        .filter(|field| !pattern.positions.iter().any(|p| &p.role == *field))
+        .map(|field| {
+            levels
+                .iter()
+                .find(|l| &l.column == field)
+                .cloned()
+                .unwrap_or_else(|| api::ColumnView {
+                    column: field.clone(),
+                    header: field.clone(),
+                })
+        })
+        .collect()
 }
 
 /// The digest of exactly these tags, as a placing names them.
@@ -244,7 +274,7 @@ pub fn view(items: &[Item], ask: &Ask<'_>) -> Result<api::TagPatternView, api::E
     // Kyubi's first reading: each value meaning itself, each position at the level Kyubi
     // proposes, for a person to confirm or change: from what the names show, else from how the
     // sources' packages build their names (their naming profile, else the position's shape).
-    let mut proposals = propose(&reading, ask.hierarchy);
+    let mut proposals = propose(&reading, ask.hierarchy, ask.needed, ask.site_wide);
     if proposals.iter().any(Option::is_none) {
         let levels: Vec<String> = ask.levels.iter().map(|l| l.column.clone()).collect();
         let by_profile =
@@ -391,6 +421,7 @@ pub fn view(items: &[Item], ask: &Ask<'_>) -> Result<api::TagPatternView, api::E
         patterned: reading.patterned,
         sources,
         levels: ask.levels.to_vec(),
+        missing: missing(&pattern, ask.needed, ask.levels),
         pattern: to_api(&pattern),
         positions,
         total: items.len() as u64,
@@ -413,59 +444,104 @@ pub fn view(items: &[Item], ask: &Ask<'_>) -> Result<api::TagPatternView, api::E
 mod tests {
     use super::*;
 
-    /// Sparkplug-style names (EXAMPLE values): each position gets a level, with its reason.
-    #[test]
-    fn positions_of_slash_names_are_proposed_in_the_schema_order() {
-        let mut names = Vec::new();
-        for (machine, signals) in [
-            ("DEV1", ["PV", "busVoltage", "frequency"]),
-            ("DEV2", ["PV", "busVoltage", "frequency"]),
-            ("MAA2", ["PV", "actuDayRunTime", "frequency"]),
-        ] {
-            for signal in signals {
-                names.push(format!("Group/Site/PLC1/AREA3/{machine}/{signal}"));
-            }
-        }
+    fn reading_of(names: &[String]) -> Reading {
         let named: Vec<Named<'_>> = names
             .iter()
             .map(|name| Named { name, unit: None })
             .collect();
-        let settings = kyubi_syntax::Settings::shipped();
-        let reading = read(&named, &settings).unwrap();
-        assert_eq!(reading.positions.len(), 6);
-        let hierarchy: Vec<String> = ["site", "area", "unit", "equipment", "signal"]
-            .map(str::to_owned)
-            .to_vec();
-        let proposed = propose(&reading, &hierarchy);
-        let roles: Vec<&str> = proposed
+        read(&named, &kyubi_syntax::Settings::shipped()).unwrap()
+    }
+
+    fn roles(proposed: &[Option<api::PositionProposal>]) -> Vec<String> {
+        proposed
             .iter()
-            .map(|p| p.as_ref().unwrap().role.as_str())
-            .collect();
-        assert_eq!(roles, ["", "site", "", "area", "equipment", "signal"]);
+            .map(|p| p.as_ref().unwrap().role.clone())
+            .collect()
+    }
+
+    /// EXAMPLE names of `parts` positions: one value in the first ones, then a few, then many.
+    fn names(prefix: &[&str]) -> Vec<String> {
+        let mut out = Vec::new();
+        for machine in ["DEV1", "DEV2", "MAA2"] {
+            for signal in ["PV", "busVoltage", "frequency"] {
+                let mut parts: Vec<&str> = prefix.to_vec();
+                parts.extend([machine, signal]);
+                out.push(parts.join("/"));
+            }
+        }
+        out
+    }
+
+    fn strings(words: &[&str]) -> Vec<String> {
+        words.iter().map(|w| (*w).to_owned()).collect()
+    }
+
+    /// Levels as a pack's data gives them (EXAMPLE field names; nothing here is known by name
+    /// to the proposer): the chain is right-aligned, a level with a site value or one the pack
+    /// does not require is left out first, and the site's own level reads one value in every
+    /// name.
+    #[test]
+    fn positions_take_the_packs_levels_as_a_complete_right_aligned_chain() {
+        let hierarchy = strings(&["site", "area", "unit", "equipment", "signal"]);
+        let site_wide = strings(&["Enterprise"]);
+        // Six parts: every level has a part, the first is the enterprise's one value.
+        let six = reading_of(&names(&["Group", "SiteA", "PLC1", "AREA3"]));
+        let proposed = propose(
+            &six,
+            &hierarchy,
+            &strings(&["area", "equipment"]),
+            &site_wide,
+        );
+        assert_eq!(
+            roles(&proposed),
+            ["", "site", "area", "unit", "equipment", "signal"]
+        );
+        assert!(proposed[0].as_ref().unwrap().reason.contains("Enterprise"));
         for p in proposed.iter().flatten() {
             assert!(!p.reason.is_empty() && !p.confidence.is_empty(), "{p:?}");
         }
-        assert_eq!(proposed[3].as_ref().unwrap().confidence, "high");
-        assert!(
-            proposed[4]
-                .as_ref()
-                .unwrap()
-                .reason
-                .contains("3 different values")
+        // Three parts: the site has its value (not needed) and the process unit is optional.
+        let three = reading_of(&names(&["AREA3"]));
+        let proposed = propose(
+            &three,
+            &hierarchy,
+            &strings(&["area", "equipment"]),
+            &site_wide,
         );
-        // Without a word that names a level, one value in every name is the site.
-        let plain: Vec<String> = names.iter().map(|n| n.replace("Site", "Plant1")).collect();
-        let named: Vec<Named<'_>> = plain
+        assert_eq!(roles(&proposed), ["area", "equipment", "signal"]);
+        // A pack of three levels, every one required.
+        let batch = strings(&["unit", "equipment", "signal"]);
+        let proposed = propose(&three, &batch, &batch, &[]);
+        assert_eq!(roles(&proposed), ["unit", "equipment", "signal"]);
+        // Too few parts for what is required: the nearest levels are placed, the others missing.
+        let all = strings(&["plant", "line", "machine", "point"]);
+        let two = reading_of(&strings(&["M1/T", "M1/P", "M2/T", "M2/P"]));
+        let proposed = propose(&two, &all, &all, &[]);
+        assert_eq!(roles(&proposed), ["machine", "point"]);
+        let pattern = Pattern {
+            separator: "/".into(),
+            positions: proposed
+                .iter()
+                .map(|p| Position {
+                    role: p.as_ref().unwrap().role.clone(),
+                    typed: false,
+                    meanings: Default::default(),
+                })
+                .collect(),
+        };
+        let levels: Vec<api::ColumnView> = all
             .iter()
-            .map(|name| Named { name, unit: None })
+            .map(|l| api::ColumnView {
+                column: l.clone(),
+                header: l.to_uppercase(),
+            })
             .collect();
-        let proposed = propose(&read(&named, &settings).unwrap(), &hierarchy);
-        let roles: Vec<&str> = proposed
-            .iter()
-            .map(|p| p.as_ref().unwrap().role.as_str())
+        let gone: Vec<String> = missing(&pattern, &all, &levels)
+            .into_iter()
+            .map(|l| l.header)
             .collect();
-        assert_eq!(roles, ["site", "", "", "area", "equipment", "signal"]);
+        assert_eq!(gone, ["PLANT", "LINE"]);
         // A schema with no levels proposes nothing.
-        assert!(propose(&reading, &[]).iter().all(Option::is_none));
+        assert!(propose(&six, &[], &[], &[]).iter().all(Option::is_none));
     }
 }

@@ -24,6 +24,7 @@ const view = (over: Partial<TagPatternView> = {}): TagPatternView => ({
   view: 'v1',
   example: 'DUB-PK2-P101-SPD',
   patterned: 1198,
+  missing: [],
   sources: ['plc-packing'],
   levels: [{ column: 'site', header: 'Site' }, { column: 'area', header: 'Area' }, { column: 'equipment', header: 'Equipment' }, { column: 'signal', header: 'Signal' }],
   pattern,
@@ -63,6 +64,14 @@ const engine = (over = {}) => ({
 afterEach(() => { window.location.hash = ''; });
 
 describe('Site › Tags', () => {
+  it('says which levels are still needed and holds Place all until they are filled', async () => {
+    window.location.hash = '#/site?tab=tags';
+    const { node } = engineFor(engine({ 'look:tag_pattern': ok(view({ missing: [{ column: 'unit', header: 'Process unit' }] })) }), <SiteScreen />);
+    render(node);
+    expect(await screen.findByText(t.missingLevels(['Process unit']))).toBeTruthy();
+    expect(screen.getByRole('button', { name: t.placeAll(2) })).toHaveProperty('disabled', true);
+  });
+
   it('shows one card per position with each value, its meaning and count or unit, and the tags with their places', async () => {
     window.location.hash = '#/site?tab=tags';
     const { node } = engineFor(engine(), <SiteScreen />);

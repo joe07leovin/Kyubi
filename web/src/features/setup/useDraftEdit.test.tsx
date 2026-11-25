@@ -26,7 +26,7 @@ const nameEdit: SetupEdit = { edit: 'site_name', name: 'Example Plant' };
 
 // Only the draft's version matters to the hook: the rest is an empty draft.
 function draft(view: string): SetupDraftView {
-  return { view, draft: { site_name: null, schema: null, template: null, stack: [], sources: [], outputs: [], parts: {}, signed: null, changed: null } };
+  return { view, draft: { site_name: null, schema: null, site_levels: {}, template: null, stack: [], sources: [], outputs: [], parts: {}, signed: null, changed: null } };
 }
 
 function wrapper({ children }: { readonly children: ReactNode }) {

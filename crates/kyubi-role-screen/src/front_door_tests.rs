@@ -4030,7 +4030,9 @@ fn site_tags_preselects_each_position_and_reads_the_measures() {
     let view = tag_pattern(&ports, None, api::TagShow::All);
     assert!(!view.levels.is_empty());
     let roles: Vec<&str> = view.positions.iter().map(|p| p.role.as_str()).collect();
-    assert_eq!(roles[1..], ["site", "", "area", "equipment", "signal"]);
+    // A complete chain of the schema's levels, right-aligned (the first part is the site-wide
+    // enterprise's one value).
+    assert_eq!(roles, ["", "site", "area", "unit", "equipment", "signal"]);
     let chosen: Vec<&str> = view
         .pattern
         .positions
@@ -4243,6 +4245,216 @@ fn a_schema_change_reaches_the_next_tags_look_without_a_restart() {
         .cloned()
         .collect();
     assert_eq!(after, expected);
+}
+
+/// A fresh site set up with `pack` (and the site's own `site_levels`), its demo points named
+/// `name(i)`: Site › Tags proposes a pattern, nothing required is missing, Place all succeeds
+/// and Model shows the machines. `company` is a pack the site uploaded first.
+fn place_all_with(
+    pack: &str,
+    company: Option<&str>,
+    site_levels: &[(&str, &str)],
+    still_needed: Option<&[&str]>,
+    name: impl Fn(usize) -> String,
+) {
+    let dir = TempDir::new().unwrap();
+    let config = dir.path().join("channels.toml");
+    std::fs::write(
+        &config,
+        format!(
+            "[edge]\nid='edge-test'\nstate_dir={:?}\nlog_dir={:?}\n",
+            dir.path().join("state").display().to_string(),
+            dir.path().join("log").display().to_string()
+        ),
+    )
+    .unwrap();
+    if let Some(text) = company {
+        let folder = kyubi_collector::state::schema_packs_dir(&config);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join(format!("{pack}.toml")), text).unwrap();
+    }
+    ports(&config)
+        .apply_schema(
+            &api::SetupDraft {
+                schema: Some(pack.into()),
+                site_name: Some("Example Plant".into()),
+                site_levels: site_levels
+                    .iter()
+                    .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                    .collect(),
+                ..Default::default()
+            },
+            "alice",
+        )
+        .unwrap();
+    let file = dir.path().join("first.csv");
+    kyubi_base::commands::mapping_export::run(
+        &kyubi_base::role::RolePorts::default(),
+        &config,
+        &MappingExportArgs {
+            device: None,
+            demo_plant: true,
+            edge: None,
+            format: Some(MappingFormat::Csv),
+            out: Some(file.clone()),
+            keep: None,
+        },
+        |_, _| panic!("the demo export starts no package"),
+    )
+    .unwrap();
+    import(&config, &file, "setup");
+    let schema = kyubi_collector::workspace::load(&config)
+        .unwrap()
+        .context
+        .mapping_schema()
+        .unwrap();
+    let defaults = kyubi_collector::workspace::load(&config)
+        .unwrap()
+        .context
+        .defaults()
+        .clone();
+    let mut rows = kyubi_mapping_csv::read_mapping_with(&schema, &mapping_bytes(&config)).unwrap();
+    // As set-up leaves them: the site's values, nothing guessed yet.
+    for (i, row) in rows.iter_mut().enumerate() {
+        row.tag_name = name(i);
+        for column in schema.edit_fields() {
+            row.set_cell(column, String::new());
+        }
+        for (field, value) in &defaults {
+            if schema.column(field, None).is_some() {
+                row.set_cell(field, value.clone());
+            }
+        }
+        row.guessed.clear();
+    }
+    let renamed = dir.path().join("renamed.csv");
+    let metadata = kyubi_context::mapping_revision::ExportMetadata {
+        base_digest: kyubi_collector::mapping_commit::head_digest(&kyubi_collector::state::store(
+            &config,
+        ))
+        .unwrap(),
+        captured_at: "2025-11-17T00:00:00Z".into(),
+    };
+    std::fs::write(
+        &renamed,
+        kyubi_mapping_csv::write_mapping_with_metadata(&schema, &rows, Some(&metadata)).unwrap(),
+    )
+    .unwrap();
+    import(&config, &renamed, "setup");
+    let ports = ports(&config);
+    let view = tag_pattern(&ports, None, api::TagShow::Fit);
+    let roles: Vec<&str> = view
+        .pattern
+        .positions
+        .iter()
+        .map(|p| p.role.as_str())
+        .collect();
+    let missing: Vec<String> = view.missing.iter().map(|l| l.header.clone()).collect();
+    if let Some(expected) = still_needed {
+        // Not given in set-up: said before placing, by the pack's own word for it.
+        assert_eq!(missing, expected, "{pack}");
+        return;
+    }
+    assert!(
+        missing.is_empty(),
+        "{pack}: missing {missing:?} with {roles:?}"
+    );
+    assert!(view.fit > 0, "{pack}: nothing fits {roles:?}");
+    let place = api::MappingEdit::Place {
+        pattern: view.pattern.clone(),
+        tags: vec![],
+        count: view.fit,
+        digest: view.fit_digest,
+        cells: Default::default(),
+        evidence: String::new(),
+    };
+    let tester = person("tester");
+    run(async {
+        let reviewed = review(&ports, &tester, change(view.view, place))
+            .await
+            .unwrap_or_else(|e| panic!("{pack}: Place all refused ({e:?}) with {roles:?}"));
+        assert_eq!(
+            apply(&ports, &tester, reviewed).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
+    });
+    let api::LookReply::Machines(inventory) = ports
+        .look_now(
+            api::LookQuery::Machines {
+                after: None,
+                limit: NonZeroUsize::new(100).unwrap(),
+            },
+            budget(),
+        )
+        .unwrap()
+    else {
+        panic!("machine inventory expected")
+    };
+    assert!(inventory.total > 0, "{pack}: no machines after placing");
+}
+
+/// The placing gate (milestone 1): from set-up to machines on ISA-95, ISA-88 and a company's own
+/// EXAMPLE pack, the required levels coming only from each pack's data (the site's own level
+/// asked in set-up, the others proposed from the names).
+#[test]
+fn place_all_reaches_machines_on_every_pack() {
+    let metrics = ["PV", "busVoltage", "frequency"];
+    // ISA-95: the site from its name, area and machine from the names (process unit optional).
+    place_all_with(
+        "isa95",
+        None,
+        &[("enterprise", "Example Group")],
+        None,
+        |i| format!("AREA{}/DEV{}/{}", 3 + i / 9 % 2, i / 3, metrics[i % 3]),
+    );
+    // ISA-95 with every level in the names: Group/SiteA/PLC1/AREA3/DEV1/PV.
+    place_all_with("isa95", None, &[], None, |i| {
+        format!(
+            "Group/SiteA/PLC{}/AREA{}/DEV{}/{}",
+            1 + i / 9 % 2,
+            3 + i / 9 % 2,
+            i / 3,
+            metrics[i % 3]
+        )
+    });
+    // ISA-88: unit, equipment and signal, every one required.
+    place_all_with("isa88", None, &[], None, |i| {
+        format!("U{}/DEV{}/{}", 200 + i / 9 % 2, i / 3, metrics[i % 3])
+    });
+    // A company's own pack: its plant is named once for the site, lines and machines per tag.
+    let company = r#"
+id = "example-lines"
+extends = ["isa95"]
+topic_template = "{plant}/{line}/{machine}/{point}"
+owner_level = "machine"
+member_template = "{point}"
+
+[[levels]]
+id = "plant"
+label = "Plant"
+
+[[levels]]
+id = "line"
+field = "area"
+
+[[levels]]
+id = "machine"
+field = "equipment"
+
+[[levels]]
+id = "point"
+field = "signal"
+"#;
+    let lines = |i: usize| format!("LINE{}/M{}/{}", 1 + i / 9 % 2, i / 3, metrics[i % 3]);
+    place_all_with(
+        "example-lines",
+        Some(company),
+        &[("plant", "Example Works")],
+        None,
+        lines,
+    );
+    // Its plant not given: Tags says so before anything is placed.
+    place_all_with("example-lines", Some(company), &[], Some(&["Plant"]), lines);
 }
 
 /// A refused Place says why (owner 2026-11-25): a level the schema does not have, and a level
