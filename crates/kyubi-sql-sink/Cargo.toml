@@ -5,8 +5,9 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 [features]
-test-support = ["kyubi-sink-process/test-support", "dep:tempfile", "dep:kyubi-security", "dep:kyubi-wal"]
+test-support = ["dep:kyubi-sink-conformance", "dep:tempfile", "dep:kyubi-security", "dep:kyubi-wal"]
 [dependencies]
+kyubi-sink-conformance = { workspace = true, optional = true }
 kyubi-package-data.workspace = true
 kyubi-hex.workspace = true
 kyubi-credentials.workspace = true

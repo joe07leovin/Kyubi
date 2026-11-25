@@ -30,9 +30,9 @@ chrono = { version = "0.4", default-features = false, features = ["std"] }
 postgres-native-tls = "0.5"
 native-tls = "0.2"
 [dev-dependencies]
+kyubi-sink-conformance.workspace = true
 kyubi-sql-sink = { path = "../kyubi-sql-sink", features = ["test-support"] }
 kyubi-config.workspace = true
-kyubi-sink-process = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
 [lints]
 workspace = true

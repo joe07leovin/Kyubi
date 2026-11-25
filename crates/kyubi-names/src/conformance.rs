@@ -84,7 +84,7 @@ pub fn contract_with_data(fixture: Fixture<'_>, documents: &[(&str, &str)]) -> R
         runtime_profile: None,
         security: policy.security,
     };
-    let factory = kyubi_source_process::conformance::installed_factory(
+    let factory = kyubi_source_conformance::conformance::installed_factory(
         installed.state,
         kyubi_core::EdgeId::new("names-fixture").map_err(|e| e.to_string())?,
         policy,

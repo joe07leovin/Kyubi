@@ -184,7 +184,9 @@ const GENERIC: [&str; 19] = [
 ];
 /// What the protocol layer and the codec crates may build on.
 const INFRASTRUCTURE: [&str; 4] = [CORE, FS, SECURITY, PROCESS];
-const NEW: [&str; 35] = [
+const NEW: [&str; 37] = [
+    "kyubi-sink-conformance",
+    "kyubi-source-conformance",
     "kyubi-package-data",
     "kyubi-json",
     "kyubi-sealed-reader",
@@ -1565,8 +1567,8 @@ const KNOWN_REEXPORTS: &[(&str, &str, &str)] = &[
     ("kyubi-mqtt", "builder.rs", "kyubi_protocol"),
     ("kyubi-mqtt", "kokonoe_sparkplug.rs", "kyubi_sparkplug"),
     ("kyubi-mqtt", "lib.rs", "kyubi_sparkplug"),
-    ("kyubi-sink-process", "conformance.rs", "kyubi_config"),
-    ("kyubi-source-process", "conformance.rs", "kyubi_config"),
+    ("kyubi-sink-conformance", "conformance.rs", "kyubi_config"),
+    ("kyubi-source-conformance", "conformance.rs", "kyubi_config"),
     ("native-webhook", "lib.rs", "kyubi_http_sink"),
 ];
 
@@ -2330,7 +2332,7 @@ fn file_saves_dates_and_hex_have_one_home() {
         // the OPC UA client's lock file (created, never holding data)
         "kyubi-connectors/src/opcua/insecure.rs",
         // the conformance harnesses' control files for the process they drive
-        "kyubi-sink-process/src/conformance.rs",
+        "kyubi-sink-conformance/src/conformance.rs",
         "kyubi-sql-sink/src/lib.rs",
         // the context bench (never shipped) writes its generated worlds
         "kyubi-context-bench/src/generate.rs",
@@ -3344,4 +3346,24 @@ fn process_helpers_have_independent_dependency_graphs() {
     );
     assert!(!normal_closure(&meta, &ws[PROCESS].id).contains("kyubi-json"));
     assert!(!normal_closure(&meta, &ws[PROCESS].id).contains("kyubi-package-data"));
+}
+
+#[test]
+fn conformance_suites_depend_on_the_host_in_one_direction_at_runtime() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    for family in ["source", "sink"] {
+        let host = format!("kyubi-{family}-process");
+        let suite = format!("kyubi-{family}-conformance");
+        assert!(raw_workspace_deps(ws[&suite], &ws).contains(&host));
+        assert!(ws[&host].dependencies.iter().all(|d| d.name != suite));
+        assert!(
+            !ws[&host]
+                .manifest_path
+                .parent()
+                .unwrap()
+                .join("src/conformance.rs")
+                .exists()
+        );
+    }
 }

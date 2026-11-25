@@ -3,10 +3,8 @@
 use async_trait::async_trait;
 use kyubi_core::{LogId, SeqId};
 use kyubi_credentials::CredentialValues;
-use kyubi_sink_process::{
-    Delivery, DeliveryFactory, Error, Host,
-    conformance::{self, Fixture, RecordedDelivery},
-};
+use kyubi_sink_conformance::conformance::{self, Fixture, RecordedDelivery};
+use kyubi_sink_process::{Delivery, DeliveryFactory, Error, Host};
 use std::{
     path::Path,
     sync::{

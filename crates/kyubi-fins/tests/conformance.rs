@@ -11,7 +11,7 @@ use kyubi_adapter_contract::{
 async fn fins_package_passes_unchanged_shared_suite() {
     let mut servers = Vec::new();
     let temp = tempfile::tempdir().unwrap();
-    let fixture = kyubi_source_process::conformance::install_native(
+    let fixture = kyubi_source_conformance::conformance::install_native(
         temp.path(),
         std::path::Path::new(env!("CARGO_BIN_EXE_kyubi-fins-adapter")),
         kyubi_fins::package::manifest,
@@ -75,5 +75,6 @@ async fn fins_package_passes_unchanged_shared_suite() {
         servers.push(server);
     }
     cases["cases"] = serde_json::json!(definitions);
-    kyubi_source_process::conformance::qualify_cases(&serde_json::to_vec(&cases).unwrap()).await;
+    kyubi_source_conformance::conformance::qualify_cases(&serde_json::to_vec(&cases).unwrap())
+        .await;
 }

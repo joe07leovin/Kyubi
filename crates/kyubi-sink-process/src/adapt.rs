@@ -182,7 +182,8 @@ impl MemoryBudget {
         self.free.available_permits()
     }
     /// Hold `bytes` until the returned guard is dropped; waits while other batches hold them.
-    pub(crate) async fn take(&self, bytes: usize) -> Option<tokio::sync::SemaphorePermit<'_>> {
+    /// Reserve part of the shared delivery byte budget.
+    pub async fn take(&self, bytes: usize) -> Option<tokio::sync::SemaphorePermit<'_>> {
         let bytes = u32::try_from(bytes.clamp(1, self.bytes)).ok()?;
         self.free.acquire_many(bytes).await.ok()
     }

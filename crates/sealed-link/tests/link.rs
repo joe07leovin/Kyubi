@@ -9,10 +9,8 @@ use kyubi_credentials::{CredentialError, CredentialProvider, CredentialValues, S
 use kyubi_engine_api::link::{AdminReply, Administration, Reply, Request};
 use kyubi_engine_api::{LogName, Name};
 use kyubi_security::issue::{Identity, KeyUsages, Request as CertificateRequest};
-use kyubi_sink_process::{
-    Delivery, DeliveryFactory, Host,
-    conformance::{self, Fixture, RecordedDelivery},
-};
+use kyubi_sink_conformance::conformance::{self, Fixture, RecordedDelivery};
+use kyubi_sink_process::{Delivery, DeliveryFactory, Host};
 use std::{
     collections::BTreeMap,
     num::NonZeroUsize,

@@ -9,7 +9,7 @@ async fn simulator_runs_seal_what_the_golden_recorded() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut out = String::new();
     for service in ["single", "multiple"] {
-        let simulator = kyubi_source_process::conformance::Simulator::start(
+        let simulator = kyubi_source_conformance::conformance::Simulator::start(
             &root.join("connectors/native-bacnet/smoke.toml"),
             "native-bacnet",
         );

@@ -46,7 +46,7 @@ jobs:
           python3 tools/checks.py tests lifecycle > chaos-logs/checked-tests.log 2>&1
 
       - name: Real-time delivery contract
-        run: cargo test --locked -p kyubi-sink-process --test installed real_time_delivery_contract -- --exact --ignored
+        run: cargo test --locked -p kyubi-sink-conformance --test installed real_time_delivery_contract -- --exact --ignored
 
       - name: Upload logs
         if: failure()

@@ -11,7 +11,7 @@ use kyubi_adapter_contract::{
 async fn iec104_package_passes_unchanged_shared_suite() {
     let server = support::start(support::Mode::Unknown).await;
     let temp = tempfile::tempdir().unwrap();
-    let fixture = kyubi_source_process::conformance::install_native(
+    let fixture = kyubi_source_conformance::conformance::install_native(
         temp.path(),
         std::path::Path::new(env!("CARGO_BIN_EXE_kyubi-iec104-adapter")),
         kyubi_iec104::package::manifest,
@@ -62,5 +62,6 @@ async fn iec104_package_passes_unchanged_shared_suite() {
     };
     let mut cases: serde_json::Value = serde_json::from_str(include_str!("cases.json")).unwrap();
     cases["cases"] = serde_json::json!([{"state":state,"edge":"iec104-reference","definition":definition,"history":null}]);
-    kyubi_source_process::conformance::qualify_cases(&serde_json::to_vec(&cases).unwrap()).await;
+    kyubi_source_conformance::conformance::qualify_cases(&serde_json::to_vec(&cases).unwrap())
+        .await;
 }

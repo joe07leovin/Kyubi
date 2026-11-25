@@ -26,8 +26,8 @@ tokio = { workspace = true, features = ["net", "io-std", "macros", "rt-multi-thr
 tokio-util = { workspace = true, features = ["codec"] }
 futures-util = { workspace = true, features = ["sink"] }
 [dev-dependencies]
+kyubi-sink-conformance.workspace = true
 kyubi-config.workspace = true
-kyubi-sink-process = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
 [lints]
 workspace = true

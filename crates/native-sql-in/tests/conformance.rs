@@ -6,7 +6,7 @@
 #[ignore = "needs PostgreSQL installed (initdb on PATH or in the usual folders)"]
 async fn installed_shared_source_contract() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    kyubi_source_process::conformance::qualify_smoke(
+    kyubi_source_conformance::conformance::qualify_smoke(
         std::path::Path::new(env!("CARGO_BIN_EXE_native-sql-in")),
         native_sql_in::manifest,
         &root.join("connectors/native-sql-in/smoke.toml"),

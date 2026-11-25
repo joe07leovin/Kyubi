@@ -8,7 +8,6 @@ pub use kyubi_config::packages::qualification::{
 mod smoke;
 pub use smoke::{Simulator, qualify_smoke};
 mod installed;
-use crate::{Factory, InvocationPurpose};
 use futures_util::StreamExt;
 pub use installed::{case_document, installed_factory, qualify_cases, reference_context};
 use kyubi_adapter_contract::{
@@ -20,6 +19,7 @@ use kyubi_adapter_contract::{
 };
 use kyubi_core::TimeSpan;
 use kyubi_core::{LogStore, Record, SeqId, SourceEvent};
+use kyubi_source_process::{Factory, InvocationPurpose};
 use std::{collections::BTreeSet, num::NonZeroUsize, time::Duration};
 use tokio::time::Instant;
 mod replay;
@@ -227,9 +227,10 @@ pub async fn exercise(
             )
             .await
             .map_err(|_| "Reference package could not be resolved")?;
-        let manifest = host.package.manifest;
+        let manifest = &host.qualification_package().manifest;
         let rating = manifest
             .performance
+            .as_ref()
             .ok_or("Reference package lacks its own rating")?;
         rating.validate().map_err(|error| error.to_string())?;
         eprintln!(

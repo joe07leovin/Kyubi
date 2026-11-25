@@ -37,17 +37,18 @@ pub(super) async fn exercise(
     let poll = fixture.poll.as_secs_f64().to_string();
     let faulted = Factory::new(move |instance, settings, purpose| {
         let mut host = base.host(instance, settings, purpose)?;
+        let (spec, limits) = host.qualification_transport();
         let mut arguments = vec![
             "-I".into(),
             proxy.clone().into_os_string(),
             marker.clone().into_os_string(),
             poll.clone().into(),
-            host.limits.close_timeout_ms.get().to_string().into(),
-            host.spec.executable.clone().into_os_string(),
+            limits.close_timeout_ms.get().to_string().into(),
+            spec.executable.clone().into_os_string(),
         ];
-        arguments.extend(host.spec.arguments.clone());
-        host.spec.executable = program.clone();
-        host.spec.arguments = arguments;
+        arguments.extend(spec.arguments.clone());
+        spec.executable = program.clone();
+        spec.arguments = arguments;
         Ok(host)
     });
     exercise_transport_outage(&faulted, definition, context, store, fixture).await

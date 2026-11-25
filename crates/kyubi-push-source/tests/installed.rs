@@ -60,7 +60,7 @@ pub async fn with_simulator(
 ) {
     let directory = tempfile::tempdir().unwrap();
     let installation =
-        kyubi_source_process::conformance::install_native(directory.path(), binary, manifest)
+        kyubi_source_conformance::conformance::install_native(directory.path(), binary, manifest)
             .unwrap();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -100,7 +100,7 @@ pub async fn with_simulator(
     };
     // Exercise the existing installed host path before the storage-dependent
     // portion, so an overlay guard cannot hide launch/credential/shape errors.
-    let factory = kyubi_source_process::conformance::installed_factory(
+    let factory = kyubi_source_conformance::conformance::installed_factory(
         installation.state.clone(),
         kyubi_core::EdgeId::new("push-source-fixture").unwrap(),
         kyubi_config::bootstrap_policy().unwrap(),
@@ -108,7 +108,8 @@ pub async fn with_simulator(
     kyubi_adapter_contract::adapter_capabilities::BrowseFactory::browse(&factory, &definition)
         .await
         .expect("installed package must resolve, open and Browse");
-    let mut cases = kyubi_source_process::conformance::case_document();
+    let mut cases = kyubi_source_conformance::conformance::case_document();
     cases["cases"] = serde_json::json!([{"state":installation.state,"edge":"push-source-fixture","definition":definition,"replay":definition,"history":null}]);
-    kyubi_source_process::conformance::qualify_cases(&serde_json::to_vec(&cases).unwrap()).await;
+    kyubi_source_conformance::conformance::qualify_cases(&serde_json::to_vec(&cases).unwrap())
+        .await;
 }

@@ -537,10 +537,8 @@ pub mod qualification {
     use super::*;
     use kyubi_adapter_contract::adapter_sink::DeliveryPolicy;
     use kyubi_credentials::{CredentialValues, SecretValue};
-    use kyubi_sink_process::{
-        Delivery, DeliveryFactory, Host,
-        conformance::{self, Fixture, RecordedDelivery},
-    };
+    use kyubi_sink_conformance::conformance::{self, Fixture, RecordedDelivery};
+    use kyubi_sink_process::{Delivery, DeliveryFactory, Host};
     use std::{
         io::{BufRead, BufReader},
         path::{Path, PathBuf},

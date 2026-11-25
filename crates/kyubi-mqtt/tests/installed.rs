@@ -7,11 +7,8 @@ use kyubi_mqtt::{
     KokonoeTransport, KokonoeTransportError, PublishToken,
     package::{self, Format, Package},
 };
-use kyubi_sink_process::{
-    Delivery, DeliveryFactory, Error,
-    conformance::{self, BackendSession, Fixture},
-    server::Backend,
-};
+use kyubi_sink_conformance::conformance::{self, BackendSession, Fixture};
+use kyubi_sink_process::{Delivery, DeliveryFactory, Error, server::Backend};
 use std::{
     collections::VecDeque,
     path::Path,

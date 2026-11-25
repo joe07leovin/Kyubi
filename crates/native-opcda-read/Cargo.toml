@@ -28,7 +28,6 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_
 [dev-dependencies]
 kyubi-core = { workspace = true, features = ["test-support"] }
 kyubi-config.workspace = true
-kyubi-source-process = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
 [lints.rust]
 # As kyubi-host: the COM calls of OPC DA (Windows only) are isolated in src/com.rs; everything

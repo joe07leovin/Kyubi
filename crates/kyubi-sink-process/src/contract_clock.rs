@@ -11,7 +11,8 @@ tokio::task_local! {
     static CLOCK: ContractClock;
 }
 
-pub(crate) fn advances() -> bool {
+/// Whether qualification is advancing runtime timers.
+pub fn advances() -> bool {
     CLOCK
         .try_with(|clock| *clock == ContractClock::Advanced)
         .unwrap_or(false)
@@ -19,7 +20,7 @@ pub(crate) fn advances() -> bool {
 
 /// Allow Tokio to advance to the next timer while this simulated wait is pending.
 /// The guard restores real time on cancellation as well as ordinary completion.
-pub(crate) async fn timed<T>(future: impl Future<Output = T>) -> T {
+pub async fn timed<T>(future: impl Future<Output = T>) -> T {
     // Multiple joined waits can be pending on the same current-thread runtime.
     thread_local! { static WAITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
     struct Resume;
@@ -56,7 +57,8 @@ impl ContractClock {
         }
     }
 
-    pub(crate) async fn run<T>(self, future: impl Future<Output = T>) -> T {
+    /// Run a qualification case with this clock.
+    pub async fn run<T>(self, future: impl Future<Output = T>) -> T {
         CLOCK.scope(self, future).await
     }
 }

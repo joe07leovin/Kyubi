@@ -14,7 +14,8 @@ fn fixture(version: Option<&str>) -> Arc<Installed> {
 }
 #[tokio::test]
 async fn installed_sink_shared_contract() {
-    kyubi_sink_process::conformance::contract(fixture(None), fixture(None), fixture(None)).await;
+    kyubi_sink_conformance::conformance::contract(fixture(None), fixture(None), fixture(None))
+        .await;
 }
 #[tokio::test]
 async fn replay_and_lost_confirmation_keep_exact_remote_rows() {

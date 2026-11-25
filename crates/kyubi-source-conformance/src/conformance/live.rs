@@ -4,10 +4,10 @@
 //! previous revision; undo is applying the previous revision.
 // Fixture-only qualification: a failed step panics with its name.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-use crate::Session;
 use kyubi_adapter_contract::adapter_source::WireEvent;
 use kyubi_adapter_contract::connection_setup::{SettingsApply, SetupDraft, SetupValueKind};
 use kyubi_core::BoxFuture;
+use kyubi_source_process::Session;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::time::Duration;
@@ -95,7 +95,7 @@ async fn collect(
 /// Open the installed `definition` through `factory` (the host path every
 /// collection uses) and run the check. Panics name the step that failed.
 pub async fn exercise_live_settings(
-    factory: &crate::Factory,
+    factory: &kyubi_source_process::Factory,
     definition: &kyubi_adapter_contract::adapter_capabilities::SourceDefinition,
     fixture: LiveFixture<'_>,
 ) {
@@ -104,7 +104,7 @@ pub async fn exercise_live_settings(
         .host(
             &definition.instance(),
             Some(&settings),
-            crate::InvocationPurpose::Collect,
+            kyubi_source_process::InvocationPurpose::Collect,
         )
         .expect("installed host");
     let mut session = host.start().await.expect("package starts");
@@ -148,7 +148,7 @@ struct Worker<'a> {
 /// under it is "connection on revision at time", sealed in order with the
 /// readings; a refused revision changes nothing.
 async fn revision_on_worker(
-    factory: &crate::Factory,
+    factory: &kyubi_source_process::Factory,
     definition: &kyubi_adapter_contract::adapter_capabilities::SourceDefinition,
     mut worker: Worker<'_>,
 ) {
@@ -160,7 +160,7 @@ async fn revision_on_worker(
         .host(
             &definition.instance(),
             Some(&settings),
-            crate::InvocationPurpose::Collect,
+            kyubi_source_process::InvocationPurpose::Collect,
         )
         .expect("installed host");
     let device = kyubi_core::DeviceId::new(&definition.connection.id).expect("device id");
@@ -176,13 +176,13 @@ async fn revision_on_worker(
     };
     let policy = &definition.connection.policy;
     let (revisions, receiver) = tokio::sync::mpsc::channel(1);
-    let mut source = crate::ProcessSource::new(
+    let mut source = kyubi_source_process::ProcessSource::new(
         host,
         device,
         settings.clone(),
         definition.connection.channels.clone(),
         kyubi_core::RunId::new(1),
-        crate::Polling {
+        kyubi_source_process::Polling {
             interval_ms: policy.interval_ms,
             reconnect_ms: policy.reconnect_ms,
             outage_heartbeat_ms: policy.outage_heartbeat_ms,
@@ -243,7 +243,7 @@ async fn revision_on_worker(
         draft.values.insert(field, value);
         let (done, mut answer) = tokio::sync::oneshot::channel();
         revisions
-            .send(crate::Revision {
+            .send(kyubi_source_process::Revision {
                 selected: Hash32::from_bytes([3; 32]),
                 settings: draft,
                 done,
@@ -268,7 +268,7 @@ async fn revision_on_worker(
         .insert(worker.live.0.clone(), worker.live.1.clone());
     let (done, mut answer) = tokio::sync::oneshot::channel();
     revisions
-        .send(crate::Revision {
+        .send(kyubi_source_process::Revision {
             selected: revised,
             settings: draft.clone(),
             done,

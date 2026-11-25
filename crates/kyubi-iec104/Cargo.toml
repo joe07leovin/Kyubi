@@ -30,13 +30,13 @@ tokio-rustls = { version = "=0.26.6", default-features = false, features = ["rin
 zeroize.workspace = true
 
 [dev-dependencies]
+kyubi-source-conformance.workspace = true
 kyubi-core = { workspace = true, features = ["test-support"] }
 proptest.workspace = true
 tempfile.workspace = true
 kyubi-config.workspace = true
 kyubi-wal.workspace = true
 futures-util.workspace = true
-kyubi-source-process = { workspace = true, features = ["test-support"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "test-util"] }
 
 [lints]

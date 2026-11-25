@@ -23,7 +23,10 @@ struct FixtureTiming {
     startup_delay_ms: NonZeroU64,
 }
 fn fixture_timing() -> FixtureTiming {
-    kyubi_config::input::parse_toml(include_str!("fixtures/timing.toml")).unwrap()
+    kyubi_config::input::parse_toml(include_str!(
+        "../../kyubi-source-process/tests/fixtures/timing.toml"
+    ))
+    .unwrap()
 }
 fn source_policy() -> kyubi_adapter_contract::installed_sources::SourcePolicy {
     kyubi_config::input::parse_toml(include_str!("../../../config/source-process-defaults.toml"))
@@ -129,7 +132,7 @@ fn fixture_with_admission(
             arguments: vec![
                 "-I".into(),
                 PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                    .join("tests/fixtures/source.py")
+                    .join("../kyubi-source-process/tests/fixtures/source.py")
                     .into_os_string(),
                 mode.into(),
             ],
@@ -407,7 +410,7 @@ async fn capability_subscription_preserves_gaps_and_drains_inflight_and_queued_d
     source.connect().await.unwrap();
     // The first RPC deliberately finishes after shutdown. Its admitted data and
     // the final queue contents must both reach the consumer before close.
-    let poll = kyubi_source_process::conformance::case_document()["outage_poll_ms"]
+    let poll = kyubi_source_conformance::conformance::case_document()["outage_poll_ms"]
         .as_u64()
         .unwrap();
     let (stop, stopped) = tokio::sync::oneshot::channel();
@@ -1119,7 +1122,7 @@ fn credential_fixture(
             arguments: vec![
                 "-I".into(),
                 PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                    .join("tests/fixtures/credential_source.py")
+                    .join("../kyubi-source-process/tests/fixtures/credential_source.py")
                     .into_os_string(),
                 mode.into(),
             ],
@@ -1327,7 +1330,7 @@ async fn repeated_source_loss_is_one_gap_then_bounded_heartbeats_and_one_recover
 
 #[tokio::test]
 async fn shared_qualification_requires_a_real_process_outage_and_sealed_recovery() {
-    use kyubi_source_process::conformance;
+    use kyubi_source_conformance::conformance;
     let Some(factory) = capability_factory("capabilities-qualification") else {
         return;
     };
@@ -1372,7 +1375,7 @@ async fn shared_qualification_requires_a_real_process_outage_and_sealed_recovery
             outage: conformance::OutageFixture {
                 program: std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON").unwrap().into(),
                 proxy: PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                    .join("tests/fixtures/outage_proxy.py"),
+                    .join("../kyubi-source-process/tests/fixtures/outage_proxy.py"),
                 marker: directory.path().join("outage-control"),
                 duration: Duration::from_millis(200),
                 poll: Duration::from_millis(10),

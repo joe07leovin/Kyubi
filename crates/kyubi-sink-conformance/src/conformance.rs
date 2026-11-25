@@ -1,10 +1,12 @@
 //! One unchanged sealed-delivery contract for every installed destination implementation.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-use crate::{Delivery, DeliveryFactory, Error, FilePositions, ProcessSink, server::Backend};
 use async_trait::async_trait;
 /// One artifact-copy/review/install path for every reference package.
 pub use kyubi_config::packages::qualification::{
     InstalledFixture, install_candidate, install_native,
+};
+use kyubi_sink_process::{
+    Delivery, DeliveryFactory, Error, FilePositions, ProcessSink, server::Backend,
 };
 
 /// Native fixture host through the real installed process path. Transport fault
@@ -13,7 +15,7 @@ pub fn installed_host(
     fixture: &InstalledFixture,
     settings: kyubi_adapter_contract::connection_setup::SetupDraft,
     credentials: kyubi_credentials::CredentialValues,
-) -> Result<crate::Host, Error> {
+) -> Result<kyubi_sink_process::Host, Error> {
     let policy = kyubi_config::bootstrap_policy().map_err(|e| Error::Detail(e.to_string()))?;
     let delivery = fixture
         .package
@@ -40,8 +42,8 @@ pub fn installed_host(
         kyubi_adapter_contract::adapter_source::DATA_DIRECTORY_ENV.into(),
         directory.into_os_string(),
     );
-    crate::Host::new(
-        crate::Configuration {
+    kyubi_sink_process::Host::new(
+        kyubi_sink_process::Configuration {
             package: fixture.package.clone(),
             process: kyubi_process::ProcessSpec {
                 executable: fixture.artifact.clone(),
@@ -365,8 +367,8 @@ pub async fn contract<F: Fixture + 'static>(
     .await;
 }
 
-pub use crate::contract_clock::ContractClock;
-use crate::contract_clock::{advances, timed};
+use kyubi_sink_process::contract_clock::ContractClock;
+use kyubi_sink_process::contract_clock::{advances, timed};
 
 /// Run the full installed delivery suite with the selected clock.
 pub async fn contract_on<F: Fixture + 'static>(
@@ -526,27 +528,7 @@ pub fn month<F: Fixture + 'static>(fixture: Arc<F>) {
         positions.clone(),
     )
     .unwrap();
-    let highest = Duration::from_millis(host.wait_max_ms.get())
-        .mul_f64(1.0 + f64::from(host.wait_spread_percent) / 100.0);
-    for _ in 0..50_000 {
-        assert!(sink.next_wait(&Error::Timeout) <= highest);
-    }
-    assert_eq!(sink.failures(), 50_000);
-    // Counters saturate instead of wrapping into "healthy" or panicking.
-    sink.failures = u32::MAX;
-    assert!(sink.next_wait(&Error::Timeout) <= highest);
-    assert_eq!(sink.failures(), u32::MAX);
-    // A month of steady confirmations: the sizes stay at their ceiling, never past it.
-    for _ in 0..100_000 {
-        let batch = sink.batch_size();
-        sink.sizes
-            .confirmed(batch, Duration::from_millis(1), crate::adapt::Filled::Full);
-    }
-    assert!(sink.batch_size() <= sink.policy.batch_records.get());
-    // A cause of any size is kept at the setting's size.
-    let kept = host.kept_output_bytes.get();
-    let cause = crate::supervise::bounded("x".repeat(10 << 20), kept);
-    assert!(cause.len() <= kept + '…'.len_utf8());
+    sink.check_long_running_limits();
     // The bookmark stays one small file however often it is saved.
     let log = sample_log();
     for at in 1..=500 {
@@ -599,16 +581,22 @@ pub async fn restarts<F: Fixture + 'static>(fixture: Arc<F>) {
             let _ = stopped.wait_for(|stop| *stop).await;
         })
     };
-    let mut broken =
-        crate::Supervisor::new("broken".into(), wal.reader().log().clone(), host.clone())
-            .stopping(store.clone())
-            .alarmed(Arc::new(alarms.clone()))
-            .observed(watched.clone());
+    let mut broken = kyubi_sink_process::Supervisor::new(
+        "broken".into(),
+        wal.reader().log().clone(),
+        host.clone(),
+    )
+    .stopping(store.clone())
+    .alarmed(Arc::new(alarms.clone()))
+    .observed(watched.clone());
     let healthy_watched = Arc::new(Watched::default());
-    let mut healthy =
-        crate::Supervisor::new("healthy".into(), wal.reader().log().clone(), host.clone())
-            .stopping(store.clone())
-            .alarmed(Arc::new(alarms.clone()));
+    let mut healthy = kyubi_sink_process::Supervisor::new(
+        "healthy".into(),
+        wal.reader().log().clone(),
+        host.clone(),
+    )
+    .stopping(store.clone())
+    .alarmed(Arc::new(alarms.clone()));
     let before = fixture.confirmed().len();
     let log_id = wal.reader().log().clone();
     let (broken_store, broken_host, broken_policy) =
@@ -1242,7 +1230,7 @@ pub async fn adaptive<F: Fixture + 'static>(fixture: Arc<F>) {
     host.grow_after = 1.try_into().unwrap();
     host.grow_batch_records = 64.try_into().unwrap();
     host.grow_in_flight = 16.try_into().unwrap();
-    let memory = crate::MemoryBudget::new(policy.request_bytes);
+    let memory = kyubi_sink_process::MemoryBudget::new(policy.request_bytes);
     let store = Arc::new(FilePositions::new(directory.path().join("adaptive")));
     let open = |host: kyubi_adapter_contract::adapter_sink::HostPolicy| {
         ProcessSink::new(
@@ -1288,7 +1276,7 @@ pub async fn adaptive<F: Fixture + 'static>(fixture: Arc<F>) {
                 Ok(false) => break,
                 // A confirmation timeout is the far side being too slow for this batch: the
                 // sink has already cut the size; the host reopens the session and tries again.
-                Err(crate::Error::Timeout) => {
+                Err(kyubi_sink_process::Error::Timeout) => {
                     sizes.push(sink.batch_size());
                     sent.push(0);
                     let _ = session.session.close().await;
@@ -1951,7 +1939,7 @@ async fn ordered_refusal<F: Fixture + 'static>(fixture: Arc<F>) {
     ));
     // A person fixed the cause and resumes: delivery continues exactly from the refused record.
     factory.refuse(|_| false);
-    let report = crate::resend(&*factory, &*store, "refusing", log.log())
+    let report = kyubi_sink_process::resend(&*factory, &*store, "refusing", log.log())
         .await
         .unwrap();
     assert_eq!((report.delivered, report.resumed), (0, true));
@@ -2027,7 +2015,7 @@ pub async fn refusals<F: Fixture + 'static>(fixture: Arc<F>) {
     assert!(summary.stopped.is_none() && alarms.alarms().is_empty());
     // A person fixed the cause: the set-aside records are resent and leave the store.
     factory.refuse(|_| false);
-    let report = crate::resend(&*factory, &*store, "refusing", log.log())
+    let report = kyubi_sink_process::resend(&*factory, &*store, "refusing", log.log())
         .await
         .unwrap();
     assert_eq!(
@@ -2118,7 +2106,7 @@ pub async fn refusals<F: Fixture + 'static>(fixture: Arc<F>) {
     assert_eq!(alarms_first.alarms().len(), 1);
     // Cause fixed: resend clears the store and the stop; delivery continues to the head.
     factory.refuse(|_| false);
-    let report = crate::resend(&*factory, &*store, "refusing", log.log())
+    let report = kyubi_sink_process::resend(&*factory, &*store, "refusing", log.log())
         .await
         .unwrap();
     assert_eq!((report.delivered, report.resumed), (2, true));

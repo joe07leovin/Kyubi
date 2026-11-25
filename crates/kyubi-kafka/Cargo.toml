@@ -31,10 +31,10 @@ futures-util.workspace = true
 tokio = { workspace = true, features = ["io-std", "time", "rt", "macros"] }
 
 [dev-dependencies]
+kyubi-sink-conformance.workspace = true
 kyubi-context-contract = { workspace = true, features = ["test-support"] }
 tokio = { workspace = true, features = ["test-util"] }
 serde_json.workspace = true
-kyubi-sink-process = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
 
 [lints]

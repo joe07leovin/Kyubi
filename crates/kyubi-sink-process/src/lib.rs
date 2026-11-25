@@ -3,7 +3,8 @@ mod adapt;
 /// The JSON the hint list adds to a deliver request when it is not empty.
 const OLD_LAYOUTS_FIELD: &str = ",\"old_layouts\":[]";
 #[cfg(feature = "test-support")]
-mod contract_clock;
+/// Timer control for installed delivery qualification.
+pub mod contract_clock;
 
 /// Use the runtime clock for pacing and retry delays.
 async fn wait(sleep: tokio::time::Sleep) {
@@ -928,6 +929,32 @@ impl ProcessSink {
     }
     /// Count a failure and choose the wait before the next try through the shared retry
     /// piece. The failure that makes the destination down writes the one outage record.
+    /// Exercise saturated retry counters, adaptive sizes and retained diagnostics for qualification.
+    #[cfg(feature = "test-support")]
+    pub fn check_long_running_limits(&mut self) {
+        let highest = Duration::from_millis(self.host.wait_max_ms.get())
+            .mul_f64(1.0 + f64::from(self.host.wait_spread_percent) / 100.0);
+        for _ in 0..50_000 {
+            assert!(self.next_wait(&Error::Timeout) <= highest);
+        }
+        assert_eq!(self.failures(), 50_000);
+        // Counters saturate instead of wrapping into "healthy" or panicking.
+        self.failures = u32::MAX;
+        assert!(self.next_wait(&Error::Timeout) <= highest);
+        assert_eq!(self.failures(), u32::MAX);
+        // A month of steady confirmations: the sizes stay at their ceiling, never past it.
+        for _ in 0..100_000 {
+            let batch = self.batch_size();
+            self.sizes
+                .confirmed(batch, Duration::from_millis(1), crate::adapt::Filled::Full);
+        }
+        assert!(self.batch_size() <= self.policy.batch_records.get());
+        // A cause of any size is kept at the setting's size.
+        let kept = self.host.kept_output_bytes.get();
+        let cause = crate::supervise::bounded("x".repeat(10 << 20), kept);
+        assert!(cause.len() <= kept + '…'.len_utf8());
+    }
+
     fn next_wait(&mut self, error: &Error) -> Duration {
         use kyubi_adapter_contract::operations::DestinationState;
         self.failures = self.failures.saturating_add(1);
@@ -1546,10 +1573,6 @@ impl Sink for ProcessSink {
         }
     }
 }
-
-/// Common destination qualification scenarios; absent from production builds.
-#[cfg(feature = "test-support")]
-pub mod conformance;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]

@@ -23,7 +23,7 @@ fn native_wire_probe() {
 #[tokio::test(flavor = "multi_thread")]
 async fn installed_shared_source_contract() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    kyubi_source_process::conformance::qualify_smoke(
+    kyubi_source_conformance::conformance::qualify_smoke(
         std::path::Path::new(env!("CARGO_BIN_EXE_native-bacnet")),
         native_bacnet::manifest,
         &root.join("connectors/native-bacnet/smoke.toml"),

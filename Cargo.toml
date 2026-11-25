@@ -10,6 +10,8 @@ publish = false
 
 # Third-party dependencies are added here in the step that first uses them.
 [workspace.dependencies]
+kyubi-sink-conformance = { path = "crates/kyubi-sink-conformance" }
+kyubi-source-conformance = { path = "crates/kyubi-source-conformance" }
 kyubi-package-data = { path = "crates/kyubi-package-data" }
 kyubi-json = { path = "crates/kyubi-json" }
 kyubi-sealed-reader = { path = "crates/kyubi-sealed-reader" }

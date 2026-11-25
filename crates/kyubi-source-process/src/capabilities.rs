@@ -63,7 +63,8 @@ impl Factory {
         self
     }
 
-    pub(crate) fn host(
+    /// Resolve a reviewed process host for the given package invocation.
+    pub fn host(
         &self,
         instance: &PackageInstance,
         settings: Option<&SetupDraft>,
@@ -111,7 +112,8 @@ impl Factory {
         Ok(host)
     }
 
-    pub(crate) async fn capability_host(
+    /// Resolve a host admitted for this capability invocation.
+    pub async fn capability_host(
         &self,
         instance: &PackageInstance,
         settings: Option<&SetupDraft>,

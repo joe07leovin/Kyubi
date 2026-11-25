@@ -8,10 +8,8 @@ use kyubi_adapter_contract::{
 };
 use kyubi_core::{LogId, SeqId};
 use kyubi_credentials::{CredentialValues, SecretValue};
-use kyubi_sink_process::{
-    Configuration, Delivery, DeliveryFactory, Error, Host,
-    conformance::{self, Fixture, RecordedDelivery},
-};
+use kyubi_sink_conformance::conformance::{self, Fixture, RecordedDelivery};
+use kyubi_sink_process::{Configuration, Delivery, DeliveryFactory, Error, Host};
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
@@ -203,7 +201,7 @@ async fn unregistered_installed_package_delivery_contract() {
 #[ignore = "nightly real-time delivery contract"]
 async fn real_time_delivery_contract() {
     conformance::contract_on(
-        conformance::ContractClock::Real,
+        kyubi_sink_process::contract_clock::ContractClock::Real,
         Installed::new(),
         Installed::new(),
         Installed::new(),

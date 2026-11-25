@@ -5,8 +5,9 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 [features]
-test-support = ["kyubi-source-process/test-support","dep:kyubi-config", "dep:tempfile", "dep:kyubi-context"]
+test-support = ["dep:kyubi-source-conformance","dep:kyubi-config", "dep:tempfile", "dep:kyubi-context"]
 [dependencies]
+kyubi-source-conformance = { workspace = true, optional = true }
 kyubi-adapter-contract.workspace = true
 kyubi-core.workspace = true
 kyubi-source-process.workspace = true

@@ -3,8 +3,6 @@ mod capabilities;
 mod outage;
 mod source;
 pub use capabilities::{Factory, InvocationPurpose};
-#[cfg(feature = "test-support")]
-pub mod conformance;
 /// A native source package's manifest and its check at start.
 pub mod package;
 pub mod server;
@@ -195,6 +193,18 @@ impl Stopped {
     }
 }
 impl Host {
+    /// Reviewed package and transport parameters used by the qualification harness.
+    #[cfg(feature = "test-support")]
+    pub fn qualification_package(&self) -> &InstalledAdapter {
+        &self.package
+    }
+
+    /// Transport the harness wraps to simulate a process outage.
+    #[cfg(feature = "test-support")]
+    pub fn qualification_transport(&mut self) -> (&mut ProcessSpec, &Limits) {
+        (&mut self.spec, &self.limits)
+    }
+
     /// Wire an admitted installed package and explicit process settings without spawning.
     pub fn new(
         spec: ProcessSpec,

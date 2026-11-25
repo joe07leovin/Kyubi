@@ -102,7 +102,7 @@ async fn live_settings_take_effect_on_the_running_package() {
     );
     let directory = tempfile::tempdir().unwrap();
     let binary = std::path::Path::new(env!("CARGO_BIN_EXE_native-mqtt-in"));
-    let installation = kyubi_source_process::conformance::install_native(
+    let installation = kyubi_source_conformance::conformance::install_native(
         directory.path(),
         binary,
         |path, hash, bytes| DOCUMENTS.manifest(path, hash, bytes),
@@ -147,7 +147,7 @@ async fn live_settings_take_effect_on_the_running_package() {
         runtime_profile: None,
         security: kyubi_config::bootstrap_policy().unwrap().security,
     };
-    let factory = kyubi_source_process::conformance::installed_factory(
+    let factory = kyubi_source_conformance::conformance::installed_factory(
         installation.state.clone(),
         kyubi_core::EdgeId::new("live-settings-fixture").unwrap(),
         kyubi_config::bootstrap_policy().unwrap(),
@@ -221,7 +221,7 @@ async fn live_settings_take_effect_on_the_running_package() {
             }) as kyubi_core::BoxFuture<'static, ()>
         }
     };
-    let fixture = kyubi_source_process::conformance::LiveFixture {
+    let fixture = kyubi_source_conformance::conformance::LiveFixture {
         changes: [
             ("language", "uns-json.json".to_owned()),
             ("accept_retained", "false".into()),
@@ -252,7 +252,8 @@ async fn live_settings_take_effect_on_the_running_package() {
         per_step: 25,
         deadline: Duration::from_secs(20),
     };
-    kyubi_source_process::conformance::exercise_live_settings(&factory, &definition, fixture).await;
+    kyubi_source_conformance::conformance::exercise_live_settings(&factory, &definition, fixture)
+        .await;
 }
 
 /// Choosing points before anything is applied: the installed package, given only the set-up
@@ -268,7 +269,7 @@ async fn browse_of_draft_settings_lists_published_points() {
         .unwrap();
     let directory = tempfile::tempdir().unwrap();
     let binary = std::path::Path::new(env!("CARGO_BIN_EXE_native-mqtt-in"));
-    let installation = kyubi_source_process::conformance::install_native(
+    let installation = kyubi_source_conformance::conformance::install_native(
         directory.path(),
         binary,
         |path, hash, bytes| DOCUMENTS.manifest(path, hash, bytes),
@@ -302,7 +303,7 @@ async fn browse_of_draft_settings_lists_published_points() {
         runtime_profile: None,
         security: kyubi_config::bootstrap_policy().unwrap().security,
     };
-    let factory = kyubi_source_process::conformance::installed_factory(
+    let factory = kyubi_source_conformance::conformance::installed_factory(
         installation.state.clone(),
         kyubi_core::EdgeId::new("browse-fixture").unwrap(),
         kyubi_config::bootstrap_policy().unwrap(),

@@ -4,11 +4,8 @@ use async_trait::async_trait;
 use kyubi_core::{LogId, SeqId};
 use kyubi_credentials::CredentialValues;
 use kyubi_kafka::Producer;
-use kyubi_sink_process::{
-    Delivery, DeliveryFactory, Error,
-    conformance::{self, BackendSession, Fixture},
-    server::Backend,
-};
+use kyubi_sink_conformance::conformance::{self, BackendSession, Fixture};
+use kyubi_sink_process::{Delivery, DeliveryFactory, Error, server::Backend};
 use std::{
     path::Path,
     sync::{Arc, Mutex, mpsc},

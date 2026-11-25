@@ -26,9 +26,9 @@ tokio-util = { workspace = true, features = ["codec"] }
 futures-util = { workspace = true, features = ["sink"] }
 mysql_async = { version = "0.36", default-features = false, features = ["minimal-rust", "rustls-tls", "ring"] }
 [dev-dependencies]
+kyubi-sink-conformance.workspace = true
 kyubi-sql-sink = { path = "../kyubi-sql-sink", features = ["test-support"] }
 kyubi-config.workspace = true
-kyubi-sink-process = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
 [lints]
 workspace = true

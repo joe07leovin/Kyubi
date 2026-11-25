@@ -1,7 +1,7 @@
 # Checked selections. Expectations are reviewed data, never rewritten by the runner.
 [suites.local]
 timeout_seconds = 180
-commands = [{ args = ["-p", "kyubi-source-process", "--test", "session"] }, { args = ["-p", "kyubi-ingest-json", "--test", "plugin", "--test", "http_read", "--test", "openmaint_plugin", "--test", "receipt"] }]
+commands = [{ args = ["-p", "kyubi-source-conformance", "--test", "session"] }, { args = ["-p", "kyubi-ingest-json", "--test", "plugin", "--test", "http_read", "--test", "openmaint_plugin", "--test", "receipt"] }]
 [suites.ci]
 timeout_seconds = 600
 commands = [{ args = ["--all-features"] }]
@@ -11,7 +11,7 @@ timeout_seconds = 600
 commands = [{ args = ["-p", "kyubi-connectors", "--test", "browse", "--test", "opc_plc", "--test", "read_only", "--test", "reconnect", "--test", "security", "--test", "subscribe", "--test", "history_probe"], ignored = true }]
 [suites.lifecycle]
 timeout_seconds = 600
-commands = [{ args = ["-p", "kyubi-source-process", "--lib", "--test", "session"] }, { args = ["-p", "kyubi-base", "--lib"], filter = "run_recovery" }]
+commands = [{ args = ["-p", "kyubi-source-process", "--lib"] }, { args = ["-p", "kyubi-source-conformance", "--test", "session"] }, { args = ["-p", "kyubi-base", "--lib"], filter = "run_recovery" }]
 [suites.windows-storage]
 timeout_seconds = 600
 commands = [{ args = ["-p", "kyubi-gateway", "-p", "kyubi-opcua-write", "-p", "kyubi-opcua-common", "-p", "kyubi-command-mqtt", "-p", "kyubi-command", "-p", "kyubi-core", "-p", "kyubi-fs", "-p", "kyubi-wal", "-p", "kyubi-mqtt"] }]
@@ -23,210 +23,210 @@ timeout_seconds = 600
 commands = [{ args = ["-p", "kyubi-base", "--lib"], ignored = true, filter = "configured_business_preview_reads_fixture_through_the_adapter_process" }, { args = ["-p", "kyubi-gateway", "--test", "configuration_input", "--test", "fixture_package"], ignored = true, filter = "configured_broker_dispatch_uses_reviewed_settings" }]
 
 [[expected]]
-package = "kyubi-source-process"
+package = "kyubi-source-conformance"
 target = "session"
 name = "source_diagnostics_use_host_scope_without_confusing_process_admission_with_device_health"
 status = "ok"
 suites = ["ci", "local", "lifecycle"]
 
 [[expected]]
-package = "kyubi-source-process"
+package = "kyubi-source-conformance"
 target = "session"
 name = "subscription_drains_ready_batches_without_polling_delay"
 status = "ok"
 suites = ["ci", "local", "lifecycle"]
 
 [[expected]]
-package = "kyubi-source-process"
+package = "kyubi-source-conformance"
 target = "session"
 name = "capability_subscription_preserves_gaps_and_drains_inflight_and_queued_data_on_stop"
 status = "ok"
 suites = ["ci", "local", "lifecycle"]
 
 [[expected]]
-package = "kyubi-source-process"
+package = "kyubi-source-conformance"
 target = "session"
 name = "capability_subscription_admits_lossless_type_change_only_on_the_selected_address"
 status = "ok"
 suites = ["ci", "local", "lifecycle"]
 
 [[expected]]
-package = "kyubi-source-process"
+package = "kyubi-source-conformance"
 target = "session"
 name = "capability_factories_supply_owned_discovery_history_and_setup_sessions"
 status = "ok"
 suites = ["ci", "local", "lifecycle"]
 
 [[expected]]
-package = "kyubi-source-process"
+package = "kyubi-source-conformance"
 target = "session"
 name = "capability_discovery_preserves_issues_and_refuses_invalid_metadata_or_combined_page_overflow"
 status = "ok"
 suites = ["ci", "local", "lifecycle"]
 
 [[expected]]
-package = "kyubi-source-process"
+package = "kyubi-source-conformance"
 target = "session"
 name = "capability_history_refuses_out_of_span_data_and_discovery_refuses_foreign_names"
 status = "ok"
 suites = ["ci", "local", "lifecycle"]
 
 [[expected]]
-package = "kyubi-source-process"
+package = "kyubi-source-conformance"
 target = "session"
 name = "capability_discovery_keeps_limit_evidence_and_refuses_contradictory_completion"
 status = "ok"
 suites = ["ci", "local", "lifecycle"]
 
 [[expected]]
-package = "kyubi-source-process"
+package = "kyubi-source-conformance"
 target = "session"
 name = "capability_history_stall_does_not_serialize_the_live_session"
 status = "ok"
 suites = ["ci", "local", "lifecycle"]
 
 [[expected]]
-package = "kyubi-source-process"
+package = "kyubi-source-conformance"
 target = "session"
 name = "real_source_process_has_bounded_lifecycle_exact_values_and_no_ambient_environment"
 status = "ok"
 suites = ["ci", "local", "lifecycle"]
 
 [[expected]]
-package = "kyubi-source-process"
+package = "kyubi-source-conformance"
 target = "session"
 name = "bad_correlation_unknown_selection_encoding_and_oversize_frames_close_the_session"
 status = "ok"
 suites = ["ci", "local", "lifecycle"]
 
 [[expected]]
-package = "kyubi-source-process"
+package = "kyubi-source-conformance"
 target = "session"
 name = "repeated_updates_for_one_selected_channel_are_preserved_without_coalescing"
 status = "ok"
 suites = ["ci", "local", "lifecycle"]
 
 [[expected]]
-package = "kyubi-source-process"
+package = "kyubi-source-conformance"
 target = "session"
 name = "close_reply_does_not_hide_an_unsuccessful_child_exit"
 status = "ok"
 suites = ["ci", "local", "lifecycle"]
 
 [[expected]]
-package = "kyubi-source-process"
+package = "kyubi-source-conformance"
 target = "session"
 name = "cancelling_an_exchange_terminates_and_reaps_before_readmission"
 status = "ok"
 suites = ["ci", "local", "lifecycle"]
 
 [[expected]]
-package = "kyubi-source-process"
+package = "kyubi-source-conformance"
 target = "session"
 name = "source_port_drains_admitted_batch_before_shutdown_and_preserves_times"
 status = "ok"
 suites = ["ci", "local", "lifecycle"]
 
 [[expected]]
-package = "kyubi-source-process"
+package = "kyubi-source-conformance"
 target = "session"
 name = "source_port_rejects_bad_correlation_with_gap_and_terminal_error"
 status = "ok"
 suites = ["ci", "local", "lifecycle"]
 
 [[expected]]
-package = "kyubi-source-process"
+package = "kyubi-source-conformance"
 target = "session"
 name = "source_port_cancels_stalled_read_without_a_spurious_configuration_error"
 status = "ok"
 suites = ["ci", "local", "lifecycle"]
 
 [[expected]]
-package = "kyubi-source-process"
+package = "kyubi-source-conformance"
 target = "session"
 name = "source_port_reconnects_after_real_child_exit_and_keeps_gap_evidence"
 status = "ok"
 suites = ["ci", "local", "lifecycle"]
 
 [[expected]]
-package = "kyubi-source-process"
+package = "kyubi-source-conformance"
 target = "session"
 name = "source_port_restart_emits_prior_reading_downtime_before_new_values"
 status = "ok"
 suites = ["ci", "local", "lifecycle"]
 
 [[expected]]
-package = "kyubi-source-process"
+package = "kyubi-source-conformance"
 target = "session"
 name = "credentials_v2_delivers_private_open_and_reuses_captured_snapshot_after_reconnect"
 status = "ok"
 suites = ["simulator", "fixtures", "ci", "local", "lifecycle"]
 
 [[expected]]
-package = "kyubi-source-process"
+package = "kyubi-source-conformance"
 target = "session"
 name = "credentials_v2_wrong_identity_or_declaration_never_receives_open"
 status = "ok"
 suites = ["simulator", "fixtures", "ci", "local", "lifecycle"]
 
 [[expected]]
-package = "kyubi-source-process"
+package = "kyubi-source-conformance"
 target = "session"
 name = "credentials_v2_failed_authentication_and_frame_budget_are_redacted_and_reaped"
 status = "ok"
 suites = ["simulator", "fixtures", "ci", "local", "lifecycle"]
 
 [[expected]]
-package = "kyubi-source-process"
+package = "kyubi-source-conformance"
 target = "session"
 name = "credentials_v2_cancelled_private_open_reaps_and_cannot_reuse_session"
 status = "ok"
 suites = ["simulator", "fixtures", "ci", "local", "lifecycle"]
 
 [[expected]]
-package = "kyubi-source-process"
+package = "kyubi-source-conformance"
 target = "session"
 name = "repeated_source_loss_is_one_gap_then_bounded_heartbeats_and_one_recovery"
 status = "ok"
 suites = ["ci", "local", "lifecycle"]
 
 [[expected]]
-package = "kyubi-source-process"
+package = "kyubi-source-conformance"
 target = "session"
 name = "shared_qualification_requires_a_real_process_outage_and_sealed_recovery"
 status = "ok"
 suites = ["ci", "local", "lifecycle"]
 
 [[expected]]
-package = "kyubi-source-process"
+package = "kyubi-source-conformance"
 target = "session"
 name = "partial_recovery_restores_status_and_the_next_outage_keeps_the_missing_gap"
 status = "ok"
 suites = ["ci", "local", "lifecycle"]
 
 [[expected]]
-package = "kyubi-source-process"
+package = "kyubi-source-conformance"
 target = "session"
 name = "oversized_position_is_refused_with_its_cause"
 status = "ok"
 suites = ["ci", "local", "lifecycle"]
 
 [[expected]]
-package = "kyubi-source-process"
+package = "kyubi-source-conformance"
 target = "session"
 name = "malformed_position_is_refused_with_its_cause"
 status = "ok"
 suites = ["ci", "local", "lifecycle"]
 
 [[expected]]
-package = "kyubi-source-process"
+package = "kyubi-source-conformance"
 target = "session"
 name = "positioned_subscription_confirms_before_stop_and_after_final_drain_before_close"
 status = "ok"
 suites = ["ci", "local", "lifecycle"]
 
 [[expected]]
-package = "kyubi-source-process"
+package = "kyubi-source-conformance"
 target = "session"
 name = "malformed_position_is_terminal_in_the_normal_source_path"
 status = "ok"
@@ -1179,11 +1179,11 @@ suites = ["rehearsals"]
 
 [suites.fixtures]
 timeout_seconds = 180
-commands = [{ args = ["-p", "kyubi-source-process", "--test", "session"], filter = "credentials_v2" }, { args = ["-p", "kyubi-ingest-json", "--test", "plugin", "--test", "http_read", "--test", "openmaint_plugin", "--test", "receipt", "--test", "outbox"] }]
+commands = [{ args = ["-p", "kyubi-source-conformance", "--test", "session"], filter = "credentials_v2" }, { args = ["-p", "kyubi-ingest-json", "--test", "plugin", "--test", "http_read", "--test", "openmaint_plugin", "--test", "receipt", "--test", "outbox"] }]
 
 [suites.simulator]
 timeout_seconds = 180
-commands = [{ args = ["-p", "kyubi-source-process", "--test", "session"], filter = "credentials_v2" }]
+commands = [{ args = ["-p", "kyubi-source-conformance", "--test", "session"], filter = "credentials_v2" }]
 
 [[exceptions]]
 name = "RUSTSEC-2026-0049"

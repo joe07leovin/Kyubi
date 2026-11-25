@@ -173,7 +173,7 @@ async fn agent_runs_seal_what_the_golden_recorded() {
             .err()
     );
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let simulator = kyubi_source_process::conformance::Simulator::start(
+    let simulator = kyubi_source_conformance::conformance::Simulator::start(
         &root.join("connectors/native-mtconnect/smoke.toml"),
         "native-mtconnect",
     );

@@ -1,13 +1,14 @@
 //! Data-driven package qualification. Adapter fixtures supply this file's input;
 //! the same library suite and this runner contain no implementation dispatch.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-use crate::{Factory, Host, Limits, conformance};
+use crate::conformance;
 use futures_util::StreamExt;
 use kyubi_adapter_contract::{adapter_capabilities::SourceDefinition, adapter_source::*};
 use kyubi_core::TimeSpan;
 use kyubi_core::{
     Alarm, AlarmSink, EdgeId, LogId, LogReplay, Record, RunId, SeqId, SourceError, TimestampMs,
 };
+use kyubi_source_process::{Factory, Host, Limits};
 use serde::Deserialize;
 use std::{
     collections::BTreeMap,
@@ -153,10 +154,15 @@ pub async fn qualify_cases(bytes: &[u8]) {
             .host(
                 &case.definition.instance(),
                 Some(&case.definition.connection.settings),
-                crate::InvocationPurpose::Collect,
+                kyubi_source_process::InvocationPurpose::Collect,
             )
             .unwrap();
-        if host.package.manifest.position_bytes.is_some() {
+        if host
+            .qualification_package()
+            .manifest
+            .position_bytes
+            .is_some()
+        {
             let replay = case
                 .replay
                 .as_ref()

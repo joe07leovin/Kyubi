@@ -301,7 +301,7 @@ def install(case, variables, cli, exercise=None):
 def build_contract(case=None):
     case = case or {}
     artifact = Path(expand(case.get("contract_artifact", str(CONTRACT)), dict(root=ROOT, suffix=".exe" if os.name == "nt" else "")))
-    package = case.get("contract_package", "kyubi-source-process")
+    package = case.get("contract_package", "kyubi-source-conformance")
     target = case.get("contract_test", "conformance")
     key = (package, target, str(artifact))
     if key in CONTRACTS_BUILT:

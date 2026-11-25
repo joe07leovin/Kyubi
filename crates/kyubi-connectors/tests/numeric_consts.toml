@@ -755,17 +755,17 @@ reason = "bound of the secret store record format"
 
 [[accepted]]
 name = "RECORDS"
-file = "kyubi-sink-process/src/conformance.rs"
+file = "kyubi-sink-conformance/src/conformance.rs"
 reason = "conformance suite fixture size"
 
 [[accepted]]
 name = "REFUSED"
-file = "kyubi-sink-process/src/conformance.rs"
+file = "kyubi-sink-conformance/src/conformance.rs"
 reason = "conformance suite fixture size"
 
 [[accepted]]
 name = "REFUSED_EVERY"
-file = "kyubi-sink-process/src/conformance.rs"
+file = "kyubi-sink-conformance/src/conformance.rs"
 reason = "conformance suite fixture size"
 
 [[accepted]]

@@ -4,7 +4,7 @@ use kyubi_adapter_contract::{
     adapter_capabilities::{BrowseFactory, SourceDefinition},
     installed_sources::{InstalledConnection, SourcePolicy},
 };
-use kyubi_source_process::conformance;
+use kyubi_source_conformance::conformance;
 use tokio::net::TcpListener;
 
 #[tokio::test(flavor = "multi_thread")]
