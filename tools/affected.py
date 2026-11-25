@@ -108,8 +108,8 @@ def main() -> int:
     print("affected: " + (", ".join(affected) or "none"))
     if args.list:
         return 0
-    # Low disk: the target folder goes before the build starts (tools/build-budget.toml).
-    BUDGET["clean_if_low"]()
+    # Low disk: make room for this debug build, keeping the cache (tools/build-budget.toml).
+    BUDGET["clean_if_low"](profile="debug")
     packages = [arg for crate in affected for arg in ("-p", crate)]
     results = []
     if sys.platform == "win32":

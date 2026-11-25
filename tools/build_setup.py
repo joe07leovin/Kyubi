@@ -123,8 +123,9 @@ def main():
         env = environment(args.require_java, args.docker)
         command = args.command[1:] if args.command[:1] == ["--"] else args.command
         if command:
-            # Low disk: the target folder goes before the build starts (tools/build-budget.toml).
-            BUDGET["clean_if_low"](BUDGET["target_dir"](env))
+            # Low disk: make room for the profile this command builds, keeping the cache
+            # (tools/build-budget.toml).
+            BUDGET["clean_if_low"](BUDGET["target_dir"](env), profile=BUDGET["profile_of"](command))
             # Windows CreateProcess does not search the supplied child's PATH.
             command[0] = (sys.executable if command[0] in ("python", "python3")
                           else shutil.which(command[0], path=env.get("PATH")) or command[0])

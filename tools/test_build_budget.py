@@ -1,66 +1,150 @@
-"""Build budgets: the target folder is cleaned only on low disk, and budgets fail plainly."""
+"""Build budgets: the cache is kept when the next build fits, stale parts go first, a running
+build is never cleaned under, and budgets fail plainly."""
 from pathlib import Path
-from types import SimpleNamespace
+import os
 import runpy
+import subprocess
+import sys
 import tempfile
 import unittest
-from unittest.mock import patch
 
 BUDGET = runpy.run_path(str(Path(__file__).with_name("build_budget.py")))
 GB = 1024 ** 3
-VALUES = {"min_free_gb": 30, "max_target_gb": 8, "max_merge_minutes": 30, "max_release_minutes": 15}
+VALUES = {"reserve_gb": 2, "warm_build_gb": 3, "cold_build_gb": 12, "max_target_gb": 8,
+          "max_merge_minutes": 30, "max_release_minutes": 15}
 
 
 def disk(free_gb):
-    return patch.dict(BUDGET["clean_if_low"].__globals__,
-                      shutil=SimpleNamespace(disk_usage=lambda _: SimpleNamespace(free=free_gb * GB),
-                                             rmtree=BUDGET["shutil"].rmtree))
+    """A fake free-disk function: the real disk is never asked."""
+    return lambda _path: int(free_gb * GB)
+
+
+def sparse(path: Path, gb: float):
+    """A file that counts `gb` toward the target's size without using disk."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "wb") as handle:
+        handle.truncate(int(gb * GB))
+
+
+def profile(target: Path, name: str, deps_gb: float, incremental_gb: float = 0.0) -> Path:
+    folder = target / name
+    (folder / ".fingerprint").mkdir(parents=True, exist_ok=True)
+    (folder / ".cargo-lock").touch()
+    sparse(folder / "deps" / "artifact", deps_gb)
+    if incremental_gb:
+        sparse(folder / "incremental" / "cache", incremental_gb)
+    return folder
 
 
 class BuildBudget(unittest.TestCase):
-    def target(self, root):
-        target = Path(root) / "target"
-        (target / "debug").mkdir(parents=True)
-        (target / "debug" / "artifact").write_bytes(b"x" * 1024)
-        return target
+    def setUp(self):
+        self.root = tempfile.TemporaryDirectory()
+        self.target = Path(self.root.name) / "target"
+        self.target.mkdir()
+        self.said = []
 
-    def test_low_disk_cleans_the_target_folder_with_a_log_line(self):
-        with tempfile.TemporaryDirectory() as root:
-            target, said = self.target(root), []
-            with disk(12):
-                self.assertTrue(BUDGET["clean_if_low"](target, VALUES, said.append))
-            self.assertFalse(target.exists())
-            self.assertIn("12.0 GB < 30 GB", said[0])
+    def tearDown(self):
+        self.root.cleanup()
 
-    def test_enough_disk_keeps_the_target_folder(self):
-        with tempfile.TemporaryDirectory() as root:
-            target = self.target(root)
-            with disk(31):
-                self.assertFalse(BUDGET["clean_if_low"](target, VALUES, print))
-            self.assertTrue(target.exists())
+    def clean(self, free_gb, building, **kw):
+        return BUDGET["clean_if_low"](self.target, VALUES, self.said.append, profile=building,
+                                      free=disk(free_gb), **kw)
+
+    def test_17_gb_free_with_an_11_gb_target_keeps_release(self):
+        profile(self.target, "release", 9, 1)
+        profile(self.target, "debug", 1)
+        self.assertFalse(self.clean(17, "release"))
+        self.assertTrue((self.target / "release" / "deps" / "artifact").exists())
+        self.assertTrue((self.target / "release" / "incremental").exists())
+        self.assertTrue((self.target / "debug").exists())
+        self.assertIn("cache kept", self.said[-1])
+
+    def test_stale_profiles_go_first_and_the_building_profile_stays(self):
+        profile(self.target, "release", 6)
+        profile(self.target, "debug", 4, 2)
+        # 1 GB free, a warm release build needs 5: the debug incremental (2) and debug (4) go.
+        self.assertTrue(self.clean(1, "release"))
+        self.assertFalse((self.target / "debug").exists())
+        self.assertTrue((self.target / "release" / "deps" / "artifact").exists())
+        self.assertIn("incremental cache of the debug profile", self.said[0])
+        self.assertIn("the debug profile, not building now", self.said[1])
+
+    def test_only_what_is_needed_goes(self):
+        profile(self.target, "release", 6)
+        profile(self.target, "debug", 4, 3)
+        # 3 GB free, needs 5: the debug incremental cache (3) is enough; debug itself stays.
+        self.assertTrue(self.clean(3, "release"))
+        self.assertFalse((self.target / "debug" / "incremental").exists())
+        self.assertTrue((self.target / "debug" / "deps" / "artifact").exists())
+
+    def test_a_tiny_disk_still_cleans_and_says_why(self):
+        profile(self.target, "release", 1, 0.5)
+        self.assertTrue(self.clean(0.2, "release"))
+        self.assertFalse((self.target / "release").exists())
+        self.assertTrue(any("cannot hold its build otherwise" in line for line in self.said))
+        self.assertIn("may run out of disk", self.said[-1])
+
+    def test_a_cold_build_needs_more_room_than_a_warm_one(self):
+        profile(self.target, "debug", 2)
+        # 10 GB free: a warm debug build (5) fits; a cold release build (14) does not.
+        self.assertFalse(self.clean(10, "debug"))
+        self.assertTrue(self.clean(10, "release"))
+        self.assertFalse((self.target / "debug").exists())
+
+    def test_a_held_lock_means_nothing_is_removed(self):
+        if os.name == "nt":
+            self.skipTest("the lock is held through flock here; Windows locks are tested on Windows")
+        profile(self.target, "release", 1)
+        lock = profile(self.target, "debug", 4) / ".cargo-lock"
+        holder = subprocess.Popen(
+            [sys.executable, "-c",
+             "import fcntl,sys,time;f=open(sys.argv[1],'a');fcntl.flock(f,fcntl.LOCK_EX);"
+             "print('held',flush=True);time.sleep(60)", str(lock)],
+            stdout=subprocess.PIPE, text=True)
+        try:
+            self.assertEqual(holder.stdout.readline().strip(), "held")
+            self.assertFalse(self.clean(0.1, "release"))
+            self.assertTrue((self.target / "debug" / "deps" / "artifact").exists())
+            self.assertIn("a cargo build is running", self.said[-1])
+        finally:
+            holder.kill()
+            holder.wait()
+
+    def test_a_dry_run_says_what_would_go_and_removes_nothing(self):
+        profile(self.target, "debug", 4)
+        profile(self.target, "release", 1)
+        self.assertTrue(self.clean(0.1, "release", dry_run=True))
+        self.assertTrue((self.target / "debug" / "deps" / "artifact").exists())
+        self.assertIn("would remove", self.said[0])
 
     def test_a_folder_that_is_not_a_cargo_target_is_never_removed(self):
-        with tempfile.TemporaryDirectory() as root:
-            other = Path(root) / "documents"
-            other.mkdir()
-            said = []
-            with disk(1):
-                self.assertFalse(BUDGET["clean_if_low"](other, VALUES, said.append))
-            self.assertTrue(other.exists())
-            self.assertIn("not cleaned", said[0])
+        other = Path(self.root.name) / "documents"
+        other.mkdir()
+        said = []
+        self.assertFalse(BUDGET["clean_if_low"](other, VALUES, said.append, free=disk(0)))
+        self.assertTrue(other.exists())
+        self.assertIn("not cleaned", said[0])
+
+    def test_the_profile_a_command_builds(self):
+        of = BUDGET["profile_of"]
+        self.assertEqual(of(["cargo", "build", "--release", "-p", "kyubi-bin"]), "release")
+        self.assertEqual(of(["cargo", "test", "--workspace"]), "debug")
+        self.assertEqual(of(["cargo", "build", "--profile", "dist"]), "dist")
+        self.assertEqual(of(["cargo", "build", "--profile=dev"]), "debug")
 
     def test_budgets_name_what_was_exceeded(self):
-        with tempfile.TemporaryDirectory() as root:
-            target = self.target(root)
-            small = dict(VALUES, max_target_gb=0)
-            broken = BUDGET["check"]("merge", 31, target, small)
-            self.assertEqual(len(broken), 2)
-            self.assertIn("max_merge_minutes 30", broken[1])
-            self.assertEqual(BUDGET["check"]("release", 14.9, target, VALUES), [])
+        profile(self.target, "debug", 0.001)
+        small = dict(VALUES, max_target_gb=0)
+        broken = BUDGET["check"]("merge", 31, self.target, small)
+        self.assertEqual(len(broken), 2)
+        self.assertIn("max_merge_minutes 30", broken[1])
+        self.assertEqual(BUDGET["check"]("release", 14.9, self.target, VALUES), [])
 
     def test_shipped_settings_are_valid(self):
         values = BUDGET["settings"]()
         self.assertEqual(values["max_target_gb"], 8)
+        self.assertLess(values["reserve_gb"] + values["warm_build_gb"], 17,
+                        "a laptop with 17 GB free must keep a built release cache")
 
 
 if __name__ == "__main__":

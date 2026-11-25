@@ -1,8 +1,8 @@
-"""Build budgets: clean the target folder when the disk runs low, and check size and time.
+"""Build budgets: make room for the next build while keeping the cache, and check size and time.
 
 Settings: tools/build-budget.toml. Used by tools/affected.py, tools/build_setup.py and CI.
 
-  python tools/build_budget.py clean                 # clean target if free disk < min_free_gb
+  python tools/build_budget.py clean --profile release [--dry-run]   # make room, keep the cache
   python tools/build_budget.py check --kind merge --minutes 27.5
 """
 from __future__ import annotations
@@ -19,9 +19,15 @@ SETTINGS_FILE = pathlib.Path(__file__).with_name("build-budget.toml")
 GB = 1024 ** 3
 
 
+NUMBERS = ("reserve_gb", "warm_build_gb", "cold_build_gb", "max_target_gb",
+           "max_merge_minutes", "max_release_minutes")
+# Folders in a target that hold no build a later run needs (cargo makes them again).
+LOOSE = ("doc", "tmp", "package", "cargo-timings", "nextest")
+
+
 def settings(path: pathlib.Path = SETTINGS_FILE) -> dict:
     values = tomllib.loads(path.read_text(encoding="utf-8"))
-    for key in ("min_free_gb", "max_target_gb", "max_merge_minutes", "max_release_minutes"):
+    for key in NUMBERS:
         if not isinstance(values.get(key), (int, float)) or values[key] < 0:
             raise ValueError(f"{path.name}: {key} must be a number >= 0")
     return values
@@ -51,26 +57,130 @@ def free_bytes(path: pathlib.Path) -> int:
     return shutil.disk_usage(probe).free
 
 
+def profile_of(command: list[str]) -> str:
+    """The cargo profile folder a command builds into: release, a named profile, or debug."""
+    for i, arg in enumerate(command):
+        if arg in ("--release", "-r"):
+            return "release"
+        if arg == "--profile" and i + 1 < len(command):
+            return {"dev": "debug", "test": "debug", "bench": "release"}.get(command[i + 1], command[i + 1])
+        if arg.startswith("--profile="):
+            name = arg.split("=", 1)[1]
+            return {"dev": "debug", "test": "debug", "bench": "release"}.get(name, name)
+    return "debug"
+
+
+def _is_profile(folder: pathlib.Path) -> bool:
+    return (folder / ".fingerprint").is_dir() or (folder / ".cargo-lock").exists() or (folder / "deps").is_dir()
+
+
+def _lock_held(lock: pathlib.Path) -> bool:
+    """True when a running cargo holds this lock file (cargo locks it for the whole build)."""
+    try:
+        handle = open(lock, "a+b")
+    except OSError:
+        return True
+    try:
+        if os.name == "nt":
+            import msvcrt
+            try:
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            except OSError:
+                return True
+        else:
+            import fcntl
+            try:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+            except OSError:
+                return True
+        return False
+    finally:
+        handle.close()
+
+
+def _held_locks(target: pathlib.Path) -> list[pathlib.Path]:
+    held = []
+    for lock in target.glob("**/.cargo-lock"):
+        if lock.parent.parent == target or lock.parent.parent.parent == target:
+            if _lock_held(lock):
+                held.append(lock)
+    return held
+
+
+def _candidates(target: pathlib.Path, profile: str) -> list[tuple[pathlib.Path, str]]:
+    """What may go, stalest first: never the profile about to build until nothing else is left."""
+    host = [p for p in sorted(target.iterdir()) if p.is_dir() and _is_profile(p)]
+    triples = [p for p in sorted(target.iterdir())
+               if p.is_dir() and not _is_profile(p) and any(_is_profile(q) for q in p.iterdir() if q.is_dir())]
+    other = [p for p in host if p.name != profile]
+    using = [p for p in host if p.name == profile]
+    order = []
+    order += [(p / "incremental", f"incremental cache of the {p.name} profile, not building now")
+              for p in other if (p / "incremental").is_dir()]
+    order += [(p, f"the {p.name} profile, not building now") for p in other]
+    order += [(p, f"builds for another target ({p.name})") for p in triples]
+    order += [(target / name, "files cargo makes again") for name in LOOSE if (target / name).is_dir()]
+    order += [(p / "incremental", f"incremental cache of the {p.name} profile") for p in using
+              if (p / "incremental").is_dir()]
+    order += [(p, f"the {p.name} profile itself: the disk cannot hold its build otherwise") for p in using]
+    return order
+
+
 def clean_if_low(target: pathlib.Path | None = None, values: dict | None = None,
-                 log=print) -> bool:
-    """Remove the target folder when free disk is below min_free_gb. Returns True if cleaned."""
+                 log=print, profile: str = "debug", dry_run: bool = False,
+                 free=None) -> bool:
+    """Make room for the next build of `profile`, keeping as much of the cache as fits.
+
+    The room a build needs is reserve_gb plus warm_build_gb when its profile is already built,
+    or cold_build_gb when it is not (tools/build-budget.toml). Only when free disk is below that,
+    stale parts go first (other profiles' incremental caches, other profiles, other targets,
+    loose files), then the building profile's incremental cache, and the building profile itself
+    last. Nothing is removed while a cargo build holds the target's lock. Returns True if anything
+    was (or, in a dry run, would be) removed.
+    """
     target = target_dir() if target is None else target
     values = settings() if values is None else values
+    free = free_bytes if free is None else free
     if not target.is_dir():
         return False
-    free = free_bytes(target)
-    limit = values["min_free_gb"] * GB
-    if free >= limit:
-        return False
     if target.name != "target" and not (target / "CACHEDIR.TAG").is_file():
-        log(f"build budget: free disk {free / GB:.1f} GB < {values['min_free_gb']} GB, "
-            f"but {target} does not look like a cargo target folder; not cleaned")
+        log(f"build budget: {target} does not look like a cargo target folder; not cleaned")
         return False
-    held = size_bytes(target)
-    shutil.rmtree(target, ignore_errors=True)
-    log(f"build budget: free disk {free / GB:.1f} GB < {values['min_free_gb']} GB "
-        f"(tools/build-budget.toml min_free_gb); cleaned {target} ({held / GB:.1f} GB)")
-    return True
+    built = (target / profile).is_dir()
+    need = (values["reserve_gb"] + (values["warm_build_gb"] if built else values["cold_build_gb"])) * GB
+    have = free(target)
+    if have >= need:
+        log(f"build budget: {have / GB:.1f} GB free, the {profile} build needs {need / GB:.1f} GB; "
+            f"cache kept")
+        return False
+    held = _held_locks(target)
+    if held:
+        log(f"build budget: {have / GB:.1f} GB free < {need / GB:.1f} GB needed, but a cargo build "
+            f"is running ({held[0]} is locked); nothing removed")
+        return False
+    removed = False
+    verb = "would remove" if dry_run else "removed"
+    for path, why in _candidates(target, profile):
+        if have >= need:
+            break
+        if not path.exists():
+            continue
+        bytes_ = size_bytes(path)
+        if not dry_run:
+            shutil.rmtree(path, ignore_errors=True)
+        have += bytes_
+        removed = True
+        log(f"build budget: {verb} {path} ({bytes_ / GB:.1f} GB): {why}")
+    if have < need:
+        log(f"build budget: {have / GB:.1f} GB free after cleaning, {need / GB:.1f} GB needed for the "
+            f"{profile} build; the build may run out of disk")
+    else:
+        log(f"build budget: {have / GB:.1f} GB free for the {profile} build "
+            f"(needs {need / GB:.1f} GB, tools/build-budget.toml)")
+    return removed
 
 
 def check(kind: str, minutes: float | None, target: pathlib.Path | None = None,
@@ -91,13 +201,15 @@ def check(kind: str, minutes: float | None, target: pathlib.Path | None = None,
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("clean")
+    cleaned = sub.add_parser("clean")
+    cleaned.add_argument("--profile", default="debug")
+    cleaned.add_argument("--dry-run", action="store_true")
     checked = sub.add_parser("check")
     checked.add_argument("--kind", choices=["merge", "release", "test"], required=True)
     checked.add_argument("--minutes", type=float)
     args = parser.parse_args(argv)
     if args.command == "clean":
-        clean_if_low()
+        clean_if_low(profile=args.profile, dry_run=args.dry_run)
         return 0
     broken = check(args.kind, args.minutes)
     for line in broken:

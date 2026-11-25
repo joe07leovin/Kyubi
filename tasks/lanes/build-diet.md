@@ -19,8 +19,14 @@ dependency tree; the target folder is mostly those links.
    dependencies without debug info; check runs build with incremental off.
 4. sccache: `tools/build_setup.py` sets `RUSTC_WRAPPER` when `sccache` is on the path, and
    says nothing when it is not.
-5. Auto-clean: `tools/affected.py` and `tools/build_setup.py` clean the target folder when
-   free disk is below `min_free_gb` in `tools/build-budget.toml` (default 30), with a log line.
+5. Auto-clean (main-work/build-cache-keep): `tools/affected.py` and `tools/build_setup.py` make
+   room for the profile about to build, keeping the cache when it fits. The room needed is
+   `reserve_gb` plus `warm_build_gb` (profile already built) or `cold_build_gb` (not built), in
+   `tools/build-budget.toml`. Below it, other profiles' incremental caches, other profiles, other
+   targets and loose files go first; the building profile goes last, only when the disk cannot
+   hold it otherwise. Nothing is removed while a cargo build holds a `.cargo-lock`. Every removal
+   is logged with its size and reason; `python3 tools/build_budget.py clean --profile release
+   --dry-run` shows the decision without removing anything.
 6. CI: a workflow builds and checks every push on Linux (fmt, clippy, architecture,
    `tools/affected.py`), Windows and macOS nightly, with a cargo cache, and fails when the target
    size or build time exceed `tools/build-budget.toml`.
