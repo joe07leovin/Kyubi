@@ -1,10 +1,5 @@
-/* Kyubi design tokens (owner 2026-11-18). Source: docs/designs/kyubi-design-system.md.
-   Colours are the NOMOS dial of docs/designs/v27/tokens.html (owner 2026-11-20), light and
-   midnight dark. Components use the
-   semantic role names below. No component holds a
-   raw colour, size, radius, duration or easing. Fonts are local files, never fetched. */
+/* Kyubi design standard, owner approved 2026-11-23. Semantic roles use the dial values below. */
 
-/* ---------- The NOMOS dial, light (docs/designs/kyubi-design-system.md, owner 2026-11-20) ---------- */
 :root,
 [data-theme='light'] {
   color-scheme: light;
@@ -14,7 +9,9 @@
   --edge-1: #e3e5e4;
   --fg-1: #111213;
   --fg-2: #46494c;
-  --fg-3: #8a8e92;
+  --fg-3: #46494c;
+  --mark-decorative: #8a8e92;
+  --outline-functional: #747a7f;
   --edge-2: #d0d3d3;
   --edge-3: #bcc1c4;
   --sel-bg: #c8d2dd;
@@ -44,7 +41,9 @@
   --edge-1: #172638;
   --fg-1: #eeeae0;
   --fg-2: #b9bcc2;
-  --fg-3: #7d8796;
+  --fg-3: #b9bcc2;
+  --mark-decorative: #7d8796;
+  --outline-functional: #8295ae;
   --edge-2: #23374f;
   --edge-3: #2f4a6e;
   --sel-bg: #2b4a76;
@@ -73,7 +72,9 @@
     --edge-1: #172638;
     --fg-1: #eeeae0;
     --fg-2: #b9bcc2;
-    --fg-3: #7d8796;
+    --fg-3: #b9bcc2;
+    --mark-decorative: #7d8796;
+    --outline-functional: #8295ae;
     --edge-2: #23374f;
     --edge-3: #2f4a6e;
     --sel-bg: #2b4a76;
@@ -105,22 +106,23 @@
   --border-subtle: var(--edge-2);
   --border-strong: var(--edge-3);
   --text-primary: var(--fg-1);
-  /* Quiet text is the indexes ink: the minute track (--fg-3) is below WCAG AA as text on the
-     sub-dial, so it draws rules, wires and idle marks only. */
   --text-secondary: var(--fg-2);
-  /* Connector lines that are read (the schema tree): secondary-text contrast in both themes. */
+  --text-muted: var(--fg-3);
   --line-read: var(--fg-2);
-  --text-muted: var(--fg-2);
   --accent-primary: var(--blued);
   --accent-primary-hover: var(--blued);
   --on-accent: var(--bg-1);
-  /* State (owner 2026-11-22): a state is a tinted ground (--tint-*), never a border; marks and
-     wires keep the solid marker; words stay in the inks. */
+  --link-ink: var(--blued);
+  --focus-ring: var(--blued);
+  --disabled-bg: var(--bg-3);
+  --disabled-ink: var(--fg-2);
   --tint-selected: var(--sel-bg);
   --status-success: var(--sage);
   --status-error: var(--signal);
   --status-warning: var(--gilt);
   --status-pending: var(--blued);
+  --status-unknown: var(--fg-2);
+  --chart-mark-edge: var(--fg-1);
   --scrim-opacity: 0.4;
   /* Depth (owner 2026-11-22): three layers, back to front, each with the edge of its own tone. */
   --layer-page: var(--bg-1);
@@ -131,9 +133,9 @@
   --edge-inset: var(--edge-3);
   /* Actions in three roles: primary filled (one per screen), secondary outlined, tertiary a quiet link. */
   --action-primary: var(--blued);
-  --action-secondary-edge: var(--blued);
-  --action-secondary-ink: var(--blued);
-  --action-tertiary: var(--blued);
+  --action-secondary-edge: var(--outline-functional);
+  --action-secondary-ink: var(--fg-1);
+  --action-tertiary: var(--fg-2);
 }
 
 :root {
@@ -274,8 +276,7 @@
   --radius-sm: 3px;
   --radius-md: 3px;
   --radius-pill: 9999px;
-  /* A plate: a titled region of a step (owner 2026-11-23): a panel ground, edge-2, radius 8,
-     padding 24, 16 between its parts. An inset inside it: bg-3, edge-3, radius 8, padding 16. */
+  /* A distinct inspector or a bounded comparison. */
   --radius-plate: 8px;
   --plate-pad: var(--space-4);
   --plate-gap: var(--space-3);

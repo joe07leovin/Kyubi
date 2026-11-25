@@ -1,8 +1,6 @@
 // @vitest-environment node
-// The palette is the design system's, exactly (owner 2026-11-20): tokens.css holds every colour
-// docs/designs/kyubi-design-system.md lists and no other (the chart-only --cat-* aside), and no
-// source file outside tokens.css writes a colour at all. Stylelint refuses raw colours in the
-// other stylesheets; this also covers TypeScript and the token file itself.
+// The owner-approved design standard supplies every colour, including the chart categories.
+// Stylelint checks stylesheets; this also covers TypeScript and the token file itself.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -18,23 +16,16 @@ function files(dir: string): string[] {
   });
 }
 
-const doc = readFileSync(join(web, '..', 'docs/designs/kyubi-design-system.md'), 'utf8');
-const tokensSection = doc.slice(doc.indexOf('## Tokens'), doc.indexOf('## Layout and components'));
-const listed = new Set((tokensSection.match(HEX) ?? []).map((h) => h.toLowerCase()));
+const doc = readFileSync(join(web, '..', 'docs/designs/design-standard-2026-11-23.md'), 'utf8');
+const listed = colours(doc);
 const tokens = readFileSync(join(web, 'src/styles/tokens.css'), 'utf8');
 
-/** Every colour a token file defines, the chart-only categories aside. */
 function colours(text: string): Set<string> {
-  const defined = new Set<string>();
-  for (const line of text.split('\n')) {
-    if (/^\s*--cat-\d:/.test(line)) { continue; }
-    for (const hex of line.match(HEX) ?? []) { defined.add(hex.toLowerCase()); }
-  }
-  return defined;
+  return new Set((text.match(HEX) ?? []).map((hex) => hex.toLowerCase()));
 }
 
 describe('the palette', () => {
-  it('defines exactly the colours the design system lists, plus the chart-only categories', () => {
+  it('defines exactly the colours listed in the design standard', () => {
     const defined = colours(tokens);
     expect(listed.size).toBeGreaterThan(0);
     expect([...defined].filter((hex) => !listed.has(hex)), 'colours not in the design system').toEqual([]);

@@ -102,3 +102,28 @@ async fn data_profiles_hostile() {
     )
     .await;
 }
+
+#[tokio::test]
+async fn encrypted_wal_keeps_readable_postgres_fields() {
+    let f = fixture(None);
+    std::fs::write(f.receipts().with_file_name("trace.on"), "").unwrap();
+    kyubi_sql_sink::qualification::encrypted(&f).await;
+    let trace = std::fs::read_to_string(f.receipts().with_file_name("trace.jsonl")).unwrap();
+    let readable = trace
+        .lines()
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+        .find(|entry| {
+            entry["sql"]
+                .as_str()
+                .unwrap()
+                .contains("INSERT INTO kyubi_evidence_readings")
+        })
+        .unwrap();
+    let parameters = readable["params"].as_array().unwrap();
+    for value in ["temperature", "42", "1700000000000", "1700000000001"] {
+        assert!(
+            parameters.iter().any(|parameter| parameter == value),
+            "{readable}"
+        );
+    }
+}

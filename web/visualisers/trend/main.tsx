@@ -20,6 +20,7 @@ const UNIT_LINE = 12;
 const TIME_LINE = 6;
 const BAND_ALPHA = 0.16;
 const LINE_WIDTH = 1.5;
+const OUTLINED_LINE_WIDTH = LINE_WIDTH + LINE_WIDTH;
 
 function token(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -55,6 +56,7 @@ function draw(canvas: HTMLCanvasElement, panel: Panel, from: number, to: number,
   g.fillText(panel.unit ?? '', 0, UNIT_LINE);
   g.textAlign = 'center';
   for (const t of timeTicks(from, to, TIME_TICKS)) { g.fillText(time(t, to - from), x(t), height - TIME_LINE); }
+  const markEdge = token('--chart-mark-edge') || token('--fg-1');
   for (const line of panel.lines) {
     const colour = token(`--cat-${String(line.colour + 1)}`);
     // Buckets apart by more than one width are a gap: the line and band break there.
@@ -72,15 +74,19 @@ function draw(canvas: HTMLCanvasElement, panel: Panel, from: number, to: number,
       [...run].reverse().forEach((b) => { g.lineTo(x(b[0]), y(b[1])); });
       g.closePath(); g.fill();
       g.globalAlpha = 1;
-      g.strokeStyle = colour;
-      g.lineWidth = LINE_WIDTH;
       g.beginPath();
       run.forEach((b, i) => { if (i === 0) { g.moveTo(x(b[0]), y(b[3])); } else { g.lineTo(x(b[0]), y(b[3])); } });
+      // The neutral edge makes the line readable even where a categorical fill is below 3:1.
+      g.strokeStyle = markEdge;
+      g.lineWidth = OUTLINED_LINE_WIDTH;
+      g.stroke();
+      g.strokeStyle = colour;
+      g.lineWidth = LINE_WIDTH;
       g.stroke();
     }
   }
   if (hover !== null) {
-    g.strokeStyle = token('--fg-3');
+    g.strokeStyle = token('--blued');
     g.lineWidth = 1;
     g.beginPath(); g.moveTo(x(hover), PAD.top); g.lineTo(x(hover), PAD.top + ph); g.stroke();
   }

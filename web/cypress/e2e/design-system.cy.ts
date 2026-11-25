@@ -82,8 +82,11 @@ describe('design-system gate', () => {
       expect(plate, `${$title.text()} is a plate's title`).not.to.equal(null);
       if (plate === null) { return; }
       const style = getComputedStyle(plate);
-      expect(style.borderTopLeftRadius).to.equal('8px');
-      expect(style.paddingTop).to.equal('24px');
+      // Flat composition (design standard 2026-11-23): a plate is a transparent region under a
+      // fine rule, never a boxed card (was: an 8px rounded card).
+      expect(style.backgroundColor).to.equal('rgba(0, 0, 0, 0)');
+      expect(style.borderTopWidth).to.equal('1px');
+      expect(style.borderInlineStartWidth).to.equal('0px');
       expect(getComputedStyle($title[0]).fontSize).to.equal('16px');
     });
     // No machine types list on the Schema step (owner 2026-11-23).
@@ -118,16 +121,14 @@ describe('design-system gate', () => {
         expect(getComputedStyle($panel[0]).backgroundColor, 'panel on its own ground').not.to.equal(page);
       });
     });
-    // Secondary actions (owner 2026-11-23): a blued outline with blued text on the ground, never
-    // filled, so they read as buttons and never as the primary.
-    cy.get('.btn').first().then(($primary) => {
-      const blued = getComputedStyle($primary[0]).backgroundColor;
-      cy.get('main .btn-2').first().should(($button) => {
-        const style = getComputedStyle($button[0]);
-        expect(style.backgroundColor, 'secondary is not filled').to.equal('rgba(0, 0, 0, 0)');
-        expect(style.borderTopColor, 'secondary outline is blued').to.equal(blued);
-        expect(style.color, 'secondary text is blued').to.equal(blued);
-      });
+    // Secondary actions (design standard 2026-11-23, superseding the blued outline): transparent,
+    // the functional outline and primary ink, so only the one filled action reads as primary.
+    cy.get('main .btn-2').first().should(($button) => {
+      const style = getComputedStyle($button[0]);
+      const dark = style.colorScheme === 'dark';
+      expect(style.backgroundColor, 'secondary is transparent').to.equal('rgba(0, 0, 0, 0)');
+      expect(style.borderTopColor, 'secondary uses the functional outline').to.equal(dark ? 'rgb(130, 149, 174)' : 'rgb(116, 122, 127)');
+      expect(style.color, 'secondary has primary ink').to.equal(dark ? 'rgb(238, 234, 224)' : 'rgb(17, 18, 19)');
     });
     // The shared panel eases in over its motion token.
     cy.contains('button', en.ask).click();

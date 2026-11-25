@@ -961,6 +961,99 @@ pub mod qualification {
             );
         }
     }
+    /// Deliver a reading from an encrypted WAL through the installed process and check its seal.
+    pub async fn encrypted(fixture: &Arc<Installed>) {
+        use kyubi_core::{LogStore as _, testing::RecordingAlarms};
+        use kyubi_security::keyring::{Encrypted, KeyRing};
+        use kyubi_security::keys::{KeyProvider as _, StoreKeys};
+        use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter, config::RecordCipher};
+        use std::num::{NonZeroU32, NonZeroUsize};
+
+        struct Cipher(KeyRing);
+        impl RecordCipher for Cipher {
+            fn encrypt(
+                &self,
+                log: &LogId,
+                record: &kyubi_core::Record,
+            ) -> Result<kyubi_core::Record, String> {
+                self.0
+                    .encrypt_record(log, record)
+                    .map_err(|error| error.to_string())
+            }
+            fn decrypt(
+                &self,
+                log: &LogId,
+                record: &kyubi_core::Record,
+            ) -> Result<kyubi_core::Record, String> {
+                self.0
+                    .decrypt_record(log, record)
+                    .map_err(|error| error.to_string())
+            }
+        }
+
+        let state = tempfile::tempdir().unwrap();
+        let keys = StoreKeys::with_rounds(state.path().join("keys"), NonZeroU32::MIN);
+        keys.issue_recovery().unwrap();
+        let ring = KeyRing::open_or_create(
+            &state.path().join("keyring.json"),
+            &keys,
+            NonZeroUsize::new(1 << 20).unwrap(),
+            1,
+        )
+        .unwrap();
+        let log = kyubi_core::testing::sample_log();
+        let config = WalConfig::builder(
+            state.path().join("log"),
+            log.clone(),
+            LogMode::Sealing,
+            Arc::new(RecordingAlarms::default()),
+        )
+        .cipher(Arc::new(Cipher(ring)))
+        .build()
+        .unwrap();
+        let mut writer = WalWriter::<Sealing>::open(config).await.unwrap();
+        use kyubi_core::*;
+        let reading = Record::RawPayload(RawReading {
+            channel: SourceChannel {
+                device: DeviceId::new("fixture").unwrap(),
+                adapter: "fixture".into(),
+                address: ChannelAddress::new("temperature").unwrap(),
+                encoding: PayloadEncoding::I64Be,
+            },
+            payload: 42_i64.to_be_bytes().to_vec().into(),
+            run: RunId::new(1),
+            t_wall: TimestampMs::new(1_700_000_000_001),
+            t_mono: MonoNs::new(1),
+            t_origin: Some(TimestampMs::new(1_700_000_000_000)),
+            source_id: None,
+            source_quality: None,
+            late: None,
+        });
+        let sealed = writer.append(vec![reading]).await.unwrap();
+        assert!(sealed[0].record().open::<Encrypted>().unwrap().is_ok());
+        let mut reader = writer.reader();
+        let positions = Arc::new(kyubi_sink_process::FilePositions::new(
+            state.path().join("positions"),
+        ));
+        let mut sink = kyubi_sink_process::ProcessSink::new(
+            "encrypted".into(),
+            fixture.policy(),
+            conformance::host(),
+            fixture.clone(),
+            positions,
+        )
+        .unwrap();
+        let mut session = fixture.host.open(&log).await.unwrap();
+        while sink.turn(&mut reader, &mut *session).await.unwrap() {}
+        session.close().await.unwrap();
+        writer.close().await.unwrap();
+        let rows = fixture.rows();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(
+            rows[0]["evidence"],
+            kyubi_fs::hex::encode(&sealed[0].to_bytes())
+        );
+    }
     /// Keep an unavailable remote from confirming or storing any batch.
     pub async fn blocked(fixture: Arc<Installed>) {
         let log = kyubi_core::testing::sample_log();
