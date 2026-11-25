@@ -76,6 +76,7 @@ import type { SiteLevelChoice, DraftCertificate,
   KindRuleView,
   ModelTableView,
   RelationshipsView,
+  MeasureUnitView, DefinitionRuleView, KindDefinitionView, OntologyView, GraphNodeView, GraphLinkView, ModelGraphView,
   ModelOutputView,
   LinkKindView,
   LinkedNode,
@@ -653,6 +654,13 @@ export const relationshipsView = object<RelationshipsView>({
   rules: list(kindRuleView), tables: list(modelTableView),
   kinds: list(text), outputs: list(modelOutputView),
 });
+const measureUnitView = object<MeasureUnitView>({ measure: text, unit: text });
+const definitionRuleView = object<DefinitionRuleView>({ effect: oneOf(['must', 'usual', 'can', 'must_not'] as const), measures: list(measureUnitView), sentence: text, kind: text });
+const kindDefinitionView = object<KindDefinitionView>({ kind: text, description: text, is_a: nullable(text), parts: list(text), rules: list(definitionRuleView), machines: list(plantNode), machines_not_shown: count });
+export const ontologyView = object<OntologyView>({ pack: text, draft: flag, kinds: list(kindDefinitionView), kinds_not_shown: count, acts_on: list(linkKindView) });
+const graphNodeView = object<GraphNodeView>({ node: plantNode, parent: nullable(text), signals: count });
+const graphLinkView = object<GraphLinkView>({ from: text, relation: text, word: text, to: text });
+export const modelGraphView = object<ModelGraphView>({ nodes: list(graphNodeView), nodes_not_shown: count, links: list(graphLinkView) });
 export const measuresView = object<MeasuresView>({ machine: nullable(machineView), view: text, node: plantNode, parent: nullable(plantNode), total: count, page: page(measureView) });
 
 // ---- Rules: the shapes the v27 Rules screen needs (not served by the front door yet).

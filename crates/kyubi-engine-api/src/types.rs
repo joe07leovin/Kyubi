@@ -504,6 +504,10 @@ pub enum LookQuery {
         /// The machine, by its plant node id.
         machine: Name,
     },
+    /// The definitions the site's packs declare.
+    Ontology {},
+    /// The confirmed model as one graph.
+    ModelGraph {},
     /// Downsampled history of named signals over a range, from the trend read side.
     Trend {
         /// The signals, by exact source identity and address.
@@ -623,6 +627,8 @@ impl LookQuery {
             | Self::Rule { .. }
             | Self::RuleMoment { .. }
             | Self::Relationships { .. }
+            | Self::Ontology {}
+            | Self::ModelGraph {}
             | Self::LinkProposals {}
             | Self::LinkDraft { .. } => None,
         }
@@ -738,6 +744,10 @@ pub enum LookReply {
     RuleMoment(crate::views::RuleMomentView),
     /// One machine's relationships.
     Relationships(Box<crate::views::RelationshipsView>),
+    /// The packs' definitions.
+    Ontology(Box<crate::views::OntologyView>),
+    /// The confirmed model as one graph.
+    ModelGraph(Box<crate::views::ModelGraphView>),
     /// The relations waiting for a person.
     LinkProposals(crate::views::LinkProposalsView),
     /// A sentence read as a relation.
@@ -804,6 +814,8 @@ impl LookReply {
                 | (LookQuery::Rule { .. }, Self::Rule(_))
                 | (LookQuery::RuleMoment { .. }, Self::RuleMoment(_))
                 | (LookQuery::Relationships { .. }, Self::Relationships(_))
+                | (LookQuery::Ontology {}, Self::Ontology(_))
+                | (LookQuery::ModelGraph {}, Self::ModelGraph(_))
                 | (LookQuery::LinkProposals {}, Self::LinkProposals(_))
                 | (LookQuery::LinkDraft { .. }, Self::LinkDraft(_))
                 | (LookQuery::Trend { .. }, Self::Trend(_))
@@ -849,6 +861,8 @@ impl LookReply {
             Self::Rule(v) => v.versions.len().max(v.sites.len()),
             Self::RuleMoment(v) => v.readings.len(),
             Self::Relationships(v) => v.has_part.len().max(v.rules.len()),
+            Self::Ontology(v) => v.kinds.len(),
+            Self::ModelGraph(v) => v.nodes.len(),
             Self::LinkProposals(v) => v.items.len(),
             Self::LinkDraft(_) => 1,
             Self::Trend(v) => v.series.len(),

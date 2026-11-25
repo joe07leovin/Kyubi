@@ -50,6 +50,70 @@ fn node(id: &str) -> Result<PlantNode, Error> {
 }
 
 impl Links {
+    /// The simulated model as one graph: the press hall, its machines, the press's hydraulics,
+    /// and the relations confirmed so far. `press_signals`: the press's confirmed signals.
+    pub(crate) fn graph(&self, press_signals: u64) -> Result<ModelGraphView, Error> {
+        let hall = PlantNode {
+            id: Name::new("site")?,
+            level: Some("area".into()),
+            label: "press-hall".into(),
+            class: None,
+            children: 4,
+            measures: 0,
+        };
+        let hydraulics = PlantNode {
+            id: Name::new("press-1-hydraulics")?,
+            level: Some("machine".into()),
+            label: "hydraulics".into(),
+            class: Some("hydraulic unit".into()),
+            children: 0,
+            measures: 0,
+        };
+        let mut nodes = vec![GraphNodeView {
+            node: hall,
+            parent: None,
+            signals: 0,
+        }];
+        for (id, _, _) in MACHINES {
+            nodes.push(GraphNodeView {
+                node: node(id)?,
+                parent: Some(Name::new("site")?),
+                signals: if id == "machine" { press_signals } else { 2 },
+            });
+        }
+        nodes.push(GraphNodeView {
+            node: hydraulics,
+            parent: Some(Name::new("machine")?),
+            signals: 1,
+        });
+        let links = self
+            .confirmed
+            .iter()
+            .map(|(from, to)| {
+                Ok(GraphLinkView {
+                    from: Name::new(from)?,
+                    relation: RELATION.into(),
+                    word: FORWARD.into(),
+                    to: Name::new(to)?,
+                })
+            })
+            .collect::<Result<_, Error>>()?;
+        Ok(ModelGraphView {
+            nodes,
+            nodes_not_shown: 0,
+            links,
+        })
+    }
+
+    /// The relation the simulated pack declares between machines.
+    pub(crate) fn kinds() -> Vec<LinkKindView> {
+        vec![LinkKindView {
+            id: RELATION.into(),
+            forward: FORWARD.into(),
+            back: BACK.into(),
+        }]
+    }
+
     pub(crate) fn digest(&self) -> Digest {
         let text = format!("{:?} {:?}", self.waiting, self.confirmed);
         Digest(kyubi_core::Hash32::from_bytes(

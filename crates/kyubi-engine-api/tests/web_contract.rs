@@ -175,6 +175,8 @@ fn samples() -> serde_json::Value {
         LookQuery::Relationships {
             machine: name("n1"),
         },
+        LookQuery::Ontology {},
+        LookQuery::ModelGraph {},
         LookQuery::LinkProposals {},
         LookQuery::LinkDraft {
             sentence: "P-101 feeds Tank 2".into(),
@@ -385,6 +387,29 @@ fn samples() -> serde_json::Value {
         "link_change": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name("relationships"), digest: digest() }, edit: None, relationship: Some(RelationshipChange::ProposeRelationship { from: name("n1"), relation: "feeds".into(), to: name("n5"), why: "the drawing shows the line".into() }), register: None },
         "link_decision": RelationshipChange::DecideRelationship { proposal: name("l1"), approve: true },
         "link_removal": RelationshipChange::RemoveRelationship { from: name("n1"), relation: "feeds".into(), to: name("n5"), why: "the line was cut".into() },
+        "ontology": OntologyView {
+            pack: "ONT-001 0.1".into(),
+            draft: false,
+            kinds: vec![KindDefinitionView {
+                kind: "variable-speed drive".into(),
+                description: "Drives a motor at a set speed.".into(),
+                is_a: Some("rotating equipment".into()),
+                parts: vec!["motor".into(), "inverter".into()],
+                rules: vec![DefinitionRuleView { effect: KindRuleEffect::Must, measures: vec![MeasureUnitView { measure: "output frequency".into(), unit: "Hz".into() }], sentence: "variable-speed drive must have output frequency".into(), kind: "variable-speed drive".into() }],
+                machines: vec![PlantNode { id: name("n7"), label: "VSD-1".into(), level: Some("equipment".into()), class: Some("variable-speed drive".into()), children: 0, measures: 2 }],
+                machines_not_shown: 1,
+            }],
+            kinds_not_shown: 0,
+            acts_on: vec![LinkKindView { id: "feeds".into(), forward: "feeds".into(), back: "fed by".into() }],
+        },
+        "model_graph": ModelGraphView {
+            nodes: vec![
+                GraphNodeView { node: PlantNode { id: name("n3"), label: "Packing 2".into(), level: Some("area".into()), class: None, children: 1, measures: 0 }, parent: None, signals: 0 },
+                GraphNodeView { node: PlantNode { id: name("n1"), label: "P-101".into(), level: Some("equipment".into()), class: Some("pump".into()), children: 0, measures: 1 }, parent: Some(name("n3")), signals: 3 },
+            ],
+            nodes_not_shown: 2,
+            links: vec![GraphLinkView { from: name("n1"), relation: "feeds".into(), word: "feeds".into(), to: name("n5") }],
+        },
         "relationships": RelationshipsView {
             machine: PlantNode { id: name("n1"), label: "P-101".into(), level: Some("equipment".into()), class: Some("centrifugal pump".into()), children: 0, measures: 1 },
             schema: "isa95-isa88".into(),

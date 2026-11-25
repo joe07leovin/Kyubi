@@ -114,7 +114,11 @@ impl Ports {
             .then_some(node)
     }
 
-    fn node_at(&self, p: &Prepared, path: &[(String, String)]) -> Option<api::PlantNode> {
+    pub(super) fn node_at(
+        &self,
+        p: &Prepared,
+        path: &[(String, String)],
+    ) -> Option<api::PlantNode> {
         p.paths
             .iter()
             .find(|(_, at)| at.as_slice() == path)

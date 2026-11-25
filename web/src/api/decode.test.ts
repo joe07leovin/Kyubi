@@ -91,6 +91,8 @@ describe('the engine contract', () => {
       'look:rule': ok(contract.rule),
       'look:rule_moment': ok(contract.rule_moment),
       'look:relationships': ok(contract.relationships),
+      'look:ontology': ok(contract.ontology),
+      'look:model_graph': ok(contract.model_graph),
       'look:link_proposals': ok(contract.link_proposals),
       'look:link_draft': ok(contract.link_draft),
       '/v1/rules/review': ok(contract.review),
@@ -109,6 +111,12 @@ describe('the engine contract', () => {
     await client.machines({ after: null, limit: 1 });
     await client.measures('n1', { after: null, limit: 1 });
     expect((await client.relationships('n1')).is_a).toEqual(['centrifugal pump', 'pump']);
+    const ontology = await client.ontology();
+    expect(ontology.kinds[0]?.rules[0]?.measures[0]).toEqual({ measure: 'output frequency', unit: 'Hz' });
+    expect(ontology.acts_on[0]?.forward).toBe('feeds');
+    const graph = await client.modelGraph();
+    expect(graph.nodes[1]?.parent).toBe('n3');
+    expect(graph.links[0]?.word).toBe('feeds');
     expect((await client.linkProposals()).items[0]?.word).toBe('feeds');
     expect((await client.linkDraft('P-101 feeds Tank 2')).to.label).toBe('Tank 2');
     await client.unsure({ after: null, limit: 1 });

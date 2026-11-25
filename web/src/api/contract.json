@@ -705,6 +705,43 @@
     "total": 1,
     "view": "abababababababababababababababababababababababababababababababab"
   },
+  "model_graph": {
+    "links": [
+      {
+        "from": "n1",
+        "relation": "feeds",
+        "to": "n5",
+        "word": "feeds"
+      }
+    ],
+    "nodes": [
+      {
+        "node": {
+          "children": 1,
+          "class": null,
+          "id": "n3",
+          "label": "Packing 2",
+          "level": "area",
+          "measures": 0
+        },
+        "parent": null,
+        "signals": 0
+      },
+      {
+        "node": {
+          "children": 0,
+          "class": "pump",
+          "id": "n1",
+          "label": "P-101",
+          "level": "equipment",
+          "measures": 1
+        },
+        "parent": "n3",
+        "signals": 3
+      }
+    ],
+    "nodes_not_shown": 2
+  },
   "name_groups": {
     "likely": [
       {
@@ -751,6 +788,53 @@
     ],
     "unknown_total": 1,
     "view": "abababababababababababababababababababababababababababababababab"
+  },
+  "ontology": {
+    "acts_on": [
+      {
+        "back": "fed by",
+        "forward": "feeds",
+        "id": "feeds"
+      }
+    ],
+    "draft": false,
+    "kinds": [
+      {
+        "description": "Drives a motor at a set speed.",
+        "is_a": "rotating equipment",
+        "kind": "variable-speed drive",
+        "machines": [
+          {
+            "children": 0,
+            "class": "variable-speed drive",
+            "id": "n7",
+            "label": "VSD-1",
+            "level": "equipment",
+            "measures": 2
+          }
+        ],
+        "machines_not_shown": 1,
+        "parts": [
+          "motor",
+          "inverter"
+        ],
+        "rules": [
+          {
+            "effect": "must",
+            "kind": "variable-speed drive",
+            "measures": [
+              {
+                "measure": "output frequency",
+                "unit": "Hz"
+              }
+            ],
+            "sentence": "variable-speed drive must have output frequency"
+          }
+        ]
+      }
+    ],
+    "kinds_not_shown": 0,
+    "pack": "ONT-001 0.1"
   },
   "packages": {
     "bundled": [
@@ -858,6 +942,12 @@
     {
       "machine": "n1",
       "operation": "relationships"
+    },
+    {
+      "operation": "ontology"
+    },
+    {
+      "operation": "model_graph"
     },
     {
       "operation": "link_proposals"

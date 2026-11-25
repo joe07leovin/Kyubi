@@ -2376,6 +2376,12 @@ impl Ports {
             Q::Relationships { machine } => self
                 .relationships(&machine, budget.items)
                 .map(|view| R::Relationships(Box::new(view))),
+            Q::Ontology {} => self
+                .ontology(budget.items)
+                .map(|view| R::Ontology(Box::new(view))),
+            Q::ModelGraph {} => self
+                .model_graph(budget.items)
+                .map(|view| R::ModelGraph(Box::new(view))),
             Q::Plant {
                 parent,
                 after,
@@ -3283,6 +3289,8 @@ mod syntax;
 pub(crate) use syntax::RuleNames;
 #[path = "front_door_links.rs"]
 mod links;
+#[path = "front_door_ontology.rs"]
+mod ontology;
 #[path = "front_door_relationships.rs"]
 mod relationships;
 #[path = "front_door_tags.rs"]

@@ -997,6 +997,11 @@ impl Plant {
                 state.links.fill(machine.as_str(), &mut view)?;
                 Ok(LookReply::Relationships(Box::new(view)))
             }
+            LookQuery::ModelGraph {} => {
+                let press = state.tags.iter().filter(|tag| tag.confirmed).count() as u64;
+                Ok(LookReply::ModelGraph(Box::new(state.links.graph(press)?)))
+            }
+            LookQuery::Ontology {} => Ok(LookReply::Ontology(Box::new(fake_ontology()?))),
             LookQuery::LinkProposals {} => Ok(LookReply::LinkProposals(
                 state.links.proposals(budget.items.get())?,
             )),
@@ -2563,4 +2568,119 @@ fn trend_limits() -> toml::Table {
         .ok()
         .and_then(|t| t.get("limits").and_then(toml::Value::as_table).cloned())
         .unwrap_or_default()
+}
+
+/// The simulated dictionary's definitions (fixture words only): what a press, its hydraulics, a
+/// pump and a tank are, and the press-1 machine of the simulated plant.
+fn fake_ontology() -> Result<OntologyView, Error> {
+    let rule = |effect, kind: &str, measures: &[(&str, &str)]| {
+        let verb = match effect {
+            KindRuleEffect::Must => "must have",
+            KindRuleEffect::Usual => "usually has",
+            KindRuleEffect::Can => "can have",
+            KindRuleEffect::MustNot => "must not have",
+        };
+        DefinitionRuleView {
+            effect,
+            measures: measures
+                .iter()
+                .map(|(m, u)| MeasureUnitView {
+                    measure: (*m).into(),
+                    unit: (*u).into(),
+                })
+                .collect(),
+            sentence: format!(
+                "{kind} {verb} {}",
+                measures
+                    .iter()
+                    .map(|(m, _)| *m)
+                    .collect::<Vec<_>>()
+                    .join(" or ")
+            ),
+            kind: kind.into(),
+        }
+    };
+    let kind = |name: &str, description: &str, is_a: Option<&str>, parts: &[&str], rules| {
+        KindDefinitionView {
+            kind: name.into(),
+            description: description.into(),
+            is_a: is_a.map(Into::into),
+            parts: parts.iter().map(|p| (*p).into()).collect(),
+            rules,
+            machines: Vec::new(),
+            machines_not_shown: 0,
+        }
+    };
+    let mut press = kind(
+        "press",
+        "A machine that shapes material under force.",
+        Some("machine"),
+        &["hydraulic unit"],
+        vec![
+            rule(KindRuleEffect::Must, "press", &[("temperature", "°C")]),
+            rule(KindRuleEffect::Must, "press", &[("pressure", "bar")]),
+            rule(KindRuleEffect::Can, "press", &[("vibration", "mm/s")]),
+            rule(KindRuleEffect::MustNot, "press", &[("level", "%")]),
+        ],
+    );
+    press.machines = vec![PlantNode {
+        id: Name::new("machine")?,
+        level: Some("machine".into()),
+        label: "press-1".into(),
+        class: Some("press".into()),
+        children: 0,
+        measures: 0,
+    }];
+    Ok(OntologyView {
+        pack: "SIM-001 0.1".into(),
+        draft: true,
+        kinds: vec![
+            kind(
+                "machine",
+                "Equipment that does work in the process.",
+                None,
+                &[],
+                vec![],
+            ),
+            kind(
+                "vessel",
+                "A container that holds material.",
+                None,
+                &[],
+                vec![rule(KindRuleEffect::Can, "vessel", &[("level", "%")])],
+            ),
+            press,
+            kind(
+                "hydraulic unit",
+                "Delivers oil under pressure to a machine.",
+                Some("machine"),
+                &[],
+                vec![rule(
+                    KindRuleEffect::Must,
+                    "hydraulic unit",
+                    &[("pressure", "bar")],
+                )],
+            ),
+            kind(
+                "pump",
+                "Moves a liquid by pressure.",
+                Some("machine"),
+                &[],
+                vec![rule(
+                    KindRuleEffect::Must,
+                    "pump",
+                    &[("pressure", "bar"), ("flow", "m³/h")],
+                )],
+            ),
+            kind(
+                "tank",
+                "Holds a liquid between process steps.",
+                Some("vessel"),
+                &[],
+                vec![rule(KindRuleEffect::Must, "tank", &[("level", "%")])],
+            ),
+        ],
+        kinds_not_shown: 0,
+        acts_on: crate::fake_links::Links::kinds(),
+    })
 }

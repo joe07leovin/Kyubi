@@ -58,6 +58,7 @@ import type {
   RuleView,
   RuleMomentView,
   RelationshipsView,
+  OntologyView, ModelGraphView,
   LinkProposalsView,
   LinkDraftView,
   RelationshipChange,
@@ -154,6 +155,14 @@ export class Client {
     return this.look({ operation: 'measures', parent, ...page }, d.measuresView, signal);
   }
 
+  /** The definitions the site's packs declare (Model › Ontology). */
+  ontology(signal: AbortSignal | null = null): Promise<OntologyView> {
+    return this.look({ operation: 'ontology' }, d.ontologyView, signal);
+  }
+  /** The confirmed model as one graph, with the confirmed relations. */
+  modelGraph(signal: AbortSignal | null = null): Promise<ModelGraphView> {
+    return this.look({ operation: 'model_graph' }, d.modelGraphView, signal);
+  }
   /** One machine's relationships and its kind's rules. */
   relationships(machine: string, signal: AbortSignal | null = null): Promise<RelationshipsView> {
     return this.look({ operation: 'relationships', machine }, d.relationshipsView, signal);

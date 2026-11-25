@@ -291,6 +291,8 @@ export type LookQuery =
   | ({ readonly operation: 'machines' } & PageRequest)
   | ({ readonly operation: 'measures'; readonly parent: string } & PageRequest)
   | { readonly operation: 'relationships'; readonly machine: string }
+  | { readonly operation: 'ontology' }
+  | { readonly operation: 'model_graph' }
   | { readonly operation: 'link_proposals' }
   | { readonly operation: 'link_draft'; readonly sentence: string }
   | { readonly operation: 'rule_moment'; readonly from_ms: number; readonly to_ms: number }
@@ -579,6 +581,23 @@ export interface RelationshipsView {
   /** Configured outputs that write the model to SQL, with the names their layout gives. */
   readonly outputs: readonly ModelOutputView[];
 }
+/** Model › Ontology: the definitions the site's packs declare, every word the packs'. */
+export interface MeasureUnitView { readonly measure: string; readonly unit: string }
+export interface DefinitionRuleView { readonly effect: KindRuleEffect; readonly measures: readonly MeasureUnitView[]; readonly sentence: string; readonly kind: string }
+export interface KindDefinitionView {
+  readonly kind: string;
+  readonly description: string;
+  readonly is_a: string | null;
+  readonly parts: readonly string[];
+  readonly rules: readonly DefinitionRuleView[];
+  readonly machines: readonly PlantNode[];
+  readonly machines_not_shown: number;
+}
+export interface OntologyView { readonly pack: string; readonly draft: boolean; readonly kinds: readonly KindDefinitionView[]; readonly kinds_not_shown: number; readonly acts_on: readonly LinkKindView[] }
+/** The confirmed model as one graph: the site down to its machines, and the confirmed relations. */
+export interface GraphNodeView { readonly node: PlantNode; readonly parent: string | null; readonly signals: number }
+export interface GraphLinkView { readonly from: string; readonly relation: string; readonly word: string; readonly to: string }
+export interface ModelGraphView { readonly nodes: readonly GraphNodeView[]; readonly nodes_not_shown: number; readonly links: readonly GraphLinkView[] }
 /** A configured SQL output of the model: its base table, layout, register and per-kind views. */
 export interface ModelOutputView { readonly id: string; readonly table: string | null; readonly layout: string; readonly register: string | null; readonly kind_views: readonly (readonly [string, string])[] }
 export interface MeasuresView { readonly machine: MachineView | null; readonly view: string; readonly node: PlantNode; readonly parent: PlantNode | null; readonly total: number; readonly page: Page<MeasureView> }

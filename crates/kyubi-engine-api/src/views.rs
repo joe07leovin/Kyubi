@@ -719,6 +719,110 @@ pub struct RelationshipsView {
     pub outputs: Vec<ModelOutputView>,
 }
 
+/// Model › Ontology: the definitions the site's packs declare (each kind, what it is a kind
+/// of, its parts and its rules) and the relations a person may confirm between machines. The
+/// vocabulary is the packs' only; nothing here is a list in the program.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OntologyView {
+    /// The dictionary the definitions come from ("ONT-001 0.1").
+    pub pack: String,
+    /// The dictionary is a draft.
+    pub draft: bool,
+    /// The kinds, at most the screen's page, parents before their kinds.
+    pub kinds: Vec<KindDefinitionView>,
+    /// Kinds past that page.
+    pub kinds_not_shown: u64,
+    /// What a machine can act on: the relations the packs declare between machines.
+    pub acts_on: Vec<LinkKindView>,
+}
+
+/// One kind as the packs define it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KindDefinitionView {
+    /// The kind ("variable-speed drive").
+    pub kind: String,
+    /// The pack's description; empty when none.
+    pub description: String,
+    /// "is a": the kind it is a kind of, when it has one.
+    pub is_a: Option<String>,
+    /// "has part": the kinds it holds.
+    pub parts: Vec<String>,
+    /// Its own rules and those of the kinds it is a kind of, each with the units its measures
+    /// are read in.
+    pub rules: Vec<DefinitionRuleView>,
+    /// The confirmed machines of this kind, at most the screen's page.
+    pub machines: Vec<PlantNode>,
+    /// Machines past that page.
+    pub machines_not_shown: u64,
+}
+
+/// One rule of a kind: how strong, which measures answer it, and the pack's sentence.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DefinitionRuleView {
+    /// How strong the rule is.
+    pub effect: KindRuleEffect,
+    /// The measures that would answer it (any one), with the unit each is read in when the
+    /// dictionary names one.
+    pub measures: Vec<MeasureUnitView>,
+    /// The pack's own sentence.
+    pub sentence: String,
+    /// The kind that declares it (this one, or one it is a kind of).
+    pub kind: String,
+}
+
+/// A measure and the unit it is read in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MeasureUnitView {
+    /// The measure, as the pack words it.
+    pub measure: String,
+    /// Its unit as shown ("Hz"); empty when the dictionary names none.
+    pub unit: String,
+}
+
+/// Model › Ontology › the plant: the confirmed model as one graph, the site down to its
+/// machines, with each machine's signal count and the relations people confirmed between them.
+/// The same relations a SQL output on the model layout keeps as FOREIGN KEYs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModelGraphView {
+    /// The nodes (site, places, machines), parents first, at most the screen's graph budget.
+    pub nodes: Vec<GraphNodeView>,
+    /// Nodes past that budget.
+    pub nodes_not_shown: u64,
+    /// The relations people confirmed between two shown nodes, with the packs' words.
+    pub links: Vec<GraphLinkView>,
+}
+
+/// One node of the model graph.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GraphNodeView {
+    /// The node.
+    pub node: PlantNode,
+    /// The node that holds it; none at the top.
+    pub parent: Option<Name>,
+    /// Its own signals (the node's direct readings).
+    pub signals: u64,
+}
+
+/// One confirmed relation between two nodes of the graph.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GraphLinkView {
+    /// From.
+    pub from: Name,
+    /// The pack's relation id.
+    pub relation: String,
+    /// Its words: "feeds".
+    pub word: String,
+    /// To.
+    pub to: Name,
+}
+
 /// A configured output that writes the model to SQL, as its settings and layout name it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

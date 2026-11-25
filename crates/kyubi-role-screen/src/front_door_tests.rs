@@ -3910,6 +3910,63 @@ fn a_proposed_relation_waits_for_a_person_and_once_approved_is_in_the_graph_and_
         (into.len(), into[0].word.as_str(), into[0].node.id.clone()),
         (1, "fed by", a.id.clone())
     );
+    // Model › Ontology › the plant: both machines in the graph, under their places, and the
+    // confirmed relation between them in the packs' words.
+    let graph = match ports
+        .look_now(api::LookQuery::ModelGraph {}, budget())
+        .unwrap()
+    {
+        api::LookReply::ModelGraph(view) => *view,
+        _ => panic!("the graph answers the graph"),
+    };
+    let ids: Vec<_> = graph.nodes.iter().map(|n| n.node.id.clone()).collect();
+    assert!(ids.contains(&a.id) && ids.contains(&b.id), "{ids:?}");
+    for n in &graph.nodes {
+        if let Some(parent) = &n.parent {
+            let at = |id: &api::Name| ids.iter().position(|i| i == id).unwrap();
+            assert!(
+                at(parent) < at(&n.node.id),
+                "a parent is drawn before what it holds"
+            );
+        }
+    }
+    assert_eq!(
+        graph
+            .links
+            .iter()
+            .map(|l| (l.from.clone(), l.word.as_str(), l.to.clone()))
+            .collect::<Vec<_>>(),
+        vec![(a.id.clone(), "feeds", b.id.clone())]
+    );
+    assert!(graph.nodes.iter().any(|n| n.signals > 0));
+    // Model › Ontology: the dictionary's kinds, with the two tanks under theirs and the pack's
+    // own rule ("tank must have level"), every word from the packs.
+    let ontology = match ports
+        .look_now(api::LookQuery::Ontology {}, budget())
+        .unwrap()
+    {
+        api::LookReply::Ontology(view) => *view,
+        _ => panic!("the ontology answers the ontology"),
+    };
+    assert!(ontology.pack.starts_with("ONT-001"), "{}", ontology.pack);
+    let tank = ontology.kinds.iter().find(|k| k.kind == "tank").unwrap();
+    assert_eq!(tank.is_a.as_deref(), Some("vessel"));
+    assert!(!tank.description.is_empty());
+    let mut tanks: Vec<_> = tank.machines.iter().map(|m| m.id.clone()).collect();
+    tanks.sort();
+    let mut expected = vec![a.id.clone(), b.id.clone()];
+    expected.sort();
+    assert_eq!(tanks, expected);
+    assert!(
+        tank.rules
+            .iter()
+            .any(|r| r.effect == api::KindRuleEffect::Must
+                && r.measures.iter().any(|m| m.measure == "level"))
+    );
+    // A parent before its kinds.
+    let at = |k: &str| ontology.kinds.iter().position(|d| d.kind == k).unwrap();
+    assert!(at("vessel") < at("tank"));
+    assert!(ontology.acts_on.iter().any(|k| k.forward == "feeds"));
     // Sealed in the context hub as a person's confirmation, with who and why.
     let links = ports.confirmed_links().unwrap();
     assert_eq!(links.len(), 1);
