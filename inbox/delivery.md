@@ -19,3 +19,11 @@
 
 ## 2026-11-25 BLOCKED main-work/source-mapping (main merged locally 1a4cdd54, unpushed)
 - first affected run here ran out of disk while linking tests; rerun with debug info off in progress; push follows if green
+
+## 2026-11-25 PUSHED main-work/source-mapping ad10d977
+- contains output-mapping; main a3fb2808 merged in (merge, not rebase); conflict in architecture.rs crate list resolved (both sides kept)
+- map fixes 1–7: SQL/Kafka/Sparkplug Will send, What arrived paging, What came in, one-pick move, simulator, example-label fault fixed
+- affected fixes: FileLease unlocks on drop (latent on main too: forked child kept the flock; new kyubi-fs test 2356 refusals → 0); adapter names moved to data (fake_outputs.toml, fake_sources.toml, cards); SQL runner declares preview for every backend
+- AFFECTED RUN FAILED: base origin/main, 123 crates, head ad10d977 — only web Cypress (can't download here); fmt, clippy, architecture, tests ok; vitest 385 pass. Skipped: Cypress
+- open: native-postgres/mysql library manifests lack mapped/preview/arrived; native-sqlserver declares no mapped/preview; kyubi-wal lock has same unlock-on-close behaviour; MySQL/SQL Server name tests need KYUBI_TEST_MYSQL/KYUBI_TEST_SQLSERVER
+- queued on the mini
