@@ -335,7 +335,7 @@ function PositionCard({ at, column, view, role, meanings, onRole, onMeaning }: {
             <Truncate text={v.value} mono />
             <input className="input" aria-label={t.meaningOf(v.value)} value={meanings[v.value] ?? v.meaning} onChange={(e) => { onMeaning(v.value, e.target.value); }} />
             <span className="figure">{units ? (v.unit ?? '') : en.count(v.count)}</span>
-            {v.measure === null ? null : <span className="help" title={v.measure.reason}>{t.measureOf(v.measure.measure, v.measure.unit)}</span>}
+            {v.measure === null ? null : <span className="position-measure" title={v.measure.reason}><Truncate text={t.measureOf(v.measure.measure, v.measure.unit)} /></span>}
           </div>
         ))}
       </div>

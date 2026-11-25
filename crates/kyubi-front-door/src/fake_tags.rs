@@ -40,6 +40,16 @@ const SIGNALS: [(&str, &str, &str, &str); 9] = [
     ("FLT", "fault", "on/off", "off"),
     ("CMD", "command", "%", "60"),
 ];
+/// What the EXAMPLE dictionary reads in a signal code: its measure and unit (none for a state).
+pub(crate) fn measure(value: &str) -> Option<api::MeasureProposal> {
+    let (code, word, unit, _) = SIGNALS.iter().find(|s| s.0 == value)?;
+    Some(api::MeasureProposal {
+        measure: (*word).to_owned(),
+        unit: (*unit != "on/off").then(|| (*unit).to_owned()),
+        reason: format!("the dictionary reads {word} in {code}"),
+    })
+}
+
 /// The names that do not follow the pattern: name, guessed place, why, unit, value.
 const ODD: [(&str, &str, &str, &str, &str); 6] = [
     (

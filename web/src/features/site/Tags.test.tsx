@@ -85,7 +85,10 @@ describe('Site › Tags', () => {
     expect(screen.getByLabelText<HTMLInputElement>(t.meaningOf('PK2')).value).toBe('Packing 2');
     expect(screen.getByText('rpm')).toBeTruthy();
     expect(screen.getByText(t.proposed('the last part of every name: what is measured', 'high'))).toBeTruthy();
-    expect(screen.getByText(t.measureOf('speed', 'rpm')).getAttribute('title')).toBe('the dictionary reads speed in SPD');
+    // One line under its value: the text whole on hover, the line saying why.
+    const measured = screen.getByText(t.measureOf('speed', 'rpm'));
+    expect(measured.getAttribute('title')).toBe('speed, rpm');
+    expect(measured.closest('.position-measure')?.getAttribute('title')).toBe('the dictionary reads speed in SPD');
     expect(screen.getByText(t.fit(2))).toBeTruthy();
     expect(screen.getByText(t.misfit(1))).toBeTruthy();
     expect(screen.getByText('Dublin › Packing 2 › Pump 101 › speed')).toBeTruthy();
