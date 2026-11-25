@@ -1,0 +1,88 @@
+id = "native-grpc-write"
+label = "gRPC write"
+description = "Send an approved command to the configured point."
+actions = []
+device_identity = [{field="endpoint",kind="network_host"}]
+
+[[fields]]
+id = "endpoint"
+label = "Endpoint"
+help = "Base HTTP or HTTPS address of the service."
+required = true
+max_bytes = 4096
+default = "http://127.0.0.1:8080/"
+[fields.kind]
+type = "endpoint"
+
+[[fields]]
+id = "profile"
+label = "Connection profile"
+help = "Path to the reviewed JSON profile."
+required = true
+max_bytes = 4096
+default = "connectors/native-grpc/example/site.json"
+[fields.kind]
+type = "text"
+
+[[fields]]
+id = "user"
+label = "user reference"
+help = "Credential reference used by this profile."
+required = false
+max_bytes = 4096
+[fields.kind]
+type = "reference"
+
+[[fields]]
+id = "password"
+label = "password reference"
+help = "Credential reference used by this profile."
+required = false
+max_bytes = 4096
+[fields.kind]
+type = "reference"
+
+[[fields]]
+id = "token"
+label = "token reference"
+help = "Credential reference used by this profile."
+required = false
+max_bytes = 4096
+[fields.kind]
+type = "reference"
+
+[[fields]]
+id = "client_id"
+label = "client id reference"
+help = "Credential reference used by this profile."
+required = false
+max_bytes = 4096
+[fields.kind]
+type = "reference"
+
+[[fields]]
+id = "client_secret"
+label = "client secret reference"
+help = "Credential reference used by this profile."
+required = false
+max_bytes = 4096
+[fields.kind]
+type = "reference"
+
+[[fields]]
+id = "certificate"
+label = "certificate reference"
+help = "Credential reference used by this profile."
+required = false
+max_bytes = 4096
+[fields.kind]
+type = "reference"
+
+[[fields]]
+id = "key"
+label = "key reference"
+help = "Credential reference used by this profile."
+required = false
+max_bytes = 4096
+[fields.kind]
+type = "reference"
