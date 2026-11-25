@@ -36,6 +36,9 @@ pub struct Words {
     pub limit_words: Vec<String>,
     /// Units read from comments.
     pub units: Vec<String>,
+    /// Name endings that make a symbol a copy of another (a backup twin), shown once.
+    #[serde(default)]
+    pub copy_suffixes: Vec<String>,
 }
 
 /// Function-block types declared in an export.
