@@ -127,3 +127,44 @@ async fn encrypted_wal_keeps_readable_postgres_fields() {
         );
     }
 }
+
+/// Every major from 14 through 18 opens; 13 and 19 are refused before any remote row.
+#[tokio::test]
+async fn majors_fourteen_through_eighteen_open_and_others_are_refused() {
+    use kyubi_sink_process::DeliveryFactory;
+    for accepted in ["14.13", "15.8", "16.4", "17.2", "18.0"] {
+        let f = fixture(Some(accepted));
+        assert!(
+            f.open(&kyubi_core::testing::sample_log()).await.is_ok(),
+            "{accepted}"
+        );
+    }
+    for refused in ["13.16", "19.0"] {
+        let f = fixture(Some(refused));
+        let error = f
+            .open(&kyubi_core::testing::sample_log())
+            .await
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(error.contains("announced"), "{refused}: {error}");
+        assert!(f.rows().is_empty(), "{refused}");
+    }
+}
+
+/// The output's Test applies the running output's version rule: a 17 server is accepted and
+/// named, a 13 server is refused with what it announced and what the package accepts, and
+/// neither Test stores a row.
+#[tokio::test]
+async fn the_test_checks_the_server_version_with_the_running_rule() {
+    let log = kyubi_core::testing::sample_log();
+    let accepted = fixture(Some("17.2"));
+    let versions = accepted.host().check(&log).await.unwrap();
+    assert_eq!(versions[0].version.as_deref(), Some("17.2"));
+    assert!(accepted.rows().is_empty());
+    let refused = fixture(Some("13.16"));
+    let error = refused.host().check(&log).await.err().unwrap().to_string();
+    assert!(error.contains("announced 13.16"), "{error}");
+    assert!(error.contains("14"), "{error}");
+    assert!(refused.rows().is_empty());
+}
