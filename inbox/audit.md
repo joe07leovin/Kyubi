@@ -41,3 +41,11 @@
 
 ## 2026-11-25 23:07 UTC START N18
 - Taking the final assigned SQL capability-contract finding on main-work/audit-n18 from origin/main, with compile-fail/behavior regressions and no fallback runtime Protocol stubs for required operations.
+
+
+## 2026-11-25 23:16 UTC COMPLETE main-work/audit-n18 e6917be0
+- N18 candidate: Database now requires explicit prepare/begin/put/commit/rollback. Raw drivers implement Driver; optional Parameters requires both bound operations, replacing the capability boolean. Existing profile transaction coordinator remains in place; four native transports and catalog/site-mapping readers updated. No dependencies, settings limits, SQL/layout formats or WAL changes.
+- Both reviewed constructors refuse a bound profile without its parameter port before SQL; SQL setup refuses a missing reviewed plan. Existing Connect::connect transport API retained; a raw driver no longer masquerades as a delivery transaction.
+- Added two compile-fail docs (empty transaction, omitted rollback), constructor refusal, absent capability/hostile text/no fallback, ordered typed 256-row dispatch and failure tests. Two real consumer type checks (PostgreSQL/MySQL) accompany unchanged installed simulator conformance/replay/outage/hostile suites. Tutorial and detailed Result in the candidate.
+- queued on the mini. Only pinned editor rustfmt and git diff --check ran here; no Cargo/tests on laptop and no direct mini SSH. Candidate is not BUILT/green. Doctests, actual old-code controls, real-consumer simulator checks and platform execution remain unverified until gate evidence arrives.
+- This completes the assigned candidate order N15, N16, N17, N19, N18. All are pushed/queued; no audit AFFECTED result has appeared in outbox yet. N17 still depends on seed's N13 removal of the fixed health-probe poll; please train/review together or after N13.
