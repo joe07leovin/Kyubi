@@ -2317,6 +2317,47 @@ fn two_versions_uploaded_under_one_name_are_both_kept_across_a_restart() {
 }
 
 #[test]
+fn stored_versions_count_toward_admission_after_restart_before_receipts_are_replayed() {
+    use api::Uploads as _;
+    use base64::Engine as _;
+
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let mut limits = kyubi_documents::Settings::shipped().unwrap();
+    limits.documents = 1;
+    std::fs::write(
+        config.with_file_name("documents.toml"),
+        toml::to_string(&limits).unwrap(),
+    )
+    .unwrap();
+
+    // A previous process kept a version on disk before it published its receipt.
+    let state = kyubi_collector::state::dir(&config);
+    let ring = crate::front_door_documents::ring(&config).unwrap();
+    let store = kyubi_documents::store::Store::open(&state.join("documents")).unwrap();
+    let first = b"2026-11-22 06:01 EXAMPLE first note\n";
+    let (kept, _) = store.put(&ring, first).unwrap();
+
+    let door = ports(&config);
+    let next = b"2026-11-22 06:02 EXAMPLE second note\n";
+    let upload = api::DocumentUpload {
+        name: "second.txt".to_owned(),
+        kind: None,
+        from: None,
+        content: base64::engine::general_purpose::STANDARD.encode(next),
+    };
+    assert_eq!(
+        run(door.upload(&person("engineer"), upload)),
+        Err(api::Error::Budget)
+    );
+    assert_eq!(store.versions().unwrap(), vec![kept.clone()]);
+    assert_eq!(&store.get(&ring, &kept).unwrap()[..], first);
+    let receipt = format!("{}.json", kyubi_documents::version(next));
+    assert!(!state.join("documents-uploads").join(receipt).exists());
+}
+
+#[test]
 fn uploads_past_the_documents_limit_are_refused_and_nothing_is_stored_for_them() {
     // Audit N04: kept and waiting versions stay within the documents limit (2 here).
     use api::Uploads as _;
