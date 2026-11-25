@@ -114,6 +114,20 @@ describe('Decisions', () => {
     expect(screen.queryByRole('table', { name: d.names })).toBeNull();
   });
 
+  it('lists an output contract change Kyubi proposes after the model grew, opening its output', async () => {
+    window.location.hash = '#/decisions?filter=outputs';
+    const proposal = { cite: 'example-db@3', base: 'postgres-context@1', digest: 'cd'.repeat(32), losses: [], lines: [] };
+    const contracts = { outputs: [
+      { output: 'example-db', contract: null, fit: { state: 'takes_everything' }, proposal, paused: null, parts: [], fields: [] },
+      { output: 'example-uns', contract: null, fit: { state: 'unknown' }, proposal: null, paused: null, parts: [], fields: [] },
+    ] };
+    render(engineFor(engine({ 'look:output_contracts': ok(contracts) }), <DecisionsScreen />).node);
+    const open = await screen.findByRole('link', { name: d.openOutput });
+    expect(open.getAttribute('href')).toBe('#/site?tab=out&selected=example-db');
+    expect(screen.getByText(d.contractChange('example-db@3'))).toBeTruthy();
+    expect(screen.queryByText('example-uns')).toBeNull();
+  });
+
   it('leaves the Rules filter out when this Kyubi does not answer for rules', async () => {
     render(engineFor(engine({ 'look:rules': refuse(400, 'unsupported') }), <DecisionsScreen />).node);
     await screen.findByRole('table', { name: d.names });

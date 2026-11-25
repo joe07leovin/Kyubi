@@ -496,7 +496,10 @@ export const en = {
   },
   decisions: {
     writeWaiting: 'Writes waiting for approval', reviewWrite: 'Review write',
-    filters: 'What to decide', all: 'All', kinds: { names: 'Names', rules: 'Rules', relationships: 'Relationships', ontology: 'Ontology', writes: 'Writes', learning: 'Learning' },
+    filters: 'What to decide', all: 'All', kinds: { names: 'Names', rules: 'Rules', relationships: 'Relationships', ontology: 'Ontology', writes: 'Writes', learning: 'Learning', outputs: 'Outputs' },
+    contractKind: 'Output contract', contractsWaiting: (n: number) => `${plural(n, 'output contract change', 'output contract changes')} waiting to be signed`,
+    contractChange: (cite: string) => `Kyubi proposes ${cite}: the model grew, the signed contract keeps running until you sign`,
+    openOutput: 'Open the output',
     columns: { what: 'What', proposes: 'Kyubi proposes', sure: 'Sure', action: 'Your answer' },
     names: 'Names', noMachine: 'No machine yet', notSure: 'not sure',
     learningKind: 'Learning', learningWaiting: (n: number) => `${plural(n, 'model version', 'model versions')} waiting for approval`,

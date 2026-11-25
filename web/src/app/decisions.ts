@@ -12,6 +12,13 @@ export function useWaitingWrites() {
   return writes.kind === 'ready' && writes.data.you_approve ? writes.data.waiting : undefined;
 }
 
+/** Contract changes Kyubi proposes for outputs after the model grew: never applied by
+ * themselves, so each waits for a person (also shown on the output's page). */
+export function useWaitingContracts() {
+  const [contracts] = usePoll((client, signal) => client.outputContracts(signal), 'output-contracts');
+  return contracts.kind === 'ready' ? contracts.data.outputs.filter((o) => o.proposal !== null) : undefined;
+}
+
 export function useDecisionCount(): number | undefined {
   const { settings } = useEngine();
   const [names] = usePoll((client, signal) => client.unsure({ after: null, limit: settings.page_items }, signal), 'unsure:');
@@ -19,8 +26,9 @@ export function useDecisionCount(): number | undefined {
   const [learning] = useLearning();
   const writes = useWaitingWrites();
   const [links] = usePoll((client, signal) => client.linkProposals(signal), 'link-proposals');
+  const contracts = useWaitingContracts();
   if (names.kind !== 'ready') {
     return undefined;
   }
-  return names.data.total + (rules.kind === 'ready' ? rules.data.items.filter((r) => r.waiting).length : 0) + (learning.kind === 'ready' ? waitingVersions(learning.data).length : 0) + (links.kind === 'ready' ? links.data.total : 0) + (writes?.length ?? 0);
+  return names.data.total + (rules.kind === 'ready' ? rules.data.items.filter((r) => r.waiting).length : 0) + (learning.kind === 'ready' ? waitingVersions(learning.data).length : 0) + (links.kind === 'ready' ? links.data.total : 0) + (writes?.length ?? 0) + (contracts?.length ?? 0);
 }
