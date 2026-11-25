@@ -17,7 +17,6 @@ use kyubi_credentials::{CredentialError, CredentialProvider, CredentialValues, S
 use kyubi_plant_source::{Documents, config};
 use serde::{Deserialize, de::DeserializeOwned};
 use std::{
-    collections::BTreeMap,
     num::NonZeroUsize,
     path::{Path, PathBuf},
     sync::Arc,
@@ -143,14 +142,12 @@ pub trait Source: Send + Sized + 'static {
     const CHANGES_ONLY: bool;
 }
 
-type Observation = (String, Option<u8>, Option<u32>, Option<String>);
-
 /// Installed source on the standard package pipe.
 pub struct Driver<S> {
     source: S,
     language: Profile,
     route: String,
-    previous: BTreeMap<String, Observation>,
+    previous: crate::poll::Changes,
 }
 
 #[async_trait]
@@ -203,11 +200,9 @@ impl<S: Source> kyubi_plant_source::Driver for Driver<S> {
         )
         .map_err(config)?;
         let mapping = serde_json::to_vec(&open.site.mapping).map_err(config)?;
-        let limits = kyubi_plant_source::document(
-            "mapping-limits.toml",
-            include_str!("mapping-limits.toml"),
-        )
-        .map_err(config)?;
+        let limits =
+            serde_json::from_slice(include_bytes!("../../../config/translation/limits.json"))
+                .map_err(config)?;
         let language = Profile::load(&mapping, limits).map_err(config)?;
         let route = open.site.route.clone();
         let source = S::open(open).await?;
@@ -216,7 +211,7 @@ impl<S: Source> kyubi_plant_source::Driver for Driver<S> {
                 source,
                 language,
                 route,
-                previous: BTreeMap::new(),
+                previous: crate::poll::Changes::new(p.channels),
             },
             Vec::new(),
         ))
@@ -238,16 +233,11 @@ impl<S: Source> kyubi_plant_source::Driver for Driver<S> {
                 continue;
             };
             if S::CHANGES_ONLY {
-                let state = (
-                    model.value.get().to_owned(),
-                    model.quality,
-                    model.status,
-                    model.unit,
-                );
-                if self.previous.get(&model.key) == Some(&state) {
+                let state = (model.value.get(), model.quality, model.status, model.unit);
+                let bytes = serde_json::to_vec(&state).map_err(config)?;
+                if !self.previous.update(&model.key, &bytes).map_err(config)? {
                     continue;
                 }
-                self.previous.insert(model.key, state);
             }
             events.push(kyubi_plant_source::reading(
                 channel.clone(),
@@ -331,22 +321,59 @@ pub fn write_main<W: Writer + 'static>() -> std::process::ExitCode {
         stop: kyubi_package::Stop::Withheld("Write adapter stopped"),
         serve: |_| async move {
             let p = W::Reader::documents().policy()?;
-            kyubi_write_process::package::serve_driver(tokio::io::stdin(),tokio::io::stdout(),&p.namespace,p.frame_bytes,|target,frame|async move{
-                if target.encoding!=kyubi_core::PayloadEncoding::Json{return Err("write requires a JSON point".into())}
-                let path=match frame.saved.as_ref().and_then(|d|d.values.get("profile")){Some(path)=>path.clone(),None=>{
-                    let table:toml::Table=toml::from_str(frame.document.as_deref().unwrap_or_default()).map_err(|_|"invalid write settings")?;
-                    table.get("profile").and_then(toml::Value::as_str).ok_or("missing write profile")?.to_owned()
-                }};
-                let settings:HttpSettings=kyubi_plant_source::document("http.toml",W::Reader::http_settings())?;
-                let mut values=CredentialValues::new();
-                for (reference,value) in frame.secrets.0 {values.insert(reference,SecretValue::new(value,settings.limits.secret_bytes).map_err(|e|e.to_string())?);}
-                let mut open=Open::load(Path::new(&path),p.frame_bytes,frame.endpoint.clone(),settings,values)?;
-                open.config.allow_loopback_http &= frame.acknowledge_insecure;
-                let digest=open.digest.clone();
-                let (writer,extra)=W::open(open,target.address.as_str()).await?;
-                let canonical=serde_json::json!({"profile_digest":digest,"schema_digest":extra,"endpoint":frame.endpoint,"address":target.address.as_str()}).to_string();
-                Ok((kyubi_write_process::parameters::Bound::new(target,writer),canonical))
-            }).await.map_err(|e|e.to_string())
+            kyubi_write_process::package::serve_driver(
+                tokio::io::stdin(),
+                tokio::io::stdout(),
+                &p.namespace,
+                p.frame_bytes,
+                |target, frame| async move {
+                    if target.encoding != kyubi_core::PayloadEncoding::Json {
+                        return Err("write requires a JSON point".into());
+                    }
+                    let path = match frame.saved.as_ref().and_then(|d| d.values.get("profile")) {
+                        Some(path) => path.clone(),
+                        None => {
+                            let table: toml::Table =
+                                toml::from_str(frame.document.as_deref().unwrap_or_default())
+                                    .map_err(|_| "invalid write settings")?;
+                            table
+                                .get("profile")
+                                .and_then(toml::Value::as_str)
+                                .ok_or("missing write profile")?
+                                .to_owned()
+                        }
+                    };
+                    let settings: HttpSettings =
+                        kyubi_plant_source::document("http.toml", W::Reader::http_settings())?;
+                    let mut values = CredentialValues::new();
+                    for (reference, value) in frame.secrets.0 {
+                        let secret = SecretValue::new(value, settings.limits.secret_bytes)
+                            .map_err(|e| e.to_string())?;
+                        values.insert(reference, secret);
+                    }
+                    let mut open = Open::load(
+                        Path::new(&path),
+                        p.frame_bytes,
+                        frame.endpoint.clone(),
+                        settings,
+                        values,
+                    )?;
+                    open.config.allow_loopback_http &= frame.acknowledge_insecure;
+                    let digest = open.digest.clone();
+                    let (writer, extra) = W::open(open, target.address.as_str()).await?;
+                    let canonical = serde_json::json!({
+                        "profile_digest":digest, "schema_digest":extra,
+                        "endpoint":frame.endpoint, "address":target.address.as_str()
+                    })
+                    .to_string();
+                    Ok((
+                        kyubi_write_process::parameters::Bound::new(target, writer),
+                        canonical,
+                    ))
+                },
+            )
+            .await
+            .map_err(|e| e.to_string())
         },
     })
 }

@@ -1,6 +1,0 @@
-document_bytes = 65536
-message_bytes = 65536
-depth = 32
-fields = 256
-channels = 1024
-text_bytes = 8192
