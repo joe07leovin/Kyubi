@@ -4,6 +4,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { EvidenceKind, MappingEdit, UnsureTag, UnsureView } from '../api/types';
 import { en } from '../strings/en';
+import { Select } from './Select';
 import { Table } from './Table';
 
 const m = en.model;
@@ -141,10 +142,10 @@ export function NamingTable({ view, morePages, evidence, onEvidence, watching, o
       {kinds.length === 0 ? null : (
         <div className="field naming-evidence">
           <label htmlFor={chooser}>{m.evidence}</label>
-          <select id={chooser} className="input" value={kind?.id ?? ''} onChange={(e) => { onEvidence(e.target.value); }}>
+          <Select id={chooser} value={kind?.id ?? ''} onChange={(e) => { onEvidence(e.target.value); }}>
             <option value="">{m.evidenceNone}</option>
             {kinds.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
-          </select>
+          </Select>
           {kind === null ? <p id={hint} className="help">{m.evidenceNeeded}</p> : kind.needs_shift ? <p id={hint} className="help">{m.evidenceShift}</p> : null}
         </div>
       )}

@@ -21,6 +21,7 @@ import { DecisionTable, confirmable } from '../../components/DecisionTable';
 import { EmptyState } from '../../components/EmptyState';
 import { Pager } from '../../components/Pager';
 import { ScreenHeader } from '../../components/ScreenHeader';
+import { Select } from '../../components/Select';
 import { Table } from '../../components/Table';
 import { Truncate } from '../../components/Truncate';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -244,9 +245,9 @@ function Question({ pending, kinds, busy, onConfirm, onCancel }: {
       {plain.length === 0 ? null : (
         <div className="field">
           <label htmlFor="decision-evidence">{d.checked}</label>
-          <select id="decision-evidence" className="select" value={chosen} onChange={(e) => { setChosen(e.target.value); }}>
+          <Select id="decision-evidence" value={chosen} onChange={(e) => { setChosen(e.target.value); }}>
             {plain.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
-          </select>
+          </Select>
         </div>
       )}
     </ConfirmDialog>

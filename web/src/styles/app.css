@@ -39,9 +39,7 @@ a:hover {
 [tabindex='-1']:focus {
   outline: none;
 }
-button,
-input,
-select {
+:where(button, input, select) {
   font: inherit;
   color: inherit;
 }
@@ -500,7 +498,7 @@ tr[data-tone] td {
 .shell-ask-open { grid-template-columns: var(--nav-rail) minmax(0, 1fr) var(--ask-width); }
 .workspace { min-width: 0; }
 .top-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-3) var(--app-padding); border-bottom: var(--rule) solid var(--border-subtle); }
-.top-bar select, textarea { min-height: var(--control); border: var(--rule) solid var(--border-strong); background: var(--bg-field); border-radius: var(--radius-sm); font: inherit; color: inherit; }
+textarea { min-height: var(--control); border: var(--rule) solid var(--border-strong); background: var(--bg-field); border-radius: var(--radius-sm); font: inherit; color: inherit; }
 .ask-panel { display: flex; flex-direction: column; position: sticky; top: 0; min-width: 0; height: 100vh; background: var(--bg-surface); border-left: var(--rule) solid var(--border-subtle); }
 .ask-panel .panel-body { flex: 1; }
 .ask-panel textarea { resize: vertical; }
@@ -786,7 +784,7 @@ main { padding: var(--app-padding-block) var(--app-padding); gap: var(--app-gap)
 .h1 { font: var(--weight-strong) var(--size-h2) / var(--lh-heading) var(--font-heading); }
 .btn, .btn-2 { min-height: var(--control); padding: 0 var(--space-3); border-radius: var(--radius-md); font: var(--type-body-sm); font-weight: var(--weight-strong); }
 .btn-2 { border-color: var(--border-strong); }
-.input, .select, .top-bar select { min-height: var(--control); border-color: var(--border-strong); border-radius: var(--radius-sm); background: var(--bg-field); }
+.input { min-height: var(--control); border-color: var(--border-strong); border-radius: var(--radius-sm); background: var(--bg-field); }
 .view-tabs { display: flex; gap: var(--space-4); border: 0; border-bottom: var(--rule) solid var(--border-subtle); border-radius: 0; background: transparent; }
 .view-tabs button, .view-tabs button:last-child { border: 0; padding: 0 0 var(--space-2); min-height: 0; background: transparent; color: var(--text-muted); }
 .view-tabs button[aria-pressed='true'] { background: transparent; color: var(--text-primary); box-shadow: inset 0 calc(-1 * var(--focus)) 0 var(--text-primary); }
@@ -1002,7 +1000,7 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .trend-signals .chip { max-width: 100%; min-width: 0; }
 .chip-text { min-width: 0; max-width: var(--chip-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trend-tools, .trends, .trend-slots > * { min-width: 0; }
-.trend-add select { max-width: 100%; text-overflow: ellipsis; }
+.trend-add .select-box { max-width: 100%; }
 .trend-signals .unit { color: var(--text-muted); font-family: var(--font-data); }
 .chip-remove { border: 0; background: transparent; color: var(--text-muted); cursor: pointer; padding: 0; }
 .chip-remove:focus-visible { outline: var(--focus) solid var(--accent-primary); }
@@ -1091,7 +1089,7 @@ body, main { background: var(--layer-page); }
 .site-flow, .view-tabs, .region-head, .rv-group, .step-foot { border-color: var(--edge-page); }
 :is(.site-flow, .rules-split, .site-split) :is(.flow-node, .site-node) { background: var(--layer-panel); border-color: var(--edge-panel); }
 .rail a:hover, .machine-select:hover { background: var(--layer-inset); }
-.input, .select, .top-bar select, textarea { background: var(--layer-page); border-color: var(--edge-inset); }
+.input, textarea { background: var(--layer-page); border-color: var(--edge-inset); }
 
 /* Actions: primary filled in blued, the one per screen; secondary an outline in the index ink;
    tertiary a quiet text link. State colours (signal, gilt, sage) never mark an action. */
@@ -1270,7 +1268,7 @@ h3.caption, .flow-heading, .flow-heading:last-child, .field-label, th, dt, .fact
 .tags-panel .lead { margin: 0; }
 .positions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(var(--card-min), 100%), 1fr)); gap: var(--space-3); align-items: start; }
 .position-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-3); border: var(--rule) solid var(--edge-3); border-radius: var(--radius-card); background: var(--bg-3); min-width: 0; }
-.position-role { width: auto; max-width: 100%; font-weight: var(--weight-strong); }
+.select-box > .select.position-role { font-weight: var(--weight-strong); }
 .position-values { display: grid; grid-template-columns: fit-content(calc(100% / 3)) minmax(var(--meaning-min), 1fr) max-content; gap: var(--space-1) var(--space-2); align-items: center; width: 100%; }
 /* Each value is one row of the grid (value | meaning | count or unit); what the dictionary reads
    in it is one line under its meaning, across the meaning and count columns, never a cell of its
@@ -1313,7 +1311,7 @@ th.narrow, td.narrow { width: var(--check-col); }
 
 /* Fields use the canvas and a functional outline. Focus leaves the boundary in place. */
 /* Over any screen's own field rule: one style everywhere. */
-:is(#view, .login) :is(.input, .select, textarea, input[type='file']) {
+:is(#view, .login) :is(.input, textarea, input[type='file']) {
   box-sizing: border-box;
   min-height: calc(var(--field-pad-block) * 2 + 1lh + 2 * var(--rule));
   padding: var(--field-pad-block) var(--field-pad-inline);
@@ -1327,7 +1325,7 @@ th.narrow, td.narrow { width: var(--check-col); }
   box-shadow: none;
 }
 textarea { resize: vertical; }
-:is(#view, .login) :is(.input, .select, textarea, input[type='file']):focus-visible { border-color: var(--outline-functional); box-shadow: none; outline: var(--focus) solid var(--focus-ring); outline-offset: var(--focus); }
+:is(#view, .login) :is(.input, textarea, input[type='file']):focus-visible { border-color: var(--outline-functional); box-shadow: none; outline: var(--focus) solid var(--focus-ring); outline-offset: var(--focus); }
 .certificate-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--layer-inset); border-radius: var(--radius-sm); }
 .certificate-summary { flex-wrap: nowrap; }
 .certificate-summary p { display: flex; gap: var(--space-2); margin: 0; min-width: 0; flex: 1 1 auto; }
@@ -1376,7 +1374,7 @@ main#view > .drop-anywhere { display: flex; flex-direction: column; gap: var(--s
 /* Placeholders in secondary ink; a disabled control on its own fill with readable ink and the
    functional outline (design standard 2026-11-23). */
 :where(input, textarea)::placeholder { color: var(--text-secondary); opacity: 1; }
-:is(#view, .login) :is(.btn, .btn-2, .linkish, .input, .select, textarea, input[type='file']):disabled {
+:is(#view, .login) :is(.btn, .btn-2, .linkish, .input, textarea, input[type='file']):disabled {
   background: var(--disabled-bg);
   color: var(--disabled-ink);
   border-color: var(--outline-functional);
@@ -1517,3 +1515,34 @@ button.rel-box:focus-visible { outline: var(--focus) solid var(--blued); outline
 @container (width < 48em) {
   .trend-slots:has(.trend-side) { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Select (components/Select.tsx, owner 2026-11-25): the one style of every select. The field's
+   height, padding, outline and type; the native arrow off, one chevron inset by the field padding,
+   and room kept at the end so the chosen text ends in an ellipsis before the chevron. Focus is the
+   fields' ring; disabled and a refused choice change the ground, never the border. */
+.select-box { position: relative; display: inline-flex; min-width: 0; max-width: 100%; color: var(--text-primary); }
+.select-box > .select {
+  appearance: none;
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: calc(var(--field-pad-block) * 2 + 1lh + 2 * var(--rule));
+  margin: 0;
+  padding: var(--field-pad-block) var(--select-pad-end) var(--field-pad-block) var(--field-pad-inline);
+  border: var(--rule) solid var(--outline-functional);
+  border-radius: var(--radius-sm);
+  background: var(--bg-field);
+  color: var(--text-primary);
+  font: var(--type-body);
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+}
+.select-box > .select:focus-visible { outline: var(--focus) solid var(--focus-ring); outline-offset: var(--focus); }
+.select-box > .select:disabled { background: var(--disabled-bg); color: var(--disabled-ink); cursor: not-allowed; }
+.select-box[data-tone='fault'] > .select { background: var(--tint-error); }
+.select-box > .k-icon { position: absolute; inset-block: 0; inset-inline-end: var(--field-pad-inline); margin-block: auto; color: var(--select-chevron); pointer-events: none; }
+.select-box:has(> .select:disabled) > .k-icon { color: var(--disabled-ink); }
