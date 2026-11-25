@@ -365,6 +365,7 @@ const shots = {
     await p.reload();
     await p.locator('#starting-title').waitFor();
   },
+  'home.built': (p) => open(p, '#/'),
   'site.built': (p) => open(p, '#/site'),
   'ask-transport-error.built': async (p) => {
     await p.route('**/v1/data/ask/draft', (route) => route.fulfill({ status: 503, json: { error: 'unavailable' } }));
