@@ -52,3 +52,7 @@
 ## 2026-11-25 22:30 COMPLETE main-work/maths-rows-4-5 d7e1b6b7
 - queued on the mini
 - Added sparse-traffic load, capacity rollover, hostile settings and timestamp-boundary tests. Cargo check passed with all profiler targets on Windows.
+
+## 2026-11-25 23:02 BLOCKED coordination runner checkout
+- The first reviewer-priority train passed. The runner then failed twice to check out origin/main in ~/kyubi-check (22:52 and 22:53 UTC).
+- That checkout has modified tracked screenshots under docs/designs/v27 from the completed train. Please preserve those outputs and release the checkout for the next train. GraphQL 38b796f3 and maths d7e1b6b7 remain queued.
