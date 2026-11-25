@@ -1387,11 +1387,22 @@ fn behaviour_names_tags_on_the_page_and_a_confirmation_carries_its_evidence() {
                 .any(|e| e.id == "requested-start" && e.needs_shift)
         );
 
-        // No name clue for the measure: behaviour proposes it, with its reason in words.
+        // No name clue for the measure: behaviour reads it, with its reason in words. Its name
+        // places it nowhere the schema accepts, so it is not offered to confirm: it is
+        // incomplete and says what is missing.
         let spare = named(&view, SPARE);
         assert_eq!(
-            (spare.state.as_str(), spare.confidence.as_str()),
-            ("proposed", "High")
+            (
+                spare.state.as_str(),
+                spare.unknown.as_str(),
+                spare.confidence.as_str()
+            ),
+            ("unknown", "incomplete", "High")
+        );
+        assert!(
+            spare.problems.iter().any(|p| p.starts_with("Missing: ")),
+            "{:?}",
+            spare.problems
         );
         assert!(
             spare
