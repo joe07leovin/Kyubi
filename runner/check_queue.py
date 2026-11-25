@@ -14,6 +14,7 @@ HOME = Path.home()
 COORD = Path(os.environ.get("CHECKQ_COORD", HOME / "coord"))
 WORK = Path(os.environ.get("CHECKQ_WORK", HOME / "kyubi-check"))
 RESULTS = Path(os.environ.get("CHECKQ_RESULTS", HOME / "checkq" / "results"))
+REMOTE = os.environ.get("CHECKQ_REMOTE", "origin")
 POLL_SECONDS = int(os.environ.get("CHECKQ_POLL_SECONDS", "60"))
 SUMMARY = re.compile(r"AFFECTED RUN|panicked at|^test .* FAILED|Missing build tool|error(\[E\d+\])?:")
 
@@ -49,7 +50,7 @@ def run_one(branch, sha):
     with open(log, "w", encoding="utf-8") as out:
         code = subprocess.run(
             ["caffeinate", "-i", "python3", "tools/build_setup.py", "--",
-             "python3", "tools/affected.py", "--base", "origin/main"],
+             "python3", "tools/affected.py", "--base", f"{REMOTE}/main"],
             cwd=WORK, stdout=out, stderr=subprocess.STDOUT).returncode
     lines = [l for l in log.read_text(encoding="utf-8", errors="replace").splitlines() if SUMMARY.search(l)]
     minutes = (time.time() - started) / 60
@@ -60,12 +61,13 @@ def run_one(branch, sha):
 
 def main():
     RESULTS.mkdir(parents=True, exist_ok=True)
+    print(f"checkq started: work={WORK}, remote={REMOTE}, results={RESULTS}", flush=True)
     while True:
         try:
             sh(["git", "pull", "-q", "--rebase"], cwd=COORD)
-            sh(["git", "fetch", "-q", "--prune", "origin"], cwd=WORK)
+            sh(["git", "fetch", "-q", "--prune", REMOTE], cwd=WORK)
             for branch in queued_branches():
-                sha = sh(["git", "rev-parse", f"origin/{branch}"], cwd=WORK, check=False)
+                sha = sh(["git", "rev-parse", f"{REMOTE}/{branch}"], cwd=WORK, check=False)
                 if not re.fullmatch(r"[0-9a-f]{40}", sha):
                     continue
                 if (RESULTS / f"{safe(branch)}@{sha[:8]}.txt").exists():
