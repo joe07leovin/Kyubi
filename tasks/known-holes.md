@@ -1,7 +1,22 @@
 # Open items — one list, in build order
 
 Status: ✅ done · 🔄 being built · ⏳ next · 🅿 parked. Detail for each item (what, why, decisions,
-proof) is in [holes-detail.md](holes-detail.md); this page stays short. Updated 2026-11-25.
+proof) is in [holes-detail.md](holes-detail.md); this page stays short. Updated 2026-11-25 16:00.
+
+## 0. Today (2026-11-25), from the owner's walk on the Mac mini plant run
+| # | Item | Status |
+|---|---|---|
+| 0a | Plant run moved to the Mac mini (launchd, Postgres 16, context layout: current tables, point register, 7 FKs) | ✅ |
+| 0b | Upgrade left stale installed adapters (same version, new bytes): no FK/current tables on the laptop | ✅ main-work/upgrade-current-tables |
+| 0c | Home map skipped the Kyubi box; no gap under the map | ✅ main-work/home-map-middle |
+| 0d | Decisions: one decision drawn as two rows, split header, group padding | ✅ decisions-rows, decisions-group-padding |
+| 0e | Model › Ontology tab designed (v27 types.html) but never built: no relationship diagram | 🔄 main-work/ontology-tab |
+| 0f | Output fit and mapping: one central schema, edge schemas, mapping as sealed contract, drift pause, what arrived, openMAINT profile | 🔄 main-work/output-mapping |
+| 0g | Refusal "This way of confirming is not one this site accepts" does not say what to do (evidence kinds empty) | ⏳ |
+| 0h | Mini: automatic login so Kyubi restarts after a power cut | owner |
+
+## Safety audit (docs/reviews/system-audit-2026-11-23.md)
+Done: N01, N03, N04, N08, N09 · In review: N02 (two-process proof asked) · Next: N05, N06 (P1) · Open: N07, N10–N17, N19 (P2), N18 (P3). N11 is open: the restart work was not N11.
 
 ## 1. Pilot blockers (the first live test)
 | # | Item | Status |
