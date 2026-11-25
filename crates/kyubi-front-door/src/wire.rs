@@ -50,6 +50,7 @@ impl Serialize for Look<'_> {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         match self.0 {
             LookReply::Sites(value) => value.serialize(s),
+            LookReply::RegisterMap(value) => value.serialize(s),
             LookReply::Status(value) => Status(value).serialize(s),
             LookReply::Health(value) => value.serialize(s),
             LookReply::Lag(value) => value.serialize(s),

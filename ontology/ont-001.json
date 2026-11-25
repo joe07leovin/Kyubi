@@ -141,6 +141,21 @@
     {
       "name": "count",
       "description": "A number of items or events."
+    },
+    {
+      "name": "voltage",
+      "description": "Electrical potential difference, such as a bus or supply voltage.",
+      "synonyms": ["volt", "volts", "volt-age"]
+    },
+    {
+      "name": "frequency",
+      "description": "How often something repeats per second, such as a supply or drive frequency.",
+      "synonyms": ["freq"]
+    },
+    {
+      "name": "duration",
+      "description": "A length of time, such as a run time or operating hours.",
+      "synonyms": ["runtime", "run-time", "hours"]
     }
   ],
   "units": [
@@ -178,8 +193,10 @@
     { "code": "pct", "display": "%" },
     { "code": "m", "display": "m" },
     { "code": "mm", "display": "mm" },
-    { "code": "s", "display": "s" },
-    { "code": "min", "display": "min" },
-    { "code": "h", "display": "h" }
+    { "code": "s", "display": "s", "measures": "duration" },
+    { "code": "min", "display": "min", "measures": "duration" },
+    { "code": "h", "display": "h", "measures": "duration" },
+    { "code": "V", "display": "V", "measures": "voltage" },
+    { "code": "Hz", "display": "Hz", "measures": "frequency" }
   ]
 }

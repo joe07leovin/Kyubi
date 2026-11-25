@@ -8,6 +8,43 @@ use native_mqtt_in::{
 };
 use std::{path::PathBuf, time::Duration};
 
+/// One Sparkplug DDATA of an edge node that never sends a birth (EXAMPLE names), as when Kyubi
+/// joins a running node: metrics by name with their datatype, no alias.
+fn ddata_only(n: u64) -> (String, Vec<u8>, i64) {
+    use kyubi_sparkplug::proto::{Metric, Payload, metric::Value as V};
+    use prost::Message as _;
+    let metric = |name: &str, datatype: u32, value: V| Metric {
+        name: Some(name.to_owned()),
+        alias: None,
+        timestamp: Some(1_700_000_000_000 + n),
+        datatype: Some(datatype),
+        is_historical: None,
+        is_transient: None,
+        is_null: None,
+        properties: None,
+        value: Some(value),
+    };
+    let payload = Payload {
+        timestamp: Some(1_700_000_000_000 + n),
+        metrics: vec![
+            metric("Area1/Tank1/Level", 10, V::DoubleValue(3.9568 + n as f64)),
+            metric(
+                "Area1/Tank1/Running",
+                11,
+                V::BooleanValue(n.is_multiple_of(2)),
+            ),
+        ],
+        seq: Some(n % 256),
+        uuid: None,
+        body: None,
+    };
+    (
+        "spBv1.0/EXAMPLE/DDATA/Edge2/Mixer".to_owned(),
+        payload.encode_to_vec(),
+        0,
+    )
+}
+
 fn flag<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
     args.iter()
         .position(|a| a == name)
@@ -191,11 +228,15 @@ async fn run(args: Vec<String>) -> Result<(), String> {
             let mut n = 0u64;
             loop {
                 n += 1;
-                let message = vec![(
-                    "plant/line1/pump3/speed".to_owned(),
-                    n.to_string().into_bytes(),
-                    0,
-                )];
+                let message = if args.iter().any(|a| a == "--sparkplug-ddata") {
+                    vec![ddata_only(n)]
+                } else {
+                    vec![(
+                        "plant/line1/pump3/speed".to_owned(),
+                        n.to_string().into_bytes(),
+                        0,
+                    )]
+                };
                 recording::publish(
                     broker.address(),
                     &package::client_id("kyubi-simulate-"),

@@ -1,0 +1,151 @@
+name: Check
+
+# Every pushed branch on Linux: fmt, clippy, the architecture tests and the affected run
+# (tools/affected.py, through tools/build_setup.py). Windows and macOS build and test the whole
+# workspace every night. main itself is gated by ci.yml (full gate) and windows.yml; this
+# workflow does not repeat them on main pushes. Each job writes its results to the job summary.
+on:
+  push:
+    branches-ignore: [main]
+  schedule:
+    - cron: "37 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  KYUBI_SKIP_DOCKER_TESTS: "1"
+
+jobs:
+  linux:
+    if: github.event_name != 'schedule'
+    name: Linux (fmt, clippy, architecture, affected)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      # tools/build_setup.py checks for the pinned Node.js major (tools/build-tools.toml).
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version: 22
+      - name: Toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2.7.8
+        with:
+          cache-on-failure: true
+      - name: Build tools
+        id: setup
+        run: python3 tools/build_setup.py
+      - name: Format
+        id: fmt
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: python3 tools/build_setup.py -- cargo fmt --all --check
+      - name: Clippy
+        id: clippy
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: python3 tools/build_setup.py -- cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Architecture
+        id: architecture
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: python3 tools/build_setup.py -- cargo test --locked -p kyubi-connectors --test architecture
+      - name: Affected run
+        id: affected
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: |
+          set -o pipefail
+          python3 tools/build_setup.py -- python3 tools/affected.py --base origin/main 2>&1 | tee affected.log
+      - name: Job summary
+        if: ${{ always() }}
+        env:
+          SETUP: ${{ steps.setup.outcome }}
+          FMT: ${{ steps.fmt.outcome }}
+          CLIPPY: ${{ steps.clippy.outcome }}
+          ARCHITECTURE: ${{ steps.architecture.outcome }}
+          AFFECTED: ${{ steps.affected.outcome }}
+        run: |
+          {
+            echo "### Check (Linux) at ${GITHUB_SHA::8}"
+            echo
+            echo "| Step | Result |"
+            echo "|---|---|"
+            echo "| Build tools | ${SETUP:-not run} |"
+            echo "| Format | ${FMT:-not run} |"
+            echo "| Clippy | ${CLIPPY:-not run} |"
+            echo "| Architecture | ${ARCHITECTURE:-not run} |"
+            echo "| Affected run | ${AFFECTED:-not run} |"
+            if [ -f affected.log ]; then
+              echo
+              grep -E '^(affected:|changed files:|== .*: (ok|FAILED)$|AFFECTED RUN)' affected.log | sed 's/^/    /'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  nightly:
+    if: github.event_name != 'push'
+    name: Nightly (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Preserve snapshot line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v5
+      - name: Toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: Python package fixture runtime
+        run: echo "KYUBI_TEST_PLUGIN_PYTHON=$(command -v python3 || command -v python)" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@v2.7.8
+        with:
+          cache-on-failure: true
+      # tools/build_setup.py looks for the Visual Studio editions in tools/build-tools.toml,
+      # which the hosted Windows image does not carry, so cargo runs directly here
+      # (as windows.yml does).
+      - name: Clippy
+        id: clippy
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Architecture
+        id: architecture
+        if: ${{ !cancelled() }}
+        run: cargo test --locked -p kyubi-connectors --test architecture
+      - name: Tests
+        id: tests
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          cargo test --locked --workspace --no-fail-fast 2>&1 | tee tests.log
+      - name: Job summary
+        if: ${{ always() }}
+        env:
+          OS: ${{ matrix.os }}
+          CLIPPY: ${{ steps.clippy.outcome }}
+          ARCHITECTURE: ${{ steps.architecture.outcome }}
+          TESTS: ${{ steps.tests.outcome }}
+        run: |
+          {
+            echo "### Nightly ($OS) at ${GITHUB_SHA::8}"
+            echo
+            echo "| Step | Result |"
+            echo "|---|---|"
+            echo "| Clippy | ${CLIPPY:-not run} |"
+            echo "| Architecture | ${ARCHITECTURE:-not run} |"
+            echo "| Tests | ${TESTS:-not run} |"
+            if [ -f tests.log ]; then
+              echo
+              echo "Failed tests:"
+              (grep -E '^test .* \.\.\. FAILED$' tests.log || echo "none") | sed 's/^/    /'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

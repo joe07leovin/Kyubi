@@ -377,7 +377,7 @@ fn samples() -> serde_json::Value {
             digest: digest(),
         },
         "link_draft": LinkDraftView { from: PlantNode { id: name("n1"), label: "P-101".into(), level: Some("equipment".into()), class: Some("pump".into()), children: 0, measures: 1 }, relation: "feeds".into(), word: "feeds".into(), to: PlantNode { id: name("n5"), label: "Tank 2".into(), level: Some("equipment".into()), class: Some("tank".into()), children: 0, measures: 1 } },
-        "link_change": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name("relationships"), digest: digest() }, edit: None, relationship: Some(RelationshipChange::ProposeRelationship { from: name("n1"), relation: "feeds".into(), to: name("n5"), why: "the drawing shows the line".into() }) },
+        "link_change": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name("relationships"), digest: digest() }, edit: None, relationship: Some(RelationshipChange::ProposeRelationship { from: name("n1"), relation: "feeds".into(), to: name("n5"), why: "the drawing shows the line".into() }), register: None },
         "link_decision": RelationshipChange::DecideRelationship { proposal: name("l1"), approve: true },
         "link_removal": RelationshipChange::RemoveRelationship { from: name("n1"), relation: "feeds".into(), to: name("n5"), why: "the line was cut".into() },
         "relationships": RelationshipsView {
@@ -425,7 +425,7 @@ fn samples() -> serde_json::Value {
         },
         "unknown_words": page(serde_json::to_value(vec![UnknownWord { column: "Machine type".into(), word: "glorbinator".into() }]).unwrap()),
         "queries": queries,
-        "change": ContextChange { resource: ContextResource::Mapping, candidate: Artifact { id: name("mapping"), digest: digest() }, edit: Some(edits[0].clone()), relationship: None },
+        "change": ContextChange { resource: ContextResource::Mapping, candidate: Artifact { id: name("mapping"), digest: digest() }, edit: Some(edits[0].clone()), relationship: None, register: None },
         "edits": edits,
         "tag_pattern": TagPatternView {
             view: digest(),
@@ -435,9 +435,9 @@ fn samples() -> serde_json::Value {
             levels: vec![ColumnView { column: "area".into(), header: "Area".into() }, ColumnView { column: "equipment".into(), header: "Equipment".into() }],
             pattern: name_pattern(),
             positions: vec![
-                PatternColumn { role: "area".into(), typed: false, distinct: 1, values: vec![PatternValue { value: "PK2".into(), meaning: "Packing 2".into(), count: 298, unit: None }], not_shown: 0 },
-                PatternColumn { role: "equipment".into(), typed: true, distinct: 186, values: vec![PatternValue { value: "P".into(), meaning: "Pump".into(), count: 64, unit: None }], not_shown: 3 },
-                PatternColumn { role: "signal".into(), typed: false, distinct: 9, values: vec![PatternValue { value: "SPD".into(), meaning: "speed".into(), count: 120, unit: Some("rpm".into()) }], not_shown: 0 },
+                PatternColumn { role: "area".into(), typed: false, distinct: 1, values: vec![PatternValue { value: "PK2".into(), meaning: "Packing 2".into(), count: 298, unit: None, measure: None }], not_shown: 0, proposal: Some(PositionProposal { role: "area".into(), reason: "few values (1): an area".into(), confidence: "medium".into() }) },
+                PatternColumn { role: "equipment".into(), typed: true, distinct: 186, values: vec![PatternValue { value: "P".into(), meaning: "Pump".into(), count: 64, unit: None, measure: None }], not_shown: 3, proposal: None },
+                PatternColumn { role: "signal".into(), typed: false, distinct: 9, values: vec![PatternValue { value: "SPD".into(), meaning: "speed".into(), count: 120, unit: Some("rpm".into()), measure: Some(MeasureProposal { measure: "speed".into(), unit: Some("rpm".into()), reason: "the dictionary reads speed".into() }) }], not_shown: 0, proposal: Some(PositionProposal { role: "signal".into(), reason: "the last part of every name: what is measured".into(), confidence: "high".into() }) },
             ],
             total: 1240,
             placed: 0,
@@ -546,7 +546,7 @@ fn samples() -> serde_json::Value {
             indexed: 14,
             index_bytes: 26_880,
         },
-        "document_change": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name(&format!("documents.confirm.{}", "ab".repeat(32))), digest: digest() }, edit: None, relationship: None },
+        "document_change": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name(&format!("documents.confirm.{}", "ab".repeat(32))), digest: digest() }, edit: None, relationship: None, register: None },
         "learning": LearningView { view: digest(), packs: vec![
             LearningPackView { id: "drive-behaviour".into(), label: "Drive behaviour".into(), description: "Normal range per state".into(), kind: "normal-range".into(), inputs: vec!["frequency".into()], state: Some("state".into()), target: None, ranges: vec![LearnedRange { input: "frequency".into(), state: 1, count: 1_200, mean: 49.9, spread: 0.2, low: 49.1, high: 50.6 }], outside: 3, curve: None, samples: 2_400, versions: vec![], last_run: None },
             LearningPackView { id: "pump-curve".into(), label: "Pump curve".into(), description: "Flow against speed".into(), kind: "relation-curve".into(), inputs: vec!["speed".into()], state: None, target: Some("flow".into()), ranges: vec![], outside: 0, curve: Some(LearnedCurve { a: 1.0, b: 2.0, c: 0.02, r2: 0.98, samples: 800, bins: vec![(10.0, 22.0, 40)] }), samples: 800, versions: vec![], last_run: None },
@@ -646,6 +646,39 @@ fn samples() -> serde_json::Value {
         bytes: 25,
         by: "anna".into(),
         at_ms: 1_800_000_000_000
+    });
+    samples["register_map"] = serde_json::json!(RegisterMapView {
+        proposals: vec![RegisterProposalView {
+            id: format!("{}.3", "ab".repeat(32)),
+            name: "Voltage L1-N".into(),
+            point: "input/0/float32/CDAB unit V".into(),
+            document: "EXAMPLE-EM3 registers.xlsx".into(),
+            place: "sheet EXAMPLE, row 3".into(),
+            state: "proposed".into(),
+            reading: Some(RegisterReading {
+                source: "EXAMPLE-meter".into(),
+                address: "1/input/0/float32/CDAB".into(),
+                value: Some("230.1".into()),
+                unit: Some("V".into()),
+                quality: Some("good".into()),
+                at_ms: Some(1_800_000_000_000),
+            }),
+        }],
+        more: 0,
+        packs: vec!["EXAMPLE-EM3".into()],
+    });
+    samples["register_change"] = serde_json::json!(ContextChange {
+        resource: ContextResource::Model,
+        candidate: Artifact {
+            id: name(&format!("registers.change.{}.3", "ab".repeat(32))),
+            digest: digest()
+        },
+        edit: None,
+        relationship: None,
+        register: Some(RegisterEdit {
+            name: "Voltage L1-N".into(),
+            point: "input/0/float32/ABCD unit V".into()
+        }),
     });
     samples["upload_request"] = serde_json::json!(Upload {
         name: "pumps.txt".into(),
