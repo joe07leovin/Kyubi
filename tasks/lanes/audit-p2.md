@@ -1,0 +1,34 @@
+# Lane: audit-p2 — the remaining P2/P3 items of the system audit
+
+Source: docs/reviews/system-audit-2026-11-23.md (read each item's full text there first).
+Not yours: N01–N06, N08, N09 (done or with the core lane). N11 is open (the restart work was not N11).
+
+## Items, in this order, one branch each: main-work/audit-n<NN>
+| Item | What |
+|---|---|
+| N07 | Helm health probes test inspectability instead of runtime health |
+| N13 | Update health probe can time out because its output pipe is full |
+| N14 | Update fetch has byte caps but no end-to-end time budget |
+| N15 | The affected gate misses changes to inputs outside crate directories |
+| N10 | Prepared views keyed by an incomplete identity; reread the whole file |
+| N11 | Document scan budgets are per file, not per scan or persisted collection |
+| N12 | A top-K document query copies and sorts the whole candidate set |
+| N16 | The screen role owns continuous document and learning computation |
+| N17 | Configurable policy and declared metadata are still bypassed in places |
+| N19 | A branch classifies list settings by English help text |
+| N18 | SQL capabilities compile even when required operations are unsupported |
+
+## Rules (rules.md applies in full)
+- Find the cause; fix it whole. No retry, no longer timeout, no "flaky". A test that fails once is a fault.
+- No hardcoded lists or limits: settings or pack data. No new coupling: read the architecture test before adding a dependency.
+- Every fix proves load, failure and hostile input with tests (rules 14). "Assumed" is not done.
+- Windows, Linux and macOS: no platform-only code without the other two.
+- Never touch the plant run: ~/plant, ~/pgdata, ~/pg16, ~/kyubi (the build checkout). Work only in ~/kyubi-audit.
+- No tool or vendor names in branches, commits or files.
+
+## Proof per item (paste to the architect)
+1. What it was, with the file and line.
+2. The fix in plain words.
+3. The tests added, and that each fails on the old code.
+4. `python3 tools/build_setup.py -- python3 tools/affected.py` passed (base origin/main), with the crate count.
+Push: `git push origin main-work/audit-n<NN>` (origin is the mini's repo). The architect reviews and merges.
