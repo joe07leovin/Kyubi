@@ -3942,6 +3942,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-websocket-framing"
+version = "0.1.0"
+dependencies = [
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tungstenite",
+]
+
+[[package]]
 name = "kyubi-write-process"
 version = "0.1.0"
 dependencies = [
@@ -4755,6 +4767,29 @@ dependencies = [
  "tokio",
  "tokio-util",
  "toml",
+]
+
+[[package]]
+name = "native-websocket"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "kyubi-adapter-contract",
+ "kyubi-core",
+ "kyubi-http-common",
+ "kyubi-plant-source",
+ "kyubi-source-process",
+ "kyubi-websocket-framing",
+ "kyubi-write-process",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "toml",
+ "tungstenite",
 ]
 
 [[package]]
@@ -7103,6 +7138,22 @@ dependencies = [
  "crossterm 0.28.1",
  "ratatui",
  "unicode-width 0.2.0",
+]
+
+[[package]]
+name = "tungstenite"
+version = "0.30.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e48ac77174b19c110a50ab2128b24215ac9cb40e0e12e093fb602d175c569d22"
+dependencies = [
+ "bytes",
+ "data-encoding",
+ "http",
+ "httparse",
+ "log",
+ "rand 0.10.3",
+ "sha1 0.11.0",
+ "thiserror",
 ]
 
 [[package]]
