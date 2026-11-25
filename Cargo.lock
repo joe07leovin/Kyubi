@@ -2296,6 +2296,7 @@ dependencies = [
  "kyubi-core",
  "kyubi-credentials",
  "kyubi-documents",
+ "kyubi-formula",
  "kyubi-fs",
  "kyubi-health",
  "kyubi-history-contract",
@@ -2729,9 +2730,11 @@ dependencies = [
 name = "kyubi-formula"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "kyubi-adapter-contract",
  "kyubi-business",
  "kyubi-core",
+ "kyubi-engine",
  "kyubi-expr",
  "kyubi-fs",
  "kyubi-profiler",
@@ -2741,6 +2744,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+ "tokio",
  "toml",
 ]
 
@@ -3452,6 +3456,7 @@ dependencies = [
  "kyubi-credentials",
  "kyubi-engine",
  "kyubi-engine-api",
+ "kyubi-formula",
  "kyubi-fs",
  "kyubi-health",
  "kyubi-process",
