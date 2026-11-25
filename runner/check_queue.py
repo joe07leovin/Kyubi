@@ -49,6 +49,7 @@ def run_one(branch, sha):
     stem = RESULTS / f"{safe(branch)}@{sha[:8]}"
     log = stem.with_suffix(".log")
     started = time.time()
+    clean_work(f"{safe(branch)}-{sha[:8]}-before")
     sh(["git", "checkout", "-q", "--detach", sha], cwd=WORK)
     with open(log, "w", encoding="utf-8") as out:
         code = subprocess.run(
@@ -73,6 +74,24 @@ def pending():
         if re.fullmatch(r"[0-9a-f]{40}", sha) and not (RESULTS / f"{safe(branch)}@{sha[:8]}.txt").exists():
             out.append((branch, sha))
     return out
+
+
+def clean_work(label):
+    """Keep what the last check wrote into tracked files (screenshots), then reset the checkout."""
+    changed = sh(["git", "status", "--porcelain"], cwd=WORK).splitlines()
+    if changed:
+        keep = RESULTS / f"outputs-{label}"
+        keep.mkdir(parents=True, exist_ok=True)
+        for line in changed:
+            path = line[3:].strip().strip('"')
+            src = WORK / path
+            if src.is_file():
+                dst = keep / path
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                dst.write_bytes(src.read_bytes())
+    sh(["git", "merge", "--abort"], cwd=WORK, check=False)
+    sh(["git", "reset", "-q", "--hard"], cwd=WORK)
+    sh(["git", "clean", "-q", "-fd", "--", "docs", "web/cypress"], cwd=WORK, check=False)
 
 
 def write_result(branch, sha, text):
@@ -132,6 +151,7 @@ def main():
             if todo:
                 while other_check_running():
                     time.sleep(POLL_SECONDS)
+                clean_work(time.strftime("%Y%m%d-%H%M%S"))
                 if len(todo) == 1:
                     run_one(*todo[0])
                 else:
