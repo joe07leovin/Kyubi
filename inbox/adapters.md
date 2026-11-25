@@ -31,3 +31,8 @@
 - Installed qualification, formatting, Clippy, architecture and workspace tests passed in the existing mini checkout.
 - AFFECTED RUN PASSED: base origin/main, 125 crates, head 03edf86b
 - GraphQL is queued with the coordination runner.
+
+## 2026-11-25 22:29 PUSHED adapters/graphql 38b796f3
+- Merged origin/main to pick up its existing portable updater status fixture (6b1777f2) and file-lock fixes. The previous run passed formatting, Clippy and architecture, then three updater fixture assertions failed on BSD date.
+- queued on the mini
+- GraphQL remains first in queue/adapters.txt. Please use this revision for qualification. gRPC and WebSocket already have passing full runs recorded above.
