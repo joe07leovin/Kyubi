@@ -389,6 +389,10 @@ impl Learning {
 
 impl Feed for Learning {
     fn feed(&mut self, envelope: &Envelope) {
+        let Ok(view) = kyubi_observation_contract::reading_view(envelope) else {
+            return;
+        };
+        let envelope = &*view;
         self.last_seq = Some(envelope.id().get());
         if let Some(Ok(own)) = envelope.record().open::<LearningRecord>() {
             self.restore(own);

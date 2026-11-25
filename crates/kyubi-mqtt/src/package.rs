@@ -241,7 +241,9 @@ impl<T: KokonoeTransport> Package<T> {
         let mut gaps = BTreeSet::new();
         let mut context = None;
         for (seq, envelope) in &evidence.entries {
-            let channel = match envelope.record() {
+            let view =
+                kyubi_observation_contract::reading_view(envelope).map_err(|_| Error::Protocol)?;
+            let channel = match view.record() {
                 Record::Unknown(_) if <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(&envelope.kind()) => {
                     context = Some(*seq);
                     None

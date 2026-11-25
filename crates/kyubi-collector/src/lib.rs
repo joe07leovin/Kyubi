@@ -86,3 +86,6 @@ mod context_fixture;
 #[cfg(test)]
 #[path = "../../kyubi-context/tests/support/schema.rs"]
 mod schema_fixture;
+
+/// Captured report-by-exception policy and durable input accounting.
+pub(crate) mod reporting;

@@ -782,22 +782,10 @@ pub async fn replay_derived(
     model: Arc<dyn Model>,
 ) -> Result<Report, Error> {
     let skew = engine.policy.max_source_skew;
-    let event_time = |envelope: &Envelope| match envelope.record() {
-        Record::RawPayload(r) => Some(
-            r.t_origin
-                .filter(|t| {
-                    t.get().abs_diff(r.t_wall.get()) <= skew.unsigned_abs()
-                        || matches!(r.late, Some(kyubi_core::LateDelivery::Backfill { .. }))
-                })
-                .unwrap_or(r.t_wall)
-                .get(),
-        ),
-        _ => None,
-    };
     let times = rows
         .values()
         .flatten()
-        .filter_map(event_time)
+        .filter_map(|e| replay_event_time(e, skew))
         .collect::<Vec<_>>();
     let start = times.iter().min().copied().unwrap_or(0);
     let end = times.iter().max().copied().unwrap_or(start);
@@ -834,7 +822,7 @@ pub async fn replay_derived(
         .iter()
         .filter_map(|(log, rows)| {
             rows.front()
-                .map(|row| (event_time(row).unwrap_or(now).max(now), log))
+                .map(|row| (replay_event_time(row, skew).unwrap_or(now).max(now), log))
         })
         .min()
         .map(|(_, log)| log.clone())
@@ -843,7 +831,7 @@ pub async fn replay_derived(
             .get_mut(&log)
             .and_then(|rows| rows.pop_front())
             .ok_or_else(|| Error::Missing(log.clone()))?;
-        let at = event_time(&envelope).unwrap_or(now).max(now);
+        let at = replay_event_time(&envelope, skew).unwrap_or(now).max(now);
         if at > now && !pending.is_empty() {
             let tick = Tick {
                 event_time: now,
@@ -952,4 +940,51 @@ pub async fn rehearse(
         rehearsal,
         report: replay(engine, ticks, readers, model, page).await?,
     })
+}
+
+fn replay_event_time(envelope: &Envelope, skew: i64) -> Option<i64> {
+    let r = kyubi_observation_contract::latest(envelope.record())
+        .ok()
+        .flatten()?;
+    Some(
+        r.t_origin
+            .filter(|t| {
+                t.get().abs_diff(r.t_wall.get()) <= skew.unsigned_abs()
+                    || matches!(r.late, Some(kyubi_core::LateDelivery::Backfill { .. }))
+            })
+            .unwrap_or(r.t_wall)
+            .get(),
+    )
+}
+#[cfg(test)]
+mod reporting_tests {
+    use super::*;
+    #[test]
+    fn reporting_replay_uses_the_exact_last_time_and_keeps_clock_skew_policy() {
+        use kyubi_core::*;
+        let r = RawReading {
+            channel: SourceChannel {
+                device: DeviceId::new("fixture").unwrap(),
+                adapter: "fixture".into(),
+                address: ChannelAddress::new("point").unwrap(),
+                encoding: PayloadEncoding::U64Be,
+            },
+            payload: 42_u64.to_be_bytes().to_vec().into(),
+            run: RunId::new(1),
+            t_wall: TimestampMs::new(2000),
+            t_mono: MonoNs::new(0),
+            t_origin: Some(TimestampMs::new(3000)),
+            source_id: None,
+            source_quality: None,
+            late: None,
+        };
+        let receipt = kyubi_observation_contract::testing::receipt(r, 27);
+        let row = Envelope::seal(
+            SeqId::new(2).unwrap(),
+            Hash32::from_bytes([0; 32]),
+            Record::of(&receipt).unwrap(),
+        );
+        assert_eq!(replay_event_time(&row, 100), Some(2000));
+        assert_eq!(replay_event_time(&row, 1000), Some(3000));
+    }
 }

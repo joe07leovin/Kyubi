@@ -8,7 +8,7 @@
 //! draft and raw log head, so a screen that asks again does not replay again.
 
 use super::{host, model::SiteModel, plans};
-use kyubi_core::{Envelope, Hash32, Limit, LogId, LogKind, Record, SeqId};
+use kyubi_core::{Envelope, Hash32, Limit, LogId, LogKind, SeqId};
 use kyubi_rules_contract::rules::{HealthState, InstanceKey, ResultTruth, RulesRecord};
 use kyubi_rules_engine::runtime::Engine;
 use kyubi_wal::{LogMode, WalConfig, WalReader};
@@ -367,11 +367,10 @@ pub(crate) fn fired_over(
 
 /// A reading's event time.
 pub(crate) fn time(envelope: &Envelope) -> Option<i64> {
-    match envelope.record() {
-        Record::RawPayload(r) => Some(r.t_origin.unwrap_or(r.t_wall).get()),
-        Record::DataGap(_) => None,
-        _ => None,
-    }
+    kyubi_observation_contract::latest(envelope.record())
+        .ok()
+        .flatten()
+        .map(|r| r.t_origin.unwrap_or(r.t_wall).get())
 }
 
 #[cfg(test)]

@@ -117,6 +117,10 @@ impl KokonoeProjection {
     /// Projects `envelope`. Call it in log order: a `DataGap` is remembered
     /// so its `GapRecovery` can be routed.
     pub fn project(&mut self, envelope: &Envelope) -> Projection {
+        let Ok(view) = kyubi_observation_contract::reading_view(envelope) else {
+            return Projection::NotPublished;
+        };
+        let envelope = &*view;
         let channel = match envelope.record() {
             Record::RawPayload(reading) => reading.channel.id(),
             Record::DataGap(gap) => {
@@ -151,6 +155,10 @@ impl KokonoeProjection {
         envelope: &Envelope,
         gap_channel: Option<ChannelId>,
     ) -> Projection {
+        let Ok(view) = kyubi_observation_contract::reading_view(envelope) else {
+            return Projection::NotPublished;
+        };
+        let envelope = &*view;
         let channel = match envelope.record() {
             Record::RawPayload(reading) => reading.channel.id(),
             Record::DataGap(gap) => gap.channel,
@@ -304,6 +312,29 @@ mod tests {
         );
     }
 
+    #[test]
+    fn reporting_receipt_publishes_exact_latest_value_with_its_own_evidence_reference() {
+        let a = channel("a");
+        let Record::RawPayload(last) = value(&a, 2000, None) else {
+            panic!("fixture")
+        };
+        let receipt = kyubi_observation_contract::testing::receipt(last.clone(), 8);
+        let row = Envelope::seal(
+            SeqId::new(2).unwrap(),
+            sample_log().genesis(),
+            Record::of(&receipt).unwrap(),
+        );
+        let expected = Envelope::seal(row.id(), *row.prev_hash(), Record::RawPayload(last));
+        let Projection::Publish(actual) = projection(&a).project(&row) else {
+            panic!("receipt not published")
+        };
+        let Projection::Publish(wanted) = projection(&a).project(&expected) else {
+            panic!("reading not published")
+        };
+        assert_eq!(actual.message.as_str(), wanted.message.as_str());
+        let json: serde_json::Value = serde_json::from_str(actual.message.as_str()).unwrap();
+        assert_eq!(json["seq"], 2);
+    }
     #[test]
     fn a_recovery_of_an_unseen_gap_is_reported_not_published() {
         let a = channel("a");

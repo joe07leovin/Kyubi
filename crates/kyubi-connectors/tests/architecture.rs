@@ -31,6 +31,7 @@ enum Tier {
 const CORE_FAMILY: &[(&str, Tier)] = &[
     (CORE, Tier::Contract),
     ("kyubi-business", Tier::Feature),
+    ("kyubi-observation-contract", Tier::Leaf),
     ("kyubi-command-contract", Tier::Feature),
     ("kyubi-rules-contract", Tier::Feature),
     ("kyubi-context-contract", Tier::Feature),

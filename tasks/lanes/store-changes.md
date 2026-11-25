@@ -1,4 +1,5 @@
 # Lane: store-changes - store only what changes, and compress (edit on the laptop, build on the Mac mini)
+Status: BUILT
 
 Owner 2026-11-25.
 Measured on the plant run (Mac mini, 6 h): 670,558 readings delivered, only 3,329 distinct (point, value); the
@@ -7,7 +8,7 @@ That is ~5.6 GB/day for a small plant. Fix whole, branch main-work/store-changes
 1. Report by exception at sealing: a reading is sealed only when it differs from the point's last sealed value beyond
    its deadband (absolute and/or percent, per point, unit-aware; settings with a pack default; 0 = every change), or
    its quality or status changed, or the heartbeat interval passed (a setting) so silence never looks like a dead
-   sensor. Folded repeats are counted: the next sealed record carries "unchanged ×N since t", so the tamper-evident log
+   sensor. Folded repeats are counted: the next sealed record carries "unchanged Ãƒâ€”N since t", so the tamper-evident log
    still accounts for every message received. Never folds across a gap, a restart or a quality change.
 2. Compression: sealed segments compressed (zstd, level a setting) BEFORE at-rest encryption; reads and verify are
    unchanged for callers; old uncompressed segments still read. Measure the size per reading before and after.
@@ -25,3 +26,19 @@ That is ~5.6 GB/day for a small plant. Fix whole, branch main-work/store-changes
 ## Proof (paste to the architect)
 What changed, the tests (each fails on the old code), sizes per reading before and after on the 1M soak, and the mini
 check passed with its crate count. Push: `git push origin main-work/store-changes`.
+
+## Result
+Commit: Rust code verified at `281c7756`; final commit adds this Result, the owner's disk rule, tutorial wording and normal-CLI CI steps only.
+Changed: owned reporting defaults and per-point absolute/percent bands, selected unit conversions, heartbeat and quality/status boundaries; captured policy evidence; independent Zstandard blocks inside unchanged segments before encryption.
+Durability: every folded input counted before source acknowledgement; sender IDs and exact last observation retained; failed appends do not commit comparison state; conservative capacity fallback keeps full inputs.
+Outputs: SQL profiles declare history statements and refuse unclassified receipts before writes; current tables, publishing, rules and independent command readback use exact newly received observations and original sealed references.
+Recovery: the cold durable scan, recent cache and time lookup recognize the receipt's exact last observation; they never invent source-time/value keys for discarded intermediate inputs.
+Old behavior: disabling folding, compression or current projection fails targeted assertions; actual previous raw-only recovery code fails the reopened plain/compressed-log regression. Not every test was separately run on an old binary.
+Tests: deadband/heartbeat property, gaps/restarts/quality, IDs/exact large integers, malformed policy/codecs, original admission/byte budgets, seek/rotation/old logs, actual encryption, failed disk write/retry and current/readback/recovery consumers.
+Gate: `== fmt: ok`; `== clippy: ok`; `== architecture: ok`; `== tests: ok`; no architecture rule weakened or new engine dependency introduced.
+`AFFECTED RUN PASSED: base origin/main, 123 crates, head 281c7756` â€” `powershell -ExecutionPolicy Bypass -File mini-check.ps1`, Mac mini, one existing lane checkout and target.
+Soak: 1,000,000 sent and verified; regular WAL file sizes before 180,000,356 bytes (180.000 B/input), after 316,952 bytes (0.317 B/input); a batched single-point repeat fixture, not a plant forecast.
+Tutorial: `docs/tutorials/store-changes.md`; normal CLI install/configure/collect/read/verify passed with 3 full readings and 10 count receipts; context-boundary assertions and their negative cases passed.
+Load/security: state/batch/decode budgets bound growth; full input retained at capacity; malformed/oversized input refuses, disk failure never acknowledges; new compression dependencies have permissive BSD licences and no matching unpatched advisory in the checked RustSec entries.
+Platforms: macOS 123-crate gate PASS; Windows 1.99.1 cargo check --locked --all-targets on 16 packages PASS at e746c1e1. Linux Debian 13.7 x86_64 at the same SHA compiled; contract 3, MQTT 1, rules 2, screen reads 1, SQL 1 and Python 2 passed. Linux disk tests/soak/CLI remain unverified: overlay refused, no CAP_SYS_ADMIN or loop device; ext4 follow-up could not mount. Owner accepted ready for review with this limit explicit. Cloud task 6b075205-d6dc-83eb-a0a4-b359243a006b. Actions quota exhausted; no further investigation.
+Limits: in-band intermediate values/times are deliberately sampled; later history can add their full details. Low batch occupancy and sender IDs limit savings. No six-hour plant, 20,000-point throughput or power-loss qualification claimed.

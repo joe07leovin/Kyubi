@@ -142,6 +142,9 @@ pub struct CollectorPolicy {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StoragePolicy {
+    /// Positive storage compression level; captured from the owned deployment defaults.
+    #[serde(default = "default_compression_level")]
+    pub compression_level: std::num::NonZeroU32,
     /// segment bytes; items, bytes, character cells or RGB according to the field.
     pub segment_bytes: NonZeroUsize,
     /// batch records; items, bytes, character cells or RGB according to the field.
@@ -158,6 +161,9 @@ pub struct StoragePolicy {
     pub reader_chunk_bytes: NonZeroUsize,
     /// replay queue; items, bytes, character cells or RGB according to the field.
     pub replay_queue: NonZeroUsize,
+}
+fn default_compression_level() -> std::num::NonZeroU32 {
+    StoragePolicy::default().compression_level
 }
 /// Host-owned ingress deployment policy; captured once at the boundary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

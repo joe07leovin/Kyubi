@@ -21,6 +21,8 @@ pub use values::Param;
 
 /// Exact evidence under a stable log/position key. A conflicting value must fail.
 pub struct Row {
+    /// This row accounts input, and must not become a history sample.
+    pub folded: bool,
     /// Immutable site identity, sealed or the original box for older evidence.
     pub site: String,
     /// The site's name as its signed set-up gave it ("Porto Plant"), for readable rows; None
@@ -46,7 +48,11 @@ impl Row {
     /// The record's site is unknown to this reader, or its context does not open; the row is
     /// refused, never guessed.
     pub fn from_envelope(log: &LogId, envelope: &Envelope) -> Result<Self, RowRefused> {
+        kyubi_observation_contract::validate(envelope.record())?;
         Ok(Self {
+            folded: envelope
+                .open::<kyubi_observation_contract::FoldedReadings>()
+                .is_some(),
             site: envelope.site(log)?.to_string(),
             site_name: None,
             log_name: log.to_string(),

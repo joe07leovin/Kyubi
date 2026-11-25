@@ -780,6 +780,16 @@ impl Tracker {
                                 .unwrap_or_else(|e| e.into_inner().clone());
                             if let Ok(mut points) = worker.points.write() {
                                 for envelope in rows {
+                                    // Only the current-value cache is projected. The feed above
+                                    // still receives original evidence and its input counts.
+                                    let envelope=match kyubi_observation_contract::into_reading_view(envelope) {
+                                        Ok(value)=>value,
+                                        Err(error)=>{
+                                            worker.replay.current.store(false,Ordering::Release);
+                                            tracing::error!(%error,"current observation could not be opened; replay stopped");
+                                            return;
+                                        }
+                                    };
                                     after = Some(Some(envelope.id()));
                                     let is_point = matches!(
                                         envelope.record(),
