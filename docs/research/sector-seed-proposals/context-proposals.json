@@ -1,0 +1,154 @@
+{
+  "status": "research proposal",
+  "scope": "Illustrative, extensible context data outside the ONT-001 loader. Each relation is a possible example with subject, predicate and object. A site confirms every instance. State words need an owner, raw-value mapping and effective revision before use.",
+  "sectors": {
+    "manufacturing": {
+      "entities": [
+        "production order",
+        "material lot",
+        "recipe revision",
+        "phase execution"
+      ],
+      "state_examples": [
+        "running",
+        "held",
+        "aborted"
+      ],
+      "relation_examples": [
+        [
+          "production order",
+          "consumes",
+          "material lot"
+        ],
+        [
+          "phase execution",
+          "uses",
+          "recipe revision"
+        ]
+      ]
+    },
+    "power-energy": {
+      "entities": [
+        "grid terminal",
+        "connectivity node",
+        "charging session",
+        "demand response event"
+      ],
+      "state_examples": [
+        "connected",
+        "tripped",
+        "curtailed"
+      ],
+      "relation_examples": [
+        [
+          "grid terminal",
+          "joins",
+          "connectivity node"
+        ],
+        [
+          "charging session",
+          "uses",
+          "vehicle-charger"
+        ]
+      ]
+    },
+    "supply-chain": {
+      "entities": [
+        "consignment",
+        "shipment",
+        "trade item lot",
+        "custody event"
+      ],
+      "state_examples": [
+        "awaiting dispatch",
+        "in transit",
+        "delivered"
+      ],
+      "relation_examples": [
+        [
+          "consignment",
+          "contains",
+          "trade item lot"
+        ],
+        [
+          "custody event",
+          "transfers custody of",
+          "pallet"
+        ]
+      ]
+    },
+    "water": {
+      "entities": [
+        "monitoring location",
+        "sample",
+        "observation series"
+      ],
+      "state_examples": [
+        "in service",
+        "isolated",
+        "backwashing"
+      ],
+      "relation_examples": [
+        [
+          "water-meter",
+          "monitors",
+          "supply zone"
+        ],
+        [
+          "sample",
+          "collected at",
+          "monitoring location"
+        ]
+      ]
+    },
+    "process": {
+      "entities": [
+        "process stream",
+        "connection port",
+        "operating campaign"
+      ],
+      "state_examples": [
+        "on stream",
+        "under cleaning",
+        "isolated"
+      ],
+      "relation_examples": [
+        [
+          "process stream",
+          "leaves",
+          "connection port"
+        ],
+        [
+          "connection port",
+          "belongs to",
+          "distillation-column"
+        ]
+      ]
+    },
+    "buildings": {
+      "entities": [
+        "floor",
+        "space",
+        "control point",
+        "thermal-zone"
+      ],
+      "state_examples": [
+        "occupied",
+        "unoccupied",
+        "economising"
+      ],
+      "relation_examples": [
+        [
+          "air-handling-unit",
+          "supplies air to",
+          "thermal-zone"
+        ],
+        [
+          "control point",
+          "observes",
+          "thermal-zone"
+        ]
+      ]
+    }
+  }
+}

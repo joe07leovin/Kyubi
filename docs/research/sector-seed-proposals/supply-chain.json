@@ -1,0 +1,26 @@
+{
+  "comment": "Draft candidate additions for review; independently worded Kyubi proposals. Research references: UN/CEFACT Buy-Ship-Pay and GS1 event model. See ../sector-ontology-coverage.md. No upstream definitions, enumerated codes or plant identifiers.",
+  "id": "research-supply-chain",
+  "version": "0.1-draft",
+  "equipment_classes": [
+    {
+      "name": "pallet",
+      "description": "Portable load support handled together with its contents."
+    },
+    {
+      "name": "refrigerated-container",
+      "description": "Transport enclosure with controlled internal temperature."
+    }
+  ],
+  "signal_properties": [
+    {
+      "name": "gross-mass",
+      "description": "Mass of contents and their packaging taken together."
+    },
+    {
+      "name": "package-count",
+      "description": "Number of packages in the specified handling unit."
+    }
+  ],
+  "units": []
+}

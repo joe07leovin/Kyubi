@@ -1,0 +1,31 @@
+{
+  "comment": "Draft candidate additions for review; independently worded Kyubi proposals. Research references: Brick and Project Haystack. See ../sector-ontology-coverage.md. No upstream definitions, enumerated codes or plant identifiers.",
+  "id": "research-buildings",
+  "version": "0.1-draft",
+  "equipment_classes": [
+    {
+      "name": "air-handling-unit",
+      "description": "Assembly that conditions and circulates supply air."
+    },
+    {
+      "name": "air-damper",
+      "description": "Movable restriction that adjusts airflow through a duct."
+    }
+  ],
+  "signal_properties": [
+    {
+      "name": "occupancy-count",
+      "description": "Number of people detected or estimated within a defined space."
+    },
+    {
+      "name": "carbon-dioxide-concentration",
+      "description": "Proportion of carbon dioxide in the sampled air."
+    }
+  ],
+  "units": [
+    {
+      "code": "ppm",
+      "display": "ppm"
+    }
+  ]
+}

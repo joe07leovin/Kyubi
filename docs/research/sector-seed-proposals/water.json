@@ -1,0 +1,32 @@
+{
+  "comment": "Draft candidate additions for review; independently worded Kyubi proposals. Research references: ETSI SAREF4WATR and OGC WaterML. See ../sector-ontology-coverage.md. No upstream definitions, enumerated codes or plant identifiers.",
+  "id": "research-water",
+  "version": "0.1-draft",
+  "equipment_classes": [
+    {
+      "name": "water-meter",
+      "description": "Instrument that accumulates the volume of water passing a point."
+    },
+    {
+      "name": "clarifier",
+      "description": "Treatment vessel in which suspended solids settle out."
+    }
+  ],
+  "signal_properties": [
+    {
+      "name": "turbidity",
+      "description": "Optical indication of how strongly a water sample scatters light."
+    },
+    {
+      "name": "residual-chlorine",
+      "description": "Concentration of chlorine remaining after a specified contact period."
+    }
+  ],
+  "units": [
+    {
+      "code": "FNU",
+      "display": "FNU",
+      "measures": "turbidity"
+    }
+  ]
+}

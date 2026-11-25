@@ -1,0 +1,26 @@
+{
+  "comment": "Draft candidate additions for review; independently worded Kyubi proposals. Research references: DEXPI process equipment and ONT-001. See ../sector-ontology-coverage.md. No upstream definitions, enumerated codes or plant identifiers.",
+  "id": "research-process",
+  "version": "0.1-draft",
+  "equipment_classes": [
+    {
+      "name": "distillation-column",
+      "description": "Column that separates components by repeated vapour and liquid contact."
+    },
+    {
+      "name": "steam-trap",
+      "description": "Device that removes condensate from a steam system."
+    }
+  ],
+  "signal_properties": [
+    {
+      "name": "vapour-fraction",
+      "description": "Proportion of a stream in its vapour phase, with mass or mole basis supplied separately."
+    },
+    {
+      "name": "fouling-resistance",
+      "description": "Additional thermal resistance attributed to deposits on a heat-transfer surface."
+    }
+  ],
+  "units": []
+}

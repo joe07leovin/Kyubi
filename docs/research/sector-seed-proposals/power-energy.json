@@ -1,0 +1,36 @@
+{
+  "comment": "Draft candidate additions for review; independently worded Kyubi proposals. Research references: SunSpec inverter models, IEC grid models, OpenADR and OCPP. See ../sector-ontology-coverage.md. No upstream definitions, enumerated codes or plant identifiers.",
+  "id": "research-power-energy",
+  "version": "0.1-draft",
+  "equipment_classes": [
+    {
+      "name": "power-inverter",
+      "description": "Equipment that converts direct current to alternating current."
+    },
+    {
+      "name": "circuit-breaker",
+      "description": "Switching equipment that can interrupt a circuit under specified fault conditions."
+    },
+    {
+      "name": "vehicle-charger",
+      "description": "Equipment that supplies electrical energy to a vehicle."
+    }
+  ],
+  "signal_properties": [
+    {
+      "name": "reactive-power",
+      "description": "Rate at which energy oscillates between the source and reactive components."
+    },
+    {
+      "name": "state-of-charge",
+      "description": "Estimated fraction of usable stored electric charge."
+    }
+  ],
+  "units": [
+    {
+      "code": "kvar",
+      "display": "kvar",
+      "measures": "reactive-power"
+    }
+  ]
+}

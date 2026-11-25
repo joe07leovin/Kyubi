@@ -1,0 +1,26 @@
+{
+  "comment": "Draft candidate additions for review; independently worded Kyubi proposals. Research references: MESA B2MML / BatchML, OPC UA PackML and IDTA. See ../sector-ontology-coverage.md. No upstream definitions, enumerated codes or plant identifiers.",
+  "id": "research-manufacturing",
+  "version": "0.1-draft",
+  "equipment_classes": [
+    {
+      "name": "filling-machine",
+      "description": "Machine that doses product into a container."
+    },
+    {
+      "name": "work-cell",
+      "description": "Equipment grouped to perform a production step."
+    }
+  ],
+  "signal_properties": [
+    {
+      "name": "cycle-time",
+      "description": "Elapsed time between successive completions of the same production cycle."
+    },
+    {
+      "name": "reject-count",
+      "description": "Number of pieces diverted from accepted production."
+    }
+  ],
+  "units": []
+}
