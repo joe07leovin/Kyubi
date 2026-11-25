@@ -323,6 +323,10 @@ fn guessed_columns(row: &RawMappingRow) -> Vec<String> {
 
 /// The stored mapping prepared for the screens; rebuilt when its bytes change.
 struct Prepared {
+    /// What this was built from (see `Ports::identity`); `None` builds it again at the next look.
+    identity: Option<api::Digest>,
+    /// The pack folders its configuration reads (part of its identity).
+    folders: Vec<std::path::PathBuf>,
     view: api::Digest,
     base: String,
     rows: Vec<RawMappingRow>,
@@ -487,6 +491,8 @@ fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
         .collect();
     let (naming, weights) = kyubi_collector::behaviour::context(&channels, &schema, &rows);
     Ok(Prepared {
+        identity: None,
+        folders: channels.pack_folders(config),
         context: channels.context.clone(),
         configured: configured.clone(),
         weights,
@@ -1074,29 +1080,86 @@ impl Ports {
     }
 
     fn prepared(&self) -> Result<Arc<Prepared>, api::Error> {
-        let store = kyubi_collector::state::store(&self.config);
-        let held = kyubi_collector::mapping_bundle::current(&store)
-            .map_err(|_| api::Error::Unavailable)?;
-        let bytes = match std::fs::read(&held.mapping) {
-            Ok(bytes) => bytes,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-            Err(_) => return Err(api::Error::Unavailable),
-        };
-        let view = sha(&bytes);
         let mut cached = self.prepared.lock().map_err(|_| api::Error::Unavailable)?;
-        if let Some(found) = cached.as_ref().filter(|p| p.view == view) {
+        let folders = cached
+            .as_ref()
+            .map(|p| p.folders.clone())
+            .unwrap_or_default();
+        // Taken before the build: a change while building is seen at the next look.
+        let identity = self.identity(&folders).map_err(|e| {
+            tracing::warn!("screens cannot tell whether the mapping changed: {e:#}");
+            api::Error::Unavailable
+        })?;
+        if let Some(found) = cached
+            .as_ref()
+            .filter(|p| p.identity.as_ref() == Some(&identity))
+        {
             return Ok(found.clone());
         }
-        let fresh = Arc::new(prepare(&self.config, self.demo).map_err(|e| {
+        let mut fresh = prepare(&self.config, self.demo).map_err(|e| {
             tracing::warn!("screens cannot read the mapping: {e:#}");
             api::Error::Unavailable
-        })?);
+        })?;
+        // Pack folders that changed with the configuration were not in the identity taken.
+        fresh.identity = (fresh.folders == folders).then_some(identity);
+        let fresh = Arc::new(fresh);
         self.visit(fresh.rows.len());
         *cached = Some(fresh.clone());
         // The learning engine reads signals by the words of the mapping just read.
         self.reads
             .bind(crate::front_door_learning::bindings(&fresh.rows));
         Ok(fresh)
+    }
+
+    /// What the screens' prepared mapping is built from, without reading the mapping itself:
+    /// the current mapping bundle (bundles are never changed once stored; one holds the mapping,
+    /// its rules and the settings revision with the schema, naming and dictionary choice), the
+    /// configuration's text, and each file in the pack folders it reads (name, size and time).
+    /// Before the first bundle, the mapping file's size and time stand for it.
+    fn identity(&self, folders: &[std::path::PathBuf]) -> anyhow::Result<api::Digest> {
+        let mut hash = Sha256::new();
+        let mut part = |bytes: &[u8]| {
+            hash.update((bytes.len() as u64).to_be_bytes());
+            hash.update(bytes);
+        };
+        let stamp = |path: &std::path::Path| -> anyhow::Result<Vec<u8>> {
+            Ok(match std::fs::metadata(path) {
+                Ok(m) => {
+                    let at = m
+                        .modified()
+                        .ok()
+                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                        .map_or(0, |d| d.as_nanos());
+                    [m.len().to_be_bytes().as_slice(), &at.to_be_bytes()].concat()
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+                Err(e) => return Err(e.into()),
+            })
+        };
+        let store = kyubi_collector::state::store(&self.config);
+        match kyubi_collector::mapping_bundle::current_name(&store)? {
+            Some(name) => part(name.as_bytes()),
+            None => part(&stamp(
+                &kyubi_collector::mapping_bundle::current(&store)?.mapping,
+            )?),
+        }
+        part(kyubi_collector::workspace::config_text(&self.config)?.as_bytes());
+        for folder in folders {
+            part(folder.as_os_str().as_encoded_bytes());
+            let mut files: Vec<_> = match std::fs::read_dir(folder) {
+                Ok(entries) => entries.filter_map(Result::ok).map(|e| e.path()).collect(),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+                Err(e) => return Err(e.into()),
+            };
+            files.sort();
+            for file in files {
+                part(file.as_os_str().as_encoded_bytes());
+                part(&stamp(&file)?);
+            }
+        }
+        Ok(api::Digest(kyubi_core::Hash32::from_bytes(
+            hash.finalize().into(),
+        )))
     }
 
     /// Count `items` visited by a look.
