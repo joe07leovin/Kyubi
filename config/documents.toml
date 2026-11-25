@@ -27,3 +27,7 @@ event_chars = 240
 proposed = 32
 # Most sheets read from one workbook (register lists in Excel).
 sheets = 64
+# A document that could not be sealed is tried again after this wait (ms), doubled at each
+# failure up to the longest wait. A document that can never be sealed is refused once.
+seal_retry_first_ms = 2000
+seal_retry_max_ms = 300000

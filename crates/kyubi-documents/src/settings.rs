@@ -42,6 +42,14 @@ pub struct Settings {
     pub proposed: usize,
     /// Most sheets read from one workbook.
     pub sheets: usize,
+    /// The first wait before a document that could not be sealed is tried again, ms; each
+    /// failure doubles it up to `seal_retry_max_ms`. A site's copy written before these keys
+    /// takes the shipped values.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seal_retry_first_ms: Option<std::num::NonZeroU64>,
+    /// The longest wait between tries, ms.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seal_retry_max_ms: Option<std::num::NonZeroU64>,
 }
 
 impl Settings {
@@ -50,7 +58,34 @@ impl Settings {
     /// # Errors
     /// The shipped file is not valid (a build fault).
     pub fn shipped() -> Result<Self, String> {
-        Self::parse(include_str!("../../../config/documents.toml"))
+        let shipped = Self::parse(include_str!("../../../config/documents.toml"))?;
+        if shipped.seal_retry_first_ms.is_none() || shipped.seal_retry_max_ms.is_none() {
+            return Err("the shipped settings name the seal retry waits".into());
+        }
+        Ok(shipped)
+    }
+
+    /// The first and the longest wait between tries to seal a document: this copy's, else the
+    /// shipped ones.
+    ///
+    /// # Errors
+    /// The shipped settings are not valid (a build fault).
+    pub fn seal_retry(&self) -> Result<(std::time::Duration, std::time::Duration), String> {
+        let shipped = match (self.seal_retry_first_ms, self.seal_retry_max_ms) {
+            (Some(_), Some(_)) => None,
+            _ => Some(Self::shipped()?),
+        };
+        let pick = |own: Option<std::num::NonZeroU64>,
+                    from: fn(&Self) -> Option<std::num::NonZeroU64>| {
+            own.or_else(|| shipped.as_ref().and_then(from))
+                .map_or(std::time::Duration::ZERO, |ms| {
+                    std::time::Duration::from_millis(ms.get())
+                })
+        };
+        Ok((
+            pick(self.seal_retry_first_ms, |s| s.seal_retry_first_ms),
+            pick(self.seal_retry_max_ms, |s| s.seal_retry_max_ms),
+        ))
     }
 
     /// Settings from a file's text.
@@ -62,6 +97,12 @@ impl Settings {
         regex::Regex::new(&settings.tag_pattern).map_err(|e| format!("tag_pattern: {e}"))?;
         if settings.document_bytes == 0 || settings.pages == 0 || settings.findings == 0 {
             return Err("document_bytes, pages and findings must be above zero".into());
+        }
+        if let (Some(first), Some(longest)) =
+            (settings.seal_retry_first_ms, settings.seal_retry_max_ms)
+            && first > longest
+        {
+            return Err("seal_retry_first_ms must not be above seal_retry_max_ms".into());
         }
         if settings.dims == 0 || settings.passage_chars == 0 {
             return Err("dims and passage_chars must be above zero".into());
