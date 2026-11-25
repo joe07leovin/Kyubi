@@ -59,11 +59,14 @@ export function Tags() {
         <a href="#/setup?step=outputs">{t.footNext}</a>
       </div>
     ) : null}
-    <Show state={state}>
-      {(view) => view.total === 0 ? <EmptyState text={t.none} /> : (
-        <TagsBody view={view} pattern={pattern ?? view.pattern} onPattern={setPattern} show={show} onShow={setShow} search={search} onSearch={setSearch} />
-      )}
-    </Show>
+    {/* No pattern yet means no source has sent a name to name: that is not a refusal. */}
+    {state.kind === 'refused' && state.code === 'not_found' ? <EmptyState text={t.noneYet} /> : (
+      <Show state={state}>
+        {(view) => view.total === 0 ? <EmptyState text={t.none} /> : (
+          <TagsBody view={view} pattern={pattern ?? view.pattern} onPattern={setPattern} show={show} onShow={setShow} search={search} onSearch={setSearch} />
+        )}
+      </Show>
+    )}
     {setup ? (
       <div className="step-foot">
         <a className="btn-2" href="#/setup?step=sources">{t.footBack}</a>
@@ -299,6 +302,7 @@ function PositionCard({ at, column, view, role, meanings, onRole, onMeaning }: {
         {view.levels.map((l) => <option key={l.column} value={l.column}>{l.header}</option>)}
         <option value="">{t.ignore}</option>
       </select>
+      {column.proposal === null ? null : <p className="help">{t.proposed(column.proposal.reason, column.proposal.confidence)}</p>}
       <p className="help">{column.typed ? t.typed(n, column.distinct) : t.position(n, column.distinct)}</p>
       {long && all ? <TextField id={`position-find-${String(n)}`} label={t.findValue(n)} value={find} onChange={setFind} /> : null}
       <div className="position-values" role="group" aria-label={t.valuesOf(n)}>
@@ -307,6 +311,7 @@ function PositionCard({ at, column, view, role, meanings, onRole, onMeaning }: {
             <span className="mono">{column.typed ? t.typedValue(v.value) : v.value}</span>
             <input className="input" aria-label={t.meaningOf(v.value)} value={meanings[v.value] ?? v.meaning} onChange={(e) => { onMeaning(v.value, e.target.value); }} />
             <span className="figure">{units ? (v.unit ?? '') : en.count(v.count)}</span>
+            {v.measure === null ? null : <span className="help" title={v.measure.reason}>{t.measureOf(v.measure.measure, v.measure.unit)}</span>}
           </div>
         ))}
       </div>

@@ -64,9 +64,10 @@ pub(crate) mod run_recovery;
 pub mod run_reload;
 /// The source workers.
 pub(crate) mod run_sources;
+/// Site-wide settings files.
+pub(crate) mod schema_settings;
 /// The site settings.
 pub mod settings;
-/// Site-wide settings files.
 pub(crate) mod site_settings;
 /// The state folder beside the configuration.
 pub mod state;
