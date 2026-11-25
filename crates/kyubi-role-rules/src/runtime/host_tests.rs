@@ -510,3 +510,26 @@ fn a_real_moment_is_the_readings_kept_between_two_times_and_a_longer_one_is_refu
         Err(api::Error::Refused(api::Reason::SpanInvalid))
     );
 }
+
+#[test]
+fn ticks_land_on_every_whole_interval_however_long_a_step_takes() {
+    // Audit N11: the tick a step makes is its wake time rounded down to the interval. Waking
+    // past the next whole interval reaches every one in turn, so no checkpoint boundary is
+    // skipped, whatever a step costs below one interval.
+    let interval = Duration::from_millis(1000);
+    for step_ms in [0_i64, 3, 250, 999] {
+        let mut now = 1_800_000_000_123_i64;
+        let mut last = now.div_euclid(1000);
+        for _ in 0..50 {
+            now += i64::try_from(until_next(now, interval).as_millis()).unwrap();
+            let tick = now.div_euclid(1000);
+            assert_eq!(
+                tick,
+                last + 1,
+                "a whole second was skipped (step {step_ms} ms)"
+            );
+            last = tick;
+            now += step_ms;
+        }
+    }
+}
