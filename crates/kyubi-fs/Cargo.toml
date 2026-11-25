@@ -6,6 +6,10 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+# Test only: the lock stress shared by the crates that hold flock locks.
+test-support = []
+
 [dependencies]
 serde.workspace = true
 sha2.workspace = true
