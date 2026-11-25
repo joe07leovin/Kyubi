@@ -9,6 +9,7 @@ id = "endpoint"
 label = "Endpoint"
 help = "Base HTTP or HTTPS address of the service."
 required = true
+essential = true
 max_bytes = 4096
 default = "http://127.0.0.1:8080/"
 [fields.kind]
@@ -19,6 +20,7 @@ id = "profile"
 label = "Connection profile"
 help = "Path to the reviewed JSON profile."
 required = true
+essential = true
 max_bytes = 4096
 default = "connectors/native-websocket/example/site.json"
 [fields.kind]
@@ -29,6 +31,7 @@ id = "user"
 label = "user reference"
 help = "Credential reference used by this profile."
 required = false
+essential = false
 max_bytes = 4096
 [fields.kind]
 type = "reference"
@@ -38,6 +41,7 @@ id = "password"
 label = "password reference"
 help = "Credential reference used by this profile."
 required = false
+essential = false
 max_bytes = 4096
 [fields.kind]
 type = "reference"
@@ -47,6 +51,7 @@ id = "token"
 label = "token reference"
 help = "Credential reference used by this profile."
 required = false
+essential = false
 max_bytes = 4096
 [fields.kind]
 type = "reference"
@@ -56,6 +61,7 @@ id = "client_id"
 label = "client id reference"
 help = "Credential reference used by this profile."
 required = false
+essential = false
 max_bytes = 4096
 [fields.kind]
 type = "reference"
@@ -65,6 +71,7 @@ id = "client_secret"
 label = "client secret reference"
 help = "Credential reference used by this profile."
 required = false
+essential = false
 max_bytes = 4096
 [fields.kind]
 type = "reference"
@@ -74,6 +81,7 @@ id = "certificate"
 label = "certificate reference"
 help = "Credential reference used by this profile."
 required = false
+essential = false
 max_bytes = 4096
 [fields.kind]
 type = "reference"
@@ -83,6 +91,7 @@ id = "key"
 label = "key reference"
 help = "Credential reference used by this profile."
 required = false
+essential = false
 max_bytes = 4096
 [fields.kind]
 type = "reference"
