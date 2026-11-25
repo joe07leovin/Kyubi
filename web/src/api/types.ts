@@ -531,6 +531,8 @@ export type SetupEdit =
   | { readonly edit: 'contract_table'; readonly output: string; readonly table: string; readonly name: string }
   /** Map one source field (or `level=name`) into a central part (or `part=name`), or unmap it. */
   | { readonly edit: 'source_contract_line'; readonly source: string; readonly field: string; readonly part: string | null }
+  /** Several lines of a source's signed contract at once, one version (a part moved to another field). */
+  | { readonly edit: 'source_contract_lines'; readonly source: string; readonly lines: readonly LineChange[] }
   /** Sign the inbound contract Kyubi proposes for a source, exactly as shown (its digest). */
   | { readonly edit: 'source_contract_proposal'; readonly source: string; readonly digest: string };
 

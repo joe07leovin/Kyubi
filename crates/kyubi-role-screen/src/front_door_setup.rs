@@ -890,6 +890,7 @@ impl Ports {
         if let api::SetupEdit::Open { id } = &edit {
             self.opened(&draft, id, person, now)?;
         } else if let api::SetupEdit::SourceContractLine { source, .. }
+        | api::SetupEdit::SourceContractLines { source, .. }
         | api::SetupEdit::SourceContractProposal { source, .. } = &edit
         {
             // Checked against the contract in force when applied; here only that the source
@@ -998,6 +999,7 @@ impl Ports {
         if matches!(
             edit,
             api::SetupEdit::SourceContractLine { .. }
+                | api::SetupEdit::SourceContractLines { .. }
                 | api::SetupEdit::SourceContractProposal { .. }
         ) {
             return self.change_source_contract(edit, person.as_str());

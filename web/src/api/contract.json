@@ -2237,6 +2237,20 @@
       "source": "example-plc"
     },
     {
+      "edit": "source_contract_lines",
+      "lines": [
+        {
+          "field": "line",
+          "part": "machine"
+        },
+        {
+          "field": "device",
+          "part": null
+        }
+      ],
+      "source": "example-plc"
+    },
+    {
       "digest": "1212121212121212121212121212121212121212121212121212121212121212",
       "edit": "source_contract_proposal",
       "source": "example-plc"

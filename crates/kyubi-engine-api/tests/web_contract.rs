@@ -513,6 +513,7 @@ fn samples() -> serde_json::Value {
             SetupEdit::ContractProposal { output: "example-db".into() },
             SetupEdit::SourceContractLine { source: "example-plc".into(), field: "device".into(), part: Some("machine".into()) },
             SetupEdit::SourceContractLine { source: "example-plc".into(), field: "device=D7".into(), part: Some("machine=P-101".into()) },
+            SetupEdit::SourceContractLines { source: "example-plc".into(), lines: vec![LineChange { field: "line".into(), part: Some("machine".into()) }, LineChange { field: "device".into(), part: None }] },
             SetupEdit::SourceContractProposal { source: "example-plc".into(), digest: "12".repeat(32) },
             SetupEdit::ContractTable { output: "example-db".into(), table: "asset.current".into(), name: "plant_assets".into() },
         ],

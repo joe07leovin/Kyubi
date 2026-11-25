@@ -116,4 +116,21 @@ describe('SourceMap', () => {
     expect(screen.getByText(sm.cameInFoot(2, 2))).toBeTruthy();
     expectAccessible(document.body);
   });
+
+  it('moves a filled part to another field in one pick: both lines, one change', async () => {
+    const user = userEvent.setup();
+    const { fake, node } = engineFor(routes(), <SourceMap source="example-plc" />);
+    render(node);
+    await screen.findByRole('heading', { name: sm.group('tree') });
+    await user.click(row('tree:machine'));
+    const move = screen.getByRole('option', { name: sm.moveTo('Line') });
+    await user.click(move);
+    await waitFor(() => {
+      expect(fake.calls.filter((c) => c.path === '/v1/set-up/review').map((c) => c.body.edit)).toEqual([
+        { edit: 'source_contract_lines', source: 'example-plc', lines: [{ field: 'line', part: 'machine' }, { field: 'device', part: null }] },
+      ]);
+    });
+    // One review, one apply: a single version.
+    await waitFor(() => { expect(fake.calls.filter((c) => c.path === '/v1/set-up/apply')).toHaveLength(1); });
+  });
 });

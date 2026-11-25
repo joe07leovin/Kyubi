@@ -40,6 +40,11 @@ describe('Source map', () => {
     cy.get('[role="option"][data-part="name"]').click();
     cy.contains('[role="status"]', m.signedNow).should('be.visible');
     cy.contains('.map-cite', 'simulated-sparkplug@2').should('not.contain.text', m.notSigned);
+    // Moving the machine to another field is one pick: both lines, one version.
+    row('tree:machine').click();
+    cy.get('[role="option"][data-part="move:edge_node"]').should('contain.text', sm.moveTo('Edge node')).click();
+    cy.contains('.map-cite', 'simulated-sparkplug@3').should('not.contain.text', m.notSigned);
+    row('tree:machine').should('contain.text', 'Edge node');
   });
 
   it('signs the proposal for a source with no contract yet', () => {

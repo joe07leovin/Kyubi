@@ -1599,6 +1599,15 @@ pub enum SetupEdit {
         #[serde(default)]
         part: Option<String>,
     },
+    /// Change several lines of a source's signed inbound contract at once, as one version: a
+    /// part moved from one field to another is one change (the old field unmapped, the new one
+    /// filling it), reviewed and applied whole or not at all.
+    SourceContractLines {
+        /// The source.
+        source: String,
+        /// Each field and the part it now fills (none: unmapped).
+        lines: Vec<crate::LineChange>,
+    },
     /// Sign the inbound contract Kyubi proposes for `source`, exactly as shown. Engine work;
     /// the contract in force (if any) runs until this is applied; a proposal that changed since
     /// it was shown is refused.
@@ -2165,6 +2174,7 @@ impl SetupDraft {
             | SetupEdit::ContractProposal { .. }
             | SetupEdit::ContractTable { .. }
             | SetupEdit::SourceContractLine { .. }
+            | SetupEdit::SourceContractLines { .. }
             | SetupEdit::SourceContractProposal { .. } => {
                 return Err(invalid);
             }
@@ -2220,6 +2230,7 @@ impl SetupDraft {
             | SetupEdit::ContractLines { .. }
             | SetupEdit::ContractProposal { .. }
             | SetupEdit::SourceContractLine { .. }
+            | SetupEdit::SourceContractLines { .. }
             | SetupEdit::SourceContractProposal { .. }
             | SetupEdit::ContractTable { .. }
             | SetupEdit::Sign {} => "",

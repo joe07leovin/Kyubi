@@ -1133,6 +1133,7 @@ export const en = {
       pick: (part: string) => `Source fields for ${part}`,
       fills: (part: string) => `What fills ${part}`,
       goes: (field: string) => `Where ${field} goes`,
+      moveTo: (field: string) => `Take it from ${field} instead`,
       signFirst: 'Sign Kyubi\'s proposal to change its lines here.',
       waiting: 'Waiting',
       waitingCount: (n: number) => `Waiting (${count(n)})`,

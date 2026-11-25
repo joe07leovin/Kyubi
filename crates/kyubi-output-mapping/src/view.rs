@@ -393,6 +393,12 @@ pub enum SourceEdit<'a> {
         /// The central part (or `part=name`).
         part: Option<&'a str>,
     },
+    /// Several lines at once, one version: each field now fills its part (none: unmapped).
+    /// A part moved from one field to another is one such change.
+    Lines {
+        /// The changes, applied in order before the one review.
+        lines: &'a [api::LineChange],
+    },
     /// Sign the proposal shown, by its digest.
     Proposal {
         /// The digest as shown.
@@ -430,6 +436,15 @@ pub fn source_edit(
         SourceEdit::Line { field, part } => {
             let s = signed.ok_or(SourceEditError::Missing)?;
             (s.schema.clone(), with_line(&s.contract, field, *part, by))
+        }
+        SourceEdit::Lines { lines } => {
+            let s = signed.ok_or(SourceEditError::Missing)?;
+            if lines.is_empty() || lines.len() > settings.max_lines {
+                return Err(SourceEditError::Refused(crate::Refused::new(
+                    "no line changes, or more than max_lines",
+                )));
+            }
+            (s.schema.clone(), with_lines(&s.contract, lines, by))
         }
         SourceEdit::Proposal { digest } => {
             let p = proposal.ok_or(SourceEditError::Missing)?;

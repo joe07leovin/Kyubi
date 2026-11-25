@@ -2436,6 +2436,7 @@ impl Plant {
             | SetupEdit::ContractProposal { .. }
             | SetupEdit::ContractTable { .. } => {}
             SetupEdit::SourceContractLine { source, .. }
+            | SetupEdit::SourceContractLines { source, .. }
             | SetupEdit::SourceContractProposal { source, .. } => {
                 let items = Self::named(&state, self.settings.at_ms);
                 if !state.source_contracts.has(&items, source) {
@@ -2499,7 +2500,9 @@ impl Plant {
             }
         } else if matches!(
             edit,
-            SetupEdit::SourceContractLine { .. } | SetupEdit::SourceContractProposal { .. }
+            SetupEdit::SourceContractLine { .. }
+                | SetupEdit::SourceContractLines { .. }
+                | SetupEdit::SourceContractProposal { .. }
         ) {
             // Applied as the engine applies it: reviewed against the contract in force.
             let items = Self::named(&state, self.settings.at_ms);

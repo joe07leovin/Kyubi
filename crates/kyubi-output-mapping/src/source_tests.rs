@@ -705,4 +705,66 @@ fn propose_sign_drift_and_change_a_line_as_the_screens_do() {
         &settings,
     );
     assert!(matches!(bad, Err(SourceEditError::Refused(_))));
+    // Moving a filled part to another field is one change, one version: the signal moves from
+    // the metric to the edge node (which filled the area): both lines change together.
+    let change = |field: &str, part: Option<&str>| kyubi_engine_api::LineChange {
+        field: field.into(),
+        part: part.map(str::to_owned),
+    };
+    let half = [change("edge_node", Some("signal"))];
+    assert!(
+        matches!(
+            source_edit(
+                Some(&v3),
+                None,
+                &SourceEdit::Lines { lines: &half },
+                "a person",
+                &central,
+                &settings
+            ),
+            Err(SourceEditError::Refused(_))
+        ),
+        "one part from two fields is refused whole"
+    );
+    let moved = [change("edge_node", Some("signal")), change("metric", None)];
+    let (v4, change4) = source_edit(
+        Some(&v3),
+        None,
+        &SourceEdit::Lines { lines: &moved },
+        "a person",
+        &central,
+        &settings,
+    )
+    .unwrap();
+    assert_eq!(v4.contract.cite(), "plant-mqtt@4");
+    assert_eq!(change4.before.unwrap(), v3.contract.digest());
+    let line = |c: &Contract, f: &str| c.line.iter().find(|l| l.field == f).map(|l| l.part.clone());
+    assert_eq!(line(&v4.contract, "edge_node").as_deref(), Some("signal"));
+    assert_eq!(line(&v4.contract, "metric"), None);
+    // Nothing, or more lines than a contract may hold, is refused.
+    assert!(
+        source_edit(
+            Some(&v4),
+            None,
+            &SourceEdit::Lines { lines: &[] },
+            "a person",
+            &central,
+            &settings
+        )
+        .is_err()
+    );
+    let many: Vec<_> = (0..=settings.max_lines)
+        .map(|i| change(&format!("f{i}"), None))
+        .collect();
+    assert!(
+        source_edit(
+            Some(&v4),
+            None,
+            &SourceEdit::Lines { lines: &many },
+            "a person",
+            &central,
+            &settings
+        )
+        .is_err()
+    );
 }

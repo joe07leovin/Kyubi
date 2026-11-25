@@ -582,5 +582,33 @@ mod source_contract_walk {
         );
         // The Sparkplug-shaped source still shows its broken tags; it was not touched.
         assert_eq!(after.sources[1].broken_total, 2);
+        // Moving the Sparkplug source's machine from the device to the edge node is one change:
+        // both lines, one version; half of it (a part from two fields) is refused, nothing changes.
+        let sp = after.sources[1].source.clone();
+        let line = |field: &str, part: Option<&str>| kyubi_engine_api::LineChange {
+            field: field.into(),
+            part: part.map(str::to_owned),
+        };
+        let half = change(
+            &plant,
+            SetupEdit::SourceContractLines {
+                source: sp.clone(),
+                lines: vec![line("edge_node", Some("machine"))],
+            },
+        );
+        assert!(matches!(half, Progress::Failed { .. }), "{half:?}");
+        let moved = change(
+            &plant,
+            SetupEdit::SourceContractLines {
+                source: sp.clone(),
+                lines: vec![line("edge_node", Some("machine")), line("device", None)],
+            },
+        );
+        assert!(matches!(moved, Progress::Complete { .. }), "{moved:?}");
+        let now = sources(&plant);
+        let one = &now.sources[1];
+        assert_eq!(one.contract.as_ref().unwrap().cite, format!("{sp}@2"));
+        let machine = one.rows.iter().find(|r| r.part == "machine").unwrap();
+        assert_eq!(machine.field.as_deref(), Some("edge_node"));
     }
 }

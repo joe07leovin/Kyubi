@@ -188,6 +188,9 @@ impl Sources {
                     part: part.as_deref(),
                 },
             ),
+            SetupEdit::SourceContractLines { source, lines } => {
+                (source, SourceEdit::Lines { lines })
+            }
             SetupEdit::SourceContractProposal { source, digest } => {
                 (source, SourceEdit::Proposal { digest })
             }

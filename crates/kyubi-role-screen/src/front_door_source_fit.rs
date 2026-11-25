@@ -246,6 +246,9 @@ impl Ports {
                     part: part.as_deref(),
                 },
             ),
+            api::SetupEdit::SourceContractLines { source, lines } => {
+                (source, SourceEdit::Lines { lines })
+            }
             api::SetupEdit::SourceContractProposal { source, digest } => {
                 (source, SourceEdit::Proposal { digest })
             }

@@ -22,6 +22,8 @@ const m = en.map;
 const sm = en.map.source;
 const words: MapRowWords = { needed: m.needed, yours: m.yours, eg: m.eg, guess: m.guess };
 const fits = (from: string, into: string) => from === into || (from === 'integer' && into === 'number');
+/** A picker choice that moves the row's part to another field (ids of parts never hold it). */
+const MOVE = 'move:';
 
 export function SourceMap({ source }: { readonly source: string }) {
   const [polled, reload] = usePoll((client, signal) => client.sourceContracts(signal), 'source-contracts');
@@ -76,10 +78,15 @@ function SourcePage({ view, reload, crumb }: { readonly view: SourceContractView
   const pick = (r: SourceMapRow, id: string) => {
     const key = keyOf(r);
     close(key, true);
-    // A fed row changes the part its field fills (or unmaps it); an empty row takes a field.
+    // A fed row changes the part its field fills (or unmaps it), or moves its part to another
+    // field: one change, both lines (the old field unmapped), one version. An empty row takes
+    // a field.
+    const moveTo = id.startsWith(MOVE) ? id.slice(MOVE.length) : null;
     const edit = r.field === null
       ? (id === '' ? null : { edit: 'source_contract_line' as const, source: view.source, field: id, part: r.part })
-      : { edit: 'source_contract_line' as const, source: view.source, field: r.field, part: id === '' ? null : id };
+      : moveTo !== null
+        ? { edit: 'source_contract_lines' as const, source: view.source, lines: [{ field: moveTo, part: r.part }, { field: r.field, part: null }] }
+        : { edit: 'source_contract_line' as const, source: view.source, field: r.field, part: id === '' ? null : id };
     if (edit !== null) { submit(edit, () => { setSaid(m.signedNow); }); }
   };
 
@@ -87,7 +94,11 @@ function SourcePage({ view, reload, crumb }: { readonly view: SourceContractView
     const key = keyOf(r);
     const options: PickerOption[] = r.field === null
       ? view.fields.filter((f) => !fed.has(f.name) && fits(f.kind, partKind(r.part))).map((f) => ({ id: f.name, label: fieldWords(f.name), example: null }))
-      : [...view.parts.filter((p) => fits(kindOf(r.field ?? ''), p.kind)).map((p) => ({ id: p.name, label: m.part(p.name), example: null })), { id: '', label: sm.none, apart: true }];
+      : [
+          ...view.parts.filter((p) => fits(kindOf(r.field ?? ''), p.kind)).map((p) => ({ id: p.name, label: m.part(p.name), example: null })),
+          ...view.fields.filter((f) => f.name !== r.field && fits(f.kind, partKind(r.part))).map((f, index) => ({ id: `${MOVE}${f.name}`, label: sm.moveTo(fieldWords(f.name)), example: null, apart: index === 0 })),
+          { id: '', label: sm.none, apart: true },
+        ];
     const guess = r.field !== null && !r.decided ? `${sm.guess}. ${m.confirm}` : null;
     return (
       <MapRow
