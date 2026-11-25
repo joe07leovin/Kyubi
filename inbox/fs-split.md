@@ -32,3 +32,7 @@ AFFECTED RUN PASSED: base origin/main, 133 crates, head 4f171b42
 ```
 
 - Preserved mini runner commits fa930898 and d71be5f6 in GitHub coord history.
+
+## 2026-11-25 22:29 PUSHED main-work/audit-n11 fbf4b1f9
+- Test-only baseline for persisted document admission after restart: with one stored version and a one-document budget, a second upload must be refused before storing its bytes or receipt.
+- Queued on the mini for fail-before evidence. The N10 fix remains local pending its own failing regression run.
