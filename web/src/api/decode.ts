@@ -1,7 +1,7 @@
 // The one checked boundary: every byte from the engine is parsed here into the types in
 // types.ts or refused. Type assertions are allowed in this file only, and only after a check.
 import type { DraftCertificate,
-  NamePattern, PatternPosition, PatternValue, PatternColumn, PatternRow, TagPatternView, SyntaxToken, SyntaxDiagnostic, SyntaxSuggestion, SyntaxView,
+  NamePattern, PatternPosition, PatternValue, PatternColumn, MeasureProposal, PositionProposal, PatternRow, TagPatternView, SyntaxToken, SyntaxDiagnostic, SyntaxSuggestion, SyntaxView,
   GroupBy,
   NameGroup,
   NameGroupsView,
@@ -311,8 +311,10 @@ const meanings: Decoder<Readonly<Record<string, string>>> = (value, path) => {
 };
 const patternPosition = object<PatternPosition>({ role: text, typed: flag, meanings });
 export const namePattern = object<NamePattern>({ separator: text, positions: list(patternPosition) });
-const patternValue = object<PatternValue>({ value: text, meaning: text, count, unit: nullable(text) });
-const patternColumn = object<PatternColumn>({ role: text, typed: flag, distinct: count, values: list(patternValue), not_shown: count });
+const measureProposal = object<MeasureProposal>({ measure: text, unit: nullable(text), reason: text });
+const positionProposal = object<PositionProposal>({ role: text, reason: text, confidence: text });
+const patternValue = object<PatternValue>({ value: text, meaning: text, count, unit: nullable(text), measure: nullable(measureProposal) });
+const patternColumn = object<PatternColumn>({ role: text, typed: flag, distinct: count, values: list(patternValue), not_shown: count, proposal: nullable(positionProposal) });
 const patternRow = object<PatternRow>({ tag: tagRef, name: text, placed: flag, fits: flag, place: list(text), why: text, last: nullable(text), at_ms: nullable(count) });
 export const tagPatternView = object<TagPatternView>({
   view: text,

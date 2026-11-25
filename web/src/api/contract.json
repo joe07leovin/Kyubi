@@ -1890,12 +1890,18 @@
       {
         "distinct": 1,
         "not_shown": 0,
+        "proposal": {
+          "confidence": "medium",
+          "reason": "few values (1): an area",
+          "role": "area"
+        },
         "role": "area",
         "typed": false,
         "values": [
           {
             "count": 298,
             "meaning": "Packing 2",
+            "measure": null,
             "unit": null,
             "value": "PK2"
           }
@@ -1904,12 +1910,14 @@
       {
         "distinct": 186,
         "not_shown": 3,
+        "proposal": null,
         "role": "equipment",
         "typed": true,
         "values": [
           {
             "count": 64,
             "meaning": "Pump",
+            "measure": null,
             "unit": null,
             "value": "P"
           }
@@ -1918,12 +1926,22 @@
       {
         "distinct": 9,
         "not_shown": 0,
+        "proposal": {
+          "confidence": "high",
+          "reason": "the last part of every name: what is measured",
+          "role": "signal"
+        },
         "role": "signal",
         "typed": false,
         "values": [
           {
             "count": 120,
             "meaning": "speed",
+            "measure": {
+              "measure": "speed",
+              "reason": "the dictionary reads speed",
+              "unit": "rpm"
+            },
             "unit": "rpm",
             "value": "SPD"
           }

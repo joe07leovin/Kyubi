@@ -3185,11 +3185,17 @@ fn site_tags_reads_the_naming_pattern_places_all_that_fit_as_one_group_and_undoe
             .as_deref(),
         Some("rpm")
     );
-    // The person's meanings: what fits is placed where its name says.
+    // Kyubi preselects the level it proposes for each position; the person confirms or changes.
     assert!(
-        first.pattern.positions.iter().all(|p| p.role.is_empty()),
-        "only a person says which level"
+        first
+            .pattern
+            .positions
+            .iter()
+            .zip(&first.positions)
+            .all(|(chosen, read)| Some(&chosen.role) == read.proposal.as_ref().map(|p| &p.role)),
+        "each position starts at its proposal"
     );
+    // The person's meanings: what fits is placed where its name says.
     let mut pattern = first.pattern.clone();
     for (position, level) in
         pattern
@@ -3507,4 +3513,91 @@ fn register_proposals_are_confirmed_changed_and_kept_as_a_pack() {
         view = register_map(&ports);
     }
     check(view);
+}
+
+/// Site › Tags on Sparkplug-style names (EXAMPLE values) with the naming and dictionary
+/// packs: each position comes preselected at the level Kyubi proposes, with its
+/// reason and confidence, and the measure position's values carry the dictionary's measure
+/// and unit.
+#[test]
+fn site_tags_preselects_each_position_and_reads_the_measures() {
+    let dir = TempDir::new().unwrap();
+    // The fixture selects the naming and dictionary packs.
+    let config = stored_prefill(dir.path());
+    let schema = kyubi_collector::workspace::load(&config)
+        .unwrap()
+        .context
+        .mapping_schema()
+        .unwrap();
+    let mut rows = kyubi_mapping_csv::read_mapping_with(&schema, &mapping_bytes(&config)).unwrap();
+    let signals = [
+        "PV",
+        "busVoltage",
+        "frequency",
+        "actuDayRunTime",
+        "pHValue",
+        "PV",
+    ];
+    let machines = ["DEV1", "DEV2", "MAA2"];
+    for (i, row) in rows.iter_mut().enumerate() {
+        row.tag_name = format!(
+            "Group/Site/PLC1/AREA3/{}/{}",
+            machines[i % machines.len()],
+            signals[i / machines.len() % signals.len()]
+        );
+        row.uom = String::new();
+    }
+    let file = dir.path().join("sparkplug.csv");
+    let metadata = kyubi_context::mapping_revision::ExportMetadata {
+        base_digest: kyubi_collector::mapping_commit::head_digest(&kyubi_collector::state::store(
+            &config,
+        ))
+        .unwrap(),
+        captured_at: "2025-11-17T00:00:00Z".into(),
+    };
+    std::fs::write(
+        &file,
+        kyubi_mapping_csv::write_mapping_with_metadata(&schema, &rows, Some(&metadata)).unwrap(),
+    )
+    .unwrap();
+    import(&config, &file, "setup");
+    let ports = ports(&config);
+    let view = tag_pattern(&ports, None, api::TagShow::All);
+    assert!(!view.levels.is_empty());
+    let roles: Vec<&str> = view.positions.iter().map(|p| p.role.as_str()).collect();
+    assert_eq!(roles[1..], ["site", "", "area", "equipment", "signal"]);
+    let chosen: Vec<&str> = view
+        .pattern
+        .positions
+        .iter()
+        .map(|p| p.role.as_str())
+        .collect();
+    assert_eq!(chosen, roles, "the proposal is preselected in the pattern");
+    for position in &view.positions {
+        let proposal = position.proposal.as_ref().unwrap();
+        assert!(!proposal.reason.is_empty() && !proposal.confidence.is_empty());
+    }
+    let measure = |value: &str| {
+        view.positions[5]
+            .values
+            .iter()
+            .find(|v| v.value == value)
+            .and_then(|v| v.measure.clone())
+            .map(|m| (m.measure, m.unit))
+    };
+    assert_eq!(
+        measure("frequency"),
+        Some(("frequency".into(), Some("Hz".into())))
+    );
+    assert_eq!(
+        measure("busVoltage"),
+        Some(("voltage".into(), Some("V".into())))
+    );
+    assert_eq!(measure("pHValue"), Some(("ph".into(), Some("pH".into()))));
+    assert_eq!(
+        measure("actuDayRunTime").map(|m| m.0),
+        Some("duration".into())
+    );
+    assert_eq!(measure("PV").map(|m| m.0), Some("reading".into()));
+    assert!(view.positions[4].values.iter().all(|v| v.measure.is_none()));
 }

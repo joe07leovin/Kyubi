@@ -302,6 +302,11 @@ impl Ontology {
             .map(|t| t.name.clone())
     }
 
+    /// The column the dictionary binds a signal's sort to (`signal_sort`), empty when none.
+    pub fn sort_field(&self) -> &str {
+        &self.bindings.sort
+    }
+
     /// The property for a signal, if sure: its unit first, then its name (`Temperature`,
     /// `LevelHigh`, `Running`), then the classification-code first letter of a tag such as `LT-101` or `FIC201`.
     pub fn suggest_property(&self, unit: Option<&str>, signal_name: &str) -> Option<String> {
