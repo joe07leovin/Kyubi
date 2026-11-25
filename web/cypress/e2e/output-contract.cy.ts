@@ -16,7 +16,11 @@ describe('Output contract', () => {
     // The first field takes `site`; map it from `area` instead.
     cy.get('.contract-map select').first().select('area');
     cy.contains('button', c.save).click();
-    // The engine answers: saved as the next version, or its refusal in plain words.
+    // The simulator applies the change: the map shows the contract's next version.
     cy.get('.contract [role="status"]').should('be.visible');
+    cy.contains(c.cite('simulated-output@2')).should('be.visible');
+    // What arrived is read only when asked, newest first.
+    cy.contains('button', c.arrived.read).click();
+    cy.get('.arrived-rows li').should('have.length.greaterThan', 0);
   });
 });

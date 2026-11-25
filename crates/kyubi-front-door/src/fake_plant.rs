@@ -84,6 +84,8 @@ struct State {
     setup_reviews: BTreeMap<[u8; 32], (Caller, SetupEdit, Digest)>,
     /// Schema packs a person uploaded (their texts), offered beside the shipped ones.
     company_schemas: Vec<String>,
+    /// Contract changes applied to the simulated outputs.
+    contracts: crate::fake_contracts::Edits,
     jobs: BTreeMap<Name, (Caller, Progress)>,
     next_job: u64,
     /// Decisions on the EXAMPLE documents: version → (confirmed, by).
@@ -389,6 +391,7 @@ impl Plant {
                 setup: SetupDraft::default(),
                 setup_reviews: BTreeMap::new(),
                 company_schemas: Vec::new(),
+                contracts: crate::fake_contracts::Edits::default(),
                 jobs: BTreeMap::new(),
                 next_job: 1,
                 documents: BTreeMap::new(),
@@ -581,7 +584,7 @@ impl Plant {
         let at = self.settings.at_ms;
         match query {
             LookQuery::OutputContracts {} => {
-                crate::fake_contracts::view().map(LookReply::OutputContracts)
+                crate::fake_contracts::edited(&state.contracts).map(LookReply::OutputContracts)
             }
             LookQuery::OutputArrived { output, after } => {
                 crate::fake_contracts::arrived(output, after.as_deref())
@@ -2492,6 +2495,18 @@ impl Plant {
                         ok: true,
                         cause: None,
                     })
+                }
+                SetupEdit::ContractLine {
+                    output,
+                    field,
+                    part,
+                } => {
+                    state.contracts.line(output, field, part.as_deref());
+                    state.setup.clone()
+                }
+                SetupEdit::ContractProposal { output } => {
+                    state.contracts.proposal(output);
+                    state.setup.clone()
                 }
                 SetupEdit::SchemaUpload { text } => {
                     let pack = Self::schema_check(&state.company_schemas, text)

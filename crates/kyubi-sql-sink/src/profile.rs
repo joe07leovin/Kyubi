@@ -479,6 +479,14 @@ impl<D: Database> Planned<D> {
 }
 #[async_trait]
 impl<D: Database> Database for Planned<D> {
+    // Read-only catalog and read-back queries reach the driver unchanged: describing the target
+    // for the mapping contract asks them through this plan.
+    async fn query(&mut self, sql: &str, params: &[Param]) -> Result<Option<String>, Error> {
+        self.driver.query(sql, params).await
+    }
+    async fn scalar(&mut self, sql: &str) -> Result<Option<String>, Error> {
+        self.driver.scalar(sql).await
+    }
     async fn arrived(
         &mut self,
         limit: std::num::NonZeroUsize,
@@ -528,7 +536,8 @@ impl<D: Database> Database for Planned<D> {
         if lines == self.lines.as_slice() {
             return Ok(());
         }
-        self.layout = crate::mapped::apply(&self.proposal, lines)?;
+        // A table keeps writing a column no line maps: its NOT NULL columns refuse a gap.
+        self.layout = crate::mapped::reshape(&self.proposal, lines, crate::mapped::Unmapped::Keep)?;
         self.lines = lines.to_vec();
         // A column the lines name for the first time is added to the readings table.
         self.prepare().await

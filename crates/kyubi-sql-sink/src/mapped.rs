@@ -20,14 +20,32 @@ fn column(field: &str) -> &str {
     field.rsplit_once('.').map_or(field, |(_, c)| c)
 }
 
+/// What happens to a column carrying a central part that no line maps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unmapped {
+    /// Not written: a payload or line output simply leaves the field out.
+    Drop,
+    /// Written under its layout name: a table's existing column may refuse a missing value,
+    /// so a row is never sent in a shape the table rejects.
+    Keep,
+}
+
 /// The layout written under `lines`: each column carrying a central part takes the name its
 /// line gives (a new name is added to an existing table, nullable); a column carrying a
-/// central part no line maps is not written. Columns that are not central parts (the sealed
-/// evidence, log, position) always stay.
+/// central part no line maps is dropped or kept, as `unmapped` says. Columns that are not
+/// central parts (the sealed evidence, log, position) always stay.
 ///
 /// # Errors
 /// A line names a column twice, or an empty or unsafe column name.
 pub fn apply(layout: &Layout, lines: &[MappedLine]) -> Result<Layout, Error> {
+    reshape(layout, lines, Unmapped::Drop)
+}
+
+/// [`apply`], choosing what happens to an unmapped central part.
+///
+/// # Errors
+/// As [`apply`].
+pub fn reshape(layout: &Layout, lines: &[MappedLine], unmapped: Unmapped) -> Result<Layout, Error> {
     if lines.is_empty() {
         return Ok(layout.clone());
     }
@@ -64,7 +82,7 @@ pub fn apply(layout: &Layout, lines: &[MappedLine]) -> Result<Layout, Error> {
                 }
                 true
             }
-            None => false,
+            None => unmapped == Unmapped::Keep,
         }
     });
     for c in &out.column {
@@ -148,12 +166,17 @@ mod tests {
     }
 
     #[test]
-    fn sql_rows_take_the_column_a_changed_line_names() {
+    fn sql_rows_take_the_column_a_changed_line_names_and_keep_the_rest() {
         let layout = Layout::parse(include_str!("../layouts/default.toml")).unwrap();
-        let before = apply(&layout, &lines("reading.point")).unwrap().names();
-        let after = apply(&layout, &lines("reading.tag")).unwrap().names();
+        let keep = |l: &[MappedLine]| reshape(&layout, l, Unmapped::Keep).unwrap().names();
+        let (before, after) = (keep(&lines("reading.point")), keep(&lines("reading.tag")));
         assert!(before.contains(",point,") && !before.contains(",tag,"));
         assert!(after.contains(",tag,") && !after.contains(",point,"));
+        // No line for site or quality: a table still gets them (its NOT NULL columns need them).
+        assert!(
+            after.contains(",site,") && after.contains(",quality,"),
+            "{after}"
+        );
     }
 
     #[test]
