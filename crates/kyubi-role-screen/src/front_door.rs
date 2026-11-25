@@ -1104,10 +1104,16 @@ impl Ports {
         fresh.identity = (fresh.folders == folders).then_some(identity);
         let fresh = Arc::new(fresh);
         self.visit(fresh.rows.len());
+        // The learning engine reads signals by the words of the mapping just read; it starts
+        // again only when those change, not for every rebuild (a settings revision).
+        let bindings = crate::front_door_learning::bindings(&fresh.rows);
+        let before = cached
+            .as_ref()
+            .map(|p| crate::front_door_learning::bindings(&p.rows));
         *cached = Some(fresh.clone());
-        // The learning engine reads signals by the words of the mapping just read.
-        self.reads
-            .bind(crate::front_door_learning::bindings(&fresh.rows));
+        if before.as_ref() != Some(&bindings) {
+            self.reads.bind(bindings);
+        }
         Ok(fresh)
     }
 
