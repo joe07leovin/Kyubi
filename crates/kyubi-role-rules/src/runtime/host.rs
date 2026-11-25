@@ -90,6 +90,14 @@ impl Start for Prepared {
                             }
                         };
                     let interval = running.interval();
+                    // Ended and joined once the bus has stopped.
+                    let watchdog = match running.watchdog() {
+                        Ok(watchdog) => Some(watchdog),
+                        Err(error) => {
+                            tracing::warn!("rules runtime: no watchdog: {error}");
+                            None
+                        }
+                    };
                     loop {
                         tokio::select! {
                             () = stop.cancelled() => break,
@@ -102,7 +110,11 @@ impl Start for Prepared {
                             tracing::warn!("rules runtime: {error:#}");
                         }
                     }
-                    let _ = finished.send(running.close().await);
+                    let closed = running.close().await;
+                    if let Some(watchdog) = watchdog {
+                        watchdog.end();
+                    }
+                    let _ = finished.send(closed);
                 });
             });
         Box::pin(async move {
@@ -116,6 +128,22 @@ impl Start for Prepared {
                     .map_err(|_| anyhow::anyhow!("the rules runtime stopped"))?
             }) as BoxFuture<()>)
         })
+    }
+}
+
+/// The bus's watchdog thread, and the sender whose drop ends it.
+struct Watchdog {
+    alive: std::sync::mpsc::Sender<()>,
+    thread: std::thread::JoinHandle<()>,
+}
+
+impl Watchdog {
+    /// End the watchdog and wait for its thread.
+    fn end(self) {
+        drop(self.alive);
+        if self.thread.join().is_err() {
+            tracing::warn!("rules runtime: the watchdog thread panicked");
+        }
     }
 }
 
@@ -136,6 +164,10 @@ pub(crate) struct Running {
     formulas: Option<kyubi_wal::WalReader>,
     /// The outputs listed for the formula results.
     formula_outputs: Option<kyubi_collector::run_kokonoe::KokonoeTasks>,
+    /// One engine call longer than this is said by the watchdog.
+    stall: Duration,
+    /// Shutdown waits this long for each engine to finish.
+    finish: Duration,
 }
 
 /// The rules log as the bus holds it: the engine's own log, closed on stop.
@@ -230,13 +262,12 @@ impl Running {
             super::EngineLimits::load(config)?,
         );
         let mut bus = kyubi_engine::Bus::new();
-        let rules_reader = writer.reader();
-        bus.register(Box::new(rules), Box::new(RulesLog(writer)))
-            .map_err(|e| anyhow::anyhow!("{e}"))?;
-        // The health guard: a keep engine, the bus's governor, sealing what it sees and does in
-        // its own log beside the rules log.
+        // The health guard first (audit N08): a keep engine and the bus's governor, stepped
+        // before the engines it governs, sealing what it sees and does in its own log beside
+        // the rules log.
         let health = kyubi_health::settings::Settings::for_config(config)?;
         let budget = health.engine;
+        let times = health.bus_times()?;
         let health_dir = rules_dir.join("health");
         std::fs::create_dir_all(&health_dir)?;
         let health_log =
@@ -254,6 +285,9 @@ impl Running {
         bus.register(Box::new(guard), Box::new(RulesLog(health_log)))
             .map_err(|e| anyhow::anyhow!("{e}"))?;
         bus.govern("health").map_err(|e| anyhow::anyhow!("{e}"))?;
+        let rules_reader = writer.reader();
+        bus.register(Box::new(rules), Box::new(RulesLog(writer)))
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
         // The formula engine, when the site binds formulas: its results in their own log.
         let formulas = match super::formulas::engine(
             config,
@@ -285,6 +319,8 @@ impl Running {
             rules: rules_reader,
             formulas,
             formula_outputs: None,
+            stall: Duration::from_millis(times.stall_ms.get()),
+            finish: Duration::from_millis(times.finish_ms.get()),
         };
         running.refresh_readers();
         running
@@ -415,7 +451,44 @@ impl Running {
                 }
             }
         }
-        self.bus.stop().await.map_err(|e| anyhow::anyhow!("{e}"))
+        // Each engine gets the settings' time to finish; one that does not is said and its log
+        // and every later one still close.
+        let finish = self.finish;
+        let deadline: &dyn Fn() -> kyubi_engine::EngineFuture<'static, ()> =
+            &move || Box::pin(tokio::time::sleep(finish));
+        self.bus
+            .stop_within(Some(deadline))
+            .await
+            .map_err(|e| anyhow::anyhow!("{e}"))
+    }
+
+    /// Watch the bus from its own thread: while one engine has been in a single call for longer
+    /// than the settings' stall time, say which engine and which call, once per stall time. The
+    /// thread ends when the returned sender is dropped (the host's thread ends).
+    fn watchdog(&self) -> std::io::Result<Watchdog> {
+        let (alive, ended) = std::sync::mpsc::channel::<()>();
+        let watch = self.bus.watch();
+        let stall = self.stall;
+        let thread = std::thread::Builder::new()
+            .name("rules-watchdog".into())
+            .spawn(move || {
+                // Woken by the host ending, or once per stall time to look.
+                while let Err(std::sync::mpsc::RecvTimeoutError::Timeout) =
+                    ended.recv_timeout(stall)
+                {
+                    if let Some(busy) = watch.busy()
+                        && busy.since.elapsed() >= stall
+                    {
+                        tracing::warn!(
+                            engine = %busy.engine,
+                            call = busy.call,
+                            seconds = busy.since.elapsed().as_secs(),
+                            "an engine has not returned from one call; the bus waits for it"
+                        );
+                    }
+                }
+            })?;
+        Ok(Watchdog { alive, thread })
     }
 }
 
