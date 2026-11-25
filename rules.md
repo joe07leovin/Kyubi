@@ -9,6 +9,10 @@
 4. Windows/PowerShell, pinned toolchain. Set CARGO_INCREMENTAL=0, CARGO_BUILD_JOBS=2,
    KYUBI_SKIP_DOCKER_TESTS=1, KYUBI_TEST_PLUGIN_PYTHON=<path to python.exe>. Run cargo fmt --check, clippy -D warnings on touched crates,
    and the tests for touched code. No full-workspace or ignored tests unless the task says so.
+   Mac mini disk rule: reuse the lane's existing checkout (~/kyubi-audit, ~/kyubi-seed or
+   ~/kyubi-fs-split); switch branches there. Never create another checkout or target folder,
+   and never set a new CARGO_TARGET_DIR. Check df before building. Below 150 GB free, run
+   cargo clean in your own lane's folder before the build; never clean another lane.
 5. One commit per task. Stage only the task's files. No AI or Claude co-author/session lines in commit messages.
 6. Stop and set STUCK only when the same check fails twice with the same error AND you have no
    new fix to try. If you know the cause and the next fix, apply it and continue. A new error, or

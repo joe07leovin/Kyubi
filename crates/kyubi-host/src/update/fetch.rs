@@ -31,77 +31,182 @@ pub fn source_of(settings: &Settings) -> anyhow::Result<Source> {
     }
 }
 
-/// A folder holding the release: the source folder itself, or a fresh download of it.
-pub fn fetch(source: &Source, places: &Places, settings: &Settings) -> anyhow::Result<PathBuf> {
-    match source {
-        Source::Folder(folder) => Ok(folder.clone()),
-        Source::Https(base) => download(base, places, settings),
+/// A source folder, or owned temporary files that remain leased until their caller finishes.
+pub struct ReleaseFolder {
+    folder: PathBuf,
+    _storage: Option<super::fetch_storage::Client>,
+}
+impl ReleaseFolder {
+    pub fn local(folder: PathBuf) -> Self {
+        Self {
+            folder,
+            _storage: None,
+        }
+    }
+    pub fn path(&self) -> &Path {
+        &self.folder
     }
 }
 
-fn download(base: &str, places: &Places, settings: &Settings) -> anyhow::Result<PathBuf> {
+/// Download without changing the installed version. Temporary storage has one owner.
+pub fn fetch(
+    source: &Source,
+    places: &Places,
+    settings: &Settings,
+) -> anyhow::Result<ReleaseFolder> {
+    match source {
+        Source::Folder(folder) => Ok(ReleaseFolder::local(folder.clone())),
+        Source::Https(base) => {
+            let client = reqwest::Client::builder()
+                .https_only(true)
+                .connect_timeout(std::time::Duration::from_millis(
+                    settings.fetch.connect_ms.get(),
+                ))
+                .build()?;
+            download(base, places, settings, client, None)
+        }
+    }
+}
+
+fn download(
+    base: &str,
+    places: &Places,
+    settings: &Settings,
+    client: reqwest::Client,
+    storage: Option<super::fetch_storage::Client>,
+) -> anyhow::Result<ReleaseFolder> {
     let folder = places.root.join(STATE_DIR).join("download");
-    let _ = std::fs::remove_dir_all(&folder);
-    kyubi_fs::create_dir_durable(&folder)?;
+    let mut storage = match storage {
+        Some(storage) => storage,
+        None => super::fetch_storage::Client::disk(folder.clone(), settings.fetch.storage_queue)?,
+    };
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
-    let client = reqwest::Client::builder().https_only(true).build()?;
-    runtime.block_on(async {
-        get(
-            &client,
-            &format!("{base}/{MANIFEST}"),
-            &folder.join(MANIFEST),
-            settings.manifest_bytes,
-        )
-        .await?;
-        get(
-            &client,
-            &format!("{base}/{SIGNATURE}"),
-            &folder.join(SIGNATURE),
-            64,
-        )
-        .await?;
-        // Nothing the manifest says is used before its signature verifies.
-        let trust = release::Trust::new(
-            &settings.keys,
-            settings.manifest_bytes,
-            settings.program_bytes,
-        )
-        .map_err(anyhow::Error::new)?;
-        let manifest = release::signed_manifest(&folder, &trust).map_err(anyhow::Error::new)?;
-        get(
-            &client,
-            &format!("{base}/{}", manifest.program),
-            &folder.join(&manifest.program),
-            manifest.size,
-        )
-        .await
-    })?;
-    Ok(folder)
+    let result = runtime.block_on(async {
+        let budget = std::time::Duration::from_millis(settings.fetch.total_ms.get());
+        let until = tokio::time::Instant::now()
+            .checked_add(budget)
+            .ok_or_else(|| anyhow::anyhow!("fetch total budget cannot be represented"))?;
+        match tokio::time::timeout_at(until, transfer(base, settings, &client, &storage)).await {
+            Ok(result) => result,
+            Err(_) => anyhow::bail!(
+                "fetch total time budget exceeded ({} ms)",
+                settings.fetch.total_ms
+            ),
+        }
+    });
+    // DNS may use Tokio's blocking pool. Its in-flight OS call cannot be interrupted;
+    // dropping a runtime normally waits for it, defeating the captured total deadline.
+    runtime.shutdown_background();
+    match result {
+        Ok(()) => Ok(ReleaseFolder {
+            folder,
+            _storage: Some(storage),
+        }),
+        Err(error) => {
+            storage.cancel();
+            let state = if storage.is_finished() {
+                "temporary cleanup finished"
+            } else {
+                "temporary cleanup requested; any owned files remain leased until I/O and cleanup finish"
+            };
+            Err(error.context(state))
+        }
+    }
 }
 
-/// One file, at most `cap` bytes, written as it arrives.
-async fn get(client: &reqwest::Client, url: &str, to: &Path, cap: u64) -> anyhow::Result<()> {
-    use std::io::Write as _;
-    let mut response = client
-        .get(url)
-        .send()
-        .await
-        .with_context(|| format!("cannot fetch {url}"))?
-        .error_for_status()?;
+async fn transfer(
+    base: &str,
+    settings: &Settings,
+    client: &reqwest::Client,
+    storage: &super::fetch_storage::Client,
+) -> anyhow::Result<()> {
+    use super::fetch_storage::{Action, Answer};
+    storage.call(Action::Prepare).await?;
+    get(
+        client,
+        base,
+        MANIFEST,
+        settings.manifest_bytes,
+        settings,
+        storage,
+    )
+    .await?;
+    // Ed25519 signatures have a fixed 64-byte format; this is not an operating limit.
+    get(client, base, SIGNATURE, 64, settings, storage).await?;
+    let trust = release::Trust::new(
+        &settings.keys,
+        settings.manifest_bytes,
+        settings.program_bytes,
+    )?;
+    let Answer::Manifest(manifest) = storage.call(Action::Verify(trust)).await? else {
+        anyhow::bail!("download storage returned no verified manifest");
+    };
+    get(
+        client,
+        base,
+        &manifest.program,
+        manifest.size,
+        settings,
+        storage,
+    )
+    .await
+}
+
+async fn idle<T>(
+    settings: &Settings,
+    future: impl std::future::Future<Output = T>,
+) -> anyhow::Result<T> {
+    tokio::time::timeout(
+        std::time::Duration::from_millis(settings.fetch.idle_ms.get()),
+        future,
+    )
+    .await
+    .map_err(|_| {
+        anyhow::anyhow!(
+            "fetch idle time budget exceeded ({} ms)",
+            settings.fetch.idle_ms
+        )
+    })
+}
+
+/// Streaming byte admission before bounded, serial blocking writes. Only the total
+/// deadline governs slow local storage; idle measures network progress, not disk speed.
+async fn get(
+    client: &reqwest::Client,
+    base: &str,
+    name: &str,
+    cap: u64,
+    settings: &Settings,
+    storage: &super::fetch_storage::Client,
+) -> anyhow::Result<()> {
+    use super::fetch_storage::Action;
+    let mut response = idle(settings, client.get(format!("{base}/{name}")).send())
+        .await?
+        .map_err(|error| error.without_url())
+        .context("download request failed")?
+        .error_for_status()
+        .map_err(|error| error.without_url())?;
     anyhow::ensure!(
         response.content_length().is_none_or(|n| n <= cap),
-        "{url} is larger than the settings allow"
+        "download exceeds its byte cap"
     );
-    let mut file = std::fs::File::create(to)?;
+    storage.call(Action::Open(name.to_owned())).await?;
     let mut received = 0_u64;
-    while let Some(chunk) = response.chunk().await? {
-        received += chunk.len() as u64;
-        anyhow::ensure!(received <= cap, "{url} is larger than the settings allow");
-        file.write_all(&chunk)?;
+    while let Some(chunk) = idle(settings, response.chunk())
+        .await?
+        .map_err(|error| error.without_url())?
+    {
+        received = received
+            .checked_add(u64::try_from(chunk.len())?)
+            .ok_or_else(|| anyhow::anyhow!("download byte count overflow"))?;
+        anyhow::ensure!(received <= cap, "download exceeds its byte cap");
+        for bytes in chunk.chunks(settings.fetch.buffer_bytes.get()) {
+            storage.call(Action::Write(bytes.to_vec())).await?;
+        }
     }
-    file.sync_all()?;
+    storage.call(Action::Sync).await?;
     Ok(())
 }
 
@@ -132,3 +237,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "fetch_tests.rs"]
+mod download_tests;
