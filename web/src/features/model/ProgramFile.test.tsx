@@ -77,6 +77,19 @@ describe('From drawings › a PLC file', () => {
     await waitFor(() => { expect(asked().at(-1)).toEqual(['alarmFQ1Bkp', 0]); });
   });
 
+  it('shows the kind proposed for each machine from Decisions › Kinds and sends the person there to decide', async () => {
+    window.location.hash = `#/model?tab=drawings&document=${VERSION}`;
+    const kinds = {
+      items: [{ machine: sample.machines[0]?.machine, now: null, best: { kind: 'drive', percent: 85, reasons: ['LINE-A-program.xml types it DriveStatusX (DRIVES, line 12)'] }, runner_up: null, won_by: 'documents', overruled: [], would_decide: null }],
+      total: 1, undecided: 0, rules: [], view: 'v1', digest: 'k1',
+    };
+    const { node } = engineFor({ 'look:document_file': ok(sample), 'look:kind_proposals': ok(kinds) }, <Drawings />);
+    render(node);
+    expect(await screen.findByText(t.kindProposed('drive', 85))).toBeTruthy();
+    expect(screen.getByRole('link', { name: t.decideKindOf('DRV-A1') }).getAttribute('href')).toBe('#/decisions?filter=kinds');
+    expect(screen.getByText(t.kindNotInPlant)).toBeTruthy();
+  });
+
   it('says where it is filed once a person decided, and offers no second filing', async () => {
     window.location.hash = `#/model?tab=drawings&document=${VERSION}`;
     const filed = { ...sample, document: { ...sample.document, decision: { confirmed: true, by: 'engineer', at_ms: 1 } } };

@@ -61,6 +61,9 @@ describe('Model › From drawings › a PLC file', () => {
     cy.contains('h3', t.machines(4)).should('be.visible');
     cy.contains('tr', 'press-1').should('contain.text', t.inPlant).and('contain.text', 'press-1/temperature').and('contain.text', t.ofTags(2, 3));
     cy.contains('tr', 'FPR_A3').should('contain.text', t.notInPlant).and('contain.text', 'FILTER, line 3');
+    // Each machine's kind as Kyubi proposes it, decided in Decisions › Kinds.
+    cy.contains('tr', 'press-1').should('contain.text', t.kindProposed('press', 92));
+    cy.get(`a[aria-label="${t.decideKindOf('press-1')}"]`).should('have.attr', 'href', '#/decisions?filter=kinds');
     // A place in a program is a line, never a page.
     cy.get('main').invoke('text').should('not.match', /\bpage \d/u);
     // Every finding once: open the list; the copies are named beside their originals.

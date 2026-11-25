@@ -101,6 +101,24 @@ function FileSection({ view, reload }: { readonly view: DocumentFileView; readon
 
 /** The machines the program describes, as the plant knows them. */
 function MachinesSection({ view }: { readonly view: DocumentFileView }) {
+  const { settings } = useEngine();
+  // Kyubi's proposed kinds, from the same look Decisions › Kinds reads; decided there.
+  const [kinds] = usePoll((client, signal) => client.kindProposals(settings.page_items, signal), 'kind-proposals');
+  const proposals = kinds.kind === 'ready' ? kinds.data.items : [];
+  const kindCell = (m: ProgramMachineView) => {
+    if (m.machine === null) { return <span className="help">{t.kindNotInPlant}</span>; }
+    const id = m.machine.id;
+    const p = proposals.find((x) => x.machine.id === id);
+    if (p?.best != null) {
+      return <span className="two-line">
+        <span>{t.kindProposed(p.best.kind, p.best.percent)}</span>
+        {p.best.reasons[0] === undefined ? null : <small className="help"><Truncate text={p.best.reasons[0]} /></small>}
+        <a href="#/decisions?filter=kinds" aria-label={t.decideKindOf(m.machine.label)}>{t.decideKind}</a>
+      </span>;
+    }
+    if (p?.would_decide != null) { return <small className="help">{p.would_decide}</small>; }
+    return m.machine.class === null ? <span className="help">{t.noKind}</span> : <span>{t.kindIs(m.machine.class)}</span>;
+  };
   return (
     <section aria-labelledby="doc-machines">
       <div className="sec-head"><h3 id="doc-machines" className="caption">{t.machines(view.machines.length + view.machines_not_shown)}</h3></div>
@@ -117,6 +135,7 @@ function MachinesSection({ view }: { readonly view: DocumentFileView }) {
               {m.tags.length === 0 ? <span className="help">{t.noTags}</span> : <span className="doc-tags">{m.tags.map((tag) => <span key={tag} className="mono">{tag}</span>)}</span>}
               {m.machine === null ? null : <small className="help">{t.ofTags(m.explained, m.tags_total)}</small>}
             </span> },
+            { key: 'kind', header: t.columns.kind, cell: kindCell },
           ]}
         />
       )}
