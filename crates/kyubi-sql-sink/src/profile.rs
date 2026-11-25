@@ -1261,10 +1261,10 @@ fn command_with_context(
         }
         // Every output on this runner writes from its signed contract's lines.
         kyubi_sink_process::package::enable_mapped(&mut m)?;
-        // A planned table shows the row it would write ("Will send") without writing it.
-        if profile.is_some() || docs.sql_plan()?.is_some() {
-            kyubi_sink_process::package::enable_preview(&mut m)?;
-        }
+        // Every output on this runner shows what it would send ("Will send") from its
+        // delivering code without sending it: a planned table its rows, a package without a
+        // plan its own body.
+        kyubi_sink_process::package::enable_preview(&mut m)?;
         // A table read back by its profile's query, or a package without one (it keeps
         // copies of what it sent).
         if docs
