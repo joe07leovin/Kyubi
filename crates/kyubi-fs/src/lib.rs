@@ -128,7 +128,16 @@ pub fn private_directory(path: &Path) -> io::Result<()> {
 /// Local exclusive ownership using the existing `<destination>.lock` convention.
 #[derive(Debug)]
 pub struct FileLease {
-    _file: std::fs::File,
+    file: std::fs::File,
+}
+impl Drop for FileLease {
+    /// Release the lock itself, not only this handle: a child process another thread is
+    /// starting holds a copy of the handle from fork to exec, and closing ours alone would
+    /// leave the lock held by that copy.
+    fn drop(&mut self) {
+        // A failed unlock leaves the lock to the handle's close, as before.
+        let _ = self.file.unlock();
+    }
 }
 impl FileLease {
     /// Acquire without a waiting queue; network/distributed leases are unsupported.
@@ -149,7 +158,7 @@ impl FileLease {
             }
             std::fs::TryLockError::Error(error) => error,
         })?;
-        Ok(Self { _file: file })
+        Ok(Self { file })
     }
 }
 /// Create missing directories and flush each new parent entry before use.
@@ -425,6 +434,42 @@ pub fn read_bounded(path: &Path, limit: std::num::NonZeroUsize) -> std::io::Resu
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_dropped_lease_is_free_at_once_while_other_threads_start_processes() {
+        // A lease is a lock on its `.lock` file's open description. A child process another
+        // thread is starting holds a copy of that description from fork to exec, so closing
+        // the file alone leaves the lock held for that moment, and the next owner of the same
+        // destination is refused as if another writer were running.
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+        let stop = std::sync::Arc::new(AtomicBool::new(false));
+        let started = std::sync::Arc::new(AtomicUsize::new(0));
+        let spawning: Vec<_> = (0..2)
+            .map(|_| {
+                let (stop, started) = (stop.clone(), started.clone());
+                std::thread::spawn(move || {
+                    while !stop.load(Ordering::Relaxed) {
+                        let _ = std::process::Command::new(std::env::current_exe().unwrap())
+                            .arg("--list")
+                            .stdout(std::process::Stdio::null())
+                            .status();
+                        started.fetch_add(1, Ordering::Relaxed);
+                    }
+                })
+            })
+            .collect();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("mapping.csv");
+        // Take and drop the lease over and over until a hundred children have started.
+        let mut refused = 0_usize;
+        while started.load(Ordering::Relaxed) < 100 {
+            refused += usize::from(FileLease::acquire(&path).is_err());
+        }
+        stop.store(true, Ordering::Relaxed);
+        for thread in spawning {
+            thread.join().unwrap();
+        }
+        assert_eq!(refused, 0, "a dropped lease was still held");
+    }
     #[test]
     fn a_file_rewritten_in_place_with_its_length_and_times_put_back_is_not_unchanged() {
         use std::io::Write as _;
