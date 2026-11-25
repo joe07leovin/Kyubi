@@ -2356,9 +2356,11 @@ impl Ports {
                     if !allowed
                         .iter()
                         .any(|c| c.column.eq_ignore_ascii_case(column))
-                        || !plain(value)
                     {
-                        return Err(api::Error::InvalidRequest);
+                        return Err(api::Reason::LevelNotInSchema.into());
+                    }
+                    if !plain(value) {
+                        return Err(api::Reason::ValueNotPlain.into());
                     }
                     rows[at].set_cell(column, value.clone());
                 }
@@ -2376,7 +2378,7 @@ impl Ports {
                 let at = find(tag)?;
                 let row = &p.rows[at];
                 if !is_unsure(row) {
-                    return Err(api::Error::InvalidRequest);
+                    return Err(api::Reason::NameState.into());
                 }
                 let key = (shape(row.source_name()), guessed_columns(row));
                 let all = p.look_alikes.get(&key).ok_or(api::Error::NotFound)?;
@@ -2393,7 +2395,7 @@ impl Ports {
             }
             api::MappingEdit::ConfirmSure { machine, evidence } => {
                 if machine.is_empty() || !plain(machine) {
-                    return Err(api::Error::InvalidRequest);
+                    return Err(api::Reason::ValueNotPlain.into());
                 }
                 let listed = self.to_look_at(p);
                 let high = kyubi_context::mapping_confidence::Confidence::High.as_str();
@@ -2438,7 +2440,7 @@ impl Ports {
                 if let Some(from) = fix_past_from
                     && *from > now
                 {
-                    return Err(api::Error::InvalidRequest);
+                    return Err(api::Reason::ValueInvalid.into());
                 }
                 let g = self.grouped(p);
                 let members: &[usize] = if key == "sure" {
@@ -2473,13 +2475,13 @@ impl Ports {
             api::MappingEdit::Reject { tag, reason } => {
                 let at = find(tag)?;
                 if !plain(reason) {
-                    return Err(api::Error::InvalidRequest);
+                    return Err(api::Reason::ValueNotPlain.into());
                 }
                 self.behaviour.reject(&mut rows[at], reason)?;
             }
             api::MappingEdit::Maintenance { machine } => {
                 if machine.is_empty() || !plain(machine) {
-                    return Err(api::Error::InvalidRequest);
+                    return Err(api::Reason::ValueNotPlain.into());
                 }
                 let reason = self.behaviour.maintenance();
                 let mut touched = 0_usize;
@@ -2533,6 +2535,7 @@ impl Ports {
         let person = caller.person.as_ref().ok_or(api::Error::Unauthorized)?;
         if let Some(decision) = change.register_decision() {
             if change.edit.is_some() {
+                // shape: a decision and an edit in one request.
                 return Err(api::Error::InvalidRequest);
             }
             self.documents
@@ -2559,6 +2562,7 @@ impl Ports {
         }
         if let Some((version, confirmed)) = change.document_decision() {
             if change.edit.is_some() {
+                // shape: a decision and an edit in one request.
                 return Err(api::Error::InvalidRequest);
             }
             let view = self
@@ -2590,6 +2594,7 @@ impl Ports {
                 || change.resource != api::ContextResource::Model
                 || change.candidate.id.as_str() != "relationships"
             {
+                // shape: a relationship sent with another resource or edit.
                 return Err(api::Error::InvalidRequest);
             }
             return self.review_link(caller, &change.candidate.digest, relationship);
@@ -2608,6 +2613,7 @@ impl Ports {
         let mut hasher = Sha256::new();
         hasher.update(p.view.0.as_bytes());
         hasher.update(person.as_str().as_bytes());
+        // shape: an edit that cannot be written as JSON.
         hasher.update(serde_json::to_vec(edit).map_err(|_| api::Error::InvalidRequest)?);
         hasher.update((self.now)().get().to_be_bytes());
         let key: [u8; 32] = hasher.finalize().into();
@@ -2641,7 +2647,7 @@ impl Ports {
                 {
                     api::Error::Conflict
                 } else {
-                    api::Error::InvalidRequest
+                    api::Error::Refused(refusal_of(&p.context, &p.configured, &rows))
                 },
             );
         }
@@ -2687,7 +2693,7 @@ impl Ports {
                     .part_limits()
                     .admits(&confirmed.tags, &confirmed.group)
                 {
-                    return Err(api::Error::InvalidRequest);
+                    return Err(api::Reason::TooLarge.into());
                 }
                 Some(confirmed)
             }
@@ -2718,7 +2724,7 @@ impl Ports {
                     .part_limits()
                     .admits(&confirmed.tags, &confirmed.group)
                 {
-                    return Err(api::Error::InvalidRequest);
+                    return Err(api::Reason::TooLarge.into());
                 }
                 Some(confirmed)
             }
@@ -2779,6 +2785,7 @@ impl Ports {
         group: api::Group,
     ) -> Result<Pending, api::Error> {
         if !reviewed.approvals.is_empty() {
+            // shape: approvals sent where none are taken.
             return Err(api::Error::InvalidRequest);
         }
         let mut reviews = self.reviews.lock().map_err(|_| api::Error::Unavailable)?;
@@ -2995,6 +3002,7 @@ impl api::Uploads for Ports {
         use base64::Engine as _;
         let content = base64::engine::general_purpose::STANDARD
             .decode(file.content.as_bytes())
+            // shape: a file that is not base64.
             .map_err(|_| api::Error::InvalidRequest)?;
         self.documents.upload(&file, &content)
     }
@@ -3223,5 +3231,44 @@ mod reading_parts_tests {
             ),
             ["DUB", "PK1", "P101", "SPD"]
         );
+    }
+}
+
+/// Why the mapping check refuses `rows`, as a stated reason: the first problem the schema's own
+/// check finds among the confirmed rows, by its kind (the check's problem kinds are the data).
+fn refusal_of(
+    engine: &kyubi_context::schema_pack::Engine,
+    configured: &[kyubi_core::SourceChannel],
+    rows: &[RawMappingRow],
+) -> api::Reason {
+    use kyubi_context::MappingProblemKind as K;
+    let confirmed: Vec<RawMappingRow> = rows
+        .iter()
+        .filter(|r| MappingStatus::parse(&r.status) == Some(MappingStatus::Confirmed))
+        .cloned()
+        .collect();
+    let problems = match kyubi_context::context_mapping::check(engine, configured, &confirmed) {
+        Ok(_) => return api::Reason::SchemaRule,
+        Err(problems) => problems,
+    };
+    match problems.first().map(|p| &p.kind) {
+        Some(K::Empty { .. }) => api::Reason::RequiredLevelEmpty,
+        Some(K::Context { reason, .. }) if reason.contains("required") => {
+            api::Reason::RequiredLevelEmpty
+        }
+        Some(K::MachineTypeConflict { .. }) => api::Reason::MachineTypeConflict,
+        Some(K::PathReused { .. } | K::ChannelReused { .. }) => api::Reason::PlaceReused,
+        Some(K::InvalidName { .. }) => api::Reason::NameInvalid,
+        Some(K::DeviceNotConfigured { .. } | K::ChannelNotConfigured) => {
+            api::Reason::PointNotConfigured
+        }
+        Some(
+            K::UomTooLong
+            | K::UcumMalformed { .. }
+            | K::NotANumber { .. }
+            | K::RangeIncomplete
+            | K::RangeInverted { .. },
+        ) => api::Reason::ValueInvalid,
+        _ => api::Reason::SchemaRule,
     }
 }

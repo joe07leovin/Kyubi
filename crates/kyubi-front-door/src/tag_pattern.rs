@@ -201,7 +201,7 @@ pub fn pattern(
     };
     pattern
         .check(settings)
-        .map_err(|_| api::Error::InvalidRequest)?;
+        .map_err(|_| api::Error::from(api::Reason::PatternInvalid))?;
     Ok(pattern)
 }
 

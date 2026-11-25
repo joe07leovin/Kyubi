@@ -194,15 +194,16 @@ impl Ports {
                     t.len() <= self.screens.cell_bytes.get() && !t.chars().any(char::is_control)
                 };
                 let level = |c: &str| p.columns.iter().any(|l| l.column.eq_ignore_ascii_case(c));
-                if cells
-                    .iter()
-                    .any(|(c, v)| !level(c) || v.trim().is_empty() || !plain(v))
+                if cells.keys().any(|c| !level(c))
                     || pattern
                         .positions
                         .iter()
                         .any(|q| !q.role.is_empty() && !level(&q.role))
                 {
-                    return Err(api::Error::InvalidRequest);
+                    return Err(api::Reason::LevelNotInSchema.into());
+                }
+                if cells.values().any(|v| v.trim().is_empty() || !plain(v)) {
+                    return Err(api::Reason::ValueNotPlain.into());
                 }
                 let chosen: Vec<usize> = if tags.is_empty() {
                     p.rows
@@ -253,11 +254,11 @@ impl Ports {
                             Ok(at) => at,
                             // Not by the pattern: as Kyubi guessed it, or refused.
                             Err(_) if !answer.cells.is_empty() => Vec::new(),
-                            Err(_) => return Err(api::Error::InvalidRequest),
+                            Err(_) => return Err(api::Reason::NotPlaced.into()),
                         }
                     };
                     if at.iter().any(|(_, v)| !plain(v)) {
-                        return Err(api::Error::InvalidRequest);
+                        return Err(api::Reason::ValueNotPlain.into());
                     }
                     for (column, value) in &at {
                         rows[i].set_cell(column, value.clone());
