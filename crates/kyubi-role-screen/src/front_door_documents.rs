@@ -33,6 +33,9 @@ const FOLDERS: [(&str, Kind); 7] = [
 ];
 
 /// One reader run in a confined child: its task name, the child's work, its answer read back.
+/// The plant machine of a program's instance name, with its live tags.
+pub(crate) type PlantOf<'a> = dyn Fn(&str) -> Option<(api::PlantNode, Vec<PlantTag>)> + 'a;
+
 /// A live tag of a plant machine, for what a program file explains.
 pub(crate) struct PlantTag {
     /// As the screens show it (`DRV-A1/speed`).
@@ -1196,7 +1199,7 @@ impl DocumentSide {
             bytes: k.bytes,
             at_ms: k.at_ms,
             links: k.links.clone(),
-            proposed: Self::proposal(&shared, &k.version, targets),
+            proposed: Self::proposal(shared, &k.version, targets),
             findings: k
                 .findings
                 .iter()
@@ -1215,7 +1218,7 @@ impl DocumentSide {
             digest: Self::digest(
                 &shared.documents,
                 &k.version,
-                &Self::proposal(&shared, &k.version, targets),
+                &Self::proposal(shared, &k.version, targets),
             )
             .unwrap_or(api::Digest(kyubi_core::Hash32::from_bytes([0; 32]))),
         }
@@ -1231,7 +1234,7 @@ impl DocumentSide {
         after: usize,
         limit: usize,
         targets: &[(String, String)],
-        plant: &dyn Fn(&str) -> Option<(api::PlantNode, Vec<PlantTag>)>,
+        plant: &PlantOf<'_>,
     ) -> Result<api::DocumentFileView, api::Error> {
         use kyubi_documents::program_file as file;
         let shared = self.shared.read().map_err(|_| api::Error::Unavailable)?;
