@@ -79,6 +79,7 @@ describe('the engine contract', () => {
       'look:screens': ok(contract.screens),
       'look:sources': ok(contract.sources),
       'look:documents': ok(contract.documents),
+      'look:document_file': ok(contract.document_file),
       'look:readings': ok(contract.readings),
       'look:plant': ok(contract.plant), 'look:machines': ok(contract.machines),
       'look:unsure': ok(contract.unsure), 'look:measures': ok(contract.measures),
@@ -103,6 +104,10 @@ describe('the engine contract', () => {
     const client = new Client('t', fake.fetcher);
     await client.screens();
     expect((await client.documents('high temperature alarm', 1)).model).toBe('hashed-ngram');
+    const program = await client.documentFile('ab'.repeat(32), 'alarm', 50, 1);
+    expect(program.findings[0]?.copies).toEqual(['alarmFQ1Bkp']);
+    expect(program.machines[0]?.machine?.label).toBe('DRV-A1');
+    expect([program.total, program.folded, program.next]).toEqual([5_012, 2_506, 50]);
     await client.sources();
     await client.readings({ after: '10', limit: 1 });
     await client.plant('n1', { after: null, limit: 1 });
