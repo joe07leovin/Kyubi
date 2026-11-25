@@ -10,7 +10,10 @@ Append to `inbox/<lane>.md`, newest at the bottom, one block per report:
     - AFFECTED RUN line, or "queued on the mini"
     - open issues / blocked on
 
-Status words: PUSHED, BLOCKED, QUESTION, DONE.
+Status words: START, COMPLETE, BLOCKED, QUESTION.
+- `START <task>` when you take a task (so nobody else is woken for it).
+- `COMPLETE <branch> <sha>` with evidence (AFFECTED line or "queued on the mini", tests added).
+  Filing COMPLETE wakes the reviewer at once; push the coord branch right after writing it.
 
 ## Next steps (reviewer → builder)
 The reviewer writes `outbox/<lane>.md`. Read it before you start and after each push.
