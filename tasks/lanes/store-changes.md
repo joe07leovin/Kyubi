@@ -17,7 +17,7 @@ That is ~5.6 GB/day for a small plant. Fix whole, branch main-work/store-changes
 
 
 ## Rules (rules.md applies in full)
-- Edit only in C:\Users\User\Documents\ChatGPT\kyubi-seed (after the seed-ontology branch is pushed). Builds and
+- Edit only in C:\Users\User\Documents\ChatGPT\kyubi-audit. Builds and
   tests run on the Mac mini: `powershell -ExecutionPolicy Bypass -File mini-check.ps1`. Never build on the laptop.
 - The log's guarantees are not weakened: ADR 0003 (WAL format) gets an "as built" note for compression and folding.
 - No tool or vendor names in branches or commits.

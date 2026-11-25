@@ -18,7 +18,7 @@ Not yours: N01–N06, N08, N09 (done or with the core lane). N11 is open (the re
 | N19 | A branch classifies list settings by English help text |
 | N18 | SQL capabilities compile even when required operations are unsupported |
 
-## (store-changes moved to its own lane: tasks/lanes/store-changes.md, another builder)
+## NEXT after N07: tasks/lanes/store-changes.md (this builder, in this folder)
 
 ## Rules (rules.md applies in full)
 - Find the cause; fix it whole. No retry, no longer timeout, no "flaky". A test that fails once is a fault.
@@ -46,15 +46,4 @@ Port the idea and its tests onto today's main; never merge the old branch. One b
 | schema-formula-link | Formula groups (members_where), refusing a ratio averaged over members, record inputs filtered by field (OTIF per customer), schema computed fields, explain and replay (known-holes 15b) |
 | rule-history-ui | Rules › History: why a version is as it is, compare any two, go back with approval; screenshots in the v27 style |
 
-## Then: a Parquet output (owner 2026-11-25), branch main-work/parquet-output
-Found on the plant run: there is no Parquet output, and `kyubi export-parquet` writes the site's at-rest encrypted
-envelope ("KYUB…", not "PAR1"), so no Parquet reader can open it.
-- An output package like native-postgres: rolling Parquet files (per time window and size, both settings) to a
-  folder, and S3-compatible storage behind the same contract; written atomically (temp, then rename); never a
-  half file visible; resumes from its bookmark; each file listed in a manifest with its digest.
-- Its `[target]` card and default edge schema join the output-mapping contract (columns from the mapping lines).
-- Plain Parquet leaves Kyubi's at-rest encryption: a signed set-up choice, shown as such, the same as any database
-  output. `export-parquet` either writes real Parquet under the same explicit choice or says clearly that its file is
-  a Kyubi envelope and how to open it.
-- Tests: pyarrow/DuckDB read the files back (rows equal what was sealed), crash mid-file leaves nothing half-written,
-  hostile settings bounded, all three platforms.
+## (Parquet output moved to its own lane: tasks/lanes/parquet-output.md, another builder)
