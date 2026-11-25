@@ -14,3 +14,12 @@
 - The six branches are listed in this lane's queue. No result or panic line is available yet.
 - On the mini, ~/coord and ~/checkq/results are absent. ~/kyubi-check uses ~/kyubi.git as origin, which advertises none of the six requested branch names.
 - The queue runner fetches origin with --prune, so checkout-only GitHub refs do not survive that fetch. Waiting for the queue runner and an origin that serves the queued branches.
+
+## 2026-11-25 22:22 PUSHED main-work/audit-n10 888ebc48
+- Added a regression assertion to the schema-only mapping update scenario.
+- Superseded by the corrected test-only tip below before queuing.
+
+## 2026-11-25 22:22 PUSHED main-work/audit-n10 62d8a876
+- Test-only baseline for N10. Identical mapping bytes under a new schema must produce a new review revision. The net diff adds six test lines.
+- Queued on the mini for fail-before evidence. Hold for the fix and a passing re-run.
+- The six coupling fixes are already pushed and queued at 4f171b42; the mini passed 133 crates there.
