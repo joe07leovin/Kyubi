@@ -18,6 +18,8 @@ Not yours: N01–N06, N08, N09 (done or with the core lane). N11 is open (the re
 | N19 | A branch classifies list settings by English help text |
 | N18 | SQL capabilities compile even when required operations are unsupported |
 
+## NEXT after N07: tasks/lanes/store-changes.md (this builder, in this folder)
+
 ## Rules (rules.md applies in full)
 - Find the cause; fix it whole. No retry, no longer timeout, no "flaky". A test that fails once is a fault.
 - No hardcoded lists or limits: settings or pack data. No new coupling: read the architecture test before adding a dependency.
@@ -43,3 +45,5 @@ Port the idea and its tests onto today's main; never merge the old branch. One b
 | finding-files | Finding named files and missing-information proposals (policy and word lists as pack data) |
 | schema-formula-link | Formula groups (members_where), refusing a ratio averaged over members, record inputs filtered by field (OTIF per customer), schema computed fields, explain and replay (known-holes 15b) |
 | rule-history-ui | Rules › History: why a version is as it is, compare any two, go back with approval; screenshots in the v27 style |
+
+## (Parquet output moved to its own lane: tasks/lanes/parquet-output.md, another builder)

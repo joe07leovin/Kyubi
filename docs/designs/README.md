@@ -29,6 +29,7 @@ Engine designs (technical, read with the lane brief named inside each):
 | naming-evidence.md | Naming from behaviour: value patterns, events, honest answers | 2026-11-19 | Owner agreed; lane briefed |
 | lean-core.md | Lean core: a small base and optional roles, install profiles as data | 2026-11-19 | Owner asked; lane briefed |
 | v27/ | Screens: Home (Nexo), Site, Model (Plant, Ontology), Decisions, Source, Form; NOMOS dial tokens | 2026-11-20 | Agreed |
+| v27/documents-plc.html | Screen mock: Model › From drawings for a PLC program file (machines first, filing as the one action, all findings searchable) | 2026-11-25 | Mock, for the owner |
 | install-devops.md | Install, storage paths, encryption at rest, DevOps scripts from the model, starter stack | 2026-11-20 | Design, M2 |
 | learning.md | Learning: kinds, packs, dataset builder, trainers, ONNX runtime, CPU not GPU | 2026-11-20 | Design, parked |
 | core-split.md | Core split: small contract, features in own crates, open records | 2026-11-20 | Brief |
