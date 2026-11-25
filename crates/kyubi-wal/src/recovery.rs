@@ -267,7 +267,8 @@ pub struct IndexEntry {
 /// every `index_stride` frames. Readers seek to the nearest entry and scan.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SparseIndex {
-    entries: Vec<IndexEntry>,
+    /// Shared chunks: a reader's snapshot never copies the entries (N09).
+    entries: crate::chunked::Chunked<IndexEntry>,
 }
 
 impl SparseIndex {
@@ -278,12 +279,12 @@ impl SparseIndex {
     /// The last entry at or before `id`, if any.
     pub fn locate(&self, id: SeqId) -> Option<IndexEntry> {
         let n = self.entries.partition_point(|e| e.id <= id);
-        n.checked_sub(1).map(|i| self.entries[i])
+        n.checked_sub(1).and_then(|i| self.entries.get(i)).copied()
     }
 
     /// All entries, in id order.
-    pub fn entries(&self) -> &[IndexEntry] {
-        &self.entries
+    pub fn entries(&self) -> impl DoubleEndedIterator<Item = &IndexEntry> + Clone {
+        self.entries.iter()
     }
 }
 
@@ -1168,7 +1169,7 @@ mod tests {
     #[test]
     fn index_locates_the_nearest_entry_at_or_before() {
         let index = SparseIndex {
-            entries: vec![entry(1, 0, 81), entry(5, 0, 500), entry(9, 1, 81)],
+            entries: vec![entry(1, 0, 81), entry(5, 0, 500), entry(9, 1, 81)].into(),
         };
         let at = |n| index.locate(SeqId::new(n).unwrap());
         assert_eq!(at(1), Some(entry(1, 0, 81)));
@@ -1176,6 +1177,25 @@ mod tests {
         assert_eq!(at(5), Some(entry(5, 0, 500)));
         assert_eq!(at(100), Some(entry(9, 1, 81)));
         assert_eq!(SparseIndex::default().locate(SeqId::FIRST), None);
+    }
+
+    #[test]
+    fn a_published_index_snapshot_shares_its_entries_instead_of_copying_them() {
+        let mut index = SparseIndex::default();
+        for n in 1..=50_000u64 {
+            index.push(entry(n, (n / 4096) as usize, 81));
+        }
+        let snapshot = index.clone();
+        assert!(snapshot.entries.shares_full_chunks(&index.entries));
+        index.push(entry(50_001, 12, 81));
+        assert_eq!(
+            snapshot.locate(SeqId::new(50_001).unwrap()),
+            Some(entry(50_000, 12, 81))
+        );
+        assert_eq!(
+            index.locate(SeqId::new(50_001).unwrap()),
+            Some(entry(50_001, 12, 81))
+        );
     }
 
     #[test]

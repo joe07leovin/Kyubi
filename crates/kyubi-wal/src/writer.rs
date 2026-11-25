@@ -71,7 +71,7 @@ pub struct Published {
     /// The durable head.
     pub head: Option<ChainHead>,
     /// Every segment, with its durable length.
-    pub segments: Vec<SegmentInfo>,
+    pub segments: crate::chunked::Chunked<SegmentInfo>,
     /// The sparse index over durable envelopes.
     pub index: SparseIndex,
     /// The head recorded in `ACKED`: never ahead of `head`.
@@ -133,7 +133,7 @@ impl Core {
                 .iter()
                 .try_fold(0u64, |total, segment| total.checked_add(segment.len)),
             head: recovered.head,
-            segments: recovered.segments,
+            segments: recovered.segments.into(),
             index: recovered.index,
             acked,
         };

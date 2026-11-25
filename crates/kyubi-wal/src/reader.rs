@@ -100,7 +100,7 @@ impl WalReader {
                 .iter()
                 .try_fold(0u64, |total, segment| total.checked_add(segment.len)),
             head: None,
-            segments: recovered.segments,
+            segments: recovered.segments.into(),
             index: recovered.index,
             acked: None,
         };
@@ -163,9 +163,7 @@ impl WalReader {
         let Some(head) = snapshot.head else {
             return Ok(Vec::new());
         };
-        let Some((_, successors)) = snapshot.segments.split_first() else {
-            return Ok(Vec::new());
-        };
+        let successors = snapshot.segments.iter().skip(1);
         Ok(snapshot
             .segments
             .iter()

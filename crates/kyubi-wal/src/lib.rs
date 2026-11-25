@@ -17,6 +17,7 @@ compile_error!("kyubi-wal supports Unix and Windows");
 
 pub mod acked;
 pub mod batcher;
+pub mod chunked;
 pub mod config;
 pub mod error;
 mod file_read;

@@ -196,7 +196,7 @@ fn clean_open_of_an_existing_log_verifies_everything_and_changes_nothing() {
         [3, 6, 8]
     );
     // Stride 2: entries at the first frame of each segment, then every second frame.
-    let ids: Vec<u64> = r.index.entries().iter().map(|e| e.id.get()).collect();
+    let ids: Vec<u64> = r.index.entries().map(|e| e.id.get()).collect();
     assert_eq!(ids, [1, 3, 4, 6, 7]);
     let at5 = r.index.locate(SeqId::new(5).unwrap()).unwrap();
     assert_eq!((at5.id.get(), at5.segment), (4, 1));

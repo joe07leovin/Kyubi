@@ -862,3 +862,8 @@ reason = "Sparkplug datatype code or status bit of the package language"
 name = "NONCE"
 file = "kyubi-documents/src/store.rs"
 reason = "file format: the AES-GCM nonce length in the kept file layout"
+
+[[accepted]]
+name = "CHUNK"
+file = "kyubi-wal/src/chunked.rs"
+reason = "data layout of the shared index chunks, not a limit: snapshot cost is len / CHUNK pointers"
