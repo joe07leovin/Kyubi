@@ -61,3 +61,8 @@
 - The previous merge train caught process-wide state in the maths bounds cache. Limits are now generated from the same TOML at build time. Settings and verdict decoding use the compiled values without a mutable cache.
 - Windows cargo check --locked --all-targets -p kyubi-profiler passed. The capacity, sparse-load and hostile-input regression tests remain in place.
 - queued on the mini
+
+## 2026-11-25 23:47 COMPLETE adapters/graphql 38b796f3
+- AFFECTED RUN PASSED: base origin/main, 126 crates, head 38b796f3
+- Individual mini run passed after picking up the portable updater fixture. Windows and Linux cargo check passed at the same commit.
+- All three adapter branches now have green individual affected runs. The separate maths follow-up remains queued at ab818e52.
