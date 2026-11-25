@@ -35,11 +35,17 @@ impl PoleSettings {
     /// # Errors
     /// The setting that is out of range, in words.
     pub fn check(&self) -> Result<(), String> {
-        if self.order == 0 || self.order > 16 {
-            return Err("poles.order is 1 to 16".into());
+        let limits = super::fit_limits()?;
+        if self.order == 0 || self.order > limits.max_order {
+            return Err(format!("poles.order is 1 to {}", limits.max_order));
         }
-        if self.window < self.order * 8 || self.window > 1 << 16 {
-            return Err("poles.window is at least 8 readings per pole and at most 65536".into());
+        if self.window / self.order < limits.min_readings_per_pole
+            || self.window > limits.max_window
+        {
+            return Err(format!(
+                "poles.window needs {} readings per pole and is at most {}",
+                limits.min_readings_per_pole, limits.max_window
+            ));
         }
         if !(self.near_radius > 0.0 && self.near_radius < 1.0) {
             return Err("poles.near_radius is between 0 and 1".into());
@@ -47,8 +53,11 @@ impl PoleSettings {
         if !(self.max_interval_ratio.is_finite() && self.max_interval_ratio > 1.0) {
             return Err("poles.max_interval_ratio is more than 1".into());
         }
-        if self.root_iterations == 0 || self.root_iterations > 10_000 {
-            return Err("poles.root_iterations is 1 to 10000".into());
+        if self.root_iterations == 0 || self.root_iterations > limits.max_root_iterations {
+            return Err(format!(
+                "poles.root_iterations is 1 to {}",
+                limits.max_root_iterations
+            ));
         }
         if !(self.level_shift.is_finite() && self.level_shift > 0.0) {
             return Err("poles.level_shift is more than 0".into());

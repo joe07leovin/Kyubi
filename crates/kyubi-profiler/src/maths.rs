@@ -23,6 +23,33 @@ use poles::{NotFitted, PoleSettings, PoleState, Ring};
 use kyubi_core::{DecodeError, Decoder, Encoder, Envelope, QualityClass, Record};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FitLimits {
+    max_order: usize,
+    max_window: usize,
+    min_readings_per_pole: usize,
+    max_root_iterations: usize,
+    max_terms: usize,
+}
+
+fn fit_limits() -> Result<&'static FitLimits, &'static str> {
+    static LIMITS: std::sync::LazyLock<Result<FitLimits, toml::de::Error>> =
+        std::sync::LazyLock::new(|| {
+            toml::from_str(include_str!("../../../config/maths-fit-limits.toml"))
+        });
+    LIMITS.as_ref().map_err(|_| "invalid maths fit limits")
+}
+
+fn verdict_limits(kind: &str) -> Result<&'static FitLimits, DecodeError> {
+    fit_limits().map_err(|reason| {
+        DecodeError::InvalidValue(kyubi_core::ValueError::RefusedByOwner {
+            kind: kind.to_owned(),
+            reason: reason.to_owned(),
+        })
+    })
+}
+
 /// The maths engine's own numbers: the units table, its result queue and open runs.
 #[derive(Debug, Clone, PartialEq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -307,11 +334,11 @@ impl kyubi_core::RecordKind for MathsRecord {
                 let (from_seq, to_seq, from_ms, to_ms, readings) =
                     (dec.u64()?, dec.u64()?, dec.i64()?, dec.i64()?, dec.u32()?);
                 let count = dec.u32()?;
-                // At most 16 poles (the order's cap), 16 bytes each: refused before allocating.
-                if count > 16 {
+                let limit = verdict_limits(name)?.max_order;
+                if count as usize > limit {
                     return Err(DecodeError::Oversized {
                         field: "pole verdict poles",
-                        limit: 16 * 16,
+                        limit: limit.saturating_mul(size_of::<(f64, f64)>()),
                     });
                 }
                 let mut poles = Vec::with_capacity(count as usize);
@@ -335,11 +362,11 @@ impl kyubi_core::RecordKind for MathsRecord {
             }
             "BalanceVerdict" => {
                 let count = dec.u32()?;
-                // At most 64 terms (the cap `balances.max_terms` is checked against).
-                if count > 64 {
+                let limit = verdict_limits(name)?.max_terms;
+                if count as usize > limit {
                     return Err(DecodeError::Oversized {
                         field: "balance verdict tags",
-                        limit: 64,
+                        limit,
                     });
                 }
                 let mut tags = Vec::with_capacity(count as usize);
@@ -666,13 +693,13 @@ impl Maths {
         let mut closed = Vec::new();
         for &(b, t) in terms {
             let follow = &mut self.balances[b];
+            for window in follow.close(&self.settings.balances, at_ms, &self.units) {
+                closed.push((b, window));
+            }
             if let Some(value) = value
                 && !follow.take(&self.settings.balances, t, seq, at_ms, value)
             {
                 self.health.late_readings += 1;
-            }
-            for window in follow.close(&self.settings.balances, at_ms, &self.units) {
-                closed.push((b, window));
             }
         }
         for (b, window) in closed {

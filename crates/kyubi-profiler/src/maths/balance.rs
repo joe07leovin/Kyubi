@@ -30,8 +30,9 @@ impl BalanceSettings {
     /// # Errors
     /// The setting that is out of range, in words.
     pub fn check(&self) -> Result<(), String> {
-        if self.max_terms < 2 || self.max_terms > 64 {
-            return Err("balances.max_terms is 2 to 64".into());
+        let limit = super::fit_limits()?.max_terms;
+        if self.max_terms < 2 || self.max_terms > limit {
+            return Err(format!("balances.max_terms is 2 to {limit}"));
         }
         if self.name_chars == 0 || self.max_open_windows == 0 {
             return Err("balances: name_chars and max_open_windows at least 1".into());
@@ -341,8 +342,8 @@ impl Follow {
         let window = self.balance.window_ms;
         let mut out = Vec::new();
         while let Some((&index, _)) = self.open.first_key_value() {
-            let end = index.saturating_add(1).saturating_mul(window);
-            if end.saturating_add(settings.settle_ms) > now_ms {
+            let end = (i128::from(index) + 1) * i128::from(window);
+            if end + i128::from(settings.settle_ms) > i128::from(now_ms) {
                 break;
             }
             let Some(open) = self.open.remove(&index) else {
@@ -396,7 +397,7 @@ impl Follow {
             .max(self.balance.relative * inflow.abs());
         let state = if !reason.is_empty() {
             BalanceState::Gap
-        } else if !residual.is_finite() {
+        } else if !residual.is_finite() || !allowed.is_finite() {
             reason = "the terms do not add up to a number".into();
             BalanceState::Gap
         } else if residual.abs() > allowed {
@@ -414,7 +415,7 @@ impl Follow {
             outflow: if gap { 0.0 } else { outflow },
             stored: if gap { 0.0 } else { stored },
             residual: if gap { 0.0 } else { residual },
-            allowed,
+            allowed: if allowed.is_finite() { allowed } else { 0.0 },
             state,
             reason,
             before: self.last_state,
