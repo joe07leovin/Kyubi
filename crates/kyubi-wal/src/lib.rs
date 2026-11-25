@@ -22,6 +22,7 @@ pub mod error;
 mod file_read;
 pub mod format;
 pub mod frame;
+pub mod frozen;
 pub mod fs_kind;
 pub mod header;
 pub mod manifest;
