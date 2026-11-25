@@ -889,6 +889,25 @@ impl Ports {
         // The same checks the store makes; a refused edit is refused here, before any review.
         if let api::SetupEdit::Open { id } = &edit {
             self.opened(&draft, id, person, now)?;
+        } else if matches!(
+            edit,
+            api::SetupEdit::ContractLine { .. } | api::SetupEdit::ContractProposal { .. }
+        ) {
+            // A contract change is checked against the contract in force when it is applied
+            // (a stale one refused); here only that the output has one.
+            let output = match &edit {
+                api::SetupEdit::ContractLine { output, .. }
+                | api::SetupEdit::ContractProposal { output } => output,
+                _ => unreachable!("matched above"),
+            };
+            if !self
+                .contracts_view()?
+                .outputs
+                .iter()
+                .any(|o| &o.output == output && o.contract.is_some())
+            {
+                return Err(api::Error::NotFound);
+            }
         } else {
             draft.edited(
                 &edit,
@@ -949,6 +968,12 @@ impl Ports {
         report: &(dyn Fn(u64) + Sync),
     ) -> Result<(), api::Error> {
         let person = caller.person.as_ref().ok_or(api::Error::Unauthorized)?;
+        if matches!(
+            edit,
+            api::SetupEdit::ContractLine { .. } | api::SetupEdit::ContractProposal { .. }
+        ) {
+            return self.change_contract(edit, person.as_str());
+        }
         if matches!(edit, api::SetupEdit::Sign {}) {
             let (view, draft) = self.setup_draft()?;
             if view != base {

@@ -25,6 +25,7 @@ mod edge;
 mod export;
 mod fit;
 mod settings;
+mod view;
 
 pub use arrived::{Arrived, Page};
 pub use card::Target;
@@ -36,6 +37,7 @@ pub use edge::{Direction, Discover, EdgeField, EdgeSchema, Library};
 pub use export::{Exported, export};
 pub use fit::{Fit, fit};
 pub use settings::Settings;
+pub use view::{contract_view, fit_view, output_view, with_line};
 
 /// Why a file, mapping or description was refused, in plain words.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

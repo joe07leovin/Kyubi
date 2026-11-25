@@ -1331,3 +1331,124 @@ fn a_schema_chosen_without_a_template_gets_the_packs_its_templates_agree_on() {
             .is_some_and(|d| !d.ontology.units().is_empty())
     );
 }
+
+#[test]
+fn an_outputs_contract_is_shown_with_its_map_and_a_line_changes_it_through_review_and_apply() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    // A signed set-up with one output (EXAMPLE) and its signed contract.
+    let mut signed = draft(&ports).draft;
+    signed.site_name = Some("Example site".into());
+    signed.outputs = vec![
+        serde_json::from_value(serde_json::json!({
+            "id": "example-db", "adapter": "example-postgres", "version": "1.0.0",
+            "values": {}, "secrets": {}, "points": [], "found": [], "test": null, "replaces": false
+        }))
+        .unwrap(),
+    ];
+    std::fs::write(
+        kyubi_collector::state::dir(&config).join("setup-draft.json"),
+        serde_json::to_vec(&signed).unwrap(),
+    )
+    .unwrap();
+    let central = kyubi_output_mapping::Central::shipped().unwrap();
+    let (library, _) = kyubi_collector::output_contracts::library().unwrap();
+    let schema = library.get("postgres-context").unwrap();
+    let mut contract =
+        kyubi_output_mapping::Contract::propose("example-db", schema, &central, None);
+    contract.version = 1;
+    let folder = kyubi_collector::output_contracts::folder(&config);
+    std::fs::create_dir_all(&folder).unwrap();
+    kyubi_fs::save(
+        &folder.join("example-db.json"),
+        &serde_json::to_vec(&contract).unwrap(),
+    )
+    .unwrap();
+    let view = |ports: &Ports| match ports
+        .look_now(api::LookQuery::OutputContracts {}, budget())
+        .unwrap()
+    {
+        api::LookReply::OutputContracts(v) => v,
+        other => panic!("{other:?}"),
+    };
+    let shown = view(&ports);
+    let one = &shown.outputs[0];
+    assert_eq!(one.output, "example-db");
+    assert_eq!(one.contract.as_ref().unwrap().cite, "example-db@1");
+    assert!(
+        !one.parts.is_empty() && !one.fields.is_empty(),
+        "both sides of the map"
+    );
+    // The card of an uninstalled package says nothing: never "takes everything".
+    assert_eq!(one.fit, api::FitView::Unknown {});
+    // Unmap one field: applied as version 2, by the person, kept where the host reads it.
+    let field = contract
+        .line
+        .iter()
+        .find(|l| !schema.field(&l.field).unwrap().required)
+        .map(|l| l.field.clone())
+        .unwrap();
+    let alice = person("alice");
+    run(async {
+        step(
+            &ports,
+            &alice,
+            api::SetupEdit::ContractLine {
+                output: "example-db".into(),
+                field: field.clone(),
+                part: None,
+            },
+        )
+        .await
+        .unwrap();
+    });
+    let after = view(&ports);
+    let kept = after.outputs[0].contract.as_ref().unwrap();
+    assert_eq!(kept.cite, "example-db@2");
+    assert!(kept.lines.iter().all(|l| l.field != field));
+    // Unmapping a field the output can't do without is refused; nothing changes.
+    let required = contract
+        .line
+        .iter()
+        .find(|l| schema.field(&l.field).unwrap().required)
+        .map(|l| l.field.clone());
+    if let Some(required) = required {
+        run(async {
+            let refused = step(
+                &ports,
+                &alice,
+                api::SetupEdit::ContractLine {
+                    output: "example-db".into(),
+                    field: required,
+                    part: None,
+                },
+            )
+            .await;
+            assert!(
+                matches!(refused, Err(_) | Ok(api::Progress::Failed { .. })),
+                "{refused:?}"
+            );
+        });
+        assert_eq!(
+            view(&ports).outputs[0].contract.as_ref().unwrap().cite,
+            "example-db@2"
+        );
+    }
+    // A contract change for an output with no signed contract is not found.
+    run(async {
+        assert!(
+            step(
+                &ports,
+                &alice,
+                api::SetupEdit::ContractLine {
+                    output: "no-such-output".into(),
+                    field: field.clone(),
+                    part: None,
+                },
+            )
+            .await
+            .is_err()
+        );
+    });
+}

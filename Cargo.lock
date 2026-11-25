@@ -2766,6 +2766,7 @@ dependencies = [
  "kyubi-engine-api",
  "kyubi-fs",
  "kyubi-http-authorization",
+ "kyubi-output-mapping",
  "kyubi-process",
  "kyubi-schema-choices",
  "kyubi-security",
@@ -3197,6 +3198,7 @@ dependencies = [
 name = "kyubi-output-mapping"
 version = "0.1.0"
 dependencies = [
+ "kyubi-engine-api",
  "kyubi-fs",
  "kyubi-strict",
  "serde",

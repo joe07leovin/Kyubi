@@ -56,6 +56,7 @@ impl Serialize for Look<'_> {
             LookReply::Lag(value) => value.serialize(s),
             LookReply::Log(value) => value.serialize(s),
             LookReply::Screens(value) => value.serialize(s),
+            LookReply::OutputContracts(value) => value.serialize(s),
             LookReply::Sources(value) => value.serialize(s),
             LookReply::Readings(value) => value.serialize(s),
             LookReply::Plant(value) => value.serialize(s),

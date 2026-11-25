@@ -2285,6 +2285,7 @@ impl Ports {
                 state: api::HealthState::Healthy,
                 at_ms: (self.now)().get(),
             })),
+            Q::OutputContracts {} => self.contracts_view().map(R::OutputContracts),
             Q::Screens {} => Ok(R::Screens(api::ScreenSettings {
                 refresh_ms: self.screens.refresh_ms,
                 page_items: self.screens.page_items.min(budget.items),

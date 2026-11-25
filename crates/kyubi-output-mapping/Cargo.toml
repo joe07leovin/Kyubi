@@ -12,6 +12,7 @@ engine = "library"
 
 [dependencies]
 kyubi-fs.workspace = true
+kyubi-engine-api.workspace = true
 kyubi-strict.workspace = true
 serde.workspace = true
 serde_json.workspace = true

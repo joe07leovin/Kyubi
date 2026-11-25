@@ -752,6 +752,97 @@
     "unknown_total": 1,
     "view": "abababababababababababababababababababababababababababababababab"
   },
+  "output_contracts": {
+    "outputs": [
+      {
+        "contract": {
+          "base": "postgres-context@1",
+          "cite": "example-db@2",
+          "digest": "abababababababababababababababababababababababababababababababab",
+          "lines": [
+            {
+              "by": "proposed",
+              "field": "reading.value",
+              "part": "value"
+            },
+            {
+              "by": "alice",
+              "field": "reading.unit",
+              "part": "unit"
+            }
+          ],
+          "losses": [
+            "relationship"
+          ]
+        },
+        "fields": [
+          {
+            "kind": "number",
+            "name": "reading.value",
+            "required": true
+          }
+        ],
+        "fit": {
+          "parts": [
+            "relationship"
+          ],
+          "state": "loses"
+        },
+        "output": "example-db",
+        "parts": [
+          {
+            "group": "reading",
+            "name": "value"
+          }
+        ],
+        "paused": "contract broken: `reading.value` is gone",
+        "proposal": {
+          "base": "postgres-context@1",
+          "cite": "example-db@3",
+          "digest": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "lines": [],
+          "losses": []
+        }
+      },
+      {
+        "contract": null,
+        "fields": [],
+        "fit": {
+          "state": "unknown"
+        },
+        "output": "example-uns",
+        "parts": [],
+        "paused": null,
+        "proposal": null
+      },
+      {
+        "contract": null,
+        "fields": [],
+        "fit": {
+          "state": "cant_take",
+          "why": "needs Equipment.Code; none mapped"
+        },
+        "output": "example-cmms",
+        "parts": [],
+        "paused": null,
+        "proposal": null
+      },
+      {
+        "contract": null,
+        "fields": [],
+        "fit": {
+          "state": "takes_everything"
+        },
+        "output": "example-kafka",
+        "parts": [],
+        "paused": null,
+        "proposal": null
+      }
+    ]
+  },
+  "output_contracts_query": {
+    "operation": "output_contracts"
+  },
   "packages": {
     "bundled": [
       {
@@ -1975,6 +2066,22 @@
     },
     {
       "edit": "sign"
+    },
+    {
+      "edit": "contract_line",
+      "field": "reading.value",
+      "output": "example-db",
+      "part": "value"
+    },
+    {
+      "edit": "contract_line",
+      "field": "reading.unit",
+      "output": "example-db",
+      "part": null
+    },
+    {
+      "edit": "contract_proposal",
+      "output": "example-db"
     }
   ],
   "signal_names": {

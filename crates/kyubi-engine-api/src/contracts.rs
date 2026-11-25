@@ -1,0 +1,103 @@
+//! Each output's mapping contract as the screens show it (docs/designs/output-mapping.md): the
+//! two sides of the map, its lines, its fit, a proposal when the model grew, and whether its
+//! host holds deliveries because the contract broke.
+use serde::{Deserialize, Serialize};
+
+/// Every configured output's contract.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OutputContractsView {
+    /// One per output, in the order they are configured.
+    pub outputs: Vec<OutputContractView>,
+}
+
+/// One output's contract, fit and map.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OutputContractView {
+    /// The output's name.
+    pub output: String,
+    /// The signed contract; none until a set-up with this output is signed, or for an output
+    /// whose card says nothing about what it carries.
+    pub contract: Option<ContractView>,
+    /// What the fit check finds now.
+    pub fit: FitView,
+    /// A contract change Kyubi proposes because the model grew; never applied by itself.
+    pub proposal: Option<ContractView>,
+    /// Why the host holds this output's deliveries ("contract broken: ..."), when it does.
+    pub paused: Option<String>,
+    /// The left side of the map: Kyubi's central parts.
+    pub parts: Vec<MapPart>,
+    /// The right side of the map: the output's own fields.
+    pub fields: Vec<MapField>,
+}
+
+/// A signed (or proposed) contract.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContractView {
+    /// `output@version`, carried by every delivery batch.
+    pub cite: String,
+    /// The edge schema it maps to, `id@version`.
+    pub base: String,
+    /// The SHA-256 that is sealed and compared.
+    pub digest: String,
+    /// Model groups the signer accepted losing.
+    pub losses: Vec<String>,
+    /// Its lines.
+    pub lines: Vec<ContractLine>,
+}
+
+/// One line of the map: a central part to an output field.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContractLine {
+    /// The central part.
+    pub part: String,
+    /// The output field.
+    pub field: String,
+    /// `proposed`, or the person who set it.
+    pub by: String,
+}
+
+/// What the fit check found.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
+pub enum FitView {
+    /// Every group the model holds reaches the output.
+    TakesEverything {},
+    /// These model groups don't reach it; signing records the loss.
+    Loses {
+        /// The groups lost.
+        parts: Vec<String>,
+    },
+    /// The output can't take the model: signing is refused.
+    CantTake {
+        /// Why, in plain words.
+        why: String,
+    },
+    /// The output's card says nothing about what it carries.
+    Unknown {},
+}
+
+/// A central part on the left of the map.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MapPart {
+    /// Its name.
+    pub name: String,
+    /// Its group.
+    pub group: String,
+}
+
+/// An output field on the right of the map.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MapField {
+    /// Its name.
+    pub name: String,
+    /// Its central type.
+    pub kind: String,
+    /// Whether the output can't do without it.
+    pub required: bool,
+}

@@ -1644,6 +1644,7 @@ impl Sink for ProcessSink {
                                 |(c, _)| c.describe_every(),
                             );
                             if let Some(observer) = &self.observer {
+                                observer.failure(&cause);
                                 observer.state(
                                     &kyubi_adapter_contract::operations::DestinationState::Waiting {
                                         cause: cause.clone(),

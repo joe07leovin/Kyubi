@@ -507,6 +507,9 @@ fn samples() -> serde_json::Value {
             SetupEdit::Browse { id: "press-1".into() },
             SetupEdit::Remove { id: "press-1".into() },
             SetupEdit::Sign {},
+            SetupEdit::ContractLine { output: "example-db".into(), field: "reading.value".into(), part: Some("value".into()) },
+            SetupEdit::ContractLine { output: "example-db".into(), field: "reading.unit".into(), part: None },
+            SetupEdit::ContractProposal { output: "example-db".into() },
         ],
         "rules": RulesView { view: digest(), items: vec![summary, RuleSummary { id: "low-level".into(), name: "Low level".into(), state: RuleState::Draft, since_ms: None, summary: "For each tank, flag when level is below 5 %".into(), cross_site: false, waiting: false, waiting_for: Vec::new() }, RuleSummary { id: "pt-205-high".into(), name: "PT-205 high".into(), state: RuleState::Waiting, since_ms: Some(1_800_000_000_000), summary: "Flag PT-205 above 6 bar".into(), cross_site: false, waiting: false, waiting_for: vec!["PT-205".into()] }] },
         "rule": rule,
@@ -565,6 +568,22 @@ fn samples() -> serde_json::Value {
                 last_run: Some(TrainingRunView { started_ms: 1_800_000_000_000, finished_ms: 1_800_000_000_400, samples: 5_000, epochs: 200, first_loss: 1.0, last_loss: 0.03 }) },
         ] },
         "learning_query": LookQuery::Learning {},
+        "output_contracts_query": LookQuery::OutputContracts {},
+        "output_contracts": OutputContractsView { outputs: vec![OutputContractView {
+            output: "example-db".into(),
+            contract: Some(ContractView { cite: "example-db@2".into(), base: "postgres-context@1".into(), digest: "ab".repeat(32), losses: vec!["relationship".into()], lines: vec![ContractLine { part: "value".into(), field: "reading.value".into(), by: "proposed".into() }, ContractLine { part: "unit".into(), field: "reading.unit".into(), by: "alice".into() }] }),
+            fit: FitView::Loses { parts: vec!["relationship".into()] },
+            proposal: Some(ContractView { cite: "example-db@3".into(), base: "postgres-context@1".into(), digest: "cd".repeat(32), losses: vec![], lines: vec![] }),
+            paused: Some("contract broken: `reading.value` is gone".into()),
+            parts: vec![MapPart { name: "value".into(), group: "reading".into() }],
+            fields: vec![MapField { name: "reading.value".into(), kind: "number".into(), required: true }],
+        }, OutputContractView {
+            output: "example-uns".into(), contract: None, fit: FitView::Unknown {}, proposal: None, paused: None, parts: vec![], fields: vec![],
+        }, OutputContractView {
+            output: "example-cmms".into(), contract: None, fit: FitView::CantTake { why: "needs Equipment.Code; none mapped".into() }, proposal: None, paused: None, parts: vec![], fields: vec![],
+        }, OutputContractView {
+            output: "example-kafka".into(), contract: None, fit: FitView::TakesEverything {}, proposal: None, paused: None, parts: vec![], fields: vec![],
+        }] },
         "learning_changes": [
             LearningChangeRequest { resource: LearningResource::Pack, candidate: Artifact { id: name("energy-per-machine"), digest: digest() }, change: LearningChange::Train {} },
             LearningChangeRequest { resource: LearningResource::Model, candidate: Artifact { id: name("energy-per-machine-v2-0011aabb"), digest: digest() }, change: LearningChange::Approve {} },

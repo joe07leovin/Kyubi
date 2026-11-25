@@ -3,6 +3,7 @@
 //! contract), or can't it take it (refused)? On a good sign each output's contract is kept where
 //! its host reads it, so every later batch is checked against the target.
 use super::Ports;
+use kyubi_adapter_contract::operations::StatusRead as _;
 use kyubi_engine_api as api;
 use kyubi_output_mapping::{Central, Contract, Fit, Target, fit};
 use std::collections::BTreeSet;
@@ -116,6 +117,176 @@ impl Ports {
             });
         }
         Ok(out)
+    }
+
+    /// Every output's contract as the screens show it: its map, its lines, the fit now, the
+    /// change Kyubi proposes when the model grew (never applied by itself), and why its host
+    /// holds deliveries when the contract broke.
+    pub(crate) fn contracts_view(&self) -> Result<api::OutputContractsView, api::Error> {
+        let (_, draft) = self.setup_draft()?;
+        let fits = self.output_fits(&draft).map_err(|e| {
+            tracing::warn!("the outputs' contracts cannot be shown: {e}");
+            api::Error::Unavailable
+        })?;
+        let central = Central::shipped().map_err(|_| api::Error::Unavailable)?;
+        let (library, settings) =
+            kyubi_collector::output_contracts::library().map_err(|_| api::Error::Unavailable)?;
+        let folder = kyubi_collector::output_contracts::folder(&self.config);
+        let policy = kyubi_collector::settings::effective(&self.config)
+            .map_err(|_| api::Error::Unavailable)?;
+        let snapshot = kyubi_collector::operations::Backend {
+            state: kyubi_collector::state::dir(&self.config),
+            max_bytes: policy.runtime.operations_max_bytes.get(),
+        }
+        .snapshot()
+        .ok();
+        let mut outputs = Vec::new();
+        for f in &fits {
+            let signed = kyubi_collector::output_contracts::signed(
+                folder.parent().unwrap_or(&folder),
+                &f.output,
+                &settings,
+            )
+            .map_err(|_| api::Error::Unavailable)?;
+            let schema = signed
+                .as_ref()
+                .or(f.contract.as_ref())
+                .and_then(|c| library.get(c.base.split('@').next().unwrap_or_default()));
+            // The model grew: a fresh proposal maps lines the signed contract does not.
+            let proposal = match (&signed, schema) {
+                (Some(signed), Some(schema)) => {
+                    let mut p = Contract::propose(&f.output, schema, &central, None);
+                    p.version = signed.version.saturating_add(1);
+                    let had: BTreeSet<_> =
+                        signed.line.iter().map(|l| (&l.part, &l.field)).collect();
+                    p.line
+                        .iter()
+                        .any(|l| !had.contains(&(&l.part, &l.field)))
+                        .then_some(p)
+                }
+                _ => None,
+            };
+            let paused = snapshot
+                .as_ref()
+                .and_then(|s| s.faces.iter().find(|face| face.name == f.output))
+                .and_then(|face| face.diagnostic.clone())
+                .filter(|cause| cause.starts_with("contract "));
+            outputs.push(kyubi_output_mapping::output_view(
+                &f.output,
+                signed.as_ref(),
+                &f.fit,
+                proposal.as_ref(),
+                paused,
+                schema,
+                &central,
+            ));
+        }
+        Ok(api::OutputContractsView { outputs })
+    }
+
+    /// Change one line of a signed contract, or sign Kyubi's proposal: reviewed against the
+    /// contract in force (a stale change is refused), fit-checked (never one the output can't
+    /// take), applied as the next version and kept where the host reads it.
+    pub(crate) fn change_contract(
+        &self,
+        edit: &api::SetupEdit,
+        by: &str,
+    ) -> Result<(), api::Error> {
+        let (output, line) = match edit {
+            api::SetupEdit::ContractLine {
+                output,
+                field,
+                part,
+            } => (output, Some((field.as_str(), part.as_deref()))),
+            api::SetupEdit::ContractProposal { output } => (output, None),
+            _ => return Err(api::Error::InvalidRequest),
+        };
+        let view = self.contracts_view()?;
+        let shown = view
+            .outputs
+            .iter()
+            .find(|o| &o.output == output)
+            .ok_or(api::Error::NotFound)?;
+        let central = Central::shipped().map_err(|_| api::Error::Unavailable)?;
+        let (library, settings) =
+            kyubi_collector::output_contracts::library().map_err(|_| api::Error::Unavailable)?;
+        let folder = kyubi_collector::output_contracts::folder(&self.config);
+        let current = kyubi_collector::output_contracts::signed(
+            folder.parent().unwrap_or(&folder),
+            output,
+            &settings,
+        )
+        .map_err(|_| api::Error::Unavailable)?
+        .ok_or(api::Error::NotFound)?;
+        let schema = library
+            .get(current.base.split('@').next().unwrap_or_default())
+            .ok_or(api::Error::Unavailable)?;
+        let proposed = match line {
+            Some((field, part)) => kyubi_output_mapping::with_line(&current, field, part, by),
+            None => {
+                let shown = shown.proposal.as_ref().ok_or(api::Error::Conflict)?;
+                let mut p = Contract::propose(output, schema, &central, None);
+                if kyubi_output_mapping::contract_view(&{
+                    let mut v = p.clone();
+                    v.version = current.version.saturating_add(1);
+                    v
+                })
+                .digest
+                    != shown.digest
+                {
+                    return Err(api::Error::Conflict);
+                }
+                p.losses = current.losses.clone();
+                p
+            }
+        };
+        let reviewed = Contract::review(Some(&current), proposed, schema, &central, &settings)
+            .map_err(|e| {
+                tracing::info!("contract change for {output} refused: {e}");
+                api::Error::InvalidRequest
+            })?;
+        let (_, draft) = self.setup_draft()?;
+        let target = kyubi_output_mapping::Target {
+            accepts: central.groups().iter().map(|g| g.name.clone()).collect(),
+            style: schema.style.clone(),
+            edge_schema: schema.id.clone(),
+        };
+        let found = kyubi_output_mapping::fit(
+            &held(&draft),
+            Some(&target),
+            schema,
+            &reviewed.contract,
+            &central,
+        );
+        if let Fit::CantTake(why) = &found {
+            tracing::info!("contract change for {output} refused: can't take it: {why}");
+            return Err(api::Error::InvalidRequest);
+        }
+        let (applied, change) =
+            Contract::apply(Some(&current), reviewed, by).map_err(|_| api::Error::Conflict)?;
+        keep(
+            &folder,
+            &settings,
+            &[OutputFit {
+                output: output.clone(),
+                fit: found,
+                contract: Some(applied),
+            }],
+            by,
+        )
+        .map_err(|e| {
+            tracing::warn!("{e}");
+            api::Error::Unavailable
+        })?;
+        tracing::info!(
+            "contract {}@{} applied by {}: {:?} -> {}",
+            change.output,
+            change.version,
+            change.by,
+            change.before,
+            change.after
+        );
+        Ok(())
     }
 
     /// Keep each output's contract where its host reads it (see [`keep`]).

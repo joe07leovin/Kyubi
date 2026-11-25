@@ -376,6 +376,8 @@ pub enum LookQuery {
     },
     /// Screen numbers from the engine's settings.
     Screens {},
+    /// Every output's mapping contract, fit, map and pause.
+    OutputContracts {},
     /// Sources and whether each is reading.
     Sources {},
     /// Latest reading or declared gap per point.
@@ -608,6 +610,7 @@ impl LookQuery {
             | Self::Health {}
             | Self::Lag {}
             | Self::Screens {}
+            | Self::OutputContracts {}
             | Self::Sources {}
             | Self::SetupDraft {}
             | Self::Viewer {}
@@ -698,6 +701,8 @@ pub enum LookReply {
     Log(Page<LogEntry>),
     /// Screen numbers.
     Screens(ScreenSettings),
+    /// Every output's mapping contract.
+    OutputContracts(crate::OutputContractsView),
     /// Sources.
     Sources(SourcesView),
     /// Latest readings.
@@ -783,6 +788,7 @@ impl LookReply {
                 | (LookQuery::Alarms { .. }, Self::Alarms(_))
                 | (LookQuery::ReadLog { .. }, Self::Log(_))
                 | (LookQuery::Screens {}, Self::Screens(_))
+                | (LookQuery::OutputContracts {}, Self::OutputContracts(_))
                 | (LookQuery::Sources {}, Self::Sources(_))
                 | (LookQuery::Readings { .. }, Self::Readings(_))
                 | (LookQuery::Plant { .. }, Self::Plant(_))
@@ -866,6 +872,7 @@ impl LookReply {
             Self::AskSetup(v) => v.owner_steps.len().max(v.upload_types.len()),
             Self::Packages(v) => v.bundled.len().max(v.last.len()),
             Self::Documents(v) => v.documents.len().max(v.passages.len()),
+            Self::OutputContracts(v) => v.outputs.len(),
             Self::RegisterMap(v) => v.proposals.len(),
             Self::Health(_) | Self::Screens(_) | Self::SetupDraft(_) => 0,
         }

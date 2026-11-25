@@ -1569,6 +1569,24 @@ pub enum SetupEdit {
     },
     /// Sign the draft exactly as reviewed and apply it.
     Sign {},
+    /// Change one line of a signed output's mapping contract: map `field` from `part`, or
+    /// unmap it (none). Engine work: applied as the contract's next version after the fit
+    /// check, never when it would leave the output unable to take the model.
+    ContractLine {
+        /// The output.
+        output: String,
+        /// The output field.
+        field: String,
+        /// The central part it takes, or none to unmap the field.
+        #[serde(default)]
+        part: Option<String>,
+    },
+    /// Sign the contract change Kyubi proposes for `output` because the model grew. Engine
+    /// work; the old contract runs until this is applied.
+    ContractProposal {
+        /// The output.
+        output: String,
+    },
 }
 
 /// A secret as typed. Its debug form and its serialized form in any reply never show it.
@@ -2100,6 +2118,10 @@ impl SetupDraft {
             }
             // The engine brings a configured connection in with `opened`: it reads the configuration.
             SetupEdit::Open { .. } => return Err(invalid),
+            // Contract changes are engine work on the signed contract, never a draft edit.
+            SetupEdit::ContractLine { .. } | SetupEdit::ContractProposal { .. } => {
+                return Err(invalid);
+            }
             SetupEdit::Test { id } | SetupEdit::Browse { id } => {
                 // Engine work, recorded by `tested` / `browsed`; here only that it exists.
                 self.connection(id).ok_or(crate::Error::NotFound)?;
@@ -2148,6 +2170,8 @@ impl SetupDraft {
             SetupEdit::Test { .. }
             | SetupEdit::Browse { .. }
             | SetupEdit::Open { .. }
+            | SetupEdit::ContractLine { .. }
+            | SetupEdit::ContractProposal { .. }
             | SetupEdit::Sign {} => "",
         };
         next.parts.insert(part.to_owned(), change.clone());
