@@ -20,13 +20,17 @@ pub fn acceptor(
     if chain.len() > limit {
         return Err("the certificate file is larger than allowed".into());
     }
-    let certificates = rustls_pemfile::certs(&mut chain.as_slice())
+    use rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject};
+    let certificates = CertificateDer::pem_slice_iter(&chain)
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| format!("the certificate: {e}"))?;
     let key = resolve(&tls.private_key)?;
-    let key = rustls_pemfile::private_key(&mut key.as_bytes())
-        .map_err(|e| format!("the private key: {e}"))?
-        .ok_or("the private key reference holds no key")?;
+    let key = PrivateKeyDer::from_pem_slice(key.as_bytes()).map_err(|e| match e {
+        rustls::pki_types::pem::Error::NoItemsFound => {
+            "the private key reference holds no key".to_owned()
+        }
+        e => format!("the private key: {e}"),
+    })?;
     let config = rustls::ServerConfig::builder_with_provider(Arc::new(
         rustls::crypto::ring::default_provider(),
     ))

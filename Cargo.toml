@@ -94,7 +94,6 @@ tui-textarea = { version = "0.7", features = ["ratatui"] }
 # MQTT client for Kokonoe's MQTT face (ADR 0014, ADR 0018); TLS via rustls,
 # one broker-facing adapter behind the KokonoeTransport port.
 rumqttc = { version = "0.25", default-features = false, features = ["use-rustls"] }
-rustls-pemfile = "=2.2.0"
 axum = "=0.8.9"
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
 # Exact pin: the connector works around this version's behaviour (ADR 0008).
