@@ -3688,6 +3688,7 @@ dependencies = [
  "kyubi-core",
  "kyubi-credentials",
  "kyubi-fs",
+ "kyubi-security",
  "ring",
  "rsa 0.10.0",
  "serde",
