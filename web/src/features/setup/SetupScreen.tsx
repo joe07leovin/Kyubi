@@ -22,7 +22,14 @@ import { STEPS, chosen, currentStep, firstOpen as openOf, missing, type StepId }
 const t = en.setup;
 
 export function SetupScreen() {
-  const [state, reload] = usePoll((client, signal) => client.setupDraft(signal), 'setup_draft');
+  const [polled, reload] = usePoll((client, signal) => client.setupDraft(signal), 'setup_draft');
+  // The last draft read stays on screen while a read of it is refused or not answered: the
+  // steps (and a connection's open panel, with its buttons) are not drawn again from nothing
+  // each time one read fails; the failure is said in its own line until a read answers.
+  const [kept, setKept] = useState<Extract<typeof polled, { kind: 'ready' }> | null>(null);
+  if (polled.kind === 'ready' && (kept?.data !== polled.data || kept.at !== polled.at)) { setKept(polled); }
+  const state = polled.kind === 'ready' || kept === null ? polled : kept;
+  const notRead = polled.kind === 'refused' ? en.refused[polled.code] : polled.kind === 'unreachable' ? en.unreachable.panel : null;
   const { now } = useEngine();
   const [typed, setTyped] = useState<string | null>(null);
   const draft = state.kind === 'ready' ? state.data.draft : null;
@@ -40,6 +47,7 @@ export function SetupScreen() {
         <a className="btn-2" href="#/site" aria-label={t.closeName}>{t.close}</a>
       </>}
     />
+    {notRead === null || kept === null ? null : <p className="help" role="status">{notRead}</p>}
     <DraftCanLeave.Provider value={canLeave}><DraftEdits.Provider value={edits.register}><Show state={state}>
       {(view) => <Steps view={view} typed={typed} onType={setTyped} reload={reload} />}
     </Show></DraftEdits.Provider></DraftCanLeave.Provider>

@@ -276,6 +276,29 @@ describe('the sources step', () => {
     expect(screen.getByLabelText('Password')).toHaveProperty('value', '');
   });
 
+  it('keeps an open panel open, the same one, when a read of the draft is refused for a moment', async () => {
+    const engine = stateful(base);
+    const look = engine['look:setup_draft'];
+    let refuseNext = 0;
+    let refused = 0;
+    const { node } = engineFor({
+      ...engine,
+      'look:setup_draft': () => {
+        if (refuseNext > 0) { refuseNext -= 1; refused += 1; return { status: 503, body: { error: 'try_later', message: 'busy' } }; }
+        return look();
+      },
+    }, <SetupScreen />, { settings: { ...settings, refresh_ms: 100 } });
+    render(node);
+    const form = await addSource('press-1');
+    // The draft is read again after Browse; that read is refused (busy), the next one answers.
+    refuseNext = 1;
+    fireEvent.click(within(form).getByRole('button', { name: t.browse }));
+    await waitFor(() => { expect(refused).toBe(1); });
+    await screen.findByRole('table', { name: t.pointsCaption('press-1', 2, 0) });
+    expect(form.isConnected, 'the panel was not drawn again from nothing').toBe(true);
+    expect(screen.getByRole('region', { name: t.settingsOf('press-1') })).toBe(form);
+  });
+
   it('browses, reads the chosen points, and goes on only when every source read a sample', async () => {
     const { fake, node } = engineFor(stateful(base), <SetupScreen />);
     render(node);
