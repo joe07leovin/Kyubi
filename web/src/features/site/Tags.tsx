@@ -220,7 +220,9 @@ function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch, pa
         <div className="fit-half" {...tone(view.fit > 0 ? 'ok' : null)}>
           <p className="fit-line"><span><strong className="figure">{t.fit(view.fit)}</strong></span><Chip>{t.ready}</Chip></p>
           <p className="help">{named ? t.fitLead : t.noLevel}</p>
-          <button type="button" className="btn" disabled={placing.busy || view.fit === 0 || !named} onClick={() => { placing.place(view, pattern, null, {}); }}>{t.placeAll(view.fit)}</button>
+          {/* The levels a tag cannot be placed without that nothing fills yet: said before placing. */}
+          {view.missing.length === 0 ? null : <p className="help" role="note">{t.missingLevels(view.missing.map((l) => l.header))}</p>}
+          <button type="button" className="btn" disabled={placing.busy || view.fit === 0 || !named || view.missing.length > 0} onClick={() => { placing.place(view, pattern, null, {}); }}>{t.placeAll(view.fit)}</button>
         </div>
         <div className="fit-half" {...tone(view.misfit > 0 ? 'warn' : null)}>
           <p className="fit-line"><span><strong className="figure">{t.misfit(view.misfit)}</strong></span><Chip>{t.needLook}</Chip></p>

@@ -314,6 +314,9 @@ export interface SchemaPreview {
   readonly sample: { readonly topic: string; readonly payload: string; readonly lead: readonly string[] };
 }
 
+/** A level of a schema the site gives one value for: its field and the pack's words for it. */
+export interface SiteLevelChoice { readonly field: string; readonly label: string; readonly required: boolean }
+
 export interface SchemaChoice {
   readonly id: string;
   /** The pack's own card: its name, one line, icon; recommended packs come first. */
@@ -326,6 +329,8 @@ export interface SchemaChoice {
   /** What each of those machine types measures, from the pack's card. */
   readonly measures: Readonly<Record<string, readonly string[]>>;
   readonly levels: readonly string[];
+  /** The levels the site gives one value for, not each tag: asked in set-up. */
+  readonly site_levels: readonly SiteLevelChoice[];
   readonly example: string;
   /** The catalogue category the pack files itself under (pack data). */
   readonly category: string;
@@ -449,6 +454,8 @@ export interface DraftChange {
 export interface SetupDraft {
   readonly site_name: string | null;
   readonly schema: string | null;
+  /** The site's one value for each such level, by field. */
+  readonly site_levels: Readonly<Record<string, string>>;
   readonly template: string | null;
   readonly stack: readonly string[];
   readonly sources: readonly DraftConnection[];
@@ -483,6 +490,7 @@ export interface MachineTypeDraft {
 export type SetupEdit =
   | { readonly edit: 'site_name'; readonly name: string }
   | { readonly edit: 'schema'; readonly pack: string }
+  | { readonly edit: 'site_level'; readonly level: string; readonly value: string }
   | { readonly edit: 'schema_upload'; readonly text: string }
   | { readonly edit: 'template'; readonly id: string; readonly schema: string | null }
   | { readonly edit: 'stack'; readonly starters: readonly string[] }
@@ -873,6 +881,8 @@ export interface TagPatternView {
   readonly patterned: number;
   readonly sources: readonly string[];
   readonly levels: readonly ColumnView[];
+  /** Levels a tag cannot be placed without that nothing fills yet. */
+  readonly missing: readonly ColumnView[];
   readonly pattern: NamePattern;
   readonly positions: readonly PatternColumn[];
   readonly total: number;
