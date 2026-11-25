@@ -113,6 +113,37 @@ names, and the REST paths (`/services/rest/v3/classes/{class}/cards`, `/domains/
 Tests run against a fake CMDBuild v3 server that serves classes, attributes and domains, and records
 cards and relations. They cover a broken contract (a class removed) pausing with the reason.
 
+## 2c. The schema library: three shelves
+
+Today `setup_choices.schemas` has one category, "Standards" (isa95, isa88, isa95-isa88). That shelf is
+the Kyubi model. The library gets three shelves, built as one piece with the mapping work:
+
+```
+ 1 Namespace (UNS)            2 Kyubi model                3 Outputs
+ how data arrives             what Kyubi knows             where data goes
++----------------------+     +----------------------+     +----------------------+
+| Sparkplug B path     |     | ISA-95               |     | Postgres context     |
+| ISA-95 UNS path      | ──► | ISA-88               | ──► | openMAINT (REST v3)  |
+| OPC UA tree          |     | ISA-95 + ISA-88      |     | REST / JSON          |
+| Porto's tag pattern  |     | your own types       |     | Kafka · MQTT · …     |
++----------------------+     +----------------------+     +----------------------+
+       inbound contract (1→2)              outbound contract (2→3) = the mapping
+```
+
+1. **Namespace (UNS): the inbound contract.** It describes how data arrives: a Sparkplug B
+   group/edge/device path, an ISA-95 UNS path, an OPC UA tree. The tag pattern a site confirms on
+   Tags (on Porto, area/equipment/signal) can be saved as a namespace schema and reused at the next
+   site. Placing tags is then the 1→2 mapping.
+2. **Kyubi model:** today's Standards shelf, plus the owner's own types.
+3. **Outputs: the outbound contract.** Target schemas: Postgres context, openMAINT, generic REST/JSON,
+   Kafka, MQTT, and so on. An output's mapping (section 2) is made between a shelf-2 schema and a
+   shelf-3 schema. Discovering a target (information_schema, CMDBuild classes) can save what it
+   found as a shelf-3 entry.
+
+Every entry is pack data: versioned, signed and reusable across sites, with no closed lists in code.
+Users can add their own to any shelf; the upload card works on every shelf. Model › Schemas and the
+set-up's Schema step show all three shelves, as the same Catalogue grid filtered by shelf.
+
 ## 3. The fit check
 
 It runs at Check and sign, on every mapping apply, and on every model change (a new kind, a new
@@ -159,6 +190,9 @@ On the output's screen, below the map, a "What arrived" panel shows what actuall
    target self-description), review/apply/seal, the contract version on each batch, and drift checks
    before each batch.
 2b. The openMAINT REST profile as data, with a fake CMDBuild v3 server for its tests.
+2c. Schema library shelves: a `shelf` field in the pack data; save a confirmed tag pattern as a
+    namespace entry; save a discovered target as an outputs entry; signed and versioned like other
+    packs. The Catalogue grid in Model › Schemas and the Schema step filters by shelf.
 3. The fit-check engine, unit tests, and hostile-input tests (huge, looping, unknown parts).
 4. The sinks read the mapping instead of fixed layout code paths; byte-identical output for the
    proposed default.
