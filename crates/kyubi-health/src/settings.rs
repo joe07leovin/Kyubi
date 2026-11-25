@@ -79,6 +79,20 @@ pub struct Budget {
     pub memory_bytes: std::num::NonZeroU64,
     /// CPU it may use, ms per second.
     pub cpu_ms_per_s: std::num::NonZeroU32,
+    /// The longest each engine's finish may take when the bus stops, ms (N08). A site file
+    /// written before this setting takes the shipped value.
+    #[serde(default = "shipped_stop_ms")]
+    pub stop_ms: std::num::NonZeroU64,
+}
+
+/// The shipped `[engine] stop_ms` (the shipped file is checked whole by a test).
+fn shipped_stop_ms() -> std::num::NonZeroU64 {
+    toml::from_str::<toml::Table>(SHIPPED)
+        .ok()
+        .and_then(|t| t.get("engine")?.get("stop_ms")?.as_integer())
+        .and_then(|ms| u64::try_from(ms).ok())
+        .and_then(std::num::NonZeroU64::new)
+        .unwrap_or(std::num::NonZeroU64::MAX)
 }
 
 /// The warm standby's times.

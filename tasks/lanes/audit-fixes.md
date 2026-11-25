@@ -885,4 +885,5 @@ handles and bounded terminal history in completion order (`owned_changes_retain_
 | N06 | 9844d497 + this | owned change admission, bounded terminal history, unconfirmed | 909 Rust pass, 256 Vitest |
 | merge | 700be55e | origin/main merged, both sides kept | workspace Clippy, architecture 57, documents+screen 162, Vitest 341 |
 | N09 | 90310587 | WAL snapshots share chunks, never copy the retained index | kyubi-wal 161, collector+sink-process 183, workspace Clippy; full affected run skipped (11 GB free) |
+| N08 | (this) | refusing engine never stops others/governor; Watch sees a stalled step from outside; bounded stop hands an unfinished engine back and closes every other log; guard registered first; `stop_ms` setting | engine+health+rules 82, architecture 57, workspace Clippy |
 

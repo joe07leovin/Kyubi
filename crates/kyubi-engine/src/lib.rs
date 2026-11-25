@@ -8,7 +8,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::{NonZeroU32, NonZeroU64};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use kyubi_core::{
     BoxStream, ChainHead, Envelope, Kind, LogId, LogKind, LogReplay, LogStore, LogStoreError,
@@ -217,6 +218,130 @@ struct Registered {
     slow: u32,
     /// Steps since it was last stepped while slowed.
     skipped: u32,
+    /// Its last start or step refused, with the reason: reported as Degraded until a step
+    /// succeeds. A refusing engine never stops the others or the governor.
+    failed: Option<String>,
+}
+
+/// One engine as the watch sees it, from outside the bus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Observed {
+    /// When its current start or step began; `None` between steps.
+    pub busy_since: Option<Instant>,
+    /// When its last start or step returned.
+    pub last_returned: Option<Instant>,
+    /// Starts and steps that returned.
+    pub returned: u64,
+}
+
+/// Independent observation of the bus (N08): readable from another task while a step is
+/// running, so a stalled engine is seen even when it never returns to the bus.
+#[derive(Debug, Clone, Default)]
+pub struct Watch(Arc<Mutex<BTreeMap<String, Observed>>>);
+
+impl Watch {
+    fn begin(&self, engine: &str) {
+        let mut seen = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        seen.entry(engine.to_owned()).or_default().busy_since = Some(Instant::now());
+    }
+
+    fn end(&self, engine: &str) {
+        let mut seen = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let observed = seen.entry(engine.to_owned()).or_default();
+        observed.busy_since = None;
+        observed.last_returned = Some(Instant::now());
+        observed.returned += 1;
+    }
+
+    /// Every engine's observation now.
+    pub fn observed(&self) -> BTreeMap<String, Observed> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// The engines whose current start or step has run longer than `limit` at `now`.
+    pub fn stalled(&self, now: Instant, limit: Duration) -> Vec<String> {
+        self.observed()
+            .into_iter()
+            .filter(|(_, o)| {
+                o.busy_since
+                    .is_some_and(|since| now.saturating_duration_since(since) > limit)
+            })
+            .map(|(name, _)| name)
+            .collect()
+    }
+}
+
+/// An engine whose finish did not return within the shutdown deadline. Its work is not dropped:
+/// the owner decides whether to keep awaiting it (it then closes the engine's log) or to give up.
+pub struct Unfinished {
+    /// The engine.
+    pub engine: String,
+    /// Its finish, then its log's close.
+    pub rest: EngineFuture<'static, Result<(), EngineError>>,
+}
+
+impl std::fmt::Debug for Unfinished {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Unfinished")
+            .field("engine", &self.engine)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What a bounded stop did.
+#[derive(Debug, Default)]
+pub struct Stopped {
+    /// Engines that finished or closed with an error, in stop order.
+    pub errors: Vec<EngineError>,
+    /// Engines still finishing at the deadline, each still owned (never dropped mid-write).
+    pub unfinished: Vec<Unfinished>,
+}
+
+/// One engine's shutdown as an owned future: its finish through its sealing port, then its log.
+fn shutdown(
+    mut registered: Registered,
+) -> (String, EngineFuture<'static, Result<(), EngineError>>) {
+    let name = registered.engine.name().to_owned();
+    let engine = name.clone();
+    let rest = Box::pin(async move {
+        let mut first = None;
+        if registered.started {
+            let kinds = registered.engine.results();
+            let mut out = Guard {
+                engine: &engine,
+                kinds: &kinds,
+                inner: registered.out.as_mut(),
+            };
+            if let Err(reason) = registered.engine.finish(&mut out).await {
+                first = Some(EngineError::Engine {
+                    engine: engine.clone(),
+                    reason,
+                });
+            }
+        }
+        if let Err(reason) = registered.out.close().await {
+            first.get_or_insert(EngineError::Engine { engine, reason });
+        }
+        first.map_or(Ok(()), Err)
+    });
+    (name, rest)
+}
+
+/// `work` if it returns before `deadline`, else `None` (`work` is left intact, not dropped).
+async fn before<T>(
+    work: &mut EngineFuture<'static, T>,
+    deadline: &mut EngineFuture<'static, ()>,
+) -> Option<T> {
+    std::future::poll_fn(|cx| {
+        if let std::task::Poll::Ready(value) = work.as_mut().poll(cx) {
+            return std::task::Poll::Ready(Some(value));
+        }
+        deadline.as_mut().poll(cx).map(|()| None)
+    })
+    .await
 }
 
 /// An engine as the governor sees it.
@@ -256,6 +381,8 @@ pub type Step = Vec<(String, usize)>;
 #[derive(Default)]
 pub struct Bus {
     engines: Vec<Registered>,
+    /// Observed from outside while steps run.
+    watch: Watch,
     /// The engine whose directives the bus applies (the health guard), when there is one.
     governor: Option<String>,
 }
@@ -302,6 +429,7 @@ impl Bus {
             paused: false,
             slow: 1,
             skipped: 0,
+            failed: None,
         });
         Ok(())
     }
@@ -433,6 +561,9 @@ impl Bus {
     /// An engine refused (its reason), including a seal of a kind that is not its own.
     pub async fn step(&mut self, now: TimestampMs, logs: &Logs) -> Result<Step, EngineError> {
         let mut step = Vec::new();
+        // An engine that refuses never stops the others or the governor (N08): its refusal is
+        // kept, it reports Degraded, and the first refusal is returned after the governor ran.
+        let mut first = None;
         for registered in &mut self.engines {
             let name = registered.engine.name().to_owned();
             let kinds = registered.engine.results();
@@ -442,17 +573,22 @@ impl Bus {
                 kinds: &kinds,
                 inner: registered.out.as_mut(),
             };
-            let refused = |reason: String| EngineError::Engine {
-                engine: name.clone(),
-                reason,
-            };
             if !registered.started {
-                registered
-                    .engine
-                    .start(&logs, &mut out)
-                    .await
-                    .map_err(refused)?;
-                registered.started = true;
+                self.watch.begin(&name);
+                let started = registered.engine.start(&logs, &mut out).await;
+                self.watch.end(&name);
+                match started {
+                    Ok(()) => registered.started = true,
+                    Err(reason) => {
+                        registered.failed = Some(reason.clone());
+                        first.get_or_insert(EngineError::Engine {
+                            engine: name.clone(),
+                            reason,
+                        });
+                        step.push((name, 0));
+                        continue;
+                    }
+                }
             }
             // Paused, or slowed and not its turn: not stepped (its position stays).
             if registered.paused {
@@ -467,12 +603,23 @@ impl Bus {
                 }
                 registered.skipped = 0;
             }
-            let sealed = registered
-                .engine
-                .step(now, &logs, &mut out)
-                .await
-                .map_err(refused)?;
-            step.push((name, sealed));
+            self.watch.begin(&name);
+            let stepped = registered.engine.step(now, &logs, &mut out).await;
+            self.watch.end(&name);
+            match stepped {
+                Ok(sealed) => {
+                    registered.failed = None;
+                    step.push((name, sealed));
+                }
+                Err(reason) => {
+                    registered.failed = Some(reason.clone());
+                    first.get_or_insert(EngineError::Engine {
+                        engine: name.clone(),
+                        reason,
+                    });
+                    step.push((name, 0));
+                }
+            }
         }
         if let Some(governor) = self.governor.clone() {
             let states = self.states();
@@ -488,7 +635,12 @@ impl Bus {
                 let _ = self.apply(&directive);
             }
         }
-        Ok(step)
+        first.map_or(Ok(step), Err)
+    }
+
+    /// The bus's watch: observe engines from another task, even while a step never returns.
+    pub fn watch(&self) -> Watch {
+        self.watch.clone()
     }
 
     /// Asks one engine (the engine API's Look goes through here, never engine to engine).
@@ -517,6 +669,8 @@ impl Bus {
                 let budget = r.engine.limits().memory_bytes.get();
                 let health = if held > budget {
                     Health::Degraded(format!("holds {held} bytes, over its budget of {budget}"))
+                } else if let Some(reason) = &r.failed {
+                    Health::Degraded(format!("its last step was refused: {reason}"))
                 } else {
                     r.engine.health()
                 };
@@ -542,30 +696,33 @@ impl Bus {
     /// An engine did not finish or its log did not close (the first such reason).
     pub async fn stop(self) -> Result<(), EngineError> {
         let mut first = None;
-        for mut registered in self.engines.into_iter().rev() {
-            let name = registered.engine.name().to_owned();
-            if registered.started {
-                let kinds = registered.engine.results();
-                let mut out = Guard {
-                    engine: &name,
-                    kinds: &kinds,
-                    inner: registered.out.as_mut(),
-                };
-                if let Err(reason) = registered.engine.finish(&mut out).await {
-                    first.get_or_insert(EngineError::Engine {
-                        engine: name.clone(),
-                        reason,
-                    });
-                }
-            }
-            if let Err(reason) = registered.out.close().await {
-                first.get_or_insert(EngineError::Engine {
-                    engine: name,
-                    reason,
-                });
+        for registered in self.engines.into_iter().rev() {
+            let (_, rest) = shutdown(registered);
+            if let Err(error) = rest.await {
+                first.get_or_insert(error);
             }
         }
         first.map_or(Ok(()), Err)
+    }
+
+    /// Stops the bus as [`Bus::stop`], but waits at most one `deadline` per engine (N08): an
+    /// engine whose finish has not returned by then is handed back, still owned and never
+    /// dropped mid-write, and the engines registered before it are still finished and their
+    /// logs closed. `deadline` makes a fresh deadline (the host's timer and setting).
+    pub async fn stop_within(
+        self,
+        mut deadline: impl FnMut() -> EngineFuture<'static, ()>,
+    ) -> Stopped {
+        let mut stopped = Stopped::default();
+        for registered in self.engines.into_iter().rev() {
+            let (engine, mut rest) = shutdown(registered);
+            match before(&mut rest, &mut deadline()).await {
+                Some(Ok(())) => {}
+                Some(Err(error)) => stopped.errors.push(error),
+                None => stopped.unfinished.push(Unfinished { engine, rest }),
+            }
+        }
+        stopped
     }
 }
 

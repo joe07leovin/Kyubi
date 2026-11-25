@@ -128,6 +128,8 @@ pub(crate) struct Running {
     definitions: LogId,
     readers: host::Readers,
     interval: Duration,
+    /// The longest an engine's finish may take at shutdown before it is handed back.
+    stop: Duration,
     /// The outputs reading the rules log (packages declaring the rules capability).
     outputs: Option<kyubi_collector::run_kokonoe::KokonoeTasks>,
     /// A live reader of the rules log (its writer is the bus's), for the outputs.
@@ -231,12 +233,11 @@ impl Running {
         );
         let mut bus = kyubi_engine::Bus::new();
         let rules_reader = writer.reader();
-        bus.register(Box::new(rules), Box::new(RulesLog(writer)))
-            .map_err(|e| anyhow::anyhow!("{e}"))?;
         // The health guard: a keep engine, the bus's governor, sealing what it sees and does in
         // its own log beside the rules log.
         let health = kyubi_health::settings::Settings::for_config(config)?;
         let budget = health.engine;
+        let stop = Duration::from_millis(budget.stop_ms.get());
         let health_dir = rules_dir.join("health");
         std::fs::create_dir_all(&health_dir)?;
         let health_log =
@@ -251,7 +252,11 @@ impl Running {
             budget.memory_bytes,
             budget.cpu_ms_per_s,
         );
+        // The guard first (N08): a stalled or refusing rules step can no longer keep the guard
+        // from being stepped first and consulted; it also stops last.
         bus.register(Box::new(guard), Box::new(RulesLog(health_log)))
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
+        bus.register(Box::new(rules), Box::new(RulesLog(writer)))
             .map_err(|e| anyhow::anyhow!("{e}"))?;
         bus.govern("health").map_err(|e| anyhow::anyhow!("{e}"))?;
         // The formula engine, when the site binds formulas: its results in their own log.
@@ -281,6 +286,7 @@ impl Running {
             definitions: log(LogKind::Definitions),
             readers: host::Readers::new(),
             interval,
+            stop,
             outputs: None,
             rules: rules_reader,
             formulas,
@@ -415,7 +421,29 @@ impl Running {
                 }
             }
         }
-        self.bus.stop().await.map_err(|e| anyhow::anyhow!("{e}"))
+        let stop = self.stop;
+        let stopped = self
+            .bus
+            .stop_within(move || Box::pin(tokio::time::sleep(stop)))
+            .await;
+        // Explicit ownership: the rest of an engine still finishing is given up here, at process
+        // shutdown, and said so; every other engine has finished and closed its log.
+        for unfinished in &stopped.unfinished {
+            tracing::error!(
+                engine = %unfinished.engine,
+                "the engine did not finish within its stop time; its log was not closed"
+            );
+        }
+        if let Some(error) = stopped.errors.into_iter().next() {
+            return Err(anyhow::anyhow!("{error}"));
+        }
+        match stopped.unfinished.first() {
+            Some(unfinished) => Err(anyhow::anyhow!(
+                "engine {} did not finish within its stop time",
+                unfinished.engine
+            )),
+            None => Ok(()),
+        }
     }
 }
 

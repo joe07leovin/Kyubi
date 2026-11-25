@@ -557,3 +557,186 @@ async fn only_the_governor_is_asked_and_its_directives_are_applied_after_the_ste
     assert_eq!(of("guard").class, Class::Keep);
     bus.stop().await.unwrap();
 }
+
+/// How a [`Faulty`] engine misbehaves.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Fault {
+    /// Its step refuses.
+    Refuses,
+    /// Its step never returns.
+    Stalls,
+    /// Its finish never returns.
+    NeverFinishes,
+}
+
+/// An engine that misbehaves in one way (N08).
+struct Faulty {
+    name: &'static str,
+    fault: Fault,
+}
+impl Engine for Faulty {
+    fn name(&self) -> &str {
+        self.name
+    }
+    fn subscribe(&self) -> Subscription {
+        Subscription::default()
+    }
+    fn results(&self) -> BTreeSet<String> {
+        BTreeSet::new()
+    }
+    fn limits(&self) -> Limits {
+        Limits {
+            class: Class::Deferrable,
+            memory_bytes: NonZeroU64::new(1 << 20).unwrap(),
+            cpu_ms_per_s: NonZeroU32::new(10).unwrap(),
+            pools: Vec::new(),
+        }
+    }
+    fn start<'a>(
+        &'a mut self,
+        _logs: &'a Logs,
+        _out: &'a mut dyn LogStore,
+    ) -> EngineFuture<'a, Result<(), String>> {
+        Box::pin(async { Ok(()) })
+    }
+    fn step<'a>(
+        &'a mut self,
+        _now: TimestampMs,
+        _logs: &'a Logs,
+        _out: &'a mut dyn LogStore,
+    ) -> EngineFuture<'a, Result<usize, String>> {
+        let fault = self.fault;
+        Box::pin(async move {
+            match fault {
+                Fault::Refuses => Err("the fixture refuses".to_owned()),
+                Fault::Stalls => std::future::pending().await,
+                Fault::NeverFinishes => Ok(0),
+            }
+        })
+    }
+    fn look(&self, _question: &str) -> Option<serde_json::Value> {
+        None
+    }
+    fn health(&self) -> Health {
+        Health::Running
+    }
+    fn held_bytes(&self) -> u64 {
+        0
+    }
+    fn finish<'a>(
+        &'a mut self,
+        _out: &'a mut dyn LogStore,
+    ) -> EngineFuture<'a, Result<(), String>> {
+        let fault = self.fault;
+        Box::pin(async move {
+            if fault == Fault::NeverFinishes {
+                std::future::pending::<()>().await;
+            }
+            Ok(())
+        })
+    }
+}
+
+fn faulty(
+    name: &'static str,
+    fault: Fault,
+    order: &Arc<Mutex<Vec<String>>>,
+) -> (Box<dyn Engine>, Box<dyn EngineLog>) {
+    let log = InMemoryLogStore::new(LogId::derived(EdgeId::new("edge-a").unwrap()));
+    (
+        Box::new(Faulty { name, fault }),
+        Box::new(Ordered(Out(log, Arc::default()), name, order.clone())),
+    )
+}
+
+fn guard(asks: Vec<Directive>) -> Counter {
+    let mut guard = Counter::new("guard");
+    guard.class = Class::Keep;
+    guard.asks = asks;
+    guard
+}
+
+#[tokio::test]
+async fn a_refusing_engine_never_stops_the_others_or_the_governor() {
+    let order = Arc::new(Mutex::new(Vec::new()));
+    let mut bus = Bus::new();
+    let (engine, log) = faulty("bad", Fault::Refuses, &order);
+    bus.register(engine, log).unwrap();
+    let (log, good_sealed) = out();
+    bus.register(Box::new(Counter::new("good")), log).unwrap();
+    let (log, _) = out();
+    bus.register(Box::new(guard(vec![Directive::Pause("good".into())])), log)
+        .unwrap();
+    bus.govern("guard").unwrap();
+    let refused = bus.step(now(), &raw(3).await).await;
+    assert!(matches!(refused, Err(EngineError::Engine { ref engine, .. }) if engine == "bad"));
+    // The engine after the refusing one still stepped and sealed; the governor was consulted.
+    assert_eq!(good_sealed.lock().unwrap().len(), 1);
+    assert!(bus.states().iter().any(|s| s.name == "good" && s.paused));
+    let health: BTreeMap<_, _> = bus.health().into_iter().collect();
+    assert!(matches!(&health["bad"], Health::Degraded(reason) if reason.contains("refuses")));
+    assert_eq!(health["good"], Health::Running);
+    bus.stop().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_stalled_engine_is_seen_by_the_watch_while_the_guard_stays_observable() {
+    let order = Arc::new(Mutex::new(Vec::new()));
+    let mut bus = Bus::new();
+    let (log, _) = out();
+    bus.register(Box::new(guard(Vec::new())), log).unwrap();
+    bus.govern("guard").unwrap();
+    let (engine, log) = faulty("stuck", Fault::Stalls, &order);
+    bus.register(engine, log).unwrap();
+    let watch = bus.watch();
+    let logs = raw(1).await;
+    let mut step = std::pin::pin!(bus.step(now(), &logs));
+    // One poll: the guard steps and returns, the stalled engine never does.
+    let polled = std::future::poll_fn(|cx| {
+        use std::future::Future as _;
+        std::task::Poll::Ready(step.as_mut().poll(cx).is_pending())
+    })
+    .await;
+    assert!(polled);
+    let seen = watch.observed();
+    // Its start and its step both returned.
+    assert_eq!(seen["guard"].returned, 2);
+    assert!(seen["guard"].busy_since.is_none());
+    assert!(seen["stuck"].busy_since.is_some());
+    let later = Instant::now() + Duration::from_secs(60);
+    assert_eq!(watch.stalled(later, Duration::from_secs(1)), ["stuck"]);
+    assert!(watch.stalled(later, Duration::from_secs(3600)).is_empty());
+}
+
+#[tokio::test]
+async fn a_bounded_stop_hands_back_an_unfinished_engine_and_still_closes_every_other_log() {
+    let order = Arc::new(Mutex::new(Vec::new()));
+    let mut bus = Bus::new();
+    let (engine, log) = hoarder("first", &order);
+    bus.register(engine, log).unwrap();
+    let (engine, log) = faulty("hung", Fault::NeverFinishes, &order);
+    bus.register(engine, log).unwrap();
+    let (engine, log) = hoarder("last", &order);
+    bus.register(engine, log).unwrap();
+    bus.step(now(), &raw(1).await).await.unwrap();
+    // A deadline that has already passed: each finish gets exactly one poll.
+    let stopped = bus.stop_within(|| Box::pin(async {})).await;
+    assert!(stopped.errors.is_empty());
+    assert_eq!(
+        stopped
+            .unfinished
+            .iter()
+            .map(|u| u.engine.as_str())
+            .collect::<Vec<_>>(),
+        ["hung"]
+    );
+    assert_eq!(
+        *order.lock().unwrap(),
+        [
+            "last finishes",
+            "last closes",
+            "first finishes",
+            "first closes"
+        ]
+    );
+}
