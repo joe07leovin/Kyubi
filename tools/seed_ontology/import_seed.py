@@ -281,6 +281,16 @@ def additions(seed):
             if row.get("generic"):
                 require(group == "signal_properties", "only a measure can be generic")
                 term["generic"] = True
+    for row in hand.get("synonyms", []):
+        group = row["group"]
+        require(group in ("equipment_classes", "signal_properties"), "unknown group " + group)
+        target = seed.groups[group].get(slug(row["of"]))
+        require(target is not None, "synonym of an unknown word " + row["of"])
+        alias = word(row["word"])
+        if alias not in target.setdefault("synonyms", []):
+            target["synonyms"].append(alias)
+        add_origin(target, dict(source=word(hand["source"]), source_id=group + "/" + target["name"] + "#" + alias,
+                                version=word(hand["version"]), licence=word(hand["licence"])))
 
 
 def assemble():

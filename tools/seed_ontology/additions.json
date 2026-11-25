@@ -1,5 +1,5 @@
 {
-  "note": "Kyubi core vocabulary: words the schema packs' set-up cards name that no imported source has. Hand-kept here so a regeneration keeps them. Vocabulary only: no parent, part or measure rules. A word marked generic names what sort of signal it is, not what it measures: when a signal's name holds another measure too, that one is read.",
+  "note": "Kyubi core vocabulary: words the schema packs' set-up cards name that no imported source has. Hand-kept here so a regeneration keeps them. A synonym is another way a plant writes an existing word (status is a state). Setpoint is already one of ONT-001's sorts, so it is not a measure. Vocabulary only: no parent, part or measure rules. A word marked generic names what sort of signal it is, not what it measures: it is never read from a signal's name.",
   "source": "Kyubi core vocabulary",
   "version": "0.2",
   "licence": "none",
@@ -33,15 +33,6 @@
       "generic": true
     },
     {
-      "name": "status",
-      "description": "The health or condition an instrument or device reports.",
-      "generic": true
-    },
-    {
-      "name": "setpoint",
-      "description": "The value a controller is asked to hold."
-    },
-    {
       "name": "output",
       "description": "The signal a controller sends to its final element.",
       "generic": true
@@ -50,6 +41,13 @@
       "name": "mode",
       "description": "How a controller or device is run (manual, automatic, cascade).",
       "generic": true
+    }
+  ],
+  "synonyms": [
+    {
+      "word": "status",
+      "of": "state",
+      "group": "signal_properties"
     }
   ]
 }

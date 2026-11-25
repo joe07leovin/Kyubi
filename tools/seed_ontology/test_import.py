@@ -17,7 +17,7 @@ class ImportTests(unittest.TestCase):
         doc, _ = imp.assemble()
         rows = {r["name"]: r for g in ("equipment_classes", "signal_properties") for r in doc[g]}
         for name in ("transmitter", "controller", "switch", "command", "load", "value",
-                     "status", "setpoint", "output", "mode"):
+                     "output", "mode"):
             row = rows[name]
             self.assertIn("Kyubi core vocabulary", {p["source"] for p in row["provenance"]}, name)
             self.assertEqual(
@@ -26,7 +26,11 @@ class ImportTests(unittest.TestCase):
                 self.assertNotIn(rule, row, name)
         # A generic word says what sort of signal, not what it measures.
         self.assertTrue(rows["value"].get("generic"))
-        self.assertNotIn("generic", rows["setpoint"])
+        self.assertNotIn("generic", rows["load"])
+        # status is a state (a synonym, not a second word); setpoint is a sort, not a measure.
+        self.assertNotIn("status", rows)
+        self.assertIn("status", rows["state"]["synonyms"])
+        self.assertNotIn("setpoint", rows)
         # current is the existing electric-current, not a second word.
         self.assertNotIn("current", rows)
         self.assertIn("electric-current", rows)

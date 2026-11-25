@@ -866,7 +866,7 @@ isa_letter = "Z"
 [[signal_properties]]
 name = "state"
 description = "A discrete condition, such as on, off, open, closed or running."
-synonyms = ["running", "on", "off", "open", "closed"]
+synonyms = ["running", "on", "off", "open", "closed", "status"]
 
 [[signal_properties]]
 name = "analysis"
@@ -1155,15 +1155,6 @@ description = "How much of its capacity a machine is using."
 name = "value"
 description = "The measured value an instrument reports."
 generic = true
-
-[[signal_properties]]
-name = "status"
-description = "The health or condition an instrument or device reports."
-generic = true
-
-[[signal_properties]]
-name = "setpoint"
-description = "The value a controller is asked to hold."
 
 [[signal_properties]]
 name = "output"

@@ -768,3 +768,29 @@ fn slash_levels_and_leaf_words_are_proposed_without_a_birth() {
         }
     }
 }
+
+#[test]
+fn a_generic_word_is_never_read_from_a_name_and_status_is_a_state() {
+    let ontology = &sample().ontology;
+    // Status is ONT-001's state, by synonym; no second word.
+    assert_eq!(
+        ontology.suggest_property(None, "BoilerStatus").as_deref(),
+        Some("state")
+    );
+    assert!(!ontology.has_property("status"));
+    // A generic word names the sort of signal, not what it measures: the real measure wins,
+    // a letter code wins, and alone it reads as nothing.
+    assert_eq!(
+        ontology.suggest_property(None, "pHValue").as_deref(),
+        Some("ph")
+    );
+    assert_eq!(
+        ontology.suggest_property(None, "TT101.Value").as_deref(),
+        Some("temperature")
+    );
+    assert_eq!(ontology.suggest_property(None, "Value"), None);
+    assert!(
+        ontology.has_property("value"),
+        "it is still a word cards can name"
+    );
+}

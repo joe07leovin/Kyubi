@@ -101,7 +101,7 @@
             "pattern": "^[A-Z]$"
           },
           "generic": {
-            "description": "A measure that names what sort of signal it is (value, status), not what it measures: read from a signal's name only when no other measure is in it.",
+            "description": "A measure that names what sort of signal it is (value, status), not what it measures: never read from a signal's name.",
             "type": "boolean"
           },
           "must_have": {

@@ -4553,7 +4553,8 @@
         "on",
         "off",
         "open",
-        "closed"
+        "closed",
+        "status"
       ],
       "provenance": [
         {
@@ -4561,6 +4562,12 @@
           "source_id": "signal_properties/state",
           "version": "0.1",
           "licence": "project-owned"
+        },
+        {
+          "source": "Kyubi core vocabulary",
+          "source_id": "signal_properties/state#status",
+          "version": "0.2",
+          "licence": "none"
         }
       ]
     },
@@ -5479,31 +5486,6 @@
         }
       ],
       "generic": true
-    },
-    {
-      "name": "status",
-      "description": "The health or condition an instrument or device reports.",
-      "provenance": [
-        {
-          "source": "Kyubi core vocabulary",
-          "source_id": "signal_properties/status",
-          "version": "0.2",
-          "licence": "none"
-        }
-      ],
-      "generic": true
-    },
-    {
-      "name": "setpoint",
-      "description": "The value a controller is asked to hold.",
-      "provenance": [
-        {
-          "source": "Kyubi core vocabulary",
-          "source_id": "signal_properties/setpoint",
-          "version": "0.2",
-          "licence": "none"
-        }
-      ]
     },
     {
       "name": "output",
