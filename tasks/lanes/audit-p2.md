@@ -47,3 +47,14 @@ Port the idea and its tests onto today's main; never merge the old branch. One b
 | rule-history-ui | Rules › History: why a version is as it is, compare any two, go back with approval; screenshots in the v27 style |
 
 ## (Parquet output moved to its own lane: tasks/lanes/parquet-output.md, another builder)
+
+## Result — N17 (candidate; depends on seed-owned N13)
+Cause: global dispatch 10, document seal queue 16, updater sleep 50 ms and SQL field-name purpose inference bypassed declared owner policy/metadata.
+Changed here: typed gateway.dispatch_per_s in host policy, default 10, admission ceiling retained; typed document seal_queue in document settings, default 16, checked against captured host admission capacity before allocation. Both activate on owner restart.
+Metadata: seven native SQL-family packages supply credentials.toml; manifest/reference coverage validation extracted once and reused. SQL and profile capture refuse invalid declarations; profiles inherit or explicitly override. No names choose purpose; existing package credential meanings/bounds preserved in data.
+Tests: non-default global/per-point dispatch behavior and serde/admission refusal; non-default document queue, exact FIFO/backpressure/disconnection and zero/missing refusal; renamed fields with equivalent purpose/limits plus missing/duplicate/unknown/non-reference/zero/hostile declaration refusal.
+Updater: seed's N13 (7943fd9e, inherited 7c164734 fix) removes the polling loop completely. This branch does not duplicate that change; updater closure requires N13 merged and the combined revision gated.
+Gate: queued on the mini; only editor rustfmt, TOML/reference inspection and git diff --check locally. No builds/tests on this laptop; old-code/current regression execution and affected gate remain pending, not BUILT.
+Tutorial: docs/tutorials/declared-operating-policy.md; disposable budget/credential checks, no target writes or real credential resolution.
+Safety: point rate ceilings, separate approval, immutable evidence and uncertain-write behavior preserved. No engine dependency edge/new external dependency. Shared contract consumers must be checked by the affected gate; no full-workspace command requested.
+Limits: not a complete literal audit or platform/load certification. Default budgets preserved; development configs missing new required fields refuse explicitly. Profile/packaged data rollout still uses existing reviewed installation.

@@ -621,7 +621,6 @@ impl AdapterManifest {
     /// # Errors
     /// Credential requirements do not match the declared reference fields or credential contract.
     pub fn validate_credentials(&self) -> Result<(), ManifestError> {
-        use crate::connection_setup::SetupValueKind;
         let v2 = self.format_version == CREDENTIAL_PACKAGE_VERSION;
         if (!v2
             && (self.format_version != PACKAGE_VERSION
@@ -637,25 +636,38 @@ impl AdapterManifest {
         {
             return Err(ManifestError::CredentialContract);
         }
-        let mut declared = BTreeSet::new();
-        for credential in &self.credentials {
-            if !declared.insert(&credential.field)
-                || !self.setup.fields.iter().any(|field| {
-                    field.id == credential.field && matches!(field.kind, SetupValueKind::Reference)
-                })
-            {
-                return Err(ManifestError::CredentialFields);
-            }
-        }
-        if v2
-            && self.setup.fields.iter().any(|field| {
-                matches!(field.kind, SetupValueKind::Reference) && !declared.contains(&field.id)
-            })
-        {
-            return Err(ManifestError::CredentialCoverage);
+        if v2 {
+            validate_credential_fields(&self.setup, &self.credentials)?;
         }
         Ok(())
     }
+}
+
+/// Validate explicit credential metadata against the declared Reference fields.
+///
+/// # Errors
+/// A field is unknown, duplicated, not a Reference, or lacks a requirement.
+pub fn validate_credential_fields(
+    setup: &SetupAdapter,
+    credentials: &[kyubi_credentials::CredentialDeclaration],
+) -> Result<(), ManifestError> {
+    use crate::connection_setup::SetupValueKind;
+    let mut declared = BTreeSet::new();
+    for credential in credentials {
+        if !declared.insert(&credential.field)
+            || !setup.fields.iter().any(|field| {
+                field.id == credential.field && matches!(field.kind, SetupValueKind::Reference)
+            })
+        {
+            return Err(ManifestError::CredentialFields);
+        }
+    }
+    if setup.fields.iter().any(|field| {
+        matches!(field.kind, SetupValueKind::Reference) && !declared.contains(&field.id)
+    }) {
+        return Err(ManifestError::CredentialCoverage);
+    }
+    Ok(())
 }
 
 /// Recorded immutable installation; configuration pins both identity and digest.

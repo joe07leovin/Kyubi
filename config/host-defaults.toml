@@ -49,6 +49,8 @@ shutdown_slack_ms = 1000
 idle_ack_ms = 10
 
 [gateway]
+# Approved command dispatches per second across all points; gateway restart.
+dispatch_per_s = 10
 observation_rows = 1000
 result_timeout_ms = 2000
 input_queue = 64

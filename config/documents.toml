@@ -1,5 +1,7 @@
 # The document engine (crates/kyubi-documents): bounds on what one document may hold, and how a
 # plant tag is spelled. Beyond a bound a document is refused with its reason.
+# Seal requests waiting at once; document-service restart.
+seal_queue = 16
 document_bytes = 16777216
 pages = 400
 page_chars = 200000

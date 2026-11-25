@@ -521,12 +521,8 @@ async fn intake(
             .lookup(&id)
             .is_some_and(|r| r.state == CommandState::Pending)
         {
-            state.rate_limit_ok = admit(rates, "gateway-dispatch", 10)
-                && admit(
-                    rates,
-                    &format!("target:{}", point.alias),
-                    point.writes_per_s,
-                );
+            state.rate_limit_ok =
+                admit_dispatch(rates, &shared.policy, &point.alias, point.writes_per_s);
         }
         let policy = point.policy(&shared.config, shared.digest)?;
         let receipt = shared
@@ -942,6 +938,15 @@ async fn settle(
     Ok(())
 }
 
+fn admit_dispatch(
+    rates: &mut HashMap<String, (Instant, u32)>,
+    policy: &kyubi_adapter_contract::configuration::GatewayPolicy,
+    alias: &str,
+    target_per_s: u32,
+) -> bool {
+    admit(rates, "gateway-dispatch", policy.dispatch_per_s.get())
+        && admit(rates, &format!("target:{alias}"), target_per_s)
+}
 fn admit(rates: &mut HashMap<String, (Instant, u32)>, key: &str, maximum: u32) -> bool {
     let window = rates.entry(key.into()).or_insert((Instant::now(), 0));
     if window.0.elapsed() >= Duration::from_secs(1) {
@@ -963,8 +968,55 @@ async fn shutdown_signal() -> std::io::Result<()> {
     }
 }
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    #[test]
+    fn dispatch_uses_captured_global_budget_and_preserves_each_target_ceiling() {
+        let mut policy = kyubi_adapter_contract::configuration::GatewayPolicy::default();
+        policy.dispatch_per_s = std::num::NonZeroU32::new(2).unwrap();
+        let mut rates = HashMap::new();
+        assert!(admit_dispatch(&mut rates, &policy, "a", 4));
+        assert!(admit_dispatch(&mut rates, &policy, "b", 4));
+        assert!(
+            !admit_dispatch(&mut rates, &policy, "c", 4),
+            "ignored non-default global budget"
+        );
+        rates.clear();
+        policy.dispatch_per_s = std::num::NonZeroU32::new(4).unwrap();
+        assert!(admit_dispatch(&mut rates, &policy, "a", 1));
+        assert!(
+            !admit_dispatch(&mut rates, &policy, "a", 1),
+            "weakened per-target budget"
+        );
+        assert!(admit_dispatch(&mut rates, &policy, "b", 1));
+    }
+
+    #[test]
+    fn global_dispatch_setting_round_trips_and_invalid_values_refuse() {
+        let mut policy = kyubi_config::bootstrap_policy().unwrap();
+        policy.gateway.dispatch_per_s = std::num::NonZeroU32::new(3).unwrap();
+        policy.validate().unwrap();
+        let bytes = serde_json::to_vec(&policy).unwrap();
+        let captured: kyubi_adapter_contract::configuration::ConfigurationPolicy =
+            serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(captured.gateway.dispatch_per_s.get(), 3);
+        let mut bad = serde_json::to_value(policy).unwrap();
+        bad["gateway"]["dispatch_per_s"] = 0.into();
+        assert!(
+            serde_json::from_value::<kyubi_adapter_contract::configuration::ConfigurationPolicy>(
+                bad
+            )
+            .is_err()
+        );
+        let above = u32::try_from(policy.admission.max_capacity.get())
+            .unwrap()
+            .checked_add(1)
+            .unwrap();
+        policy.gateway.dispatch_per_s = std::num::NonZeroU32::new(above).unwrap();
+        assert!(policy.validate().is_err());
+    }
+
     #[test]
     fn rate_windows_are_bounded_and_independent() {
         let mut rates = HashMap::new();

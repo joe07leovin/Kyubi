@@ -243,6 +243,8 @@ pub struct Documents<'a> {
     pub sql: Option<&'a str>,
     /// Form declaration.
     pub setup: &'a str,
+    /// Explicit Reference-field purposes and resolved value bounds.
+    pub credentials: &'a str,
     /// Delivery budgets.
     pub delivery: &'a str,
     /// Compatibility labels.
@@ -256,7 +258,29 @@ pub struct Documents<'a> {
 pub fn policy(default: &str) -> Result<toml::Value, String> {
     kyubi_sink_process::data::toml("policy.toml", default)
 }
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct CredentialFile {
+    credentials: Vec<kyubi_credentials::CredentialDeclaration>,
+}
 impl Documents<'_> {
+    /// Validated package-owned requirements; field names never choose credential purpose.
+    ///
+    /// # Errors
+    /// The data is malformed or does not cover the exact declared Reference fields.
+    pub fn credential_requirements(
+        &self,
+    ) -> Result<Vec<kyubi_credentials::CredentialDeclaration>, String> {
+        let data: CredentialFile =
+            kyubi_sink_process::data::toml("credentials.toml", self.credentials)
+                .map_err(|_| "Invalid credential declaration data")?;
+        kyubi_adapter_contract::adapter::validate_credential_fields(
+            &self.declaration()?,
+            &data.credentials,
+        )
+        .map_err(|error| error.to_string())?;
+        Ok(data.credentials)
+    }
     /// Read the generic SQL lifecycle document, if supplied.
     pub fn sql_plan(&self) -> Result<Option<profile::SqlPlan>, String> {
         self.sql
@@ -287,6 +311,7 @@ impl Documents<'_> {
         &self,
         settings: &kyubi_adapter_contract::connection_setup::SetupDraft,
     ) -> Result<(), Error> {
+        self.credential_requirements().map_err(Error::Detail)?;
         self.declaration()
             .map_err(Error::Detail)?
             .validate_draft_details(settings)
@@ -303,23 +328,9 @@ impl Documents<'_> {
         sha256: String,
         bytes: u64,
     ) -> Result<kyubi_adapter_contract::adapter::AdapterManifest, String> {
-        use kyubi_adapter_contract::{adapter::PackageFile, connection_setup::SetupValueKind};
-        use kyubi_credentials::{CredentialDeclaration, CredentialPurpose};
+        use kyubi_adapter_contract::adapter::PackageFile;
         let declaration = self.declaration()?;
-        let credentials = declaration
-            .fields
-            .iter()
-            .filter(|f| matches!(f.kind, SetupValueKind::Reference))
-            .map(|f| CredentialDeclaration {
-                field: f.id.clone(),
-                purpose: match f.id.as_str() {
-                    "username" => CredentialPurpose::Username,
-                    "token" => CredentialPurpose::Token,
-                    _ => CredentialPurpose::Password,
-                },
-                value_max_bytes: f.max_bytes,
-            })
-            .collect();
+        let credentials = self.credential_requirements()?;
         let mut manifest = kyubi_sink_process::package::manifest(
             kyubi_sink_process::package::NativeArtifact {
                 file: PackageFile {
@@ -337,6 +348,9 @@ impl Documents<'_> {
             vec![self.namespace.into()],
             self.compatibility()?,
         )?;
+        manifest
+            .validate_credentials()
+            .map_err(|error| error.to_string())?;
         if self
             .sql_plan()?
             .is_some_and(|p| p.context_prepare.is_some())
