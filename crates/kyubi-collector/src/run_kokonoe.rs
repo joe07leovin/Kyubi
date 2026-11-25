@@ -273,6 +273,9 @@ impl Pinned {
             let (host_settings, kept_store, shown) =
                 (host_policy.clone(), store.clone(), observer.clone());
             let (memory, ceiling) = (memory.clone(), ceiling.clone());
+            // The output's signed mapping contract, checked against the target before each batch.
+            let contract = crate::output_contracts::check(&root, &id)
+                .with_context(|| format!("output {id}: mapping contract"))?;
             let start: Start = Box::new(move || {
                 // A restart starts again from the package's starting sizes.
                 let mut sink = kyubi_sink_process::ProcessSink::new(
@@ -287,6 +290,9 @@ impl Pinned {
                 .setting_aside(store.clone(), aside.clone());
                 if let Some(observer) = &observer {
                     sink = sink.observed(observer.clone());
+                }
+                if let Some(contract) = &contract {
+                    sink = sink.contracted(contract.clone());
                 }
                 Ok(sink)
             });

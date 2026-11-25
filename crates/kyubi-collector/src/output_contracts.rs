@@ -1,0 +1,181 @@
+//! Each output's signed mapping contract (docs/designs/output-mapping.md), handed to its host
+//! so the target's own description is checked against it before every batch. The host knows
+//! no schema; this module reads the contract, its edge schema and the limits, and nothing else.
+use anyhow::{Context, Result};
+use kyubi_adapter_contract::adapter_sink::DescribedField;
+use kyubi_output_mapping::{Central, Contract, Description, EdgeSchema, Library, Settings};
+use std::{collections::BTreeSet, path::Path, sync::Arc, time::Duration};
+
+/// The folder, in the state folder, that holds each output's signed contract
+/// (`<output>.json`).
+pub const FOLDER: &str = "output-contracts";
+
+/// One output's signed contract and the edge schema it maps to.
+pub struct Check {
+    contract: Contract,
+    schema: EdgeSchema,
+    settings: Settings,
+}
+
+impl kyubi_sink_process::ContractCheck for Check {
+    fn cite(&self) -> String {
+        self.contract.cite()
+    }
+    fn describe_every(&self) -> Duration {
+        Duration::from_millis(self.settings.describe_every_ms)
+    }
+    fn containers(&self) -> Vec<String> {
+        self.contract
+            .line
+            .iter()
+            .filter_map(|l| l.field.split_once('.').map(|(c, _)| c.to_owned()))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect()
+    }
+    fn check(&self, fields: &[DescribedField]) -> Result<(), String> {
+        let described = Description::from_fields(
+            fields.iter().map(|f| (f.name.as_str(), f.native.as_str())),
+            &self.schema,
+            &self.settings,
+        )
+        .map_err(|e| format!("contract cannot be checked: {e}"))?;
+        let breaks = kyubi_output_mapping::drift(&self.contract, &described, |f| {
+            self.schema.field(f).map(|x| x.kind.clone())
+        });
+        if breaks.is_empty() {
+            Ok(())
+        } else {
+            Err(breaks
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join("; "))
+        }
+    }
+}
+
+/// The edge-schema library shipped beside the program (context/edge).
+///
+/// # Errors
+/// The central schema, the settings or a library file does not read.
+pub fn library() -> Result<(Library, Settings)> {
+    let central = Central::shipped().map_err(anyhow::Error::msg)?;
+    let settings = Settings::shipped().map_err(anyhow::Error::msg)?;
+    let folder = crate::deploy_folder::context_folder("edge")
+        .context("no context/edge folder beside the program")?;
+    let library = Library::load(&folder, &central, &settings).map_err(anyhow::Error::msg)?;
+    Ok((library, settings))
+}
+
+/// The signed contract of `output`, if one is signed.
+///
+/// # Errors
+/// The contract does not read or is over the settings' byte limit.
+pub fn signed(state: &Path, output: &str, settings: &Settings) -> Result<Option<Contract>> {
+    let path = state.join(FOLDER).join(format!("{output}.json"));
+    let limit = std::num::NonZeroUsize::new(settings.max_bytes).context("max_bytes is zero")?;
+    let text = match kyubi_fs::read_bounded(&path, limit) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e).with_context(|| format!("cannot read {}", path.display())),
+    };
+    let contract: Contract = serde_json::from_slice(&text)
+        .with_context(|| format!("{} is not a mapping contract", path.display()))?;
+    Ok(Some(contract))
+}
+
+/// The host check for `output`: none while no contract is signed.
+///
+/// # Errors
+/// The contract or the library does not read, or the contract's edge schema is unknown.
+pub fn check(
+    state: &Path,
+    output: &str,
+) -> Result<Option<Arc<dyn kyubi_sink_process::ContractCheck>>> {
+    let settings = Settings::shipped().map_err(anyhow::Error::msg)?;
+    let Some(contract) = signed(state, output, &settings)? else {
+        return Ok(None);
+    };
+    let (library, settings) = library()?;
+    let id = contract.base.split('@').next().unwrap_or_default();
+    let schema = library
+        .get(id)
+        .cloned()
+        .with_context(|| format!("contract of {output}: no edge schema {id}"))?;
+    Ok(Some(Arc::new(Check {
+        contract,
+        schema,
+        settings,
+    })))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_signed_contract_is_checked_against_the_target_and_names_what_broke() {
+        let dir = tempfile::tempdir().unwrap();
+        let central = Central::shipped().unwrap();
+        let (library, _) = library().unwrap();
+        let schema = library.get("postgres-context").unwrap();
+        let mut contract = Contract::propose("test-db", schema, &central, None);
+        contract.version = 1;
+        // No contract signed: no check, the output runs as before.
+        assert!(check(dir.path(), "test-db").unwrap().is_none());
+        std::fs::create_dir_all(dir.path().join(FOLDER)).unwrap();
+        kyubi_fs::save(
+            &dir.path().join(FOLDER).join("test-db.json"),
+            &serde_json::to_vec(&contract).unwrap(),
+        )
+        .unwrap();
+        let check = check(dir.path(), "test-db").unwrap().unwrap();
+        assert_eq!(check.cite(), "test-db@1");
+        assert!(!check.containers().is_empty());
+        // The target as it is: every mapped field with its own type name.
+        let native_of = |kind: &str| {
+            schema
+                .native
+                .iter()
+                .find(|(_, k)| k.as_str() == kind)
+                .map_or_else(|| kind.to_owned(), |(n, _)| n.clone())
+        };
+        let mut fields: Vec<DescribedField> = contract
+            .line
+            .iter()
+            .map(|l| DescribedField {
+                name: l.field.clone(),
+                native: native_of(&schema.field(&l.field).unwrap().kind),
+            })
+            .collect();
+        assert_eq!(check.check(&fields), Ok(()));
+        // A mapped column dropped on the target: the check names it.
+        let gone = fields.remove(0);
+        let why = check.check(&fields).unwrap_err();
+        assert!(
+            why.starts_with("contract broken:") && why.contains(&gone.name),
+            "{why}"
+        );
+    }
+
+    #[test]
+    fn a_contract_naming_an_unknown_edge_schema_is_refused_at_start() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join(FOLDER)).unwrap();
+        let contract = Contract {
+            output: "x".into(),
+            version: 1,
+            base: "no-such-schema@1".into(),
+            losses: BTreeSet::new(),
+            line: vec![],
+        };
+        kyubi_fs::save(
+            &dir.path().join(FOLDER).join("x.json"),
+            &serde_json::to_vec(&contract).unwrap(),
+        )
+        .unwrap();
+        assert!(check(dir.path(), "x").is_err());
+    }
+}

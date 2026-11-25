@@ -40,6 +40,23 @@ impl Description {
         Ok(())
     }
 
+    /// From fields the target named itself, `(name, native type)`: what an output's package
+    /// answers when the host asks it to describe its target.
+    ///
+    /// # Errors
+    /// More fields than `max_fields`.
+    pub fn from_fields<'a>(
+        fields: impl IntoIterator<Item = (&'a str, &'a str)>,
+        schema: &EdgeSchema,
+        settings: &Settings,
+    ) -> Result<Self, Refused> {
+        let mut out = Self::default();
+        for (name, native) in fields {
+            out.add(name.to_owned(), native, schema, settings)?;
+        }
+        Ok(out)
+    }
+
     /// From SQL `information_schema.columns` rows: `(table, column, data_type)`. Fields are
     /// named `table.column`; foreign keys come as rows whose type is the schema's reference name.
     ///

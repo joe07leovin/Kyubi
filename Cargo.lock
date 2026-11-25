@@ -2384,6 +2384,7 @@ dependencies = [
  "kyubi-integration",
  "kyubi-mapping-csv",
  "kyubi-mapping-xlsx",
+ "kyubi-output-mapping",
  "kyubi-presentation",
  "kyubi-process",
  "kyubi-profiler",

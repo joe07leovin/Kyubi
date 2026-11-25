@@ -47,6 +47,18 @@ pub trait Backend: Send {
     async fn maintain(&mut self) -> Result<(), Error> {
         Ok(())
     }
+    /// The opened target as it describes itself, for the host's mapping-contract check
+    /// (asked only of a package that declares the describe capability).
+    async fn describe(
+        &mut self,
+        _only: Vec<String>,
+    ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>, Error> {
+        Err(Error::Detail(
+            "this output cannot describe its target".into(),
+        ))
+    }
+    /// The contract (`output@version`) the next delivery is made under.
+    fn contract(&mut self, _contract: Option<String>) {}
     /// Release resources on explicit close, protocol failure or parent EOF.
     async fn close(&mut self) -> Result<(), Error>;
 }
@@ -136,12 +148,18 @@ pub async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
                             Outcome::Opened {}
                         })
                 }
+                Operation::Describe { only } if opened => backend
+                    .describe(only)
+                    .await
+                    .map(|fields| Outcome::Described { fields }),
                 Operation::Deliver {
                     envelopes,
                     window,
                     old_layouts,
                     opened: inner,
+                    contract,
                 } if opened => {
+                    backend.contract(contract);
                     // The host adjusts the batch; the request bytes bound it.
                     let decoded = kyubi_adapter_contract::adapter_sink::decode_delivery(
                         &envelopes,

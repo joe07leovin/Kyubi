@@ -901,6 +901,15 @@ fn command_with_context(
         } else {
             docs.manifest(args[1].clone(), args[2].clone(), bytes)?
         };
+        // A reviewed SQL package that reads its own catalog describes its target, so its
+        // mapping contract is checked before each batch.
+        if profile.is_none()
+            && docs
+                .sql_plan()?
+                .is_some_and(|plan| plan.catalog_columns.is_some())
+        {
+            kyubi_sink_process::package::enable_describe(&mut m)?;
+        }
         if context
             && !m.sink.as_ref().is_some_and(|s| {
                 s.capabilities
@@ -1411,6 +1420,38 @@ mod existing_tests {
             self.statements.push(sql.into());
             Ok(())
         }
+    }
+    #[tokio::test]
+    async fn the_target_describes_only_the_tables_the_contract_maps_with_their_own_types() {
+        let plan: SqlPlan =
+            toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml")).unwrap();
+        let mut db = Catalog {
+            columns: r#"[{"name":"value","type":"double precision"},{"name":"time","type":"timestamptz"}]"#
+                .into(),
+            permission: true,
+            statements: vec![],
+        };
+        let described = crate::existing::describe(&mut db, &plan, &["reading".into()])
+            .await
+            .unwrap();
+        let named: Vec<_> = described
+            .iter()
+            .map(|f| (f.name.as_str(), f.native.as_str()))
+            .collect();
+        assert_eq!(
+            named,
+            [
+                ("reading.value", "double precision"),
+                ("reading.time", "timestamptz")
+            ]
+        );
+        assert!(db.statements.is_empty(), "describing changes nothing");
+        // A name that is not a table name is refused before any query.
+        assert!(
+            crate::existing::describe(&mut db, &plan, &["x; drop table y".into()])
+                .await
+                .is_err()
+        );
     }
     #[tokio::test]
     async fn update_modes_require_permission_before_any_statement() {

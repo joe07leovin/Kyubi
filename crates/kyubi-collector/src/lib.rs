@@ -44,6 +44,7 @@ pub mod ontology;
 pub mod operations;
 /// Run metrics.
 pub mod ops_metrics;
+pub mod output_contracts;
 /// The output schemas a site's packages are given, from the confirmed mapping.
 pub mod output_schemas;
 /// The run loop: opens the log, starts the sources and seals until stopped.

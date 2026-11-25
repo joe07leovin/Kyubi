@@ -510,6 +510,17 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         self.site_name = site_name();
         Ok(())
     }
+    async fn describe(
+        &mut self,
+        only: Vec<String>,
+    ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>, Error> {
+        let plan = self
+            .profile
+            .clone()
+            .ok_or_else(|| Error::Detail("this output cannot describe its target".into()))?;
+        let database = self.database.as_mut().ok_or(Error::Io)?;
+        existing::describe(database.as_mut(), &plan, &only).await
+    }
     async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
         let result = deliver_named(
             self.database.as_mut().ok_or(Error::Io)?.as_mut(),

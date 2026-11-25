@@ -31,6 +31,10 @@ pub enum Capability {
     Rules,
     /// Takes the host's in-flight window with each delivery, in place of its own number.
     Window,
+    /// Describes its own target (tables and columns, classes and attributes) when asked, so
+    /// the host can check the output's mapping contract before each batch, and takes the
+    /// contract's name (`output@version`) with each delivery.
+    Describe,
 }
 /// Manifest-owned delivery declaration, independent of source capabilities.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -172,6 +176,17 @@ pub enum Operation {
         /// none; a package that ignores it sees the sealed records only.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         opened: Vec<Opened>,
+        /// The mapping contract this batch is delivered under (`output@version`), sent only to
+        /// a package that declares [`Capability::Describe`]; absent when none is signed.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        contract: Option<String>,
+    },
+    /// Describe the opened target the way it describes itself (sent only to a package that
+    /// declares [`Capability::Describe`]); nothing is delivered.
+    Describe {
+        /// The containers to describe (tables, classes): the ones the output's contract maps.
+        /// Bounded by the request budget; the reply names their fields only.
+        only: Vec<String>,
     },
     /// Maintain destination sessions and rebirth obligations while the sealed head is idle.
     Maintain {},
@@ -209,6 +224,12 @@ pub enum Outcome {
         /// One plain, credential-redacted line naming the destination's cause.
         reason: String,
     },
+    /// The opened target as it describes itself: every field it has, by name, with its own
+    /// type name. Bounded by the reply budget.
+    Described {
+        /// Fields, named the way the output's edge schema names them (`table.column`).
+        fields: Vec<DescribedField>,
+    },
     /// Session maintenance completed; this never advances delivery progress.
     Maintained {},
     /// Resources released.
@@ -220,6 +241,15 @@ pub enum Outcome {
         /// One plain line owned by the destination adapter.
         reason: String,
     },
+}
+/// One field of a target as the target describes it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DescribedField {
+    /// The field, named the way the edge schema names it (`table.column`, `Class.attribute`).
+    pub name: String,
+    /// The target's own type name (`double precision`, `reference`).
+    pub native: String,
 }
 /// Correlated package reply.
 #[derive(Clone, Debug, Serialize, Deserialize)]
