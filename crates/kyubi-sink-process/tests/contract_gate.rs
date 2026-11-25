@@ -42,7 +42,11 @@ impl Delivery for Session {
         );
         Ok(Some(self.target.fields.lock().unwrap().clone()))
     }
-    fn cite(&mut self, contract: Option<String>) {
+    fn cite(
+        &mut self,
+        contract: Option<String>,
+        _lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+    ) {
         self.cite = contract;
     }
     async fn close(&mut self) -> Result<(), Error> {

@@ -30,6 +30,16 @@ impl kyubi_sink_process::ContractCheck for Check {
     fn cite(&self) -> String {
         self.contract.cite()
     }
+    fn lines(&self) -> Vec<kyubi_adapter_contract::adapter_sink::MappedLine> {
+        self.contract
+            .line
+            .iter()
+            .map(|l| kyubi_adapter_contract::adapter_sink::MappedLine {
+                part: l.part.clone(),
+                field: l.field.clone(),
+            })
+            .collect()
+    }
     fn describe_every(&self) -> Duration {
         Duration::from_millis(self.settings.describe_every_ms)
     }

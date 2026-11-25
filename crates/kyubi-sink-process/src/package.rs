@@ -71,3 +71,25 @@ pub fn enable_describe(manifest: &mut AdapterManifest) -> Result<(), String> {
         .insert(kyubi_adapter_contract::adapter_sink::Capability::Describe);
     Ok(())
 }
+
+/// Declare that the backend writes from the signed contract's lines sent with each delivery.
+pub fn enable_mapped(manifest: &mut AdapterManifest) -> Result<(), String> {
+    manifest
+        .sink
+        .as_mut()
+        .ok_or("Missing sink declaration")?
+        .capabilities
+        .insert(kyubi_adapter_contract::adapter_sink::Capability::Mapped);
+    Ok(())
+}
+
+/// Declare that the backend reads back what arrived at its target ("What arrived").
+pub fn enable_arrived(manifest: &mut AdapterManifest) -> Result<(), String> {
+    manifest
+        .sink
+        .as_mut()
+        .ok_or("Missing sink declaration")?
+        .capabilities
+        .insert(kyubi_adapter_contract::adapter_sink::Capability::Arrived);
+    Ok(())
+}

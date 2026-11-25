@@ -8,6 +8,7 @@ pub mod derive;
 /// Validation of destination-owned tables through reviewed catalog queries.
 pub mod existing;
 pub mod layout;
+pub mod mapped;
 pub mod readable;
 use async_trait::async_trait;
 use kyubi_core::{Envelope, LogId, SeqId};
@@ -127,6 +128,30 @@ pub trait Database: Send {
     /// Create the reviewed table if absent, preserving all existing rows.
     async fn prepare(&mut self) -> Result<(), Error> {
         Err(Error::Protocol)
+    }
+    /// What landed in the readings table, newest first, at most `limit`.
+    async fn arrived(
+        &mut self,
+        _limit: std::num::NonZeroUsize,
+        _after: Option<String>,
+    ) -> Result<
+        (
+            Vec<kyubi_adapter_contract::adapter_sink::ArrivedItem>,
+            Option<String>,
+        ),
+        Error,
+    > {
+        Err(Error::Detail(
+            "this output cannot read back what arrived".into(),
+        ))
+    }
+    /// Write from a signed contract's lines from now on (the layout is only the proposal);
+    /// empty lines restore the layout. A transport without a layout ignores them.
+    async fn map(
+        &mut self,
+        _lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
+    ) -> Result<(), Error> {
+        Ok(())
     }
     /// Begin one transaction.
     async fn begin(&mut self) -> Result<(), Error> {
@@ -384,6 +409,8 @@ pub struct Sql<'a, D> {
     log: Option<LogId>,
     site_name: Option<String>,
     peers: Vec<kyubi_adapter_contract::adapter_versions::PeerVersion>,
+    /// The signed contract's lines the next delivery is written from.
+    lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
 }
 impl<'a, D> Sql<'a, D> {
     /// Attach a reviewed data plan, without selecting a vendor in shared code.
@@ -401,6 +428,7 @@ impl<'a, D> Sql<'a, D> {
             log: None,
             site_name: None,
             peers: Vec::new(),
+            lines: Vec::new(),
         }
     }
 }
@@ -521,7 +549,32 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         let database = self.database.as_mut().ok_or(Error::Io)?;
         existing::describe(database.as_mut(), &plan, &only).await
     }
+    async fn arrived(
+        &mut self,
+        limit: std::num::NonZeroUsize,
+        after: Option<String>,
+    ) -> Result<
+        (
+            Vec<kyubi_adapter_contract::adapter_sink::ArrivedItem>,
+            Option<String>,
+        ),
+        Error,
+    > {
+        self.database
+            .as_mut()
+            .ok_or(Error::Io)?
+            .arrived(limit, after)
+            .await
+    }
+    fn lines(&mut self, lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>) {
+        self.lines = lines;
+    }
     async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
+        self.database
+            .as_mut()
+            .ok_or(Error::Io)?
+            .map(&self.lines)
+            .await?;
         let result = deliver_named(
             self.database.as_mut().ok_or(Error::Io)?.as_mut(),
             self.log.as_ref().ok_or(Error::Protocol)?,

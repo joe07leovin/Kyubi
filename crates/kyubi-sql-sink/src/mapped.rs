@@ -1,0 +1,199 @@
+//! The one renderer for row- and object-shaped outputs (SQL tables, webhook JSON, Influx
+//! lines): a signed contract's lines reshape the reviewed layout, so a changed line changes
+//! what lands. The layout is only the proposal; with no lines it applies unchanged.
+use crate::Error;
+use crate::layout::{Field, Layout};
+use kyubi_adapter_contract::adapter_sink::MappedLine;
+use std::collections::BTreeMap;
+
+const CENTRAL_FIELDS: &str = include_str!("../central-fields.toml");
+
+/// Central part to the layout fields that carry it (data, `central-fields.toml`).
+fn parts() -> Result<BTreeMap<String, Vec<Field>>, Error> {
+    toml::from_str(CENTRAL_FIELDS)
+        .map_err(|e| Error::Detail(format!("central-fields.toml does not read: {e}")))
+}
+
+/// The column name a line's output field gives: the part after its container
+/// (`reading.measured` gives `measured`), or the whole field when it has no container.
+fn column(field: &str) -> &str {
+    field.rsplit_once('.').map_or(field, |(_, c)| c)
+}
+
+/// The layout written under `lines`: each column carrying a central part takes the name its
+/// line gives (a new name is added to an existing table, nullable); a column carrying a
+/// central part no line maps is not written. Columns that are not central parts (the sealed
+/// evidence, log, position) always stay.
+///
+/// # Errors
+/// A line names a column twice, or an empty or unsafe column name.
+pub fn apply(layout: &Layout, lines: &[MappedLine]) -> Result<Layout, Error> {
+    if lines.is_empty() {
+        return Ok(layout.clone());
+    }
+    let parts = parts()?;
+    let mut carried: BTreeMap<Field, &str> = BTreeMap::new();
+    for line in lines {
+        let Some(fields) = parts.get(&line.part) else {
+            continue;
+        };
+        let name = column(&line.field);
+        if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            return Err(Error::Detail(format!(
+                "contract line `{} -> {}` names no usable column",
+                line.part, line.field
+            )));
+        }
+        for field in fields {
+            carried.insert(*field, name);
+        }
+    }
+    let central: Vec<Field> = parts.values().flatten().copied().collect();
+    let mut out = layout.clone();
+    let mut names = std::collections::BTreeSet::new();
+    out.column.retain_mut(|c| {
+        if !central.contains(&c.field) {
+            return true;
+        }
+        match carried.get(&c.field) {
+            Some(name) => {
+                if c.name != *name {
+                    c.name = (*name).to_owned();
+                    c.influx_name = None;
+                    c.added = true;
+                }
+                true
+            }
+            None => false,
+        }
+    });
+    for c in &out.column {
+        if !names.insert(c.name.clone()) {
+            return Err(Error::Detail(format!(
+                "contract lines name column `{}` twice",
+                c.name
+            )));
+        }
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(part: &str, field: &str) -> MappedLine {
+        MappedLine {
+            part: part.into(),
+            field: field.into(),
+        }
+    }
+
+    #[test]
+    fn a_changed_line_renames_the_column_and_a_missing_line_drops_it() {
+        let layout = Layout::parse(include_str!("../layouts/default.toml")).unwrap();
+        let none = apply(&layout, &[]).unwrap();
+        assert_eq!(
+            none.column.iter().map(|c| &c.name).collect::<Vec<_>>(),
+            layout.column.iter().map(|c| &c.name).collect::<Vec<_>>()
+        );
+        let mapped = apply(
+            &layout,
+            &[
+                line("value", "reading.measured"),
+                line("signal", "reading.tag"),
+                line("time", "reading.source_time_ms"),
+            ],
+        )
+        .unwrap();
+        let names: Vec<&str> = mapped.column.iter().map(|c| c.name.as_str()).collect();
+        assert!(names.contains(&"measured") && names.contains(&"tag"));
+        assert!(!names.contains(&"value_f64") && !names.contains(&"point"));
+        // No line for unit, quality or site: not written. The evidence always stays.
+        assert!(!names.contains(&"unit") && !names.contains(&"quality"));
+        assert!(names.contains(&"log_id") && names.contains(&"position"));
+        assert!(
+            mapped
+                .column
+                .iter()
+                .any(|c| c.name == "measured" && c.added)
+        );
+    }
+
+    fn row() -> crate::Row {
+        let log = kyubi_core::testing::sample_log();
+        let e = kyubi_core::testing::sealed_chain(&log, 1).remove(0);
+        let mut readable = crate::Readable::from_envelope(&e);
+        readable.source_time_ms = Some(1_700_000_000_001);
+        readable.point = Some("temperature".into());
+        readable.value_f64 = Some(21.5);
+        crate::Row {
+            site: log.edge.to_string(),
+            site_name: None,
+            context: None,
+            log_name: log.to_string(),
+            log: log.genesis().to_string(),
+            position: "1".into(),
+            evidence: "abcd".into(),
+            readable,
+        }
+    }
+
+    fn lines(signal: &str) -> Vec<MappedLine> {
+        vec![
+            line("value", "reading.value_f64"),
+            line("signal", signal),
+            line("time", "reading.source_time_ms"),
+        ]
+    }
+
+    #[test]
+    fn sql_rows_take_the_column_a_changed_line_names() {
+        let layout = Layout::parse(include_str!("../layouts/default.toml")).unwrap();
+        let before = apply(&layout, &lines("reading.point")).unwrap().names();
+        let after = apply(&layout, &lines("reading.tag")).unwrap().names();
+        assert!(before.contains(",point,") && !before.contains(",tag,"));
+        assert!(after.contains(",tag,") && !after.contains(",point,"));
+    }
+
+    #[test]
+    fn webhook_payloads_take_the_key_a_changed_line_names() {
+        let layout = Layout::parse(include_str!("../layouts/default.toml")).unwrap();
+        let r = row();
+        let before = apply(&layout, &lines("reading.point"))
+            .unwrap()
+            .object(&r, "fixture/raw", true)
+            .unwrap();
+        let after = apply(&layout, &lines("reading.tag"))
+            .unwrap()
+            .object(&r, "fixture/raw", true)
+            .unwrap();
+        assert_eq!(before["readable"]["point"], "temperature");
+        assert_eq!(after["readable"]["tag"], "temperature");
+        assert!(after["readable"].get("point").is_none());
+    }
+
+    #[test]
+    fn influx_lines_take_the_name_a_changed_line_names() {
+        let layout = Layout::parse(include_str!("../layouts/default.toml")).unwrap();
+        let r = row();
+        let before = apply(&layout, &lines("reading.point"))
+            .unwrap()
+            .influx_lines(&r)
+            .unwrap();
+        let after = apply(&layout, &lines("reading.tag"))
+            .unwrap()
+            .influx_lines(&r)
+            .unwrap();
+        assert_ne!(before, after);
+        assert!(after.contains("tag="), "{after}");
+    }
+
+    #[test]
+    fn hostile_lines_are_refused() {
+        let layout = Layout::parse(include_str!("../layouts/default.toml")).unwrap();
+        assert!(apply(&layout, &[line("value", "reading.drop table;")]).is_err());
+        assert!(apply(&layout, &[line("value", "reading.")]).is_err());
+        assert!(apply(&layout, &[line("value", "x.log_id")]).is_err());
+    }
+}

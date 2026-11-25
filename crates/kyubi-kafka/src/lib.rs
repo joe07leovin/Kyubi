@@ -185,6 +185,22 @@ impl Producer {
 }
 #[async_trait]
 impl Backend for Producer {
+    async fn arrived(
+        &mut self,
+        _limit: std::num::NonZeroUsize,
+        _after: Option<String>,
+    ) -> Result<
+        (
+            Vec<kyubi_adapter_contract::adapter_sink::ArrivedItem>,
+            Option<String>,
+        ),
+        Error,
+    > {
+        Err(Error::Detail(
+            "this Kafka output does not read its topic back; read it with a consumer of the topic"
+                .into(),
+        ))
+    }
     fn speaks(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
         kyubi_sink_context::speaks()
     }

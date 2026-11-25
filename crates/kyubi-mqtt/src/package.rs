@@ -116,6 +116,11 @@ pub fn manifest(
     }
     kyubi_sink_context::enable(&mut manifest)?;
     kyubi_sink_process::package::enable_window(&mut manifest)?;
+    // The JSON output writes from its signed contract's lines; Sparkplug's metric shape does not
+    // take them yet, so it is not sent them.
+    if matches!(format, Format::Json) {
+        kyubi_sink_process::package::enable_mapped(&mut manifest)?;
+    }
     Ok(manifest)
 }
 enum Publisher<T: KokonoeTransport> {
@@ -156,6 +161,9 @@ pub struct Package<T: KokonoeTransport> {
     owned_topics: BTreeSet<String>,
     /// Publishes awaiting `PUBACK`: the package's number until the host sends its window.
     window: usize,
+    /// The signed contract's lines the next delivery is written from, and those applied.
+    lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+    applied: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
 }
 /// The most publishes awaiting `PUBACK` the client takes: its admission, in-flight and
 /// acknowledgement limits from the shipped MQTT settings. The host's window stays below it.
@@ -193,6 +201,8 @@ impl<T: KokonoeTransport> Package<T> {
             context_channels: BTreeSet::new(),
             owned_topics: BTreeSet::new(),
             window: in_flight,
+            lines: Vec::new(),
+            applied: Vec::new(),
         }
     }
     fn context_messages(
@@ -589,7 +599,33 @@ impl<T: KokonoeTransport> Backend for Package<T> {
         self.persist_topics()?;
         Ok(())
     }
+    fn lines(&mut self, lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>) {
+        self.lines = lines;
+    }
+    async fn arrived(
+        &mut self,
+        _limit: std::num::NonZeroUsize,
+        _after: Option<String>,
+    ) -> Result<
+        (
+            Vec<kyubi_adapter_contract::adapter_sink::ArrivedItem>,
+            Option<String>,
+        ),
+        Error,
+    > {
+        Err(Error::Detail(
+            "an MQTT broker keeps no history to read back; subscribe to the output's topics to see what arrives".into(),
+        ))
+    }
     async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
+        if self.lines != self.applied {
+            if let Some(Publisher::Json(p)) = self.publisher.as_mut() {
+                p.encoder_mut()
+                    .map_lines(&self.lines)
+                    .map_err(Error::Detail)?;
+            }
+            self.applied = self.lines.clone();
+        }
         let through = envelopes.last().ok_or(Error::Protocol)?.id();
         self.cache
             .as_mut()

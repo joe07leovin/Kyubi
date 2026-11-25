@@ -59,6 +59,26 @@ pub trait Backend: Send {
     }
     /// The contract (`output@version`) the next delivery is made under.
     fn contract(&mut self, _contract: Option<String>) {}
+    /// The signed contract's lines the next delivery is written from; empty when none is
+    /// signed (the package's layout applies).
+    fn lines(&mut self, _lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>) {}
+    /// What landed at the target, newest first, at most `limit` (asked only of a package that
+    /// declares the arrived capability).
+    async fn arrived(
+        &mut self,
+        _limit: NonZeroUsize,
+        _after: Option<String>,
+    ) -> Result<
+        (
+            Vec<kyubi_adapter_contract::adapter_sink::ArrivedItem>,
+            Option<String>,
+        ),
+        Error,
+    > {
+        Err(Error::Detail(
+            "this output cannot read back what arrived at its target".into(),
+        ))
+    }
     /// Release resources on explicit close, protocol failure or parent EOF.
     async fn close(&mut self) -> Result<(), Error>;
 }
@@ -152,14 +172,20 @@ pub async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
                     .describe(only)
                     .await
                     .map(|fields| Outcome::Described { fields }),
+                Operation::Arrived { limit, after } if opened => backend
+                    .arrived(limit, after)
+                    .await
+                    .map(|(items, next)| Outcome::Arrived { items, next }),
                 Operation::Deliver {
                     envelopes,
                     window,
                     old_layouts,
                     opened: inner,
                     contract,
+                    lines,
                 } if opened => {
                     backend.contract(contract);
+                    backend.lines(lines);
                     // The host adjusts the batch; the request bytes bound it.
                     let decoded = kyubi_adapter_contract::adapter_sink::decode_delivery(
                         &envelopes,

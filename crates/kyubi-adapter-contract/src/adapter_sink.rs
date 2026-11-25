@@ -35,6 +35,11 @@ pub enum Capability {
     /// the host can check the output's mapping contract before each batch, and takes the
     /// contract's name (`output@version`) with each delivery.
     Describe,
+    /// Reads back, bounded and read-only, what actually landed at its target ("What arrived").
+    Arrived,
+    /// Writes from the signed contract's lines (central part to output field) sent with each
+    /// delivery, in place of its layout's own field choice.
+    Mapped,
 }
 /// Manifest-owned delivery declaration, independent of source capabilities.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -177,9 +182,15 @@ pub enum Operation {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         opened: Vec<Opened>,
         /// The mapping contract this batch is delivered under (`output@version`), sent only to
-        /// a package that declares [`Capability::Describe`]; absent when none is signed.
+        /// a package that declares [`Capability::Describe`] or [`Capability::Mapped`]; absent
+        /// when none is signed.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         contract: Option<String>,
+        /// The contract's lines (central part to output field), sent only to a package that
+        /// declares [`Capability::Mapped`] so it writes from them; empty when no contract is
+        /// signed (the layout applies).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        lines: Vec<MappedLine>,
     },
     /// Describe the opened target the way it describes itself (sent only to a package that
     /// declares [`Capability::Describe`]); nothing is delivered.
@@ -187,6 +198,15 @@ pub enum Operation {
         /// The containers to describe (tables, classes): the ones the output's contract maps.
         /// Bounded by the request budget; the reply names their fields only.
         only: Vec<String>,
+    },
+    /// Read back what landed at the target, newest first (sent only to a package that
+    /// declares [`Capability::Arrived`]); nothing is delivered or changed.
+    Arrived {
+        /// At most this many items; the host bounds it by its own settings.
+        limit: NonZeroUsize,
+        /// The page token a previous answer gave; absent for the newest page.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        after: Option<String>,
     },
     /// Maintain destination sessions and rebirth obligations while the sealed head is idle.
     Maintain {},
@@ -230,6 +250,14 @@ pub enum Outcome {
         /// Fields, named the way the output's edge schema names them (`table.column`).
         fields: Vec<DescribedField>,
     },
+    /// What landed at the target, newest first, bounded by the request's limit.
+    Arrived {
+        /// One line per row or payload, as the target holds it.
+        items: Vec<ArrivedItem>,
+        /// The token for the next older page; absent at the end.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        next: Option<String>,
+    },
     /// Session maintenance completed; this never advances delivery progress.
     Maintained {},
     /// Resources released.
@@ -241,6 +269,24 @@ pub enum Outcome {
         /// One plain line owned by the destination adapter.
         reason: String,
     },
+}
+/// One line of a signed mapping contract, as a package receives it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MappedLine {
+    /// The central part (`value`, `signal`, `site`, ...).
+    pub part: String,
+    /// The output field it lands in, named the way the edge schema names it.
+    pub field: String,
+}
+/// One row or payload that landed, read back from the target.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ArrivedItem {
+    /// Where it is (`readings`, a topic).
+    pub place: String,
+    /// The row or payload as the target holds it, as text (bounded by the reply budget).
+    pub text: String,
 }
 /// One field of a target as the target describes it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

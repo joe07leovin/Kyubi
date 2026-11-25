@@ -62,6 +62,7 @@ fn an_opened_record_reaches_the_output_with_its_sealed_evidence() {
         old_layouts,
         opened: opened_of(&inside),
         contract: None,
+        lines: vec![],
     };
     let text = serde_json::to_string(&operation).unwrap();
     let Operation::Deliver {

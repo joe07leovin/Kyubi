@@ -73,6 +73,10 @@ pub struct SqlPlan {
     /// A query answering 0 when that column is not there yet; absent when the statements check.
     #[serde(default)]
     pub readings_column_exists: Option<String>,
+    /// "What arrived": a read-only query answering one readings row as text, newest first,
+    /// over `{readings}` and `{offset}`; absent when this target is not read back.
+    #[serde(default)]
+    pub readings_arrived: Option<String>,
     /// Transaction begin, or absent for acknowledged individual statements.
     pub begin: Option<String>,
     /// Transaction commit; must accompany begin and rollback.
@@ -373,6 +377,10 @@ pub struct Planned<D> {
     plan: SqlPlan,
     table: String,
     layout: crate::layout::Layout,
+    /// The reviewed layout, kept as the proposal a signed contract's lines reshape.
+    proposal: crate::layout::Layout,
+    /// The lines the layout was last reshaped by.
+    lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
     /// Channels in the point register, as committed (log, channel): a reading of one of them
     /// sends no register write. Bounded by the site's configured channels.
     registered: std::collections::BTreeSet<(String, String)>,
@@ -407,6 +415,8 @@ impl<D: Database> Planned<D> {
         Ok(Self {
             driver,
             plan,
+            proposal: layout.clone(),
+            lines: Vec::new(),
             layout,
             table: super::table(base)?.into(),
             registered: Default::default(),
@@ -469,6 +479,60 @@ impl<D: Database> Planned<D> {
 }
 #[async_trait]
 impl<D: Database> Database for Planned<D> {
+    async fn arrived(
+        &mut self,
+        limit: std::num::NonZeroUsize,
+        after: Option<String>,
+    ) -> Result<
+        (
+            Vec<kyubi_adapter_contract::adapter_sink::ArrivedItem>,
+            Option<String>,
+        ),
+        Error,
+    > {
+        let query =
+            self.plan.readings_arrived.clone().ok_or_else(|| {
+                Error::Detail("this SQL output cannot read back what arrived".into())
+            })?;
+        let skip = match after {
+            Some(token) => token
+                .parse::<usize>()
+                .map_err(|_| Error::Detail("not a page of what arrived".into()))?,
+            None => 0,
+        };
+        let readings = self.layout.table(&self.table)?;
+        let mut items = Vec::new();
+        // One bounded read per row: the far side answers one value per query.
+        for offset in skip..skip + limit.get() {
+            let sql = render(
+                &query,
+                &BTreeMap::from([
+                    ("readings".into(), readings.clone()),
+                    ("offset".into(), offset.to_string()),
+                ]),
+            )?;
+            match self.driver.scalar(&sql).await? {
+                Some(text) => items.push(kyubi_adapter_contract::adapter_sink::ArrivedItem {
+                    place: readings.clone(),
+                    text,
+                }),
+                None => return Ok((items, None)),
+            }
+        }
+        Ok((items, Some((skip + limit.get()).to_string())))
+    }
+    async fn map(
+        &mut self,
+        lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
+    ) -> Result<(), Error> {
+        if lines == self.lines.as_slice() {
+            return Ok(());
+        }
+        self.layout = crate::mapped::apply(&self.proposal, lines)?;
+        self.lines = lines.to_vec();
+        // A column the lines name for the first time is added to the readings table.
+        self.prepare().await
+    }
     async fn prepare(&mut self) -> Result<(), Error> {
         self.plan.identifiers(&self.layout, &self.table)?;
         crate::existing::validate(&mut self.driver, &self.plan, &self.layout, &self.table).await?;
@@ -909,6 +973,16 @@ fn command_with_context(
                 .is_some_and(|plan| plan.catalog_columns.is_some())
         {
             kyubi_sink_process::package::enable_describe(&mut m)?;
+        }
+        // Every output on this runner writes from its signed contract's lines.
+        kyubi_sink_process::package::enable_mapped(&mut m)?;
+        // A table read back by its profile's query, or a package without one (it keeps
+        // copies of what it sent).
+        if docs
+            .sql_plan()?
+            .is_none_or(|plan| plan.readings_arrived.is_some())
+        {
+            kyubi_sink_process::package::enable_arrived(&mut m)?;
         }
         if context
             && !m.sink.as_ref().is_some_and(|s| {
@@ -1489,6 +1563,8 @@ mod existing_tests {
                 let mut database = Planned {
                     driver,
                     plan,
+                    proposal: layout.clone(),
+                    lines: Vec::new(),
                     layout,
                     table: "fixture".into(),
                     registered: Default::default(),
@@ -1529,6 +1605,8 @@ mod existing_tests {
             let mut database = Planned {
                 driver,
                 plan,
+                proposal: layout.clone(),
+                lines: Vec::new(),
                 layout,
                 table: "fixture".into(),
                 registered: Default::default(),
@@ -1571,6 +1649,10 @@ mod added_column_tests {
                 statements: vec![],
             },
             plan: toml::from_str(profile).unwrap(),
+            proposal: crate::layout::Layout::parse(include_str!("../layouts/default.toml"))
+                .unwrap()
+                .clone(),
+            lines: Vec::new(),
             layout: crate::layout::Layout::parse(include_str!("../layouts/default.toml")).unwrap(),
             table: "fixture".into(),
             registered: Default::default(),

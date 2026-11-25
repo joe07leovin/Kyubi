@@ -17,6 +17,7 @@ pub use adapt::MemoryBudget;
 pub mod ledger;
 pub mod package;
 mod position;
+pub mod sent;
 pub mod server;
 use async_trait::async_trait;
 use futures_util::StreamExt;
@@ -189,8 +190,13 @@ pub trait Delivery: Send {
     ) -> Result<Option<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>>, Error> {
         Ok(None)
     }
-    /// The contract (`output@version`) the next deliveries are made under.
-    fn cite(&mut self, _contract: Option<String>) {}
+    /// The contract (`output@version`) the next deliveries are made under, and its lines.
+    fn cite(
+        &mut self,
+        _contract: Option<String>,
+        _lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+    ) {
+    }
     /// Release destination resources.
     async fn close(&mut self) -> Result<(), Error>;
 }
@@ -430,6 +436,56 @@ impl Host {
         Delivery::close(&mut session).await?;
         Ok(versions)
     }
+    /// Open the destination as the running output would, read back what landed there (newest
+    /// first, at most `limit`), and close: nothing delivered, no position changed.
+    ///
+    /// # Errors
+    /// The package cannot read back its target, or the destination cannot be opened.
+    pub async fn arrived(
+        &self,
+        log: &LogId,
+        limit: std::num::NonZeroUsize,
+        after: Option<String>,
+    ) -> Result<
+        (
+            Vec<kyubi_adapter_contract::adapter_sink::ArrivedItem>,
+            Option<String>,
+        ),
+        Error,
+    > {
+        let reads = self
+            .configuration
+            .package
+            .manifest
+            .sink
+            .as_ref()
+            .is_some_and(|d| {
+                d.capabilities
+                    .contains(&kyubi_adapter_contract::adapter_sink::Capability::Arrived)
+            });
+        if !reads {
+            return Err(Error::Detail(
+                "this output cannot read back what arrived at its target".into(),
+            ));
+        }
+        if let Some(capability) = self.gates.refused_log(log) {
+            return Err(undeclared_capability(capability));
+        }
+        let mut session = self.spawn(Some(log))?;
+        if let Err(error) = self.open_session(&mut session, log).await {
+            return Err(session.explained(error).await);
+        }
+        let answer = match session
+            .exchange(Operation::Arrived { limit, after }, None)
+            .await
+        {
+            Ok(Outcome::Arrived { items, next }) => Ok((items, next)),
+            Ok(_) => Err(Error::Protocol),
+            Err(error) => Err(session.explained(error).await),
+        };
+        Delivery::close(&mut session).await?;
+        answer
+    }
     fn spawn(&self, log: Option<&LogId>) -> Result<Session, Error> {
         let mut specification = self.configuration.process.clone();
         if let Some(log) = log
@@ -494,6 +550,17 @@ impl Host {
                         .contains(&kyubi_adapter_contract::adapter_sink::Capability::Describe)
                 }),
             contract: None,
+            lines: Vec::new(),
+            maps: self
+                .configuration
+                .package
+                .manifest
+                .sink
+                .as_ref()
+                .is_some_and(|d| {
+                    d.capabilities
+                        .contains(&kyubi_adapter_contract::adapter_sink::Capability::Mapped)
+                }),
             gates: self.gates.clone(),
             peers: Vec::new(),
             child,
@@ -586,6 +653,10 @@ struct Session {
     describes: bool,
     /// The contract the next batches are delivered under, sent to a describing package.
     contract: Option<String>,
+    /// The contract's lines, sent with it: the package writes from them.
+    lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+    /// Whether the package writes from the contract's lines.
+    maps: bool,
     gates: Gates,
     peers: Vec<kyubi_adapter_contract::adapter_versions::PeerVersion>,
     path: std::path::PathBuf,
@@ -648,10 +719,15 @@ impl Session {
                     window: self.window,
                     old_layouts,
                     opened,
-                    contract: if self.describes {
+                    contract: if self.describes || self.maps {
                         self.contract.clone()
                     } else {
                         None
+                    },
+                    lines: if self.maps {
+                        self.lines.clone()
+                    } else {
+                        Vec::new()
                     },
                 },
                 None,
@@ -766,8 +842,13 @@ impl Delivery for Session {
             Err(error) => Err(self.explained(error).await),
         }
     }
-    fn cite(&mut self, contract: Option<String>) {
+    fn cite(
+        &mut self,
+        contract: Option<String>,
+        lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+    ) {
         self.contract = contract;
+        self.lines = lines;
     }
     async fn close(&mut self) -> Result<(), Error> {
         match self.close_once().await {
@@ -851,6 +932,10 @@ pub trait ContractCheck: Send + Sync {
     fn describe_every(&self) -> Duration;
     /// The containers (tables, classes) the contract maps: all the target is asked about.
     fn containers(&self) -> Vec<String>;
+    /// The contract's lines, sent with each batch so the package writes from them.
+    fn lines(&self) -> Vec<kyubi_adapter_contract::adapter_sink::MappedLine> {
+        Vec::new()
+    }
     /// Check the target's description against the contract: `Err` names what broke, in
     /// plain words ("contract broken: ...").
     ///
@@ -1003,7 +1088,7 @@ impl ProcessSink {
                 }
             }
         }
-        session.cite(Some(check.cite()));
+        session.cite(Some(check.cite()), check.lines());
         Ok(())
     }
     /// The target refused or failed: trust its description no longer.
@@ -1177,6 +1262,12 @@ impl ProcessSink {
                 opened: vec![],
                 // Room for the longest contract name the host may cite.
                 contract: self.contract.as_ref().map(|(check, _)| check.cite()),
+                // Room for the contract's lines, sent with every batch.
+                lines: self
+                    .contract
+                    .as_ref()
+                    .map(|(check, _)| check.lines())
+                    .unwrap_or_default(),
             },
         };
         let mut used = kyubi_process::encode_private(&empty, self.policy.request_bytes.get())
