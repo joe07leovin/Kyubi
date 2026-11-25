@@ -124,14 +124,6 @@ struct Shared {
     proposed: usize,
 }
 
-/// The folder a person's uploads of `kind` go to, beside the configuration.
-fn folder_of(kind: Kind) -> &'static str {
-    FOLDERS
-        .iter()
-        .find(|(_, k)| *k == kind)
-        .map_or("datasheets", |(sub, _)| sub)
-}
-
 /// A file's own name: no folder, no control character, not empty, bounded.
 fn plain_name(name: &str) -> bool {
     !name.trim().is_empty()
@@ -162,10 +154,18 @@ pub(crate) struct DocumentSide {
     /// The engine's thread: joined when the side goes, so its log is closed before a next
     /// engine of this process opens it.
     thread: std::sync::Mutex<Option<std::thread::JoinHandle<()>>>,
-    /// The folder uploads are put in (scanned like every document folder).
-    folder: PathBuf,
     /// Largest document kept.
     document_bytes: usize,
+    /// The configuration, for the site's data keys at each upload.
+    config: PathBuf,
+    /// The document settings an upload is read with.
+    settings: Settings,
+    /// Where kept versions are stored, encrypted.
+    store: Store,
+    /// Uploaded versions, kept encrypted and read, waiting for the engine to seal them.
+    uploaded: std::sync::Mutex<Vec<NewVersion>>,
+    /// The clock an upload is dated by.
+    now: crate::front_door::Clock,
 }
 
 impl Drop for DocumentSide {
@@ -184,7 +184,7 @@ impl Drop for DocumentSide {
 }
 
 /// The site's data keys, when it has them: documents are kept only encrypted.
-fn ring(config: &Path) -> Option<KeyRing> {
+pub(crate) fn ring(config: &Path) -> Option<KeyRing> {
     KeyRing::existing(
         &kyubi_collector::at_rest::ring_file(config),
         &kyubi_collector::at_rest::keys(config),
@@ -247,8 +247,12 @@ impl DocumentSide {
             }),
             seal: Some(seal),
             thread: std::sync::Mutex::new(None),
-            folder: folder.clone(),
             document_bytes: settings.document_bytes,
+            config: config.to_owned(),
+            settings: settings.clone(),
+            store: Store::open(&state.join("documents")).map_err(|e| anyhow!("{e}"))?,
+            uploaded: std::sync::Mutex::new(Vec::new()),
+            now,
         });
         let worker = Arc::downgrade(&side);
         let config = config.to_owned();
@@ -406,11 +410,13 @@ impl DocumentSide {
                 }
             }
         }
-        // The ask-setup lane's attachments, taken over by the same digest: a file is adopted
-        // only when its bytes hash to its name, under the name its index gives.
+        // The ask-setup lane's attachments, taken over by the same digest. Their bytes are kept
+        // encrypted in this store and their entries (names) in the uploads folder (audit N03).
+        // A plaintext attachment an earlier version left there is moved into the store and its
+        // plaintext removed; one whose bytes do not hash to its name is refused and left.
         let uploads = state.join("uploads");
         if let Ok(entries) = std::fs::read_dir(&uploads) {
-            let names: std::collections::BTreeMap<String, String> =
+            let mut names: std::collections::BTreeMap<String, String> =
                 // Read within the same bound as a document; a larger index is not read at all.
                 std::num::NonZeroUsize::new(settings.document_bytes)
                     .and_then(|limit| kyubi_fs::read_bounded(&uploads.join("index.jsonl"), limit).ok())
@@ -421,22 +427,40 @@ impl DocumentSide {
                     .filter(|a| plain_name(&a.name))
                     .map(|a| (a.digest.to_ascii_lowercase(), a.name))
                     .collect();
-            let mut files: Vec<PathBuf> = entries
+            let is_digest = |n: &str| n.len() == 64 && n.bytes().all(|b| b.is_ascii_hexdigit());
+            let mut plaintext = Vec::new();
+            let mut held = Vec::new();
+            for path in entries
                 .filter_map(Result::ok)
                 .map(|e| e.path())
-                .filter(|p| {
-                    p.is_file()
-                        && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
-                            n.len() == 64 && n.bytes().all(|b| b.is_ascii_hexdigit())
-                        })
-                })
-                .collect();
-            files.sort();
-            for path in files {
-                let digest = path
+                .filter(|p| p.is_file())
+            {
+                let Some(file) = path
                     .file_name()
-                    .map(|n| n.to_string_lossy().to_ascii_lowercase())
-                    .unwrap_or_default();
+                    .and_then(|n| n.to_str())
+                    .map(str::to_ascii_lowercase)
+                else {
+                    continue;
+                };
+                if is_digest(&file) {
+                    plaintext.push((file, path));
+                } else if let Some(digest) = file.strip_suffix(".json").filter(|d| is_digest(d)) {
+                    // The newest entry's name; the entries are the ask lane's own record.
+                    let name = std::num::NonZeroUsize::new(settings.document_bytes)
+                        .and_then(|limit| kyubi_fs::read_bounded(&path, limit).ok())
+                        .and_then(|bytes| {
+                            serde_json::from_slice::<Vec<serde_json::Value>>(&bytes).ok()
+                        })
+                        .and_then(|e| e.last()?.get("name")?.as_str().map(str::to_owned))
+                        .filter(|n| plain_name(n));
+                    if let Some(name) = name {
+                        names.entry(digest.to_owned()).or_insert(name);
+                    }
+                    held.push(digest.to_owned());
+                }
+            }
+            plaintext.sort();
+            for (digest, path) in plaintext {
                 let name = names
                     .get(&digest)
                     .cloned()
@@ -445,15 +469,56 @@ impl DocumentSide {
                     Ok(bytes) if kyubi_documents::version(&bytes) != digest => {
                         refused.push((name, "its bytes do not match its digest".to_owned()));
                     }
+                    Ok(bytes) => {
+                        let Some(ring) = ring.as_ref() else {
+                            refused.push((
+                                name,
+                                "this site has no data keys yet; documents are kept only encrypted"
+                                    .to_owned(),
+                            ));
+                            continue;
+                        };
+                        match store.put(ring, &bytes) {
+                            Ok(_) => {
+                                if let Err(e) = std::fs::remove_file(&path) {
+                                    tracing::warn!(path = %path.display(), "documents: a plaintext upload could not be removed: {e}");
+                                }
+                                held.push(digest);
+                            }
+                            Err(e) => refused.push((name, e.to_string())),
+                        }
+                    }
+                    Err(why) => refused.push((name, why.to_owned())),
+                }
+            }
+            held.sort();
+            held.dedup();
+            for digest in held {
+                let name = names
+                    .get(&digest)
+                    .cloned()
+                    .unwrap_or_else(|| digest.clone());
+                if self.shared.read().is_ok_and(|s| s.documents.has(&digest)) || !store.has(&digest)
+                {
+                    continue;
+                }
+                let Some(ring) = ring.as_ref() else {
+                    continue;
+                };
+                match store.get(ring, &digest) {
                     Ok(bytes) => match kyubi_documents::filing::guess_kind(&name, &bytes) {
-                        Some(kind) => take(name, kind, bytes),
+                        Some(kind) => take(name, kind, bytes.to_vec()),
                         None => refused.push((name, "no reader for this kind of file".to_owned())),
                     },
-                    Err(why) => refused.push((name, why.to_owned())),
+                    Err(e) => refused.push((name, e.to_string())),
                 }
             }
         }
         drop(take);
+        // Uploads already kept encrypted and read: sealed with this scan's versions.
+        if let Ok(mut uploaded) = self.uploaded.lock() {
+            found.append(&mut uploaded);
+        }
         refused.extend(rejected);
         if let Ok(mut shared) = self.shared.write() {
             shared.refused = refused;
@@ -461,9 +526,10 @@ impl DocumentSide {
         found
     }
 
-    /// Take one uploaded file: it goes into the documents folder of its kind (said, or guessed
-    /// from its name and first bytes), where the engine keeps it, reads it and proposes where
-    /// it belongs. The same bytes again are known, not stored twice.
+    /// Take one uploaded file of its kind (said, or guessed from its name and first bytes): it
+    /// is read and kept encrypted in the document store at once, and the engine seals it and
+    /// proposes where it belongs. Nothing is written in plaintext (audit N03): without the
+    /// site's data keys the upload is refused. The same bytes again are known, not kept twice.
     pub(crate) fn upload(
         &self,
         file: &api::DocumentUpload,
@@ -484,11 +550,38 @@ impl DocumentSide {
             .map_err(|_| api::Error::Unavailable)?
             .documents
             .has(&version);
-        if !known {
-            let dir = self.folder.join(folder_of(kind));
-            std::fs::create_dir_all(&dir).map_err(|_| api::Error::Unavailable)?;
-            let path = dir.join(&file.name);
-            kyubi_fs::save(&path, content).map_err(|_| api::Error::Unavailable)?;
+        let waiting = self
+            .uploaded
+            .lock()
+            .map_err(|_| api::Error::Unavailable)?
+            .iter()
+            .any(|(records, _)| records.first().and_then(version_of).as_deref() == Some(&version));
+        if !known && !waiting {
+            let ring = ring(&self.config).ok_or(api::Error::Refused(api::Reason::NoDataKeys))?;
+            let read = self
+                .shared
+                .read()
+                .map_err(|_| api::Error::Unavailable)?
+                .documents
+                .keep_with(
+                    &file.name,
+                    kind,
+                    content,
+                    &self.settings,
+                    (self.now)().get(),
+                    read_document,
+                )
+                .and_then(|records| passages(kind, content, &self.settings).map(|p| (records, p)));
+            let (records, version_passages) = read.map_err(|_| api::Error::InvalidRequest)?;
+            if !records.is_empty() {
+                self.store
+                    .put(&ring, content)
+                    .map_err(|_| api::Error::Unavailable)?;
+                self.uploaded
+                    .lock()
+                    .map_err(|_| api::Error::Unavailable)?
+                    .push((records, version_passages));
+            }
         }
         if let Some(from) = &file.from
             && let Ok(mut shared) = self.shared.write()

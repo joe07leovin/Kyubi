@@ -175,6 +175,11 @@ pub enum Reason {
     /// A time span that is not valid or too long.
     #[error("The time span is not valid or longer than allowed.")]
     SpanInvalid,
+    /// A file to keep, on a site without data keys yet: files are kept only encrypted.
+    #[error(
+        "This site has no data keys yet, and files are kept only encrypted: turn on encryption first."
+    )]
+    NoDataKeys,
 }
 impl Reason {
     /// Every reason, for reply budgets and tests.
@@ -209,6 +214,7 @@ impl Reason {
         Self::RuleTestInvalid,
         Self::RuleNamesUnknown,
         Self::SpanInvalid,
+        Self::NoDataKeys,
     ];
 }
 impl From<Reason> for Error {

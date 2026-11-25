@@ -2253,6 +2253,47 @@ fn documents_in_the_folder_are_kept_encrypted_searched_and_confirmed_through_the
 }
 
 #[test]
+fn an_upload_without_data_keys_is_refused_and_nothing_is_kept() {
+    // Audit N03: no plaintext staging copy while the site cannot encrypt.
+    use api::Uploads as _;
+    use base64::Engine as _;
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    let refused = run(async {
+        ports
+            .upload(
+                &person("engineer"),
+                api::DocumentUpload {
+                    name: "example note.txt".into(),
+                    kind: None,
+                    from: None,
+                    content: base64::engine::general_purpose::STANDARD
+                        .encode(b"EXAMPLE shift note: seal water valve left open"),
+                },
+            )
+            .await
+    });
+    assert_eq!(refused, Err(api::Error::Refused(api::Reason::NoDataKeys)));
+    let mut folders = vec![dir.path().to_path_buf()];
+    while let Some(at) = folders.pop() {
+        for entry in std::fs::read_dir(&at).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                let bytes = std::fs::read(&path).unwrap();
+                assert!(
+                    !bytes.windows(10).any(|w| w == b"seal water"),
+                    "{} holds the refused upload",
+                    path.display()
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn one_upload_flow_files_a_document_where_it_belongs_and_takes_over_ask_attachments() {
     use api::Uploads as _;
     use base64::Engine as _;
@@ -2310,7 +2351,50 @@ fn one_upload_flow_files_a_document_where_it_belongs_and_takes_over_ask_attachme
             .unwrap()
     });
     assert_eq!((taken.kind.as_str(), taken.known), ("datasheet", false));
-    let view = documents_kept(&ports, 2);
+    let note = b"2026-11-22 07:00 EXAMPLE shift note: seal water valve left open\n";
+    let noted = run(async {
+        ports
+            .upload(&who, upload("example note.txt", note))
+            .await
+            .unwrap()
+    });
+    let view = documents_kept(&ports, 3);
+    // Audit N03: nothing Kyubi keeps holds an upload or an attachment in plaintext, the
+    // attachment an earlier version left in plaintext included; the documents stay readable.
+    assert!(!uploads.join(&digest).exists());
+    let mut folders = vec![dir.path().to_path_buf()];
+    while let Some(at) = folders.pop() {
+        for entry in std::fs::read_dir(&at).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.extension().is_some_and(|x| x == "seg") {
+                // Log segments: an encrypted site's logs are sealed through the process's
+                // at-rest cipher (kyubi_collector::at_rest), which this test does not install.
+                continue;
+            } else {
+                let bytes = std::fs::read(&path).unwrap();
+                for phrase in [
+                    &b"seal water valve left open"[..],
+                    b"tripped on high temperature",
+                ] {
+                    assert!(
+                        !bytes.windows(phrase.len()).any(|w| w == phrase),
+                        "{} holds {:?} in plaintext",
+                        path.display(),
+                        String::from_utf8_lossy(phrase)
+                    );
+                }
+            }
+        }
+    }
+    let ring = crate::front_door_documents::ring(&config).unwrap();
+    let store = kyubi_documents::store::Store::open(
+        &kyubi_collector::state::dir(&config).join("documents"),
+    )
+    .unwrap();
+    assert_eq!(&store.get(&ring, &noted.version).unwrap()[..], &note[..]);
+    assert_eq!(&store.get(&ring, &digest).unwrap()[..], &log[..]);
     // The attachment is adopted by its digest under its indexed name; the damaged one is not.
     let adopted = view.documents.iter().find(|d| d.version == digest).unwrap();
     assert_eq!(

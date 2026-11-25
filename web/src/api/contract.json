@@ -985,7 +985,8 @@
     "too_long",
     "rule_test_invalid",
     "rule_names_unknown",
-    "span_invalid"
+    "span_invalid",
+    "no_data_keys"
   ],
   "refusal": {
     "code": "required_level_empty",
