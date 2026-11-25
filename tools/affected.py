@@ -3,7 +3,8 @@
 Finds the crates a branch touches since its merge base with the base branch, adds every
 workspace crate that depends on one of them (normal, dev or build dependency, transitively),
 and runs on that set: cargo fmt --check, clippy -D warnings, the architecture tests, and the
-tests. A change to the workspace manifest or lock file affects every crate. A change under
+tests (with `cargo nextest run` and then the doctests when nextest is installed, else
+`cargo test`). A change to the workspace manifest or lock file affects every crate. A change under
 connectors/<name>/ affects the crates whose sources name that folder. A change under web/ runs
 the web checks. Nothing here names a crate: the map comes from `cargo metadata`.
 
@@ -84,6 +85,15 @@ def with_dependents(crates: set[str], dependents: dict[str, set[str]]) -> set[st
     return out
 
 
+def nextest() -> bool:
+    """Whether `cargo nextest` is installed; without it the tests run with `cargo test`."""
+    try:
+        return subprocess.run(["cargo", "nextest", "--version"], cwd=ROOT,
+                              capture_output=True).returncode == 0
+    except OSError:
+        return False
+
+
 def step(title: str, cmd: list[str]) -> bool:
     print(f"== {title}: {' '.join(cmd) if len(cmd) < 12 else ' '.join(cmd[:11]) + ' ...'}", flush=True)
     ok = subprocess.run(cmd, cwd=ROOT).returncode == 0
@@ -128,7 +138,15 @@ def main() -> int:
     results.append(step("architecture", ["cargo", "test", "--locked", "-p", "kyubi-connectors",
                                          "--test", "architecture"]))
     if packages:
-        results.append(step("tests", ["cargo", "test", "--locked", "--no-fail-fast", *packages]))
+        if nextest():
+            # Test programs side by side, each test in its own process; nextest does not run
+            # doctests, so they run here as before.
+            results.append(step("tests", ["cargo", "nextest", "run", "--locked", "--no-fail-fast",
+                                          *packages]))
+            results.append(step("doctests", ["cargo", "test", "--locked", "--doc", *packages]))
+        else:
+            results.append(step("tests", ["cargo", "test", "--locked", "--no-fail-fast",
+                                          *packages]))
     if web:
         results.append(step("web", [sys.executable, "tools/checks.py", "web"]))
     passed = all(results)
