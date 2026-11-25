@@ -31,3 +31,8 @@ serde_json.workspace = true
 
 [lints]
 workspace = true
+
+# Test only: the witness package the package tests start (a program, not a test).
+[[test]]
+name = "witness_fixture"
+harness = false
