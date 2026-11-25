@@ -213,6 +213,16 @@ export const en = {
     brand: 'Kyubi', home: 'Kyubi, all sites', crumb: 'Where you are', box: 'This box',
     decisions: (n: number) => `${plural(n, 'decision', 'decisions')} waiting`,
   },
+  confirmationEvidence: {
+    title: 'Confirmation evidence',
+    accepted: (labels: readonly string[]) => `This site accepts ${labels.join('; ')}.`,
+    empty: 'This site has no evidence kinds configured.',
+    pending: 'Reading the evidence kinds for this site.',
+    unavailable: 'The site’s evidence kinds could not be read.',
+    add: 'To add a way to confirm, ask the site administrator to add it to the selected pattern pack.',
+    settings: 'Open confirmation evidence settings',
+    configuration: 'Select the pattern pack under [patterns] in naming-evidence.toml beside the site configuration. In that pack, add an [[evidence]] entry with a unique id and a label. Set needs_shift to true if confirmation requires a change in the readings.',
+  },
   settings: {
     title: 'Settings', viewer: 'Viewing as', person: 'Person', role: 'Role', otherRoles: 'Other roles', otherRolesNote: 'Each role comes with its own login.',
     theme: 'Theme', light: 'Light', dark: 'Dark', session: 'This browser', logout: 'Log out', rest: 'Everything else',

@@ -14,7 +14,7 @@ describe('the engine contract', () => {
   it('reads a stated reason: its code and plain sentence, and as a job\'s failure', () => {
     expect(d.decode(d.refusal, contract.refusal)).toEqual({ error: 'refused', code: 'required_level_empty', message: contract.refusal.message });
     expect(contract.reasons.length).toBeGreaterThan(0);
-    expect(d.decode(d.progress, contract.failed)).toEqual({ state: 'failed', error: 'refused' });
+    expect(d.decode(d.progress, contract.failed)).toEqual({ state: 'failed', error: 'refused', reason: 'not_placed' });
   });
   it('decodes every view the engine sends', () => {
     expect(d.decode(d.screenSettings, contract.screens).page_items).toBe(contract.screens.page_items);
