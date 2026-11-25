@@ -1,0 +1,101 @@
+<title>Kyubi Ask Panel</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500&family=Atkinson+Hyperlegible+Next:wght@400;500;700&family=Atkinson+Hyperlegible+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: app shell; the page on the left is pushed, Ask is a 400px panel on the right. NOMOS tokens */
+:root{--bg-1:#f6f6f4;--bg-2:#ebeceb;--bg-3:#dfe1e2;--fg-1:#111213;--fg-2:#46494c;--fg-3:#8a8e92;--edge-1:#e4e6e5;--edge-2:#d5d7d7;--edge-3:#c4c8cb;--sel-bg:#d3d9df;--sel-fg:#14243d;--blued:#1f3c88;--signal:#d0342c;--gilt:#a8700f;--sage:#2f6a55;--ok-bg:#dce8e2;--warn-bg:#efe4cf;--err-bg:#f2dcda;--on-blued:#fff;
+--f-head:"Jost",system-ui,sans-serif;--f-body:"Atkinson Hyperlegible Next","Atkinson Hyperlegible",system-ui,sans-serif;--f-mono:"Atkinson Hyperlegible Mono",ui-monospace,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg-1:#0e1a2b;--bg-2:#142338;--bg-3:#1c2f4a;--fg-1:#eeeae0;--fg-2:#b9bcc2;--fg-3:#7d8796;--edge-1:#1a2a40;--edge-2:#22344f;--edge-3:#2c4466;--sel-bg:#24395a;--sel-fg:#eef2f8;--blued:#a9bff0;--signal:#ff8a70;--gilt:#e2bf68;--sage:#86c7b0;--ok-bg:#173a34;--warn-bg:#3a3222;--err-bg:#40232a;--on-blued:#0e1a2b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg-1:#0e1a2b;--bg-2:#142338;--bg-3:#1c2f4a;--fg-1:#eeeae0;--fg-2:#b9bcc2;--fg-3:#7d8796;--edge-1:#1a2a40;--edge-2:#22344f;--edge-3:#2c4466;--sel-bg:#24395a;--sel-fg:#eef2f8;--blued:#a9bff0;--signal:#ff8a70;--gilt:#e2bf68;--sage:#86c7b0;--ok-bg:#173a34;--warn-bg:#3a3222;--err-bg:#40232a;--on-blued:#0e1a2b;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg-1);color:var(--fg-1);font:14px/1.5 var(--f-body)}
+.shell{display:grid;grid-template-columns:64px minmax(0,1fr) 400px;height:100%}
+.rail{background:var(--bg-2);border-right:1px solid var(--edge-2);display:flex;flex-direction:column;align-items:center;gap:8px;padding-block:16px}
+.rail a{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;color:var(--fg-2);text-decoration:none;padding:8px 4px;border-radius:8px;width:56px}
+.rail a.on{background:var(--sel-bg);color:var(--sel-fg)}
+.rail svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.5}
+.page{padding:24px 32px;overflow:auto;display:flex;flex-direction:column;gap:24px;min-width:0}
+h1{font:400 24px/1.2 var(--f-head);margin:0}
+.mock{font-size:12px;color:var(--fg-3)}
+.plate{background:var(--bg-2);border:1px solid var(--edge-2);border-radius:8px;padding:24px;display:flex;flex-direction:column;gap:8px}
+.plate h2{font:500 16px var(--f-head);margin:0}
+.muted{color:var(--fg-2)}
+.ask{background:var(--bg-2);border-left:1px solid var(--edge-2);display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0}
+.askhead{display:flex;justify-content:space-between;align-items:center;padding:16px 24px;border-bottom:1px solid var(--edge-2)}
+.askhead h2{font:500 16px var(--f-head);margin:0}
+.askhead small{display:block;color:var(--fg-2);font-size:12px}
+.x{background:none;border:0;color:var(--fg-2);font-size:18px;cursor:pointer;padding:4px 8px;border-radius:4px}
+.thread{overflow:auto;padding:24px;display:flex;flex-direction:column;gap:16px}
+.msg{display:flex;flex-direction:column;gap:4px;max-width:100%}
+.who{font-size:12px;color:var(--fg-2)}
+.me .bubble{background:var(--sel-bg);color:var(--sel-fg);align-self:flex-end}
+.me{align-items:flex-end}
+.bubble{background:var(--bg-1);border:1px solid var(--edge-2);border-radius:8px;padding:12px 16px}
+.uses{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.chip{font-size:12px;padding:0 8px;border-radius:999px;background:var(--bg-3);color:var(--fg-2)}
+.tryhead{font-size:12px;color:var(--fg-2);margin-top:8px}
+.try{display:flex;flex-direction:column;gap:8px}
+.try button{text-align:left;background:var(--bg-1);border:1px solid var(--edge-2);border-radius:8px;padding:8px 12px;color:var(--fg-1);font:14px var(--f-body);cursor:pointer}
+.try button:hover{background:var(--bg-3)}
+.compose{border-top:1px solid var(--edge-2);padding:16px 24px 24px;display:flex;flex-direction:column;gap:8px;background:var(--bg-2)}
+textarea{width:100%;min-height:72px;max-height:200px;resize:none;font:14px/1.5 var(--f-body);padding:8px 12px;border:1px solid var(--edge-3);border-radius:4px;background:var(--bg-1);color:var(--fg-1)}
+textarea:focus-visible,button:focus-visible{outline:2px solid var(--blued);outline-offset:2px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.link{background:none;border:0;color:var(--blued);font:14px var(--f-body);cursor:pointer;padding:4px 0}
+.primary{background:var(--blued);color:var(--on-blued);border:1px solid var(--blued);border-radius:8px;padding:8px 16px;font:500 14px var(--f-body);cursor:pointer}
+.primary:disabled{opacity:.5;cursor:default}
+.hint{font-size:12px;color:var(--fg-3)}
+.open{background:transparent;border:1px solid var(--fg-2);color:var(--fg-1);border-radius:8px;padding:4px 12px;font:500 14px var(--f-body);cursor:pointer;margin-top:8px;align-self:flex-start}
+@media (max-width:900px){.shell{grid-template-columns:1fr;grid-template-rows:auto 1fr}.rail,.page{display:none}.ask{border-left:0}}
+</style>
+<div class="shell">
+  <nav class="rail" aria-label="Main">
+    <a href="#"><svg viewBox="0 0 24 24"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</a>
+    <a href="#"><svg viewBox="0 0 24 24"><path d="M3 21V9l6 4V9l6 4V5l6 4v12z"/></svg>Site</a>
+    <a href="#"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/></svg>Model</a>
+    <a href="#" class="on"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Rules</a>
+  </nav>
+  <main class="page">
+    <span class="mock">Mockup for approval · example data · the page on the left moves over; Ask never covers it</span>
+    <h1>Rules</h1>
+    <div class="plate"><h2>Line 1 output low</h2><span class="muted">Running · 4 tests pass</span></div>
+    <div class="plate"><h2>Oil hot on press 1</h2><span class="muted">Running · 3 tests pass</span></div>
+  </main>
+  <aside class="ask" aria-label="Ask">
+    <div class="askhead"><div><h2>Ask</h2><small>Beside you on Rules · Porto Plant</small></div><button class="x" type="button" aria-label="Close Ask">✕</button></div>
+    <div class="thread" id="thread">
+      <div class="msg me"><span class="who">You · 15:42</span><div class="bubble">If PT-101 is above 6 bar for 5 minutes, raise an alarm</div></div>
+      <div class="msg"><span class="who">Kyubi · 15:42</span><div class="bubble">Here is a rule for that, with 3 tests. Nothing runs until an engineer approves it.
+        <div class="uses"><span class="chip">PT-101 · pressure · bar</span><span class="chip">Packing 2</span><span class="chip">5 min</span></div>
+        <button class="open" type="button">Open the draft</button></div></div>
+      <div class="tryhead">You could also ask</div>
+      <div class="try">
+        <button type="button">What was the pressure on line 2 last shift?</button>
+        <button type="button">Alarm when tank 301 level drops below 20 %</button>
+        <button type="button">Which pumps ran longest this week?</button>
+      </div>
+    </div>
+    <div class="compose">
+      <label class="hint" for="q">Ask about this site</label>
+      <textarea id="q" placeholder="Type a question or a rule. Start a tag name and Kyubi lists the real ones."></textarea>
+      <div class="row"><button class="link" type="button">📎 Attach a file</button><button class="primary" id="send" type="button" disabled>Ask</button></div>
+    </div>
+  </aside>
+</div>
+<script>
+(function(){
+  var q=document.getElementById('q'),send=document.getElementById('send'),thread=document.getElementById('thread');
+  function grow(){q.style.height='auto';q.style.height=Math.min(q.scrollHeight,200)+'px';send.disabled=!q.value.trim()}
+  q.addEventListener('input',grow);
+  document.querySelectorAll('.try button').forEach(function(b){b.addEventListener('click',function(){q.value=b.textContent;grow();q.focus()})});
+  send.addEventListener('click',function(){
+    var t=q.value.trim(); if(!t)return;
+    var now=new Date().toLocaleTimeString('en-IE',{hour:'2-digit',minute:'2-digit'});
+    var m=document.createElement('div');m.className='msg me';m.innerHTML='<span class="who">You · '+now+'</span><div class="bubble"></div>';m.querySelector('.bubble').textContent=t;
+    var a=document.createElement('div');a.className='msg';a.innerHTML='<span class="who">Kyubi · '+now+'</span><div class="bubble">Example answer: in the real app Kyubi answers from this site’s data here.</div>';
+    var head=thread.querySelector('.tryhead');thread.insertBefore(m,head);thread.insertBefore(a,head);
+    q.value='';grow();thread.scrollTop=thread.scrollHeight;
+  });
+})();
+</script>

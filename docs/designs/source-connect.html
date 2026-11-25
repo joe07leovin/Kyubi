@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Source connect</title>
-<!-- Mockup for the owner (2026-11-23): ONE generic source form for every adapter, driven by its
+<!-- OWNER APPROVED 2026-11-24: build as the "Add a source" step for every package, flat per
+     docs/designs/design-standard-2026-11-23.md (no outer panel, found groups as plain rows).
+     Mockup for the owner (2026-11-23): ONE generic source form for every adapter, driven by its
      manifest. Essentials only; everything else under Advanced (N) with the manifest's safe
      defaults. Connect opens the adapter and discovers what is there; ticking writes the adapter's
      own settings. Open with #empty, #found or #refused; ?theme=dark for dark.
@@ -37,6 +39,9 @@ input { padding: 8px 12px; border: 1px solid var(--edge-3); border-radius: 3px; 
 input.bad { border-color: var(--signal); }
 .stored { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: var(--bg-3); border-radius: 3px; }
 .cert { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; background: var(--bg-3); border-radius: 3px; }
+.cert > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* State by tint only (design system): a refused field gets the error ground, never a red border. */
+.stored.err { background: var(--tint-error); }
 .btn, .btn-2, .link { font: 500 14px/1 Jost; border-radius: 6px; padding: 8px 16px; cursor: pointer; }
 .btn { background: var(--blued); color: var(--on-blued); border: 1px solid var(--blued); }
 .btn-2 { background: transparent; color: var(--blued); border: 1px solid var(--blued); }
@@ -82,8 +87,8 @@ body[data-state='empty'] .grid.state-empty, body[data-state='refused'] .grid.sta
         <div class="field"><label for="host">Broker address</label><input id="host" class="mono" value="10.20.1.15" spellcheck="false"></div>
         <div class="field"><label for="port">Port</label><input id="port" class="mono" value="8883" spellcheck="false"><p class="help">TLS port. 1 to 65,535.</p></div>
         <div class="field"><label for="user">User name</label><input id="user" class="mono" value="kyubi-reader" spellcheck="false"></div>
-        <div class="field"><span class="label">Password</span><div class="stored"><span>Stored · by Anna, 09:12</span><button class="link" type="button">Change</button></div></div>
-        <div class="field"><span class="label">Broker certificate</span><div class="cert"><span><span class="mono">plant-ca.pem</span> · CN=Plant CA · valid until 3 Mar 2027</span><button class="btn-2" type="button">Replace</button></div></div>
+        <div class="field"><span class="label">Password</span><div class="stored" title="Stored · by Anna, 09:12"><span>Stored · by Anna, 09:12</span><button class="link" type="button">Change</button></div></div>
+        <div class="field"><span class="label">Broker certificate</span><div class="cert"><span title="plant-ca.pem · CN=Plant CA · valid until 3 Mar 2027"><span class="mono">plant-ca.pem</span> · CN=Plant CA · valid until 3 Mar 2027</span><button class="btn-2" type="button">Replace</button></div></div>
       </div>
 
       <!-- Everything else: under Advanced, with the manifest's safe defaults. -->
@@ -131,7 +136,7 @@ body[data-state='empty'] .grid.state-empty, body[data-state='refused'] .grid.sta
   if (params.get('theme') === 'dark') { document.documentElement.dataset.theme = 'dark'; }
   const state = location.hash.slice(1);
   if (['empty', 'found', 'refused'].includes(state)) { document.body.dataset.state = state; }
-  if (state === 'refused') { document.querySelector('.stored').style.outline = '1px solid var(--signal)'; }
+  if (state === 'refused') { document.querySelector('.stored').classList.add('err'); }
 </script>
 </body>
 </html>

@@ -72,6 +72,8 @@ export interface ReadingView {
   readonly gap: GapView | null;
   /** The tag's name is not confirmed now; its readings are kept all the same. */
   readonly unconfirmed: boolean;
+  /** The source's own name in parts, split where the engine says its names split. */
+  readonly parts: readonly string[];
 }
 
 /** One signal a trend asks for, by exact source identity and address. */
@@ -275,6 +277,10 @@ export type LookQuery =
   | { readonly operation: 'sources' }
   | ({ readonly operation: 'machines' } & PageRequest)
   | ({ readonly operation: 'measures'; readonly parent: string } & PageRequest)
+  | { readonly operation: 'relationships'; readonly machine: string }
+  | { readonly operation: 'link_proposals' }
+  | { readonly operation: 'link_draft'; readonly sentence: string }
+  | { readonly operation: 'rule_moment'; readonly from_ms: number; readonly to_ms: number }
   | ({ readonly operation: 'readings'; readonly source: string | null } & PageRequest)
   | ({ readonly operation: 'plant'; readonly parent: string | null } & PageRequest)
   | ({ readonly operation: 'unsure' } & PageRequest)
@@ -348,6 +354,9 @@ export interface SetupField {
   readonly default: string | null;
   /** Kyubi may draft this value from a sentence: what the value is. */
   readonly draft: string | null;
+  /** Shown first where a person sets the connection up; the rest fold under Advanced. Settled by
+   * the engine (the package's mark, else required with no default). */
+  readonly essential: boolean | null;
 }
 
 /** A package's own picture (path data on a 16 grid, checked by the engine) and its tags. */
@@ -397,6 +406,8 @@ export interface DraftTest {
   readonly at_ms: number;
   readonly ok: boolean;
   readonly cause: string | null;
+  /** The field the cause is about, when known. */
+  readonly field: string | null;
   /** The newest readings the test saw, newest first; never collected. */
   readonly preview: readonly SeenReading[];
 }
@@ -419,7 +430,7 @@ export interface DraftConnection {
 }
 
 /** A certificate (or key: no subject, no end) a person uploaded; the engine keeps the file. */
-export interface DraftCertificate { readonly subject: string; readonly not_after_ms: number | null; readonly by: string; readonly at_ms: number }
+export interface DraftCertificate { readonly subject: string; readonly not_after_ms: number | null; readonly by: string; readonly at_ms: number; /** The file's name as picked, when sent. */ readonly name: string | null }
 
 /** Who is asking, as the door identified them, and every role it knows. */
 export interface ViewerView {
@@ -470,7 +481,7 @@ export type SetupEdit =
   | { readonly edit: 'remove'; readonly id: string }
   | { readonly edit: 'settings'; readonly id: string; readonly values: Readonly<Record<string, string>> }
   | { readonly edit: 'secret'; readonly id: string; readonly field: string; readonly value: string | null }
-  | { readonly edit: 'certificate'; readonly id: string; readonly field: string; readonly pem: string }
+  | { readonly edit: 'certificate'; readonly id: string; readonly field: string; readonly pem: string; /** The file's name as picked (a plain name). */ readonly name?: string }
   | { readonly edit: 'points'; readonly id: string; readonly points: readonly string[] }
   | { readonly edit: 'test'; readonly id: string }
   | { readonly edit: 'browse'; readonly id: string }
@@ -499,6 +510,45 @@ export interface ConnectionView { readonly adapter: string; readonly version: st
 export interface DestinationView { readonly id: string; readonly profile: ConnectionView; readonly state: string | null; readonly cause: string | null; readonly at_ms: number | null; readonly backlog: number | null }
 export interface SiteOverview { readonly command_help: Readonly<Record<string, string>>; readonly site: SiteView | null; readonly collector: string; readonly runtimes: number; readonly needs_naming: number; readonly named: number; readonly assets: number; readonly missing: number; readonly log_bytes: number | null; readonly capacity_bytes: number | null; readonly storage_at_ms: number | null; readonly outputs: readonly DestinationView[]; readonly outputs_not_shown: number }
 export interface MeasureView { readonly tag: TagRef; readonly measure: string; readonly kind: string | null; readonly unit: string | null; readonly reading: ReadingView | null }
+/** A machine's neighbourhood in the confirmed model and its kind's rules, from the packs. */
+export type KindRuleEffect = 'must' | 'usual' | 'can' | 'must_not';
+export interface RuleSignal { readonly tag: TagRef; readonly name: string; readonly unit: string | null }
+export interface KindRuleView { readonly effect: KindRuleEffect; readonly measures: readonly string[]; readonly sentence: string; readonly kind: string; readonly found: readonly RuleSignal[] }
+export interface ModelTableView { readonly entity: string; readonly columns: readonly string[]; readonly references: readonly (readonly [string, string])[] }
+/** A relation the packs declare between two machines, with its words both ways. */
+export interface LinkKindView { readonly id: string; readonly forward: string; readonly back: string }
+/** Another machine at the end of a confirmed relation, with the words read from this one. */
+export interface LinkedNode { readonly relation: string; readonly word: string; readonly node: PlantNode }
+/** A relation a person proposed (or its removal), waiting for a person. */
+export interface LinkProposalView { readonly id: string; readonly from: PlantNode; readonly relation: string; readonly word: string; readonly to: PlantNode; readonly why: string; readonly by: string; readonly at_ms: number; readonly remove: boolean }
+export interface LinkProposalsView { readonly items: readonly LinkProposalView[]; readonly total: number; readonly digest: string }
+/** A sentence read as a relation: a draft a person checks and proposes. */
+export interface LinkDraftView { readonly from: PlantNode; readonly relation: string; readonly word: string; readonly to: PlantNode }
+/** A relation between two machines proposed or decided. */
+export type RelationshipChange =
+  | { readonly operation: 'propose_relationship'; readonly from: string; readonly relation: string; readonly to: string; readonly why: string }
+  | { readonly operation: 'remove_relationship'; readonly from: string; readonly relation: string; readonly to: string; readonly why: string }
+  | { readonly operation: 'decide_relationship'; readonly proposal: string; readonly approve: boolean };
+export interface RelationshipsView {
+  readonly machine: PlantNode;
+  readonly schema: string;
+  readonly is_a: readonly string[];
+  readonly part_of: readonly PlantNode[];
+  readonly has_part: readonly PlantNode[];
+  readonly has_part_not_shown: number;
+  readonly links_out: readonly LinkedNode[];
+  readonly links_in: readonly LinkedNode[];
+  readonly link_kinds: readonly LinkKindView[];
+  readonly proposed: readonly LinkProposalView[];
+  readonly rules: readonly KindRuleView[];
+  readonly tables: readonly ModelTableView[];
+  /** Machine kinds in the model: an output on the model layout keeps a view per kind. */
+  readonly kinds: readonly string[];
+  /** Configured outputs that write the model to SQL, with the names their layout gives. */
+  readonly outputs: readonly ModelOutputView[];
+}
+/** A configured SQL output of the model: its base table, layout, register and per-kind views. */
+export interface ModelOutputView { readonly id: string; readonly table: string | null; readonly layout: string; readonly register: string | null; readonly kind_views: readonly (readonly [string, string])[] }
 export interface MeasuresView { readonly machine: MachineView | null; readonly view: string; readonly node: PlantNode; readonly parent: PlantNode | null; readonly total: number; readonly page: Page<MeasureView> }
 
 /** How a source flows, from the sealed log (flows read side). */
@@ -623,6 +673,42 @@ export interface RuleSiteFit {
   readonly state: string;
 }
 
+/** One reading in a rule test: a channel as its source names it, a time and a value. */
+export interface RuleTestReading {
+  readonly device: string;
+  readonly adapter: string;
+  readonly address: string;
+  /** How the source encodes the value: f32be, i64be, bool, ... */
+  readonly encoding: string;
+  readonly at_ms: number;
+  /** Decimal text ("82.5"); a yes/no reading is "1" or "0". */
+  readonly value: string;
+}
+
+/** A stored test of a rule version; approving the version approves its tests. */
+export interface RuleTestCase {
+  readonly name: string;
+  readonly why: string;
+  readonly readings: readonly RuleTestReading[];
+  readonly expect: 'fires' | 'quiet';
+}
+
+/** How a test did against its version; a version is approved only when every test passed. */
+export interface RuleTestResult {
+  readonly case: RuleTestCase;
+  readonly outcome: 'passed' | 'failed' | 'not_run';
+  readonly fired_at_ms: readonly number[];
+  /** Why it was not run. */
+  readonly note: string | null;
+}
+
+/** The readings Kyubi kept between two times, to copy into a test. */
+export interface RuleMomentView {
+  readonly readings: readonly RuleTestReading[];
+  /** More readings were kept than returned. */
+  readonly truncated: boolean;
+}
+
 export interface RuleView {
   readonly view: string;
   readonly rule: RuleSummary;
@@ -636,6 +722,8 @@ export interface RuleView {
   readonly then: readonly RuleCard[];
   /** For a draft: what it would have done over the last days. */
   readonly would_have_fired: { readonly days: number; readonly at_ms: readonly number[] } | null;
+  /** The shown version's tests and how each did. */
+  readonly tests: readonly RuleTestResult[];
   /** A change asked for and not yet approved: the running version beside the proposed one. */
   readonly proposed: { readonly version: number; readonly asked: string; readonly before: readonly RuleDiffLine[]; readonly after: readonly RuleDiffLine[] } | null;
   readonly versions: readonly RuleVersion[];
@@ -650,7 +738,8 @@ export type RuleChange =
   | { readonly change: 'send'; readonly version: number }
   | { readonly change: 'discard'; readonly version: number }
   | { readonly change: 'restore'; readonly version: number }
-  | { readonly change: 'offer'; readonly sites: readonly string[] };
+  | { readonly change: 'offer'; readonly sites: readonly string[] }
+  | { readonly change: 'tests'; readonly version: number; readonly tests: readonly RuleTestCase[] };
 
 // ---- Custom schemas (v27 schemas.html): one model, many ways to name it.
 export interface SchemaSummary {
@@ -749,8 +838,12 @@ export interface SchemaCheck { readonly id: string | null; readonly problem: str
 export interface PatternPosition { readonly role: string; readonly typed: boolean; readonly meanings: Readonly<Record<string, string>> }
 export interface NamePattern { readonly separator: string; readonly positions: readonly PatternPosition[] }
 export type TagShow = 'all' | 'placed' | 'waiting' | 'fit' | 'misfit';
-export interface PatternValue { readonly value: string; readonly meaning: string; readonly count: number; readonly unit: string | null }
-export interface PatternColumn { readonly role: string; readonly proposed: string | null; readonly typed: boolean; readonly distinct: number; readonly values: readonly PatternValue[]; readonly not_shown: number }
+/** What the dictionary reads in a value: its measure and unit, with why. */
+export interface MeasureProposal { readonly measure: string; readonly unit: string | null; readonly reason: string }
+/** The level Kyubi proposes for a position (empty: ignore it), with why and how sure. */
+export interface PositionProposal { readonly role: string; readonly reason: string; readonly confidence: string }
+export interface PatternValue { readonly value: string; readonly meaning: string; readonly count: number; readonly unit: string | null; readonly measure: MeasureProposal | null }
+export interface PatternColumn { readonly role: string; readonly typed: boolean; readonly distinct: number; readonly values: readonly PatternValue[]; readonly not_shown: number; readonly proposal: PositionProposal | null }
 export interface PatternRow { readonly tag: TagRef; readonly name: string; readonly placed: boolean; readonly fits: boolean; readonly place: readonly string[]; readonly why: string; readonly last: string | null; readonly at_ms: number | null }
 /** Site › Tags: the naming pattern read from the tag names and the tags with their places. */
 export interface TagPatternView {

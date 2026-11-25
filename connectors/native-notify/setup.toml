@@ -5,6 +5,7 @@ actions = []
 
 [[fields]]
 id = "provider"
+essential = true
 label = "Provider"
 help = "One of the providers in providers.toml: slack, teams, webhook, smtp"
 required = true
@@ -15,6 +16,7 @@ type = "text"
 
 [[fields]]
 id = "targets"
+essential = true
 label = "Targets"
 help = "The notify targets this output sends, comma between (a rule's notify target)"
 required = true
@@ -25,6 +27,7 @@ type = "text"
 
 [[fields]]
 id = "webhook_url"
+essential = false
 label = "Webhook address reference"
 help = "Chat and webhook providers: the incoming webhook address, kept as a secret reference"
 required = false
@@ -34,6 +37,7 @@ type = "reference"
 
 [[fields]]
 id = "smtp_host"
+essential = false
 label = "Mail server"
 help = "E-mail: the SMTP server's host name"
 required = false
@@ -43,6 +47,7 @@ type = "text"
 
 [[fields]]
 id = "smtp_port"
+essential = false
 label = "Mail server port"
 help = "E-mail: 587 for STARTTLS, 465 for TLS"
 required = false
@@ -56,6 +61,7 @@ unit = "port"
 
 [[fields]]
 id = "smtp_tls"
+essential = false
 label = "Mail encryption"
 help = "starttls or tls; none only for a server on this computer (loopback)"
 required = false
@@ -66,6 +72,7 @@ type = "text"
 
 [[fields]]
 id = "smtp_ca_file"
+essential = false
 label = "Mail server CA file"
 help = "E-mail: PEM file of the authority that signed the server's certificate"
 required = false
@@ -75,6 +82,7 @@ type = "text"
 
 [[fields]]
 id = "mail_from"
+essential = false
 label = "From address"
 help = "E-mail: the sender address"
 required = false
@@ -84,6 +92,7 @@ type = "text"
 
 [[fields]]
 id = "mail_to"
+essential = false
 label = "To addresses"
 help = "E-mail: recipients, comma between"
 required = false
@@ -93,6 +102,7 @@ type = "text"
 
 [[fields]]
 id = "username"
+essential = false
 label = "Mail user reference"
 help = "E-mail: the account name, as a secret reference (optional)"
 required = false
@@ -102,6 +112,7 @@ type = "reference"
 
 [[fields]]
 id = "password"
+essential = false
 label = "Mail password reference"
 help = "E-mail: the account password, as a secret reference (optional)"
 required = false

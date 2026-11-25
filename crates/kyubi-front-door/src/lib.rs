@@ -27,6 +27,8 @@ mod fake_ask;
 #[cfg(any(test, feature = "test-support"))]
 mod fake_data;
 #[cfg(any(test, feature = "test-support"))]
+mod fake_links;
+#[cfg(any(test, feature = "test-support"))]
 mod fake_packages;
 #[cfg(any(test, feature = "test-support"))]
 mod fake_plant;

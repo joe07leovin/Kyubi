@@ -5,6 +5,7 @@ actions = []
 
 [[fields]]
 id = "endpoint"
+essential = true
 label = "HTTP endpoint"
 help = "Reviewed destination setting; credentials use references only"
 required = true
@@ -15,6 +16,7 @@ type = "endpoint"
 
 [[fields]]
 id = "org"
+essential = true
 label = "Organization"
 help = "Reviewed destination setting; credentials use references only"
 required = true
@@ -23,6 +25,7 @@ default = "kyubi"
 
 [[fields]]
 id = "bucket"
+essential = true
 label = "Infinite-retention evidence bucket"
 help = "Reviewed destination setting; credentials use references only"
 required = true
@@ -31,6 +34,7 @@ default = "evidence"
 
 [[fields]]
 id = "token"
+essential = true
 label = "Token reference"
 help = "Reviewed destination setting; credentials use references only"
 required = true
@@ -41,6 +45,7 @@ type = "reference"
 
 [[fields]]
 id = "layout"
+essential = false
 label = "Readable layout"
 help = "shipped, or a reviewed package data key mapped in adapter.toml data; files are pinned by the host"
 required = true

@@ -28,10 +28,10 @@ const view = (over: Partial<TagPatternView> = {}): TagPatternView => ({
   levels: [{ column: 'site', header: 'Site' }, { column: 'area', header: 'Area' }, { column: 'equipment', header: 'Equipment' }, { column: 'signal', header: 'Signal' }],
   pattern,
   positions: [
-    { role: 'site', proposed: 'the same in every name', typed: false, distinct: 1, values: [{ value: 'DUB', meaning: 'Dublin', count: 1240, unit: null }], not_shown: 0 },
-    { role: 'area', proposed: null, typed: false, distinct: 2, values: [{ value: 'PK1', meaning: 'Packing 1', count: 312, unit: null }, { value: 'PK2', meaning: 'Packing 2', count: 298, unit: null }], not_shown: 0 },
-    { role: 'equipment', proposed: null, typed: true, distinct: 186, values: [{ value: 'P', meaning: 'Pump', count: 64, unit: null }, { value: 'V', meaning: 'Valve', count: 81, unit: null }], not_shown: 0 },
-    { role: 'signal', proposed: null, typed: false, distinct: 2, values: [{ value: 'SPD', meaning: 'speed', count: 120, unit: 'rpm' }, { value: 'PRS', meaning: 'pressure', count: 90, unit: 'bar' }], not_shown: 0 },
+    { role: 'site', typed: false, distinct: 1, values: [{ value: 'DUB', meaning: 'Dublin', count: 1240, unit: null, measure: null }], not_shown: 0, proposal: null },
+    { role: 'area', typed: false, distinct: 2, values: [{ value: 'PK1', meaning: 'Packing 1', count: 312, unit: null, measure: null }, { value: 'PK2', meaning: 'Packing 2', count: 298, unit: null, measure: null }], not_shown: 0, proposal: null },
+    { role: 'equipment', typed: true, distinct: 186, values: [{ value: 'P', meaning: 'Pump', count: 64, unit: null, measure: null }, { value: 'V', meaning: 'Valve', count: 81, unit: null, measure: null }], not_shown: 0, proposal: null },
+    { role: 'signal', typed: false, distinct: 2, values: [{ value: 'SPD', meaning: 'speed', count: 120, unit: 'rpm', measure: { measure: 'speed', unit: 'rpm', reason: 'the dictionary reads speed in SPD' } }, { value: 'PRS', meaning: 'pressure', count: 90, unit: 'bar', measure: null }], not_shown: 0, proposal: { role: 'signal', reason: 'the last part of every name: what is measured', confidence: 'high' } },
   ],
   total: 1240, placed: 0, waiting: 1240, fit: 2, fit_digest: 'f1'.repeat(32), misfit: 1,
   evidence: [{ id: 'drawing', label: 'Matches a drawing', needs_shift: false }],
@@ -71,10 +71,10 @@ describe('Site › Tags', () => {
     expect(screen.getByText('DUB-PK2-P101-SPD', { selector: '.lead .mono' })).toBeTruthy();
     expect(screen.getByLabelText<HTMLSelectElement>(t.positionIs(3)).value).toBe('equipment');
     expect(screen.getByText(t.typed(3, 186))).toBeTruthy();
-    // A level Kyubi only proposed says so; a person's placing confirms it.
-    expect(screen.getByText(t.proposed('the same in every name'))).toBeTruthy();
     expect(screen.getByLabelText<HTMLInputElement>(t.meaningOf('PK2')).value).toBe('Packing 2');
     expect(screen.getByText('rpm')).toBeTruthy();
+    expect(screen.getByText(t.proposed('the last part of every name: what is measured', 'high'))).toBeTruthy();
+    expect(screen.getByText(t.measureOf('speed', 'rpm')).getAttribute('title')).toBe('the dictionary reads speed in SPD');
     expect(screen.getByText(t.fit(2))).toBeTruthy();
     expect(screen.getByText(t.misfit(1))).toBeTruthy();
     expect(screen.getByText('Dublin › Packing 2 › Pump 101 › speed')).toBeTruthy();

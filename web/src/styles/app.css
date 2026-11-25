@@ -476,7 +476,7 @@ tr[data-tone] td {
 .stored-check input { accent-color: var(--accent-primary); }
 /* The recovery key on one line, never wrapped: in groups; a narrow screen scrolls
    inside the inset (owner 2026-11-23). */
-.recovery-key { font: var(--type-h2); font-family: var(--font-data); letter-spacing: 0.06em; margin: 0; white-space: nowrap; overflow-x: auto; overflow-wrap: normal; padding: var(--space-3) var(--space-4); background: var(--layer-inset); border: var(--rule) solid var(--edge-inset); border-radius: var(--radius-md); }
+.recovery-key { font: var(--type-section); font-family: var(--font-data); letter-spacing: 0.06em; margin: 0; white-space: nowrap; overflow-x: auto; overflow-wrap: normal; padding: var(--space-3) var(--space-4); background: var(--layer-inset); border: var(--rule) solid var(--edge-inset); border-radius: var(--radius-md); }
 .stored-check { display: flex; align-items: flex-start; gap: var(--space-2); min-height: var(--control); }
 @media print {
   .first-run .acts, .first-run .step-foot, .first-run .stored-check, .first-run .help { display: none; }
@@ -729,7 +729,7 @@ button.step-item:hover .t { color: var(--accent-primary); }
 .pkg-tags { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .pkg-tags span { padding: 0 var(--space-1); border: var(--rule) solid var(--edge-2); border-radius: var(--radius-sm); background: var(--bg-1); font: var(--type-caption); }
 /* Check and sign: one group per step, two columns, Edit at each group's head. */
-.rv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--space-5); }
+.rv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3) var(--space-5); }
 .rv-group { padding: var(--space-2) 0 var(--space-3); border-top: var(--rule) solid var(--border-subtle); min-width: 0; }
 .rv-head { display: flex; align-items: baseline; gap: var(--space-3); margin-bottom: var(--space-1); }
 .rv-head h3 { font: var(--type-body); font-weight: var(--weight-strong); margin-inline-end: auto; }
@@ -870,10 +870,12 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 /* The arrows sit under the boxes, so every box's text lies on its own ground. */
 .site-flow .flow-wires { z-index: 0; }
 .flow-side, .flow-hub { position: relative; z-index: 1; }
-.flow-side { background: var(--bg-canvas); }
+/* In and Out sit straight on the flow plate (owner 2026-11-23 correction): a header line, 8px,
+   then the rows; only the rows and the Kyubi hub are boxed. */
+.flow-side { background: var(--layer-panel); border: 0; padding: 0; gap: var(--space-2); } /* the plate's own ground: no box, and the wires never run under the words */
 
 /* Boxes grow with their words (review 2026-11-20): every part of a box wraps, nothing is cut. */
-.flow-end { padding-block: var(--space-1); align-items: start; }
+.flow-end { padding: var(--space-2) var(--row-pad-inline); align-items: start; }
 .flow-end > .adapter-icon, .flow-end > .mark { margin-top: var(--space-1); }
 .flow-end-name small { display: inline-block; overflow-wrap: anywhere; }
 .hub-head { flex-wrap: wrap; }
@@ -1306,7 +1308,8 @@ th.narrow, td.narrow { width: var(--check-col); }
 textarea { resize: vertical; }
 :is(#view, .login) :is(.input, .select, textarea, input[type='file']):focus-visible { border-color: var(--edge-3); box-shadow: none; outline: var(--focus) solid var(--blued); outline-offset: var(--focus); }
 .certificate-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--layer-inset); border-radius: var(--radius-sm); }
-.certificate-summary p { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; }
+.certificate-summary { flex-wrap: nowrap; }
+.certificate-summary p { display: flex; gap: var(--space-2); margin: 0; min-width: 0; flex: 1 1 auto; }
 
 /* Page layout (owner 2026-11-23, Site live): the page has 24px around it (32 from 1280px wide);
    the title block, the tabs and the tab's body are 24 apart; nothing touches the tab bar. On Site,
@@ -1322,10 +1325,99 @@ main#view > .drop-anywhere { display: flex; flex-direction: column; gap: var(--s
 /* Site › In readings (owner live 2026-11-23): a tag name never wraps letter by letter; it ends
    in an ellipsis, the whole name on hover. A source's own JSON shows its value; the raw text on
    demand. */
-.reading-tag { display: inline-block; min-width: var(--reading-tag-min); max-width: var(--reading-tag-max); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.reading-tag { display: inline-flex; min-width: var(--reading-tag-min); max-width: var(--reading-tag-max); }
 .reading-value { display: inline-flex; flex-direction: column; align-items: end; gap: var(--space-1); }
 .reading-raw summary { cursor: pointer; color: var(--action-tertiary); font: var(--type-caption); }
 .reading-raw code { display: block; max-width: var(--reading-tag-max); white-space: pre-wrap; overflow-wrap: anywhere; text-align: start; font: var(--type-caption); }
 .reading-quality { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; }
 /* A running source's state beside its rate and tags, apart as the status component sets them. */
 .live-state { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+
+/* Stack: one column of cards or rows, the token gap between them (components/Stack.tsx). */
+.stack { display: flex; flex-direction: column; min-width: 0; }
+.stack-tight { gap: var(--space-1); }
+.stack-rows { gap: var(--space-2); }
+.stack-cards { gap: var(--space-3); }
+/* TabPanel (components/TabPanel.tsx): the tab bar, then 24px, then the open tab's body; the body's
+   parts 24 apart. The only owner of that gap (owner 2026-11-23). */
+.tab-panel { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.tab-body { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+/* Truncate (components/Truncate.tsx): one line, an ellipsis, the whole text on hover. */
+.truncate { display: inline-block; max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+/* Selectable (components/Selectable.tsx): states by ground only, the same neutral edge always.
+   Selected wins over a failing or stale tint; the state still shows in the item's mark. */
+:is(.selectable, .pkg, .rule-row, .flow-end, button.version-row) { background: var(--bg-1); border-color: var(--edge-2); color: var(--text-primary); }
+:is(.selectable, .pkg, .rule-row, .flow-end, button.version-row):hover { background: var(--bg-3); border-color: var(--edge-2); }
+:is(.selectable, .flow-end)[data-state-tint='failing'], .flow-end[data-tone='fault'] { background: var(--tint-error); }
+:is(.selectable, .flow-end)[data-state-tint='stale'], .flow-end[data-tone='warn'] { background: var(--tint-warning); }
+:is(.selectable, .pkg, .rule-row, .flow-end, button.version-row)[aria-pressed='true'] { background: var(--sel-bg); border-color: var(--edge-2); color: var(--sel-fg); }
+:is(.selectable, .pkg, .rule-row, .flow-end, button.version-row)[aria-pressed='true'] :is(strong, .pkg-title, .flow-end-name) { font-weight: var(--weight-strong); color: var(--sel-fg); }
+:is(.selectable, .pkg, .rule-row, .flow-end, button.version-row)[aria-pressed='true'] :is(small, .help, .pkg-text, .flow-end-note, .state) { color: var(--sel-fg); }
+:is(.selectable, .pkg, .rule-row, .flow-end, button.version-row):focus-visible { outline: var(--focus) solid var(--blued); outline-offset: var(--focus); }
+
+/* Site › In › Latest readings (docs/designs/site-readings.html): a plate; groups by origin path;
+   rows one line each (Truncate), drawn only while on screen (positions from the list). */
+.readings-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); }
+.readings-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.readings-tools .input { width: var(--search-min); }
+.readings-window { max-height: var(--readings-window); overflow-y: auto; overflow-x: hidden; border-top: var(--rule) solid var(--edge-2); }
+.readings-cols, .readings-row { display: grid; grid-template-columns: var(--readings-columns); gap: var(--space-3); align-items: center; }
+.readings-row.readings-flat, .readings-cols.readings-flat { grid-template-columns: var(--readings-columns-flat); }
+.readings-cols { position: sticky; top: 0; z-index: 1; min-height: var(--row); background: var(--layer-panel); font: var(--type-label); color: var(--text-secondary); border-bottom: var(--rule) solid var(--edge-2); }
+.readings-cols .end, .readings-row .end { text-align: end; justify-self: end; }
+.readings-space { position: relative; height: var(--height); }
+.readings-row, .readings-group { position: absolute; inset-inline: 0; top: var(--at); }
+.readings-row { height: var(--readings-row); border-bottom: var(--rule) solid var(--edge-1); }
+.readings-row > * { min-width: 0; }
+.readings-group { height: var(--readings-group); display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); border-bottom: var(--rule) solid var(--edge-2); }
+.readings-group button { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; border: 0; background: transparent; padding: 0; color: var(--text-primary); font: var(--type-body); font-weight: var(--weight-strong); cursor: pointer; }
+.readings-group .help { flex: none; }
+.quality-chip { display: inline-block; padding: 0 var(--space-2); border-radius: var(--radius-sm); font: var(--type-caption); }
+.spark { width: 100%; height: var(--space-4); }
+.spark polyline { fill: none; stroke: var(--blued); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+
+/* Model › a machine › Relationships (docs/designs/relationships.html): the neighbourhood drawn
+   (lines under, boxes over, each a button), the facts in words, the kind's rules, the tables. */
+.relationships { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+/* Beside the machine list the tab is one column: the drawing full width, then the words. */
+.rel-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--rel-side-min)), 1fr)); gap: var(--space-4); }
+.rel-words dd { text-align: start; min-width: 0; }
+.rel-words dd > span { display: inline-flex; max-width: 100%; white-space: pre; }
+.rel-words dd button { max-width: 100%; }
+.rel-waiting { display: flex; flex-direction: column; min-width: 0; }
+.panel-title { min-width: 0; }
+.rel-tables { overflow-wrap: anywhere; }
+.rel-graph { position: relative; height: var(--rel-graph); }
+.rel-lines { position: absolute; inset: 0; width: 100%; height: 100%; }
+.rel-line { stroke: var(--edge-3); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.rel-line.rel-line-missing { stroke: var(--gilt); stroke-dasharray: 4 3; }
+.rel-box, .rel-line-label { position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%); }
+.rel-box { display: inline-flex; flex-direction: column; align-items: center; gap: 0; max-width: var(--rel-box); min-width: var(--rel-box-min); padding: var(--space-2) var(--space-3); border: var(--rule) solid var(--edge-2); border-radius: var(--radius-sm); background: var(--bg-1); color: var(--text-primary); font: var(--type-body-sm); text-align: center; }
+button.rel-box { cursor: pointer; }
+button.rel-box:hover { background: var(--bg-3); }
+button.rel-box:focus-visible { outline: var(--focus) solid var(--blued); outline-offset: var(--focus); }
+.rel-box small { color: var(--text-secondary); font: var(--type-caption); }
+.rel-self { background: var(--sel-bg); color: var(--sel-fg); border-color: var(--sel-bg); font-weight: var(--weight-strong); }
+.rel-self small { color: var(--sel-fg); }
+.rel-missing { color: var(--text-primary); }
+.rel-line-label { font: var(--type-caption); color: var(--text-secondary); background: var(--bg-1); padding: 0 var(--space-1); }
+.rel-line-label.rel-line-missing { color: var(--gilt); }
+.rel-words dd button { padding: 0; }
+.rel-ask { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.rel-ask input { flex: 1 1 var(--rel-ask-min); min-width: 0; }
+.rel-rule { display: grid; grid-template-columns: var(--space-4) minmax(0, 1fr) auto; gap: var(--space-2); align-items: center; padding: var(--space-2) 0; border-bottom: var(--border); }
+.rel-rule[data-state='missing'] .rel-mark { color: var(--gilt); }
+.rel-rule[data-state='present'] .rel-mark { color: var(--signal); }
+/* Flat canvas (design standard 2026-11-23): sections apart by whitespace and one fine rule. */
+.rel-section { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; padding-top: var(--space-4); border-top: var(--border); }
+.rel-around { border-top: 0; padding-top: 0; }
+.rel-exception { display: flex; align-items: center; gap: var(--space-2); margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); }
+.rel-exception .rel-mark { color: var(--gilt); }
+.rel-exception-text { flex: 1 1 auto; min-width: 0; }
+.rel-db summary { cursor: pointer; color: var(--blued); }
+.rel-rule-text { display: flex; flex-direction: column; min-width: 0; }
+.rel-rule-text small { color: var(--text-secondary); font: var(--type-caption); }
+.rel-mark { text-align: center; color: var(--text-secondary); }
+.rel-rule-state { font: var(--type-caption); color: var(--text-secondary); }
+.rel-tables { white-space: pre-wrap; overflow-wrap: anywhere; }
+.machine-list { padding: var(--space-2) var(--space-4) var(--space-3); }

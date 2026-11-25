@@ -205,6 +205,8 @@
   /* Every field (input, textarea, select, file): 8px above and below, 12px at the sides. */
   --field-pad-block: var(--space-2);
   --field-pad-inline: 12px;
+  /* A row in a list (a source in the flow, a version): 12px at the sides. */
+  --row-pad-inline: 12px;
   --disabled: 0.5;
   --column-min: 440px;
   /* A card in a row of cards (Site › Tags positions): four fit at 1280 px. */
@@ -240,7 +242,19 @@
   --trend-side: 320px;
   --reading-tag-min: 12ch; /* a tag column never narrower */
   --reading-tag-max: 36ch; /* a tag name's room before its ellipsis */
-  --chip-text: 32ch; /* a chip's words before they end in an ellipsis */
+  --chip-text: 32ch;
+  /* Model › Relationships: the drawing's height and a box's width. */
+  --rel-graph: 360px;
+  --rel-box: 160px;
+  --rel-box-min: 112px;
+  --rel-side-min: 320px;
+  --rel-ask-min: 240px;
+  /* Site › In latest readings: the list's window, a row, a group header, the columns. */
+  --readings-window: 600px;
+  --readings-row: 36px;
+  --readings-group: 44px;
+  --readings-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 8rem) 6rem 7rem 5.5rem;
+  --readings-columns-flat: minmax(0, 2.5fr) minmax(0, 8rem) 6rem 7rem 5.5rem; /* a chip's words before they end in an ellipsis */
   --trend-frame: 352px;
   --adapter-icon: 22px;
   /* A catalogue's list and details sit side by side down to this width each, then stack. */

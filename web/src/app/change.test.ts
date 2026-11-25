@@ -26,4 +26,23 @@ describe('One engine change', () => {
     expect(await change(client, job, { signal: closed.signal, every_ms: 5, deadline_ms: 10_000 })).toBeNull();
     expect(asked).toBe(2);
   });
+
+  it('ends a review or apply that never answers at the deadline, as a timeout (UX-02)', async () => {
+    const never = () => new Promise<{ id: string }>(() => undefined);
+    const client = { progress: () => Promise.resolve(running) };
+    expect(await change(client, never, { signal: new AbortController().signal, every_ms: 5, deadline_ms: 30 })).toEqual({ kind: 'refused', code: 'timeout' });
+  });
+
+  it('ends a progress question that never answers at the deadline, as a timeout (UX-02)', async () => {
+    const client = { progress: () => new Promise<Progress>(() => undefined) };
+    expect(await change(client, job, { signal: new AbortController().signal, every_ms: 5, deadline_ms: 30 })).toEqual({ kind: 'refused', code: 'timeout' });
+  });
+
+  it('a hung call still stops when the screen closes', async () => {
+    const closed = new AbortController();
+    const never = () => new Promise<{ id: string }>(() => undefined);
+    const asked = change({ progress: () => Promise.resolve(running) }, never, { signal: closed.signal, every_ms: 5, deadline_ms: 10_000 });
+    closed.abort();
+    expect(await asked).toBeNull();
+  });
 });

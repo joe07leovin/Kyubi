@@ -5,6 +5,7 @@ actions = []
 
 [[fields]]
 id = "endpoint"
+essential = true
 label = "Nexo HTTPS address"
 help = "Captured site setting; certificates are public and private keys remain credential references"
 required = true
@@ -15,6 +16,7 @@ type = "endpoint"
 
 [[fields]]
 id = "site"
+essential = true
 label = "Approved site identity"
 help = "Captured site setting; certificates are public and private keys remain credential references"
 required = true
@@ -23,6 +25,7 @@ default = "plant-one"
 
 [[fields]]
 id = "ca"
+essential = true
 label = "Public server CA file"
 help = "Captured site setting; certificates are public and private keys remain credential references"
 required = true
@@ -31,6 +34,7 @@ default = "ca.pem"
 
 [[fields]]
 id = "ca_sha256"
+essential = false
 label = "Reviewed CA file fingerprint"
 help = "Captured site setting; certificates are public and private keys remain credential references"
 required = true
@@ -38,6 +42,7 @@ max_bytes = 4096
 
 [[fields]]
 id = "certificate"
+essential = true
 label = "Approved public box certificate"
 help = "Captured site setting; certificates are public and private keys remain credential references"
 required = true
@@ -46,6 +51,7 @@ default = "box.pem"
 
 [[fields]]
 id = "certificate_sha256"
+essential = false
 label = "Reviewed certificate file fingerprint"
 help = "Captured site setting; certificates are public and private keys remain credential references"
 required = true
@@ -53,6 +59,7 @@ max_bytes = 4096
 
 [[fields]]
 id = "client_key"
+essential = true
 label = "Private key reference"
 help = "Captured site setting; certificates are public and private keys remain credential references"
 required = true

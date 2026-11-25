@@ -83,6 +83,10 @@ pub(crate) struct Screens {
     /// Rule drafts kept at once; the oldest finished one makes room.
     #[serde(default = "drafts")]
     pub drafts: usize,
+    /// Relations between machines waiting for a person at once; more are refused until some
+    /// are decided.
+    #[serde(default = "link_proposals")]
+    pub link_proposals: usize,
     /// Points a connection's browse found that go to Ask with a set-up field.
     #[serde(default = "found")]
     pub found: usize,
@@ -152,6 +156,9 @@ fn description_chars() -> NonZeroUsize {
 }
 fn drafts() -> usize {
     16
+}
+fn link_proposals() -> usize {
+    256
 }
 fn found() -> usize {
     200
@@ -316,6 +323,8 @@ fn guessed_columns(row: &RawMappingRow) -> Vec<String> {
 
 /// The stored mapping prepared for the screens; rebuilt when its bytes change.
 struct Prepared {
+    /// The site's dictionary, for what Site › Tags reads in a value.
+    ontology: kyubi_context::mapping_ontology::Ontology,
     view: api::Digest,
     base: String,
     rows: Vec<RawMappingRow>,
@@ -329,6 +338,8 @@ struct Prepared {
     machines: Vec<api::MachineView>,
     bindings: HashMap<api::Name, Vec<usize>>,
     nodes: HashMap<api::Name, (api::PlantNode, Option<api::PlantNode>)>,
+    /// Each node's path in the model, the identity a relation between machines is kept by.
+    paths: Paths,
     /// What the engine already knows about measures on machine types, for weighing behaviour.
     weights: kyubi_context::mapping_evidence::EvidenceWeights,
     /// The schema's names for the cells behaviour speaks about.
@@ -353,16 +364,23 @@ fn node_id(path: &str) -> Result<api::Name, api::Error> {
     api::Name::new(format!("n{}", kyubi_fs::hex::encode(&hash[..12])))
 }
 
+/// Each node's path in the model, as (level, segment) pairs from the outermost.
+type Paths = HashMap<api::Name, Vec<(String, String)>>;
+
 fn flatten(
     parent: Option<api::Name>,
     path: &str,
+    levels: &[(String, String)],
     nodes: &BTreeMap<String, kyubi_base::model_show::Node>,
     tree: &mut HashMap<Option<api::Name>, Vec<api::PlantNode>>,
+    paths: &mut Paths,
 ) -> Result<(), api::Error> {
     let mut level = Vec::with_capacity(nodes.len());
     for (key, node) in nodes {
         let here = format!("{path}/{key}");
         let id = node_id(&here)?;
+        let mut at = levels.to_vec();
+        at.push(node.level.clone());
         let mut signals = Vec::with_capacity(node.details.len());
         for (at, detail) in node.details.iter().enumerate() {
             signals.push(api::PlantNode {
@@ -382,7 +400,8 @@ fn flatten(
             class: node.class.clone().filter(|c| !c.is_empty()),
             children: (node.children.len() + signals.len()) as u64,
         });
-        flatten(Some(id.clone()), &here, &node.children, tree)?;
+        flatten(Some(id.clone()), &here, &at, &node.children, tree, paths)?;
+        paths.insert(id.clone(), at);
         tree.entry(Some(id)).or_default().extend(signals);
     }
     tree.insert(parent, level);
@@ -441,7 +460,8 @@ fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
     let model =
         kyubi_base::model_show::Model::build(&stored, &configured, None, &channels.context)?;
     let mut tree = HashMap::new();
-    flatten(None, "", &model.nodes, &mut tree).map_err(|e| anyhow!("{e}"))?;
+    let mut paths = HashMap::new();
+    flatten(None, "", &[], &model.nodes, &mut tree, &mut paths).map_err(|e| anyhow!("{e}"))?;
     let mut bindings = HashMap::new();
     views::bindings("", &model.nodes, &rows, &mut bindings).map_err(|e| anyhow!("{e}"))?;
     let flat_nodes: HashMap<_, _> = tree
@@ -469,6 +489,7 @@ fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
         .collect();
     let (naming, weights) = kyubi_collector::behaviour::context(&channels, &schema, &rows);
     Ok(Prepared {
+        ontology: ontology.clone(),
         context: channels.context.clone(),
         configured: configured.clone(),
         weights,
@@ -490,6 +511,7 @@ fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
         machines,
         bindings,
         nodes,
+        paths,
     })
 }
 
@@ -759,6 +781,11 @@ enum Work {
         provider: api::AskProvider,
         key: Option<api::SecretText>,
     },
+    /// A person's decision on a register proposal, or a pack kept from the confirmed ones.
+    Register {
+        decision: api::RegisterDecision,
+        edit: Option<api::RegisterEdit>,
+    },
     /// A person's decision on a document version's findings, made on this view.
     Document {
         version: String,
@@ -773,6 +800,12 @@ enum Work {
     },
     /// A learning change (train, approve, refuse), checked again on the view it names.
     Learning(api::LearningChangeRequest),
+    /// A relation between two machines proposed or decided, checked on the proposals with this
+    /// digest.
+    Link {
+        change: api::RelationshipChange,
+        digest: api::Digest,
+    },
     /// A write command for the gateway's inbox, and the review's key (its file name part).
     Write {
         command: kyubi_adapter_contract::adapter_write::InboxCommand,
@@ -1420,6 +1453,63 @@ impl Ports {
         })
     }
 
+    /// Each proposed register's latest reading, from the readings read side (never a second
+    /// store): the point whose address, without its leading unit id, is the proposal's, when
+    /// exactly one source reads it.
+    fn register_readings(&self, view: &mut api::RegisterMapView) -> Result<(), api::Error> {
+        let policy = kyubi_collector::settings::effective(&self.config)
+            .map_err(|_| api::Error::Unavailable)?;
+        let names = self
+            .tracker
+            .names
+            .read()
+            .map_err(|_| api::Error::Unavailable)?
+            .clone();
+        let points = self
+            .tracker
+            .points
+            .read()
+            .map_err(|_| api::Error::Unavailable)?;
+        self.visit(points.len());
+        for proposal in &mut view.proposals {
+            let address = proposal.point.split(' ').next().unwrap_or("");
+            let unit = proposal
+                .point
+                .split(' ')
+                .skip_while(|w| *w != "unit")
+                .nth(1)
+                .map(str::to_owned);
+            let matching: Vec<_> = points
+                .values()
+                .filter(|envelope| {
+                    names.channel_of(envelope).is_some_and(|c| {
+                        c.address
+                            .as_str()
+                            .split_once('/')
+                            .is_some_and(|(_, rest)| rest == address)
+                    })
+                })
+                .collect();
+            let [envelope] = matching.as_slice() else {
+                continue;
+            };
+            let Some(channel) = names.channel_of(envelope) else {
+                continue;
+            };
+            if let Some(l) = names.latest_of(envelope, policy.inspection) {
+                proposal.reading = Some(api::RegisterReading {
+                    source: channel.device.to_string(),
+                    address: channel.address.to_string(),
+                    value: l.value,
+                    unit: l.unit.or(unit),
+                    quality: l.quality,
+                    at_ms: l.at_ms,
+                });
+            }
+        }
+        Ok(())
+    }
+
     fn readings(
         &self,
         source: Option<&str>,
@@ -1452,9 +1542,25 @@ impl Ports {
             .collect();
         let total = scoped.len();
         let start = offset(after, total)?;
+        // Where this source's names split, learned from its names (the syntax engine).
+        let separator = kyubi_syntax::pattern::separator(
+            scoped
+                .iter()
+                .filter_map(|envelope| names.latest_of(envelope, policy.inspection))
+                .map(|l| l.point)
+                .collect::<Vec<_>>()
+                .iter()
+                .map(String::as_str),
+        );
         let mut items = Vec::new();
         for envelope in scoped.into_iter().skip(start).take(limit.get()) {
             if let Some(l) = names.latest_of(envelope, policy.inspection) {
+                let parts = reading_parts(
+                    &l.point,
+                    l.meaning.as_deref(),
+                    l.unconfirmed,
+                    separator.as_deref(),
+                );
                 items.push(api::ReadingView {
                     source: names
                         .channel_of(envelope)
@@ -1473,6 +1579,7 @@ impl Ports {
                         cause,
                         last_seen_ms,
                     }),
+                    parts,
                 });
             }
         }
@@ -1929,6 +2036,11 @@ impl Ports {
                 .documents
                 .look(search.as_deref(), limit.get(), &self.filing_targets())
                 .map(R::Documents),
+            Q::RegisterMap { limit } => {
+                let mut view = self.documents.register_map(limit.get())?;
+                self.register_readings(&mut view)?;
+                Ok(R::RegisterMap(view))
+            }
             Q::Kept {} => self
                 .reads
                 .with(|sides| {
@@ -2013,6 +2125,13 @@ impl Ports {
             } => self
                 .measures(&parent, after.as_ref(), limit)
                 .map(R::Measures),
+            Q::LinkProposals {} => self.link_proposals(budget.items).map(R::LinkProposals),
+            Q::LinkDraft { sentence } => self
+                .link_draft(&sentence)
+                .map(|view| R::LinkDraft(Box::new(view))),
+            Q::Relationships { machine } => self
+                .relationships(&machine, budget.items)
+                .map(|view| R::Relationships(Box::new(view))),
             Q::Plant {
                 parent,
                 after,
@@ -2056,6 +2175,10 @@ impl Ports {
                 .book()?
                 .rule(&self.config, id.as_str())
                 .map(|view| R::Rule(Box::new(view))),
+            Q::RuleMoment { from_ms, to_ms } => self
+                .book()?
+                .moment(&self.config, from_ms, to_ms)
+                .map(R::RuleMoment),
             // Sites are the central (Nexo) view; one plant's engine does not answer them.
             // Who is asking is answered by the door itself.
             Q::Viewer {} | Q::Lag {} | Q::Alarms { .. } | Q::ReadLog { .. } | Q::Sites { .. } => {
@@ -2291,6 +2414,32 @@ impl Ports {
         change: api::ContextChange,
     ) -> Result<api::ReviewResult, api::Error> {
         let person = caller.person.as_ref().ok_or(api::Error::Unauthorized)?;
+        if let Some(decision) = change.register_decision() {
+            if change.edit.is_some() {
+                return Err(api::Error::InvalidRequest);
+            }
+            self.documents
+                .check_register(&decision, change.register.as_ref())?;
+            let mut hasher = Sha256::new();
+            hasher.update(change.candidate.id.as_str().as_bytes());
+            hasher.update(person.as_str().as_bytes());
+            if let Some(e) = &change.register {
+                hasher.update(e.name.as_bytes());
+                hasher.update([0]);
+                hasher.update(e.point.as_bytes());
+            }
+            hasher.update((self.now)().get().to_be_bytes());
+            let key: [u8; 32] = hasher.finalize().into();
+            return self.pend(
+                key,
+                caller,
+                api::Group::Context,
+                Work::Register {
+                    decision,
+                    edit: change.register,
+                },
+            );
+        }
         if let Some((version, confirmed)) = change.document_decision() {
             if change.edit.is_some() {
                 return Err(api::Error::InvalidRequest);
@@ -2318,6 +2467,15 @@ impl Ports {
                     view,
                 },
             );
+        }
+        if let Some(relationship) = &change.relationship {
+            if change.edit.is_some()
+                || change.resource != api::ContextResource::Model
+                || change.candidate.id.as_str() != "relationships"
+            {
+                return Err(api::Error::InvalidRequest);
+            }
+            return self.review_link(caller, &change.candidate.digest, relationship);
         }
         let edit = change.edit.as_ref().ok_or(api::Error::Unsupported)?;
         if change.resource != api::ContextResource::Mapping
@@ -2354,7 +2512,7 @@ impl Ports {
             &mut problems,
         );
         if let Err(error) = checked {
-            tracing::info!(
+            tracing::warn!(
                 "a page edit was refused by the mapping check: {error:#}; {}",
                 String::from_utf8_lossy(&problems).replace(['\r', '\n'], " ")
             );
@@ -2774,6 +2932,20 @@ impl api::Context for Ports {
         reviewed: api::Apply,
     ) -> Result<api::JobHandle, api::Error> {
         let pending = self.take(caller, &reviewed, api::Group::Context)?;
+        if let Work::Register { decision, edit } = pending.work {
+            let by = caller
+                .person
+                .as_ref()
+                .ok_or(api::Error::Unauthorized)?
+                .as_str()
+                .to_owned();
+            return self
+                .submit(caller, api::Group::Context, move |me| {
+                    me.documents
+                        .decide_register(&decision, edit.as_ref(), &by, (me.now)().get())
+                })
+                .await;
+        }
         if let Work::Document {
             version,
             confirmed,
@@ -2796,6 +2968,19 @@ impl api::Context for Ports {
                         (me.now)().get(),
                         &me.filing_targets(),
                     )
+                })
+                .await;
+        }
+        if let Work::Link { change, digest } = pending.work {
+            let by = caller
+                .person
+                .as_ref()
+                .ok_or(api::Error::Unauthorized)?
+                .as_str()
+                .to_owned();
+            return self
+                .submit(caller, api::Group::Context, move |me| {
+                    me.apply_link(&change, &digest, &by)
                 })
                 .await;
         }
@@ -2845,6 +3030,10 @@ mod hub;
 #[path = "front_door_syntax.rs"]
 mod syntax;
 pub(crate) use syntax::RuleNames;
+#[path = "front_door_links.rs"]
+mod links;
+#[path = "front_door_relationships.rs"]
+mod relationships;
 #[path = "front_door_tags.rs"]
 mod tags;
 #[path = "front_door_views.rs"]
@@ -2869,3 +3058,52 @@ mod rules;
 mod schemas;
 #[path = "front_door_writes.rs"]
 mod writes;
+
+/// A reading's name in parts: a confirmed tag at its place in the model (the levels of its
+/// resolved context, which the model writes joined by "/"), else the source's own name split
+/// where that source's names split (`separator`, learned by the syntax engine).
+pub(crate) fn reading_parts(
+    point: &str,
+    meaning: Option<&str>,
+    unconfirmed: bool,
+    separator: Option<&str>,
+) -> Vec<String> {
+    match meaning {
+        Some(path) if !unconfirmed && !path.is_empty() => path
+            .split('/')
+            .filter(|p| !p.is_empty())
+            .map(str::to_owned)
+            .collect(),
+        _ => kyubi_syntax::pattern::parts(point, separator),
+    }
+}
+
+#[cfg(test)]
+mod reading_parts_tests {
+    #[test]
+    fn a_named_tag_sits_at_its_model_place_and_a_raw_one_where_its_source_splits() {
+        assert_eq!(
+            super::reading_parts("Burnaby/PLC1/GAA3/MAA1/PV", None, true, Some("/")),
+            ["Burnaby", "PLC1", "GAA3", "MAA1", "PV"]
+        );
+        assert_eq!(
+            super::reading_parts(
+                "DUB-PK1-P101-SPD",
+                Some("Dublin/Packing 1/Pump 101/speed"),
+                false,
+                Some("-")
+            ),
+            ["Dublin", "Packing 1", "Pump 101", "speed"]
+        );
+        // Named but waiting for a new look: still where the source puts it.
+        assert_eq!(
+            super::reading_parts(
+                "DUB-PK1-P101-SPD",
+                Some("Dublin/Packing 1/Pump 101/speed"),
+                true,
+                Some("-")
+            ),
+            ["DUB", "PK1", "P101", "SPD"]
+        );
+    }
+}

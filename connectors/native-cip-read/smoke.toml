@@ -1,0 +1,13 @@
+[[case]]
+probe_clock = false
+probe_fault = "bad"
+probe_receipt_audit = false
+id = "native-cip-read"
+policy = { interval_ms = 100 }
+artifact = "{root}/target/debug/native-cip-read{suffix}"
+manifest_command = ["{root}/target/debug/native-cip-read{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-cip-read"]]
+simulator_command = ["{python}", "{root}/connectors/native-cip-read/simulate.py", "{port}"]
+ready_line = 'READY (?P<endpoint>[^\r\n]+)'
+settings = {"endpoint" = "{endpoint}", "slot" = "", "points" = "[\"Counter:DINT\", \"Running:BOOL\"]"}
+channels = [{ protocol = { namespace = "cip" }, address = "Counter:DINT", encoding = "i32be" }, { protocol = { namespace = "cip" }, address = "Running:BOOL", encoding = "bool" }]

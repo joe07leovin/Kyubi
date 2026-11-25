@@ -11,7 +11,7 @@ import { EndList, type FlowEnd } from '../../components/SiteFlow';
 import { StatusBadge } from '../../components/StatusBadge';
 import { en } from '../../strings/en';
 import { outputEnd, sourceEnd, tone } from './flow';
-import { Readings } from './Readings';
+import { ReadingList } from './ReadingList';
 import { Trends } from './Trends';
 
 const t = en.site;
@@ -112,12 +112,13 @@ function Source({ source, end, at }: { readonly source: SourceView; readonly end
         ]} />
       </section>
     </div>
-    <Readings key={source.source} source={source.source} />
+    <ReadingList key={source.source} source={source.source} />
   </>;
 }
 
 export function Outbound({ view, at }: { readonly view: SourcesView; readonly at: number }) {
-  const ends = view.overview.outputs.map((o) => outputEnd(o, at));
+  const { settings } = useEngine();
+  const ends = view.overview.outputs.map((o) => outputEnd(o, at, settings.stale_after_ms));
   return (
     <Split ends={ends} empty={t.noOutputs} add={{ label: t.addOutput, href: '#/setup?step=outputs' }}>
       {(id) => {

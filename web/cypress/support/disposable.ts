@@ -8,9 +8,9 @@ export function login(path: string) {
   });
   cy.contains('button', en.login.submit).click();
   cy.get('nav[aria-label="Main"]').should('be.visible');
-  // The disposable engine has a stopped source: its fault band shows once the views are in. Set-up
-  // pages show their step band instead (no fault banner during set-up, owner 2026-11-23).
-  cy.get('.band[data-tone="fault"], .step-page, .step-band').should('be.visible');
+  // Signed in once the screen itself is drawn: its title, or a set-up step. (A fault band is not
+  // waited for: a person may have dismissed it, and set-up pages show their step band instead.)
+  cy.get('main#view h1, main#view .step-page').should('be.visible');
 }
 
 export function reviewClock() {

@@ -105,6 +105,9 @@ pub struct Layout {
     pub influx: Influx,
     #[serde(default)]
     pub context: Vec<crate::context_layout::Table>,
+    /// Current tables derived from the captured schema (never read from a layout file).
+    #[serde(skip)]
+    pub current: Vec<crate::current::CurrentTable>,
 }
 fn invalid(message: impl Into<String>) -> Error {
     Error::Detail(format!("Layout: {}", message.into()))

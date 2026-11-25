@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { DraftConnection, SetupDraft, SetupDraftView } from '../../api/types';
 import { en } from '../../strings/en';
 import { expectAccessible } from '../../test/a11y';
-import { engineFor, ok } from '../../test/fakeEngine';
+import { engineFor, ok, settings } from '../../test/fakeEngine';
 import { AT } from '../../test/samples';
 import { SetupScreen } from './SetupScreen';
 
@@ -60,7 +60,7 @@ function stateful(start: SetupDraft) {
         draft = one(id, (c) => ({ ...c, points: strings(e.points) }));
         break;
       case 'test':
-        draft = one(id, (c) => ({ ...c, test: c.values.host === '127.0.0.1' ? { at_ms: AT, ok: true, cause: null, preview: [{ address: 'D:100', value: '1250', at_ms: AT }] } : { at_ms: AT, ok: false, cause: 'connect failed: connection refused', preview: [] } }));
+        draft = one(id, (c) => ({ ...c, test: c.values.host === '127.0.0.1' ? { at_ms: AT, ok: true, cause: null, field: null, preview: [{ address: 'D:100', value: '1250', at_ms: AT }] } : { at_ms: AT, ok: false, cause: 'connect failed: connection refused', field: 'host', preview: [] } }));
         break;
       case 'open': {
         const c: DraftConnection = { id, adapter: 'reader', version: '1.0.0', values: { host: '10.1.2.3', port: '5020' }, secrets: {}, points: ['D:100'], found: [point('D:100')], test: null, replaces: true, certificates: {} };
@@ -219,8 +219,38 @@ describe('the sources step', () => {
     const running: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100', 'D:101', 'D:102', 'D:103', 'D:104', 'D:105', 'D:106'], found: [], test: null, replaces: false, certificates: {} };
     const flows = { at_ms: AT, sources: [{ source: 'press-1', window_readings: 780, window_s: 60, reconnects_24h: 0, gaps_24h: 0, missing_ms_24h: 0, connected_since_ms: AT - 1000, last_reading_ms: AT }], outputs: [], not_tracked: 0 };
     render(engineFor({ ...stateful({ ...base, sources: [running] }), 'look:flows': ok(flows) }, <SetupScreen />).node);
-    expect(await screen.findByText(t.live.connected)).toBeTruthy();
+    expect(await screen.findByText(t.live.reading)).toBeTruthy();
     expect(screen.getByText(t.live.line(13, 7))).toBeTruthy();
+  });
+
+  it('an apply that never answers ends at the change deadline in plain words, and the draft is read again (UX-02)', async () => {
+    const engine = stateful(base);
+    let looked = 0;
+    const look = engine['look:setup_draft'];
+    const { node } = engineFor({
+      ...engine,
+      'look:setup_draft': () => { looked += 1; return look(); },
+      '/v1/set-up/apply': () => 'hang',
+    }, <SetupScreen />, { settings: { ...settings, change_wait_ms: 50, refresh_ms: 10 } });
+    window.location.hash = '#/setup?step=name';
+    render(node);
+    const name = await screen.findByLabelText(t.siteName);
+    fireEvent.change(name, { target: { value: 'Porto Plant' } });
+    const before = looked;
+    fireEvent.click(screen.getByRole('button', { name: t.nextTo(t.step.schema) }));
+    expect(await screen.findByText(en.refused.timeout)).toBeTruthy();
+    // Read again: if the apply did go through, the screen shows it.
+    await waitFor(() => { expect(looked).toBeGreaterThan(before); });
+  });
+
+  it('says reading or sending only from a fresh delivery: an old reading is late, an output with nothing out has delivered nothing yet (UX-01)', async () => {
+    const press: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [], test: null, replaces: false, certificates: {} };
+    const broker: DraftConnection = { ...press, id: 'broker-1', adapter: 'sender', version: '2.0.0' };
+    const flows = { at_ms: AT, sources: [{ source: 'press-1', window_readings: 0, window_s: 60, reconnects_24h: 0, gaps_24h: 0, missing_ms_24h: 0, connected_since_ms: AT - 3_600_000, last_reading_ms: AT - 3_600_000 }], outputs: [{ output: 'broker-1', records_per_second: null, acknowledged: null, sends: { shapes: [], targets: [], batch_records: null } }], not_tracked: 0 };
+    window.location.hash = '#/setup?step=sources';
+    render(engineFor({ ...stateful({ ...base, sources: [press], outputs: [broker] }), 'look:flows': ok(flows) }, <SetupScreen />).node);
+    expect(await screen.findByText(t.live.late)).toBeTruthy();
+    expect(screen.queryByText(t.live.reading)).toBeNull();
   });
 
   it('sends a typed secret once, to the store, and afterwards shows only who stored it and when', async () => {
@@ -279,7 +309,7 @@ describe('the sources step', () => {
 describe('the outputs step', () => {
   it('adds an output with a sending package, checks its settings, and says it sends once signed', async () => {
     window.location.hash = '#/setup?step=outputs';
-    const tested: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, preview: [] }, replaces: false, certificates: {} };
+    const tested: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, field: null, preview: [] }, replaces: false, certificates: {} };
     const { container, } = render(engineFor(stateful({ ...base, sources: [tested] }), <SetupScreen />).node);
     expect(await screen.findByText(t.nothingLeaves)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Press reader/ })).toBeNull();
@@ -292,7 +322,7 @@ describe('the outputs step', () => {
 });
 
 describe('the tag names and sign steps', () => {
-  const ready: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, preview: [] }, replaces: false, certificates: {} };
+  const ready: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, field: null, preview: [] }, replaces: false, certificates: {} };
   const out: DraftConnection = { ...ready, id: 'corporate-uns', adapter: 'sender', version: '2.0.0', points: [], found: [] };
 
   it('opens Site › Tags with the step band at the tag names step', async () => {
@@ -374,5 +404,37 @@ describe('changing a configured source', () => {
     // Asked once; the address no longer asks for it.
     expect(opened.filter((b) => JSON.stringify(b).includes('"open"'))).toHaveLength(1);
     expect(window.location.hash).not.toContain('change=');
+  });
+
+  it('sends only the fields this person changed; a field changed under their edit is shown old, now and theirs (UX-03)', async () => {
+    const press: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: { host: '127.0.0.1', port: '5020' }, secrets: {}, points: [], found: [], test: null, replaces: false, certificates: {} };
+    let draft: SetupDraft = { ...base, sources: [press] };
+    let version = 1;
+    const sent: Record<string, unknown>[] = [];
+    const routes = {
+      ...stateful(draft),
+      'look:setup_draft': () => ({ status: 200, body: { view: `draft-${String(version)}`, draft } }),
+      '/v1/set-up/review': (body: Record<string, unknown>) => { sent.push(body); return { status: 200, body: { state: 'ready', value: { digest: 'ab'.repeat(32), expires_at_ms: AT, approval_required: false } } }; },
+    };
+    window.location.hash = '#/setup?step=sources';
+    const { node } = engineFor(routes, <SetupScreen />, { settings: { ...settings, refresh_ms: 20 } });
+    render(node);
+    fireEvent.click(await screen.findByRole('button', { name: t.editOf('press-1') }));
+    const region = await screen.findByRole('region', { name: t.settingsOf('press-1') });
+    fireEvent.change(within(region).getByLabelText('Address'), { target: { value: '10.0.0.5' } });
+    // Someone else changes the address and the port while this person types.
+    draft = { ...draft, sources: [{ ...press, values: { host: '10.9.9.9', port: '5021' } }] };
+    version = 2;
+    // The port, untouched here, follows the draft; the address is a conflict, saved only once chosen.
+    await waitFor(() => { expect(within(region).getByLabelText<HTMLInputElement>('Port').value).toBe('5021'); });
+    const conflict = await within(region).findByRole('alert');
+    expect(conflict.textContent).toContain('10.9.9.9');
+    expect(conflict.textContent).toContain('10.0.0.5');
+    expect(within(region).getByRole('button', { name: t.save }).hasAttribute('disabled')).toBe(true);
+    fireEvent.click(within(conflict).getByRole('button', { name: t.keepMine }));
+    fireEvent.click(within(region).getByRole('button', { name: t.save }));
+    await waitFor(() => { expect(sent.length).toBeGreaterThan(0); });
+    // Only the address goes: the port this person never touched is not sent back.
+    expect(JSON.stringify(sent.at(-1)?.edit)).toContain('"values":{"host":"10.0.0.5"}');
   });
 });

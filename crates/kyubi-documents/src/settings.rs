@@ -1,9 +1,9 @@
 //! The document engine's bounds and choices: config/documents.toml, or the site's copy beside its
 //! configuration. Data, never code.
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// Bounds and choices of the document engine.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
     /// Largest document read.
@@ -40,6 +40,8 @@ pub struct Settings {
     pub event_chars: usize,
     /// Most filing places proposed for one document.
     pub proposed: usize,
+    /// Most sheets read from one workbook.
+    pub sheets: usize,
 }
 
 impl Settings {

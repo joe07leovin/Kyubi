@@ -1,0 +1,315 @@
+site.built long text: the page is 4053px wider than the window
+site.built long text: "Simulated-site-xxxxxxxxx…" wraps mid-word in h1.h1
+site.built long text: "simulated-edge · Simulat…" wraps mid-word in span.mono
+site.built long text: "127.0.0.1-xxxxxxxxxxxxxx…" wraps mid-word in span.mono
+site-in.built long text: the page is 4053px wider than the window
+site-in.built long text: "Simulated-site-xxxxxxxxx…" wraps mid-word in h1.h1
+site-in.built long text: "127.0.0.1-xxxxxxxxxxxxxx…" wraps mid-word in span.mono
+site-out.built long text: the page is 4053px wider than the window
+site-out.built long text: "Simulated-site-xxxxxxxxx…" wraps mid-word in h1.h1
+site-out.built long text: "127.0.0.1-xxxxxxxxxxxxxx…" wraps mid-word in span.mono
+site-out.built long text: "Topic-xxxxxxxxxxxxxxxxxx…" runs out of div.fact-pair
+site-writes.built long text: the page is 4053px wider than the window
+site-writes.built long text: "Simulated-site-xxxxxxxxx…" wraps mid-word in h1.h1
+site-writes.built long text: "D:200-xxxxxxxxxxxxxxxxxx…" wraps mid-word in span.mono
+site-writes.built long text: "Set simulated-source D:2…" wraps mid-word in strong.
+site-writes.built long text: "Why: Next-batch-runs-fas…" wraps mid-word in span.
+site-writes.built long text: "simulated-source D:200-x…" wraps mid-word in span.mono
+site-kept.built long text: the page is 4053px wider than the window
+site-kept.built long text: "Simulated-site-xxxxxxxxx…" wraps mid-word in h1.h1
+site-kept-log.built long text: the page is 4053px wider than the window
+site-kept-log.built long text: "Simulated-site-xxxxxxxxx…" wraps mid-word in h1.h1
+drawings.built long text: the page is 2650px wider than the window
+drawings.built long text: "DEXPI · pumping-a1.dexpi…" wraps mid-word in h3.h3
+drawings.built long text: "P-101-xxxxxxxxxxxxxxxxxx…" wraps mid-word in strong.
+drawings.built long text: "T-100-xxxxxxxxxxxxxxxxxx…" wraps mid-word in strong.
+drawings.built long text: "FT-7-xxxxxxxxxxxxxxxxxxx…" wraps mid-word in strong.
+drawings.built long text: "Datasheet · p101-datashe…" wraps mid-word in h3.h3
+drawings.built long text: "scan-210b.pdf-xxxxxxxxxx…" wraps mid-word in span.mono
+drawings.built long text: "the-PDF-has-no-text-laye…" wraps mid-word in span.help
+decisions.built long text: the page is 5109px wider than the window
+decisions.built long text: "simulated:-it-has-not-ch…" wraps mid-word in span.help
+decisions.built long text: "LIC100-xxxxxxxxxxxxxxxxx…" wraps mid-word in span.decision-what
+decisions.built long text: "D:10-xxxxxxxxxxxxxxxxxxx…" wraps mid-word in span.mono help
+decisions.built long text: "simulated:-the-name-look…" wraps mid-word in span.help
+decisions.built long text: "TT101_PV-xxxxxxxxxxxxxxx…" wraps mid-word in span.decision-what
+decisions.built long text: "D:101-xxxxxxxxxxxxxxxxxx…" wraps mid-word in span.mono help
+decisions.built long text: "TT102_PV-xxxxxxxxxxxxxxx…" wraps mid-word in span.decision-what
+decisions.built long text: "D:102-xxxxxxxxxxxxxxxxxx…" wraps mid-word in span.mono help
+decisions.built long text: "TT103_PV-xxxxxxxxxxxxxxx…" wraps mid-word in span.decision-what
+decisions.built long text: "D:103-xxxxxxxxxxxxxxxxxx…" wraps mid-word in span.mono help
+decisions.built long text: "TT104_PV-xxxxxxxxxxxxxxx…" wraps mid-word in span.decision-what
+decisions.built long text: "D:104-xxxxxxxxxxxxxxxxxx…" wraps mid-word in span.mono help
+decisions.built long text: "TT105_PV-xxxxxxxxxxxxxxx…" wraps mid-word in span.decision-what
+decisions.built long text: "D:105-xxxxxxxxxxxxxxxxxx…" wraps mid-word in span.mono help
+decisions.built long text: "TT106_PV-xxxxxxxxxxxxxxx…" wraps mid-word in span.decision-what
+decisions.built long text: "D:106-xxxxxxxxxxxxxxxxxx…" wraps mid-word in span.mono help
+decisions.built long text: "TT107_PV-xxxxxxxxxxxxxxx…" wraps mid-word in span.decision-what
+decisions.built long text: "D:107-xxxxxxxxxxxxxxxxxx…" wraps mid-word in span.mono help
+decisions.built long text: "TT108_PV-xxxxxxxxxxxxxxx…" wraps mid-word in span.decision-what
+decisions.built long text: "D:108-xxxxxxxxxxxxxxxxxx…" wraps mid-word in span.mono help
+decisions.built long text: "TT109_PV-xxxxxxxxxxxxxxx…" wraps mid-word in span.decision-what
+decisions.built long text: "D:109-xxxxxxxxxxxxxxxxxx…" wraps mid-word in span.mono help
+decisions.built long text: "TT110_PV-xxxxxxxxxxxxxxx…" wraps mid-word in span.decision-what
+decisions.built long text: "D:110-xxxxxxxxxxxxxxxxxx…" wraps mid-word in span.mono help
+decisions.built long text: "TT111_PV-xxxxxxxxxxxxxxx…" wraps mid-word in span.decision-what
+decisions.built long text: "D:111-xxxxxxxxxxxxxxxxxx…" wraps mid-word in span.mono help
+decisions.built long text: "Energy-per-machine-xxxxx…" wraps mid-word in td.
+decisions.built long text: "Hot-tank-xxxxxxxxxxxxxxx…" wraps mid-word in td.
+decisions.built long text: "For-each-tank,-flag-when…" wraps mid-word in td.help
+decisions-learning.built long text: the page is 2379px wider than the window
+decisions-learning.built long text: "Energy-per-machine-xxxxx…" wraps mid-word in td.
+learning.built long text: the page is 1740px wider than the window
+learning.built long text: "Drive-behaviour-xxxxxxxx…" wraps mid-word in strong.
+learning.built long text: "Pump-curve-xxxxxxxxxxxxx…" wraps mid-word in strong.
+learning.built long text: "Energy-per-machine-xxxxx…" wraps mid-word in strong.
+learning.built long text: "Drive-behaviour-xxxxxxxx…" wraps mid-word in h2.detail-name
+learning.built long text: "Normal-or-not,-per-opera…" wraps mid-word in p.help
+learning-curve.built long text: the page is 1728px wider than the window
+learning-curve.built long text: "Drive-behaviour-xxxxxxxx…" wraps mid-word in strong.
+learning-curve.built long text: "Pump-curve-xxxxxxxxxxxxx…" wraps mid-word in strong.
+learning-curve.built long text: "Energy-per-machine-xxxxx…" wraps mid-word in strong.
+learning-curve.built long text: "Pump-curve-xxxxxxxxxxxxx…" wraps mid-word in h2.detail-name
+learning-curve.built long text: "Flow-against-speed-for-e…" wraps mid-word in p.help
+learning-model.built long text: the page is 1740px wider than the window
+learning-model.built long text: "Drive-behaviour-xxxxxxxx…" wraps mid-word in strong.
+learning-model.built long text: "Pump-curve-xxxxxxxxxxxxx…" wraps mid-word in strong.
+learning-model.built long text: "Energy-per-machine-xxxxx…" wraps mid-word in strong.
+learning-model.built long text: "Energy-per-machine-xxxxx…" wraps mid-word in h2.detail-name
+learning-model.built long text: "Expected-power-from-spee…" wraps mid-word in p.help
+teach.built long text: the page is 3231px wider than the window
+teach.built long text: "Drive-behaviour-xxxxxxxx…" wraps mid-word in span.pkg-title
+teach.built long text: "Normal-or-not,-per-opera…" wraps mid-word in span.pkg-text
+teach.built long text: "Pump-curve-xxxxxxxxxxxxx…" wraps mid-word in span.pkg-title
+teach.built long text: "Flow-against-speed-for-e…" wraps mid-word in span.pkg-text
+teach.built long text: "Energy-per-machine-xxxxx…" wraps mid-word in span.pkg-title
+teach.built long text: "Expected-power-from-spee…" wraps mid-word in span.pkg-text
+rules.built long text: the page is 2410px wider than the window
+rules.built long text: "Hot-tank-xxxxxxxxxxxxxxx…" wraps mid-word in strong.
+rules.built long text: "For-each-tank,-flag-when…" wraps mid-word in span.help
+rules.built long text: "Low-level-xxxxxxxxxxxxxx…" wraps mid-word in strong.
+rules.built long text: "PT-205-high-xxxxxxxxxxxx…" wraps mid-word in strong.
+rules.built long text: "Flag-PT-205-above-6-bar-…" wraps mid-word in span.help
+rules.built long text: "Hot-tank-xxxxxxxxxxxxxxx…" wraps mid-word in h2.detail-name
+rules.built long text: "Flag-tank-TK-201-above-8…" wraps mid-word in p.
+rules.built long text: "temperature-is-above-80-…" wraps mid-word in span.rule-card-text
+rules.built long text: "TK-201-temperature-xxxxx…" wraps mid-word in small.
+rules.built long text: "raise-a-flag:-high-tempe…" wraps mid-word in span.rule-card-text
+rules-new.built long text: could not be reached: TimeoutError: locator.click: Timeout 30000ms exceeded.
+site-tags.built long text: the page is 4053px wider than the window
+site-tags.built long text: "Simulated-site-xxxxxxxxx…" wraps mid-word in h1.h1
+site-tags.built long text: "Pump-xxxxxxxxxxxxxxxxxxx…" wraps mid-word in li.chip
+site-tags.built long text: "Motor-xxxxxxxxxxxxxxxxxx…" wraps mid-word in li.chip
+site-tags.built long text: "Valve-xxxxxxxxxxxxxxxxxx…" wraps mid-word in li.chip
+site-tags.built long text: "Tank-xxxxxxxxxxxxxxxxxxx…" wraps mid-word in li.chip
+site-tags.built long text: "DUB-PK1-M101-CUR-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M101-RUN-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M101-SPD-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M101-TMP-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M102-CUR-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M102-RUN-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M102-SPD-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M102-TMP-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M103-CUR-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M103-RUN-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M103-SPD-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M103-TMP-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M104-CUR-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M104-RUN-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M104-SPD-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M104-TMP-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M105-CUR-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M105-RUN-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M105-SPD-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M105-TMP-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M106-CUR-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M106-RUN-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M106-SPD-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M106-TMP-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M107-CUR-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M107-RUN-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M107-SPD-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M107-TMP-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M108-CUR-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M108-RUN-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M108-SPD-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M108-TMP-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M109-CUR-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M109-RUN-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M109-SPD-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M109-TMP-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M110-CUR-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M110-RUN-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M110-SPD-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M110-TMP-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M111-CUR-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M111-RUN-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M111-SPD-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M111-TMP-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M112-CUR-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M112-RUN-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M112-SPD-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M112-TMP-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M113-CUR-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M113-RUN-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M113-SPD-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M113-TMP-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M114-CUR-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M114-RUN-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M114-SPD-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M114-TMP-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M115-CUR-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M115-RUN-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M115-SPD-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M115-TMP-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M116-CUR-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M116-RUN-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M116-SPD-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M116-TMP-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M117-CUR-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M117-RUN-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M117-SPD-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M117-TMP-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M118-CUR-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M118-RUN-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M118-SPD-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M118-TMP-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M119-CUR-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M119-RUN-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M119-SPD-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M119-TMP-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M120-CUR-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M120-RUN-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M120-SPD-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M120-TMP-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M121-CUR-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M121-RUN-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M121-SPD-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M121-TMP-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M122-CUR-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M122-RUN-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M122-SPD-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-M122-TMP-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-P101-CUR-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-P101-FLT-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-P101-PRS-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-P101-RUN-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-P101-SPD-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-P102-CUR-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-P102-FLT-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-P102-PRS-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-P102-RUN-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-P102-SPD-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-P103-CUR-xxxxxxx…" wraps mid-word in span.mono
+site-tags.built long text: "DUB-PK1-P103-FLT-xxxxxxx…" wraps mid-word in span.mono
+rule-edit.built long text: the page is 2410px wider than the window
+rule-edit.built long text: "Hot-tank-xxxxxxxxxxxxxxx…" wraps mid-word in strong.
+rule-edit.built long text: "For-each-tank,-flag-when…" wraps mid-word in span.help
+rule-edit.built long text: "Low-level-xxxxxxxxxxxxxx…" wraps mid-word in strong.
+rule-edit.built long text: "PT-205-high-xxxxxxxxxxxx…" wraps mid-word in strong.
+rule-edit.built long text: "Flag-PT-205-above-6-bar-…" wraps mid-word in span.help
+rule-edit.built long text: "Hot-tank-xxxxxxxxxxxxxxx…" wraps mid-word in h2.detail-name
+rule-edit.built long text: "Flag-tank-TK-201-above-8…" wraps mid-word in p.
+rule-edit.built long text: "temperature-is-above-80-…" wraps mid-word in li.diff-line
+rule-edit.built long text: "temperature-is-above-85-…" wraps mid-word in li.diff-line
+rule-edit.built long text: "TK-201-temperature-xxxxx…" wraps mid-word in small.
+rule-edit.built long text: "raise-a-flag:-high-tempe…" wraps mid-word in li.diff-line
+rule-history.built long text: the page is 2605px wider than the window
+rule-history.built long text: "Hot-tank-xxxxxxxxxxxxxxx…" wraps mid-word in strong.
+rule-history.built long text: "For-each-tank,-flag-when…" wraps mid-word in span.help
+rule-history.built long text: "Low-level-xxxxxxxxxxxxxx…" wraps mid-word in strong.
+rule-history.built long text: "PT-205-high-xxxxxxxxxxxx…" wraps mid-word in strong.
+rule-history.built long text: "Flag-PT-205-above-6-bar-…" wraps mid-word in span.help
+rule-history.built long text: "Hot-tank-xxxxxxxxxxxxxxx…" wraps mid-word in h2.detail-name
+rule-history.built long text: "above-85-°C-xxxxxxxxxxxx…" wraps mid-word in span.
+rule-history.built long text: "above-80-°C-xxxxxxxxxxxx…" wraps mid-word in span.
+rule-history.built long text: "v1 as a file · rules/hot…" wraps mid-word in span.
+rule-promote.built long text: the page is 2410px wider than the window
+rule-promote.built long text: "Hot-tank-xxxxxxxxxxxxxxx…" wraps mid-word in strong.
+rule-promote.built long text: "For-each-tank,-flag-when…" wraps mid-word in span.help
+rule-promote.built long text: "Low-level-xxxxxxxxxxxxxx…" wraps mid-word in strong.
+rule-promote.built long text: "PT-205-high-xxxxxxxxxxxx…" wraps mid-word in strong.
+rule-promote.built long text: "Flag-PT-205-above-6-bar-…" wraps mid-word in span.help
+rule-promote.built long text: "Hot-tank-xxxxxxxxxxxxxxx…" wraps mid-word in h2.detail-name
+rule-promote.built long text: "Flag-tank-TK-201-above-8…" wraps mid-word in p.
+rule-promote.built long text: "temperature-is-above-80-…" wraps mid-word in span.rule-card-text
+rule-promote.built long text: "TK-201-temperature-xxxxx…" wraps mid-word in small.
+rule-promote.built long text: "raise-a-flag:-high-tempe…" wraps mid-word in span.rule-card-text
+ask-rules.built long text: the page is 2410px wider than the window
+ask-rules.built long text: "Hot-tank-xxxxxxxxxxxxxxx…" wraps mid-word in strong.
+ask-rules.built long text: "For-each-tank,-flag-when…" wraps mid-word in span.help
+ask-rules.built long text: "Low-level-xxxxxxxxxxxxxx…" wraps mid-word in strong.
+ask-rules.built long text: "PT-205-high-xxxxxxxxxxxx…" wraps mid-word in strong.
+ask-rules.built long text: "Flag-PT-205-above-6-bar-…" wraps mid-word in span.help
+ask-rules.built long text: "Hot-tank-xxxxxxxxxxxxxxx…" wraps mid-word in h2.detail-name
+ask-rules.built long text: "Flag-tank-TK-201-above-8…" wraps mid-word in p.
+ask-rules.built long text: "temperature-is-above-80-…" wraps mid-word in span.rule-card-text
+ask-rules.built long text: "TK-201-temperature-xxxxx…" wraps mid-word in small.
+ask-rules.built long text: "raise-a-flag:-high-tempe…" wraps mid-word in span.rule-card-text
+ask-rules-live.built-drafting long text: "Hot-tank-xxxxxxxxxxxxxxx…" wraps mid-word in strong.
+ask-rules-live.built-drafting long text: "For-each-tank,-flag-when…" wraps mid-word in span.help
+ask-rules-live.built-drafting long text: "Low-level-xxxxxxxxxxxxxx…" wraps mid-word in strong.
+ask-rules-live.built-drafting long text: "PT-205-high-xxxxxxxxxxxx…" wraps mid-word in strong.
+ask-rules-live.built-drafting long text: "Flag-PT-205-above-6-bar-…" wraps mid-word in span.help
+ask-rules-live.built-ready long text: "Hot-tank-xxxxxxxxxxxxxxx…" wraps mid-word in strong.
+ask-rules-live.built-ready long text: "For-each-tank,-flag-when…" wraps mid-word in span.help
+ask-rules-live.built-ready long text: "Low-level-xxxxxxxxxxxxxx…" wraps mid-word in strong.
+ask-rules-live.built-ready long text: "PT-205-high-xxxxxxxxxxxx…" wraps mid-word in strong.
+ask-rules-live.built-ready long text: "Flag-PT-205-above-6-bar-…" wraps mid-word in span.help
+polish-home long text: the page is 3404px wider than the window
+polish-home long text: "Simulated-site-xxxxxxxxx…" wraps mid-word in strong.
+polish-home long text: "Packaging-xxxxxxxxxxxxxx…" wraps mid-word in span.help
+polish-home long text: "Sends with Simulator, 12…" wraps mid-word in span.help
+polish-home long text: "Simulated-site-xxxxxxxxx…" wraps mid-word in span.item-name
+polish-home long text: "Simulated-site-xxxxxxxxx…" wraps mid-word in span.chip
+polish-home long text: "Simulated-site-xxxxxxxxx…" wraps mid-word in h2.h3
+polish-home long text: "Packaging-xxxxxxxxxxxxxx…" wraps mid-word in p.help
+polish-home long text: "simulated-stopped is aff…" wraps mid-word in li.
+polish-home long text: "Open Simulated-site-xxxx…" runs out of a.btn-2
+polish-site long text: the page is 4053px wider than the window
+polish-site long text: "Simulated-site-xxxxxxxxx…" wraps mid-word in h1.h1
+polish-site long text: "simulated-edge · Simulat…" wraps mid-word in span.mono
+polish-site long text: "127.0.0.1-xxxxxxxxxxxxxx…" wraps mid-word in span.mono
+polish-model long text: the page is 2682px wider than the window
+polish-model long text: "Simulated-site-xxxxxxxxx…" wraps mid-word in h2.h3
+polish-rules long text: the page is 2410px wider than the window
+polish-rules long text: "Hot-tank-xxxxxxxxxxxxxxx…" wraps mid-word in strong.
+polish-rules long text: "For-each-tank,-flag-when…" wraps mid-word in span.help
+polish-rules long text: "Low-level-xxxxxxxxxxxxxx…" wraps mid-word in strong.
+polish-rules long text: "PT-205-high-xxxxxxxxxxxx…" wraps mid-word in strong.
+polish-rules long text: "Flag-PT-205-above-6-bar-…" wraps mid-word in span.help
+polish-rules long text: "Hot-tank-xxxxxxxxxxxxxxx…" wraps mid-word in h2.detail-name
+polish-rules long text: "Flag-tank-TK-201-above-8…" wraps mid-word in p.
+polish-rules long text: "temperature-is-above-80-…" wraps mid-word in span.rule-card-text
+polish-rules long text: "TK-201-temperature-xxxxx…" wraps mid-word in small.
+polish-rules long text: "raise-a-flag:-high-tempe…" wraps mid-word in span.rule-card-text
+polish-decisions long text: the page is 5109px wider than the window
+polish-decisions long text: "simulated:-it-has-not-ch…" wraps mid-word in span.help
+polish-decisions long text: "LIC100-xxxxxxxxxxxxxxxxx…" wraps mid-word in span.decision-what
+polish-decisions long text: "D:10-xxxxxxxxxxxxxxxxxxx…" wraps mid-word in span.mono help
+polish-decisions long text: "simulated:-the-name-look…" wraps mid-word in span.help
+polish-decisions long text: "TT101_PV-xxxxxxxxxxxxxxx…" wraps mid-word in span.decision-what
+polish-decisions long text: "D:101-xxxxxxxxxxxxxxxxxx…" wraps mid-word in span.mono help
+polish-decisions long text: "TT102_PV-xxxxxxxxxxxxxxx…" wraps mid-word in span.decision-what
+polish-decisions long text: "D:102-xxxxxxxxxxxxxxxxxx…" wraps mid-word in span.mono help
+polish-decisions long text: "TT103_PV-xxxxxxxxxxxxxxx…" wraps mid-word in span.decision-what
+polish-decisions long text: "D:103-xxxxxxxxxxxxxxxxxx…" wraps mid-word in span.mono help
+polish-decisions long text: "TT104_PV-xxxxxxxxxxxxxxx…" wraps mid-word in span.decision-what
+polish-decisions long text: "D:104-xxxxxxxxxxxxxxxxxx…" wraps mid-word in span.mono help
+polish-decisions long text: "TT105_PV-xxxxxxxxxxxxxxx…" wraps mid-word in span.decision-what
+polish-decisions long text: "D:105-xxxxxxxxxxxxxxxxxx…" wraps mid-word in span.mono help
+polish-decisions long text: "TT106_PV-xxxxxxxxxxxxxxx…" wraps mid-word in span.decision-what
+polish-decisions long text: "D:106-xxxxxxxxxxxxxxxxxx…" wraps mid-word in span.mono help
+polish-decisions long text: "TT107_PV-xxxxxxxxxxxxxxx…" wraps mid-word in span.decision-what
+polish-decisions long text: "D:107-xxxxxxxxxxxxxxxxxx…" wraps mid-word in span.mono help
+polish-decisions long text: "TT108_PV-xxxxxxxxxxxxxxx…" wraps mid-word in span.decision-what
+polish-decisions long text: "D:108-xxxxxxxxxxxxxxxxxx…" wraps mid-word in span.mono help
+polish-decisions long text: "TT109_PV-xxxxxxxxxxxxxxx…" wraps mid-word in span.decision-what
+polish-decisions long text: "D:109-xxxxxxxxxxxxxxxxxx…" wraps mid-word in span.mono help
+polish-decisions long text: "TT110_PV-xxxxxxxxxxxxxxx…" wraps mid-word in span.decision-what
+polish-decisions long text: "D:110-xxxxxxxxxxxxxxxxxx…" wraps mid-word in span.mono help
+polish-decisions long text: "TT111_PV-xxxxxxxxxxxxxxx…" wraps mid-word in span.decision-what
+polish-decisions long text: "D:111-xxxxxxxxxxxxxxxxxx…" wraps mid-word in span.mono help
+polish-decisions long text: "Energy-per-machine-xxxxx…" wraps mid-word in td.
+polish-decisions long text: "Hot-tank-xxxxxxxxxxxxxxx…" wraps mid-word in td.
+polish-decisions long text: "For-each-tank,-flag-when…" wraps mid-word in td.help

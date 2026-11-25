@@ -339,6 +339,8 @@ impl Ports {
                             cause,
                             last_seen_ms,
                         }),
+                        // A machine's measures are not grouped by name.
+                        parts: Vec::new(),
                     },
                 ))
             })

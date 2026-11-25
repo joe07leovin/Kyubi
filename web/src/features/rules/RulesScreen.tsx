@@ -16,7 +16,8 @@ import { useUrlState } from '../../app/url';
 import { EmptyState } from '../../components/EmptyState';
 import { usePreferences } from '../../components/Preferences';
 import { ScreenHeader } from '../../components/ScreenHeader';
-import { ViewTabs, type Tab } from '../../components/ViewTabs';
+import { TabPanel } from '../../components/TabPanel';
+import type { Tab } from '../../components/ViewTabs';
 import { en } from '../../strings/en';
 import { AskDraftReview, useAskDraft } from './AskRule';
 import { queryKeys } from '../../api/queryKeys';
@@ -72,7 +73,7 @@ export function RulesScreen() {
           { id: 'cross', label: t.crossSite, count: counts('cross') },
         ];
         return <>
-          <ViewTabs label={t.filters} tabs={filters.filter((f) => f.id === 'all' || (f.count ?? 0) > 0)} selected={chosenFilter} onSelect={setFilter} />
+          <TabPanel label={t.filters} tabs={filters.filter((f) => f.id === 'all' || (f.count ?? 0) > 0)} selected={chosenFilter} onSelect={setFilter}>
           <div className="rules-split">
             <ul className="plain rule-list" aria-label={t.list}>
               {shown.map((rule) => (
@@ -88,6 +89,7 @@ export function RulesScreen() {
             {asking.draft !== null ? <AskDraftReview cards={Cards} />
               : chosen === null ? null : <Rule key={chosen.id} id={chosen.id} onAsk={() => { setAskOpen(true); }} />}
           </div>
+          </TabPanel>
         </>;
       }}
     </Show>}
@@ -121,11 +123,13 @@ function Rule({ id, onAsk }: { readonly id: string; readonly onAsk: () => void }
           return <>
             <RuleHead view={view} onAsk={onAsk} decide={decide} />
             {decide.said === null ? null : <p className={decide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{decide.said.kind === 'done' ? t.done : decide.said.kind === 'refused' ? en.refused[decide.said.code] : en.unreachable.title}</p>}
-            {draft || tabs.length === 1 ? null : <ViewTabs label={t.sections} tabs={tabs} selected={tab} onSelect={setTab} />}
-            {tab === 'change' && view.proposed !== null ? <Change view={view} decide={decide} />
-              : tab === 'history' ? <History view={view} decide={decide} />
-              : tab === 'sites' ? <Sites view={view} decide={decide} />
-              : <Now view={view} decide={decide} />}
+            {(() => {
+              const body = tab === 'change' && view.proposed !== null ? <Change view={view} decide={decide} />
+                : tab === 'history' ? <History view={view} decide={decide} />
+                : tab === 'sites' ? <Sites view={view} decide={decide} />
+                : <Now view={view} decide={decide} />;
+              return draft || tabs.length === 1 ? body : <TabPanel label={t.sections} tabs={tabs} selected={tab} onSelect={setTab}>{body}</TabPanel>;
+            })()}
           </>;
         }}
       </Show>

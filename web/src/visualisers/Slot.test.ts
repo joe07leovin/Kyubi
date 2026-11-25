@@ -3,7 +3,7 @@ import type { PageRequest, ReadingView, ReadingsView, TrendView } from '../api/t
 import type { SignalLabel } from './contract';
 import { load, type SlotReads, type View } from './Slot';
 
-const reading = (source: string, address: string): ReadingView => ({ source, address, point: address, meaning: null, value: '1', unit: null, quality: null, at_ms: 0, gap: null, unconfirmed: false });
+const reading = (source: string, address: string): ReadingView => ({ source, address, point: address, meaning: null, value: '1', unit: null, quality: null, at_ms: 0, gap: null, unconfirmed: false, parts: [] });
 const signal = (source: string, address: string): SignalLabel => ({ source, address, label: address, unit: null });
 const latestOf = (signals: readonly SignalLabel[]): View => ({ signals, from_ms: 0, to_ms: 0, points: 0 });
 

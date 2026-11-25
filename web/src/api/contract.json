@@ -551,6 +551,83 @@
   "learning_query": {
     "operation": "learning"
   },
+  "link_change": {
+    "candidate": {
+      "digest": "abababababababababababababababababababababababababababababababab",
+      "id": "relationships"
+    },
+    "relationship": {
+      "from": "n1",
+      "operation": "propose_relationship",
+      "relation": "feeds",
+      "to": "n5",
+      "why": "the drawing shows the line"
+    },
+    "resource": "model"
+  },
+  "link_decision": {
+    "approve": true,
+    "operation": "decide_relationship",
+    "proposal": "l1"
+  },
+  "link_draft": {
+    "from": {
+      "children": 0,
+      "class": "pump",
+      "id": "n1",
+      "label": "P-101",
+      "level": "equipment",
+      "measures": 1
+    },
+    "relation": "feeds",
+    "to": {
+      "children": 0,
+      "class": "tank",
+      "id": "n5",
+      "label": "Tank 2",
+      "level": "equipment",
+      "measures": 1
+    },
+    "word": "feeds"
+  },
+  "link_proposals": {
+    "digest": "abababababababababababababababababababababababababababababababab",
+    "items": [
+      {
+        "at_ms": 1,
+        "by": "operator",
+        "from": {
+          "children": 0,
+          "class": "pump",
+          "id": "n1",
+          "label": "P-101",
+          "level": "equipment",
+          "measures": 1
+        },
+        "id": "l1",
+        "relation": "feeds",
+        "remove": false,
+        "to": {
+          "children": 0,
+          "class": "tank",
+          "id": "n5",
+          "label": "Tank 2",
+          "level": "equipment",
+          "measures": 1
+        },
+        "why": "the drawing shows the line",
+        "word": "feeds"
+      }
+    ],
+    "total": 1
+  },
+  "link_removal": {
+    "from": "n1",
+    "operation": "remove_relationship",
+    "relation": "feeds",
+    "to": "n5",
+    "why": "the line was cut"
+  },
   "machines": {
     "page": {
       "items": [
@@ -601,6 +678,7 @@
             "at_ms": 1,
             "gap": null,
             "meaning": null,
+            "parts": [],
             "point": "press-1 D:100",
             "quality": "good",
             "source": "press-1",
@@ -772,6 +850,17 @@
       "parent": "n1"
     },
     {
+      "machine": "n1",
+      "operation": "relationships"
+    },
+    {
+      "operation": "link_proposals"
+    },
+    {
+      "operation": "link_draft",
+      "sentence": "P-101 feeds Tank 2"
+    },
+    {
       "after": null,
       "limit": 1,
       "operation": "unsure"
@@ -805,6 +894,11 @@
     {
       "id": "hot-tank",
       "operation": "rule"
+    },
+    {
+      "from_ms": 1000,
+      "operation": "rule_moment",
+      "to_ms": 61000
     }
   ],
   "readings": {
@@ -816,6 +910,10 @@
           "at_ms": 1,
           "gap": null,
           "meaning": "site/press/oil",
+          "parts": [
+            "press-1",
+            "D:100"
+          ],
           "point": "press-1 D:100",
           "quality": "good",
           "source": "press-1",
@@ -831,6 +929,10 @@
             "last_seen_ms": 0
           },
           "meaning": null,
+          "parts": [
+            "press-1",
+            "D:7"
+          ],
           "point": "press-1 D:7",
           "quality": null,
           "source": "press-1",
@@ -842,6 +944,196 @@
       "next": "2"
     },
     "total": 2
+  },
+  "register_change": {
+    "candidate": {
+      "digest": "abababababababababababababababababababababababababababababababab",
+      "id": "registers.change.abababababababababababababababababababababababababababababababab.3"
+    },
+    "register": {
+      "name": "Voltage L1-N",
+      "point": "input/0/float32/ABCD unit V"
+    },
+    "resource": "model"
+  },
+  "register_map": {
+    "more": 0,
+    "packs": [
+      "EXAMPLE-EM3"
+    ],
+    "proposals": [
+      {
+        "document": "EXAMPLE-EM3 registers.xlsx",
+        "id": "abababababababababababababababababababababababababababababababab.3",
+        "name": "Voltage L1-N",
+        "place": "sheet EXAMPLE, row 3",
+        "point": "input/0/float32/CDAB unit V",
+        "reading": {
+          "address": "1/input/0/float32/CDAB",
+          "at_ms": 1800000000000,
+          "quality": "good",
+          "source": "EXAMPLE-meter",
+          "unit": "V",
+          "value": "230.1"
+        },
+        "state": "proposed"
+      }
+    ]
+  },
+  "relationships": {
+    "has_part": [
+      {
+        "children": 0,
+        "class": "seal",
+        "id": "n4",
+        "label": "Seal S-101",
+        "level": "equipment",
+        "measures": 1
+      }
+    ],
+    "has_part_not_shown": 0,
+    "is_a": [
+      "centrifugal pump",
+      "pump"
+    ],
+    "kinds": [
+      "centrifugal pump",
+      "tank"
+    ],
+    "link_kinds": [
+      {
+        "back": "fed by",
+        "forward": "feeds",
+        "id": "feeds"
+      }
+    ],
+    "links_in": [],
+    "links_out": [
+      {
+        "node": {
+          "children": 0,
+          "class": "tank",
+          "id": "n5",
+          "label": "Tank 2",
+          "level": "equipment",
+          "measures": 1
+        },
+        "relation": "feeds",
+        "word": "feeds"
+      }
+    ],
+    "machine": {
+      "children": 0,
+      "class": "centrifugal pump",
+      "id": "n1",
+      "label": "P-101",
+      "level": "equipment",
+      "measures": 1
+    },
+    "outputs": [
+      {
+        "id": "plant-db",
+        "kind_views": [
+          [
+            "centrifugal pump",
+            "plant_kind_centrifugal_pump"
+          ],
+          [
+            "tank",
+            "plant_kind_tank"
+          ]
+        ],
+        "layout": "context",
+        "register": "plant_point_register",
+        "table": "plant"
+      }
+    ],
+    "part_of": [
+      {
+        "children": 0,
+        "class": null,
+        "id": "n2",
+        "label": "Line 1",
+        "level": "unit",
+        "measures": 1
+      },
+      {
+        "children": 0,
+        "class": null,
+        "id": "n3",
+        "label": "Packing 2",
+        "level": "area",
+        "measures": 1
+      }
+    ],
+    "proposed": [],
+    "rules": [
+      {
+        "effect": "must",
+        "found": [
+          {
+            "name": "PT-101",
+            "tag": {
+              "address": "D:100",
+              "device": "press-1"
+            },
+            "unit": "bar"
+          }
+        ],
+        "kind": "pump",
+        "measures": [
+          "pressure"
+        ],
+        "sentence": "pump must have pressure"
+      },
+      {
+        "effect": "must",
+        "found": [],
+        "kind": "pump",
+        "measures": [
+          "flow"
+        ],
+        "sentence": "pump must have flow"
+      },
+      {
+        "effect": "must_not",
+        "found": [],
+        "kind": "pump",
+        "measures": [
+          "level"
+        ],
+        "sentence": "pump must not have level"
+      }
+    ],
+    "schema": "isa95-isa88",
+    "tables": [
+      {
+        "columns": [
+          "kind",
+          "label",
+          "level"
+        ],
+        "entity": "asset",
+        "references": []
+      },
+      {
+        "columns": [
+          "child",
+          "parent"
+        ],
+        "entity": "part",
+        "references": [
+          [
+            "child",
+            "asset"
+          ],
+          [
+            "parent",
+            "asset"
+          ]
+        ]
+      }
+    ]
   },
   "review": {
     "state": "ready",
@@ -910,6 +1202,50 @@
         "site": "Cork packaging",
         "state": "running",
         "this_site": true
+      }
+    ],
+    "tests": [
+      {
+        "case": {
+          "expect": "fires",
+          "name": "night shift overheat",
+          "readings": [
+            {
+              "adapter": "modbus",
+              "address": "40001",
+              "at_ms": 1000,
+              "device": "tank-plc",
+              "encoding": "f32be",
+              "value": "82.5"
+            }
+          ],
+          "why": "TK-201 ran hot on 12 March and nobody was told"
+        },
+        "fired_at_ms": [
+          1000
+        ],
+        "note": null,
+        "outcome": "passed"
+      },
+      {
+        "case": {
+          "expect": "quiet",
+          "name": "night shift overheat",
+          "readings": [
+            {
+              "adapter": "modbus",
+              "address": "40001",
+              "at_ms": 1000,
+              "device": "tank-plc",
+              "encoding": "f32be",
+              "value": "82.5"
+            }
+          ],
+          "why": "TK-201 ran hot on 12 March and nobody was told"
+        },
+        "fired_at_ms": [],
+        "note": "the site's model is not in the readings Kyubi keeps yet",
+        "outcome": "not_run"
       }
     ],
     "then": [
@@ -989,8 +1325,42 @@
       "sites": [
         "Dublin bottling"
       ]
+    },
+    {
+      "change": "tests",
+      "tests": [
+        {
+          "expect": "fires",
+          "name": "night shift overheat",
+          "readings": [
+            {
+              "adapter": "modbus",
+              "address": "40001",
+              "at_ms": 1000,
+              "device": "tank-plc",
+              "encoding": "f32be",
+              "value": "82.5"
+            }
+          ],
+          "why": "TK-201 ran hot on 12 March and nobody was told"
+        }
+      ],
+      "version": 2
     }
   ],
+  "rule_moment": {
+    "readings": [
+      {
+        "adapter": "modbus",
+        "address": "40001",
+        "at_ms": 1000,
+        "device": "tank-plc",
+        "encoding": "f32be",
+        "value": "82.5"
+      }
+    ],
+    "truncated": true
+  },
   "rules": {
     "items": [
       {
@@ -1456,6 +1826,7 @@
             "test": {
               "at_ms": 3,
               "cause": "connect failed",
+              "field": "endpoint",
               "ok": false,
               "preview": [
                 {
@@ -1855,13 +2226,18 @@
       {
         "distinct": 1,
         "not_shown": 0,
-        "proposed": "the same in every name",
+        "proposal": {
+          "confidence": "medium",
+          "reason": "few values (1): an area",
+          "role": "area"
+        },
         "role": "area",
         "typed": false,
         "values": [
           {
             "count": 298,
             "meaning": "Packing 2",
+            "measure": null,
             "unit": null,
             "value": "PK2"
           }
@@ -1870,13 +2246,14 @@
       {
         "distinct": 186,
         "not_shown": 3,
-        "proposed": null,
+        "proposal": null,
         "role": "equipment",
         "typed": true,
         "values": [
           {
             "count": 64,
             "meaning": "Pump",
+            "measure": null,
             "unit": null,
             "value": "P"
           }
@@ -1885,13 +2262,22 @@
       {
         "distinct": 9,
         "not_shown": 0,
-        "proposed": null,
+        "proposal": {
+          "confidence": "high",
+          "reason": "the last part of every name: what is measured",
+          "role": "signal"
+        },
         "role": "signal",
         "typed": false,
         "values": [
           {
             "count": 120,
             "meaning": "speed",
+            "measure": {
+              "measure": "speed",
+              "reason": "the dictionary reads speed",
+              "unit": "rpm"
+            },
             "unit": "rpm",
             "value": "SPD"
           }

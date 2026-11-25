@@ -95,6 +95,8 @@ struct State {
     write_reviews: BTreeMap<[u8; 32], (Caller, WriteChangeRequest)>,
     /// Site › Tags: the EXAMPLE tags placed so far, by (source, address), with their place.
     placed: BTreeMap<(String, String), Vec<String>>,
+    /// Relations between the simulated machines.
+    links: crate::fake_links::Links,
 }
 
 /// One tag a placing places: (source, address) and its place, level by level.
@@ -384,6 +386,7 @@ impl Plant {
                 writes: Self::writes(settings.at_ms),
                 write_reviews: BTreeMap::new(),
                 placed: BTreeMap::new(),
+                links: crate::fake_links::Links::default(),
             }),
             settings,
         }
@@ -622,6 +625,7 @@ impl Plant {
                         at_ms: Some(at),
                         gap: None,
                         unconfirmed: !t.confirmed,
+                        parts: vec![DEVICE.into(), t.tag.address.to_string()],
                     })
                     .collect();
                 items.push(ReadingView {
@@ -638,6 +642,7 @@ impl Plant {
                         last_seen_ms: at.saturating_sub(60_000),
                     }),
                     unconfirmed: true,
+                    parts: vec!["simulated-stopped".into(), "D:1".into()],
                 });
                 items.retain(|reading| {
                     source
@@ -846,6 +851,128 @@ impl Plant {
                     page: page(&machines, after.as_ref(), *limit)?,
                 }))
             }
+            LookQuery::Relationships { machine } => {
+                let confirmed: Vec<_> = state.tags.iter().filter(|tag| tag.confirmed).collect();
+                if machine.as_str() != "machine" || confirmed.is_empty() {
+                    return Err(Error::NotFound);
+                }
+                let node = |id: &str,
+                            label: &str,
+                            level: &str,
+                            class: Option<&str>|
+                 -> Result<PlantNode, Error> {
+                    Ok(PlantNode {
+                        id: Name::new(id)?,
+                        level: Some(level.into()),
+                        label: label.into(),
+                        class: class.map(Into::into),
+                        children: 0,
+                        measures: 0,
+                    })
+                };
+                let tag = confirmed[0];
+                let rule = |effect, measure: &str, found: bool| KindRuleView {
+                    effect,
+                    measures: vec![measure.into()],
+                    sentence: format!(
+                        "press {} {measure}",
+                        match effect {
+                            KindRuleEffect::Must => "must have",
+                            KindRuleEffect::Usual => "usually has",
+                            KindRuleEffect::Can => "can have",
+                            KindRuleEffect::MustNot => "must not have",
+                        }
+                    ),
+                    kind: "press".into(),
+                    found: if found {
+                        vec![RuleSignal {
+                            tag: TagRef {
+                                device: DEVICE.into(),
+                                address: tag.tag.address.to_string(),
+                            },
+                            name: format!("{DEVICE} {}", tag.tag.address),
+                            unit: Some("degC".into()),
+                        }]
+                    } else {
+                        vec![]
+                    },
+                };
+                let mut view = RelationshipsView {
+                    machine: node("machine", "press-1", "machine", Some("press"))?,
+                    schema: "simulator-schema".into(),
+                    is_a: vec!["press".into(), "machine".into()],
+                    part_of: vec![node("site", "press-hall", "area", None)?],
+                    has_part: vec![node(
+                        "press-1-hydraulics",
+                        "hydraulics",
+                        "machine",
+                        Some("hydraulic unit"),
+                    )?],
+                    has_part_not_shown: 0,
+                    links_out: Vec::new(),
+                    links_in: Vec::new(),
+                    link_kinds: Vec::new(),
+                    proposed: Vec::new(),
+                    rules: vec![
+                        rule(KindRuleEffect::Must, "temperature", true),
+                        rule(KindRuleEffect::Must, "pressure", false),
+                        rule(KindRuleEffect::Can, "vibration", false),
+                        rule(KindRuleEffect::MustNot, "level", false),
+                    ],
+                    tables: vec![
+                        ModelTableView {
+                            entity: "asset".into(),
+                            columns: vec!["kind".into(), "label".into(), "level".into()],
+                            references: vec![],
+                        },
+                        ModelTableView {
+                            entity: "part".into(),
+                            columns: vec!["child".into(), "parent".into()],
+                            references: vec![
+                                ("child".into(), "asset".into()),
+                                ("parent".into(), "asset".into()),
+                            ],
+                        },
+                        ModelTableView {
+                            entity: "point".into(),
+                            columns: vec![
+                                "asset".into(),
+                                "label".into(),
+                                "measure".into(),
+                                "unit".into(),
+                            ],
+                            references: vec![("asset".into(), "asset".into())],
+                        },
+                        ModelTableView {
+                            entity: "flow".into(),
+                            columns: vec!["downstream".into(), "upstream".into()],
+                            references: vec![
+                                ("downstream".into(), "asset".into()),
+                                ("upstream".into(), "asset".into()),
+                            ],
+                        },
+                    ],
+                    kinds: vec!["press".into(), "pump".into(), "tank".into()],
+                    outputs: vec![ModelOutputView {
+                        id: "simulated-output".into(),
+                        table: Some("plant".into()),
+                        layout: "context".into(),
+                        register: Some("plant_point_register".into()),
+                        kind_views: ["press", "pump", "tank"]
+                            .into_iter()
+                            .map(|k| (k.to_owned(), format!("plant_kind_{k}")))
+                            .collect(),
+                    }],
+                };
+                state.links.fill(machine.as_str(), &mut view)?;
+                Ok(LookReply::Relationships(Box::new(view)))
+            }
+            LookQuery::LinkProposals {} => Ok(LookReply::LinkProposals(
+                state.links.proposals(budget.items.get())?,
+            )),
+            LookQuery::LinkDraft { sentence } => Ok(LookReply::LinkDraft(Box::new(
+                crate::fake_links::Links::draft(sentence)?,
+            ))),
             LookQuery::Measures {
                 parent,
                 after,
@@ -923,6 +1050,7 @@ impl Plant {
                             at_ms: Some(self.settings.at_ms),
                             gap: None,
                             unconfirmed: false,
+                            parts: Vec::new(),
                         }),
                     })
                     .collect();
@@ -1658,6 +1786,8 @@ impl Plant {
             evidence: &self.tag_evidence,
             settings: &self.syntax,
             view: Self::view(state),
+            hierarchy: &[],
+            measure: &|_| None,
         }
     }
 
@@ -1885,6 +2015,17 @@ impl Plant {
         change: &ContextChange,
     ) -> Result<ReviewResult, Error> {
         caller.person.as_ref().ok_or(Error::Unauthorized)?;
+        if let Some(relationship) = &change.relationship {
+            let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
+            let key = state.links.review(caller, change, relationship)?;
+            return Ok(ReviewResult::Ready(Review {
+                digest: Digest(kyubi_core::Hash32::from_bytes(key)),
+                expires_at_ms: self.settings.at_ms.saturating_add(
+                    i64::try_from(self.settings.review_ms.get()).unwrap_or(i64::MAX),
+                ),
+                approval_required: false,
+            }));
+        }
         if let Some((version, confirmed)) = change.document_decision() {
             return self.review_document(caller, change, version, confirmed);
         }
@@ -1924,6 +2065,15 @@ impl Plant {
     pub(crate) fn apply(&self, caller: &Caller, reviewed: &Apply) -> Result<JobHandle, Error> {
         let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
         let key = *reviewed.digest.0.as_bytes();
+        let at_ms = self.settings.at_ms;
+        if reviewed.approvals.is_empty()
+            && let Some(progress) = state.links.apply(caller, &key, at_ms)
+        {
+            let id = Name::new(format!("simulated-change-{}", state.next_job))?;
+            state.next_job += 1;
+            state.jobs.insert(id.clone(), (caller.clone(), progress));
+            return Ok(JobHandle { id });
+        }
         if let Some((owner, version, confirmed, view)) = state.document_reviews.get(&key).cloned() {
             if &owner != caller || !reviewed.approvals.is_empty() {
                 return Err(Error::UnknownReview);
@@ -2048,7 +2198,7 @@ impl Plant {
                 direction,
                 id: id.into(),
                 version: "1.0.0".into(),
-                setup: Self::fixture_setup(id, label, description),
+                setup: Self::fixture_setup(id, label, description).with_essentials(),
                 presentation: Some(Self::presentation(direction == Direction::In)),
             })
             .collect(),
@@ -2276,6 +2426,8 @@ impl Plant {
                             at_ms: self.settings.at_ms,
                             ok,
                             cause: (!ok).then(|| "connect failed: connection refused".into()),
+                            // The simulated refusal is about the address.
+                            field: (!ok).then(|| "host".into()),
                             settings: Self::setup_view(&state)?,
                             preview: if ok {
                                 ["D:100", "D:101"]

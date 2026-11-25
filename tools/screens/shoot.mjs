@@ -7,6 +7,7 @@
 import { createRequire } from 'node:module';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { layoutProblems, longTextProblems, lengthened } from './layout.mjs';
 
 // Playwright as installed on the machine (a global install resolves through require only).
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -48,6 +49,8 @@ const packages = { ...contract.packages, installing: false, last: [], bundled: c
 /** Set while a Sources or Outputs shot is taken: the box's installed adapters are the real bundled
  * cards (In for Sources, Out for Outputs), each with the simulator's own set-up form shape. */
 let realCatalogue = false;
+/** Set for the long-text pass: every free-text value the engine answers is 500 characters. */
+let longText = false;
 const claude = { ...contract.ask_setup, provider: 'claude', ready: true, reason: null, key_stored: true };
 
 async function stub(page, { ask = false } = {}) {
@@ -67,8 +70,11 @@ async function stub(page, { ask = false } = {}) {
     }
     const sample = looks[body.operation];
     const real = await route.fetch();
-    if (real.status() < 400 || sample === undefined) { return route.fulfill({ response: real }); }
-    return route.fulfill({ json: sample });
+    if (real.status() < 400 || sample === undefined) {
+      if (!longText || real.status() >= 400) { return route.fulfill({ response: real }); }
+      return route.fulfill({ json: lengthened(await real.json()) });
+    }
+    return route.fulfill({ json: longText ? lengthened(sample) : sample });
   });
 }
 
@@ -113,13 +119,22 @@ async function setupAt(page, target) {
   const name = page.getByLabel('Site name');
   if (await name.count() > 0 && (await name.inputValue()) === '') { await name.fill('Site A'); }
   for (let tries = 0; tries < 16; tries += 1) {
+    // Tag names opens Site › Tags with the step band: its Next goes on.
+    if (await page.locator('[aria-current="step"]').count() === 0) {
+      if (target === 'Tag names') { break; }
+      const onward = page.locator('.step-band').getByRole('link', { name: /^Next/u }).or(page.locator('.step-band').getByRole('button', { name: /^Next/u }));
+      if (await onward.count() === 0) { break; }
+      await onward.first().click();
+      await page.waitForTimeout(2000);
+      continue;
+    }
     const at = ((await page.locator('[aria-current="step"]').first().textContent()) ?? '').replace(/^\d+/u, '').trim();
     if (at === target) { break; }
     const next = main.getByRole('button', { name: /^Next/u }).last();
     if (await next.count() === 0) { break; }
     if (await next.isDisabled()) {
-      if (await button(/^Edit$/u).count() > 0) {
-        await button(/^Edit$/u).click();
+      if (await button(/^Edit\b/u).count() > 0) {
+        await button(/^Edit\b/u).click();
       } else if (await button(/^Add Simulated (reader|sender)/u).count() > 0) {
         await button(/^Add Simulated (reader|sender)/u).click();
         await page.waitForTimeout(600);
@@ -128,7 +143,7 @@ async function setupAt(page, target) {
         await button(/Add to site/u).click();
       }
       await page.waitForTimeout(1200);
-      await button(/^Test$/u).click().catch(() => {});
+      await button(/^(Test|Check settings)$/u).click().catch(() => {});
       await page.waitForTimeout(2500);
       continue;
     }
@@ -152,15 +167,92 @@ async function clickFirst(page, name) {
   if (await button.count() > 0) { await button.click(); await page.waitForTimeout(600); }
 }
 
+/** 500 signals shaped like the live plant (Sparkplug names, long ones among them), for the
+ * readings picture: grouped by origin path, drawn only while on screen. */
+function manyReadings() {
+  const now = Date.now();
+  const kinds = [['MAA', 'waterPressurePV', 'bar', 4.1], ['TAC', 'busVoltage', 'V', 231.4], ['TAC', 'motorCurrent', 'A', 12.8], ['FT', 'flowTotal', 'm³', 8214], ['TT', 'supplyTemperatureAfterTheSecondHeatExchangerOnTheNorthSide', '°C', 61.2]];
+  const items = [];
+  for (let i = 0; i < 500; i += 1) {
+    const [eq, signal, unit, base] = kinds[i % kinds.length];
+    const group = `GAA${String(1 + Math.floor(i / 20))}`;
+    const parts = ['Burnaby', 'PLC1', group, `${eq}${String(1 + (i % 7))}`, signal];
+    const stale = i % 37 === 0;
+    items.push({ source: 'plant-broker', address: `spBv1.0/Burnaby/DDATA/PLC1/${group}:${String(i)}`, point: parts.join('/'), meaning: null, value: (base + (i % 9) / 10).toFixed(2), unit, quality: i % 61 === 0 ? 'bad' : 'good', at_ms: now - (stale ? 9 * 60_000 : 1_000), gap: null, unconfirmed: true, parts });
+  }
+  return { total: items.length, not_tracked: 0, page: { items, next: null } };
+}
+async function readingsAt(page) {
+  const many = manyReadings();
+  await page.route('**/v1/look', async (route) => {
+    const body = route.request().postDataJSON() ?? {};
+    if (body.operation === 'readings') { return route.fulfill({ json: many }); }
+    if (body.operation === 'trend') {
+      const width = Math.round((body.to_ms - body.from_ms) / body.points);
+      return route.fulfill({ json: { series: body.signals.map((signal, n) => ({ signal, width_ms: width, buckets: Array.from({ length: body.points }, (_, k) => { const v = 4 + Math.sin((k + n) / 4) * 0.2 + k * 0.01; return [body.from_ms + k * width, v, v, v, v, 1]; }) })) } });
+    }
+    return route.fallback();
+  });
+  await open(page, '#/site?tab=in');
+  await page.waitForTimeout(1500);
+}
+
+/** One tag confirmed through the front door, as a person does on Model › Names, so the simulator
+ * has a machine (once per run: a confirmed tag stays confirmed). */
+async function oneMachine(page) {
+  const auth = { Authorization: `Bearer ${TOKEN}` };
+  const machines = await (await page.request.post(`${BASE}/v1/look`, { headers: auth, data: { operation: 'machines', after: null, limit: 1 } })).json();
+  if (machines.total > 0) { return; }
+  const unsure = await (await page.request.post(`${BASE}/v1/look`, { headers: auth, data: { operation: 'unsure', after: null, limit: 20 } })).json();
+  // A tag with nothing to fix, confirmed as matching a drawing (an evidence kind the view lists).
+  const tag = unsure.page.items.find((item) => item.problems.length === 0)?.tag;
+  if (tag === undefined) { return; }
+  const evidence = unsure.evidence.find((e) => !e.needs_shift)?.id ?? '';
+  const review = await (await page.request.post(`${BASE}/v1/context/review`, { headers: auth, data: { resource: 'mapping', candidate: { id: 'mapping', digest: unsure.view }, edit: { edit: 'confirm', tag, evidence } } })).json();
+  await page.request.post(`${BASE}/v1/context/apply`, { headers: auth, data: { digest: review.value.digest, approvals: [] } });
+  await page.waitForTimeout(500);
+}
+
 /** name → how to reach it (signed in, theme set). */
 const shots = {
   'site.built': (p) => open(p, '#/site'),
   'site-in.built': (p) => open(p, '#/site?tab=in'),
+  'site-readings.built': async (p) => { await readingsAt(p); await p.locator('.readings').scrollIntoViewIfNeeded(); await p.waitForTimeout(800); },
   'site-out.built': (p) => open(p, '#/site?tab=out'),
   'site-writes.built': (p) => open(p, '#/site?tab=writes'),
   'site-kept.built': async (p) => { await open(p, '#/site?tab=kept'); await p.waitForTimeout(1500); },
   'site-kept-log.built': async (p) => { await open(p, '#/site?tab=kept'); await p.locator('#kept-chain').scrollIntoViewIfNeeded(); await p.waitForTimeout(500); },
   'drawings.built': (p) => open(p, '#/model?tab=drawings'),
+  'relationships.built': async (p) => { await oneMachine(p); await open(p, '#/model?tab=plant&node=machine&machine=relationships'); },
+  // The operator journey of a relationship: said on the machine, waiting on Decisions, approved
+  // there, then drawn on the machine (the fake engine keeps what it was told).
+  // Each size and theme runs the journey again on the same engine: a relation not yet said is
+  // chosen each time (the four that name press-1).
+  'relationships-proposed.built': async (p) => {
+    await oneMachine(p);
+    await open(p, '#/model?tab=plant&node=machine&machine=relationships');
+    const say = p.getByLabel('Say a relationship');
+    await say.waitFor();
+    if (await p.getByText('waits on Decisions', { exact: false }).count() > 0) { return; }
+    for (const sentence of ['feed-pump feeds press-1', 'press-1 feeds oil-tank', 'press-1 feeds feed-pump', 'oil-tank feeds press-1']) {
+      await say.fill(sentence);
+      await p.getByRole('button', { name: 'Propose' }).click();
+      const said = p.locator('[role="status"], [role="alert"]').filter({ hasText: /waits on Decisions|Kyubi|machine|already/u });
+      await said.first().waitFor();
+      if (await p.getByText('It waits on Decisions', { exact: false }).count() > 0) { return; }
+    }
+  },
+  'decisions-relationships.built': (p) => open(p, '#/decisions?filter=relationships'),
+  'relationships-confirmed.built': async (p) => {
+    await open(p, '#/decisions?filter=relationships');
+    const approve = p.getByRole('button', { name: /^Approve .* feeds /u });
+    if (await approve.count() > 0) {
+      await approve.first().click();
+      await p.getByText('Approved relationships are in the model', { exact: false }).waitFor();
+    }
+    await open(p, '#/model?tab=plant&node=machine&machine=relationships');
+    await p.getByRole('button', { name: /^(feeds|fed by): /u }).first().waitFor();
+  },
   'decisions.built': (p) => open(p, '#/decisions'),
   'decisions-learning.built': (p) => open(p, '#/decisions?filter=learning'),
   'learning.built': (p) => open(p, '#/learning'),
@@ -196,7 +288,7 @@ async function wizard(page, theme, w, h, only) {
   await page.evaluate((t) => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme: t, askOpen: false, dismissedFault: null })); }, theme);
   await page.reload();
   await page.waitForSelector('#first-run-code');
-  const shot = async (name) => { if (name.includes(only)) { await page.screenshot({ path: join(V27, `${name}.png`) }); made += 1; } };
+  const shot = async (name) => { if (name.includes(only)) { await page.screenshot({ path: join(V27, `${name}.png`) }); await checked(page, name); made += 1; } };
   if (w === 1280) { await shot(`install-wizard.built-step1-why-${w}x${h}-${theme}`); }
   await page.fill('#first-run-code', '4821-7736');
   await page.fill('#first-run-name', 'Anna');
@@ -224,6 +316,11 @@ const polish = { home: '#/', site: '#/site', model: '#/model', rules: '#/rules',
 const only = process.argv[2] ?? '';
 const browser = await chromium.launch();
 let made = 0;
+/** Every screen shot passes the layout check (tools/screens/layout.mjs); a failure fails the run. */
+const failures = [];
+async function checked(page, shot) {
+  for (const problem of await layoutProblems(page)) { failures.push(`${shot}: ${problem}`); }
+}
 for (const theme of THEMES) {
   for (const [w, h] of SIZES) {
     const context = await browser.newContext({ viewport: { width: w, height: h } });
@@ -232,8 +329,17 @@ for (const theme of THEMES) {
     await signIn(page, theme);
     for (const [name, reach] of Object.entries(shots)) {
       if (!name.includes(only)) { continue; }
-      await reach(page);
-      await page.screenshot({ path: join(V27, `${name}-${w}x${h}-${theme}.png`) });
+      try { await reach(page); } catch (error) {
+        failures.push(`${name}-${w}x${h}-${theme}: could not be reached: ${String(error).split('\n')[0]}`);
+        if (process.env.KYUBI_SHOTS_FAILED !== undefined) { await page.screenshot({ path: join(process.env.KYUBI_SHOTS_FAILED, `${name}-${w}x${h}-${theme}.png`) }); }
+        continue;
+      }
+      const design = name.slice(0, name.indexOf('.built'));
+      const beside = existsSync(join(ROOT, 'docs/designs', `${design}.html`)) ? join(ROOT, 'docs/designs') : V27;
+      await page.screenshot({ path: join(beside, `${name}-${w}x${h}-${theme}.png`) });
+      await checked(page, `${name}-${w}x${h}-${theme}`);
+      await page.unroute('**/v1/look').catch(() => {});
+      await stub(page, { ask: true });
       made += 1;
     }
     if ('install-wizard'.includes(only) || only.startsWith('install-wizard')) {
@@ -245,6 +351,7 @@ for (const theme of THEMES) {
       if (!`polish-${name}`.includes(only)) { continue; }
       await open(page, route);
       await page.screenshot({ path: join(V27, 'ux-polish', `${name}.after-${w}x${h}-${theme}.png`) });
+      await checked(page, `polish-${name}-${w}x${h}-${theme}`);
       made += 1;
     }
     await context.close();
@@ -275,5 +382,36 @@ if ('ask-setup'.includes(only) || only.startsWith('ask-setup')) {
     await context.close();
   }
 }
+// The long-text pass (owner 2026-11-23): every screen again with 500-character values, at the
+// smallest size: nothing wraps mid-word, overflows its box or widens the page.
+// A ratchet (review 2026-11-23): each screen's count of long-text findings may only go down from
+// tools/screens/long-text-baseline.json; a screen not in it must have none. KYUBI_SHOTS_LONG=0 skips.
+const baseline = JSON.parse(readFileSync(join(import.meta.dirname, 'long-text-baseline.json'), 'utf8'));
+if (process.env.KYUBI_SHOTS_LONG !== '0') {
+  longText = true;
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const page = await context.newPage();
+  await stub(page, { ask: true });
+  await signIn(page, 'light');
+  for (const [name, reach] of [...Object.entries(shots).filter(([n]) => !n.startsWith('setup')), ...Object.entries(polish).map(([n, route]) => [`polish-${n}`, (p) => open(p, route)])]) {
+    if (!name.includes(only)) { continue; }
+    try { await reach(page); } catch (error) { failures.push(`${name} long text: could not be reached: ${String(error).split('\n')[0]}`); continue; }
+    const found = await longTextProblems(page);
+    const allowed = baseline[name] ?? 0;
+    if (found.length > allowed) {
+      failures.push(`${name} long text: ${String(found.length)} findings, the baseline allows ${String(allowed)}:`);
+      for (const problem of found) { failures.push(`  ${name} long text: ${problem}`); }
+    } else if (found.length < allowed) {
+      console.log(`${name}: long-text findings down to ${String(found.length)} from ${String(allowed)}; lower its baseline`);
+    }
+  }
+  await context.close();
+  longText = false;
+}
 await browser.close();
 console.log(`made ${made} screenshots`);
+if (failures.length > 0) {
+  console.error(`layout check failed on ${failures.length} point(s):`);
+  for (const failure of failures) { console.error(`  ${failure}`); }
+  process.exitCode = 1;
+}

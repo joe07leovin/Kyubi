@@ -398,6 +398,9 @@ impl Look for FakeEngine {
             | LookQuery::Sources {}
             | LookQuery::Readings { .. }
             | LookQuery::Measures { .. }
+            | LookQuery::Relationships { .. }
+            | LookQuery::LinkProposals {}
+            | LookQuery::LinkDraft { .. }
             | LookQuery::Machines { .. }
             | LookQuery::Plant { .. }
             | LookQuery::Unsure { .. }
@@ -424,11 +427,13 @@ impl Look for FakeEngine {
                 cursor,
             } => crate::fake_tags::syntax(&text, context, cursor).map(LookReply::Syntax),
             // The fake plant keeps no rules, no custom schemas, no grammar packs and no context hub.
+            LookQuery::RegisterMap { .. } => Ok(LookReply::RegisterMap(Default::default())),
             LookQuery::Why { .. }
             | LookQuery::EvidenceConflicts { .. }
             | LookQuery::Viewer {}
             | LookQuery::Rules {}
             | LookQuery::Rule { .. }
+            | LookQuery::RuleMoment { .. }
             | LookQuery::Schemas {}
             | LookQuery::Schema { .. }
             | LookQuery::SignalNames { .. } => Err(Error::Unsupported),

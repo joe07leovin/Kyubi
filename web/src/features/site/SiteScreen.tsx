@@ -17,7 +17,7 @@ import { ScreenHeader } from '../../components/ScreenHeader';
 import { SiteFlow } from '../../components/SiteFlow';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Table } from '../../components/Table';
-import { ViewTabs } from '../../components/ViewTabs';
+import { TabPanel } from '../../components/TabPanel';
 import { en } from '../../strings/en';
 import { outputEnd, sideSummary, sourceEnd, tone } from './flow';
 import { Kept, Outbound, Inbound } from './SiteParts';
@@ -36,7 +36,7 @@ export function SiteScreen() {
   const title = view === null ? en.nav.site : siteName(view);
   return <>
     <ScreenHeader title={title} />
-    <ViewTabs
+    <TabPanel
       label={t.sections}
       selected={tab}
       onSelect={setTab}
@@ -49,7 +49,7 @@ export function SiteScreen() {
         { id: 'kept', label: t.tabs.kept },
         { id: 'writes', label: t.tabs.writes },
       ]}
-    />
+    >
     <Show state={state}>
       {(data, at) => tab === 'in' ? <Inbound view={data} at={at} />
         : tab === 'out' ? <Outbound view={data} at={at} />
@@ -58,6 +58,7 @@ export function SiteScreen() {
         : tab === 'tags' ? <Tags />
         : <Overview view={data} at={at} />}
     </Show>
+    </TabPanel>
   </>;
 }
 
@@ -65,7 +66,7 @@ function Overview({ view, at }: { readonly view: SourcesView; readonly at: numbe
   const { settings } = useEngine();
   const [selected, setSelected] = useUrlState('selected');
   const ins = view.sources.map((s) => sourceEnd(s, at, settings.stale_after_ms));
-  const outs = view.overview.outputs.map((o) => outputEnd(o, at));
+  const outs = view.overview.outputs.map((o) => outputEnd(o, at, settings.stale_after_ms));
   const chosen = selected !== '' ? selected : (ins[0]?.id ?? outs[0]?.id ?? '');
   return <>
     <SiteFlow
@@ -151,7 +152,7 @@ function Selected({ view, id, at }: { readonly view: SourcesView; readonly id: s
     );
   }
   if (output !== undefined) {
-    const end = outputEnd(output, at);
+    const end = outputEnd(output, at, settings.stale_after_ms);
     return (
       <aside className="site-detail" aria-label={t.selected(t.out)}>
         <p className="caption">{t.selected(t.out)}</p>

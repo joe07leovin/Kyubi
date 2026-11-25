@@ -297,7 +297,8 @@ fields={owner="$owner",document="$ref:document"}
         )
         .unwrap();
         snapshot.validate().unwrap();
-        assert_eq!(snapshot.schema.len(), 6);
+        // common.toml: asset, part, flow, point; the pack above adds three.
+        assert_eq!(snapshot.schema.len(), 7);
         assert_eq!(
             snapshot
                 .things
