@@ -299,6 +299,35 @@ describe('the sources step', () => {
     expect(screen.getByRole('region', { name: t.settingsOf('press-1') })).toBe(form);
   });
 
+  it('keeps a panel opened while its add was still sending settings open when the add ends (cloud walk run 2)', async () => {
+    const engine = stateful(base);
+    const apply = engine['/v1/set-up/apply'];
+    const review = engine['/v1/set-up/review'];
+    let last = '';
+    let held = false;
+    const { node } = engineFor({
+      ...engine,
+      '/v1/set-up/review': (body) => { last = pairs(body.edit).edit ?? ''; return review(body); },
+      // The add is applied at once; the settings after it are held, as a busy engine may.
+      '/v1/set-up/apply': () => { held = last === 'settings'; return apply(); },
+      '/v1/jobs/progress': () => (held ? { status: 200, body: { state: 'running', completed: 0 } } : { status: 200, body: { state: 'complete', result: null } }),
+    }, <SetupScreen />, { settings: { ...settings, refresh_ms: 20 } });
+    render(node);
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${en.catalogue.add} Press reader`, 'u') }));
+    fireEvent.change(screen.getByLabelText(t.connectionName('in')), { target: { value: 'press-1' } });
+    fireEvent.change(screen.getByLabelText('Address'), { target: { value: '10.0.0.9' } });
+    fireEvent.click(screen.getByRole('button', { name: t.addToSite }));
+    // The new row is read back while its settings are still being sent; a person opens it.
+    await waitFor(() => { expect(held).toBe(true); });
+    fireEvent.click(await screen.findByRole('button', { name: t.editOf('press-1') }));
+    const form = await screen.findByRole('region', { name: t.settingsOf('press-1') });
+    // The add ends: the panel the person opened stays open, the same one.
+    held = false;
+    await waitFor(() => { expect(screen.queryByRole('group', { name: t.newSource })).toBeNull(); });
+    await new Promise((r) => { setTimeout(r, 200); });
+    expect(screen.getByRole('region', { name: t.settingsOf('press-1') })).toBe(form);
+  });
+
   it('browses, reads the chosen points, and goes on only when every source read a sample', async () => {
     const { fake, node } = engineFor(stateful(base), <SetupScreen />);
     render(node);
