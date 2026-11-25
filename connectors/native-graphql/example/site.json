@@ -1,0 +1,88 @@
+{
+  "allow_loopback_http": true,
+  "route": "readings",
+  "auth": {
+    "kind": "none"
+  },
+  "mapping": {
+    "capability": "read",
+    "format": {
+      "kind": "json"
+    },
+    "path": [
+      "readings"
+    ],
+    "fields": {
+      "key": [
+        "key"
+      ],
+      "value": [
+        "value"
+      ]
+    },
+    "value_type": "json",
+    "time_format": "unix_ms",
+    "quality": {},
+    "records": [
+      "readings",
+      "nodes",
+      "[]"
+    ]
+  },
+  "transport": {
+    "mode": "query",
+    "query": {
+      "operation": {
+        "name": "Read",
+        "document": "query Read($cursor: String) { readings(after: $cursor) { nodes { key value } pageInfo { endCursor hasNextPage } } }"
+      },
+      "variables": {},
+      "path": []
+    },
+    "mutation": {
+      "operation": {
+        "name": "Set",
+        "document": "mutation Set($key: ID!, $value: Float!) { setReading(key: $key, value: $value) {key value} }"
+      },
+      "variables": {
+        "key": "{key}",
+        "value": "{value}"
+      },
+      "path": []
+    },
+    "subscription": {
+      "operation": {
+        "name": "Watch",
+        "document": "subscription Watch($key: ID!) { reading(key: $key) {key value} }"
+      },
+      "variables": {
+        "key": "{key}"
+      },
+      "path": []
+    },
+    "inputs": {
+      "key": "room"
+    },
+    "page": {
+      "paging": {
+        "style": "cursor",
+        "param": "cursor"
+      },
+      "items": "/readings/nodes",
+      "cursor": "/readings/pageInfo/endCursor",
+      "has_more": "/readings/pageInfo/hasNextPage"
+    },
+    "socket": {
+      "limits": {
+        "frame_bytes": 8192,
+        "message_bytes": 65536
+      },
+      "heartbeat_ms": 10000,
+      "pong_timeout_ms": 3000,
+      "io_timeout_ms": 100,
+      "ack_timeout_ms": 3000,
+      "id": "readings"
+    },
+    "write_address": "room"
+  }
+}
