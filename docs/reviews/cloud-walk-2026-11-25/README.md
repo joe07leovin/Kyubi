@@ -10,6 +10,31 @@ tags that fit are placed, Model › Names proposes the fifth, a person completes
 Model › Plant shows 3 machines in 2 places, Site › Out flows, and PostgreSQL holds typed rows for
 all 5 points. The first walk (13 of 18, below the table) is kept for comparison.
 
+## Upgrade: a new program, its adapters replaced (main-work/upgrade-current-tables)
+
+The plant's missing current tables and FOREIGN KEYs came from a stale installed adapter. The new
+`kyubi.exe` was put in place, but the registry in state/adapter-packages kept the old
+native-postgres bytes (6,075,392 installed, 6,498,816 bundled, the same id and version), and the
+old adapter never makes current tables.
+
+| Cause | Fix | Test |
+|---|---|---|
+| `adapters bundled --set` (what the Windows, macOS and Linux installers run on every install and upgrade) installed only ids not yet installed: an installed id was skipped whatever its bytes. Had it tried, the registry refuses other bytes for a registered version, and admitting the catalogue reviewed each package against the registry, so even listing the bundled adapters failed on such a box. | The catalogue is admitted by its pins alone (installing reviews). `--set` installs the bundled bytes of an installed id whose bytes differ: other bytes of the same version replace it in the registry, the old object is kept, and the registry records "old digest → new digest", so a connection pinned to the old digest runs the new bytes. No collection change: an install cannot open a site that encrypts its logs, and a reviewed collection change probes the sources. `kyubi run` says, at every start until then, "installed X (version digest) differs from the bundled X (version digest); run `kyubi adapters bundled --set` …". | kyubi-config: install, other bundled bytes of the same version, replace: one registry entry, the new digest, the old pin served by the new bytes, nothing served after unregistering (fails before: "already registered with different contents"). tools/tests/test_bundled_upgrade.py, through the real program as the installers run it: `--set`, other bytes packaged, `kyubi run` warns, `--set` says "replaced", the registry digest changes, the installed artifact is the new bytes, a second `--set` replaces nothing (fails before: no warning). |
+
+On a signed site (the walk's, 20 of 20, then `tools/e2e-real/upgrade-adapters.sh`; transcript in
+`upgrade-adapters.txt`): postgres-1 pinned to native-postgres 0.1.0 `66483f7c43d2`; the new program
+brings 0.1.0 `a31c8490aa4a`; `kyubi run` warns; `adapters bundled --set native-mqtt-in,native-postgres`
+says "replaced native-postgres", exit 0; the registry holds `a31c8490aa4a` with
+`66483f7c43d2 -> a31c8490aa4a`; postgres-1 stays pinned to `66483f7c43d2`; the next `kyubi run`
+warns nothing, its running native-postgres process is object `a31c8490aa4a`, and new rows reach
+PostgreSQL (481 to 489).
+
+The installers need no change: `packaging/windows/kyubi.nsi`, `packaging/macos/postinstall` and
+`packaging/linux/postinst` (through `packaging/common/choose-role.sh`) all run
+`kyubi adapters bundled --set` on install and upgrade. Their own checks
+(`packaging/tests/{windows,macos,linux}_check.py`) run on the release runners, not in this cloud
+session; they were not run here.
+
 ## Sixth walk: the plant model in PostgreSQL (main-work/plant-model-walk)
 
 The real plant showed it first: with the output switched to "Readings, evidence and the plant

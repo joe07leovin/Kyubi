@@ -173,6 +173,10 @@ export interface UnsureTag {
   readonly ask: string;
   readonly questions: readonly string[];
   readonly shifted_at_ms: number | null;
+  /** The part of the name the naming pattern does not place yet; empty when all are placed. */
+  readonly unmatched: string;
+  /** The levels the pattern still lacks for this tag, as the schema labels them. */
+  readonly missing: readonly string[];
 }
 
 export type NameState = 'unknown' | 'proposed' | 'confirmed' | 'to_reconfirm' | 'rejected';

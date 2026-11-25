@@ -128,8 +128,9 @@ export async function start() {
   const stop = () => { for (const c of children.reverse()) { try { c.stop ? c.stop() : c.kill(); } catch { /* gone */ } } };
   try {
     step(`fresh folder ${dir}`);
-    // Empty the walk's database: every table the output made in an earlier walk goes.
-    psql("DO $$ DECLARE t text; BEGIN FOR t IN SELECT viewname FROM pg_views WHERE schemaname = current_schema() LOOP EXECUTE format('DROP VIEW IF EXISTS %I CASCADE', t); END LOOP; FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = current_schema() LOOP EXECUTE format('DROP TABLE IF EXISTS %I CASCADE', t); END LOOP; END $$;");
+    // Empty the walk's database: every table the output made in an earlier walk goes, unless
+    // KYUBI_WALK_KEEP_DB=1: then the tables an earlier output made are kept (an upgrade).
+    if (process.env.KYUBI_WALK_KEEP_DB !== '1') psql("DO $$ DECLARE t text; BEGIN FOR t IN SELECT viewname FROM pg_views WHERE schemaname = current_schema() LOOP EXECUTE format('DROP VIEW IF EXISTS %I CASCADE', t); END LOOP; FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = current_schema() LOOP EXECUTE format('DROP TABLE IF EXISTS %I CASCADE', t); END LOOP; END $$;");
     const broker = { host: '127.0.0.1', port: await freePort(), user: 'example-user', password: 'example-password-1' };
     const passwords = join(dir, 'passwords');
     writeFileSync(passwords, '');

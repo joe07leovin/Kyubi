@@ -4839,3 +4839,339 @@ fn a_refused_place_says_why() {
         Some(api::Error::Refused(api::Reason::RequiredLevelEmpty))
     );
 }
+
+#[test]
+fn the_part_of_a_name_the_pattern_does_not_place_is_the_one_asked_about() {
+    // `GAA5/pHValue` with only the signal placed: GAA5 is what a person is asked to say.
+    assert_eq!(super::unplaced_part("GAA5/pHValue", &["pHValue"]), "GAA5");
+    // Placed values match whole parts, in any case, and inside a placed value's own parts.
+    assert_eq!(super::unplaced_part("ga-aa5_PV", &["GA", "pv"]), "aa5");
+    assert_eq!(super::unplaced_part("TT101_PV", &["TT101 PV"]), "TT101");
+    // Nothing to split: the name itself.
+    assert_eq!(super::unplaced_part("LIC100", &[]), "LIC100");
+    assert_eq!(super::unplaced_part("", &[]), "");
+}
+
+/// A generated PLCopen XML export with `variables` symbols, each with a comment long enough
+/// that the whole file is several MB. EXAMPLE names only.
+fn generated_plcopen(variables: usize) -> Vec<u8> {
+    let mut xml = String::from(
+        "<?xml version='1.0' encoding='utf-8'?>\n\
+         <project xmlns:xhtml=\"http://www.w3.org/1999/xhtml\" xmlns=\"http://www.plcopen.org/xml/tc6_0201\">\n\
+         <fileHeader companyName=\"EXAMPLE\" productName=\"EXAMPLE\" productVersion=\"1\" creationDateTime=\"2026-01-01T00:00:00\"/>\n\
+         <contentHeader name=\"EXAMPLE generated\"><coordinateInfo><fbd><scaling x=\"0\" y=\"0\"/></fbd>\
+         <ld><scaling x=\"0\" y=\"0\"/></ld><sfc><scaling x=\"0\" y=\"0\"/></sfc></coordinateInfo></contentHeader>\n\
+         <types><dataTypes/><pous><pou name=\"EXAMPLE_MAIN\" pouType=\"program\"><interface><localVars>\n",
+    );
+    let comment = "EXAMPLE comment words for a generated symbol. ".repeat(12);
+    for n in 0..variables {
+        xml.push_str(&format!(
+            "<variable name=\"EXAMPLE_V{n}\"><type><INT/></type><documentation><xhtml:p>{comment}{n}</xhtml:p></documentation></variable>\n"
+        ));
+    }
+    xml.push_str(
+        "</localVars></interface><body><ST><xhtml:p>EXAMPLE_V0 := EXAMPLE_V1;</xhtml:p></ST></body></pou></pous></types>\n\
+         <instances><configurations/></instances></project>\n",
+    );
+    xml.into_bytes()
+}
+
+/// Upload `bytes` as a PLC export and wait until it is shown, or panic with what is said.
+fn upload_plc(door: &Ports, name: &str, bytes: &[u8]) -> String {
+    use api::Uploads as _;
+    use base64::Engine as _;
+    run(async {
+        door.upload(
+            &person("engineer"),
+            api::DocumentUpload {
+                name: name.into(),
+                kind: Some("plc".into()),
+                from: None,
+                content: base64::engine::general_purpose::STANDARD.encode(bytes),
+            },
+        )
+        .await
+        .unwrap()
+        .version
+    })
+}
+
+/// The kept document of `version`, waited for.
+fn shown(door: &Ports, version: &str) -> api::DocumentView {
+    for _ in 0..1200 {
+        if let Some(d) = documents(door, None)
+            .documents
+            .into_iter()
+            .find(|d| d.version == version)
+        {
+            return d;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    panic!("not kept: {:?}", documents(door, None).refused)
+}
+
+/// Stop the engine and wait until its log is closed.
+fn stop(door: Arc<Ports>) {
+    let closed = door.documents.closed().unwrap();
+    drop(door);
+    let _ = closed.recv();
+}
+
+/// Every evidence record of `version` in the site's documents log (the engine stopped).
+fn evidence_in_log(config: &Path, version: &str) -> usize {
+    let edge = kyubi_collector::workspace::load(config)
+        .unwrap()
+        .edge_id(None)
+        .unwrap();
+    let log = crate::front_door_documents::documents_log(config, edge).unwrap();
+    if !log.dir().join(kyubi_wal::names::MANIFEST_FILE).exists() {
+        return 0;
+    }
+    let reader = kyubi_wal::WalReader::open_detached(log).unwrap();
+    let (mut after, mut count) = (None, 0);
+    loop {
+        let rows = reader
+            .rows_since_blocking(after, kyubi_core::Limit::new(1000).unwrap())
+            .unwrap();
+        let Some(last) = rows.last() else { break };
+        after = Some(last.id());
+        count += rows
+            .iter()
+            .filter_map(|r| r.record().open::<kyubi_documents::DocumentRecord>())
+            .filter(|r| {
+                matches!(r, Ok(kyubi_documents::DocumentRecord::DocumentEvidence { version: v, .. }) if v == version)
+            })
+            .count();
+    }
+    count
+}
+
+#[test]
+fn a_multi_megabyte_plc_export_is_sealed_whole_in_batches() {
+    // A real plant's export holds thousands of symbols: more records than one append of the
+    // documents log takes (batch_records). Sealed in batches, all of them, in order.
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let export = generated_plcopen(5_000);
+    assert!(export.len() > 2_000_000, "{} bytes", export.len());
+    let settings = kyubi_documents::Settings::shipped().unwrap();
+    let findings = kyubi_documents::plc::read("", &export, &settings).unwrap();
+    assert!(findings.len() >= 5_000, "{}", findings.len());
+    let door = ports(&config);
+    let version = upload_plc(&door, "example-generated.plcopen.xml", &export);
+    let kept = shown(&door, &version);
+    assert_eq!(
+        kept.findings.len() as u64 + kept.not_shown,
+        findings.len() as u64
+    );
+    // Its receipt goes once it is sealed.
+    let receipt = kyubi_collector::state::dir(&config)
+        .join("documents-uploads")
+        .join(format!("{version}.json"));
+    for _ in 0..600 {
+        if !receipt.exists() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(!receipt.exists());
+    // Durable: a restart rebuilds it whole from the log.
+    stop(door);
+    let again = ports(&config);
+    let kept = shown(&again, &version);
+    assert_eq!(
+        kept.findings.len() as u64 + kept.not_shown,
+        findings.len() as u64
+    );
+}
+
+#[test]
+fn a_seal_cut_short_goes_on_after_a_restart_and_is_never_shown_half_sealed() {
+    use kyubi_core::LogStore as _;
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let export = generated_plcopen(3_000);
+    let settings = kyubi_documents::Settings::shipped().unwrap();
+    let records = kyubi_documents::Documents::new(&settings)
+        .keep_with(
+            "example-cut.plcopen.xml",
+            kyubi_documents::Kind::Plc,
+            &export,
+            &settings,
+            1,
+            kyubi_documents::read,
+        )
+        .unwrap();
+    let version = kyubi_documents::version(&export);
+    // The engine stopped after its first batch: the version's start and 999 of its evidence
+    // are sealed, its bytes stored and its receipt kept.
+    let edge = kyubi_collector::workspace::load(&config)
+        .unwrap()
+        .edge_id(None)
+        .unwrap();
+    let log = crate::front_door_documents::documents_log(&config, edge).unwrap();
+    std::fs::create_dir_all(log.dir()).unwrap();
+    run(async {
+        let mut wal = kyubi_wal::WalWriter::<kyubi_wal::Sealing>::open(log)
+            .await
+            .unwrap();
+        wal.append(
+            records[..1_000]
+                .iter()
+                .map(|r| kyubi_core::Record::of(r).unwrap())
+                .collect(),
+        )
+        .await
+        .unwrap();
+        wal.close().await.unwrap();
+    });
+    let state = kyubi_collector::state::dir(&config);
+    let ring = crate::front_door_documents::ring(&config).unwrap();
+    kyubi_documents::store::Store::open(&state.join("documents"))
+        .unwrap()
+        .put(&ring, &export)
+        .unwrap();
+    std::fs::create_dir_all(state.join("documents-uploads")).unwrap();
+    std::fs::write(
+        state.join("documents-uploads").join(format!("{version}.json")),
+        format!(
+            "{{\"version\":\"{version}\",\"name\":\"example-cut.plcopen.xml\",\"kind\":\"plc\",\"at_ms\":1}}"
+        ),
+    )
+    .unwrap();
+    // Read back as the engine starts: started, not shown.
+    let mut half = kyubi_documents::Documents::new(&settings);
+    for r in &records[..1_000] {
+        half.take(r.clone());
+    }
+    assert!(!half.has(&version));
+    assert_eq!(
+        half.sealing(&version),
+        Some(((records.len() - 1) as u32, 999))
+    );
+    let door = ports(&config);
+    let kept = shown(&door, &version);
+    assert_eq!(
+        kept.findings.len() as u64 + kept.not_shown,
+        (records.len() - 1) as u64
+    );
+    // It went on from where it stopped: each finding sealed once.
+    stop(door);
+    assert_eq!(evidence_in_log(&config, &version), records.len() - 1);
+}
+
+#[test]
+fn a_document_that_can_never_be_sealed_is_refused_once_and_its_receipt_goes() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    crate::ask_setup::data_keys(&config);
+    // One symbol whose comment alone is larger than a batch of the documents log.
+    let mut xml = String::from_utf8(generated_plcopen(1)).unwrap();
+    xml = xml.replacen(
+        "<xhtml:p>EXAMPLE comment",
+        &format!(
+            "<xhtml:p>{}EXAMPLE comment",
+            "EXAMPLE long words ".repeat(70_000)
+        ),
+        1,
+    );
+    let settings = kyubi_documents::Settings::shipped().unwrap();
+    let longest = kyubi_documents::plc::read("", xml.as_bytes(), &settings)
+        .unwrap()
+        .iter()
+        .map(|f| f.value.len() + f.subject.len())
+        .max()
+        .unwrap();
+    assert!(longest > 1_100_000, "the reader kept {longest} bytes");
+    let door = ports(&config);
+    let version = upload_plc(&door, "example-huge.plcopen.xml", xml.as_bytes());
+    let receipt = kyubi_collector::state::dir(&config)
+        .join("documents-uploads")
+        .join(format!("{version}.json"));
+    let mut said = None;
+    for _ in 0..600 {
+        let view = documents(&door, None);
+        if let Some(r) = view
+            .refused
+            .iter()
+            .find(|r| r.name == "example-huge.plcopen.xml")
+            && !receipt.exists()
+        {
+            said = Some(r.reason.clone());
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let said = said.unwrap_or_else(|| panic!("{:?}", documents(&door, None).refused));
+    assert!(
+        said.starts_with("refused:") && said.contains("more than the documents log takes"),
+        "{said}"
+    );
+    assert!(documents(&door, None).documents.is_empty());
+    stop(door);
+    assert_eq!(evidence_in_log(&config, &version), 0);
+}
+
+#[test]
+fn a_document_that_cannot_be_sealed_now_waits_with_why_and_is_tried_again_after_a_wait() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    crate::ask_setup::data_keys(&config);
+    // The documents log cannot be made: something else is where its folder goes.
+    let log_dir = kyubi_collector::state::dir(&config).join("documents-log");
+    std::fs::create_dir_all(log_dir.parent().unwrap()).unwrap();
+    std::fs::write(&log_dir, b"EXAMPLE not a folder").unwrap();
+    let door = ports(&config);
+    let version = upload_plc(&door, "example-wait.plcopen.xml", &generated_plcopen(10));
+    let waiting = || {
+        documents(&door, None)
+            .refused
+            .into_iter()
+            .find(|r| r.name == "example-wait.plcopen.xml")
+            .map(|r| r.reason)
+    };
+    let mut first = None;
+    for _ in 0..600 {
+        if let Some(why) = waiting().filter(|w| w.starts_with("waiting: not sealed")) {
+            first = Some(why);
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let first = first.unwrap_or_else(|| panic!("{:?}", documents(&door, None).refused));
+    assert!(
+        first.contains("the documents log cannot be opened"),
+        "{first}"
+    );
+    let tries = |said: &str| -> u32 {
+        said.split("tried ")
+            .nth(1)
+            .and_then(|t| t.split(' ').next())
+            .and_then(|n| n.parse().ok())
+            .unwrap()
+    };
+    let seen = tries(&first);
+    // Shipped waits: 2 s, doubled at each failure. In the next 3 s it is tried once more at
+    // most, never on every turn of the engine.
+    std::thread::sleep(Duration::from_secs(3));
+    // Shown on each turn while it waits (a turn that tries it again shows it on the next).
+    let mut later = None;
+    for _ in 0..100 {
+        later = waiting()
+            .filter(|w| w.starts_with("waiting:"))
+            .map(|w| tries(&w));
+        if later.is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let later = later.unwrap();
+    assert!(later <= seen + 1, "tried {seen} then {later} times in 3 s");
+    // The fault cleared: sealed after its wait, its receipt gone.
+    std::fs::remove_file(&log_dir).unwrap();
+    let kept = shown(&door, &version);
+    assert_eq!(kept.name, "example-wait.plcopen.xml");
+}

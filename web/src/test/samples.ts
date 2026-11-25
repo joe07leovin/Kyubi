@@ -37,6 +37,8 @@ export const tag = (name: string, extra: Partial<UnsureTag> = {}): UnsureTag => 
   look_alikes: 0,
   problems: [],
   state: 'proposed',
+  unmatched: '',
+  missing: [],
   machine: '',
   proposed: '',
   unknown: '',

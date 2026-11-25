@@ -177,7 +177,7 @@ const GENERIC: [&str; 19] = [
 ];
 /// What the protocol layer and the codec crates may build on.
 const INFRASTRUCTURE: [&str; 4] = [CORE, FS, SECURITY, PROCESS];
-const NEW: [&str; 30] = [
+const NEW: [&str; 32] = [
     "kyubi-register-map",
     "kyubi-promotion",
     // The published message's one home (MQTT output, schema preview).
@@ -209,6 +209,10 @@ const NEW: [&str; 30] = [
     "kyubi-rules-lang",
     "kyubi-rules-engine",
     "kyubi-nexo",
+    // One writer per site: the lease and its witnesses (audit N02).
+    "kyubi-lease",
+    // The lease contract a witness package serves (audit N02), with no protocol in it.
+    "kyubi-lease-contract",
 ];
 const ADAPTERS: &[&str] = &[
     "kyubi-wal",
@@ -596,6 +600,9 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
             // implement is the command contract's.
             "kyubi-command-contract",
             WRITE_PROCESS,
+            // The lease frame contract a witness package serves to the write gateway (audit
+            // N02), as the command contract is for write packages.
+            "kyubi-lease-contract",
         ]
         .map(str::to_owned),
     );
@@ -2942,7 +2949,7 @@ const TOP_LEVEL_COMMANDS: [&str; 23] = [
 /// production code), with how often. May only shrink: a command moves onto the engine API.
 /// `launch.rs` composes the engine for `kyubi run` and is not counted.
 const COMMANDS_REACHING_THE_ENGINE: [(&str, usize); 38] = [
-    ("adapters.rs", 6),
+    ("adapters.rs", 4),
     ("browse.rs", 2),
     ("business_preview.rs", 8),
     ("cert.rs", 12),

@@ -2932,6 +2932,10 @@
           ],
           "look_alikes": 4,
           "machine": "Press 1",
+          "missing": [
+            "Area",
+            "Process unit"
+          ],
           "name": "TT101_PV",
           "problems": [
             "`area`: required value is empty"
@@ -2947,7 +2951,8 @@
             "address": "D:100",
             "device": "press-1"
           },
-          "unknown": ""
+          "unknown": "",
+          "unmatched": "GAA5"
         }
       ],
       "next": null

@@ -60,6 +60,12 @@ pub(crate) fn run(
     }
     let state = kyubi_collector::state::dir(config);
     crate::role::clear_health(&state);
+    // An upgrade that replaced the program but not its adapters runs the old adapters: said
+    // at every start, until `adapters bundled --set` replaces them.
+    for warning in crate::adapters::stale_bundled_warnings(config) {
+        tracing::warn!("{warning}");
+        eprintln!("Kyubi: {warning}");
+    }
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()

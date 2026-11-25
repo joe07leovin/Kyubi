@@ -31,6 +31,9 @@ kyubi-templates = { path = "crates/kyubi-templates" }
 kyubi-generator = { path = "crates/kyubi-generator" }
 kyubi-role-generate = { path = "crates/kyubi-role-generate" }
 kyubi-health = { path = "crates/kyubi-health" }
+kyubi-lease = { path = "crates/kyubi-lease" }
+kyubi-lease-contract = { path = "crates/kyubi-lease-contract" }
+kyubi-broker = { path = "crates/kyubi-broker" }
 kyubi-syntax = { path = "crates/kyubi-syntax" }
 kyubi-output-mapping = { path = "crates/kyubi-output-mapping" }
 kyubi-context-hub = { path = "crates/kyubi-context-hub" }
@@ -92,6 +95,8 @@ tui-textarea = { version = "0.7", features = ["ratatui"] }
 # MQTT client for Kokonoe's MQTT face (ADR 0014, ADR 0018); TLS via rustls,
 # one broker-facing adapter behind the KokonoeTransport port.
 rumqttc = { version = "0.25", default-features = false, features = ["use-rustls"] }
+axum = "=0.8.9"
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
 # Exact pin: the connector works around this version's behaviour (ADR 0008).
 async-opcua-types = { version = "=0.19.0", default-features = false }
 async-opcua = { version = "=0.19.0", default-features = false }

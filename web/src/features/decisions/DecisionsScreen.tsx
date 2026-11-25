@@ -90,7 +90,7 @@ export function DecisionsScreen() {
             {view.total > view.page.items.length ? (
               <Pager what={d.names} index={pages.index} pageItems={settings.page_items} shown={view.page.items.length} total={view.total} onPrevious={pages.index === 0 ? null : pages.previous} onNext={next === null ? null : () => { pages.next(next); }} />
             ) : null}
-            <DecisionTable view={view} onCorrect={(tag, cells) => { setPending(correctIt(view, tag, cells)); }} />
+            <DecisionTable view={view} onCorrect={(tag, cells) => { setPending(correctIt(view, tag, cells)); }} onConfirm={(tags) => { setPending(confirmAll(view, tags)); }} />
             {ready.length === 0 ? null : (
               <div className="step-foot">
                 <span className="help">{d.waiting(view.total)}</span>

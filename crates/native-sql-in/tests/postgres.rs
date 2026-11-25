@@ -521,3 +521,66 @@ async fn an_own_select_is_checked_then_read_and_every_limits_how_often() {
         );
     }
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL installed (initdb on PATH or in the usual folders)"]
+async fn ten_thousand_failing_reads_leave_no_more_connections_than_the_pool_holds() {
+    let pg = Pg::start();
+    // Every read fails inside the database (division by zero), after the session began.
+    let failing = r#"
+id = "failing"
+title = "Fails at every read"
+[[reads]]
+id = "bad"
+query = "SELECT machine_id, id / (id - id) AS t, id FROM readings"
+key = "machine_id"
+values = ["t"]
+watermark = "id"
+"#;
+    let points = vec!["bad/1/t".to_owned()];
+    let mut peer = open(&pg, failing, &points).await;
+    let selected = channels(&points);
+    let limits = native_sql_in::profile::limits().unwrap();
+    for _ in 0..10_000 {
+        assert!(peer.poll(&selected).await.is_err());
+    }
+    // Counted by the server, not by the pool: the reader's connections now.
+    let dialect = Dialect::named("postgres").unwrap();
+    let target = db::Target {
+        host: "127.0.0.1",
+        port: pg.port,
+        database: "plant",
+        tls: false,
+        timeout: std::time::Duration::from_secs(10),
+    };
+    let mut owner = db::open(&dialect, &target, &login("owner", "owner-pass"))
+        .await
+        .unwrap();
+    let count = owner
+        .table(
+            "SELECT count(*) FROM pg_stat_activity WHERE usename = 'reader'",
+            1,
+        )
+        .await
+        .unwrap();
+    let open: usize = count.rows[0][0].clone().unwrap().parse().unwrap();
+    assert!(
+        open >= 1 && open <= limits.pool_size,
+        "{open} connections open, the pool holds {}",
+        limits.pool_size
+    );
+    // And the source still reads once the table is fine again.
+    drop(peer);
+    let mut fine = open_peer_again(&pg).await;
+    assert!(
+        !fine
+            .poll(&channels(&every_point()))
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+async fn open_peer_again(pg: &Pg) -> Peer {
+    open(pg, PLANT, &every_point()).await
+}

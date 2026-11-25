@@ -828,6 +828,14 @@ pub struct UnsureTag {
     pub questions: Vec<String>,
     /// When the tag's level last shifted, if the engine saw it.
     pub shifted_at_ms: Option<i64>,
+    /// The part of the name the naming pattern does not place yet (e.g. `GAA5`); empty when
+    /// every part is placed.
+    #[serde(default)]
+    pub unmatched: String,
+    /// The levels the pattern still lacks for this tag, as the schema labels them, in pack
+    /// order (what `unmatched` could be); empty when none is missing.
+    #[serde(default)]
+    pub missing: Vec<String>,
 }
 
 /// One way a name can be confirmed, from the pattern pack; listed strongest first.
