@@ -24,7 +24,7 @@ const choices = {
   ],
 };
 const base: SetupDraft = { site_name: 'Cork packaging', schema: 'isa95', template: null, stack: [], sources: [], outputs: [], parts: {}, signed: null, changed: { by: 'engineer', at_ms: AT } };
-const point = (address: string) => ({ channel: { address, encoding: 'u16be' }, name: `${address} name`, group: 'Words', path: ['Words'], details: { latest: '1250' } });
+const point = (address: string, details: Readonly<Record<string, string>> = { latest: '1250' }) => ({ channel: { address, encoding: 'u16be' }, name: `${address} name`, group: 'Words', path: ['Words'], details });
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
 const pairs = (v: unknown): Record<string, string> => (typeof v === 'object' && v !== null ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, String(x)])) : {});
@@ -54,7 +54,7 @@ function stateful(start: SetupDraft) {
         draft = one(id, (c) => ({ ...c, values: { ...c.values, [String(e.field)]: `kyubi:${id}__${String(e.field)}` }, secrets: { ...c.secrets, [String(e.field)]: { by: 'engineer', at_ms: AT } }, test: null }));
         break;
       case 'browse':
-        draft = one(id, (c) => ({ ...c, found: [point('D:100'), point('D:101')] }));
+        draft = one(id, (c) => ({ ...c, found: [point('D:100'), point('D:101', { latest: '7', data_type: 'Double' })] }));
         break;
       case 'points':
         draft = one(id, (c) => ({ ...c, points: strings(e.points) }));
@@ -282,6 +282,9 @@ describe('the sources step', () => {
     const form = await addSource('press-1');
     fireEvent.click(within(form).getByRole('button', { name: t.browse }));
     const points = await screen.findByRole('table', { name: t.pointsCaption('press-1', 2, 0) });
+    // The type the source names (a Sparkplug metric's Double), else how the value is stored.
+    expect(within(points).getByText('Double')).toBeTruthy();
+    expect(within(points).getByText('u16be')).toBeTruthy();
     fireEvent.click(within(points).getByRole('checkbox', { name: t.choosePoint('D:100') }));
     fireEvent.click(screen.getByRole('button', { name: t.usePoints }));
     await waitFor(() => {

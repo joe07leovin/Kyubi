@@ -793,6 +793,8 @@ pub struct ProcessSink {
     wait: kyubi_retry::Backoff,
     /// Failures in a row; at `down_after` the destination is down.
     failures: u32,
+    /// Whether "delivering" is said since the last failure (said once, not per batch).
+    delivering: bool,
     /// Earliest start of the next batch under the records-per-second ceiling.
     paced_until: tokio::time::Instant,
     /// A bookmark save running on the blocking pool. A cancelled turn leaves it here and
@@ -826,6 +828,7 @@ impl ProcessSink {
         Ok(Self {
             wait,
             failures: 0,
+            delivering: false,
             paced_until: tokio::time::Instant::now(),
             saving: None,
             sizes: adapt::Sizes::new(&policy, &policy, &host),
@@ -909,6 +912,7 @@ impl ProcessSink {
     fn next_wait(&mut self, error: &Error) -> Duration {
         use kyubi_adapter_contract::operations::DestinationState;
         self.failures = self.failures.saturating_add(1);
+        self.delivering = false;
         let next_try = self.wait.next_delay();
         let cause = error.to_string();
         let down = self.failures >= self.host.down_after.get();
@@ -930,9 +934,16 @@ impl ProcessSink {
         }
         next_try
     }
-    /// The far side answered: end an outage with its one recovery record.
+    /// The far side answered: it is delivering (said from the first answer, not only after an
+    /// outage), and an outage ends with its one recovery record.
     fn answered(&mut self) {
         if self.failures == 0 {
+            if !self.delivering
+                && let Some(observer) = &self.observer
+            {
+                observer.state(&kyubi_adapter_contract::operations::DestinationState::Delivering);
+            }
+            self.delivering = true;
             return;
         }
         if self.failures >= self.host.down_after.get() {
@@ -946,6 +957,7 @@ impl ProcessSink {
         }
         self.failures = 0;
         self.wait.reset();
+        self.delivering = true;
         if let Some(observer) = &self.observer {
             observer.state(&kyubi_adapter_contract::operations::DestinationState::Delivering);
         }

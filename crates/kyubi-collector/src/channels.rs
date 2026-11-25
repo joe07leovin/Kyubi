@@ -130,6 +130,39 @@ impl Channels {
         selection
     }
 
+    /// The folders the selected schema, naming and dictionary packs are read from, and the
+    /// site's uploaded schema packs: what a view built from this configuration depends on
+    /// besides the configuration and the mapping.
+    pub fn pack_folders(&self, config: &Path) -> Vec<PathBuf> {
+        let beside = |d: &PathBuf| {
+            if d.is_absolute() {
+                d.clone()
+            } else {
+                config.parent().unwrap_or(Path::new(".")).join(d)
+            }
+        };
+        let mut folders: Vec<PathBuf> = [
+            self.context_choice(config).directory,
+            self.naming_selection
+                .directory
+                .as_ref()
+                .map(beside)
+                .or_else(|| crate::deploy_folder::context_folder("naming")),
+            self.dictionary_selection
+                .directory
+                .as_ref()
+                .map(beside)
+                .or_else(|| crate::deploy_folder::context_folder("dictionary")),
+            Some(crate::state::schema_packs_of(self)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        folders.sort();
+        folders.dedup();
+        folders
+    }
+
     /// Resolve relative schema directories at the composition root, including draft previews.
     pub(crate) fn load_context(&mut self, config: &Path) -> anyhow::Result<()> {
         let limit = crate::settings::bootstrap().runtime.runtime_input_max_bytes;

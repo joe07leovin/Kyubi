@@ -711,7 +711,7 @@ function Points({ connection, edit, onBrowse }: { readonly connection: DraftConn
               { key: 'place', header: t.pointColumns.place, cell: (p) => <Truncate text={p.path.slice(1).join(' / ')} /> },
               { key: 'latest', header: t.pointColumns.latest, align: 'end', cell: (p) => <span className="mono">{p.details.latest ?? ''}</span> },
               { key: 'address', header: t.pointColumns.address, cell: (p) => <Truncate text={p.channel.address} mono /> },
-              { key: 'encoding', header: t.pointColumns.encoding, cell: (p) => <span className="mono">{p.channel.encoding}</span> },
+              { key: 'encoding', header: t.pointColumns.encoding, cell: (p) => <span className="mono">{p.details.data_type ?? p.channel.encoding}</span> },
             ]}
           />}
           <CursorControls label={en.catalogue.searchPoints}

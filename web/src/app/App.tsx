@@ -23,7 +23,7 @@ import { FirstRun } from '../features/auth/FirstRun';
 import { firstRunState, type FirstRunState } from '../api/firstRun';
 import { en } from '../strings/en';
 import { EngineContext, usePoll, type Engine } from './engine';
-import { siteName, useSite } from './site';
+import { useSite } from './site';
 import { useDecisionCount } from './decisions';
 import { useLeaving } from './motion';
 import { icon, screenFor, screens } from './registry';
@@ -231,7 +231,8 @@ function Workspace() {
   }
   const item = (s: (typeof screens)[number]): NavItem => ({ id: s.id, label: en.nav[s.id], href: s.route, icon: icon(s), state: s.Screen === null ? 'later' : 'ready', soon: en.site.soon, countDescription: s.id === 'decisions' && waiting !== undefined ? en.shell.decisions(waiting) : undefined });
   const Screen = entry.Screen;
-  const siteLabel = site.kind === 'ready' ? siteName(site.data) : null;
+  // No crumb for a site not named yet (set-up names it when signed): never "Site not named".
+  const siteLabel = site.kind === 'ready' ? (site.data.overview.site?.label ?? null) : null;
   const crumb: Crumb[] = entry.id === 'home' ? [{ label: en.r2.allSites }] : [
     ...(siteLabel === null || entry.id === 'site' ? [] : [{ label: siteLabel, href: '#/site' }]),
     { label: entry.id === 'site' ? (siteLabel ?? en.nav.site) : en.nav[entry.id] },

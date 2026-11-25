@@ -35,6 +35,15 @@ beforeEach(() => {
 });
 
 describe('App', () => {
+  it('shows no "Site not named" crumb while the site has no name yet (set-up names it when signed)', async () => {
+    const unnamed = { ...sources, overview: { ...sources.overview, site: null } };
+    await logIn({ 'look:sources': ok(unnamed) });
+    go('#/model');
+    const crumb = await screen.findByRole('navigation', { name: en.shell.crumb });
+    await waitFor(() => { expect(within(crumb).getByText(en.nav.model)).toBeTruthy(); });
+    expect(within(crumb).queryByText(en.r2.unnamedSite)).toBeNull();
+  });
+
   it('unmounts the closed Ask frame and preserves its draft when reopened', async () => {
     localStorage.setItem('kyubi.panel.width', '360');
     const { container } = await logIn({

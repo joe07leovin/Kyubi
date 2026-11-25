@@ -4136,3 +4136,99 @@ fn site_tags_places_metric_paths_as_proposed() {
     let after = tag_pattern(&ports, None, api::TagShow::Placed);
     assert_eq!(after.placed, rows.len() as u64 - 1);
 }
+
+/// Audit N10: the screens' prepared mapping is rebuilt when what it is built from changes, not
+/// only when the mapping's bytes do. A schema chosen in a signed set-up (a settings revision,
+/// the mapping unchanged) shows its levels at the next look, with no restart.
+#[test]
+fn a_schema_change_reaches_the_next_tags_look_without_a_restart() {
+    let dir = TempDir::new().unwrap();
+    let config = dir.path().join("channels.toml");
+    std::fs::write(
+        &config,
+        crate::context_fixture::with_schema(
+            &format!(
+                "[edge]\nid='edge-test'\nstate_dir={:?}\nlog_dir={:?}\n",
+                dir.path().join("state").display().to_string(),
+                dir.path().join("log").display().to_string()
+            ),
+            &["isa95"],
+            &[("enterprise", "gis"), ("site", "pbg")],
+        ),
+    )
+    .unwrap();
+    let file = dir.path().join("first.csv");
+    kyubi_base::commands::mapping_export::run(
+        &kyubi_base::role::RolePorts::default(),
+        &config,
+        &MappingExportArgs {
+            device: None,
+            demo_plant: true,
+            edge: None,
+            format: Some(MappingFormat::Csv),
+            out: Some(file.clone()),
+            keep: None,
+        },
+        |_, _| panic!("the demo export starts no package"),
+    )
+    .unwrap();
+    import(&config, &file, "setup");
+    let schema = kyubi_collector::workspace::load(&config)
+        .unwrap()
+        .context
+        .mapping_schema()
+        .unwrap();
+    let mut rows = kyubi_mapping_csv::read_mapping_with(&schema, &mapping_bytes(&config)).unwrap();
+    for (i, row) in rows.iter_mut().enumerate() {
+        row.tag_name = format!("PK{}-P{}-SPD", 1 + i % 2, 100 + i);
+    }
+    let renamed = dir.path().join("renamed.csv");
+    let metadata = kyubi_context::mapping_revision::ExportMetadata {
+        base_digest: kyubi_collector::mapping_commit::head_digest(&kyubi_collector::state::store(
+            &config,
+        ))
+        .unwrap(),
+        captured_at: "2025-11-17T00:00:00Z".into(),
+    };
+    std::fs::write(
+        &renamed,
+        kyubi_mapping_csv::write_mapping_with_metadata(&schema, &rows, Some(&metadata)).unwrap(),
+    )
+    .unwrap();
+    import(&config, &renamed, "setup");
+    let ports = ports(&config);
+    let levels = |view: &api::TagPatternView| -> Vec<String> {
+        view.levels.iter().map(|l| l.column.clone()).collect()
+    };
+    let before = levels(&tag_pattern(&ports, None, api::TagShow::All));
+    let mapping = mapping_bytes(&config);
+    ports
+        .apply_schema(
+            &api::SetupDraft {
+                schema: Some("isa88".into()),
+                ..Default::default()
+            },
+            "alice",
+        )
+        .unwrap();
+    assert_eq!(
+        mapping_bytes(&config),
+        mapping,
+        "the mapping itself is unchanged"
+    );
+    let after = levels(&tag_pattern(&ports, None, api::TagShow::All));
+    assert_ne!(after, before, "the new schema's levels, without a restart");
+    // The new schema's place levels, in its order.
+    let schema = kyubi_collector::workspace::load(&config)
+        .unwrap()
+        .context
+        .mapping_schema()
+        .unwrap();
+    let expected: Vec<String> = schema
+        .path_fields()
+        .iter()
+        .filter(|f| schema.edit_fields().contains(f))
+        .cloned()
+        .collect();
+    assert_eq!(after, expected);
+}
