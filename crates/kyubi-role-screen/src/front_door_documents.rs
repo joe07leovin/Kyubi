@@ -182,6 +182,8 @@ pub(crate) struct DocumentSide {
     receipts_max: usize,
     /// Receipts are written one at a time (the quota and the duplicate check hold).
     receiving: std::sync::Mutex<()>,
+    /// Uploads whose receipts went without sealing, with why: shown with the refusals.
+    gone: std::sync::Mutex<std::collections::VecDeque<(String, String)>>,
     /// The clock an upload is dated by.
     now: crate::front_door::Clock,
 }
@@ -275,6 +277,7 @@ impl DocumentSide {
             receipts: state.join("documents-uploads"),
             receipts_max: settings.documents,
             receiving: std::sync::Mutex::new(()),
+            gone: std::sync::Mutex::new(std::collections::VecDeque::new()),
             #[cfg(test)]
             closed: std::sync::Mutex::new(Some(closed)),
             now,
@@ -600,7 +603,15 @@ impl DocumentSide {
                     .filter_map(Result::ok)
                     .filter(|e| e.file_name().to_string_lossy().ends_with(".json"))
                     .count();
-                if waiting >= self.receipts_max {
+                // Kept and waiting together within the documents limit: past it a version would
+                // never be kept, so it is refused before it is acknowledged.
+                let kept = self
+                    .shared
+                    .read()
+                    .map_err(|_| api::Error::Unavailable)?
+                    .documents
+                    .kept_count();
+                if waiting.saturating_add(kept) >= self.receipts_max {
                     return Err(api::Error::Budget);
                 }
                 // The bytes first (encrypted, by their digest), then the receipt: an
@@ -655,6 +666,9 @@ impl DocumentSide {
             })
             .collect();
         receipts.sort_by(|a, b| (a.0.at_ms, &a.0.version).cmp(&(b.0.at_ms, &b.0.version)));
+        if let Ok(gone) = self.gone.lock() {
+            refused.extend(gone.iter().cloned());
+        }
         let ring = ring(&self.config);
         let mut found = Vec::new();
         let mut names = std::collections::BTreeSet::new();
@@ -684,7 +698,7 @@ impl DocumentSide {
                 Err(e) => {
                     refused.push((
                         receipt.name,
-                        format!("an accepted upload cannot be read: {e}"),
+                        format!("waiting: an accepted upload cannot be read from the store: {e}"),
                     ));
                     continue;
                 }
@@ -694,12 +708,34 @@ impl DocumentSide {
                     .keep_with(&receipt.name, kind, &bytes, settings, at_ms, read_document)
                     .and_then(|records| passages(kind, &bytes, settings).map(|p| (records, p)))
             });
+            // A receipt that will never seal goes, said why, so it cannot hold a place in the
+            // queue for ever; one that may seal later (the store or the keys) stays, shown as
+            // waiting with its reason.
+            let done = |why: String, _: &mut Vec<(String, String)>| {
+                if let Ok(mut gone) = self.gone.lock() {
+                    gone.push_back((receipt.name.clone(), why));
+                    // The newest few: the screen says what went, the log is not this list.
+                    while gone.len() > settings.findings.max(1) {
+                        gone.pop_front();
+                    }
+                }
+                if let Err(e) = std::fs::remove_file(&path) {
+                    tracing::warn!(path = %path.display(), "documents: an upload's receipt stays: {e}");
+                }
+            };
             match read {
                 Ok(Ok((records, version_passages))) if !records.is_empty() => {
                     found.push((records, version_passages));
                 }
-                Ok(Err(why)) => refused.push((receipt.name, why.0)),
-                _ => {}
+                Ok(Ok(_)) => done(
+                    "this version is kept already; its upload adds nothing".to_owned(),
+                    refused,
+                ),
+                Ok(Err(why)) => done(format!("refused: {}", why.0), refused),
+                Err(_) => refused.push((
+                    receipt.name.clone(),
+                    "waiting: the documents engine cannot read its own state".to_owned(),
+                )),
             }
         }
         found

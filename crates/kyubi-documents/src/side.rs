@@ -292,6 +292,11 @@ impl Documents {
         }
     }
 
+    /// How many versions are kept.
+    pub fn kept_count(&self) -> usize {
+        self.kept.len()
+    }
+
     /// The Look: kept documents, newest first.
     pub fn look(&self) -> Look {
         let mut documents: Vec<Kept> = self.kept.values().cloned().collect();

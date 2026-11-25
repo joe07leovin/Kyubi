@@ -2317,6 +2317,116 @@ fn two_versions_uploaded_under_one_name_are_both_kept_across_a_restart() {
 }
 
 #[test]
+fn uploads_past_the_documents_limit_are_refused_and_nothing_is_stored_for_them() {
+    // Audit N04: kept and waiting versions stay within the documents limit (2 here).
+    use api::Uploads as _;
+    use base64::Engine as _;
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let shipped = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config/documents.toml"),
+    )
+    .unwrap();
+    let limited: String = shipped
+        .lines()
+        .map(|l| {
+            if l.starts_with("documents =") {
+                "documents = 2"
+            } else {
+                l
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    std::fs::write(config.with_file_name("documents.toml"), limited).unwrap();
+    let door = ports(&config);
+    let upload = |n: u8| api::DocumentUpload {
+        name: format!("example note {n}.txt"),
+        kind: None,
+        from: None,
+        content: base64::engine::general_purpose::STANDARD
+            .encode(format!("2026-11-22 06:0{n} EXAMPLE note {n}\n")),
+    };
+    let who = person("engineer");
+    let (first, second, third) = run(async {
+        (
+            door.upload(&who, upload(1)).await,
+            door.upload(&who, upload(2)).await,
+            door.upload(&who, upload(3)).await,
+        )
+    });
+    assert!(first.is_ok() && second.is_ok(), "{first:?} {second:?}");
+    assert_eq!(third, Err(api::Error::Budget));
+    let version = kyubi_documents::version(b"2026-11-22 06:03 EXAMPLE note 3\n");
+    let state = kyubi_collector::state::dir(&config);
+    assert!(
+        !state
+            .join("documents")
+            .join(format!("{version}.kyd"))
+            .exists()
+    );
+    assert!(
+        !state
+            .join("documents-uploads")
+            .join(format!("{version}.json"))
+            .exists()
+    );
+}
+
+#[test]
+fn a_receipt_that_will_never_seal_goes_and_one_that_may_waits_both_shown() {
+    // Audit N04: a receipt never holds a place in the queue unseen.
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let state = kyubi_collector::state::dir(&config);
+    let receipts = state.join("documents-uploads");
+    std::fs::create_dir_all(&receipts).unwrap();
+    let ring = crate::front_door_documents::ring(&config).unwrap();
+    let store = kyubi_documents::store::Store::open(&state.join("documents")).unwrap();
+    // Stored, but no reader takes it as what its receipt says (text called a datasheet).
+    let text = b"EXAMPLE plain words, not a datasheet\n";
+    let (refusing, _) = store.put(&ring, text).unwrap();
+    // Not in the store at all (a lost or unreadable copy): it may come back, so it waits.
+    let missing = kyubi_documents::version(b"EXAMPLE bytes never stored\n");
+    for (version, name, kind) in [
+        (&refusing, "example called a datasheet.pdf", "datasheet"),
+        (&missing, "example lost.txt", "logbook"),
+    ] {
+        std::fs::write(
+            receipts.join(format!("{version}.json")),
+            format!(
+                "{{\"version\":\"{version}\",\"name\":\"{name}\",\"kind\":\"{kind}\",\"at_ms\":1}}"
+            ),
+        )
+        .unwrap();
+    }
+    let door = ports(&config);
+    let mut shown = None;
+    for _ in 0..600 {
+        let view = documents(&door, None);
+        let said = |name: &str, word: &str| {
+            view.refused
+                .iter()
+                .any(|r| r.name == name && r.reason.starts_with(word))
+        };
+        if said("example called a datasheet.pdf", "refused:")
+            && said("example lost.txt", "waiting:")
+            && !receipts.join(format!("{refusing}.json")).exists()
+        {
+            shown = Some(view);
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let view = shown.unwrap_or_else(|| panic!("{:?}", documents(&door, None).refused));
+    assert!(view.documents.is_empty());
+    // The one that may still seal keeps its receipt.
+    assert!(receipts.join(format!("{missing}.json")).exists());
+}
+
+#[test]
 fn an_upload_without_data_keys_is_refused_and_nothing_is_kept() {
     // Audit N03: no plaintext staging copy while the site cannot encrypt.
     use api::Uploads as _;
