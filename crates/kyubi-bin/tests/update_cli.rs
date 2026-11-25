@@ -74,9 +74,13 @@ fn site(health_seconds: u64) -> Site {
 fn signed(site: &Site, version: &str, healthy: bool) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let status = if healthy {
-        "printf '{\"phase\":\"running\",\"at_ms\":%s,\"instance\":424242}' \"$(date +%s%3N)\"; exit 0"
+        let python = std::env::var("KYUBI_TEST_PLUGIN_PYTHON").unwrap();
+        let python = python.replace('\'', "'\"'\"'");
+        format!(
+            "'{python}' -c 'import json,time; print(json.dumps({{\"phase\":\"running\",\"at_ms\":time.time_ns()//1000000,\"instance\":424242}}))'; exit 0"
+        )
     } else {
-        "exit 1"
+        "exit 1".into()
     };
     let script =
         format!("#!/bin/sh\nif [ \"$1\" = status ]; then {status}; fi\necho \"ran {version}\"\n");

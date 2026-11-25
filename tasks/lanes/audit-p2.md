@@ -43,3 +43,17 @@ Port the idea and its tests onto today's main; never merge the old branch. One b
 | finding-files | Finding named files and missing-information proposals (policy and word lists as pack data) |
 | schema-formula-link | Formula groups (members_where), refusing a ratio averaged over members, record inputs filtered by field (OTIF per customer), schema computed fields, explain and replay (known-holes 15b) |
 | rule-history-ui | Rules › History: why a version is as it is, compare any two, go back with approval; screenshots in the v27 style |
+
+## Result — N07 (BUILT)
+Commit: code verified at `53ba1de2`; the final branch commit adds this Result only.
+Cause: `packaging/helm/templates/statefulset.yaml:68–82` used retained status/TCP reachability as runtime health.
+Fix: opt-in bounded loopback probes observe the current role owner, progress and evidence storage; startup, liveness and readiness have separate meanings. Full/corrupt storage stays visibly blocked, not a restart loop.
+Tests: current CLI, readable stopped snapshot, stale/killed owner, recovery, healthy idle, unavailable copy store, volume/cancellation/admission and malformed/oversized frames; normal callers and WAL format retained.
+Old-code red: the original chart fails the new status-probe assertion; the old lease implementation fails the deterministic copied-descriptor regression. New typed probe tests include positive controls; not every new test was separately executed on an old binary.
+Check output: `== fmt: ok`; `== clippy: ok`; `== architecture: ok`; `== tests: ok`.
+`AFFECTED RUN PASSED: base origin/main, 119 crates, head 53ba1de2` — `powershell -ExecutionPolicy Bypass -File mini-check.ps1`, on the Mac mini.
+Chart: installed pinned Helm lints/renders both roles and refuses 12 invalid configurations; `CHART CHECK PASSED`.
+Gate prerequisites: explicitly release a lease despite copied descriptors; replace GNU-only fixture time with the declared Python clock; provision the existing pinned DuckDB fixture on the mini. Focused base 124, filesystem 10, updater 6 and Parquet 1 passed; no expectation or timeout relaxed.
+Load/security: excess connections/frames refuse under configured budgets; cancellation keeps the storage permit until actual completion; stopped/malformed listeners never fall back to cached status. Regression coverage is in `kyubi-process` health, runtime CLI, WAL writer and Nexo tests.
+Tutorial: `docs/tutorials/048-runtime-probes.md`.
+Limits: native checks ran on macOS; Windows/Linux execution and a real Kubernetes deployment were not run here. No live plant or evidence data changed.

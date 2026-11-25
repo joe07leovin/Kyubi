@@ -51,7 +51,16 @@ secretRefs: []
 stopSeconds: {stop_seconds}
 
 probes:
-  # `kyubi status` answers from the log and the settings; it fails when Kyubi cannot read them.
+  # Current runtime only: startup recovery, liveness progress, readiness durable storage.
+  port: 9473
+  settingsBytes: 8192
+  frameBytes: 1024
+  deadlineMs: 5000
+  progressMs: 60000
+  connections: 2
+  storageReserveBytes: 1048576
+  startupPeriodSeconds: 10
+  startupFailureThreshold: 60
   periodSeconds: 30
   timeoutSeconds: 20
   failureThreshold: 3
