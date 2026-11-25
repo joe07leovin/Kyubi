@@ -280,6 +280,26 @@ impl<T: KokonoeTransport> SparkplugPublisher<T> {
         })
     }
 
+    /// The data messages a delivery of `envelopes` would publish, made by the delivering face
+    /// and encoder on a copy: nothing is published and no `seq` is spent. Topic and the
+    /// encoded payload, in order.
+    pub fn dry_run(&self, envelopes: &[Envelope]) -> Vec<(String, Vec<u8>)> {
+        let mut face = self.face.clone();
+        envelopes
+            .iter()
+            .filter_map(|envelope| face.data(envelope))
+            .map(|message| (message.topic, encode(&message.payload)))
+            .collect()
+    }
+    /// Each metric's name by its alias (data messages carry the alias only).
+    pub fn metric_names(&self) -> std::collections::BTreeMap<u64, String> {
+        self.face
+            .map()
+            .metrics()
+            .into_iter()
+            .map(|(_, def)| (def.alias(), def.name().to_owned()))
+            .collect()
+    }
     /// Replace the retained context birth set, rebuilt from sealed cache evidence.
     pub fn set_context(&mut self, messages: Vec<(String, Vec<u8>)>) {
         self.context_messages = messages;

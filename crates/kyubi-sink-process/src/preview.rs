@@ -130,6 +130,28 @@ pub fn influx(text: &str, lines: &[MappedLine]) -> Vec<PreviewPiece> {
     out
 }
 
+/// A message body as sent: JSON (an object) laid out as [`json`] does, with each line's key
+/// marked; any other body by its size and its first bytes in hex (a sealed record is binary).
+#[must_use]
+pub fn body(bytes: &[u8], lines: &[MappedLine], shown_bytes: usize) -> Vec<PreviewPiece> {
+    if let Ok(value @ Value::Object(_)) = serde_json::from_slice::<Value>(bytes) {
+        return json(&value, lines);
+    }
+    let mut out = Vec::new();
+    let hex: String = bytes
+        .iter()
+        .take(shown_bytes)
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let rest = if bytes.len() > shown_bytes {
+        "\u{2026}"
+    } else {
+        ""
+    };
+    push(&mut out, format!("{} bytes: {hex}{rest}\n", bytes.len()));
+    out
+}
+
 /// One item.
 #[must_use]
 pub fn item(place: impl Into<String>, pieces: Vec<PreviewPiece>) -> PreviewItem {

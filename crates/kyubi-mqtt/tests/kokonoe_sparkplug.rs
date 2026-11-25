@@ -1884,3 +1884,36 @@ mod read_back {
         );
     }
 }
+
+/// Will send: the delivering face and encoder on a copy; nothing is published, no seq spent,
+/// and the bytes read back as the data messages the next turn publishes.
+#[tokio::test]
+async fn a_dry_run_encodes_what_would_be_published_without_publishing() {
+    let (mut store, envs) = sealed_log(records()).await;
+    let fake = Fake::default();
+    let dir = tempfile::tempdir().unwrap();
+    let mut p = open(&fake, &dir);
+    // Connected and born, nothing of the records published yet.
+    fake.broker.lock().unwrap().hold_acks = true;
+    let before = fake.sent().len();
+    let dry = p.dry_run(&envs);
+    let again = p.dry_run(&envs);
+    assert_eq!(dry, again, "a dry run spends no seq");
+    assert_eq!(fake.sent().len(), before, "nothing published");
+    assert!(!dry.is_empty() && dry.iter().all(|(t, _)| t.contains("DDATA")));
+    for _ in 0..3 {
+        p.turn(&mut store).await;
+    }
+    let published: Vec<_> = fake
+        .sent()
+        .into_iter()
+        .filter(|(t, _, _)| t.contains("DDATA"))
+        .collect();
+    assert_eq!(published.len(), dry.len());
+    for ((topic, bytes), (sent_topic, sent, _)) in dry.iter().zip(&published) {
+        assert_eq!(topic, sent_topic);
+        let read = from_proto(&sparkplug_proto::decode(bytes).unwrap());
+        assert_eq!(read.metrics[0].value, sent.metrics[0].value);
+    }
+    assert!(!p.metric_names().is_empty());
+}
