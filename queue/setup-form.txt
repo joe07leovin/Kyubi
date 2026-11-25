@@ -1,2 +1,1 @@
-main-work/plc-file-view
 main-work/kind-proposals

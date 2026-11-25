@@ -1,2 +1,1 @@
-main-work/n05-secret-key
 main-work/n06-job-admission
