@@ -56,6 +56,7 @@ import type {
   RuleChange,
   RulesView,
   RuleView,
+  RuleMomentView,
   RelationshipsView,
   LinkProposalsView,
   LinkDraftView,
@@ -272,6 +273,11 @@ export class Client {
 
   rule(id: string, signal: AbortSignal | null = null): Promise<RuleView> {
     return this.look({ operation: 'rule', id }, d.ruleView, signal);
+  }
+
+  /** The readings Kyubi kept between two times, to copy into a rule test. */
+  ruleMoment(fromMs: number, toMs: number, signal: AbortSignal | null = null): Promise<RuleMomentView> {
+    return this.look({ operation: 'rule_moment', from_ms: fromMs, to_ms: toMs }, d.ruleMomentView, signal);
   }
 
   schemas(signal: AbortSignal | null = null): Promise<SchemasView> {

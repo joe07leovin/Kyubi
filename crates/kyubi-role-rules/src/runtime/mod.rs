@@ -5,6 +5,7 @@ pub(crate) mod live;
 mod model;
 pub(crate) mod plans;
 pub(crate) mod standby;
+pub(crate) mod trial;
 
 pub(crate) use host::Host;
 
@@ -21,6 +22,9 @@ pub(crate) struct Settings {
     pub(crate) replay_days: u32,
     /// How much is read back at once and in all.
     pub(crate) reads: Reads,
+    /// A rule version's stored tests; a site file from before them takes the shipped ones.
+    #[serde(default = "shipped_tests")]
+    pub(crate) tests: Tests,
     /// The rules engine's bounds.
     pub(crate) policy: Policy,
     /// How much promotion exports, checks and receives; a site file from before it takes the
@@ -75,6 +79,24 @@ impl Reads {
         #[expect(clippy::expect_used, reason = "a nonzero u32 is always a valid page")]
         kyubi_core::Limit::new(self.page_records.get()).expect("a nonzero page")
     }
+}
+
+/// The bounds on a rule version's stored tests.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Tests {
+    /// Tests one version keeps, at most.
+    pub(crate) cases: usize,
+    /// Readings one test holds, at most.
+    pub(crate) readings_per_case: usize,
+    /// Readings copied from a real moment at once, at most.
+    pub(crate) moment_readings: usize,
+    /// The longest real moment that is copied, in milliseconds.
+    pub(crate) moment_ms: i64,
+}
+
+fn shipped_tests() -> Tests {
+    Settings::shipped().tests
 }
 
 /// The site's settings, else the shipped ones, for a reader that must not fail on them. A site

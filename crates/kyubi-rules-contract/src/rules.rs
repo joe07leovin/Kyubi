@@ -501,6 +501,15 @@ fields!(RuleRunState {
 
 fields!(RuleOffer { rule_id: RuleId, version: u32, sites: Vec<SiteId>, by: String, at_ms: i64 });
 
+fields!(RuleTests {
+    rule_id: RuleId,
+    version: u32,
+    canonical: Bytes,
+    tests_digest: Hash32,
+    by: String,
+    at_ms: i64
+});
+
 fields!(RulesPackRevision { edition: String, previous: Option<Hash32>, units: Vec<Unit>, attribute_units: Vec<AttributeUnit>, kind_values: Vec<KindValue>, state_maps: Vec<StateMap>, digest: Hash32 });
 
 /// Rules-only record union. Its variants retain their shared RecordType codes.
@@ -540,6 +549,9 @@ pub enum RulesRecord {
     RuleRunState(RuleRunState),
     /// An approved version offered to other sites.
     RuleOffer(RuleOffer),
+    /// The tests a rule version must pass: canonical JSON; its digest is the version's
+    /// `tests_digest`.
+    RuleTests(RuleTests),
 }
 impl RulesRecord {
     /// The kind this record is sealed as, by its name in the kinds table.
@@ -562,6 +574,7 @@ impl RulesRecord {
             Self::RuleDecision(_) => "RuleDecision",
             Self::RuleRunState(_) => "RuleRunState",
             Self::RuleOffer(_) => "RuleOffer",
+            Self::RuleTests(_) => "RuleTests",
         }
     }
     /// The only log kind in which this record belongs.
@@ -602,6 +615,7 @@ impl RulesRecord {
             Self::RuleDecision(v) => v.put(enc),
             Self::RuleRunState(v) => v.put(enc),
             Self::RuleOffer(v) => v.put(enc),
+            Self::RuleTests(v) => v.put(enc),
         }
     }
     pub(crate) fn decode(kind: &str, dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
@@ -626,6 +640,7 @@ impl RulesRecord {
             "RuleDecision" => Self::RuleDecision(Wire::get(dec)?),
             "RuleRunState" => Self::RuleRunState(Wire::get(dec)?),
             "RuleOffer" => Self::RuleOffer(Wire::get(dec)?),
+            "RuleTests" => Self::RuleTests(Wire::get(dec)?),
             _ => return Err(invalid(Refusal::RecordType).into()),
         };
         value.validate()?;
@@ -730,6 +745,21 @@ impl RulesRecord {
                 }
                 principal(&v.by)?;
                 ordered(v.sites.iter().map(SiteId::as_str))?;
+            }
+            Self::RuleTests(v) => {
+                if v.version == 0 {
+                    return Err(invalid(Refusal::DefinitionVersion));
+                }
+                principal(&v.by)?;
+                matching(v.tests_digest, tests_digest(&v.canonical.0))?;
+                // A JSON list in canonical form; its contents are read by the rules role.
+                let parsed: serde_json::Value = serde_json::from_slice(&v.canonical.0)
+                    .map_err(|e| RulesError::Json(JsonCause(std::sync::Arc::new(e))))?;
+                let canonical = serde_json::to_vec(&parsed)
+                    .map_err(|e| RulesError::Json(JsonCause(std::sync::Arc::new(e))))?;
+                if !parsed.is_array() || canonical != v.canonical.0 {
+                    return Err(invalid(Refusal::CanonicalJson));
+                }
             }
             _ => {}
         }
@@ -918,6 +948,7 @@ impl kyubi_core::RecordKind for RulesRecord {
         "RuleDecision",
         "RuleRunState",
         "RuleOffer",
+        "RuleTests",
     ];
     /// A sink takes rules records only when it declares the rules capability and speaks this
     /// version; otherwise the delivery is refused (and a rules log is not opened).

@@ -199,7 +199,25 @@ fn samples() -> serde_json::Value {
         LookQuery::Rule {
             id: name("hot-tank"),
         },
+        LookQuery::RuleMoment {
+            from_ms: 1_000,
+            to_ms: 61_000,
+        },
     ];
+    let test_reading = RuleTestReading {
+        device: "tank-plc".into(),
+        adapter: "modbus".into(),
+        address: "40001".into(),
+        encoding: "f32be".into(),
+        at_ms: 1_000,
+        value: "82.5".into(),
+    };
+    let test_case = RuleTestCase {
+        name: "night shift overheat".into(),
+        why: "TK-201 ran hot on 12 March and nobody was told".into(),
+        readings: vec![test_reading.clone()],
+        expect: RuleTestExpect::Fires,
+    };
     let summary = RuleSummary {
         id: "hot-tank".into(),
         name: "Hot tank".into(),
@@ -232,6 +250,23 @@ fn samples() -> serde_json::Value {
         only_if: vec![],
         then: vec![card("raise a flag: high temperature")],
         would_have_fired: None,
+        tests: vec![
+            RuleTestResult {
+                case: test_case.clone(),
+                outcome: RuleTestOutcome::Passed,
+                fired_at_ms: vec![1_000],
+                note: None,
+            },
+            RuleTestResult {
+                case: RuleTestCase {
+                    expect: RuleTestExpect::Quiet,
+                    ..test_case.clone()
+                },
+                outcome: RuleTestOutcome::NotRun,
+                fired_at_ms: vec![],
+                note: Some("the site's model is not in the readings Kyubi keeps yet".into()),
+            },
+        ],
         proposed: Some(RuleProposed {
             version: 2,
             asked: "Flag tank TK-201 above 85 degrees Celsius".into(),
@@ -468,8 +503,9 @@ fn samples() -> serde_json::Value {
         ],
         "rules": RulesView { view: digest(), items: vec![summary, RuleSummary { id: "low-level".into(), name: "Low level".into(), state: RuleState::Draft, since_ms: None, summary: "For each tank, flag when level is below 5 %".into(), cross_site: false, waiting: false, waiting_for: Vec::new() }, RuleSummary { id: "pt-205-high".into(), name: "PT-205 high".into(), state: RuleState::Waiting, since_ms: Some(1_800_000_000_000), summary: "Flag PT-205 above 6 bar".into(), cross_site: false, waiting: false, waiting_for: vec!["PT-205".into()] }] },
         "rule": rule,
+        "rule_moment": RuleMomentView { readings: vec![test_reading], truncated: true },
         "rule_changes": [
-            RuleChange::Pause {}, RuleChange::Resume {}, RuleChange::Send { version: 2 }, RuleChange::Discard { version: 2 }, RuleChange::Restore { version: 1 }, RuleChange::Offer { sites: vec!["Dublin bottling".into()] },
+            RuleChange::Pause {}, RuleChange::Resume {}, RuleChange::Send { version: 2 }, RuleChange::Discard { version: 2 }, RuleChange::Restore { version: 1 }, RuleChange::Offer { sites: vec!["Dublin bottling".into()] }, RuleChange::Tests { version: 2, tests: vec![test_case.clone()] },
         ],
         "rule_change": RuleChangeRequest { resource: RuleResource::Rule, candidate: Artifact { id: name("hot-tank"), digest: digest() }, change: RuleChange::Send { version: 2 } },
         "trend": TrendView { series: vec![TrendSeries { signal: SignalRef { source: "press-1".into(), address: "D:100".into() }, width_ms: 60_000, buckets: vec![TrendBucket(1_800_000_000_000, -1.5, 41.25, 20.5, 40.0, 6), TrendBucket(1_800_000_120_000, 2.0, 3.0, 2.5, 3.0, 2)] }] },
