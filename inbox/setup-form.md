@@ -16,3 +16,12 @@
 - The PLC file view's Kind column (from the approved mock) now shows each machine's proposed kind from the kind proposals look: how sure, the strongest reason, and Decide opening Decisions › Kinds; what would decide it when nothing does; the confirmed kind otherwise.
 - AFFECTED RUN PASSED: base origin/main, 70 crates, head 89718c30
 - Waiting on: seed-ontology on main, for ont-001 as the single source.
+
+## 2026-11-25 QUESTION ont-001 as the single source for schema-pack cards
+Checked against seed-ontology (e850754b; still not on main):
+- Machine types: ISA-95 and ISA-88 card types all exist as ont-001 classes (pump, tank, valve, motor, conveyor, reactor, mixer). ISA-5.1's (Transmitter, Controller, Switch) do not.
+- Measures: deriving each card's list from ont-001 gives pump ~50 advisory measures (bearing-temperature, sound-power-level, …) and nothing for valve, motor or conveyor (no rules for them yet). Card measures missing from ont-001: command, current (seed: electric-current), load, value, status, setpoint, output, mode.
+Options:
+A) Cards keep a short starter list, but every type must be an ont-001 class and every measure an ont-001 measure (a test refuses anything else). References only, no copied definitions. Needs ont-001 to gain the missing words (transmitter, controller, switch; command, load, value, status, setpoint, output, mode) — vocabulary, no rules.
+B) Cards name types only; measures come from ont-001's rules. That needs signed-off rules for valve, motor, conveyor, etc., which the seed lane says must stay draft until an OT engineer confirms; until then the set-up preview would show no measures.
+Recommend A. ont-001 is the seed lane's generated output, though: should I add the missing words in context/dictionary/ont-001.toml myself (on a branch from seed-ontology), or should the seed lane add them?
