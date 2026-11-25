@@ -18,6 +18,7 @@ use std::path::Path;
 pub(crate) fn canonical(cases: &[api::RuleTestCase]) -> Result<Vec<u8>, api::Error> {
     serde_json::to_value(cases)
         .and_then(|v| serde_json::to_vec(&v))
+        // shape: test cases that cannot be written as JSON.
         .map_err(|_| api::Error::InvalidRequest)
 }
 
@@ -42,7 +43,7 @@ pub(crate) fn check(cases: &[api::RuleTestCase], bounds: Tests) -> Result<(), ap
             || !plain(&case.why)
             || !names.insert(case.name.as_str())
         {
-            return Err(api::Error::InvalidRequest);
+            return Err(api::Reason::RuleTestInvalid.into());
         }
         if case.readings.len() > bounds.readings_per_case {
             return Err(api::Error::Budget);
@@ -51,7 +52,7 @@ pub(crate) fn check(cases: &[api::RuleTestCase], bounds: Tests) -> Result<(), ap
             || case.readings.windows(2).any(|w| w[1].at_ms < w[0].at_ms)
             || case.readings.iter().any(|r| reading(r).is_none())
         {
-            return Err(api::Error::InvalidRequest);
+            return Err(api::Reason::RuleTestInvalid.into());
         }
     }
     Ok(())
@@ -256,7 +257,7 @@ pub(crate) fn moment(
 ) -> Result<api::RuleMomentView, api::Error> {
     let settings = Settings::load(config).map_err(|_| api::Error::Unavailable)?;
     if to_ms < from_ms || to_ms.saturating_sub(from_ms) > settings.tests.moment_ms {
-        return Err(api::Error::InvalidRequest);
+        return Err(api::Reason::SpanInvalid.into());
     }
     let Some((_, reader)) = live::raw_log(config) else {
         return Ok(api::RuleMomentView {
@@ -349,21 +350,33 @@ mod tests {
         let refused = |cases: &[api::RuleTestCase]| check(cases, bounds).unwrap_err();
         assert_eq!(
             refused(&[good.clone(), good.clone()]),
-            api::Error::InvalidRequest
+            api::Error::Refused(api::Reason::RuleTestInvalid)
         );
         let mut unnamed = good.clone();
         unnamed.name = " ".into();
-        assert_eq!(refused(&[unnamed]), api::Error::InvalidRequest);
+        assert_eq!(
+            refused(&[unnamed]),
+            api::Error::Refused(api::Reason::RuleTestInvalid)
+        );
         let mut why = good.clone();
         why.why = String::new();
-        assert_eq!(refused(&[why]), api::Error::InvalidRequest);
+        assert_eq!(
+            refused(&[why]),
+            api::Error::Refused(api::Reason::RuleTestInvalid)
+        );
         let backwards = case("back", vec![at(2, "i64be", "70"), at(1, "i64be", "90")]);
-        assert_eq!(refused(&[backwards]), api::Error::InvalidRequest);
+        assert_eq!(
+            refused(&[backwards]),
+            api::Error::Refused(api::Reason::RuleTestInvalid)
+        );
         let text = case("text", vec![at(1, "utf8", "hot")]);
-        assert_eq!(refused(&[text]), api::Error::InvalidRequest);
+        assert_eq!(
+            refused(&[text]),
+            api::Error::Refused(api::Reason::RuleTestInvalid)
+        );
         assert_eq!(
             refused(&[case("none", Vec::new())]),
-            api::Error::InvalidRequest
+            api::Error::Refused(api::Reason::RuleTestInvalid)
         );
         let small = Tests {
             cases: 1,

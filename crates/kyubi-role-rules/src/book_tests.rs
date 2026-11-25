@@ -148,7 +148,7 @@ fn an_asked_rule_waits_is_approved_by_another_person_then_paused_and_restored() 
             "supervisor",
             &change(&paused.view, api::RuleChange::Restore { version: 2 })
         ),
-        Err(api::Error::InvalidRequest)
+        Err(api::Error::Refused(api::Reason::RuleState))
     );
     Kept.record(
         &kyubi_collector::definitions_log::Writing::definitions(&config),
@@ -224,7 +224,10 @@ fn hostile_ids_unknown_versions_and_bad_offers_are_refused_before_anything_is_wr
     assert_ne!(head, head_now);
     for (id, wanted) in [
         ("other", api::Error::NotFound),
-        (&*"x".repeat(300), api::Error::InvalidRequest),
+        (
+            &*"x".repeat(300),
+            api::Error::Refused(api::Reason::RuleNameInvalid),
+        ),
     ] {
         let mut bad = change(&view.view, api::RuleChange::Pause {});
         bad.candidate.id = api::Name::new(id).unwrap();
@@ -273,7 +276,7 @@ fn hostile_ids_unknown_versions_and_bad_offers_are_refused_before_anything_is_wr
                 ),
                 3
             ),
-            Err(api::Error::InvalidRequest),
+            Err(api::Error::Refused(api::Reason::SitesInvalid)),
             "{sites:?}"
         );
     }
@@ -289,7 +292,7 @@ fn hostile_ids_unknown_versions_and_bad_offers_are_refused_before_anything_is_wr
                 &change(&view.view, again),
                 3
             ),
-            Err(api::Error::InvalidRequest)
+            Err(api::Error::Refused(api::Reason::RuleState))
         );
     }
     assert_eq!(
@@ -306,7 +309,7 @@ fn hostile_ids_unknown_versions_and_bad_offers_are_refused_before_anything_is_wr
             b"id: ../../etc",
             4
         ),
-        Err(api::Error::InvalidRequest)
+        Err(api::Error::Refused(api::Reason::RuleTextInvalid))
     );
     assert_eq!(
         Kept.propose(
@@ -316,7 +319,7 @@ fn hostile_ids_unknown_versions_and_bad_offers_are_refused_before_anything_is_wr
             RULE.as_bytes(),
             4
         ),
-        Err(api::Error::InvalidRequest)
+        Err(api::Error::Refused(api::Reason::TooLong))
     );
     assert_eq!(Book::read(&config).unwrap().view(), head_now);
 }
@@ -716,6 +719,6 @@ fn kyubi_holds_a_rule_for_its_tags_starts_it_once_they_exist_and_leaves_a_person
             &["a, b".to_owned()],
             10
         ),
-        Err(api::Error::InvalidRequest)
+        Err(api::Error::Refused(api::Reason::ValueNotPlain))
     );
 }

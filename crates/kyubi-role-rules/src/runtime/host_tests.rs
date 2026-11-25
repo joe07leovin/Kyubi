@@ -420,7 +420,7 @@ fn a_version_whose_tests_do_not_all_pass_is_not_approved_and_its_tests_go_into_i
     let send = change(failed.view, api::RuleChange::Send { version: 1 });
     assert_eq!(
         book.record(&log(), "supervisor", &send, T0 + 2),
-        Err(api::Error::InvalidRequest)
+        Err(api::Error::Refused(api::Reason::RuleTestsFail))
     );
     assert!(definitions(&config).is_empty());
 
@@ -443,7 +443,7 @@ fn a_version_whose_tests_do_not_all_pass_is_not_approved_and_its_tests_go_into_i
     assert_eq!(running.tests.len(), 2);
     assert_eq!(
         book.check(&config, "engineer", &tests(&running, Vec::new())),
-        Err(api::Error::InvalidRequest)
+        Err(api::Error::Refused(api::Reason::RuleState))
     );
 }
 
@@ -503,10 +503,10 @@ fn a_real_moment_is_the_readings_kept_between_two_times_and_a_longer_one_is_refu
     let hour = Settings::shipped().tests.moment_ms;
     assert_eq!(
         book.moment(&config, T0, T0 + hour + 1),
-        Err(api::Error::InvalidRequest)
+        Err(api::Error::Refused(api::Reason::SpanInvalid))
     );
     assert_eq!(
         book.moment(&config, T0 + 1, T0),
-        Err(api::Error::InvalidRequest)
+        Err(api::Error::Refused(api::Reason::SpanInvalid))
     );
 }
