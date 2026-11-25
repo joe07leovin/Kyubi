@@ -37,6 +37,7 @@ Push: `git push origin main-work/audit-n<NN>` (GitHub). The architect reviews an
 Port the idea and its tests onto today's main; never merge the old branch. One branch each: main-work/port-<name>.
 | Old branch | What to bring |
 |---|---|
+| ask-local | Local Ask model benchmark (examples, held-out set, measured scores) and its Ask HTTP changes. It breaks today's main: a new process-wide static (`STARTED` in kyubi-ask) the architecture test forbids, plus a build error. Pass the state in from the composition root instead |
 | iec104-audit-fix | An unknown ASDU carries its CASDU and IOAs; loss is reported when an unknown type hits a selected point (main drops it silently, kyubi-iec104/src/package.rs) |
 | finding-devices | Finding devices on the plant network, behind the Sources "Scan" button: generic over adapters, bounded, read-only, refusing public ranges unless allowed |
 | finding-files | Finding named files and missing-information proposals (policy and word lists as pack data) |
