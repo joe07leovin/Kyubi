@@ -1,14 +1,14 @@
 # Cloud walk, 2026-11-25: a fresh box to typed rows in PostgreSQL
 
 The whole flow on the real engine and the real web screens, driven by the repo's Cypress with no
-`cy.intercept`. Branch `main-work/cloud-walk`: `origin/main-work/ready-core` (2087c9e9) plus
-`main-work/naming-proposals`' two commits (a6c6a247 "Names: propose levels, measures and units for
-slash-path tags", 2a5b52fc "Set-up: the signed schema choice reaches Site › Tags"), cherry-picked in
-that order. No product code was changed.
+`cy.intercept`. **Second walk, on main** (e997b7bd: ready-core, naming proposals, the placing fix,
+relationships, SQL current tables, rule tests, source connect, the UX branches, the mqtt golden fix)
+**plus main-work/setup-defaults** (044b1a43), a fix this walk found.
 
-**Result: 13 of 18 steps pass. Steps 12 to 16 fail.** Site › Tags proposes no level, placing is
-refused, Names has no proposal, and so no machines. Readings flow end to end: 770 typed rows of
-the 5 points reached PostgreSQL. The same 13/5 split came out of two runs in a row.
+**Result: 18 of 18 steps pass.** Site › Tags proposes the levels (Area, Equipment, Signal), the 4
+tags that fit are placed, Model › Names proposes the fifth, a person completes and confirms it,
+Model › Plant shows 3 machines in 2 places, Site › Out flows, and PostgreSQL holds typed rows for
+all 5 points. The first walk (13 of 18, below the table) is kept for comparison.
 
 ## The world (all local, test data only)
 
@@ -24,7 +24,42 @@ The real plant broker was tried first, at the owner's request, and could not be 
 session's proxy carries HTTPS on port 443 only, and MQTT over TLS on 8883 is not supported through
 it. Nothing was received or published. The real-plant check stays on the owner's laptop.
 
-## Steps
+## Steps (second walk)
+
+| # | Step | Result | What was seen |
+|---|---|---|---|
+| 01 | First run: one-time code, admin | pass | As before. |
+| 02 | First run: recovery key | pass | As before. |
+| 03 | Set-up: site name | pass | "Example Plant". |
+| 04 | Set-up: ISA-95 | pass | ISA-95 card. |
+| 05 | Source: MQTT and Sparkplug B added | pass | mqtt-1, "Not tested". **The adapter card's version ("v0.1.0 · installed") is squeezed to one character per line** in some runs (seen in earlier runs of this walk, not in these captures). |
+| 06 | Source: browse, choose all points | pass | All five points listed with no births. **The source's edit panel sometimes closes by itself** while the draft is read again, and the Choose points button is replaced continuously while it is open (a click queued on it misses); the walk opens it again and presses the button on the page at that moment (said in the run's log). |
+| 07 | Source: test | pass | 5 of 5 channels in about 1 s. |
+| 08 | Set-up: Tag names step | pass | 5 points to read. |
+| 09 | Output: Postgres added and checked | pass | "Settings checked". **On main alone this step failed**: "Username reference: A value is required". The check before starting a package (6175ca9c) read only typed values, so a required field left at its default (`env:KYUBI_DATABASE_USER`) looked empty although the package takes the default. Fixed in **main-work/setup-defaults** (044b1a43), with a test that fails without it. |
+| 10 | Check and sign | pass | Ticks "I reviewed this draft revision" (new on main, UX-10), then "Sign and start". |
+| 11 | Site › In: values | pass | Flowing; numbers with their time and age. |
+| 12 | Site › Tags: proposed levels | **pass** | Proposed: Area ("its values are named like the level: AREA3", high), Equipment ("2 different values, the most of any part", low), Signal ("the last part of every name", high). Levels offered: Site, Area, Process unit, Equipment, Signal (place levels only). **The Signal card's measure fields overlap** ("actuDayRunTime" over "busVoltage", empty meaning boxes); reported separately and being fixed. |
+| 13 | Site › Tags: place | **pass** | "4 tags placed." (it reads "0 tags placed." for a moment first). The fifth, `AREA5/pHValue`, has 2 parts and waits for a look. |
+| 14 | Model › Names: proposals | **pass** | The fifth tag proposed: "Area: AREA5 · Signal: ph-value · Measures: ph", low confidence. |
+| 15 | Model › Names: confirm | **pass, with a person's value** | Confirming the proposal as it stands is refused: "Missing: `equipment`: required value is empty" (a two-part name has no machine part; Kyubi proposes a name its own check refuses). A person gives the equipment ("pH analyser") and confirms. |
+| 16 | Model › Plant: machines | **pass** | "3 machines in 2 places": area3 › dev1 (3 measures), area5 › dev2, ph-analyser. |
+| 17 | Site › Out: delivered | pass | postgres-1 **"flowing"** (was "not known"), confirmed up to record 229, waiting 0. |
+| 18 | psql: typed rows | pass | `kyubi_evidence_readings`: 210 rows with a typed `f64` value and source time, all 5 points. No model tables: the output's shipped layout writes evidence and readings only. |
+
+## For the builders (second walk)
+
+1. **setup-defaults** (pushed): a field never set is checked with its default.
+2. **Names proposes a name its check refuses** (15): a two-part tag under an area gets no
+   equipment; either propose one (the value's own name, as a person did) or say what is missing in
+   the proposal instead of after Confirm.
+3. **Set-up panel** (06): closes by itself sometimes; its buttons are replaced on every poll.
+4. **Layout**: the adapter card's version squeezed (05/06); the Tags Signal card overlap (12).
+5. "0 tags placed." shown for a moment before the real count (13).
+
+## The first walk (ready-core + naming-proposals, earlier today): 13 of 18
+
+### Steps
 
 | # | Step | Result | What was seen |
 |---|---|---|---|
@@ -49,7 +84,7 @@ it. Nothing was received or published. The real-plant check stays on the owner's
 
 Screenshots: `NN-step.png` beside this file. `results.json` is the run's own pass/fail record.
 
-## For the builders
+### For the builders
 
 1. **Tags proposes no level** (12): bring the level proposer (`kyubi_syntax::roles`, Sparkplug B profile) onto `ready-core`, or rebase `naming-proposals` on a base that has it.
 2. **Placing is refused with no reason** (13): find which check refuses a pattern of 3 positions over metric names whose source name has 6 parts. A likely suspect: the pattern is read from the metric part while placing and storage use the full `Group/SiteA/PLC1/…` name (Postgres has the full name). Also, the refusal should say why.

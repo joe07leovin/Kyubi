@@ -74,11 +74,23 @@ function mqttPacket(type, body) {
 /** The simulated edge node: one MQTT connection that stays open (as an edge node's does), one
  *  DDATA every 500 ms with all five metrics by name, never a birth; QoS 0; a ping every 20 s. */
 function publisher(broker) {
-  const socket = createConnection({ host: '127.0.0.1', port: broker.port });
   const connect = Buffer.concat([mqttString('MQTT'), Buffer.from([4, 0b1100_0010, 0, 60]),
     mqttString('example-edge-node'), mqttString(broker.user), mqttString(broker.password)]);
-  socket.write(mqttPacket(0x10, connect));
-  socket.on('error', (e) => { step(`publisher: ${e.message}`); });
+  let socket = null;
+  let stopped = false;
+  // Connected again whenever the broker closes it (said once each time).
+  const open = () => {
+    if (stopped) return;
+    socket = createConnection({ host: '127.0.0.1', port: broker.port });
+    socket.write(mqttPacket(0x10, connect));
+    socket.on('error', (e) => { step(`publisher: ${e.message}`); });
+    socket.on('close', () => {
+      if (stopped) return;
+      step('publisher: the broker closed the connection; connecting again');
+      setTimeout(open, 500);
+    });
+  };
+  open();
   let seq = 0;
   let n = 0;
   const topic = mqttString(`spBv1.0/${GROUP}/DDATA/${NODE}/${DEVICE}`);
@@ -86,10 +98,10 @@ function publisher(broker) {
     n += 1;
     const payload = sparkplugPayload({ seq, metrics: METRICS.map((m) => ({ name: m.name, datatype: 10, value: m.value(n) })) });
     seq = (seq + 1) % 256;
-    socket.write(mqttPacket(0x30, Buffer.concat([topic, payload])));
+    if (socket !== null && !socket.destroyed) socket.write(mqttPacket(0x30, Buffer.concat([topic, payload])));
   }, 500);
-  const ping = setInterval(() => { socket.write(Buffer.from([0xc0, 0])); }, 20000);
-  return { stop: () => { clearInterval(timer); clearInterval(ping); socket.end(Buffer.from([0xe0, 0])); } };
+  const ping = setInterval(() => { if (socket !== null && !socket.destroyed) socket.write(Buffer.from([0xc0, 0])); }, 20000);
+  return { stop: () => { stopped = true; clearInterval(timer); clearInterval(ping); socket?.end(Buffer.from([0xe0, 0])); } };
 }
 
 export function database() {
