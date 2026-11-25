@@ -68,6 +68,153 @@ pub enum Error {
     /// Audit handoff refused; changes must not proceed.
     #[error("The engine cannot accept the audit record; the result is not confirmed")]
     AuditUnavailable,
+    /// A change refused for a stated reason: a stable code and one plain sentence, never an
+    /// engine diagnostic.
+    #[error("{0}")]
+    Refused(Reason),
+}
+
+/// Why a change was refused: a stable code (its name) and one plain sentence a person can act
+/// on. Fixed vocabulary, like `Error`; no submitted value or engine diagnostic is carried.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Reason {
+    /// A naming pattern the syntax settings refuse.
+    #[error("The naming pattern is not valid: check its separator and each position.")]
+    PatternInvalid,
+    /// A position or cell names a level the schema does not have.
+    #[error("A position or a value names a level this site's schema does not have.")]
+    LevelNotInSchema,
+    /// A place value that is empty, too long or holds control characters.
+    #[error("A place value is empty, too long or holds characters a value cannot have.")]
+    ValueNotPlain,
+    /// A chosen tag that neither fits the pattern nor has a proposed place.
+    #[error("A chosen tag fits neither the pattern nor a place Kyubi proposed for it.")]
+    NotPlaced,
+    /// A level every tag needs is empty.
+    #[error(
+        "A level every tag needs is empty: name a position as it, or give the site's value in set-up."
+    )]
+    RequiredLevelEmpty,
+    /// Tags of one machine give it different machine types.
+    #[error("Tags of one machine give it different machine types: give them one.")]
+    MachineTypeConflict,
+    /// Two tags would get the same place.
+    #[error("Two tags would get the same place: change one of them.")]
+    PlaceReused,
+    /// A place value that is not a valid name.
+    #[error("A place value is not a valid name: use letters, digits and hyphens.")]
+    NameInvalid,
+    /// A tag that is not a configured point of its source.
+    #[error("A tag is not a configured point of its source.")]
+    PointNotConfigured,
+    /// A unit, number or range that is not valid.
+    #[error("A unit, number or range is not valid.")]
+    ValueInvalid,
+    /// A rule of the schema pack refuses the place.
+    #[error("The schema's own rules refuse this place.")]
+    SchemaRule,
+    /// A way of confirming the site does not accept.
+    #[error("This way of confirming is not one this site accepts.")]
+    EvidenceUnknown,
+    /// A way of confirming too weak for the machine type.
+    #[error("This way of confirming is too weak for this machine type: choose a stronger one.")]
+    EvidenceTooWeak,
+    /// A confirmation that needs a change seen in the readings since the question.
+    #[error("This way of confirming needs a change seen in the readings since it was asked.")]
+    EvidenceNotSeen,
+    /// Kyubi's proposal clashes with another tag.
+    #[error("Kyubi's proposal clashes with another tag: correct it instead of confirming.")]
+    ProposalClash,
+    /// A name already confirmed, or a reason missing.
+    #[error("This tag's name cannot change that way: it is confirmed, or a reason is missing.")]
+    NameState,
+    /// More than the site confirms at once.
+    #[error("That is more than this site confirms at once: confirm fewer tags.")]
+    TooLarge,
+    /// A set-up value that is not valid.
+    #[error(
+        "A set-up value is not valid: names use letters, digits, hyphens and dots, and no field may be empty or hold control characters."
+    )]
+    SetupValueInvalid,
+    /// A set-up step that is not ready.
+    #[error("This set-up step is not ready: finish the steps before it first.")]
+    SetupNotReady,
+    /// A rule's name that is not valid.
+    #[error("The rule's name is not a valid name.")]
+    RuleNameInvalid,
+    /// A rule not in the state the change needs.
+    #[error("The rule is not in a state for this change: look at it again.")]
+    RuleState,
+    /// A rule version that cannot run on this site.
+    #[error("This version of the rule cannot run on this site.")]
+    RuleCannotRunHere,
+    /// A rule version whose tests do not all pass.
+    #[error("Not every test of this version passes.")]
+    RuleTestsFail,
+    /// A rule text that is not valid.
+    #[error("The rule's text is not valid.")]
+    RuleTextInvalid,
+    /// Sites to offer a rule to that are not valid.
+    #[error("Name at least one site, each once, with a valid name.")]
+    SitesInvalid,
+    /// A box with no site yet.
+    #[error("This box has no site yet: set one up first.")]
+    NoSite,
+    /// Text longer than allowed.
+    #[error("The text is longer than allowed.")]
+    TooLong,
+    /// A rule test case that is not valid.
+    #[error(
+        "A test case is not valid: each needs its own name, a reason and readings in time order."
+    )]
+    RuleTestInvalid,
+    /// A rule that names machines or measures the site does not have.
+    #[error("The rule names a machine or a measure this site does not have.")]
+    RuleNamesUnknown,
+    /// A time span that is not valid or too long.
+    #[error("The time span is not valid or longer than allowed.")]
+    SpanInvalid,
+}
+impl Reason {
+    /// Every reason, for reply budgets and tests.
+    pub const ALL: &'static [Self] = &[
+        Self::PatternInvalid,
+        Self::LevelNotInSchema,
+        Self::ValueNotPlain,
+        Self::NotPlaced,
+        Self::RequiredLevelEmpty,
+        Self::MachineTypeConflict,
+        Self::PlaceReused,
+        Self::NameInvalid,
+        Self::PointNotConfigured,
+        Self::ValueInvalid,
+        Self::SchemaRule,
+        Self::EvidenceUnknown,
+        Self::EvidenceTooWeak,
+        Self::EvidenceNotSeen,
+        Self::ProposalClash,
+        Self::NameState,
+        Self::TooLarge,
+        Self::SetupValueInvalid,
+        Self::SetupNotReady,
+        Self::RuleNameInvalid,
+        Self::RuleState,
+        Self::RuleCannotRunHere,
+        Self::RuleTestsFail,
+        Self::RuleTextInvalid,
+        Self::SitesInvalid,
+        Self::NoSite,
+        Self::TooLong,
+        Self::RuleTestInvalid,
+        Self::RuleNamesUnknown,
+        Self::SpanInvalid,
+    ];
+}
+impl From<Reason> for Error {
+    fn from(reason: Reason) -> Self {
+        Self::Refused(reason)
+    }
 }
 impl Error {
     /// Complete fixed error vocabulary, also used to admit transport reply budgets.
