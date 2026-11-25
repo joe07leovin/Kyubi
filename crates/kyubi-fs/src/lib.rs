@@ -584,6 +584,38 @@ pub use pinned_text::PinnedText;
 /// Versioned envelope for caller-admitted text pins, not arbitrary filesystem access.
 pub const TEXT_PINS_ENV: &str = "KYUBI_PACKAGE_DATA_V1";
 
+/// Test support: run `take` (take a lock and drop it; `false` when refused) for `run` while
+/// four threads start `true` all the time; how many takes, how many refused.
+#[cfg(all(unix, any(test, feature = "test-support")))]
+#[doc(hidden)]
+pub fn lease_stress(run: std::time::Duration, mut take: impl FnMut() -> bool) -> (u64, u64) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let stop = std::sync::Arc::new(AtomicBool::new(false));
+    let starters: Vec<_> = (0..4)
+        .map(|_| {
+            let stop = stop.clone();
+            std::thread::spawn(move || {
+                while !stop.load(Ordering::Relaxed) {
+                    let _ = std::process::Command::new("true").status();
+                }
+            })
+        })
+        .collect();
+    let (mut taken, mut refused) = (0, 0);
+    let end = std::time::Instant::now() + run;
+    while std::time::Instant::now() < end {
+        taken += 1;
+        if !take() {
+            refused += 1;
+        }
+    }
+    stop.store(true, Ordering::Relaxed);
+    for starter in starters {
+        let _ = starter.join();
+    }
+    (taken, refused)
+}
+
 #[cfg(all(test, unix))]
 #[allow(clippy::unwrap_used)]
 mod lease_tests {
@@ -615,33 +647,29 @@ mod lease_tests {
         again.unwrap();
     }
 
-    /// Stress: owners take and drop one lease again and again while other threads start
-    /// children all the time; every take succeeds.
+    /// Stress (the repro from the review): one thread takes and drops a lease for 5 s while four
+    /// threads start `true` all the time. Nobody else holds it, so no take may be refused.
     #[test]
     fn a_lease_taken_again_and_again_while_children_start_is_never_found_taken() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("mapping.csv");
-        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let starters: Vec<_> = (0..4)
-            .map(|_| {
-                let stop = stop.clone();
-                std::thread::spawn(move || {
-                    while !stop.load(std::sync::atomic::Ordering::Relaxed) {
-                        let _ = Command::new("true").status();
+        let (taken, refused) =
+            super::lease_stress(
+                std::time::Duration::from_secs(5),
+                || match FileLease::acquire(&path) {
+                    Ok(lease) => {
+                        drop(lease);
+                        true
                     }
-                })
-            })
-            .collect();
-        let mut taken = 0;
-        for _ in 0..3_000 {
-            let lease = FileLease::acquire(&path).unwrap();
-            drop(lease);
-            taken += 1;
-        }
-        stop.store(true, std::sync::atomic::Ordering::Relaxed);
-        for s in starters {
-            s.join().unwrap();
-        }
-        assert_eq!(taken, 3_000);
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => false,
+                    Err(e) => panic!("{e}"),
+                },
+            );
+        eprintln!("FileLease: {taken} takes, {refused} refused");
+        assert!(taken > 0);
+        assert_eq!(
+            refused, 0,
+            "{refused} of {taken} takes refused with nobody holding it"
+        );
     }
 }
