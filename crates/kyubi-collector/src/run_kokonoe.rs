@@ -104,6 +104,9 @@ pub struct Pinned {
     owners: kyubi_core::KindOwners,
     /// Only the destinations whose package declares the rules capability (the rules log's).
     rules_only: bool,
+    /// Only these destinations (by connection id), when given: the outputs a derived log's
+    /// owner lists for it.
+    only: Option<std::collections::BTreeSet<String>>,
 }
 impl Pinned {
     /// Pin the destinations, channels and mappings of a configuration.
@@ -130,12 +133,19 @@ impl Pinned {
             policy: Default::default(),
             owners: owners.clone(),
             rules_only: false,
+            only: None,
         })
     }
     /// Keep only the destinations whose package declares the rules capability: the outputs
     /// the rules role attaches to its rules log (rule actions, rule results).
     pub fn rules_only(mut self) -> Self {
         self.rules_only = true;
+        self
+    }
+    /// Keep only these destinations, by connection id: the outputs listed for a derived log
+    /// (formula results). An id no destination has is ignored.
+    pub fn only(mut self, ids: std::collections::BTreeSet<String>) -> Self {
+        self.only = Some(ids);
         self
     }
     /// Keep delivery positions in this folder.
@@ -199,6 +209,13 @@ impl Pinned {
                 .collect()
         } else {
             launches
+        };
+        let launches: Vec<_> = match &self.only {
+            Some(ids) => launches
+                .into_iter()
+                .filter(|launch| ids.contains(launch.connection.id.as_str()))
+                .collect(),
+            None => launches,
         };
 
         ensure!(

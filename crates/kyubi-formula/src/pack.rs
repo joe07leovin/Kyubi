@@ -54,6 +54,10 @@ struct InputFile {
     unit: Option<String>,
     #[serde(default)]
     states: BTreeMap<String, String>,
+    /// The state meanings formulas name, when each site's model says which raw value means
+    /// which (a binding carries the map); in place of `states`.
+    #[serde(default)]
+    meanings: Vec<String>,
     #[serde(default)]
     hold: Option<String>,
     #[serde(default)]
@@ -103,6 +107,9 @@ pub struct Input {
     pub hold_ms: i64,
     /// For a counting-up input (what `delta` and `rate` read).
     pub counter: Option<Counter>,
+    /// The meanings a state input's formulas name when the site's model supplies the raw
+    /// values (each binding carries the map); empty when the pack lists raw values itself.
+    pub meanings: Vec<String>,
 }
 
 /// One checked formula.
@@ -412,6 +419,31 @@ fn input(
         Some(text) => duration(text).map_err(|e| format!("{name}: hold {e}"))?,
         None => settings.hold_ms,
     };
+    if !file.meanings.is_empty() {
+        if file.unit.is_some() || !file.states.is_empty() {
+            return Err(format!(
+                "{name}: an input names meanings, or a unit, or raw states: one of them"
+            ));
+        }
+        if file.meanings.len() > settings.max_meanings {
+            return Err(format!(
+                "{name}: more than {} meanings",
+                settings.max_meanings
+            ));
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for meaning in &file.meanings {
+            if meaning.is_empty() || meaning.chars().count() > settings.name_chars {
+                return Err(format!(
+                    "{name}: a meaning is named, at most {} characters",
+                    settings.name_chars
+                ));
+            }
+            if !seen.insert(meaning) {
+                return Err(format!("{name}: the meaning {meaning} is listed twice"));
+            }
+        }
+    }
     let kind = match (&file.unit, file.states.is_empty()) {
         (Some(_), false) => return Err(format!("{name}: an input has a unit or states, not both")),
         (Some(unit), true) => {
@@ -420,6 +452,7 @@ fn input(
             }
             InputKind::Number(unit.clone())
         }
+        (None, true) if !file.meanings.is_empty() => InputKind::State(BTreeMap::new()),
         (None, true) => InputKind::Number(String::new()),
         (None, false) => {
             if file
@@ -447,6 +480,7 @@ fn input(
         kind,
         hold_ms,
         counter: file.counter,
+        meanings: file.meanings.clone(),
     })
 }
 
@@ -483,8 +517,12 @@ fn formula(
     .map_err(|e| e.to_string())?;
     let mut cost = settings.check_cost;
     let ty = check(&tree, names, units, &mut cost).map_err(|e| e.to_string())?;
-    let Type::Number(found) = ty else {
-        return Err("a formula gives a number".into());
+    // A yes/no formula (a flag) seals 1 or 0, so its unit is 1.
+    let found = match ty {
+        Type::Number(found) => found,
+        Type::Bool if file.unit == "1" => String::new(),
+        Type::Bool => return Err("a yes/no formula has the unit 1".into()),
+        _ => return Err("a formula gives a number".into()),
     };
     let found = if found.is_empty() {
         "1".to_owned()
@@ -535,6 +573,10 @@ fn formula(
                     .u32(u32::try_from(states.len()).unwrap_or(u32::MAX));
                 for (raw, state) in states {
                     enc.text(raw).text(state);
+                }
+                enc.u32(u32::try_from(input.meanings.len()).unwrap_or(u32::MAX));
+                for meaning in &input.meanings {
+                    enc.text(meaning);
                 }
             }
         }

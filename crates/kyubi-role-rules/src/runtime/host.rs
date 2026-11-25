@@ -132,6 +132,10 @@ pub(crate) struct Running {
     outputs: Option<kyubi_collector::run_kokonoe::KokonoeTasks>,
     /// A live reader of the rules log (its writer is the bus's), for the outputs.
     rules: kyubi_wal::WalReader,
+    /// A live reader of the formula results' log, when the site binds formulas.
+    formulas: Option<kyubi_wal::WalReader>,
+    /// The outputs listed for the formula results.
+    formula_outputs: Option<kyubi_collector::run_kokonoe::KokonoeTasks>,
 }
 
 /// The rules log as the bus holds it: the engine's own log, closed on stop.
@@ -250,6 +254,25 @@ impl Running {
         bus.register(Box::new(guard), Box::new(RulesLog(health_log)))
             .map_err(|e| anyhow::anyhow!("{e}"))?;
         bus.govern("health").map_err(|e| anyhow::anyhow!("{e}"))?;
+        // The formula engine, when the site binds formulas: its results in their own log.
+        let formulas = match super::formulas::engine(
+            config,
+            &kyubi_collector::workspace::sources(&channels),
+            log(LogKind::Raw),
+        )? {
+            Some(engine) => {
+                let formulas_dir = super::formulas::packs(config).join("results");
+                std::fs::create_dir_all(&formulas_dir)?;
+                let writer =
+                    WalWriter::<Sealing>::open(wal(&formulas_dir, log(LogKind::Derived), owners)?)
+                        .await?;
+                let reader = writer.reader();
+                bus.register(Box::new(engine), Box::new(RulesLog(writer)))
+                    .map_err(|e| anyhow::anyhow!("{e}"))?;
+                Some(reader)
+            }
+            None => None,
+        };
         let mut running = Self {
             config: config.to_owned(),
             owners: owners.clone(),
@@ -260,6 +283,8 @@ impl Running {
             interval,
             outputs: None,
             rules: rules_reader,
+            formulas,
+            formula_outputs: None,
         };
         running.refresh_readers();
         running
@@ -345,16 +370,44 @@ impl Running {
             &self.owners,
         )?
         .rules_only()
-        .with_credentials(credentials)?
+        .with_credentials(credentials.clone())?
         .build()?;
         self.outputs = Some(kyubi_collector::run_kokonoe::KokonoeTasks::spawn(
             prepared,
             &self.rules,
         ));
+        // The outputs listed for the formula results read their log the same way.
+        let listed = super::formulas::outputs(&self.config)?;
+        if let Some(reader) = &self.formulas
+            && !listed.is_empty()
+        {
+            let prepared = kyubi_collector::run_kokonoe::Pinned::capture(
+                kokonoe,
+                &channels,
+                &configured,
+                &edge,
+                &self.config,
+                &self.owners,
+            )?
+            .only(listed)
+            .with_positions(super::formulas::packs(&self.config).join("positions"))
+            .with_credentials(credentials)?
+            .build()?;
+            self.formula_outputs = Some(kyubi_collector::run_kokonoe::KokonoeTasks::spawn(
+                prepared, reader,
+            ));
+        }
         Ok(())
     }
 
     async fn close(self) -> anyhow::Result<()> {
+        if let Some(outputs) = self.formula_outputs {
+            for (output, report) in outputs.finish().await {
+                if report.is_none() {
+                    tracing::warn!(output = %output, "a formula results output did not stop cleanly");
+                }
+            }
+        }
         if let Some(outputs) = self.outputs {
             for (output, report) in outputs.finish().await {
                 if report.is_none() {
