@@ -383,6 +383,11 @@ pub enum LookQuery {
         /// Maximum documents and passages.
         limit: NonZeroUsize,
     },
+    /// The register map: register proposals with their evidence and state, and kept packs.
+    RegisterMap {
+        /// Maximum proposals.
+        limit: NonZeroUsize,
+    },
     /// The site's schemas.
     Schemas {},
     /// One schema and a page of its names.
@@ -416,7 +421,8 @@ impl LookQuery {
             | Self::NameGroups { limit }
             | Self::UnknownWords { limit, .. }
             | Self::Schema { limit, .. }
-            | Self::Documents { limit, .. } => Some(*limit),
+            | Self::Documents { limit, .. }
+            | Self::RegisterMap { limit } => Some(*limit),
             Self::ReadLog { query } => Some(query.limit),
             // The trend read side applies its own points and signals limits from its settings.
             Self::Trend { .. }
@@ -578,6 +584,8 @@ pub enum LookReply {
     Writes(crate::views::WritesView),
     /// Documents.
     Documents(crate::views::DocumentsView),
+    /// The register map.
+    RegisterMap(crate::views::RegisterMapView),
 }
 impl LookReply {
     /// Whether this reply answers `query`'s kind.
@@ -625,6 +633,7 @@ impl LookReply {
                 | (LookQuery::SyntaxCheck { .. }, Self::Syntax(_))
                 | (LookQuery::Writes {}, Self::Writes(_))
                 | (LookQuery::Documents { .. }, Self::Documents(_))
+                | (LookQuery::RegisterMap { .. }, Self::RegisterMap(_))
         )
     }
     /// Items in the reply's list or page.
@@ -665,6 +674,7 @@ impl LookReply {
             Self::AskSetup(v) => v.owner_steps.len().max(v.upload_types.len()),
             Self::Packages(v) => v.bundled.len().max(v.last.len()),
             Self::Documents(v) => v.documents.len().max(v.passages.len()),
+            Self::RegisterMap(v) => v.proposals.len(),
             Self::Health(_) | Self::Screens(_) | Self::SetupDraft(_) => 0,
         }
     }
@@ -785,8 +795,66 @@ pub struct ContextChange {
     /// A person's edit on that view; None for a prepared candidate.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edit: Option<crate::MappingEdit>,
+    /// A changed register (`registers.change.<id>`): its name and point as the person set them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub register: Option<RegisterEdit>,
+}
+/// A person's change to a proposed register.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RegisterEdit {
+    /// The point's name.
+    pub name: String,
+    /// The point: `table/register/type[/order]`, then `scale n`, `unit u`, `k=meaning`.
+    pub point: String,
+}
+/// What a register-map change asks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RegisterDecision {
+    /// Confirm, change or decline one proposal (document version, line, action).
+    Decide {
+        /// The document version.
+        version: String,
+        /// The proposal's line.
+        line: u32,
+        /// `confirm`, `change` or `decline`.
+        action: &'static str,
+    },
+    /// Keep the confirmed registers as a device-profile pack of this name.
+    KeepPack {
+        /// The pack's name.
+        name: String,
+    },
 }
 impl ContextChange {
+    /// A register-map change: a prepared Model candidate named `registers.confirm.<id>`,
+    /// `registers.change.<id>`, `registers.decline.<id>` (`<id>` is `<version>.<line>`) or
+    /// `registers.keep-pack.<name>`.
+    pub fn register_decision(&self) -> Option<RegisterDecision> {
+        if self.resource != ContextResource::Model {
+            return None;
+        }
+        let id = self.candidate.id.as_str().strip_prefix("registers.")?;
+        if let Some(name) = id.strip_prefix("keep-pack.") {
+            return (!name.trim().is_empty()).then(|| RegisterDecision::KeepPack {
+                name: name.to_owned(),
+            });
+        }
+        let (action, rest) = id.split_once('.')?;
+        let action = match action {
+            "confirm" => "confirm",
+            "change" => "change",
+            "decline" => "decline",
+            _ => return None,
+        };
+        let (version, line) = rest.split_once('.')?;
+        (version.len() == 64 && version.bytes().all(|b| b.is_ascii_hexdigit())).then_some(())?;
+        Some(RegisterDecision::Decide {
+            version: version.to_owned(),
+            line: line.parse().ok()?,
+            action,
+        })
+    }
     /// A confirm or decline of a document version's findings: a prepared Model candidate named
     /// `documents.confirm.<version>` or `documents.decline.<version>`; the version and whether
     /// it confirms.
@@ -894,4 +962,52 @@ pub struct Audit {
     pub phase: Phase,
     /// Decision without submitted bytes.
     pub decision: AuditDecision,
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod register_decision_tests {
+    use super::*;
+
+    fn change(id: &str) -> ContextChange {
+        ContextChange {
+            resource: ContextResource::Model,
+            candidate: Artifact {
+                id: Name::new(id).unwrap(),
+                digest: serde_json::from_value(serde_json::json!("ab".repeat(32))).unwrap(),
+            },
+            edit: None,
+            register: None,
+        }
+    }
+
+    #[test]
+    fn register_changes_name_their_proposal_or_pack() {
+        let v = "cd".repeat(32);
+        assert_eq!(
+            change(&format!("registers.confirm.{v}.7")).register_decision(),
+            Some(RegisterDecision::Decide {
+                version: v.clone(),
+                line: 7,
+                action: "confirm"
+            })
+        );
+        assert_eq!(
+            change("registers.keep-pack.EXAMPLE-EM3").register_decision(),
+            Some(RegisterDecision::KeepPack {
+                name: "EXAMPLE-EM3".into()
+            })
+        );
+        for bad in [
+            format!("registers.erase.{v}.7"),
+            "registers.confirm.abc.7".to_owned(),
+            format!("registers.confirm.{v}.x"),
+            "documents.confirm.x".to_owned(),
+        ] {
+            assert_eq!(change(&bad).register_decision(), None, "{bad}");
+        }
+        let mut mapping = change(&format!("registers.confirm.{v}.7"));
+        mapping.resource = ContextResource::Mapping;
+        assert_eq!(mapping.register_decision(), None);
+    }
 }

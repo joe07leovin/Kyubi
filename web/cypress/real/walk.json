@@ -1,0 +1,335 @@
+[
+ {
+  "say": "first run: the one-time code, the admin",
+  "act": [
+   [
+    "visit",
+    "/#/"
+   ],
+   [
+    "see",
+    "Make the first admin"
+   ],
+   [
+    "label",
+    "One-time code",
+    "$code"
+   ],
+   [
+    "label",
+    "Your name",
+    "Example Admin"
+   ],
+   [
+    "label",
+    "Password",
+    "example correct horse battery"
+   ],
+   [
+    "press",
+    "Next"
+   ]
+  ]
+ },
+ {
+  "say": "first run: the recovery key, shown at once, stored",
+  "act": [
+   [
+    "see",
+    "Save your recovery key"
+   ],
+   [
+    "see",
+    "Recovery key"
+   ],
+   [
+    "tick",
+    "I have stored it somewhere safe"
+   ],
+   [
+    "press",
+    "Next"
+   ]
+  ]
+ },
+ {
+  "say": "set up a site: name",
+  "act": [
+   [
+    "see",
+    "Set up your first site"
+   ],
+   [
+    "press",
+    "Set up a site"
+   ],
+   [
+    "label",
+    "Site name",
+    "Example Plant"
+   ],
+   [
+    "press",
+    "Next: Schema"
+   ],
+   [
+    "see",
+    "2 / 6 \u00b7 Schema"
+   ]
+  ]
+ },
+ {
+  "say": "set up a site: ISA-95",
+  "act": [
+   [
+    "press",
+    "ISA-95"
+   ],
+   [
+    "press",
+    "Next: Sources"
+   ],
+   [
+    "see",
+    "3 / 6 \u00b7 Sources"
+   ]
+  ]
+ },
+ {
+  "say": "sources: MQTT and Sparkplug B on the local TLS broker, test CA uploaded",
+  "act": [
+   [
+    "pressAt",
+    "button[aria-label^=\"Add MQTT and Sparkplug B\"]"
+   ],
+   [
+    "fill",
+    "#new-in-host",
+    "127.0.0.1"
+   ],
+   [
+    "fill",
+    "#new-in-port",
+    "$port"
+   ],
+   [
+    "select",
+    "#new-in-tls",
+    "Yes"
+   ],
+   [
+    "upload",
+    "#new-in-ca_file",
+    "$ca"
+   ],
+   [
+    "fill",
+    "#new-in-topics",
+    "spBv1.0/ExampleGroup/#"
+   ],
+   [
+    "fill",
+    "#new-in-username",
+    "$user"
+   ],
+   [
+    "fill",
+    "#new-in-password",
+    "$password"
+   ],
+   [
+    "press",
+    "Add to site"
+   ],
+   [
+    "see",
+    "Not tested"
+   ],
+   [
+    "gone",
+    "#new-in-host"
+   ]
+  ]
+ },
+ {
+  "say": "choose points: the points the broker has, listed from the set-up draft",
+  "act": [
+   [
+    "pressAt",
+    "button[aria-label=\"Edit mqtt-1\"]"
+   ],
+   [
+    "press",
+    "Choose points"
+   ],
+   [
+    "see",
+    "ExampleGroup/example-node/ExamplePump1/Speed",
+    60
+   ],
+   [
+    "tick",
+    "Read ExampleGroup/example-node/ExamplePump1/Speed"
+   ],
+   [
+    "tick",
+    "Read ExampleGroup/example-node/ExamplePump1/Pressure"
+   ],
+   [
+    "press",
+    "Use the chosen points"
+   ]
+  ]
+ },
+ {
+  "say": "test: a reading arrives",
+  "act": [
+   [
+    "press",
+    "Test"
+   ],
+   [
+    "see",
+    "readings the test of mqtt-1 read",
+    60
+   ]
+  ]
+ },
+ {
+  "say": "tag names, then outputs: a webhook to the local receiver",
+  "act": [
+   [
+    "press",
+    "Next: Tag names"
+   ],
+   [
+    "see",
+    "Tag names"
+   ],
+   [
+    "press",
+    "Next: Outputs"
+   ],
+   [
+    "see",
+    "5 / 6 \u00b7 Outputs"
+   ],
+   [
+    "pressAt",
+    "button[aria-label^=\"Add Webhook\"]"
+   ],
+   [
+    "fill",
+    "#new-out-endpoint",
+    "$webhook"
+   ],
+   [
+    "fill",
+    "#new-out-token",
+    "example-token-1"
+   ],
+   [
+    "press",
+    "Check settings"
+   ],
+   [
+    "see",
+    "Settings checked",
+    60
+   ],
+   [
+    "gone",
+    "#new-out-endpoint"
+   ]
+  ]
+ },
+ {
+  "say": "check and sign",
+  "act": [
+   [
+    "press",
+    "Next: Check and sign"
+   ],
+   [
+    "see",
+    "6 / 6 \u00b7 Check and sign"
+   ],
+   [
+    "press",
+    "Sign and start"
+   ],
+   [
+    "see",
+    "sources and outputs are applied",
+    60
+   ]
+  ]
+ },
+ {
+  "say": "readings visible in Site \u203a In",
+  "act": [
+   [
+    "visit",
+    "/#/site?tab=in"
+   ],
+   [
+    "see",
+    "flowing",
+    60
+   ],
+   [
+    "see",
+    "ExampleGroup/example-node/ExamplePump1/Speed",
+    60
+   ],
+   [
+    "see",
+    "Readings so far"
+   ]
+  ]
+ },
+ {
+  "say": "Site \u203a Tags: the chosen points offered to name, with their pattern",
+  "act": [
+   [
+    "visit",
+    "/#/site?tab=tags"
+   ],
+   [
+    "see",
+    "Your naming pattern",
+    60
+   ],
+   [
+    "see",
+    "2 fit the pattern",
+    60
+   ]
+  ]
+ },
+ {
+  "say": "the webhook receives the site's records",
+  "act": [
+   [
+    "delivered",
+    60
+   ]
+  ]
+ },
+ {
+  "say": "the webhook receives value, point and time for each chosen point",
+  "pending": "outputs receive the site's at-rest Encrypted records (kind 36), so the readable value, point and time stay null even after sparkplug-typed; the core builder's fix; until it lands this step fails",
+  "act": [
+   [
+    "typed",
+    "ExampleGroup/example-node/ExamplePump1/Speed",
+    60
+   ],
+   [
+    "typed",
+    "ExampleGroup/example-node/ExamplePump1/Pressure",
+    60
+   ]
+  ]
+ }
+]

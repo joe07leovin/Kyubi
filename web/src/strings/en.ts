@@ -282,6 +282,7 @@ export const en = {
     seeFiling: 'See the filing',
   },
   tags: {
+    noneYet: 'No tags to name yet: they appear when a source sends readings.',
     title: 'Tags', search: 'Search names or places', show: 'Show',
     shows: { all: (n: number) => `All ${count(n)}`, placed: (n: number) => `Placed ${count(n)}`, waiting: (n: number) => `Waiting ${count(n)}` },
     band: (step: number, of: number, title: string) => `Setting up this site · step ${count(step)} of ${count(of)}, ${title}`,

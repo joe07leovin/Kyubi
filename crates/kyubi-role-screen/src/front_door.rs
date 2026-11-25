@@ -759,6 +759,11 @@ enum Work {
         provider: api::AskProvider,
         key: Option<api::SecretText>,
     },
+    /// A person's decision on a register proposal, or a pack kept from the confirmed ones.
+    Register {
+        decision: api::RegisterDecision,
+        edit: Option<api::RegisterEdit>,
+    },
     /// A person's decision on a document version's findings, made on this view.
     Document {
         version: String,
@@ -963,6 +968,13 @@ impl Ports {
             .name("screens-prepare".into())
             .spawn(move || {
                 if let Some(ports) = warm.upgrade() {
+                    // Sources set up before this start whose points were never offered to name
+                    // (the demo plant's points are the demo's own, never added).
+                    if !ports.demo
+                        && let Err(e) = ports.name_candidates(ENGINE)
+                    {
+                        tracing::warn!("the points to name were not added: {e:#}");
+                    }
                     let _ = ports.prepared();
                 }
             })
@@ -1406,6 +1418,63 @@ impl Ports {
             sources,
             not_shown,
         })
+    }
+
+    /// Each proposed register's latest reading, from the readings read side (never a second
+    /// store): the point whose address, without its leading unit id, is the proposal's, when
+    /// exactly one source reads it.
+    fn register_readings(&self, view: &mut api::RegisterMapView) -> Result<(), api::Error> {
+        let policy = kyubi_collector::settings::effective(&self.config)
+            .map_err(|_| api::Error::Unavailable)?;
+        let names = self
+            .tracker
+            .names
+            .read()
+            .map_err(|_| api::Error::Unavailable)?
+            .clone();
+        let points = self
+            .tracker
+            .points
+            .read()
+            .map_err(|_| api::Error::Unavailable)?;
+        self.visit(points.len());
+        for proposal in &mut view.proposals {
+            let address = proposal.point.split(' ').next().unwrap_or("");
+            let unit = proposal
+                .point
+                .split(' ')
+                .skip_while(|w| *w != "unit")
+                .nth(1)
+                .map(str::to_owned);
+            let matching: Vec<_> = points
+                .values()
+                .filter(|envelope| {
+                    names.channel_of(envelope).is_some_and(|c| {
+                        c.address
+                            .as_str()
+                            .split_once('/')
+                            .is_some_and(|(_, rest)| rest == address)
+                    })
+                })
+                .collect();
+            let [envelope] = matching.as_slice() else {
+                continue;
+            };
+            let Some(channel) = names.channel_of(envelope) else {
+                continue;
+            };
+            if let Some(l) = names.latest_of(envelope, policy.inspection) {
+                proposal.reading = Some(api::RegisterReading {
+                    source: channel.device.to_string(),
+                    address: channel.address.to_string(),
+                    value: l.value,
+                    unit: l.unit.or(unit),
+                    quality: l.quality,
+                    at_ms: l.at_ms,
+                });
+            }
+        }
+        Ok(())
     }
 
     fn readings(
@@ -1917,6 +1986,11 @@ impl Ports {
                 .documents
                 .look(search.as_deref(), limit.get(), &self.filing_targets())
                 .map(R::Documents),
+            Q::RegisterMap { limit } => {
+                let mut view = self.documents.register_map(limit.get())?;
+                self.register_readings(&mut view)?;
+                Ok(R::RegisterMap(view))
+            }
             Q::Kept {} => self
                 .reads
                 .with(|sides| {
@@ -2279,6 +2353,32 @@ impl Ports {
         change: api::ContextChange,
     ) -> Result<api::ReviewResult, api::Error> {
         let person = caller.person.as_ref().ok_or(api::Error::Unauthorized)?;
+        if let Some(decision) = change.register_decision() {
+            if change.edit.is_some() {
+                return Err(api::Error::InvalidRequest);
+            }
+            self.documents
+                .check_register(&decision, change.register.as_ref())?;
+            let mut hasher = Sha256::new();
+            hasher.update(change.candidate.id.as_str().as_bytes());
+            hasher.update(person.as_str().as_bytes());
+            if let Some(e) = &change.register {
+                hasher.update(e.name.as_bytes());
+                hasher.update([0]);
+                hasher.update(e.point.as_bytes());
+            }
+            hasher.update((self.now)().get().to_be_bytes());
+            let key: [u8; 32] = hasher.finalize().into();
+            return self.pend(
+                key,
+                caller,
+                api::Group::Context,
+                Work::Register {
+                    decision,
+                    edit: change.register,
+                },
+            );
+        }
         if let Some((version, confirmed)) = change.document_decision() {
             if change.edit.is_some() {
                 return Err(api::Error::InvalidRequest);
@@ -2762,6 +2862,20 @@ impl api::Context for Ports {
         reviewed: api::Apply,
     ) -> Result<api::JobHandle, api::Error> {
         let pending = self.take(caller, &reviewed, api::Group::Context)?;
+        if let Work::Register { decision, edit } = pending.work {
+            let by = caller
+                .person
+                .as_ref()
+                .ok_or(api::Error::Unauthorized)?
+                .as_str()
+                .to_owned();
+            return self
+                .submit(caller, api::Group::Context, move |me| {
+                    me.documents
+                        .decide_register(&decision, edit.as_ref(), &by, (me.now)().get())
+                })
+                .await;
+        }
         if let Work::Document {
             version,
             confirmed,
@@ -2845,6 +2959,10 @@ mod setup;
 mod ask_setup_port;
 #[path = "front_door_learning_port.rs"]
 mod learning_port;
+#[path = "front_door_naming.rs"]
+mod naming;
+/// Who the engine itself is in the mapping's history, for the points it offers to name.
+const ENGINE: &str = "kyubi";
 #[path = "front_door_packages.rs"]
 mod packages_port;
 #[path = "front_door_rules.rs"]

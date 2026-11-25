@@ -23,6 +23,7 @@ pub mod installed_sources;
 mod kokonoe_position;
 pub mod operations;
 pub mod runtime_config;
+pub mod sample_reading;
 /// Identity and delivery primitives of submitted entities, shared by adapters and hosts.
 pub mod submission;
 

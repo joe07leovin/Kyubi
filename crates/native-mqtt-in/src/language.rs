@@ -49,6 +49,9 @@ pub struct Point {
     pub status: u32,
     /// Source-authored names, when the language carries them.
     pub names: Option<Names>,
+    /// The topic the value came in on, when it differs from the message being read (a message
+    /// held for its birth and read when the birth arrives).
+    pub topic: Option<String>,
 }
 
 /// Which channels a declared gap covers.
@@ -110,6 +113,11 @@ pub trait Reader: Send {
     fn departures(&self) -> Vec<(String, &'static str, u64)> {
         Vec::new()
     }
+    /// Messages held raw because they name their values only by alias and the birth that
+    /// describes them has not arrived, per node; read once the birth arrives.
+    fn waiting_for_birth(&self) -> Vec<(String, u64)> {
+        Vec::new()
+    }
 }
 
 /// A profile language read statelessly, record by record.
@@ -123,6 +131,7 @@ impl Reader for Stateless {
         }) {
             Ok(models) => out.extend(models.into_iter().map(|model| {
                 Out::Reading(Box::new(Point {
+                    topic: None,
                     model,
                     status: 0,
                     names: None,

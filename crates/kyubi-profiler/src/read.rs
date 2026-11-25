@@ -42,10 +42,16 @@ pub fn number(envelope: &Envelope) -> Option<Number<'_>> {
 /// The plain number a raw reading carries, whatever its quality; `None` for text or opaque
 /// payloads.
 pub fn scalar(reading: &kyubi_core::RawReading) -> Option<f64> {
-    let scalar = reading
-        .channel
-        .encoding
-        .decode_scalar(reading.payload.as_bytes())?;
+    let scalar = match reading.channel.encoding {
+        // A self-describing source's sample document: its typed value.
+        kyubi_core::PayloadEncoding::Json => {
+            match kyubi_adapter_contract::sample_reading::read(reading.payload.as_bytes())?.value {
+                kyubi_adapter_contract::sample_reading::Value::Scalar(v) => v,
+                _ => return None,
+            }
+        }
+        encoding => encoding.decode_scalar(reading.payload.as_bytes())?,
+    };
     Some(match scalar {
         ScalarValue::Float32(v) => f64::from(v),
         ScalarValue::Float64(v) => v,
@@ -134,5 +140,42 @@ impl Follower {
             read,
             caught_up: self.after.is_some_and(|at| at >= head.id()),
         })
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod sample_document_tests {
+    use kyubi_core::*;
+
+    fn reading(payload: &str) -> RawReading {
+        RawReading {
+            channel: SourceChannel {
+                device: DeviceId::new("example-broker").unwrap(),
+                adapter: "native-mqtt-in".into(),
+                address: ChannelAddress::new("EXAMPLE/Edge1/Line1/Temp").unwrap(),
+                encoding: PayloadEncoding::Json,
+            },
+            payload: payload.as_bytes().to_vec().into(),
+            run: RunId::new(1),
+            t_wall: TimestampMs::new(2),
+            t_mono: MonoNs::new(0),
+            t_origin: Some(TimestampMs::new(1)),
+            source_id: None,
+            source_quality: None,
+            late: None,
+        }
+    }
+
+    /// Trends and the other number readers take a self-describing source's typed value from its
+    /// sample document; text and other JSON stay without a number.
+    #[test]
+    fn a_sample_documents_value_is_a_number_for_trends() {
+        let doc =
+            |v: &str| format!(r#"{{"key":"EXAMPLE/Edge1/Line1/Temp","value":{v},"topic":"t"}}"#);
+        assert_eq!(super::scalar(&reading(&doc("21.5"))), Some(21.5));
+        assert_eq!(super::scalar(&reading(&doc("true"))), Some(1.0));
+        assert_eq!(super::scalar(&reading(&doc(r#""open""#))), None);
+        assert_eq!(super::scalar(&reading(r#"{"temperature":21}"#)), None);
     }
 }

@@ -482,6 +482,10 @@ pub struct Status {
     pub empty_subscription: Option<Vec<String>>,
     /// Connection outcomes, by fixed word.
     pub connections: BTreeMap<String, u64>,
+    /// Messages held raw, per node, waiting for the birth that names their aliases; they are
+    /// read into typed values once it arrives.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub waiting_for_birth: BTreeMap<String, u64>,
 }
 
 struct Active {
@@ -614,7 +618,7 @@ impl Native {
                             quality: point.model.quality,
                             unit: point.model.unit.as_deref(),
                             status: flags,
-                            topic,
+                            topic: point.topic.as_deref().unwrap_or(topic),
                         },
                         policy.sample_bytes.get(),
                     );
@@ -632,12 +636,9 @@ impl Native {
                         });
                         continue;
                     };
-                    // A value before any birth is uncertain: the source has not described it.
-                    let quality = if point.status & STATUS_NO_BIRTH != 0 {
-                        Some(point.model.quality.unwrap_or(2).max(2))
-                    } else {
-                        point.model.quality
-                    };
+                    // A value before any birth keeps the quality its metric gives: "no birth
+                    // seen" is said beside it (status), never as a lower quality.
+                    let quality = point.model.quality;
                     active.last_seen.insert(point.model.key.clone(), now);
                     status.readings += 1;
                     events.push(WireEvent::Reading {
@@ -647,7 +648,9 @@ impl Native {
                             payload,
                             point.model.time_ms,
                             quality,
-                            (point.status != 0).then_some(point.status),
+                            // Status bits travel only beside a quality (the host's rule); the
+                            // status words are in the sample document either way.
+                            (point.status != 0 && quality.is_some()).then_some(point.status),
                         ),
                     });
                 }
@@ -730,6 +733,9 @@ impl Native {
             .reader
             .accept(&publish.topic, &publish.payload, &mut out);
         let events = Self::events(active, &self.status, out, &publish.topic, policy);
+        if let Ok(mut s) = self.status.lock() {
+            s.waiting_for_birth = active.reader.waiting_for_birth().into_iter().collect();
+        }
         Self::admit(active, events, release, bounds);
     }
 

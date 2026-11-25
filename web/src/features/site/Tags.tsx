@@ -59,11 +59,14 @@ export function Tags() {
         <a href="#/setup?step=outputs">{t.footNext}</a>
       </div>
     ) : null}
-    <Show state={state}>
-      {(view) => view.total === 0 ? <EmptyState text={t.none} /> : (
-        <TagsBody view={view} pattern={pattern ?? view.pattern} onPattern={setPattern} show={show} onShow={setShow} search={search} onSearch={setSearch} />
-      )}
-    </Show>
+    {/* No pattern yet means no source has sent a name to name: that is not a refusal. */}
+    {state.kind === 'refused' && state.code === 'not_found' ? <EmptyState text={t.noneYet} /> : (
+      <Show state={state}>
+        {(view) => view.total === 0 ? <EmptyState text={t.none} /> : (
+          <TagsBody view={view} pattern={pattern ?? view.pattern} onPattern={setPattern} show={show} onShow={setShow} search={search} onSearch={setSearch} />
+        )}
+      </Show>
+    )}
     {setup ? (
       <div className="step-foot">
         <a className="btn-2" href="#/setup?step=sources">{t.footBack}</a>
