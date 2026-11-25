@@ -436,6 +436,9 @@ async fn reading(
     raw.record_acked_head().await.unwrap();
 }
 
+/// A box's source log, the channel its read-backs are sealed on, and its run.
+type SourceLog = (Arc<Mutex<WalWriter<Sealing>>>, SourceChannel, RunId);
+
 /// A command as the target received it.
 #[derive(Debug, Clone)]
 struct Write {
@@ -445,10 +448,7 @@ struct Write {
 
 /// The disposable target: one device both boxes write to. It timestamps each command, notes
 /// the node (box) that sent it, and seals the new value in that box's source log (a read-back).
-async fn target(
-    port: u16,
-    logs: BTreeMap<String, (Arc<Mutex<WalWriter<Sealing>>>, SourceChannel, RunId)>,
-) -> Arc<std::sync::Mutex<Vec<Write>>> {
+async fn target(port: u16, logs: BTreeMap<String, SourceLog>) -> Arc<std::sync::Mutex<Vec<Write>>> {
     let mut options = MqttOptions::new("walk-device", "127.0.0.1", port);
     options.set_keep_alive(Duration::from_secs(5));
     let (client, mut events) = AsyncClient::new(options, 16);

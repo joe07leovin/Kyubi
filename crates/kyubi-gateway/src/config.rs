@@ -565,16 +565,6 @@ impl Config {
                 (true, Some(launch), Some(document)) => (launch, document),
                 (true, ..) => return Err(anyhow!("target {}: no business package", point.alias)),
             };
-            // The package keeps the highest fencing number it has seen in its state folder; a
-            // folder that is not there refuses every fenced write (audit N02).
-            let state = self.driver_dir.join(&point.alias);
-            kyubi_fs::create_dir_durable(&state).map_err(|e| {
-                anyhow!(
-                    "target {}: state folder {}: {e}",
-                    point.alias,
-                    state.display()
-                )
-            })?;
             let (driver, canonical) = kyubi_write_process::host::PackageDriver::open(
                 launch.spec.clone(),
                 launch.declaration.clone(),
@@ -603,6 +593,26 @@ impl Config {
             });
         Ok(drivers)
     }
+    /// Each target's driver state folder, made before the gateway runs (never by `--describe`):
+    /// the package keeps the highest fencing number it has seen there, and refuses every
+    /// fenced write while the folder is not there (audit N02).
+    ///
+    /// # Errors
+    /// A folder cannot be made.
+    pub fn make_driver_folders(&self) -> Result<()> {
+        for point in &self.points {
+            let state = self.driver_dir.join(&point.alias);
+            kyubi_fs::create_dir_durable(&state).map_err(|e| {
+                anyhow!(
+                    "target {}: state folder {}: {e}",
+                    point.alias,
+                    state.display()
+                )
+            })?;
+        }
+        Ok(())
+    }
+
     /// This box's fencing number: 0 without a fence file or before a takeover wrote it.
     pub fn fence(&self) -> Result<u64> {
         // With a lease each write carries the lease's generation, set as it is sent.

@@ -90,6 +90,7 @@ async fn main() -> anyhow::Result<()> {
         println!("{description}");
         return Ok(());
     }
+    config.make_driver_folders()?;
     runtime::run(config, drivers, policy, &credentials, &owners).await
 }
 
