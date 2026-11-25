@@ -3204,36 +3204,6 @@ pub(crate) fn reading_parts(
     }
 }
 
-#[cfg(test)]
-mod reading_parts_tests {
-    #[test]
-    fn a_named_tag_sits_at_its_model_place_and_a_raw_one_where_its_source_splits() {
-        assert_eq!(
-            super::reading_parts("Burnaby/PLC1/GAA3/MAA1/PV", None, true, Some("/")),
-            ["Burnaby", "PLC1", "GAA3", "MAA1", "PV"]
-        );
-        assert_eq!(
-            super::reading_parts(
-                "DUB-PK1-P101-SPD",
-                Some("Dublin/Packing 1/Pump 101/speed"),
-                false,
-                Some("-")
-            ),
-            ["Dublin", "Packing 1", "Pump 101", "speed"]
-        );
-        // Named but waiting for a new look: still where the source puts it.
-        assert_eq!(
-            super::reading_parts(
-                "DUB-PK1-P101-SPD",
-                Some("Dublin/Packing 1/Pump 101/speed"),
-                true,
-                Some("-")
-            ),
-            ["DUB", "PK1", "P101", "SPD"]
-        );
-    }
-}
-
 /// Why the mapping check refuses `rows`, as a stated reason: the first problem the schema's own
 /// check finds among the confirmed rows, by its kind (the check's problem kinds are the data).
 fn refusal_of(
@@ -3270,5 +3240,35 @@ fn refusal_of(
             | K::RangeInverted { .. },
         ) => api::Reason::ValueInvalid,
         _ => api::Reason::SchemaRule,
+    }
+}
+
+#[cfg(test)]
+mod reading_parts_tests {
+    #[test]
+    fn a_named_tag_sits_at_its_model_place_and_a_raw_one_where_its_source_splits() {
+        assert_eq!(
+            super::reading_parts("Burnaby/PLC1/GAA3/MAA1/PV", None, true, Some("/")),
+            ["Burnaby", "PLC1", "GAA3", "MAA1", "PV"]
+        );
+        assert_eq!(
+            super::reading_parts(
+                "DUB-PK1-P101-SPD",
+                Some("Dublin/Packing 1/Pump 101/speed"),
+                false,
+                Some("-")
+            ),
+            ["Dublin", "Packing 1", "Pump 101", "speed"]
+        );
+        // Named but waiting for a new look: still where the source puts it.
+        assert_eq!(
+            super::reading_parts(
+                "DUB-PK1-P101-SPD",
+                Some("Dublin/Packing 1/Pump 101/speed"),
+                true,
+                Some("-")
+            ),
+            ["DUB", "PK1", "P101", "SPD"]
+        );
     }
 }

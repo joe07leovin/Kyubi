@@ -540,7 +540,6 @@ impl Behaviour {
         asked_at_ms: Option<i64>,
         columns: &Columns,
     ) -> Result<(), kyubi_engine_api::Error> {
-        use kyubi_engine_api::Error;
         let state = self.state();
         let patterns = &state.patterns;
         if patterns

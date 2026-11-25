@@ -456,10 +456,22 @@ fn hostile_changes_are_refused_and_audited_and_nothing_changes() {
             review(&ports, &alice, change(view.view, confirm(missing))).await,
             Err(api::Error::NotFound)
         );
-        for (column, value) in [
-            ("not-a-column".to_owned(), "x".to_owned()),
-            (view.columns[0].column.clone(), "line\nbreak".to_owned()),
-            (view.columns[0].column.clone(), "x".repeat(10_000)),
+        for (column, value, why) in [
+            (
+                "not-a-column".to_owned(),
+                "x".to_owned(),
+                api::Reason::LevelNotInSchema,
+            ),
+            (
+                view.columns[0].column.clone(),
+                "line\nbreak".to_owned(),
+                api::Reason::ValueNotPlain,
+            ),
+            (
+                view.columns[0].column.clone(),
+                "x".repeat(10_000),
+                api::Reason::ValueNotPlain,
+            ),
         ] {
             let edit = api::MappingEdit::Correct {
                 evidence: String::new(),
@@ -468,7 +480,7 @@ fn hostile_changes_are_refused_and_audited_and_nothing_changes() {
             };
             assert_eq!(
                 review(&ports, &alice, change(view.view, edit)).await,
-                Err(api::Error::InvalidRequest)
+                Err(api::Error::Refused(why))
             );
         }
         // A review is bound to its person and used once.
