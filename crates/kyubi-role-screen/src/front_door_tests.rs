@@ -2253,6 +2253,70 @@ fn documents_in_the_folder_are_kept_encrypted_searched_and_confirmed_through_the
 }
 
 #[test]
+fn two_versions_uploaded_under_one_name_are_both_kept_across_a_restart() {
+    // Audit N04: an acknowledged upload is kept (its bytes encrypted by digest, a receipt
+    // until it is sealed), whatever comes after it under the same name and whenever the
+    // engine stops.
+    use api::Uploads as _;
+    use base64::Engine as _;
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let upload = |bytes: &[u8]| api::DocumentUpload {
+        name: "example shift note.txt".into(),
+        kind: None,
+        from: None,
+        content: base64::engine::general_purpose::STANDARD.encode(bytes),
+    };
+    let first = b"2026-11-22 06:00 EXAMPLE shift note: pump A started\n";
+    let second = b"2026-11-22 06:00 EXAMPLE shift note: pump A started, then stopped\n";
+    let before = ports(&config);
+    let (a, b) = run(async {
+        let who = person("engineer");
+        (
+            before.upload(&who, upload(first)).await.unwrap(),
+            before.upload(&who, upload(second)).await.unwrap(),
+        )
+    });
+    assert_ne!(a.version, b.version);
+    // Stopped straight after both were acknowledged; started again on the same site once the
+    // first engine has closed its log (whichever thread let go of it last).
+    let closed = before.documents.closed().unwrap();
+    drop(before);
+    let _ = closed.recv();
+    let after = ports(&config);
+    // One entry per name, its newest version first, with how many versions are kept.
+    // A receipt goes on the engine's turn after its version is sealed.
+    let receipts = kyubi_collector::state::dir(&config).join("documents-uploads");
+    let waiting = || receipts.read_dir().is_ok_and(|mut d| d.next().is_some());
+    let mut kept = None;
+    for _ in 0..600 {
+        let view = documents(&after, None);
+        if let Some(entry) = view
+            .documents
+            .iter()
+            .find(|d| d.name == "example shift note.txt" && d.versions == 2)
+            && !waiting()
+        {
+            kept = Some(entry.version.clone());
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let newest = kept.unwrap_or_else(|| {
+        panic!("the two versions were not both kept, or a sealed one's receipt was left")
+    });
+    assert!(newest == a.version || newest == b.version);
+    let ring = crate::front_door_documents::ring(&config).unwrap();
+    let store = kyubi_documents::store::Store::open(
+        &kyubi_collector::state::dir(&config).join("documents"),
+    )
+    .unwrap();
+    assert_eq!(&store.get(&ring, &a.version).unwrap()[..], &first[..]);
+    assert_eq!(&store.get(&ring, &b.version).unwrap()[..], &second[..]);
+}
+
+#[test]
 fn an_upload_without_data_keys_is_refused_and_nothing_is_kept() {
     // Audit N03: no plaintext staging copy while the site cannot encrypt.
     use api::Uploads as _;

@@ -141,6 +141,15 @@ struct Attached {
     name: String,
 }
 
+/// An accepted upload waiting to be sealed (audit N04): what it is, never its bytes.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Receipt {
+    version: String,
+    name: String,
+    kind: String,
+    at_ms: i64,
+}
+
 /// A new document version: its records to seal and its passages.
 type NewVersion = (Vec<DocumentRecord>, Vec<(u32, String)>);
 
@@ -154,6 +163,10 @@ pub(crate) struct DocumentSide {
     /// The engine's thread: joined when the side goes, so its log is closed before a next
     /// engine of this process opens it.
     thread: std::sync::Mutex<Option<std::thread::JoinHandle<()>>>,
+    /// Ends (its sender is dropped) once the engine's thread has closed its log: a test that
+    /// starts the engine again waits for that event (test only).
+    #[cfg(test)]
+    closed: std::sync::Mutex<Option<mpsc::Receiver<()>>>,
     /// Largest document kept.
     document_bytes: usize,
     /// The configuration, for the site's data keys at each upload.
@@ -162,8 +175,13 @@ pub(crate) struct DocumentSide {
     settings: Settings,
     /// Where kept versions are stored, encrypted.
     store: Store,
-    /// Uploaded versions, kept encrypted and read, waiting for the engine to seal them.
-    uploaded: std::sync::Mutex<Vec<NewVersion>>,
+    /// One receipt per accepted upload not sealed yet (audit N04): its digest, name and kind,
+    /// kept durably before the upload is acknowledged; its bytes are in the store.
+    receipts: PathBuf,
+    /// Uploads acknowledged at once at most (the receipts waiting).
+    receipts_max: usize,
+    /// Receipts are written one at a time (the quota and the duplicate check hold).
+    receiving: std::sync::Mutex<()>,
     /// The clock an upload is dated by.
     now: crate::front_door::Clock,
 }
@@ -237,6 +255,9 @@ impl DocumentSide {
             page,
         };
         let (seal, seals) = mpsc::sync_channel::<Seal>(16);
+        let (closing, closed) = mpsc::channel::<()>();
+        #[cfg(not(test))]
+        drop(closed);
         let side = Arc::new(Self {
             shared: RwLock::new(Shared {
                 documents: Documents::new(&settings),
@@ -251,7 +272,11 @@ impl DocumentSide {
             config: config.to_owned(),
             settings: settings.clone(),
             store: Store::open(&state.join("documents")).map_err(|e| anyhow!("{e}"))?,
-            uploaded: std::sync::Mutex::new(Vec::new()),
+            receipts: state.join("documents-uploads"),
+            receipts_max: settings.documents,
+            receiving: std::sync::Mutex::new(()),
+            #[cfg(test)]
+            closed: std::sync::Mutex::new(Some(closed)),
             now,
         });
         let worker = Arc::downgrade(&side);
@@ -260,6 +285,7 @@ impl DocumentSide {
         let thread = std::thread::Builder::new()
             .name("kyubi-documents".into())
             .spawn(move || {
+                let _closing = closing;
                 runtime.block_on(async move {
                     let state = state_dir;
                     let mut wal = match rebuild.run(&config, &settings, &store).await {
@@ -515,11 +541,8 @@ impl DocumentSide {
             }
         }
         drop(take);
-        // Uploads already kept encrypted and read: sealed with this scan's versions.
-        if let Ok(mut uploaded) = self.uploaded.lock() {
-            found.append(&mut uploaded);
-        }
         refused.extend(rejected);
+        found.extend(self.take_receipts(store, settings, at_ms, &mut refused));
         if let Ok(mut shared) = self.shared.write() {
             shared.refused = refused;
         }
@@ -550,16 +573,11 @@ impl DocumentSide {
             .map_err(|_| api::Error::Unavailable)?
             .documents
             .has(&version);
-        let waiting = self
-            .uploaded
-            .lock()
-            .map_err(|_| api::Error::Unavailable)?
-            .iter()
-            .any(|(records, _)| records.first().and_then(version_of).as_deref() == Some(&version));
-        if !known && !waiting {
+        if !known {
             let ring = ring(&self.config).ok_or(api::Error::Refused(api::Reason::NoDataKeys))?;
-            let read = self
-                .shared
+            // Read now, so a file no reader takes is refused before it is acknowledged; the
+            // engine reads it again when it seals it.
+            self.shared
                 .read()
                 .map_err(|_| api::Error::Unavailable)?
                 .documents
@@ -571,16 +589,33 @@ impl DocumentSide {
                     (self.now)().get(),
                     read_document,
                 )
-                .and_then(|records| passages(kind, content, &self.settings).map(|p| (records, p)));
-            let (records, version_passages) = read.map_err(|_| api::Error::InvalidRequest)?;
-            if !records.is_empty() {
+                .and_then(|_| passages(kind, content, &self.settings))
+                .map_err(|_| api::Error::InvalidRequest)?;
+            let _receiving = self.receiving.lock().map_err(|_| api::Error::Unavailable)?;
+            let receipt = self.receipts.join(format!("{version}.json"));
+            if !receipt.is_file() {
+                std::fs::create_dir_all(&self.receipts).map_err(|_| api::Error::Unavailable)?;
+                let waiting = std::fs::read_dir(&self.receipts)
+                    .map_err(|_| api::Error::Unavailable)?
+                    .filter_map(Result::ok)
+                    .filter(|e| e.file_name().to_string_lossy().ends_with(".json"))
+                    .count();
+                if waiting >= self.receipts_max {
+                    return Err(api::Error::Budget);
+                }
+                // The bytes first (encrypted, by their digest), then the receipt: an
+                // acknowledged upload always has both.
                 self.store
                     .put(&ring, content)
                     .map_err(|_| api::Error::Unavailable)?;
-                self.uploaded
-                    .lock()
-                    .map_err(|_| api::Error::Unavailable)?
-                    .push((records, version_passages));
+                let bytes = serde_json::to_vec(&Receipt {
+                    version: version.clone(),
+                    name: file.name.clone(),
+                    kind: kind.as_str().to_owned(),
+                    at_ms: (self.now)().get(),
+                })
+                .map_err(|_| api::Error::Unavailable)?;
+                kyubi_fs::save(&receipt, &bytes).map_err(|_| api::Error::Unavailable)?;
             }
         }
         if let Some(from) = &file.from
@@ -594,6 +629,86 @@ impl DocumentSide {
             kind: kind.as_str().to_owned(),
             known,
         })
+    }
+
+    /// The accepted uploads to seal, oldest first, from their receipts: a receipt whose version
+    /// is sealed is removed; at most one version of a name is taken per turn, so its versions
+    /// are sealed one after another, each reading the one before.
+    fn take_receipts(
+        &self,
+        store: &Store,
+        settings: &Settings,
+        at_ms: i64,
+        refused: &mut Vec<(String, String)>,
+    ) -> Vec<NewVersion> {
+        let Ok(entries) = std::fs::read_dir(&self.receipts) else {
+            return Vec::new();
+        };
+        let mut receipts: Vec<(Receipt, PathBuf)> = entries
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "json"))
+            .filter_map(|path| {
+                let bytes =
+                    kyubi_fs::read_bounded(&path, std::num::NonZeroUsize::new(4096)?).ok()?;
+                Some((serde_json::from_slice::<Receipt>(&bytes).ok()?, path))
+            })
+            .collect();
+        receipts.sort_by(|a, b| (a.0.at_ms, &a.0.version).cmp(&(b.0.at_ms, &b.0.version)));
+        let ring = ring(&self.config);
+        let mut found = Vec::new();
+        let mut names = std::collections::BTreeSet::new();
+        for (receipt, path) in receipts {
+            let sealed = self
+                .shared
+                .read()
+                .is_ok_and(|s| s.documents.has(&receipt.version));
+            if sealed {
+                if let Err(e) = std::fs::remove_file(&path) {
+                    tracing::warn!(path = %path.display(), "documents: a sealed upload's receipt stays: {e}");
+                }
+                continue;
+            }
+            if !names.insert(receipt.name.clone()) {
+                continue;
+            }
+            let (Some(ring), Some(kind)) = (ring.as_ref(), Kind::parse(&receipt.kind)) else {
+                refused.push((
+                    receipt.name,
+                    "waiting: this site has no data keys now".to_owned(),
+                ));
+                continue;
+            };
+            let bytes = match store.get(ring, &receipt.version) {
+                Ok(bytes) => bytes,
+                Err(e) => {
+                    refused.push((
+                        receipt.name,
+                        format!("an accepted upload cannot be read: {e}"),
+                    ));
+                    continue;
+                }
+            };
+            let read = self.shared.read().map(|s| {
+                s.documents
+                    .keep_with(&receipt.name, kind, &bytes, settings, at_ms, read_document)
+                    .and_then(|records| passages(kind, &bytes, settings).map(|p| (records, p)))
+            });
+            match read {
+                Ok(Ok((records, version_passages))) if !records.is_empty() => {
+                    found.push((records, version_passages));
+                }
+                Ok(Err(why)) => refused.push((receipt.name, why.0)),
+                _ => {}
+            }
+        }
+        found
+    }
+
+    /// The event of the engine's log being closed (test only), taken once.
+    #[cfg(test)]
+    pub(crate) fn closed(&self) -> Option<mpsc::Receiver<()>> {
+        self.closed.lock().ok()?.take()
     }
 
     /// Where a kept version is proposed to be filed, among the model's `targets`.
