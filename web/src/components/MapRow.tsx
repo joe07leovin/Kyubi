@@ -80,7 +80,7 @@ export function MapRow({ id, label, tech, fill, nothing, example, needed = false
           {inner}
         </div>
       ) : <div className="map-row map-row-fixed" data-field={id} {...tone(state)}>{inner}</div>}
-      {open ? <div id={picker}>{children}</div> : null}
+      {open && interactive ? <div id={picker}>{children}</div> : null}
     </div>
   );
 }
