@@ -182,7 +182,8 @@ const GENERIC: [&str; 19] = [
 ];
 /// What the protocol layer and the codec crates may build on.
 const INFRASTRUCTURE: [&str; 4] = [CORE, FS, SECURITY, PROCESS];
-const NEW: [&str; 31] = [
+const NEW: [&str; 32] = [
+    "kyubi-credential-test-support",
     "kyubi-register-map",
     "kyubi-promotion",
     // The published message's one home (MQTT output, schema preview).
@@ -3283,4 +3284,24 @@ fn placing_names_no_schema_level_in_code() {
         }
     }
     assert!(found.is_empty(), "level ids in placing code: {found:#?}");
+}
+
+#[test]
+fn credential_fixture_is_a_cargo_test_dependency() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    assert!(ws.contains_key("kyubi-credential-test-support"));
+    for p in ws.values() {
+        for d in &p.dependencies {
+            if d.name == "kyubi-credential-test-support" {
+                assert_eq!(d.kind, DependencyKind::Development, "{}", p.name);
+            }
+        }
+    }
+    assert!(
+        !meta
+            .workspace_root
+            .join("testdata/credential_provider.rs")
+            .exists()
+    );
 }

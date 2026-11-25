@@ -2245,6 +2245,7 @@ dependencies = [
  "kyubi-context",
  "kyubi-context-contract",
  "kyubi-core",
+ "kyubi-credential-test-support",
  "kyubi-credentials",
  "kyubi-engine-api",
  "kyubi-fs",
@@ -2403,6 +2404,7 @@ dependencies = [
  "kyubi-context",
  "kyubi-context-contract",
  "kyubi-core",
+ "kyubi-credential-test-support",
  "kyubi-credentials",
  "kyubi-engine-api",
  "kyubi-fs",
@@ -2529,6 +2531,7 @@ dependencies = [
  "kyubi-clr",
  "kyubi-config",
  "kyubi-core",
+ "kyubi-credential-test-support",
  "kyubi-credentials",
  "kyubi-fs",
  "kyubi-history-contract",
@@ -2633,6 +2636,14 @@ dependencies = [
  "toml",
  "url",
  "zeroize",
+]
+
+[[package]]
+name = "kyubi-credential-test-support"
+version = "0.1.0"
+dependencies = [
+ "kyubi-credentials",
+ "kyubi-security",
 ]
 
 [[package]]
@@ -2842,6 +2853,7 @@ dependencies = [
  "kyubi-config",
  "kyubi-context-contract",
  "kyubi-core",
+ "kyubi-credential-test-support",
  "kyubi-credentials",
  "kyubi-fs",
  "kyubi-lease",
@@ -3573,6 +3585,7 @@ dependencies = [
  "kyubi-context-contract",
  "kyubi-context-hub",
  "kyubi-core",
+ "kyubi-credential-test-support",
  "kyubi-credentials",
  "kyubi-data-sql",
  "kyubi-documents",

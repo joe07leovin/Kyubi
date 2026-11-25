@@ -76,8 +76,7 @@ pub mod state;
 pub mod workspace;
 
 #[cfg(test)]
-#[path = "../../../testdata/credential_provider.rs"]
-mod credential_tests;
+use kyubi_credential_test_support as credential_tests;
 
 #[cfg(test)]
 #[path = "../../kyubi-base/tests/support/context_fixture.rs"]

@@ -50,6 +50,7 @@ tracing.workspace = true
 tempfile = { workspace = true, optional = true }
 
 [dev-dependencies]
+kyubi-credential-test-support.workspace = true
 kyubi-rules-contract.workspace = true
 kyubi-context-contract = { workspace = true, features = ["test-support"] }
 kyubi-command-contract = { workspace = true, features = ["test-support"] }

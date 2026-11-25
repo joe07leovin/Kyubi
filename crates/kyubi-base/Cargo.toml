@@ -55,6 +55,7 @@ termtree.workspace = true
 indicatif.workspace = true
 
 [dev-dependencies]
+kyubi-credential-test-support.workspace = true
 kyubi-collector = { workspace = true, features = ["test-support"] }
 kyubi-rules-contract.workspace = true
 kyubi-context-contract = { workspace = true, features = ["test-support"] }

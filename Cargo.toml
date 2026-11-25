@@ -10,6 +10,7 @@ publish = false
 
 # Third-party dependencies are added here in the step that first uses them.
 [workspace.dependencies]
+kyubi-credential-test-support = { path = "crates/kyubi-credential-test-support" }
 url = "2.5"
 kyubi-front-door = { path = "crates/kyubi-front-door" }
 kyubi-engine = { path = "crates/kyubi-engine" }

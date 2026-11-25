@@ -95,5 +95,4 @@ async fn main() -> anyhow::Result<()> {
 }
 
 #[cfg(test)]
-#[path = "../../../testdata/credential_provider.rs"]
-mod credential_tests;
+use kyubi_credential_test_support as credential_tests;
