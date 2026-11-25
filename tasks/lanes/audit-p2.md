@@ -47,3 +47,13 @@ Port the idea and its tests onto today's main; never merge the old branch. One b
 | rule-history-ui | Rules › History: why a version is as it is, compare any two, go back with approval; screenshots in the v27 style |
 
 ## (Parquet output moved to its own lane: tasks/lanes/parquet-output.md, another builder)
+
+## Result — N16 (candidate; mini gate queued)
+Cause: `kyubi-role-screen/src/lib.rs:Prepared::start` created Ports/workers only when Door.prepare accepted enabled HTTP settings; dropping/restarting that owner recreated backend computation.
+Changed: the role composition registers backend and HTTP as separate services; one bounded process-local ownership slot, no static. Backend starts independently of front-door.toml; HTTP attaches to the existing read/command capabilities and never starts workers.
+Safety: duplicate backend/cross-site attach refuses; failure to bind HTTP leaves the backend owner intact. Existing engines, stores, settings, record/approval paths reused; no dependency changes or engine-to-engine edges.
+Tests added: normal-role preparation with HTTP disabled (old path yields zero backend services); actual HTTP off/on/restart including a phase with no HTTP, identical independently read canonical document WAL records and learned ranges; occupied bind, duplicate ownership, hostile upload and exact writer-close event.
+Gate: queued on the mini via coord; no builds/tests on the laptop. Rustfmt editor formatting and git diff --check only; compilation, regression/affected runs and separate old-code execution are not yet claimed passed.
+Tutorial: `docs/tutorials/headless-site-views.md`, one disposable walk against real HTTP binding and local sealed logs.
+Load/security: three document phases and 24 sealed readings per mode, no browser requests driving progress; one owned backend; hostile input changes no document set. Existing broader role suites remain part of the affected gate.
+Limits: service lifetime is independent; Cargo/install capability is still the existing screen role. This does not create a new headless feature/profile, split crate packaging, certify high throughput or prove other platforms before mini results.

@@ -5168,3 +5168,6 @@ fn a_document_that_cannot_be_sealed_now_waits_with_why_and_is_tried_again_after_
     let kept = shown(&door, &version);
     assert_eq!(kept.name, "example-wait.plcopen.xml");
 }
+
+#[path = "backend_lifecycle_tests.rs"]
+mod backend_lifecycle;

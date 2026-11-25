@@ -65,6 +65,9 @@ flowchart TB
 Being built: the engine split (R1), the write path end to end, the document engine, the learning
 engine. See [open items](tasks/known-holes.md).
 
+With the screen capability installed, document/read/learning services run independently of
+HTTP being enabled or restarted. HTTP attaches to their existing ports.
+
 ## For builders
 
 Read [rules.md](rules.md) and [WANT.md](WANT.md); lanes live in [tasks/lanes](tasks/lanes).
