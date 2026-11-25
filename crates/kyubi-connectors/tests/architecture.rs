@@ -3169,3 +3169,42 @@ fn no_text_is_double_encoded() {
         .collect();
     assert!(found.is_empty(), "double-encoded text in: {found:?}");
 }
+
+/// Every refusal a person meets on the review and apply paths of mapping edits (place, confirm,
+/// correct), set-up edits and rules says why (owner 2026-11-25): a stated `Reason`, its code and
+/// one plain sentence. A bare `InvalidRequest` is left only for a request the screens never send
+/// (a malformed shape), and says so with a `shape:` comment on its line or the two before it.
+#[test]
+fn review_and_apply_refusals_carry_a_reason() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let files = [
+        "kyubi-role-screen/src/front_door.rs",
+        "kyubi-role-screen/src/front_door_tags.rs",
+        "kyubi-role-screen/src/front_door_setup.rs",
+        "kyubi-role-screen/src/front_door_rules.rs",
+        "kyubi-collector/src/behaviour.rs",
+        "kyubi-front-door/src/tag_pattern.rs",
+        "kyubi-engine-api/src/views.rs",
+        "kyubi-role-rules/src/book.rs",
+        "kyubi-role-rules/src/runtime/trial.rs",
+    ];
+    let mut bare = Vec::new();
+    for file in files {
+        let text = std::fs::read_to_string(root.join(file)).unwrap();
+        let code = without_test_module(&text);
+        let lines: Vec<&str> = code.lines().collect();
+        for (at, line) in lines.iter().enumerate() {
+            if line.contains("InvalidRequest")
+                && !lines[at.saturating_sub(2)..=at]
+                    .iter()
+                    .any(|l| l.contains("shape:"))
+            {
+                bare.push(format!("{file}:{}: {}", at + 1, line.trim()));
+            }
+        }
+    }
+    assert!(
+        bare.is_empty(),
+        "refusals without a reason (use api::Reason, or mark a malformed request `shape:`): {bare:#?}"
+    );
+}
