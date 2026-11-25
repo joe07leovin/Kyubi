@@ -2812,6 +2812,7 @@ dependencies = [
  "kyubi-core",
  "kyubi-credentials",
  "kyubi-fs",
+ "kyubi-lease",
  "kyubi-opcua-common",
  "kyubi-opcua-write",
  "kyubi-process",
@@ -3039,9 +3040,11 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "kyubi-fs",
+ "kyubi-lease",
  "reqwest",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror",
  "tokio",
 ]
@@ -3472,6 +3475,7 @@ dependencies = [
  "kyubi-formula",
  "kyubi-fs",
  "kyubi-health",
+ "kyubi-lease",
  "kyubi-process",
  "kyubi-promotion",
  "kyubi-rules-contract",

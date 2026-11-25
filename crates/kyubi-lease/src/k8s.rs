@@ -390,6 +390,9 @@ impl Witness for K8sLease {
     fn place(&self) -> String {
         self.settings.server.clone()
     }
+    fn read(&self) -> Pending<'_, Option<Lease>> {
+        Box::pin(async move { Ok(self.read().await?.as_ref().map(Self::lease_of)) })
+    }
     fn acquire<'a>(&'a self, holder: &'a str, ttl: Duration) -> Pending<'a, Answer> {
         Box::pin(self.acquire_now(holder, ttl))
     }

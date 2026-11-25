@@ -1,7 +1,7 @@
 //! A fake Kubernetes API server with one Lease: GET, POST and PUT on
 //! `coordination.k8s.io/v1` leases, a `resourceVersion` compare-and-swap (409 on a stale one),
 //! a bearer token, and switches for a cut link and for hostile answers. No cluster needed.
-#![allow(dead_code, clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, missing_docs)]
 
 use std::sync::{Arc, Mutex};
 
@@ -180,5 +180,70 @@ impl FakeApi {
 
     pub fn set(&self, mode: Mode) {
         self.inner.lock().unwrap().mode = mode;
+    }
+}
+
+/// A link to `target` that can be cut: a TCP proxy on a local port. Cutting drops every open
+/// connection and refuses new ones until it is joined again (a network partition, scripted).
+pub struct Link {
+    pub url: String,
+    cut: Arc<std::sync::atomic::AtomicBool>,
+    open: Arc<Mutex<Vec<tokio::task::JoinHandle<()>>>>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl Drop for Link {
+    fn drop(&mut self) {
+        self.task.abort();
+        for t in self.open.lock().unwrap().drain(..) {
+            t.abort();
+        }
+    }
+}
+
+impl Link {
+    /// A link to the `http://host:port` at `target`.
+    pub async fn to(target: &str) -> Self {
+        let address: std::net::SocketAddr = target.trim_start_matches("http://").parse().unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let cut: Arc<std::sync::atomic::AtomicBool> = Arc::default();
+        let open: Arc<Mutex<Vec<tokio::task::JoinHandle<()>>>> = Arc::default();
+        let (c, o) = (cut.clone(), open.clone());
+        let task = tokio::spawn(async move {
+            while let Ok((mut inbound, _)) = listener.accept().await {
+                if c.load(std::sync::atomic::Ordering::SeqCst) {
+                    drop(inbound);
+                    continue;
+                }
+                let handle = tokio::spawn(async move {
+                    if let Ok(mut outbound) = tokio::net::TcpStream::connect(address).await {
+                        let _ = tokio::io::copy_bidirectional(&mut inbound, &mut outbound).await;
+                    }
+                });
+                let mut open = o.lock().unwrap();
+                open.retain(|t| !t.is_finished());
+                open.push(handle);
+            }
+        });
+        Self {
+            url,
+            cut,
+            open,
+            task,
+        }
+    }
+
+    /// Cut the link: open connections drop, new ones are refused.
+    pub fn cut(&self) {
+        self.cut.store(true, std::sync::atomic::Ordering::SeqCst);
+        for t in self.open.lock().unwrap().drain(..) {
+            t.abort();
+        }
+    }
+
+    /// Join it again.
+    pub fn join(&self) {
+        self.cut.store(false, std::sync::atomic::Ordering::SeqCst);
     }
 }

@@ -4,13 +4,10 @@
 //! refused.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-#[path = "support/fake_api.rs"]
-mod fake_api;
-
 use std::time::Duration;
 
-use fake_api::{FakeApi, Mode, TOKEN};
 use kyubi_lease::k8s::{K8sLease, Settings};
+use kyubi_lease::testing::{FakeApi, Mode, TOKEN};
 use kyubi_lease::{Answer, Witness, WitnessError};
 
 const TTL: Duration = Duration::from_secs(1);

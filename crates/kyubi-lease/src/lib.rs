@@ -18,6 +18,10 @@
 use std::time::Duration;
 
 pub mod k8s;
+pub mod keeper;
+/// Test support: a fake Kubernetes API server, and a link that can be cut.
+#[cfg(feature = "test-support")]
+pub mod testing;
 
 /// A lease as the witness holds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,6 +63,8 @@ pub type Pending<'a, T> =
 pub trait Witness: Send + Sync {
     /// Where it is (`host` or `host:port`), to refuse a witness on either box.
     fn place(&self) -> String;
+    /// The lease as it stands; `None` when no lease was ever held.
+    fn read(&self) -> Pending<'_, Option<Lease>>;
     /// Take the lease for `holder` when no one holds it, or when it ran out by the witness's
     /// judgment (a new tenure: the next generation); a holder asking again keeps its tenure.
     fn acquire<'a>(&'a self, holder: &'a str, ttl: Duration) -> Pending<'a, Answer>;
@@ -257,7 +263,7 @@ fn host_of(place: &str) -> String {
 }
 
 /// The box side: renews, and says whether a write may start now.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Holder {
     me: String,
     timing: Timing,

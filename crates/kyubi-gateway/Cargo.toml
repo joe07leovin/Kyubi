@@ -22,6 +22,7 @@ kyubi-wal.workspace = true
 kyubi-fs.workspace = true
 kyubi-process.workspace = true
 kyubi-write-process.workspace = true
+kyubi-lease.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

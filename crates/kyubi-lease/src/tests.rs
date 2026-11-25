@@ -84,6 +84,9 @@ impl Witness for Fixed {
     fn place(&self) -> String {
         "witness.example".into()
     }
+    fn read(&self) -> Pending<'_, Option<Lease>> {
+        Box::pin(async move { Ok(None) })
+    }
     fn acquire<'a>(&'a self, holder: &'a str, ttl: Duration) -> Pending<'a, Answer> {
         Box::pin(async move {
             if self.1.load(std::sync::atomic::Ordering::SeqCst) {
@@ -138,6 +141,9 @@ struct Liar(u64);
 impl Witness for Liar {
     fn place(&self) -> String {
         "witness.example".into()
+    }
+    fn read(&self) -> Pending<'_, Option<Lease>> {
+        Box::pin(async move { Ok(None) })
     }
     fn acquire<'a>(&'a self, _: &'a str, _: Duration) -> Pending<'a, Answer> {
         let generation = self.0;

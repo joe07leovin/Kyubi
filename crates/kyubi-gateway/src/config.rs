@@ -46,6 +46,11 @@ pub(crate) struct Config {
     /// yet. A file that cannot be read stops the gateway: never a guess at the number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fence_file: Option<PathBuf>,
+    /// One writer per site through a lease at a witness on a third machine (audit N02): the
+    /// fencing number of each write is the lease's generation, and this box writes only while
+    /// it holds the lease. Replaces `fence_file`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lease: Option<kyubi_lease::keeper::LeaseSettings>,
     #[serde(skip)]
     pub resolved_operating: Option<ResolvedOperating>,
     #[serde(skip)]
@@ -362,6 +367,10 @@ impl Config {
             c.write_dir != c.raw_dir,
             "write audit must have its own directory"
         );
+        ensure!(
+            c.lease.is_none() || c.fence_file.is_none(),
+            "[lease] and fence_file name two fencing numbers: keep [lease] only"
+        );
         c.launches = Some(Launches {
             driver: launch(
                 &c,
@@ -586,6 +595,10 @@ impl Config {
     }
     /// This box's fencing number: 0 without a fence file or before a takeover wrote it.
     pub fn fence(&self) -> Result<u64> {
+        // With a lease each write carries the lease's generation, set as it is sent.
+        if self.lease.is_some() {
+            return Ok(0);
+        }
         let Some(file) = &self.fence_file else {
             return Ok(0);
         };
@@ -697,10 +710,25 @@ mod tests {
             },
             points: vec![],
             fence_file: None,
+            lease: None,
             resolved_operating: None,
             launches: None,
         };
         assert_eq!(config.fence().unwrap(), 0);
+        // Audit N02: a lease and a fence file would be two fencing numbers.
+        let mut both = config.clone();
+        both.fence_file = Some(root.path().join("fence"));
+        both.lease = Some(
+            toml::from_str(
+                "me = 'box-a'\nboxes = ['box-a.example', 'box-b.example']\nttl_ms = 9000\nmargin_ms = 2000\ndrift_ms = 500\ntake_file = '/example/take'\n",
+            )
+            .unwrap(),
+        );
+        assert_eq!(
+            both.fence().unwrap(),
+            0,
+            "with a lease each write carries its number"
+        );
         let mut fenced = config.clone();
         fenced.fence_file = Some(root.path().join("fence"));
         assert_eq!(fenced.fence().unwrap(), 0, "no takeover yet");
