@@ -1,5 +1,6 @@
 // One mapping change asked on a page: a person confirms it in a dialog, then it is reviewed on the
 // view it was made on, applied, and its outcome said once. Every naming part shares this.
+import { changeProblem } from './changeFeedback';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -55,7 +56,7 @@ export function useMappingChange(done: () => void): MappingChange {
         {outcome === null ? null : outcome.kind === 'done' ? (
           <p role="status" aria-label={m.done}>{m.done}</p>
         ) : (
-          <p role="alert" aria-label={outcome.kind === 'refused' ? en.refused[outcome.code] : en.unreachable.title}>{outcome.kind === 'refused' ? en.refused[outcome.code] : en.unreachable.title}</p>
+          <p role="alert" aria-label={changeProblem(outcome)}>{changeProblem(outcome)}</p>
         )}
       </div>
       {pending === null ? null : (

@@ -2,6 +2,7 @@
 // found, why (page and reader), how sure — as proposals. Nothing changes until a person
 // confirms; the decision goes through the Context port's review and apply and is sealed.
 // Search finds passages across every page and always names the page.
+import { changeProblem } from '../../app/changeFeedback';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { DocumentFindingView, DocumentView, DocumentsView } from '../../api/types';
@@ -105,7 +106,7 @@ function Document({ document: d, reload }: { readonly document: DocumentView; re
       {d.not_shown > 0 ? <p className="help">{t.more(d.not_shown)}</p> : null}
       <div className="said">
         {outcome === null ? null : outcome.kind === 'done' ? <p role="status">{t.done}</p> : (
-          <p role="alert">{outcome.kind === 'refused' ? en.refused[outcome.code] : en.unreachable.title}</p>
+          <p role="alert">{changeProblem(outcome)}</p>
         )}
       </div>
       {d.decision === null ? (

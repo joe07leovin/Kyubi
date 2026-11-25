@@ -149,12 +149,12 @@ impl api::Writes for Ports {
         caller: &api::Caller,
         reviewed: api::Apply,
     ) -> Result<api::JobHandle, api::Error> {
-        let pending = self.take(caller, &reviewed, api::Group::Act)?;
+        let (pending, accepted) = self.take(caller, &reviewed, api::Group::Act)?;
         let Work::Write { command, key } = pending.work else {
             return Err(api::Error::UnknownReview);
         };
         let inbox = self.inbox()?;
-        self.submit(caller, api::Group::Act, move |me| {
+        self.submit(caller, api::Group::Act, accepted, move |me| {
             let _one = LEAVING.lock().map_err(|_| api::Error::Unavailable)?;
             let at = left_at(
                 &inbox,

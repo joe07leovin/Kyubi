@@ -52,6 +52,8 @@ pub(crate) struct Screens {
     pub reviews: NonZeroUsize,
     /// Finished change results kept at once.
     pub jobs: NonZeroUsize,
+    /// Changes admitted through sealing, queued work and actual completion.
+    pub change_workers: NonZeroUsize,
     /// Longest value a correction may set.
     pub cell_bytes: NonZeroUsize,
     /// Access records waiting to be sealed.
@@ -162,6 +164,7 @@ impl Screens {
             "found",
             "description_chars",
             "learning_pack_bytes",
+            "change_workers",
         ] {
             if !table.contains_key(name) {
                 table.insert(
@@ -495,7 +498,10 @@ struct AccessLog {
 }
 
 /// An access decision on its way to the access log, with who waits for it to be sealed.
-type AccessEntry = (AccessAudit, Option<tokio::sync::oneshot::Sender<bool>>);
+type AccessEntry = (
+    AccessAudit,
+    Option<tokio::sync::oneshot::Sender<Option<SeqId>>>,
+);
 
 impl AccessLog {
     fn send(&self, entry: AccessEntry) -> Result<(), api::Error> {
@@ -530,10 +536,7 @@ impl AccessLog {
         ))
         .build()
         .map_err(|e| anyhow!("{e}"))?;
-        let (queue, entries) = mpsc::sync_channel::<(
-            AccessAudit,
-            Option<tokio::sync::oneshot::Sender<bool>>,
-        )>(capacity);
+        let (queue, entries) = mpsc::sync_channel::<AccessEntry>(capacity);
         let (opened, ready) = mpsc::sync_channel(1);
         let thread = std::thread::Builder::new()
             .name("kyubi-access-log".into())
@@ -556,10 +559,14 @@ impl AccessLog {
                     let _ = opened.send(Ok(()));
                     while let Ok((entry, done)) = entries.recv() {
                         let sealed = match Record::of(&entry) {
-                            Ok(record) => wal.append(vec![record]).await.is_ok(),
-                            Err(_) => false,
+                            Ok(record) => wal
+                                .append(vec![record])
+                                .await
+                                .ok()
+                                .and_then(|sealed| sealed.last().map(Envelope::id)),
+                            Err(_) => None,
                         };
-                        if !sealed {
+                        if sealed.is_none() {
                             tracing::warn!("an access record could not be sealed");
                         }
                         if let Some(done) = done {
@@ -777,10 +784,18 @@ impl Work {
     /// Remove what the review left on disk.
     fn discard(&self) {
         if let Self::Mapping(draft, _) = self {
-            let _ = std::fs::remove_dir_all(draft.parent().unwrap_or(draft));
+            discard_mapping_draft(draft);
         }
     }
 }
+
+/// Only a mapping review's own temporary directory; also used by owned-job cleanup.
+fn discard_mapping_draft(draft: &Path) {
+    let _ = std::fs::remove_dir_all(draft.parent().unwrap_or(draft));
+}
+
+#[path = "front_door_jobs.rs"]
+mod jobs;
 
 /// A group confirmation, sealed (`NamesConfirmed`) in the mapping log just before its change.
 struct Confirmed {
@@ -826,8 +841,7 @@ pub(crate) struct Ports {
     /// test bounds it by the site's size, never by this machine's speed.
     visited: AtomicU64,
     reviews: Mutex<BTreeMap<[u8; 32], Pending>>,
-    jobs: Mutex<BTreeMap<String, (api::Caller, api::Progress)>>,
-    next_job: AtomicU64,
+    jobs: jobs::Changes,
     /// One writer of the set-up draft at a time: its digest check and store are one step.
     setup_draft: Mutex<()>,
     /// The site's rule book, when the rules role is installed.
@@ -919,6 +933,8 @@ impl Ports {
             reads_stopped,
             owners,
         )?;
+        let jobs = jobs::Changes::new(screens.change_workers, screens.jobs)
+            .context("invalid change worker capacity")?;
         let ports = Arc::new_cyclic(|me| Self {
             me: me.clone(),
             config: config.to_owned(),
@@ -940,9 +956,8 @@ impl Ports {
             syntax: Mutex::new(None),
             visited: AtomicU64::new(0),
             reviews: Mutex::new(BTreeMap::new()),
-            jobs: Mutex::new(BTreeMap::new()),
+            jobs,
             owners: owners.clone(),
-            next_job: AtomicU64::new(1),
             setup_draft: Mutex::new(()),
             rule_book: Mutex::new(context.ports.rule_book().ok()),
             roles: context.ports.clone(),
@@ -2440,22 +2455,31 @@ impl Ports {
         caller: &api::Caller,
         reviewed: &api::Apply,
         group: api::Group,
-    ) -> Result<Pending, api::Error> {
+    ) -> Result<(Pending, jobs::Accepted), api::Error> {
         if !reviewed.approvals.is_empty() {
             return Err(api::Error::InvalidRequest);
         }
         let mut reviews = self.reviews.lock().map_err(|_| api::Error::Unavailable)?;
         let key = *reviewed.digest.0.as_bytes();
+        let pending = reviews.get(&key).ok_or(api::Error::UnknownReview)?;
         // A review made in another group stays where it is, for its own group to apply.
-        if reviews.get(&key).is_some_and(|p| p.group != group) {
+        if pending.group != group {
             return Err(api::Error::UnknownReview);
         }
-        let pending = reviews.remove(&key).ok_or(api::Error::UnknownReview)?;
+        // Preserve the existing policy: a wrong caller invalidates the review.
         if pending.caller != *caller || pending.expires <= (self.now)().get() {
-            pending.work.discard();
+            if let Some(expired) = reviews.remove(&key) {
+                expired.work.discard();
+            }
             return Err(api::Error::UnknownReview);
         }
-        Ok(pending)
+        // Capacity refusal leaves the exact review and its draft available to its owner.
+        let mut accepted = self.jobs.admit()?;
+        let pending = reviews.remove(&key).ok_or(api::Error::UnknownReview)?;
+        if let Work::Mapping(draft, _) = &pending.work {
+            jobs::Changes::own_draft(&mut accepted, draft.clone());
+        }
+        Ok((pending, accepted))
     }
 
     /// Seal a read's own access record (who, the look group, `outcome`) and wait until it is
@@ -2477,7 +2501,7 @@ impl Ports {
         );
         outcome.clone_into(&mut entry.outcome);
         self.access.send((entry, Some(done)))?;
-        if sealed.await.unwrap_or(false) {
+        if sealed.await.ok().flatten().is_some() {
             Ok(())
         } else {
             Err(api::Error::AuditUnavailable)
@@ -2489,8 +2513,12 @@ impl Ports {
         &self.config
     }
 
-    /// Seal a change's own access record (who, which group, when) and wait until it is sealed.
-    async fn seal(&self, caller: &api::Caller, group: api::Group) -> Result<(), api::Error> {
+    /// Share the access-WAL handoff with ordinary asynchronous callers and owned changes.
+    fn queue_change(
+        &self,
+        caller: &api::Caller,
+        group: api::Group,
+    ) -> Result<tokio::sync::oneshot::Receiver<Option<SeqId>>, api::Error> {
         let (done, sealed) = tokio::sync::oneshot::channel();
         let entry = AccessLog::entry(
             (self.now)(),
@@ -2502,37 +2530,49 @@ impl Ports {
             },
         );
         self.access.send((entry, Some(done)))?;
-        if sealed.await.unwrap_or(false) {
-            Ok(())
-        } else {
-            Err(api::Error::AuditUnavailable)
-        }
+        Ok(sealed)
     }
 
-    /// Seal the change's own access record, then run `work` as an engine-owned job that
-    /// finishes even if the caller goes away.
+    async fn seal(&self, caller: &api::Caller, group: api::Group) -> Result<(), api::Error> {
+        self.queue_change(caller, group)?
+            .await
+            .ok()
+            .flatten()
+            .map(|_| ())
+            .ok_or(api::Error::AuditUnavailable)
+    }
+
+    /// Only the owned blocking change worker waits synchronously; admission covers real I/O.
+    fn seal_owned(&self, caller: &api::Caller, group: api::Group) -> Result<SeqId, api::Error> {
+        self.queue_change(caller, group)?
+            .blocking_recv()
+            .ok()
+            .flatten()
+            .ok_or(api::Error::AuditUnavailable)
+    }
+
+    /// Ownership moves before the first await. Losing the request cannot drop work waiting
+    /// for its intent to seal, release its slot early or abandon its temporary draft.
     async fn submit(
         &self,
         caller: &api::Caller,
         group: api::Group,
+        accepted: jobs::Accepted,
         work: impl FnOnce(&Ports) -> Result<(), api::Error> + Send + 'static,
     ) -> Result<api::JobHandle, api::Error> {
-        self.seal(caller, group).await?;
-        let id = format!("change-{}", self.next_job.fetch_add(1, Ordering::Relaxed));
-        let handle = api::JobHandle {
-            id: api::Name::new(id.clone())?,
-        };
-        self.finish(caller, &id, api::Progress::Queued);
         let me = self.me.upgrade().ok_or(api::Error::Unavailable)?;
         let owner = caller.clone();
+        let (ready, handle) = tokio::sync::oneshot::channel();
         tokio::task::spawn_blocking(move || {
-            let progress = match work(&me) {
-                Ok(()) => api::Progress::Complete { result: None },
-                Err(error) => api::Progress::Failed { error },
-            };
-            me.finish(&owner, &id, progress);
+            me.jobs.execute(
+                &owner,
+                accepted,
+                ready,
+                || me.seal_owned(&owner, group),
+                || work(&me),
+            );
         });
-        Ok(handle)
+        handle.await.map_err(|_| api::Error::Unavailable)?
     }
 
     /// Seal which tags a group confirmation covers, before the mapping change that stores it:
@@ -2589,7 +2629,7 @@ impl Ports {
             &mut std::io::sink(),
             self.now,
         );
-        let _ = std::fs::remove_dir_all(draft.parent().unwrap_or(draft));
+        discard_mapping_draft(draft);
         match result {
             Ok(_) => Ok(()),
             Err(error)
@@ -2603,18 +2643,6 @@ impl Ports {
                 tracing::warn!("a page edit was not stored: {error:#}");
                 Err(api::Error::Unavailable)
             }
-        }
-    }
-
-    fn finish(&self, caller: &api::Caller, id: &str, progress: api::Progress) {
-        if let Ok(mut jobs) = self.jobs.lock() {
-            while jobs.len() >= self.screens.jobs.get() {
-                let Some(oldest) = jobs.keys().next().cloned() else {
-                    break;
-                };
-                jobs.remove(&oldest);
-            }
-            jobs.insert(id.to_owned(), (caller.clone(), progress));
         }
     }
 }
@@ -2703,7 +2731,7 @@ impl api::Context for Ports {
         caller: &api::Caller,
         reviewed: api::Apply,
     ) -> Result<api::JobHandle, api::Error> {
-        let pending = self.take(caller, &reviewed, api::Group::Context)?;
+        let (pending, accepted) = self.take(caller, &reviewed, api::Group::Context)?;
         if let Work::Document {
             version,
             confirmed,
@@ -2717,7 +2745,7 @@ impl api::Context for Ports {
                 .as_str()
                 .to_owned();
             return self
-                .submit(caller, api::Group::Context, move |me| {
+                .submit(caller, api::Group::Context, accepted, move |me| {
                     me.documents.decide(
                         &version,
                         confirmed,
@@ -2733,7 +2761,7 @@ impl api::Context for Ports {
             return Err(api::Error::UnknownReview);
         };
         let owner = caller.clone();
-        self.submit(caller, api::Group::Context, move |me| {
+        self.submit(caller, api::Group::Context, accepted, move |me| {
             if let Some(confirmed) = &confirmed {
                 me.seal_confirmed(&owner, &draft, confirmed)?;
             }
@@ -2758,11 +2786,7 @@ impl api::Jobs for Ports {
         caller: &api::Caller,
         job: &api::JobHandle,
     ) -> Result<api::Progress, api::Error> {
-        let jobs = self.jobs.lock().map_err(|_| api::Error::Unavailable)?;
-        match jobs.get(job.id.as_str()) {
-            Some((owner, progress)) if owner == caller => Ok(progress.clone()),
-            _ => Err(api::Error::NotFound),
-        }
+        self.jobs.progress(caller, job)
     }
 }
 

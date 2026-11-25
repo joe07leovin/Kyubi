@@ -2,6 +2,7 @@
 // approval, and the last writes with how each ended. A requester asks for a value on a point; an
 // approver approves or refuses a waiting request. The page only hands the command to the write
 // gateway, which checks every limit again, writes once, reads back and seals the outcome.
+import { changeProblem } from '../../app/changeFeedback';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEngineChange, type Outcome } from '../../app/change';
@@ -71,7 +72,7 @@ function WritesBody({ view }: { readonly view: WritesView }) {
       {ttl > 0 ? <span>{w.expire(ttl)}</span> : null}
       <span>{w.sealed}</span>
     </p>
-    {decide.said === null ? null : <p className={decide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{decide.said.kind === 'done' ? w.handed : decide.said.kind === 'refused' ? en.refused[decide.said.code] : en.unreachable.title}</p>}
+    {decide.said === null ? null : <p className={decide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{decide.said.kind === 'done' ? w.handed : changeProblem(decide.said)}</p>}
     <div className="cols3">
       <section aria-labelledby="writes-points">
         <h3 id="writes-points" className="caption">{w.points}</h3>

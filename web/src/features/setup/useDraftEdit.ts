@@ -1,5 +1,6 @@
 // One edit to the engine-held set-up draft: review on the draft it was made on, apply, wait for
 // the engine's job. A stale draft is loaded again and said so; nothing is kept in the browser.
+import { changeProblem } from '../../app/changeFeedback';
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { SetupDraftView, SetupEdit } from '../../api/types';
@@ -69,8 +70,8 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
       if (outcome.kind === 'done') {
         return;
       }
-      if (outcome.kind === 'unreachable') {
-        setProblem(en.unreachable.title);
+      if (outcome.kind === 'unreachable' || outcome.kind === 'unconfirmed') {
+        setProblem(changeProblem(outcome));
         return;
       }
       if (outcome.code === 'conflict') {

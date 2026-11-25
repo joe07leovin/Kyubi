@@ -233,6 +233,43 @@ async fn raw(address: std::net::SocketAddr, bytes: &[u8]) -> Vec<u8> {
     .await
     .unwrap()
 }
+
+#[tokio::test]
+async fn an_early_size_refusal_reaches_a_sender_before_its_unread_body_is_closed() {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let engine = engine();
+    let mut policy = settings();
+    // This connection-only fixture has one caller: multi-caller policy deliberately refuses
+    // a configuration in which one caller can occupy every in-flight call.
+    policy.identities.truncate(1);
+    policy.limits.connections = NonZeroUsize::new(1).unwrap();
+    policy.limits.in_flight = NonZeroUsize::new(1).unwrap();
+    policy.limits.per_caller = NonZeroUsize::new(1).unwrap();
+    let body = "x".repeat(policy.limits.body_bytes.get() + 1);
+    let live = Live::new(policy, engine.clone(), &Secrets::new()).await;
+    let mut socket = tokio::net::TcpStream::connect(live.address).await.unwrap();
+    let request = format!(
+        "POST /v1/look HTTP/1.1\r\nHost: local\r\nAuthorization: Bearer {ALICE}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    socket.write_all(request.as_bytes()).await.unwrap();
+    let mut reply = Vec::new();
+    tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        socket.read_to_end(&mut reply),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert!(reply.starts_with(b"HTTP/1.1 413"), "{reply:?}");
+    assert_eq!(engine.read_calls(), 0);
+    // EOF is on the response half. The connection still owns admission until the sender
+    // closes too (or the existing total connection lifetime expires).
+    assert_eq!(live.monitor.usage().connections, 1);
+    socket.shutdown().await.unwrap();
+    wait_for(|| live.monitor.usage().connections == 0).await;
+    live.shutdown().await;
+}
 #[tokio::test]
 async fn all_look_views_work_over_the_real_listener_with_exact_evidence_and_caller() {
     let engine = engine();

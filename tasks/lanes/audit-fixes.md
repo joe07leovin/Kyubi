@@ -732,7 +732,7 @@ Windows native only; real Docker databases, hosted Linux/macOS and production ca
 
 ### Add-on — provider-neutral Ask contract
 
-BUILT locally (owner request; delivery gate decision pending). Extract the drafting interface and its bounded checking loop to
+BUILT and pushed as `5eea7f7e` (owner-approved scoped proof). Extract the drafting interface and its bounded checking loop to
 `kyubi-ask-contract`; keep HTTP/process implementations and reviewed provider loading in
 `kyubi-ask`. Documents and production consumers use the contract; the executable injects
 the provider factory. Preserve limits, serialization, correction/fallback, citation checks
@@ -744,7 +744,10 @@ assertions. Nothing new for operators to try: an internal dependency boundary on
 N06 is preserved separately in checkpoint `65695ee16aa605dfb120e7b02cc8f979064313cd`;
 its native HTTP/browser closure remains unfinished, not included or claimed by this add-on.
 All 541 external lock records are unchanged; only the new local contract package is added.
-The unchanged selector expands a new package to 113 crates; scoped-proof decision is pending.
+The unchanged selector expands a new package to 113 crates. Owner decision 2026-11-24:
+scope is the changed crates through tools/affected.py plus the new architecture guard;
+no full-workspace run. The recorded proof below uses the affected selector and check functions
+for the source-change dependency closure, with all external lock records verified unchanged.
 
 Result (this commit; native Windows):
 - Provider-neutral DTOs, bounded checker and validation helpers moved without re-exports;
@@ -759,4 +762,110 @@ Result (this commit; native Windows):
 - Initial test compilation found missing factory arguments and stale helper imports; fixed
   at the callers. No assertion, timeout, architecture predicate or external dependency changed.
 - Nothing new for operators to try. Real AI services, hosted Linux/macOS and production not tested.
-- Standard gate is unchanged. Push awaits owner choice of scoped-proof exception or full gate.
+- Standard gate is unchanged. Owner approved scoped proof; remote audit-fixes HEAD verified
+  as `5eea7f7e7a4df698e1377f3e23fc1b9040735e7c` after push.
+
+
+### N06 — owned change admission and bounded terminal history
+
+In progress. N18 is committed and pushed as `44d522fc`. Fetched and merged origin/main
+before editing (`1b63d0b3`, documentation-only merge, no conflicts). Reuse process Admission,
+the access-WAL owner, existing work/draft cleanup and normal CLI/engine ports.
+Capture active change capacity in typed screen settings; acquire before consuming a valid
+review, and keep the slot through actual sealing, execution and cleanup after caller loss.
+Keep active progress entries; retain only the configured number of terminal results in
+completion order. Derive identities from sealed access positions so restarts cannot reuse
+a job counter. Missing/failed progress never proves no effect and never permits automatic retry.
+Acceptance: capacity-one blocked work refuses a second apply without consuming its review;
+the first handle stays queryable after disconnect; completion at capacity cannot evict active
+work; terminal ordering, cancellation during sealing, panic/audit failure, caller isolation
+and restart with independently observed effects are exercised. Preserve explicit approvals,
+policy/expiry, stale edits, retry guarantees and existing data. No new dependency, engine edge,
+service, wire/stored format or production restart. Run focused regressions and affected proof.
+The shared browser change helper now treats missing/failed progress, lost acknowledgement
+and wait expiry as unconfirmed, never as proof of no effect. All nine feedback consumers
+reuse one formatter, so a provider-settings form cannot say "Nothing was changed" for an
+ambiguous accepted change. No layout, CSS, theme, API or automatic resubmission change.
+Focused TypeScript and component proof passed (9 cases). The first native focused run
+passed 6/7; the restart fixture attempted to close ports still held by asynchronous mapping
+preparation. Its own shutdown now atomically obtains sole ownership before closing/reading
+the real access WAL, with a bounded wait; existing test assertions/timeouts are unchanged.
+The first affected architecture run passed 54/55: the new test-only fixture lacked the
+repository's `_tests.rs` suffix and was scanned as production. It is now named correctly;
+no architecture predicate or exemption changed. Corrected final proof remains pending.
+The first full native run also caught two existing caller-policy assertions: the draft had
+kept a review after a wrong caller tried it. Restored the original invalidation policy;
+only a valid owner's capacity refusal retains its review. Neither assertion was changed.
+Web lint rejected narrowing the live AbortSignal getter across awaits; the helper now
+re-reads it through a local function, with no lint-rule suppression. Corrected native
+Clippy and all 55 architecture cases passed; final gate `audit-fixes-n06-final-proof-r2.log`
+is running. Nothing was deployed or written to an actual source.
+R2 passed the original caller-policy checks and 55 architecture cases, but its hostile
+raw-HTTP case received an empty reply for an expected 413. The HTTP adapter dropped a
+socket with unread rejected input. It now half-closes the completed response and discards
+remaining input under the existing total connection lifetime, retaining admission throughout.
+A targeted real-listener test requires the exact 413, zero engine reads, retained connection
+ownership until peer close, then released admission. No body limit, timeout or old assertion
+was widened. R2 web proof is still running; corrected final native proof is still required.
+
+
+Restored from the preserved checkpoint after the separate Ask-contract commit 5eea7f7e.
+The HTTP close fixture now sets connections, in-flight calls and per-caller calls consistently
+to one; the first attempt failed settings validation before exercising the connection.
+
+Owner sequencing/resource decision 2026-11-24: finish N06, then N08, N09, N10 and N16,
+one finding per commit and push, recording finding / what changed / commit. Their closure
+criteria are in docs/reviews/system-audit-2026-11-23.md. N19 remains excluded.
+Do not start Cargo until the owner says the laptop is free. The earlier N06 focused build
+was stopped at this decision, so it supplies no completed result. Its edits and prior proof
+are preserved; unrelated release builds were left untouched. No new Cargo run was started.
+Owner subsequently instructed "Proceed"; resumed the N06 scoped gate in
+`target/audit-fixes-n06-final-proof-r3.log` (five affected crates plus web).
+Browser fixtures now reload after stored-theme changes, explicitly request the recovery key,
+and declare their configured local Ask capability through the existing contract fixture.
+These correct setup preconditions without changing any assertion, timeout or production UI.
+The fixture's request type uses LookQuery rather than a forbidden type assertion; focused
+ESLint passes. Final native/browser proof is still required before the N06 commit.
+Final review traced the HTTP deadline wrapper: a typed timeout can precede delivery of a
+handle even after engine admission. Submission timeouts therefore remain unconfirmed too;
+the regression preserves definite capacity refusal and proves no automatic resubmission.
+Focused ambiguity/feedback proof: all 10 cases pass with Vitest's isolated thread worker
+(`audit-fixes-n06-ambiguity-threads-diagnostic.log`). The first attempt was blocked by sandbox
+file access; the normal-access fork pool then failed worker startup before any test ran.
+No timeout, assertion or checked-in pool setting changed. This diagnostic is not substituted
+for the required normal web gate, which remains pending after native compilation.
+R3 passed all 56 architecture checks, but the new HTTP fixture still failed before listening:
+application capture also refuses multiple identities when per-caller equals total in-flight
+capacity. The one-caller connection fixture now contains only Alice; all limits, assertions
+and timeouts stay unchanged. This fixes fixture setup, not the production fairness policy.
+R3 also revealed an unsupported local dev tool: Node 22.20.0 is below the locked jsdom
+31.0.1 / XML serializer minimum, 22.22.2. Staged official Node 22.23.5 after verifying its
+published SHA-256 and selected it with an ignored worktree-local build-tool junction.
+No package, checked-in tooling policy, test timeout or assertion changed. The superseded
+R3 web subtree was stopped; R3 is FAILED, not counted as closure. All seven owned-change
+regressions and all 99 screen cases passed there. Corrected focused and final proof follows.
+The worktree-local Node selection used a nested preflight, which changed compiler discovery
+environment and triggered extra rebuilds. Stopped that superseded focused compilation before
+claiming a result; removed only its verified junction and upgraded the existing ignored root
+Node cache in place, keeping the old cache as a backup. The original single preflight and
+Cargo target remain in use. Corrected final gate: `audit-fixes-n06-final-proof-r4.log`.
+R4 passed the corrected HTTP regression, all seven owned-change regressions and all 99 screen
+cases. Its unchanged shared destination suite exposed a fixture unit mismatch: average batch
+latency divided by today's batch limit is not the learned per-record latency after batch sizes
+change. The fixture now obtains that baseline through a test-support-only accessor; a
+deterministic regression demonstrates the old stimulus can fail to introduce a rise, while
+four times the real measured baseline does. Production adaptation, every existing assertion,
+phase count and deadline remain unchanged. This shared fixture change needs its consumer gate.
+
+2026-11-25: the focused adaptive regression passed (1/1, no ignored cases), recorded in
+`target/audit-fixes-n06-fixture-only.log`. The persistent R5 worker records its exit status in
+`target/audit-fixes-n06-resume.result`; previous interrupted focused builds supplied no result.
+`target/audit-fixes-n06-final-proof-r5.log`: formatting for 27 affected crates, Clippy with
+warnings denied for that set, and all 56 architecture checks passed. The owner stopped the
+remaining verification on 2026-11-25 and instructed an immediate `N06 WIP (not gated)` commit
+and push. Only this lane's verification process tree was stopped. Final affected Rust tests
+and web checks are incomplete; N06 is WIP, not BUILT or gated. Native linking also reported
+missing OpenSSL debug symbols (LNK4099); no new product assertion failure was observed in R5.
+Owner exception to rule 16: push this WIP now; no more full gates on this laptop and no more
+Cargo builds except one quick check before a push. Next work is only the queued cloud-session
+e2e-path test, using the walk on origin/main-work/cloud-walk; N08/N09/N10/N16 are deferred.

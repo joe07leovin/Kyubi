@@ -4,6 +4,7 @@
 // How the names were checked is asked in that one question, never as a picker in the way.
 // model versions waiting for approval, approved or refused here through review and apply.
 // Ontology and Writes hold no decisions in this version: shown once, marked soon.
+import { changeProblem } from '../../app/changeFeedback';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { EvidenceKind, MappingEdit, UnsureTag, UnsureView } from '../../api/types';
@@ -59,7 +60,7 @@ export function DecisionsScreen() {
   return <>
     <ScreenHeader title={en.nav.decisions} />
     <ViewTabs label={d.filters} tabs={tabs} selected={shown} onSelect={setFilter} />
-    {decide.said === null ? null : <p className={decide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{decide.said.kind === 'done' ? en.model.done : decide.said.kind === 'refused' ? en.refused[decide.said.code] : en.unreachable.title}</p>}
+    {decide.said === null ? null : <p className={decide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{decide.said.kind === 'done' ? en.model.done : changeProblem(decide.said)}</p>}
     {pending === null || state.kind !== 'ready' ? null : (
       <Question pending={pending} kinds={state.data.evidence} busy={decide.busy} onCancel={() => { setPending(null); }} onConfirm={(evidence) => { decide.run(pending.view, pending.edits(evidence), () => { setPending(null); }); }} />
     )}

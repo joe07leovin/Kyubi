@@ -1,6 +1,8 @@
 // Real browser rendering, local fonts, and Rust fake-engine facts. Never live plant data.
 import type axe from 'axe-core';
+import type { LookQuery } from '../../src/api/types';
 import { en } from '../../src/strings/en';
+import contract from '../../src/api/contract.json';
 
 import { login, reviewClock } from '../support/disposable';
 
@@ -195,6 +197,7 @@ describe('design-system gate', () => {
         cy.viewport(width, height);
         login('/#/learning');
         cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
+        cy.reload();
         for (const [name, route, ready] of [
           ['learning', '/#/learning', en.learning.ranges],
           ['learning-curve', '/#/learning?pack=pump-curve', en.learning.explains],
@@ -359,6 +362,7 @@ describe('design-system gate', () => {
       step('step1');
       cy.contains('button', t.next).click();
       cy.contains('h1', t.recovery.title);
+      cy.contains('button', t.recovery.make).click();
       cy.contains('.recovery-key', 'K7QF-2M9X-VR4D-8HTL-PW3C');
       cy.contains('.step-why', t.why.needs([t.why.stored])).should('be.visible');
       cy.viewport(1280, 720);
@@ -387,6 +391,13 @@ describe('design-system gate', () => {
         { ...base, state: 'drafting', for_each: 'every pump', when: null, then: null, elapsed_ms: 900 },
         { ...base, state: 'ready', for_each: 'every pump', when: 'temperature is above 80', then: 'Raise the flag "high seal temperature"', assumptions: ['Owner: operator', 'Exactly 80 °C does not flag'], id: 'hot-seal', provider: 'claude-sonnet', elapsed_ms: 4300 },
       ];
+      // This card-rendering fixture supplies a configured local drafting capability along
+      // with its recorded answers. The ordinary unconfigured fake correctly disables Ask.
+      cy.intercept<LookQuery>('POST', '/v1/look', (request) => {
+        if (request.body.operation === 'ask_setup') {
+          request.reply({ statusCode: 200, body: { ...contract.ask_setup, provider: 'local', ready: true, reason: null } });
+        }
+      });
       cy.intercept('POST', '/v1/ask/start', { statusCode: 200, body: { id: 'ask-1' } });
       cy.intercept('POST', '/v1/ask/draft', (request) => { request.reply({ statusCode: 200, body: answers.length > 1 ? answers.shift() : answers[0] }); });
       login('/#/rules');

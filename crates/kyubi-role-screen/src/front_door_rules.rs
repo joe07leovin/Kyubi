@@ -78,7 +78,7 @@ impl api::Rules for Ports {
         caller: &api::Caller,
         reviewed: api::Apply,
     ) -> Result<api::JobHandle, api::Error> {
-        let pending = self.take(caller, &reviewed, api::Group::Context)?;
+        let (pending, accepted) = self.take(caller, &reviewed, api::Group::Context)?;
         let Work::Rule {
             change,
             approval_required,
@@ -96,7 +96,7 @@ impl api::Rules for Ports {
             .as_str()
             .to_owned();
         let book = self.book()?;
-        self.submit(caller, api::Group::Context, move |me| {
+        self.submit(caller, api::Group::Context, accepted, move |me| {
             book.record(&me.definitions, &person, &change, (me.now)().get())
         })
         .await

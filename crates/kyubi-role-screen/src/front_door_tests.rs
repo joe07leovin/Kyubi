@@ -3558,3 +3558,6 @@ fn cancelled_document_read_keeps_its_slot_until_the_actual_worker_finishes() {
         ));
     });
 }
+
+#[path = "front_door_owned_changes_tests.rs"]
+mod owned_changes;

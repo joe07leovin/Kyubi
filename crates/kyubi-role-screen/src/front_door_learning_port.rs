@@ -147,7 +147,7 @@ impl api::Learning for Ports {
         caller: &api::Caller,
         reviewed: api::Apply,
     ) -> Result<api::JobHandle, api::Error> {
-        let pending = self.take(caller, &reviewed, api::Group::Context)?;
+        let (pending, accepted) = self.take(caller, &reviewed, api::Group::Context)?;
         let Work::Learning(change) = pending.work else {
             return Err(api::Error::UnknownReview);
         };
@@ -157,7 +157,7 @@ impl api::Learning for Ports {
             .ok_or(api::Error::Unauthorized)?
             .as_str()
             .to_owned();
-        self.submit(caller, api::Group::Context, move |me| {
+        self.submit(caller, api::Group::Context, accepted, move |me| {
             me.learning_apply_now(&person, &change)
         })
         .await

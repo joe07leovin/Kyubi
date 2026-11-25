@@ -638,6 +638,7 @@ export const en = {
     since: (at: number, now: number) => `Last answer at ${when(at, now)}.`,
   },
   loading: 'Loading…',
+  changeUnconfirmed: 'Kyubi cannot confirm the outcome. The change may have happened. Check the current state and sealed evidence before trying again.',
   refused: {
     unauthorized: 'Your login is no longer accepted. Log in again.',
     forbidden: 'Your role does not allow this.',

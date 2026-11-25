@@ -13,7 +13,10 @@ follow_records = 5000
 # Mapping changes made on a page.
 review_ms = 300000
 reviews = 64
+# Completed results retained in completion order; active jobs are never evicted.
 jobs = 64
+# Engine-owned changes, including queued/sealing work, independent of HTTP requests.
+change_workers = 4
 cell_bytes = 256
 change_file = "kyubi-web.csv"
 # Access records waiting to be sealed; a full queue refuses the call.

@@ -378,20 +378,36 @@ where
             shared.settings.limits.call_timeout_ms.get(),
         ))
         .serve_connection(TokioIo::new(socket), TowerToHyperService::new(router))
+        .without_shutdown()
         .await;
-    if let Err(failure) = result {
+    let failure = match result {
+        Ok(parts) => {
+            // Closing with an unread rejected body can reset TCP and discard the refusal.
+            // Publish EOF on the response half first; the peer can read it and close its
+            // sending half while we discard input. The caller's existing connection
+            // lifetime bounds this entire operation, including a peer that never closes.
+            let mut socket = parts.io.into_inner();
+            match tokio::io::AsyncWriteExt::shutdown(&mut socket).await {
+                Ok(()) => {
+                    let _ = tokio::io::copy(&mut socket, &mut tokio::io::sink()).await;
+                    None
+                }
+                Err(_) => Some(Error::InvalidRequest),
+            }
+        }
+        Err(failure) => Some(if failure.is_timeout() {
+            Error::Timeout
+        } else {
+            Error::InvalidRequest
+        }),
+    };
+    if let Some(error) = failure {
         let _ = audit::submit(
             shared.engine.audit.as_ref(),
             &Caller::anonymous(),
             None,
             Phase::Transport,
-            AuditDecision::Refused {
-                error: if failure.is_timeout() {
-                    Error::Timeout
-                } else {
-                    Error::InvalidRequest
-                },
-            },
+            AuditDecision::Refused { error },
         );
     }
 }

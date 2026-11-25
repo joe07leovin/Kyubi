@@ -777,12 +777,12 @@ impl api::SetUp for Ports {
         caller: &api::Caller,
         reviewed: api::Apply,
     ) -> Result<api::JobHandle, api::Error> {
-        let pending = self.take(caller, &reviewed, api::Group::SetUp)?;
+        let (pending, accepted) = self.take(caller, &reviewed, api::Group::SetUp)?;
         let Work::Setup { base, edit } = pending.work else {
             return Err(api::Error::UnknownReview);
         };
         let owner = caller.clone();
-        self.submit(caller, api::Group::SetUp, move |me| {
+        self.submit(caller, api::Group::SetUp, accepted, move |me| {
             me.setup_store(&owner, base, &edit)
         })
         .await

@@ -1,12 +1,12 @@
 // What the learning engine learned, as the Learning, Teach and Decisions screens read it: one
 // question (look `learning`) shared through the cache, a pack's state worked out once, and one
 // way to change it (review on the view it was made on, then apply).
+import { changeProblem } from './changeFeedback';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { LearningChange, LearningPackView, LearningView, ModelVersionView } from '../api/types';
 import { useEngineChange, type Outcome } from './change';
 import { useEngine, usePoll } from './engine';
-import { en } from '../strings/en';
 import { queryKeys } from '../api/queryKeys';
 
 export type PackState = 'use' | 'waiting' | 'learning';
@@ -74,6 +74,6 @@ export function Said({ decide, done }: { readonly decide: LearningDecide; readon
   if (decide.said === null) {
     return null;
   }
-  return <p className={decide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{decide.said.kind === 'done' ? done : decide.said.kind === 'refused' ? en.refused[decide.said.code] : en.unreachable.title}</p>;
+  return <p className={decide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{decide.said.kind === 'done' ? done : changeProblem(decide.said)}</p>;
 }
 

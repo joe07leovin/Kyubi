@@ -3,6 +3,7 @@
 // / Do as Kyubi reads it with how each stands now. Change, History and Sites are tabs of the
 // picked rule, shown only when the rule has something there. Rules are made and changed by
 // asking; every change is reviewed and approved like any other.
+import { changeProblem } from '../../app/changeFeedback';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { RuleCard, RuleChange, RuleDiffLine, RuleSummary, RuleView } from '../../api/types';
@@ -109,7 +110,7 @@ function Rule({ id, onAsk }: { readonly id: string; readonly onAsk: () => void }
           const draft = view.rule.state === 'draft';
           return <>
             <RuleHead view={view} onAsk={onAsk} decide={decide} />
-            {decide.said === null ? null : <p className={decide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{decide.said.kind === 'done' ? t.done : decide.said.kind === 'refused' ? en.refused[decide.said.code] : en.unreachable.title}</p>}
+            {decide.said === null ? null : <p className={decide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{decide.said.kind === 'done' ? t.done : changeProblem(decide.said)}</p>}
             {draft || tabs.length === 1 ? null : <ViewTabs label={t.sections} tabs={tabs} selected={tab} onSelect={setTab} />}
             {tab === 'change' && view.proposed !== null ? <Change view={view} decide={decide} />
               : tab === 'history' ? <History view={view} decide={decide} />

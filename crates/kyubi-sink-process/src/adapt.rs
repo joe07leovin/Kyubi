@@ -146,6 +146,15 @@ impl Sizes {
             self.window = self.window.saturating_add(self.grow.1).min(self.ceiling.1);
         }
     }
+    /// The normalised baseline for the contract fixture's relative slowdown. A smoothed
+    /// batch latency divided by today's batch limit is not this value: earlier batches
+    /// may have contained fewer records.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn per_record_latency(&self) -> Option<Duration> {
+        self.steady
+            .map(|seconds| Duration::from_secs_f64(seconds.exp()))
+    }
+
     /// What status shows.
     pub(crate) fn report(&self, windowed: bool) -> DeliverySizes {
         DeliverySizes {
@@ -278,6 +287,36 @@ mod tests {
             Filled::Full,
         );
         assert!(s.batch() < before, "{} after {before}", s.batch());
+    }
+
+    #[test]
+    fn a_relative_slowdown_uses_normalised_samples_when_batch_sizes_change() {
+        let mut s = sizes(256, 64);
+        // Several small head batches establish the per-record cost, then full batches
+        // confirm at the same batch latency. Their different record counts matter.
+        for _ in 0..8 {
+            s.confirmed(1, 100 * MS, Filled::Head);
+        }
+        for _ in 0..3 {
+            let batch = s.batch();
+            s.confirmed(batch, 100 * MS, Filled::Full);
+        }
+        let before = s.batch();
+        let records = u32::try_from(before).unwrap();
+        let mixed_units = s.report(false).latency / records;
+        let measured = s.per_record_latency().unwrap();
+        assert!(measured > mixed_units);
+        let mut understated = s.clone();
+        understated.confirmed(before, mixed_units * 4 * records, Filled::Full);
+        assert!(
+            understated.batch() >= before,
+            "the old fixture need not cause a rise"
+        );
+        s.confirmed(before, measured * 4 * records, Filled::Full);
+        assert!(
+            s.batch() < before,
+            "a real measured slowdown must cut the batch"
+        );
     }
     #[test]
     fn a_destination_that_uses_a_smaller_window_sets_the_window_ceiling() {

@@ -1330,10 +1330,10 @@ pub async fn adaptive<F: Fixture + 'static>(fixture: Arc<F>) {
     // The far side slows mid-run: each record now takes four times what it measured (at
     // least 2 ms) on top, and sizes come down.
     let fast = sink.batch_size();
-    let measured = shown
-        .latency
-        .checked_div(u32::try_from(shown.batch_records.max(1)).unwrap())
-        .unwrap_or_default();
+    // The controller normalises each confirmation before smoothing. Dividing the smoothed
+    // batch latency by the current limit understates it after smaller batches or a slow
+    // connection, so the old stimulus did not necessarily introduce a slowdown at all.
+    let measured = sink.sizes.per_record_latency().unwrap();
     let slower = (measured * 4).max(Duration::from_millis(2));
     let (sizes, _) = drive(&mut sink, &mut log, &*fixture, |_| slower, 2300).await;
     assert!(

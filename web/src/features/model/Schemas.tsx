@@ -1,6 +1,7 @@
 // The Schemas tab (v27 schemas.html): one model, named for each reader. The list on the left;
 // the selected schema's names, one signal in every schema, and its file to edit, upload or
 // remove on the right. Every change is reviewed on the view it was read from, then applied.
+import { changeProblem } from '../../app/changeFeedback';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { SchemaChange, SchemasView, SignalRef } from '../../api/types';
@@ -64,7 +65,7 @@ function Editor({ view, id, text }: { readonly view: string; readonly id: string
       <label className="btn-2">{t.upload}<input type="file" className="sr-only" aria-label={t.upload} accept=".toml,text/plain" onChange={(e) => { void e.target.files?.[0]?.text().then(setDraft); }} /></label>
       <button type="button" className="btn" data-primary disabled={save.busy} onClick={() => { save.run(view, draftId, { change: 'put', text: draft }); }}>{t.save}</button>
       {id === '' ? null : <button type="button" className="btn-2" disabled={save.busy} onClick={() => { save.run(view, id, { change: 'remove' }); }}>{t.remove}</button>}
-      {save.said === null ? null : <p className={save.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{save.said.kind === 'done' ? t.saved : save.said.kind === 'refused' ? en.refused[save.said.code] : en.unreachable.title}</p>}
+      {save.said === null ? null : <p className={save.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{save.said.kind === 'done' ? t.saved : changeProblem(save.said)}</p>}
     </div>
   </Panel>;
 }

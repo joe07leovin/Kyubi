@@ -72,7 +72,7 @@ impl api::AskSetup for Ports {
         caller: &api::Caller,
         reviewed: api::Apply,
     ) -> Result<api::JobHandle, api::Error> {
-        let pending = self.take(caller, &reviewed, api::Group::SetUp)?;
+        let (pending, accepted) = self.take(caller, &reviewed, api::Group::SetUp)?;
         let Work::AskSetup {
             view,
             provider,
@@ -87,7 +87,7 @@ impl api::AskSetup for Ports {
             .ok_or(api::Error::Unauthorized)?
             .as_str()
             .to_owned();
-        self.submit(caller, api::Group::SetUp, move |me| {
+        self.submit(caller, api::Group::SetUp, accepted, move |me| {
             ask_setup::apply(&me.config, &settings(me)?, view, provider, key.as_ref())?;
             tracing::info!("Ask's provider set to {provider:?} by {by}");
             Ok(())

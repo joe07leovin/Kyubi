@@ -194,7 +194,7 @@ impl api::Schemas for Ports {
         caller: &api::Caller,
         reviewed: api::Apply,
     ) -> Result<api::JobHandle, api::Error> {
-        let pending = self.take(caller, &reviewed, api::Group::Context)?;
+        let (pending, accepted) = self.take(caller, &reviewed, api::Group::Context)?;
         let Work::Schema { view, id, put } = pending.work else {
             return Err(api::Error::UnknownReview);
         };
@@ -204,7 +204,7 @@ impl api::Schemas for Ports {
             .ok_or(api::Error::Unauthorized)?
             .as_str()
             .to_owned();
-        self.submit(caller, api::Group::Context, move |me| {
+        self.submit(caller, api::Group::Context, accepted, move |me| {
             output_schemas::apply(
                 &me.definitions,
                 &view,
