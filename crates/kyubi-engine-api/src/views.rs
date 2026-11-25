@@ -3306,10 +3306,26 @@ pub struct KindProposalsView {
     pub total: u64,
     /// Machines nothing decides yet (shown or not).
     pub undecided: u64,
+    /// Site rules proposed from confirmed kinds, waiting for a person.
+    #[serde(default)]
+    pub rules: Vec<KindRuleProposalView>,
     /// The mapping view a kind is set on (`MappingEdit::SetKind`).
     pub view: Digest,
-    /// What a decline is decided on (`kinds.decline.<machine>`).
+    /// What a decline or a rule decision is decided on (`kinds.decline.<machine>`,
+    /// `kinds.rule.confirm.<code>`, `kinds.rule.decline.<code>`).
     pub digest: Digest,
+}
+
+/// A site rule Kyubi proposes from confirmed kinds: names starting `contains` are `kind` here.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KindRuleProposalView {
+    /// The letter code.
+    pub contains: String,
+    /// The kind.
+    pub kind: String,
+    /// The machines it comes from (their kinds were confirmed).
+    pub from: Vec<String>,
 }
 
 /// One machine's proposed kind.

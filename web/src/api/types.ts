@@ -633,7 +633,9 @@ export interface KindScoreView { readonly kind: string; readonly percent: number
 /** One machine's proposed kind, or what would decide it. */
 export interface KindProposalView { readonly machine: PlantNode; readonly now: string | null; readonly best: KindScoreView | null; readonly runner_up: KindScoreView | null; readonly won_by: string | null; readonly overruled: readonly string[]; readonly would_decide: string | null }
 /** Decisions › Kinds: proposals (counted), then machines nothing decides yet. */
-export interface KindProposalsView { readonly items: readonly KindProposalView[]; readonly total: number; readonly undecided: number; readonly view: string; readonly digest: string }
+/** A site rule Kyubi proposes from confirmed kinds: names starting `contains` are `kind` here. */
+export interface KindRuleProposalView { readonly contains: string; readonly kind: string; readonly from: readonly string[] }
+export interface KindProposalsView { readonly items: readonly KindProposalView[]; readonly total: number; readonly undecided: number; readonly rules: readonly KindRuleProposalView[]; readonly view: string; readonly digest: string }
 /** A finding shown once, with the names of its copies (backup twins). */
 export interface FoldedFindingView { readonly finding: DocumentFindingView; readonly copies: readonly string[] }
 /** A machine a PLC program describes, and the plant machine of that name with the live tags the file names. */

@@ -166,6 +166,9 @@ describe('the engine contract', () => {
     const client = new Client('t', fake.fetcher);
     await client.reviewKindDecline(contract.kind_decline.candidate.digest, 'n1');
     expect(fake.calls[0]?.body).toEqual(contract.kind_decline);
+    await client.reviewKindRule(contract.kind_rule_confirm.candidate.digest, 'TAC', true);
+    expect(fake.calls[1]?.body).toEqual(contract.kind_rule_confirm);
+    expect(d.decode(d.kindProposalsView, contract.kind_proposals).rules[0]?.from).toEqual(['TAC1', 'TAC2']);
   });
   it('sends every mapping edit exactly as the engine reads it', async () => {
     const fake = fakeEngine({ '/v1/context/review': ok(contract.review) });

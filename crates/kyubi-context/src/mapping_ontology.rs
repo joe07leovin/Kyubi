@@ -89,7 +89,7 @@ impl Term {
     }
 
     /// Whether `word` is the name or a synonym, ignoring case.
-    fn is_word(&self, word: &str) -> bool {
+    pub fn is_word(&self, word: &str) -> bool {
         self.name.eq_ignore_ascii_case(word)
             || self.synonyms.iter().any(|s| s.eq_ignore_ascii_case(word))
     }

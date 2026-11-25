@@ -97,6 +97,10 @@ struct State {
     kinds_declined: BTreeSet<String>,
     /// Declines waiting to be applied: who, the machine, the proposals' digest.
     kind_reviews: BTreeMap<[u8; 32], (Caller, String, Digest)>,
+    /// Site rules proposed from kinds, decided: letter code → confirmed.
+    kind_rules: BTreeMap<String, bool>,
+    /// Rule decisions waiting to be applied: who, the code, confirmed, the proposals' digest.
+    kind_rule_reviews: BTreeMap<[u8; 32], (Caller, String, bool, Digest)>,
     /// The simulated writes: what waits, what ended; changed by the writes port.
     writes: WritesView,
     write_reviews: BTreeMap<[u8; 32], (Caller, WriteChangeRequest)>,
@@ -404,6 +408,8 @@ impl Plant {
                 kinds: BTreeMap::new(),
                 kinds_declined: BTreeSet::new(),
                 kind_reviews: BTreeMap::new(),
+                kind_rules: BTreeMap::new(),
+                kind_rule_reviews: BTreeMap::new(),
                 writes: Self::writes(settings.at_ms),
                 write_reviews: BTreeMap::new(),
                 placed: BTreeMap::new(),
@@ -1182,6 +1188,7 @@ impl Plant {
                 Ok(LookReply::KindProposals(crate::fake_kinds::view(
                     &state.kinds,
                     &state.kinds_declined,
+                    &state.kind_rules,
                     Self::view(&state),
                     limit.get(),
                 )?))
@@ -2056,7 +2063,7 @@ impl Plant {
             } => {
                 evidence(how, None)?;
                 if !crate::fake_kinds::KINDS.contains(&kind.as_str()) {
-                    return Err(Error::InvalidRequest);
+                    return Err(Reason::KindUnknown.into());
                 }
                 // Every tag of the machine gets the kind, confirmed, as the engine does.
                 let node =
@@ -2156,19 +2163,54 @@ impl Plant {
         if let Some((version, confirmed)) = change.document_decision() {
             return self.review_document(caller, change, version, confirmed);
         }
+        if let Some((code, confirmed)) = change.kind_rule_decision() {
+            let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
+            if change.edit.is_some() {
+                return Err(Error::InvalidRequest);
+            }
+            if change.candidate.digest
+                != crate::fake_kinds::digest(&state.kinds, &state.kinds_declined, &state.kind_rules)
+            {
+                return Err(Error::Conflict);
+            }
+            if !crate::fake_kinds::rules(&state.kinds, &state.kind_rules)
+                .iter()
+                .any(|r| r.contains == code)
+            {
+                return Err(Error::NotFound);
+            }
+            let mut hasher = Sha256::new();
+            hasher.update(code.as_bytes());
+            hasher.update((state.kind_rule_reviews.len() as u64).to_be_bytes());
+            hasher.update(serde_json::to_vec(caller).map_err(|_| Error::InvalidRequest)?);
+            let key: [u8; 32] = hasher.finalize().into();
+            let digest = change.candidate.digest;
+            state
+                .kind_rule_reviews
+                .insert(key, (caller.clone(), code, confirmed, digest));
+            return Ok(ReviewResult::Ready(Review {
+                digest: Digest(kyubi_core::Hash32::from_bytes(key)),
+                expires_at_ms: self.settings.at_ms.saturating_add(
+                    i64::try_from(self.settings.review_ms.get()).unwrap_or(i64::MAX),
+                ),
+                approval_required: false,
+                command_id: None,
+            }));
+        }
         if let Some(machine) = change.kind_decline() {
             let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
             if change.edit.is_some() {
                 return Err(Error::InvalidRequest);
             }
             if change.candidate.digest
-                != crate::fake_kinds::digest(&state.kinds, &state.kinds_declined)
+                != crate::fake_kinds::digest(&state.kinds, &state.kinds_declined, &state.kind_rules)
             {
                 return Err(Error::Conflict);
             }
             let waiting = crate::fake_kinds::view(
                 &state.kinds,
                 &state.kinds_declined,
+                &state.kind_rules,
                 Self::view(&state),
                 usize::MAX,
             )?;
@@ -2243,20 +2285,47 @@ impl Plant {
             state.jobs.insert(id.clone(), (caller.clone(), progress));
             return Ok(JobHandle { id });
         }
+        if let Some((owner, code, confirmed, digest)) = state.kind_rule_reviews.get(&key).cloned() {
+            if &owner != caller || !reviewed.approvals.is_empty() {
+                return Err(Error::UnknownReview);
+            }
+            state.kind_rule_reviews.remove(&key);
+            let progress = if crate::fake_kinds::digest(
+                &state.kinds,
+                &state.kinds_declined,
+                &state.kind_rules,
+            ) == digest
+            {
+                state.kind_rules.insert(code, confirmed);
+                Progress::Complete { result: None }
+            } else {
+                Progress::Failed {
+                    error: Error::Conflict,
+                }
+            };
+            let id = Name::new(format!("simulated-change-{}", state.next_job))?;
+            state.next_job += 1;
+            state.jobs.insert(id.clone(), (caller.clone(), progress));
+            return Ok(JobHandle { id });
+        }
         if let Some((owner, machine, digest)) = state.kind_reviews.get(&key).cloned() {
             if &owner != caller || !reviewed.approvals.is_empty() {
                 return Err(Error::UnknownReview);
             }
             state.kind_reviews.remove(&key);
-            let progress =
-                if crate::fake_kinds::digest(&state.kinds, &state.kinds_declined) == digest {
-                    state.kinds_declined.insert(machine);
-                    Progress::Complete { result: None }
-                } else {
-                    Progress::Failed {
-                        error: Error::Conflict,
-                    }
-                };
+            let progress = if crate::fake_kinds::digest(
+                &state.kinds,
+                &state.kinds_declined,
+                &state.kind_rules,
+            ) == digest
+            {
+                state.kinds_declined.insert(machine);
+                Progress::Complete { result: None }
+            } else {
+                Progress::Failed {
+                    error: Error::Conflict,
+                }
+            };
             let id = Name::new(format!("simulated-change-{}", state.next_job))?;
             state.next_job += 1;
             state.jobs.insert(id.clone(), (caller.clone(), progress));

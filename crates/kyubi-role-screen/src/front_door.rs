@@ -866,6 +866,13 @@ enum Work {
         confirmed: bool,
         view: api::Digest,
     },
+    /// A person confirms or declines a site rule proposed from confirmed kinds.
+    KindRule {
+        code: String,
+        kind: String,
+        from: Vec<String>,
+        confirmed: bool,
+    },
     /// A person declines a machine's proposed kind (by its model path) on this evidence.
     KindDecline {
         path: String,
@@ -2588,7 +2595,7 @@ impl Ports {
             } => {
                 // A kind the packs define, on every tag of a machine of the model.
                 if !p.ontology.has_class(kind) {
-                    return Err(api::Error::InvalidRequest);
+                    return Err(api::Reason::KindUnknown.into());
                 }
                 let bound = p.bindings.get(machine).ok_or(api::Error::NotFound)?;
                 if bound.is_empty() {
@@ -2772,6 +2779,21 @@ impl Ports {
                     edit: change.register,
                 },
             );
+        }
+        if let Some((code, confirmed)) = change.kind_rule_decision() {
+            if change.edit.is_some() || change.relationship.is_some() {
+                // shape: a rule decision sent with an edit.
+                return Err(api::Error::InvalidRequest);
+            }
+            let work = self.review_kind_rule(&change.candidate.digest, &code, confirmed)?;
+            let mut hasher = Sha256::new();
+            hasher.update(change.candidate.digest.0.as_bytes());
+            hasher.update(code.as_bytes());
+            hasher.update([u8::from(confirmed)]);
+            hasher.update(person.as_str().as_bytes());
+            hasher.update((self.now)().get().to_be_bytes());
+            let key: [u8; 32] = hasher.finalize().into();
+            return self.pend(key, caller, api::Group::Context, work);
         }
         if let Some(machine) = change.kind_decline() {
             if change.edit.is_some() || change.relationship.is_some() {
@@ -3321,6 +3343,25 @@ impl api::Context for Ports {
                         (me.now)().get(),
                         &me.filing_targets(),
                     )
+                })
+                .await;
+        }
+        if let Work::KindRule {
+            code,
+            kind,
+            from,
+            confirmed,
+        } = pending.work
+        {
+            let by = caller
+                .person
+                .as_ref()
+                .ok_or(api::Error::Unauthorized)?
+                .as_str()
+                .to_owned();
+            return self
+                .submit(caller, api::Group::Context, move |me| {
+                    me.apply_kind_rule(&code, &kind, &from, confirmed, &by)
                 })
                 .await;
         }

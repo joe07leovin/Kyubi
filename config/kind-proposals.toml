@@ -26,3 +26,11 @@ margin = 0.15
 min_score = 0.3
 # At most this many reasons per kind.
 reasons = 4
+
+# A letter code is the leading letters of a machine's name (TAC1 gives TAC), this long.
+# Confirming a machine's kind proposes a site rule for its code ("TAC is a drive here") when the
+# naming standard does not already read the code as that kind, and every machine with the code
+# has that kind. A person confirms the rule; until then it is no evidence.
+[letter_codes]
+min = 2
+max = 4

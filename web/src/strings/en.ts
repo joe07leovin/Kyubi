@@ -568,6 +568,12 @@ export const en = {
     kindTitle: (machine: string, kind: string) => `Set ${machine} to ${kind}?`,
     kindBody: 'Every signal of the machine gets this kind, confirmed and recorded with how it was checked; every output gets it (a SQL output keeps a view per kind).',
     kindDeclined: 'Declined. Kyubi proposes it again only when new evidence comes.',
+    rulesWaitingKinds: (n: number) => `${plural(n, 'site rule', 'site rules')} from confirmed kinds`,
+    kindRule: (code: string, kind: string) => `Names starting ${code} are ${kind} here`,
+    kindRuleFrom: (from: readonly string[]) => `From the kinds confirmed for ${from.join(', ')}; the naming standard reads it otherwise. Once confirmed, it counts as evidence, with who confirmed it and when.`,
+    confirmRuleOf: (code: string, kind: string) => `Confirm: names starting ${code} are ${kind} here`,
+    declineRuleOf: (code: string, kind: string) => `Decline: names starting ${code} are ${kind} here`,
+    ruleDone: 'Recorded with your name and the time.',
   },
   setup: {
     savedRevision: 'Saved draft revision', activeRevision: 'Active collection revision',

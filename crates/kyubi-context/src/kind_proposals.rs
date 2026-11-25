@@ -49,6 +49,18 @@ pub struct Policy {
     pub weights: BTreeMap<Source, f64>,
     /// When a proposal is made.
     pub decide: Decide,
+    /// How long a letter code is.
+    pub letter_codes: LetterCodes,
+}
+
+/// How long a letter code is (the leading letters of a machine's name).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LetterCodes {
+    /// Fewest letters.
+    pub min: usize,
+    /// Most letters.
+    pub max: usize,
 }
 
 /// When a proposal is made.
@@ -89,6 +101,8 @@ impl Policy {
         if policy.weights.values().any(|w| !w.is_finite() || *w <= 0.0)
             || !(0.0..=1.0).contains(&policy.decide.margin)
             || !(0.0..=1.0).contains(&policy.decide.min_score)
+            || policy.letter_codes.min == 0
+            || policy.letter_codes.min > policy.letter_codes.max
         {
             return Err("weights are positive; margin and min_score are shares".into());
         }
@@ -163,6 +177,73 @@ pub struct KindProposal {
 
 /// What one kind of evidence says about each kind: its support in `[0, 1]` and the words why.
 type Says = BTreeMap<String, (f64, Vec<String>)>;
+
+/// Whether a site rule applies to a name: a part of the name (split at anything but letters and
+/// digits) starts with the rule's code, case ignored (`TA` applies to `TAC1`, not to `STATION`).
+pub fn applies(rule: &SiteKindRule, name: &str) -> bool {
+    let code = rule.contains.to_lowercase();
+    !code.is_empty()
+        && name
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|part| part.to_lowercase().starts_with(&code))
+}
+
+/// A machine name's letter code: its leading letters, upper case, when as long as the policy says.
+pub fn letter_code(policy: &Policy, name: &str) -> Option<String> {
+    let letters: String = name.chars().take_while(char::is_ascii_alphabetic).collect();
+    (policy.letter_codes.min..=policy.letter_codes.max)
+        .contains(&letters.len())
+        .then(|| letters.to_uppercase())
+}
+
+/// A site rule Kyubi proposes from confirmed kinds: names starting `contains` are `kind` here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuleProposal {
+    /// The letter code.
+    pub contains: String,
+    /// The kind every machine with the code has.
+    pub kind: String,
+    /// Those machines.
+    pub from: Vec<String>,
+}
+
+/// Site rules to propose from the machines whose kind is confirmed (name, kind): a letter code
+/// every such machine shares one kind for, that the naming standard does not already read as
+/// that kind, and that no rule or decision covers (`decided`, upper case).
+pub fn rule_proposals(
+    ontology: &Ontology,
+    policy: &Policy,
+    confirmed: &[(String, String)],
+    decided: &BTreeSet<String>,
+) -> Vec<RuleProposal> {
+    let mut by_code: BTreeMap<String, (BTreeSet<&str>, Vec<String>)> = BTreeMap::new();
+    for (name, kind) in confirmed {
+        if let Some(code) = letter_code(policy, name) {
+            let entry = by_code.entry(code).or_default();
+            entry.0.insert(kind.as_str());
+            entry.1.push(name.clone());
+        }
+    }
+    by_code
+        .into_iter()
+        .filter(|(code, _)| !decided.contains(code))
+        .filter_map(|(code, (kinds, from))| {
+            let kind = (kinds.len() == 1).then(|| kinds.into_iter().next())??;
+            // The standard already reads the code as that kind (its name or a synonym): no site
+            // rule needed.
+            let standard = ontology
+                .classes()
+                .iter()
+                .find(|t| t.is_word(&code))
+                .map(|t| t.name.as_str());
+            (standard != Some(kind)).then(|| RuleProposal {
+                contains: code,
+                kind: kind.to_owned(),
+                from,
+            })
+        })
+        .collect()
+}
 
 /// The kind a word names, by name, synonym or letter code; or a type name (`PumpCtrlX`).
 fn named(ontology: &Ontology, word: &str) -> Option<String> {

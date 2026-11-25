@@ -234,6 +234,21 @@ describe('Decisions', () => {
     expect(await screen.findByText(d.kindDeclined)).toBeTruthy();
   });
 
+  it('asks to confirm a site rule proposed from confirmed kinds, with where it comes from', async () => {
+    window.location.hash = '#/decisions?filter=kinds';
+    const kinds = { items: [], total: 0, undecided: 0, rules: [{ contains: 'TK', kind: 'vessel', from: ['tk-201', 'tk-202'] }], view: 'v1', digest: 'k1' };
+    const { fake, node } = engineFor(engine({ 'look:kind_proposals': ok(kinds) }), <DecisionsScreen />);
+    const { container } = render(node);
+    expect(await screen.findByText(d.kindRule('TK', 'vessel'))).toBeTruthy();
+    expect(screen.getByText(d.kindRuleFrom(['tk-201', 'tk-202']))).toBeTruthy();
+    expectAccessible(container);
+    fireEvent.click(screen.getByRole('button', { name: d.confirmRuleOf('TK', 'vessel') }));
+    await waitFor(() => {
+      expect(fake.calls.find((c) => c.path === '/v1/context/review')?.body).toEqual({ resource: 'model', candidate: { id: 'kinds.rule.confirm.TK', digest: 'k1' } });
+    });
+    expect(await screen.findByText(d.ruleDone)).toBeTruthy();
+  });
+
   it('names a waiting removal as a removal, so nobody approves it as an addition', async () => {
     window.location.hash = '#/decisions?filter=relationships';
     const removal = { ...contract.link_proposals, items: contract.link_proposals.items.map((p) => ({ ...p, remove: true })) };

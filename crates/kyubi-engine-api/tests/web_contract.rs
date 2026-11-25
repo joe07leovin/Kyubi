@@ -618,9 +618,11 @@ fn samples() -> serde_json::Value {
             ],
             total: 1,
             undecided: 1,
+            rules: vec![KindRuleProposalView { contains: "TAC".into(), kind: "drive".into(), from: vec!["TAC1".into(), "TAC2".into()] }],
             view: digest(),
             digest: digest(),
         },
+        "kind_rule_confirm": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name("kinds.rule.confirm.TAC"), digest: digest() }, edit: None, relationship: None, register: None },
         "kind_decline": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name("kinds.decline.n1"), digest: digest() }, edit: None, relationship: None, register: None },
         "document_change": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name(&format!("documents.confirm.{}", "ab".repeat(32))), digest: digest() }, edit: None, relationship: None, register: None },
         "learning": LearningView { view: digest(), packs: vec![

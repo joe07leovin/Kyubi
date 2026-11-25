@@ -8,7 +8,7 @@
 // machine kinds Kyubi proposes from evidence: set (asked how it was checked) or declined.
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import type { EvidenceKind, KindProposalView, KindProposalsView, LinkProposalsView, MappingEdit, UnsureTag, UnsureView, WaitingWrite } from '../../api/types';
+import type { EvidenceKind, KindProposalView, KindProposalsView, Review, LinkProposalsView, MappingEdit, UnsureTag, UnsureView, WaitingWrite } from '../../api/types';
 import { sequence, useEngineChange, type Outcome, refusedText } from '../../app/change';
 import { useDecisionCount, useWaitingWrites } from '../../app/decisions';
 import { useUnsure } from '../../app/Naming';
@@ -44,7 +44,7 @@ export function DecisionsScreen() {
   const { state, reload, pages } = useUnsure();
   const [rules] = usePoll((client, signal) => client.rules(signal), 'rules');
   const [filter, setFilter] = useUrlState('filter', 'all');
-  const { settings } = useEngine();
+  const { settings, client } = useEngine();
   const decide = useDecide(() => { pages.first(); reload(); });
   const [pending, setPending] = useState<Pending | null>(null);
   const waitingRules = rules.kind === 'ready' ? rules.data.items.filter((r) => r.waiting) : [];
@@ -103,9 +103,29 @@ export function DecisionsScreen() {
       </Show>
     )}
     {shown === 'kinds' && waitingKinds !== null && waitingKinds.items.length === 0 ? <EmptyState text={d.empty} /> : null}
-    {kindDecline.said === null ? null : <p className={kindDecline.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{kindDecline.said.kind === 'done' ? d.kindDeclined : kindDecline.said.kind === 'refused' ? refusedText(kindDecline.said) : en.unreachable.title}</p>}
+    {kindDecline.said === null ? null : <p className={kindDecline.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{kindDecline.said.kind === 'done' ? kindDecline.done : kindDecline.said.kind === 'refused' ? refusedText(kindDecline.said) : en.unreachable.title}</p>}
     {(shown === 'all' || shown === 'kinds') && waitingKinds !== null && waitingKinds.items.length > 0 && state.kind === 'ready' ? (
-      <KindsWaiting view={waitingKinds} busy={decide.busy || kindDecline.busy} onSet={(p, kind) => { setPending(setKindIt(waitingKinds, p, kind)); }} onDecline={(p) => { kindDecline.run(waitingKinds.digest, p.machine.id); }} />
+      <KindsWaiting view={waitingKinds} busy={decide.busy || kindDecline.busy} onSet={(p, kind) => { setPending(setKindIt(waitingKinds, p, kind)); }} onDecline={(p) => { kindDecline.run(() => client.reviewKindDecline(waitingKinds.digest, p.machine.id), d.kindDeclined); }} />
+    ) : null}
+    {(shown === 'all' || shown === 'kinds') && waitingKinds !== null && waitingKinds.rules.length > 0 ? (
+      <table className="decisions">
+        <caption className="sr-only">{d.rulesWaitingKinds(waitingKinds.rules.length)}</caption>
+        <tbody>
+          <tr className="decision-group"><th colSpan={3} scope="colgroup"><span className="kind">{d.kindKind}</span><strong>{d.rulesWaitingKinds(waitingKinds.rules.length)}</strong></th></tr>
+          {waitingKinds.rules.map((r) => (
+            <tr key={r.contains}>
+              <td><strong>{d.kindRule(r.contains, r.kind)}</strong></td>
+              <td className="help">{d.kindRuleFrom(r.from)}</td>
+              <td className="end">
+                <span className="acts">
+                  <button type="button" className="btn-2" aria-label={d.declineRuleOf(r.contains, r.kind)} disabled={kindDecline.busy} onClick={() => { kindDecline.run(() => client.reviewKindRule(waitingKinds.digest, r.contains, false), d.ruleDone); }}>{en.documents.decline}</button>
+                  <button type="button" className="btn-2" aria-label={d.confirmRuleOf(r.contains, r.kind)} disabled={kindDecline.busy} onClick={() => { kindDecline.run(() => client.reviewKindRule(waitingKinds.digest, r.contains, true), d.ruleDone); }}>{en.model.confirm}</button>
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     ) : null}
     {shown === 'relationships' && waitingLinks?.total === 0 ? <EmptyState text={d.empty} /> : null}
     {/* The receipt of the last decision stays on screen while the list reloads or empties. */}
@@ -274,20 +294,24 @@ function setKindIt(view: KindProposalsView, p: KindProposalView, kind: string): 
   return { title: d.kindTitle(p.machine.label, kind), view: view.view, edits: (evidence) => [{ edit: 'set_kind', machine: p.machine.id, kind, ...(evidence === null ? {} : { evidence }) }] };
 }
 
-/** A person declines a proposed kind: kept with the evidence it was declined on. */
+/** A decision on Kinds that is not a name: a declined kind (kept with the evidence it was
+ * declined on) or a site rule confirmed or declined. */
 function useKindDecline() {
   const { client } = useEngine();
   const engineChange = useEngineChange();
   const cache = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<Outcome | null>(null);
+  const [done, setDone] = useState('');
   return {
     busy,
     said,
-    run: (view: string, machine: string) => {
+    done,
+    run: (review: () => Promise<Review>, doneWords: string) => {
       setBusy(true);
       setSaid(null);
-      void engineChange(() => client.reviewKindDecline(view, machine).then((review) => client.apply(review))).then((outcome) => {
+      setDone(doneWords);
+      void engineChange(() => review().then((reviewed) => client.apply(reviewed))).then((outcome) => {
         setBusy(false);
         setSaid(outcome);
         void cache.invalidateQueries({ queryKey: queryKeys.engine });

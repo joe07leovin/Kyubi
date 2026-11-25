@@ -4,7 +4,8 @@
 #![allow(clippy::unwrap_used)]
 use kyubi_context::dictionary_pack::Dictionary;
 use kyubi_context::kind_proposals::{
-    DocumentSays, MachineEvidence, Policy, SiteKindRule, Source, propose,
+    DocumentSays, MachineEvidence, Policy, SiteKindRule, Source, applies, letter_code, propose,
+    rule_proposals,
 };
 use kyubi_context::mapping_evidence::EvidenceWeights;
 use std::collections::BTreeSet;
@@ -264,4 +265,77 @@ fn ten_thousand_signals_and_conflicting_evidence_stay_bounded() {
     assert_eq!(found.won_by, Some(Source::Documents));
     assert!(found.best.as_ref().unwrap().reasons.len() <= p.decide.reasons);
     assert!(found.runner_up.is_some());
+}
+
+#[test]
+fn a_confirmed_kind_proposes_a_site_rule_for_its_letter_code_only_where_the_standard_differs() {
+    let (d, _, p) = setup();
+    let confirmed = |items: &[(&str, &str)]| -> Vec<(String, String)> {
+        items
+            .iter()
+            .map(|(n, k)| ((*n).to_owned(), (*k).to_owned()))
+            .collect()
+    };
+    assert_eq!(letter_code(&p, "TAC1").as_deref(), Some("TAC"));
+    assert_eq!(letter_code(&p, "P-205"), None, "one letter is too short");
+    assert_eq!(
+        letter_code(&p, "STATION1"),
+        None,
+        "seven letters is a word, not a code"
+    );
+    // TAC1 confirmed a drive: "TAC is a drive here" is proposed, from TAC1.
+    let found = rule_proposals(
+        &d.ontology,
+        &p,
+        &confirmed(&[("TAC1", "drive"), ("TAC2", "drive")]),
+        &BTreeSet::new(),
+    );
+    assert_eq!(found.len(), 1);
+    assert_eq!(
+        (found[0].contains.as_str(), found[0].kind.as_str()),
+        ("TAC", "drive")
+    );
+    assert_eq!(found[0].from, vec!["TAC1".to_owned(), "TAC2".to_owned()]);
+    // The standard already reads TK as a tank: no rule. Machines that disagree: no rule.
+    assert!(
+        rule_proposals(
+            &d.ontology,
+            &p,
+            &confirmed(&[("TK-1", "tank")]),
+            &BTreeSet::new()
+        )
+        .is_empty()
+    );
+    assert!(
+        rule_proposals(
+            &d.ontology,
+            &p,
+            &confirmed(&[("TAC1", "drive"), ("TAC2", "pump")]),
+            &BTreeSet::new()
+        )
+        .is_empty()
+    );
+    // A site exception: FPR reads as a filter press by the standard; here they are pumps.
+    let here = rule_proposals(
+        &d.ontology,
+        &p,
+        &confirmed(&[("FPR-1", "pump")]),
+        &BTreeSet::new(),
+    );
+    assert_eq!(
+        (here[0].contains.as_str(), here[0].kind.as_str()),
+        ("FPR", "pump")
+    );
+    // Once decided (confirmed or declined), not proposed again.
+    let decided: BTreeSet<String> = ["TAC".to_owned()].into();
+    assert!(rule_proposals(&d.ontology, &p, &confirmed(&[("TAC1", "drive")]), &decided).is_empty());
+    // A rule applies to a part of a name that starts with its code, never inside a word.
+    let rule = SiteKindRule {
+        contains: "TA".into(),
+        kind: "drive".into(),
+        origin: String::new(),
+    };
+    assert!(applies(&rule, "TAC1"));
+    assert!(applies(&rule, "Line 2.TAC1"));
+    assert!(!applies(&rule, "STATION"));
 }

@@ -1,7 +1,7 @@
 // Decisions › Kinds on the fake front door: each machine's kind proposed from its evidence, with
-// why, which evidence decides it and what it goes against; declined (proposed again only on new
-// evidence) or set after asking how it was checked; a set kind reaches the SQL output's view per
-// kind. The built pictures are kept beside the Decisions design, light and dark.
+// why, which evidence decides it and what it goes against; set after asking how it was checked;
+// a set kind proposes a site rule for its name's code, confirmed by a person; a set kind reaches
+// the SQL output's view per kind. The built pictures are kept beside the Decisions design, light and dark.
 import contract from '../../src/api/contract.json';
 import { en } from '../../src/strings/en';
 import { at, login } from '../support/disposable';
@@ -40,7 +40,7 @@ describe('Decisions › Kinds', () => {
     });
   }
 
-  it('proposes kinds with why, declines one, sets one, and the set kind reaches the output view', () => {
+  it('proposes kinds with why, sets them, confirms the site rule one proposes, and the set kind reaches the output view', () => {
     cy.viewport(1280, 720);
     // Model › press-1 is a machine of the plant (as in the machine tabs walk).
     cy.intercept('POST', '/v1/look', (request) => {
@@ -57,18 +57,22 @@ describe('Decisions › Kinds', () => {
     });
     // The oil tank: nothing decides it; it says what would, and offers nothing to press.
     cy.contains('tr', 'oil-tank').should('contain.text', d.undecided).and('contain.text', 'tank or vessel: a level signal would decide it').find('button').should('not.exist');
-    // Declined: not waiting any more.
-    cy.get(`button[aria-label="${d.declineKindOf('feed-pump', 'pump')}"]`).click();
-    cy.contains(d.kindDeclined).should('be.visible');
-    cy.get(`button[aria-label="${d.declineKindOf('feed-pump', 'pump')}"]`).should('not.exist');
-    cy.contains('strong', d.kindsWaiting(1)).should('be.visible');
-    // Set, after saying how it was checked.
-    cy.get(`button[aria-label="${d.setKindOf('press-1', 'press')}"]`).click();
-    cy.get('[role="dialog"]').should('contain.text', d.kindTitle('press-1', 'press')).within(() => {
-      cy.get('#decision-evidence').select('drawing');
-      cy.contains('button', en.model.confirm).click();
-    });
-    cy.contains('p', en.model.done).should('be.visible');
+    // Set, after saying how it was checked: the feed pump's own name code becomes a proposed site
+    // rule, with where it comes from; a person confirms it.
+    const setTo = (machine: string, kind: string) => {
+      cy.get(`button[aria-label="${d.setKindOf(machine, kind)}"]`).click();
+      cy.get('[role="dialog"]').should('contain.text', d.kindTitle(machine, kind)).within(() => {
+        cy.get('#decision-evidence').select('drawing');
+        cy.contains('button', en.model.confirm).click();
+      });
+      cy.contains('p', en.model.done).should('be.visible');
+    };
+    setTo('feed-pump', 'pump');
+    cy.contains('tr', d.kindRule('FEED', 'pump')).should('contain.text', d.kindRuleFrom(['feed-pump']));
+    cy.get(`button[aria-label="${d.confirmRuleOf('FEED', 'pump')}"]`).click();
+    cy.contains(d.ruleDone).should('be.visible');
+    cy.contains('tr', d.kindRule('FEED', 'pump')).should('not.exist');
+    setTo('press-1', 'press');
     cy.contains('strong', d.kindsWaiting(0)).should('be.visible');
     // The kind reaches the output: the SQL output keeps a view per kind, and the press is in it.
     cy.visit('/#/model?tab=plant&node=machine&machine=relationships');

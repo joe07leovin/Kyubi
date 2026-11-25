@@ -65,10 +65,44 @@ fn all() -> Result<Vec<KindProposalView>, Error> {
     ])
 }
 
-/// What waits: proposals for machines without that kind and not declined; then the undecided.
+/// Site rules proposed from the kinds a person set: each machine name's letter code (its
+/// leading letters, two to four), not yet decided.
+pub(crate) fn rules(
+    kinds: &BTreeMap<String, String>,
+    decided: &BTreeMap<String, bool>,
+) -> Vec<KindRuleProposalView> {
+    let mut out: Vec<KindRuleProposalView> = Vec::new();
+    for (id, kind) in kinds {
+        let Some(node) = crate::fake_links::plant_node(id) else {
+            continue;
+        };
+        let code: String = node
+            .label
+            .chars()
+            .take_while(char::is_ascii_alphabetic)
+            .collect::<String>()
+            .to_uppercase();
+        if !(2..=4).contains(&code.len()) || decided.contains_key(&code) {
+            continue;
+        }
+        match out.iter_mut().find(|r| r.contains == code) {
+            Some(r) => r.from.push(node.label.clone()),
+            None => out.push(KindRuleProposalView {
+                contains: code,
+                kind: kind.clone(),
+                from: vec![node.label.clone()],
+            }),
+        }
+    }
+    out
+}
+
+/// What waits: proposals for machines without that kind and not declined; then the undecided;
+/// and the site rules proposed from the kinds set.
 pub(crate) fn view(
     kinds: &BTreeMap<String, String>,
     declined: &BTreeSet<String>,
+    decided: &BTreeMap<String, bool>,
     mapping: Digest,
     limit: usize,
 ) -> Result<KindProposalsView, Error> {
@@ -91,13 +125,18 @@ pub(crate) fn view(
         total: proposed.len() as u64,
         undecided: undecided.len() as u64,
         items: proposed.into_iter().chain(undecided).take(limit).collect(),
+        rules: rules(kinds, decided).into_iter().take(limit).collect(),
         view: mapping,
-        digest: digest(kinds, declined),
+        digest: digest(kinds, declined, decided),
     })
 }
 
-pub(crate) fn digest(kinds: &BTreeMap<String, String>, declined: &BTreeSet<String>) -> Digest {
-    let text = format!("kinds {kinds:?} {declined:?}");
+pub(crate) fn digest(
+    kinds: &BTreeMap<String, String>,
+    declined: &BTreeSet<String>,
+    decided: &BTreeMap<String, bool>,
+) -> Digest {
+    let text = format!("kinds {kinds:?} {declined:?} {decided:?}");
     Digest(kyubi_core::Hash32::from_bytes(
         Sha256::digest(text.as_bytes()).into(),
     ))

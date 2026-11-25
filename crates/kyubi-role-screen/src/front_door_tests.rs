@@ -5413,7 +5413,7 @@ fn a_kind_is_proposed_from_evidence_set_by_a_person_declined_and_proposed_again_
     // Only a kind the packs define, on a machine of the model.
     assert_eq!(
         set_kind(&door, &pump.id, "spaceship"),
-        Err(api::Error::InvalidRequest)
+        Err(api::Reason::KindUnknown.into())
     );
     assert_eq!(
         set_kind(&door, &api::Name::new("no-such-machine").unwrap(), "tank"),
@@ -5473,4 +5473,105 @@ fn a_kind_is_proposed_from_evidence_set_by_a_person_declined_and_proposed_again_
     // The person sets the proposed kind: nothing waits.
     set_kind(&door, &pump.id, "pump").unwrap();
     assert_eq!(kind_proposals(&door).total, 0);
+}
+
+fn decide_kind_rule(
+    door: &Ports,
+    digest: api::Digest,
+    code: &str,
+    confirm: bool,
+) -> Result<(), api::Error> {
+    let verb = if confirm { "confirm" } else { "decline" };
+    run(async {
+        let reviewed = review(
+            door,
+            &person("engineer"),
+            api::ContextChange {
+                resource: api::ContextResource::Model,
+                candidate: api::Artifact {
+                    id: api::Name::new(format!("kinds.rule.{verb}.{code}")).unwrap(),
+                    digest,
+                },
+                edit: None,
+                relationship: None,
+                register: None,
+            },
+        )
+        .await?;
+        apply(door, &person("engineer"), reviewed).await.map(|_| ())
+    })
+}
+
+#[test]
+fn a_site_exception_becomes_a_site_rule_with_its_origin_and_the_standard_never_silently_wins() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = stored_prefill(dir.path());
+    let door = ports(&config);
+    confirm_clean(&door);
+    let tanks: Vec<api::PlantNode> = door
+        .prepared()
+        .unwrap()
+        .machines
+        .iter()
+        .filter(|m| m.node.label.starts_with("tk-"))
+        .map(|m| m.node.clone())
+        .collect();
+    assert_eq!(tanks.len(), 2);
+    // The standard reads TK as a tank: confirming them tanks proposes no rule.
+    assert!(kind_proposals(&door).rules.is_empty());
+    // Here they are vessels: both set, and "TK is a vessel here" is proposed, from both.
+    for t in &tanks {
+        set_kind(&door, &t.id, "vessel").unwrap();
+    }
+    let waiting = kind_proposals(&door);
+    assert_eq!(waiting.rules.len(), 1, "{waiting:#?}");
+    let rule = &waiting.rules[0];
+    assert_eq!(
+        (rule.contains.as_str(), rule.kind.as_str()),
+        ("TK", "vessel")
+    );
+    assert_eq!(rule.from.len(), 2);
+    // Only a rule that waits, on the view it was shown on.
+    assert_eq!(
+        decide_kind_rule(&door, waiting.digest, "ZZ", true),
+        Err(api::Error::NotFound)
+    );
+    assert_eq!(
+        decide_kind_rule(
+            &door,
+            api::Digest(kyubi_core::Hash32::from_bytes([3; 32])),
+            "TK",
+            true
+        ),
+        Err(api::Error::Conflict)
+    );
+    decide_kind_rule(&door, waiting.digest, "TK", true).unwrap();
+    assert!(
+        kind_proposals(&door).rules.is_empty(),
+        "decided: not proposed again"
+    );
+    // One set back to tank by the standard's reading: the site rule wins, with its origin, and
+    // the proposal says it goes against the name's standard reading.
+    set_kind(&door, &tanks[0].id, "tank").unwrap();
+    let again = kind_proposals(&door);
+    let back = again
+        .items
+        .iter()
+        .find(|v| v.machine.id == tanks[0].id)
+        .unwrap_or_else(|| panic!("{again:#?}"));
+    let best = back.best.as_ref().unwrap();
+    assert_eq!(
+        (best.kind.as_str(), back.won_by.as_deref()),
+        ("vessel", Some("site_rules"))
+    );
+    assert!(
+        best.reasons[0].contains("confirmed by engineer"),
+        "{:?}",
+        best.reasons
+    );
+    assert!(
+        back.overruled.iter().any(|o| o.contains("reads as a tank")),
+        "{:?}",
+        back.overruled
+    );
 }

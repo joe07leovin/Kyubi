@@ -552,9 +552,26 @@
         "would_decide": "drive or agitator: a speed signal would decide it"
       }
     ],
+    "rules": [
+      {
+        "contains": "TAC",
+        "from": [
+          "TAC1",
+          "TAC2"
+        ],
+        "kind": "drive"
+      }
+    ],
     "total": 1,
     "undecided": 1,
     "view": "abababababababababababababababababababababababababababababababab"
+  },
+  "kind_rule_confirm": {
+    "candidate": {
+      "digest": "abababababababababababababababababababababababababababababababab",
+      "id": "kinds.rule.confirm.TAC"
+    },
+    "resource": "model"
   },
   "learning": {
     "packs": [
@@ -1145,7 +1162,8 @@
     "rule_test_invalid",
     "rule_names_unknown",
     "span_invalid",
-    "no_data_keys"
+    "no_data_keys",
+    "kind_unknown"
   ],
   "refusal": {
     "code": "required_level_empty",

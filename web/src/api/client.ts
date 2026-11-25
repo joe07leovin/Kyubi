@@ -221,6 +221,15 @@ export class Client {
     );
   }
 
+  /** Confirm or decline a site rule proposed from confirmed kinds, on the proposals it was shown on. */
+  reviewKindRule(view: string, code: string, confirm: boolean): Promise<Review> {
+    return this.call(
+      '/v1/context/review',
+      { resource: 'model', candidate: { id: `kinds.rule.${confirm ? 'confirm' : 'decline'}.${code}`, digest: view } },
+      (v) => d.decode(d.reviewResult, v),
+    );
+  }
+
   /** The relations between machines waiting for a person. */
   linkProposals(signal: AbortSignal | null = null): Promise<LinkProposalsView> {
     return this.look({ operation: 'link_proposals' }, d.linkProposalsView, signal);

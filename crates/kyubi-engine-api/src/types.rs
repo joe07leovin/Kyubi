@@ -180,6 +180,9 @@ pub enum Reason {
         "This site has no data keys yet, and files are kept only encrypted: turn on encryption first."
     )]
     NoDataKeys,
+    /// A machine kind the site's packs do not define.
+    #[error("That kind is not one the site's packs define: choose one of the kinds they list.")]
+    KindUnknown,
 }
 impl Reason {
     /// Every reason, for reply budgets and tests.
@@ -215,6 +218,7 @@ impl Reason {
         Self::RuleNamesUnknown,
         Self::SpanInvalid,
         Self::NoDataKeys,
+        Self::KindUnknown,
     ];
 }
 impl From<Reason> for Error {
@@ -1134,6 +1138,22 @@ impl ContextChange {
         };
         (version.len() == 64 && version.bytes().all(|b| b.is_ascii_hexdigit()))
             .then(|| (version.to_owned(), confirmed))
+    }
+
+    /// A site rule proposed from confirmed kinds, confirmed or declined
+    /// (`kinds.rule.confirm.<code>` / `kinds.rule.decline.<code>`, resource Model).
+    pub fn kind_rule_decision(&self) -> Option<(String, bool)> {
+        if self.resource != ContextResource::Model {
+            return None;
+        }
+        let id = self.candidate.id.as_str();
+        let (confirmed, code) = if let Some(c) = id.strip_prefix("kinds.rule.confirm.") {
+            (true, c)
+        } else {
+            (false, id.strip_prefix("kinds.rule.decline.")?)
+        };
+        (!code.is_empty() && code.chars().all(|c| c.is_ascii_alphabetic()))
+            .then(|| (code.to_ascii_uppercase(), confirmed))
     }
 
     /// The machine whose proposed kind a person declines (`kinds.decline.<machine>`, resource
