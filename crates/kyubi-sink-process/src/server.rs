@@ -281,6 +281,12 @@ pub async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
                             }
                             reason.truncate(end);
                         }
+                        // A preview larger than the package's answer budget keeps what fits
+                        // and counts the rest; it never fails for being long.
+                        Outcome::Previewed { items, more } if !items.is_empty() => {
+                            items.pop();
+                            *more = more.saturating_add(1);
+                        }
                         _ => return Err(Error::Protocol),
                     },
                 }

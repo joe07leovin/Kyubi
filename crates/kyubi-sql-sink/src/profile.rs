@@ -643,17 +643,63 @@ impl<D: Database> Database for Planned<D> {
         &self,
         lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
         row: &Row,
-    ) -> Result<kyubi_adapter_contract::adapter_sink::PreviewItem, Error> {
+    ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, Error> {
         // The layout [`Self::map`] would write under these lines, without moving or adding
         // anything at the target.
         let (names, columns) = crate::names::Names::split(lines, &self.plan)?;
         let own = crate::mapped::reshape(&self.proposal, &columns, crate::mapped::Unmapped::Keep)?;
         let layout = names.apply(&own, None);
-        let table = layout.table(&self.table)?;
-        Ok(kyubi_sink_process::preview::item(
-            format!("INSERT INTO {table}"),
-            crate::mapped::preview::row(&layout, row, &columns)?,
-        ))
+        let named = |table: &str| {
+            lines
+                .iter()
+                .find(|l| l.part.starts_with("table:") && l.field == table)
+                .map(|l| l.field.as_str())
+        };
+        // Shown with its values in place (the dialect's own literals), so a person reads the
+        // statement the delivery sends with the values it binds.
+        let mut shown = self.plan.clone();
+        shown.values = crate::values::ValuePlan::Escaped {
+            escape: "double-quote".into(),
+            requires: Vec::new(),
+        };
+        let Some(snapshot) = &row.context else {
+            let table = layout.table(&self.table)?;
+            let mut items = Vec::new();
+            if let Some((sql, _)) = crate::current::reading(&layout, &self.table, &shown, row)? {
+                items.push(statement_item(&sql, named));
+            }
+            items.push(kyubi_sink_process::preview::item(
+                format!("INSERT INTO {table}"),
+                crate::mapped::preview::row(&layout, row, &columns)?,
+            ));
+            return Ok(items);
+        };
+        // A snapshot: every table its delivery writes (identity, history, current, register),
+        // one item per statement kind and table, in the order they are sent; how many more
+        // rows of the same kind is said, not shown.
+        let projected = names.apply(&layout.project(&snapshot.schema)?, Some(&layout));
+        let statements = crate::context_layout::statements(&projected, &self.table, &shown, row)?;
+        let mut groups: Vec<(String, String, usize)> = Vec::new();
+        for (sql, _) in statements {
+            let head = head(&sql);
+            match groups.iter_mut().find(|(h, ..)| *h == head) {
+                Some((.., more)) => *more += 1,
+                None => groups.push((head, sql, 0)),
+            }
+        }
+        Ok(groups
+            .into_iter()
+            .map(|(_, sql, more)| {
+                let mut item = statement_item(&sql, named);
+                if more > 0 {
+                    kyubi_sink_process::preview::push(
+                        &mut item.pieces,
+                        format!("-- and {more} more like it\n"),
+                    );
+                }
+                item
+            })
+            .collect())
     }
     // Read-only catalog and read-back queries reach the driver unchanged: describing the target
     // for the mapping contract asks them through this plan.
@@ -946,6 +992,29 @@ impl<D: Database> Database for Planned<D> {
     fn refused(&self, error: &Error) -> bool {
         self.plan.refuses(error)
     }
+}
+/// A statement's verb and table (`INSERT INTO assets_history`): where its preview goes.
+fn head(sql: &str) -> String {
+    let words: Vec<&str> = sql.split_whitespace().take(3).collect();
+    match words.as_slice() {
+        ["INSERT", "INTO", table, ..] | ["DELETE", "FROM", table, ..] => {
+            format!("{} {} {}", words[0], words[1], table.trim_end_matches('('))
+        }
+        [verb, table, ..] => format!("{verb} {table}"),
+        _ => sql.chars().take(64).collect(),
+    }
+}
+/// One statement as a preview item, its table marked with the contract line naming it.
+fn statement_item<'a>(
+    sql: &str,
+    named: impl Fn(&str) -> Option<&'a str>,
+) -> kyubi_adapter_contract::adapter_sink::PreviewItem {
+    let place = head(sql);
+    let table = place.rsplit(' ').next().unwrap_or_default().to_owned();
+    kyubi_sink_process::preview::item(
+        place,
+        crate::mapped::preview::statement(sql, &table, named(&table)),
+    )
 }
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1669,6 +1738,61 @@ mod register_tests {
                 .unwrap_or(usize::MAX);
             Ok(self.rows.iter().rev().nth(offset).cloned())
         }
+    }
+    #[test]
+    fn a_snapshot_previews_every_table_its_delivery_writes_under_the_contract_names() {
+        let plan: SqlPlan =
+            toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml")).unwrap();
+        let layout = crate::layout::Layout::parse(include_str!("../layouts/context.toml")).unwrap();
+        let database = Planned::with_layout(Rows::default(), plan, layout, "fixture").unwrap();
+        let log = kyubi_core::testing::sample_log();
+        let evidence = kyubi_context_contract::testing::evidence();
+        let rows: Vec<Row> = evidence
+            .iter()
+            .map(|e| Row::from_envelope(&log, e).unwrap())
+            .collect();
+        let snapshot = rows.iter().find(|r| r.context.is_some()).unwrap();
+        let line = |part: &str, field: &str| kyubi_adapter_contract::adapter_sink::MappedLine {
+            part: part.into(),
+            field: field.into(),
+        };
+        let lines = [
+            line("table:asset.current", "assets_current"),
+            line("table:asset.history", "assets_history"),
+            line("table:asset.ids", "assets_ids"),
+        ];
+        let items = database.preview(&lines, snapshot).unwrap();
+        let places: Vec<&str> = items.iter().map(|i| i.place.as_str()).collect();
+        for table in ["assets_current", "assets_history", "assets_ids"] {
+            assert!(
+                places.iter().any(|p| p.ends_with(table)),
+                "{table} missing from {places:?}"
+            );
+            // The table's name is the part its contract line produced.
+            assert!(
+                items
+                    .iter()
+                    .flat_map(|i| &i.pieces)
+                    .any(|p| p.field.as_deref() == Some(table))
+            );
+        }
+        // More than the asset tables: every entity the snapshot carries, one item per kind.
+        assert!(places.len() > 3, "{places:?}");
+        let mut unique = places.clone();
+        unique.dedup();
+        assert_eq!(unique.len(), places.len());
+        // The values are in place, as the dialect writes literals; nothing was sent.
+        let text: String = items
+            .iter()
+            .flat_map(|i| &i.pieces)
+            .map(|p| p.text.as_str())
+            .collect();
+        assert!(!text.contains("$1"), "{text}");
+        assert!(database.driver.sent.is_empty());
+        // A reading previews its row (and its channel's register entry when one is kept).
+        let reading = rows.iter().find(|r| r.context.is_none()).unwrap();
+        let items = database.preview(&lines, reading).unwrap();
+        assert!(items.last().unwrap().place.starts_with("INSERT INTO "));
     }
     #[tokio::test]
     async fn a_changed_contract_line_adds_its_column_and_what_arrived_reads_back_newest_first() {

@@ -180,6 +180,17 @@ pub(crate) fn edited(edits: &Edits) -> Result<OutputContractsView, Error> {
     Ok(OutputContractsView { outputs })
 }
 
+/// Which entity's tables (`asset.history`, ...) the simulated context writes each target object
+/// into, as the context layout derives them from the plant's schema pack.
+const SIMULATED_ENTITY: &[(&str, &str)] = &[
+    ("site", "asset"),
+    ("area", "asset"),
+    ("machine", "asset"),
+    ("kind", "asset"),
+    ("relation", "flow"),
+    ("current", "point"),
+];
+
 /// EXAMPLE values the simulated readings carry, per central part (the simulated plant's).
 const EXAMPLE: &[(&str, &str)] = &[
     ("site", "EXAMPLE Site"),
@@ -198,9 +209,9 @@ const EXAMPLE: &[(&str, &str)] = &[
     ("latest_time", "2026-11-25T10:42:07Z"),
 ];
 
-/// The simulated "Will send": the fit of `lines` by the real library, and one EXAMPLE row per
-/// simulated reading in the shape the SQL renderer gives (each column a piece marked with its
-/// line). The broker output's real package renders its messages; the simulator does not, and
+/// The simulated "Will send": the fit of `lines` by the real library, and the EXAMPLE reading's
+/// row and context tables in the shape the SQL renderer gives (each column a piece marked with
+/// its line, every table under its readable name). The broker output's real package renders its messages; the simulator does not, and
 /// says so. Lines that make no contract the output takes are refused, as the engine refuses them.
 pub(crate) fn preview(
     edits: &Edits,
@@ -246,7 +257,9 @@ pub(crate) fn preview(
             ),
         });
     }
-    // One EXAMPLE reading: a row per target object its lines fill, the reading's own first.
+    // One EXAMPLE reading and the EXAMPLE context sealed last, in the shape the SQL renderer
+    // gives: the readings row first, then every table the contract names under its readable
+    // name (identity, history, current), each column a line fills marked with that line.
     let value_of = |part: &str| {
         EXAMPLE
             .iter()
@@ -254,36 +267,98 @@ pub(crate) fn preview(
             .map(|(_, v)| (*v).to_owned())
             .unwrap_or_default()
     };
-    let mut objects: Vec<String> = schema.object.iter().map(|o| o.name.clone()).collect();
-    objects.sort_by_key(|o| o != "reading");
-    let all: Vec<kyubi_engine_api::PreviewItemView> = objects
+    let piece = |l: &kyubi_output_mapping::Line| {
+        let value = value_of(&l.part);
+        let (object, column) = l.field.rsplit_once('.').unwrap_or(("", l.field.as_str()));
+        // A context table holds every level in one table: the row says which level it is.
+        let text = if object == "kind" {
+            format!("kind = {value}\n")
+        } else if object == "reading" || object == "current" || column != "name" {
+            format!("{column} = {value}\n")
+        } else {
+            format!("{object}: label = {value}\n")
+        };
+        kyubi_engine_api::PreviewPieceView {
+            text,
+            field: Some(l.field.clone()),
+            value: Some(value),
+        }
+    };
+    let object_of = |l: &kyubi_output_mapping::Line| {
+        schema
+            .field(&l.field)
+            .and_then(|f| f.object())
+            .map(str::to_owned)
+    };
+    let mut all: Vec<kyubi_engine_api::PreviewItemView> = Vec::new();
+    let readings: Vec<_> = contract
+        .line
         .iter()
-        .filter_map(|object| {
-            let pieces: Vec<_> = contract
+        .filter(|l| object_of(l).as_deref() == Some("reading"))
+        .map(piece)
+        .collect();
+    if !readings.is_empty() {
+        all.push(kyubi_engine_api::PreviewItemView {
+            place: "INSERT INTO readings".into(),
+            pieces: readings,
+        });
+    }
+    // In the order the delivery writes them: identities, then history, then current.
+    let mut tables: Vec<_> = base.tables.iter().collect();
+    tables.sort_by_key(|t| {
+        ["ids", "history", "current"]
+            .iter()
+            .position(|k| t.role.ends_with(k))
+            .unwrap_or(3)
+    });
+    for table in tables {
+        let (entity, kind) = table.role.split_once('.').unwrap_or((&table.role, ""));
+        let pieces: Vec<_> = if kind == "ids" {
+            vec![kyubi_engine_api::PreviewPieceView {
+                text: format!("log = EXAMPLE\nid = EXAMPLE-{entity}-1\n"),
+                field: None,
+                value: None,
+            }]
+        } else {
+            let mut filled: Vec<_> = contract
                 .line
                 .iter()
                 .filter(|l| {
-                    schema.field(&l.field).and_then(|f| f.object()) == Some(object.as_str())
-                })
-                .map(|l| {
-                    let value = value_of(&l.part);
-                    let column = l
-                        .field
-                        .rsplit_once('.')
-                        .map_or(l.field.as_str(), |(_, c)| c);
-                    kyubi_engine_api::PreviewPieceView {
-                        text: format!("{column} = {value}\n"),
-                        field: Some(l.field.clone()),
-                        value: Some(value),
-                    }
+                    object_of(l).is_some_and(|o| {
+                        SIMULATED_ENTITY
+                            .iter()
+                            .any(|(ob, e)| *ob == o && *e == entity)
+                    })
                 })
                 .collect();
-            (!pieces.is_empty()).then(|| kyubi_engine_api::PreviewItemView {
-                place: format!("INSERT INTO example_{object}"),
-                pieces,
-            })
-        })
-        .collect();
+            filled.sort_by_key(|l| {
+                let object = object_of(l);
+                schema
+                    .object
+                    .iter()
+                    .position(|o| Some(&o.name) == object.as_ref())
+            });
+            filled.into_iter().map(piece).collect()
+        };
+        let pieces = if pieces.is_empty() {
+            vec![kyubi_engine_api::PreviewPieceView {
+                text: format!("id = EXAMPLE-{entity}-1\n"),
+                field: None,
+                value: None,
+            }]
+        } else {
+            pieces
+        };
+        let verb = if kind == "current" {
+            "UPDATE"
+        } else {
+            "INSERT INTO"
+        };
+        all.push(kyubi_engine_api::PreviewItemView {
+            place: format!("{verb} {}", table.name),
+            pieces,
+        });
+    }
     let total = all.len();
     let items: Vec<_> = all.into_iter().take(settings.preview.items).collect();
     let shown_items = items.len();
@@ -456,6 +531,35 @@ mod tests {
             .unwrap();
         assert_eq!(piece.value.as_deref(), Some("EXAMPLE-A1"));
         assert!(matches!(v.fit, kyubi_engine_api::FitView::Loses { .. }));
+        // Every table the contract names is shown under its readable name, the readings first.
+        let signed: Vec<_> = super::edited(&edits).unwrap().outputs[0]
+            .contract
+            .as_ref()
+            .unwrap()
+            .lines
+            .iter()
+            .map(|l| line(&l.part, &l.field))
+            .collect();
+        let all = super::preview(&edits, "simulated-output", &signed).unwrap();
+        assert_eq!(all.items[0].place, "INSERT INTO readings");
+        let places: Vec<String> = all
+            .items
+            .iter()
+            .map(|i| i.place.clone())
+            .chain((0..all.more).map(|_| String::new()))
+            .collect();
+        for table in [
+            "assets_history",
+            "assets_current",
+            "assets_ids",
+            "points_current",
+        ] {
+            assert!(
+                places.iter().any(|p| p.ends_with(table)),
+                "{table}: {places:?}"
+            );
+        }
+        assert!(!places.iter().any(|p| p.contains("example_")));
         // The time line taken away: the output can't take it (time is required).
         let v = super::preview(&edits, "simulated-output", &[line("area", "site.name")]).unwrap();
         assert!(matches!(v.fit, kyubi_engine_api::FitView::CantTake { .. }));

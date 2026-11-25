@@ -768,7 +768,7 @@ fn capture_context_with(
 /// Where the last context record was sealed: a hint in the state folder, so a start reads that
 /// one record instead of searching back through the log for it. The log stays the truth: the
 /// hint is used only if the record it names is a context record of this log.
-fn context_hint(config: &Path) -> PathBuf {
+pub(crate) fn context_hint(config: &Path) -> PathBuf {
     crate::state::dir(config).join("context-sealed")
 }
 fn remember_context(hint: &Path, at: &RecordRef) {
@@ -783,6 +783,17 @@ fn hinted_context(
     raw: &WalReader,
     maximum: usize,
 ) -> Result<Option<kyubi_context_contract::context_rows::Snapshot>> {
+    Ok(hinted_record(hint, raw, maximum)?
+        .and_then(|r| r.open::<kyubi_context_contract::context_rows::Snapshot>())
+        .transpose()?)
+}
+/// The record the hint names, when the hint is readable (at most `maximum` bytes) and names a
+/// context record of this log; nothing otherwise (the log stays the truth).
+pub(crate) fn hinted_record(
+    hint: &Path,
+    raw: &WalReader,
+    maximum: usize,
+) -> Result<Option<kyubi_core::Envelope>> {
     let Some(bytes) = read(hint, maximum)? else {
         return Ok(None);
     };
@@ -799,11 +810,12 @@ fn hinted_context(
     }
     let before = (seq > 1).then(|| SeqId::new(seq - 1)).transpose()?;
     let rows = raw.rows_since_blocking(before, Limit::new(1)?)?;
-    Ok(rows
-        .first()
-        .filter(|r| r.id().get() == seq)
-        .and_then(|r| r.open::<kyubi_context_contract::context_rows::Snapshot>())
-        .transpose()?)
+    Ok(rows.into_iter().next().filter(|r| {
+        r.id().get() == seq
+            && <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
+                &r.record().kind(),
+            )
+    }))
 }
 /// The context sealed last, which this start's context continues from. Looked up only when this
 /// start has a context: without one nothing is compared or sealed, and the search back through
@@ -1892,6 +1904,11 @@ log_dir={:?}
         assert_eq!(
             hinted_context(&hint, &reader, 4096).unwrap(),
             Some(context.clone())
+        );
+        // Will send reads the same record to show the context tables it writes.
+        assert_eq!(
+            hinted_record(&hint, &reader, 4096).unwrap().map(|e| e.id()),
+            Some(sealed[0].id())
         );
         let other = RecordRef {
             log: LogId::raw(EdgeId::new("another-edge").unwrap()),

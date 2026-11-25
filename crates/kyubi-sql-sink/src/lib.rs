@@ -147,13 +147,14 @@ pub trait Database: Send {
             "this output cannot read back what arrived".into(),
         ))
     }
-    /// The readings row `row` would be written as under `lines` (its table and each column
-    /// with its value), rendered by the code that writes it; nothing is written or changed.
+    /// What `row` would be written as under `lines`, rendered by the code that writes it: a
+    /// reading's row (its table and each column with its value), or for a context snapshot a
+    /// statement per table it writes. Nothing is written or changed.
     fn preview(
         &self,
         _lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
         _row: &Row,
-    ) -> Result<kyubi_adapter_contract::adapter_sink::PreviewItem, Error> {
+    ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, Error> {
         Err(Error::Detail(
             "this output cannot show what it will send without sending it".into(),
         ))
@@ -589,7 +590,7 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         limit: std::num::NonZeroUsize,
     ) -> Result<(Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, u64), Error> {
         let database = self.database.as_ref().ok_or(Error::Io)?;
-        mapped::preview::each(
+        mapped::preview::all(
             self.log.as_ref().ok_or(Error::Protocol)?,
             self.site_name.as_deref(),
             &envelopes,

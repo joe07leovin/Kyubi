@@ -35,9 +35,12 @@ default_edge_schema = "company-tags"
 
 [preview]
 # Will send: the newest readings the map's payload panel is rendered from (by the output's own
-# delivering code, nothing sent), and the most items it shows; the rest is counted.
+# delivering code, nothing sent), and the most items it shows; the rest is counted. A SQL output
+# also shows the context sealed last: one item per table and statement kind it writes (sites,
+# areas, machines, kinds, relations as history, current and identity tables), so `items` leaves
+# room for every table beside the readings.
 records = 3
-items = 8
+items = 32
 
 [names]
 # Readable SQL table names (assets_current, parts_history, ...): a contract line per table, the

@@ -129,7 +129,9 @@ pub mod preview {
         Ok(out)
     }
 
-    /// The items for `envelopes`, at most `limit`, and how many more the records would make.
+    /// The items for the readings among `envelopes`, newest first, at most `limit`, and how
+    /// many more they would make. A context snapshot is left out: only a renderer that writes
+    /// one shows it (see [`all`]).
     ///
     /// # Errors
     /// A record cannot become a row, or the renderer refuses it.
@@ -143,15 +145,94 @@ pub mod preview {
     where
         F: FnMut(&Row) -> Result<PreviewItem, Error>,
     {
+        all(log, site_name, envelopes, limit, |row| {
+            if row.context.is_some() {
+                Ok(Vec::new())
+            } else {
+                render(row).map(|item| vec![item])
+            }
+        })
+    }
+
+    /// Every item `render` makes for `envelopes` (newest first; one record may make several:
+    /// a context snapshot writes many tables), at most `limit` kept and the rest counted.
+    ///
+    /// # Errors
+    /// A record cannot become a row, or the renderer refuses it.
+    pub fn all<F>(
+        log: &kyubi_core::LogId,
+        site_name: Option<&str>,
+        envelopes: &[kyubi_core::Envelope],
+        limit: std::num::NonZeroUsize,
+        mut render: F,
+    ) -> Result<(Vec<PreviewItem>, u64), Error>
+    where
+        F: FnMut(&Row) -> Result<Vec<PreviewItem>, Error>,
+    {
         let mut items = Vec::new();
-        for envelope in envelopes.iter().rev().take(limit.get()) {
+        let mut more = 0u64;
+        for envelope in envelopes.iter().rev() {
             let row = Row::from_envelope(log, envelope)
                 .map_err(|e| Error::Detail(e.to_string()))?
                 .named(site_name);
-            items.push(render(&row)?);
+            for item in render(&row)? {
+                if items.len() < limit.get() {
+                    items.push(item);
+                } else {
+                    more = more.saturating_add(1);
+                }
+            }
         }
-        let more = envelopes.len().saturating_sub(limit.get());
-        Ok((items, u64::try_from(more).unwrap_or(u64::MAX)))
+        Ok((items, more))
+    }
+
+    /// A statement as the delivery sends it, laid out for a person: a new line before each
+    /// clause word outside quoted text, the table's name marked with the line that names it.
+    #[must_use]
+    pub fn statement(sql: &str, table: &str, line: Option<&str>) -> Vec<PreviewPiece> {
+        let mut text = String::with_capacity(sql.len() + 16);
+        let mut quoted = false;
+        let bytes = sql.as_bytes();
+        let mut index = 0;
+        while index < sql.len() {
+            let ch = sql[index..].chars().next().unwrap_or(' ');
+            if ch == '\'' {
+                quoted = !quoted;
+            }
+            if !quoted && ch == ' ' && index > 0 {
+                let rest = &sql[index + 1..];
+                if ["SELECT ", "WHERE ", "SET ", "AND "]
+                    .iter()
+                    .any(|w| rest.starts_with(w))
+                    && bytes.get(index + 1).is_some()
+                {
+                    text.push_str(if rest.starts_with("AND ") {
+                        "\n  "
+                    } else {
+                        "\n"
+                    });
+                    index += 1;
+                    continue;
+                }
+            }
+            text.push(ch);
+            index += ch.len_utf8();
+        }
+        text.push('\n');
+        let mut out = Vec::new();
+        match (line, text.find(table)) {
+            (Some(field), Some(at)) if !table.is_empty() => {
+                push(&mut out, text[..at].to_owned());
+                out.push(PreviewPiece {
+                    text: table.to_owned(),
+                    field: Some(field.to_owned()),
+                    value: Some(table.to_owned()),
+                });
+                push(&mut out, text[at + table.len()..].to_owned());
+            }
+            _ => push(&mut out, text),
+        }
+        out
     }
 }
 
