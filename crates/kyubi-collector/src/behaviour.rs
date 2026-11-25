@@ -540,7 +540,6 @@ impl Behaviour {
         asked_at_ms: Option<i64>,
         columns: &Columns,
     ) -> Result<(), kyubi_engine_api::Error> {
-        use kyubi_engine_api::Error;
         let state = self.state();
         let patterns = &state.patterns;
         if patterns
@@ -555,11 +554,11 @@ impl Behaviour {
                     .is_some()
             })
         {
-            return Err(Error::InvalidRequest);
+            return Err(kyubi_engine_api::Reason::EvidenceNotSeen.into());
         }
         if take_proposal {
             if tagged.clash.is_some() {
-                return Err(Error::InvalidRequest);
+                return Err(kyubi_engine_api::Reason::ProposalClash.into());
             }
             for (column, value) in &tagged.cells {
                 row.set_cell(column, value.clone());
@@ -581,7 +580,7 @@ impl Behaviour {
             patterns,
             &self.minimum,
         )
-        .map_err(|_| Error::InvalidRequest)?;
+        .map_err(refused)?;
         store(
             row,
             &name,
@@ -607,7 +606,7 @@ impl Behaviour {
             &state.patterns,
             &self.minimum,
         )
-        .map_err(|_| kyubi_engine_api::Error::InvalidRequest)?;
+        .map_err(refused)?;
         store(row, &name, None);
         Ok(())
     }
@@ -950,4 +949,15 @@ pub fn report(
         writeln!(out, "right {right}, wrong {wrong}, unknown {unknown}")?;
     }
     Ok(())
+}
+
+/// A name change the behaviour refuses, as a stated reason.
+fn refused(why: kyubi_context::behaviour::name_state::Refused) -> kyubi_engine_api::Error {
+    use kyubi_context::behaviour::name_state::Refused;
+    match why {
+        Refused::Evidence => kyubi_engine_api::Reason::EvidenceUnknown,
+        Refused::TooWeak { .. } => kyubi_engine_api::Reason::EvidenceTooWeak,
+        Refused::State | Refused::Reason => kyubi_engine_api::Reason::NameState,
+    }
+    .into()
 }

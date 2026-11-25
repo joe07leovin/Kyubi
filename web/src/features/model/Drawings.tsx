@@ -6,7 +6,7 @@ import { Button } from '../../components/Button';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { DocumentFindingView, DocumentView, DocumentsView } from '../../api/types';
-import { useEngineChange, type Outcome } from '../../app/change';
+import { useEngineChange, type Outcome, refusedText } from '../../app/change';
 import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { EmptyState } from '../../components/EmptyState';
@@ -108,7 +108,7 @@ function Document({ document: d, reload }: { readonly document: DocumentView; re
       {d.not_shown > 0 ? <p className="help">{t.more(d.not_shown)}</p> : null}
       <div className="said">
         {outcome === null ? null : outcome.kind === 'done' ? <p role="status">{t.done}</p> : (
-          <p role="alert">{outcome.kind === 'refused' ? en.refused[outcome.code] : en.unreachable.title}</p>
+          <p role="alert">{outcome.kind === 'refused' ? refusedText(outcome) : en.unreachable.title}</p>
         )}
       </div>
       {d.decision === null ? (

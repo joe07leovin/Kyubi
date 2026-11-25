@@ -16,7 +16,9 @@ export type ErrorCode =
   | 'not_found'
   | 'unsupported'
   | 'unavailable'
-  | 'audit_unavailable';
+  | 'audit_unavailable'
+  /** Refused for a stated reason: the engine says its code and one plain sentence. */
+  | 'refused';
 
 export interface ScreenSettings {
   readonly refresh_ms: number;

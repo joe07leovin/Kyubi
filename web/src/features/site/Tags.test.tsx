@@ -104,6 +104,16 @@ describe('Site › Tags', () => {
     expect(screen.getByText(t.kindFound('Valve', 81))).toBeTruthy();
   });
 
+  it('says why Place all was refused, in the engine\'s own sentence', async () => {
+    window.location.hash = '#/site?tab=tags';
+    const said = 'A level every tag needs is empty: name a position as it, or give the site\'s value in set-up.';
+    const { node } = engineFor(engine({ '/v1/context/review': () => ({ status: 400, body: { error: 'refused', code: 'required_level_empty', message: said } }) }), <SiteScreen />);
+    render(node);
+    fireEvent.click(await screen.findByRole('button', { name: t.placeAll(2) }));
+    expect(await screen.findByText(said)).toBeTruthy();
+    expect(screen.queryByText(en.refused.invalid_request)).toBeNull();
+  });
+
   it('re-reads the pattern as a meaning is changed, and places all that fit as one change with undo', async () => {
     window.location.hash = '#/site?tab=tags';
     const { node, fake } = engineFor(engine(), <SiteScreen />);

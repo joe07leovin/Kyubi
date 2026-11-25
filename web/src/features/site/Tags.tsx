@@ -7,7 +7,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import type { NamePattern, PatternColumn, PatternRow, TagPatternView, TagRef, TagShow } from '../../api/types';
 import { queryKeys } from '../../api/queryKeys';
-import { operation, useEngineChange, type Outcome } from '../../app/change';
+import { operation, useEngineChange, type Outcome, refusedText } from '../../app/change';
 import { useEngine, usePages, usePoll, type Pages } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { useUrlState } from '../../app/url';
@@ -233,7 +233,7 @@ function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch, pa
       <div className="said" role="status">
         {placing.said === null ? null : placing.said.kind === 'done' ? (
           <p className="undo-line">{t.placed(placing.last.length)}{' '}<button type="button" className="linkish" disabled={placing.busy || placing.last.length === 0} onClick={() => { placing.undo(view); }}>{t.undo}</button></p>
-        ) : <p role="alert">{placing.said.kind === 'refused' ? en.refused[placing.said.code] : en.unreachable.title}</p>}
+        ) : <p role="alert">{placing.said.kind === 'refused' ? refusedText(placing.said) : en.unreachable.title}</p>}
         {placing.undone > 0 ? <p className="undo-line">{t.undone(placing.undone)}</p> : null}
       </div>
       {rows.length === 0 ? <EmptyState text={t.noRows} /> : (

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import type { NamingAsk } from '../components/NamingTable';
 import { en } from '../strings/en';
-import { useEngineChange, type Outcome } from './change';
+import { useEngineChange, type Outcome, refusedText } from './change';
 import { useEngine } from './engine';
 import { queryKeys } from '../api/queryKeys';
 
@@ -55,7 +55,7 @@ export function useMappingChange(done: () => void): MappingChange {
         {outcome === null ? null : outcome.kind === 'done' ? (
           <p role="status" aria-label={m.done}>{m.done}</p>
         ) : (
-          <p role="alert" aria-label={outcome.kind === 'refused' ? en.refused[outcome.code] : en.unreachable.title}>{outcome.kind === 'refused' ? en.refused[outcome.code] : en.unreachable.title}</p>
+          <p role="alert" aria-label={outcome.kind === 'refused' ? refusedText(outcome) : en.unreachable.title}>{outcome.kind === 'refused' ? refusedText(outcome) : en.unreachable.title}</p>
         )}
       </div>
       {pending === null ? null : (

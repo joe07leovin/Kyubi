@@ -323,6 +323,12 @@
     "unavailable",
     "audit_unavailable"
   ],
+  "failed": {
+    "error": {
+      "refused": "not_placed"
+    },
+    "state": "failed"
+  },
   "flows": {
     "at_ms": 1800000000000,
     "not_tracked": 0,
@@ -944,6 +950,43 @@
       "next": "2"
     },
     "total": 2
+  },
+  "reasons": [
+    "pattern_invalid",
+    "level_not_in_schema",
+    "value_not_plain",
+    "not_placed",
+    "required_level_empty",
+    "machine_type_conflict",
+    "place_reused",
+    "name_invalid",
+    "point_not_configured",
+    "value_invalid",
+    "schema_rule",
+    "evidence_unknown",
+    "evidence_too_weak",
+    "evidence_not_seen",
+    "proposal_clash",
+    "name_state",
+    "too_large",
+    "setup_value_invalid",
+    "setup_not_ready",
+    "rule_name_invalid",
+    "rule_state",
+    "rule_cannot_run_here",
+    "rule_tests_fail",
+    "rule_text_invalid",
+    "sites_invalid",
+    "no_site",
+    "too_long",
+    "rule_test_invalid",
+    "rule_names_unknown",
+    "span_invalid"
+  ],
+  "refusal": {
+    "code": "required_level_empty",
+    "error": "refused",
+    "message": "A level every tag needs is empty: name a position as it, or give the site's value in set-up."
   },
   "register_change": {
     "candidate": {

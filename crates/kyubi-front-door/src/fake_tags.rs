@@ -439,6 +439,9 @@ mod tests {
             after: None,
             limit: NonZeroUsize::new(5).unwrap(),
         };
-        assert_eq!(plant.look(&query, budget), Err(Error::InvalidRequest));
+        assert_eq!(
+            plant.look(&query, budget),
+            Err(Error::Refused(kyubi_engine_api::Reason::PatternInvalid))
+        );
     }
 }

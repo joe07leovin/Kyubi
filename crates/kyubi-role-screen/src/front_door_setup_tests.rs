@@ -159,7 +159,7 @@ fn hostile_names_are_refused_and_nothing_is_stored() {
         for name in ["", "  ", "Cork\r\npackaging", "a\u{1b}[2J", long.as_str()] {
             assert_eq!(
                 review_setup(&ports, &alice, name_it(view, name)).await,
-                Err(api::Error::InvalidRequest),
+                Err(api::Error::Refused(api::Reason::SetupValueInvalid)),
                 "{name:?}"
             );
         }
@@ -431,7 +431,7 @@ fn a_company_schema_is_checked_in_plain_words_then_uploaded_chosen_and_offered_a
         });
         assert_eq!(
             review_setup(&ports, &alice, bad).await,
-            Err(api::Error::InvalidRequest)
+            Err(api::Error::Refused(api::Reason::SetupValueInvalid))
         );
         let mut upload = name_it(view, "x");
         upload.edit = Some(api::SetupEdit::SchemaUpload { text: own.clone() });
@@ -633,7 +633,7 @@ fn a_source_is_added_from_the_package_fields_and_its_secret_goes_only_to_the_sto
         // A secret typed into a field the package does not declare secret: refused, nothing kept.
         assert_eq!(
             step(&ports, &alice, secret("host", Some("Hunter2-secret"))).await,
-            Err(api::Error::InvalidRequest)
+            Err(api::Error::Refused(api::Reason::SetupValueInvalid))
         );
         assert_eq!(
             step(&ports, &alice, secret("password", Some("Hunter2-secret")))
@@ -936,7 +936,7 @@ fn signing_is_refused_until_every_part_is_there_and_a_failed_apply_is_kept_with_
         // Nothing named, no schema, no source: refused before any review.
         assert_eq!(
             step(&ports, &alice, api::SetupEdit::Sign {}).await,
-            Err(api::Error::InvalidRequest)
+            Err(api::Error::Refused(api::Reason::SetupNotReady))
         );
         step(
             &ports,
@@ -971,7 +971,7 @@ fn signing_is_refused_until_every_part_is_there_and_a_failed_apply_is_kept_with_
         // The source never answered its test: still refused.
         assert_eq!(
             step(&ports, &alice, api::SetupEdit::Sign {}).await,
-            Err(api::Error::InvalidRequest)
+            Err(api::Error::Refused(api::Reason::SetupNotReady))
         );
     });
     let kept = draft(&ports).draft;

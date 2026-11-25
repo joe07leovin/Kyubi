@@ -5,12 +5,18 @@ import { useEffect, useRef } from 'react';
 import { Refused, Unreachable, type Client } from '../api/client';
 import type { ErrorCode, JobHandle } from '../api/types';
 import { useEngine } from './engine';
+import { en } from '../strings/en';
 import { after, DeadlinePassed, sleep } from '../lib/timers';
 
-export type Outcome = { readonly kind: 'done' } | { readonly kind: 'refused'; readonly code: ErrorCode } | { readonly kind: 'unreachable' };
+export type Outcome = { readonly kind: 'done' } | { readonly kind: 'refused'; readonly code: ErrorCode; readonly said?: string | null } | { readonly kind: 'unreachable' };
+
+/** What a refusal says: the engine's own sentence for a stated reason, else the word's. */
+export function refusedText(outcome: { readonly code: ErrorCode; readonly said?: string | null }): string {
+  return outcome.said ?? en.refused[outcome.code];
+}
 
 function failure(error: unknown): Outcome {
-  if (error instanceof Refused) { return { kind: 'refused', code: error.code }; }
+  if (error instanceof Refused) { return { kind: 'refused', code: error.code, said: error.said }; }
   if (error instanceof DeadlinePassed) { return { kind: 'refused', code: 'timeout' }; }
   if (error instanceof Unreachable) { return { kind: 'unreachable' }; }
   return { kind: 'refused', code: 'unavailable' };

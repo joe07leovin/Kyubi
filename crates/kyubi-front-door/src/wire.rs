@@ -320,13 +320,25 @@ impl Serialize for Sizes<'_> {
 }
 
 pub(crate) fn error_value(error: Error) -> serde_json::Value {
-    serde_json::json!({"error":error,"message":error.to_string()})
+    match error {
+        // A stated reason: its stable code and its one plain sentence.
+        Error::Refused(reason) => {
+            serde_json::json!({"error":"refused","code":reason,"message":reason.to_string()})
+        }
+        other => serde_json::json!({"error":other,"message":other.to_string()}),
+    }
 }
 pub(crate) fn minimum_error_bytes() -> Result<usize, crate::settings::StartError> {
     Error::ALL
         .iter()
+        .copied()
+        .chain(
+            kyubi_engine_api::Reason::ALL
+                .iter()
+                .map(|r| Error::Refused(*r)),
+        )
         .map(|e| {
-            serde_json::to_vec(&error_value(*e))
+            serde_json::to_vec(&error_value(e))
                 .map(|b| b.len())
                 .map_err(|_| crate::settings::StartError::Settings)
         })
@@ -334,4 +346,28 @@ pub(crate) fn minimum_error_bytes() -> Result<usize, crate::settings::StartError
         .into_iter()
         .max()
         .ok_or(crate::settings::StartError::Settings)
+}
+
+#[cfg(test)]
+mod refusal_tests {
+    use super::*;
+
+    /// A stated reason reaches the screen as its stable code and its one plain sentence; the
+    /// fixed words keep their shape.
+    #[test]
+    fn a_stated_reason_is_sent_as_its_code_and_sentence() {
+        let reason = kyubi_engine_api::Reason::RequiredLevelEmpty;
+        let body = error_value(Error::Refused(reason));
+        assert_eq!(body["error"], "refused");
+        assert_eq!(body["code"], "required_level_empty");
+        assert_eq!(body["message"], reason.to_string());
+        assert!(!reason.to_string().is_empty());
+        let plain = error_value(Error::Conflict);
+        assert_eq!(plain["error"], "conflict");
+        assert!(plain.get("code").is_none());
+        for reason in kyubi_engine_api::Reason::ALL {
+            let sentence = reason.to_string();
+            assert!(sentence.ends_with('.'), "{reason:?}: one plain sentence");
+        }
+    }
 }
