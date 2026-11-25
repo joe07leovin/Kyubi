@@ -56,3 +56,8 @@
 ## 2026-11-25 23:02 BLOCKED coordination runner checkout
 - The first reviewer-priority train passed. The runner then failed twice to check out origin/main in ~/kyubi-check (22:52 and 22:53 UTC).
 - That checkout has modified tracked screenshots under docs/designs/v27 from the completed train. Please preserve those outputs and release the checkout for the next train. GraphQL 38b796f3 and maths d7e1b6b7 remain queued.
+
+## 2026-11-25 23:06 COMPLETE main-work/maths-rows-4-5 ab818e52
+- The previous merge train caught process-wide state in the maths bounds cache. Limits are now generated from the same TOML at build time. Settings and verdict decoding use the compiled values without a mutable cache.
+- Windows cargo check --locked --all-targets -p kyubi-profiler passed. The capacity, sparse-load and hostile-input regression tests remain in place.
+- queued on the mini
