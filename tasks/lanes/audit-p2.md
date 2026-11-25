@@ -32,3 +32,13 @@ Not yours: N01–N06, N08, N09 (done or with the core lane). N11 is open (the re
 3. The tests added, and that each fails on the old code.
 4. `powershell -ExecutionPolicy Bypass -File mini-check.ps1` passed on the mini (affected check, base origin/main), with the crate count.
 Push: `git push origin main-work/audit-n<NN>` (GitHub). The architect reviews and merges.
+
+## After the audit items: port wanted work from old branches (docs/reviews/stale-branches.md on main-work/stale-branches)
+Port the idea and its tests onto today's main; never merge the old branch. One branch each: main-work/port-<name>.
+| Old branch | What to bring |
+|---|---|
+| iec104-audit-fix | An unknown ASDU carries its CASDU and IOAs; loss is reported when an unknown type hits a selected point (main drops it silently, kyubi-iec104/src/package.rs) |
+| finding-devices | Finding devices on the plant network, behind the Sources "Scan" button: generic over adapters, bounded, read-only, refusing public ranges unless allowed |
+| finding-files | Finding named files and missing-information proposals (policy and word lists as pack data) |
+| schema-formula-link | Formula groups (members_where), refusing a ratio averaged over members, record inputs filtered by field (OTIF per customer), schema computed fields, explain and replay (known-holes 15b) |
+| rule-history-ui | Rules › History: why a version is as it is, compare any two, go back with approval; screenshots in the v27 style |
