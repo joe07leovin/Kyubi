@@ -618,13 +618,20 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
             "Source family {family} crosses its ports: {dependencies:?}"
         );
     }
-    let infrastructure = allowed.clone();
-    for (name, package) in &workspace {
-        if installed_package(package) && !package.targets.iter().any(|target| target.is_bin()) {
-            let dependencies = normal_workspace_deps(package, &workspace);
-            if dependencies.is_subset(&infrastructure) {
-                allowed.insert(name.clone());
+    // A package library on infrastructure (or on such libraries) is infrastructure. Repeat
+    // until nothing changes, so the answer does not depend on the order packages are listed.
+    loop {
+        let infrastructure = allowed.clone();
+        for (name, package) in &workspace {
+            if installed_package(package) && !package.targets.iter().any(|target| target.is_bin()) {
+                let dependencies = normal_workspace_deps(package, &workspace);
+                if dependencies.is_subset(&infrastructure) {
+                    allowed.insert(name.clone());
+                }
             }
+        }
+        if allowed == infrastructure {
+            break;
         }
     }
     for (name, package) in &workspace {
@@ -3262,3 +3269,4 @@ fn placing_names_no_schema_level_in_code() {
     }
     assert!(found.is_empty(), "level ids in placing code: {found:#?}");
 }
+
