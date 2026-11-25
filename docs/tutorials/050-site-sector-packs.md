@@ -30,3 +30,9 @@ For site setup, run the setup command against the site's own vocabulary state di
 Use the site's actual mapping CSV for evidence. With the standard layout, put the ontology state next to mapping.csv. Setup, sync, list, search and proposal review notice changes to that CSV. A supplied --tags path is remembered for later refreshes. Pack admission and indexing occur at setup or sync. Repeating sync on unchanged packs reuses the index. Searches rank matched records first. An ambiguous tag remains open for review.
 
 A pack with malformed fields, an unreviewed external source identity or a licence hold fails admission. Its proposed update rolls back. External identities require a reviewed provenance entry in the installation's rights ledger. Site-authored terms retain their own site URI when promoted. Used term names stay pinned across pack replacements. Shared and site terms whose role has no ONT-001 mapping column remain accessible in the site catalogue.
+
+## Use the vocabulary in the running engine
+
+After selecting the dictionary in the engine settings, open Ask and type the beginning of a term. The suggestion reads the same site index as the search command. Rule questions and data questions use a bounded vocabulary context. Relationships shows the site's evidenced equipment kinds and the source-declared broader classes of the selected machine's kind when available. Decisions → Ontology lists unmatched and ambiguous tag evidence. Approve a term with the site approval command above, then refresh the web view to see it leave the inbox.
+
+The collector opens the selected dictionary's active.toml at configuration capture. The web engine reads ontology.sqlite alongside that dictionary folder for ranked lookups, dormant searches and proposals. Run sync after changing the tag export. An open web engine sees committed index updates on its next request. Restart after changing the configured dictionary directory.

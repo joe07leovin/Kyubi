@@ -49,6 +49,8 @@ export function DecisionsScreen() {
   const waitingRules = rules.kind === 'ready' ? rules.data.items.filter((r) => r.waiting) : [];
   const [learning] = useLearning();
   const [links] = usePoll((client, signal) => client.linkProposals(signal), 'link-proposals');
+  const [vocabulary] = usePoll((client, signal) => client.kindProposals(signal), 'kind-proposals');
+  const inbox = vocabulary.kind === 'ready' ? vocabulary.data : null;
   const waitingLinks = links.kind === 'ready' ? links.data : null;
   const linkDecide = useLinkDecide();
   const waitingModels = learning.kind === 'ready' ? waitingVersions(learning.data) : [];
@@ -62,7 +64,7 @@ export function DecisionsScreen() {
     { id: 'names', label: d.kinds.names, count: names },
     ...(rules.kind === 'ready' ? [{ id: 'rules' as const, label: d.kinds.rules, count: waitingRules.length }] : []),
     ...(waitingLinks === null ? [] : [{ id: 'relationships' as const, label: d.kinds.relationships, count: waitingLinks.total }]),
-    { id: 'ontology', label: d.kinds.ontology, soon: en.site.soon },
+    { id: 'ontology', label: d.kinds.ontology, ...(inbox === null ? { soon: en.site.soon } : { count: inbox.total }) },
     ...(waitingWrites === undefined ? [] : [writeTab]),
     ...(learning.kind === 'ready' ? [{ id: 'learning' as const, label: d.kinds.learning, count: waitingModels.length }] : [{ id: 'learning' as const, label: d.kinds.learning, soon: en.site.soon }]),
   ];
@@ -74,13 +76,13 @@ export function DecisionsScreen() {
     {pending === null || state.kind !== 'ready' ? null : (
       <Question pending={pending} kinds={state.data.evidence} busy={decide.busy} onCancel={() => { setPending(null); }} onConfirm={(evidence) => { decide.run(pending.view, pending.edits(evidence), () => { setPending(null); }); }} />
     )}
-    {shown === 'rules' || shown === 'learning' || shown === 'relationships' || shown === 'writes' ? null : (
+    {shown === 'ontology' || shown === 'rules' || shown === 'learning' || shown === 'relationships' || shown === 'writes' ? null : (
       <Show state={state}>
         {(view) => {
           const ready = view.page.items.filter(confirmable);
           const next = view.page.next;
           if (view.total === 0) {
-            return shown === 'names' || waitingRules.length + waitingModels.length + (waitingLinks?.total ?? 0) + (waitingWrites?.length ?? 0) === 0 ? <EmptyState text={d.empty} /> : null;
+            return shown === 'names' || waitingRules.length + waitingModels.length + (inbox?.total ?? 0) + (waitingLinks?.total ?? 0) + (waitingWrites?.length ?? 0) === 0 ? <EmptyState text={d.empty} /> : null;
           }
           return <>
             {view.total > view.page.items.length ? (
@@ -101,9 +103,14 @@ export function DecisionsScreen() {
     {/* The receipt of the last decision stays on screen while the list reloads or empties. */}
     {linkDecide.said === null ? null : <p className={linkDecide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{linkDecide.said.kind === 'done' ? d.linkDone : linkDecide.said.kind === 'refused' ? refusedText(linkDecide.said) : en.unreachable.title}</p>}
     {(shown === 'all' || shown === 'relationships') && waitingLinks !== null && waitingLinks.total > 0 ? <LinksWaiting view={waitingLinks} decide={linkDecide} /> : null}
+    {(shown === 'all' || shown === 'ontology') && inbox !== null && inbox.items.length > 0 ? <Table caption={d.kinds.ontology} rows={inbox.items} rowKey={(row) => JSON.stringify(row)} columns={[
+      { key: 'tag', header: d.proposedTag, cell: (row) => <Truncate text={row[0]} /> },
+      { key: 'axis', header: d.observedField, cell: (row) => row[1] },
+    ]} /> : null}
+    {shown === 'ontology' && inbox?.total === 0 ? <EmptyState text={d.empty} /> : null}
     {shown === 'learning' && waitingModels.length === 0 ? <EmptyState text={d.empty} /> : null}
     {(shown === 'all' || shown === 'learning') && learning.kind === 'ready' && waitingModels.length > 0 ? <ModelsWaiting view={learning.data.view} waiting={waitingModels} /> : null}
-    {shown === 'names' || shown === 'learning' || shown === 'relationships' || shown === 'writes' || waitingRules.length === 0 ? null : (
+    {shown === 'ontology' || shown === 'names' || shown === 'learning' || shown === 'relationships' || shown === 'writes' || waitingRules.length === 0 ? null : (
       <table className="decisions">
         <caption className="sr-only">{d.ruleKind}</caption>
         <tbody>

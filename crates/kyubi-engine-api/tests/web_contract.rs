@@ -405,6 +405,8 @@ fn samples() -> serde_json::Value {
                 ModelTableView { entity: "asset".into(), columns: vec!["kind".into(), "label".into(), "level".into()], references: vec![] },
                 ModelTableView { entity: "part".into(), columns: vec!["child".into(), "parent".into()], references: vec![("child".into(), "asset".into()), ("parent".into(), "asset".into())] },
             ],
+        broader: Vec::new(),
+        evidenced_kinds: Vec::new(),
             kinds: vec!["centrifugal pump".into(), "tank".into()],
             outputs: vec![ModelOutputView { id: "plant-db".into(), table: Some("plant".into()), layout: "context".into(), register: Some("plant_point_register".into()), kind_views: vec![("centrifugal pump".into(), "plant_kind_centrifugal_pump".into()), ("tank".into(), "plant_kind_tank".into())] }],
         },

@@ -57,6 +57,7 @@ import type {
   RulesView,
   RuleView,
   RuleMomentView,
+  KindProposalsView,
   RelationshipsView,
   LinkProposalsView,
   LinkDraftView,
@@ -201,6 +202,10 @@ export class Client {
   }
 
   /** The relations between machines waiting for a person. */
+  kindProposals(signal: AbortSignal | null = null): Promise<KindProposalsView> {
+    return this.look({ operation: 'kind_proposals' }, d.kindProposalsView, signal);
+  }
+
   linkProposals(signal: AbortSignal | null = null): Promise<LinkProposalsView> {
     return this.look({ operation: 'link_proposals' }, d.linkProposalsView, signal);
   }

@@ -496,6 +496,7 @@ export const en = {
   },
   decisions: {
     writeWaiting: 'Writes waiting for approval', reviewWrite: 'Review write',
+    proposedTag: 'Tag awaiting kind review', observedField: 'Vocabulary field',
     filters: 'What to decide', all: 'All', kinds: { names: 'Names', rules: 'Rules', relationships: 'Relationships', ontology: 'Ontology', writes: 'Writes', learning: 'Learning' },
     columns: { what: 'What', proposes: 'Kyubi proposes', sure: 'Sure', action: 'Your answer' },
     names: 'Names', noMachine: 'No machine yet', notSure: 'not sure',
@@ -969,6 +970,7 @@ export const en = {
       database: 'In the database',
       table: (entity: string, columns: readonly string[]) => `${entity}(${columns.join(', ')})`,
       refers: (column: string, entity: string) => `${column} → ${entity}`,
+      broader: 'Broader classes', evidencedKinds: 'Kinds matched by site tags',
       databaseHelp: 'Written by any SQL output using the model layout; history kept as that output chooses.',
     },
     context: 'Context',

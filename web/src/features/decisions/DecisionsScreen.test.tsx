@@ -32,6 +32,13 @@ afterEach(() => {
 });
 
 describe('Decisions', () => {
+  it('shows unmatched tag evidence from the installed site ontology', async () => {
+    const { node } = engineFor(engine({ 'look:kind_proposals': ok({ total: 1, items: [['Zylotron', 'equipment_classes']] }) }), <DecisionsScreen />);
+    render(node);
+    const table = await screen.findByRole('table', { name: d.kinds.ontology });
+    expect(within(table).getByText('Zylotron')).toBeTruthy();
+    expect(within(table).getByText('equipment_classes')).toBeTruthy();
+  });
   it('groups names by machine with the reason once, one action per row, and one Confirm at the foot', async () => {
     const { node } = engineFor(engine(), <DecisionsScreen />);
     const { container } = render(node);
