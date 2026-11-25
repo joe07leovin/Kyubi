@@ -23,12 +23,12 @@ Not yours: N01–N06, N08, N09 (done or with the core lane). N11 is open (the re
 - No hardcoded lists or limits: settings or pack data. No new coupling: read the architecture test before adding a dependency.
 - Every fix proves load, failure and hostile input with tests (rules 14). "Assumed" is not done.
 - Windows, Linux and macOS: no platform-only code without the other two.
-- Edit on the laptop in C:\Users\User\Documents\ChatGPT\kyubi-audit only. Builds and tests run on the Mac mini, never on the laptop (16 GB): `powershell -File mini-check.ps1` pushes the branch there and runs the check.
+- Edit on the laptop in C:\Users\User\Documents\ChatGPT\kyubi-audit only. Builds and tests run on the Mac mini, never on the laptop (16 GB): `powershell -ExecutionPolicy Bypass -File mini-check.ps1` pushes the branch there and runs the check.
 - No tool or vendor names in branches, commits or files.
 
 ## Proof per item (paste to the architect)
 1. What it was, with the file and line.
 2. The fix in plain words.
 3. The tests added, and that each fails on the old code.
-4. `powershell -File mini-check.ps1` passed on the mini (affected check, base origin/main), with the crate count.
+4. `powershell -ExecutionPolicy Bypass -File mini-check.ps1` passed on the mini (affected check, base origin/main), with the crate count.
 Push: `git push origin main-work/audit-n<NN>` (GitHub). The architect reviews and merges.
