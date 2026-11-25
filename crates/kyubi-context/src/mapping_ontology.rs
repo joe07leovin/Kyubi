@@ -202,7 +202,7 @@ impl Ontology {
             .collect()
     }
 
-    fn parent_of(&self, class: &str) -> Option<&str> {
+    pub(crate) fn parent_of(&self, class: &str) -> Option<&str> {
         self.classes
             .iter()
             .find(|t| t.name == class)
@@ -277,6 +277,9 @@ impl Ontology {
     }
 
     fn class_of_words(&self, text: &str, tag_prefix_allowed: bool) -> Option<String> {
+        if let Some(term) = compound_term(&self.classes, text) {
+            return Some(term.name.clone());
+        }
         let letters: String = text
             .chars()
             .take_while(|c| c.is_ascii_alphabetic())
@@ -333,6 +336,9 @@ impl Ontology {
     /// A property named in a signal name: its first word that is a property's name or synonym
     /// (`Tank Level` gives level).
     fn property_of_name(&self, name: &str) -> Option<&str> {
+        if let Some(term) = compound_term(&self.properties, name) {
+            return Some(term.name.as_str());
+        }
         let plain = name
             .split(|c: char| !c.is_ascii_alphabetic())
             .filter(|w| !w.is_empty());
@@ -345,8 +351,9 @@ impl Ontology {
                 .find(|t| t.is_word(word))
                 .map(|t| t.name.as_str())
         };
+        // The head noun of a compound measure comes last (e.g. volume flow).
         plain
-            .chain(camel.iter().copied())
+            .chain(camel.iter().rev().copied())
             .find_map(found)
             .or_else(|| joined.iter().find_map(|word| found(word)))
     }
@@ -365,6 +372,29 @@ impl Ontology {
         }
         self.measure_of_isa_letter(name.chars().next()?)
     }
+}
+
+/// Prefer the most specific compound name or an exact multi-word synonym.
+fn compound_term<'a>(terms: &'a [Term], text: &str) -> Option<&'a Term> {
+    let words = text
+        .split(|c: char| !c.is_ascii_alphabetic())
+        .flat_map(camel_words)
+        .collect::<Vec<_>>()
+        .join("-")
+        .to_ascii_lowercase();
+    terms
+        .iter()
+        .filter(|term| {
+            (term.name.contains('-')
+                && words
+                    .strip_prefix(&term.name)
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('-')))
+                || term
+                    .synonyms
+                    .iter()
+                    .any(|alias| alias.contains(' ') && alias.eq_ignore_ascii_case(text))
+        })
+        .max_by_key(|term| term.name.len())
 }
 
 /// The words of a CamelCase name (`TankLevelHigh` gives Tank, Level, High).
