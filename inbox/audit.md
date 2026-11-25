@@ -32,3 +32,12 @@
 
 ## 2026-11-25 22:55 UTC START N19
 - Taking the declared-list-vs-English-help classification finding next on main-work/audit-n19 from origin/main, then N18 as assigned.
+
+## 2026-11-25 23:07 UTC COMPLETE main-work/audit-n19 709750bbcf71620d1760b77bb102f4459087d079
+- N19 candidate: explicit List kind with string/object element shape and declared uniqueness; 13 fields across 12 packages migrated from their real parsers. Empty Modbus groups [] are object-shaped, not inferred strings. Shared UI has no help/default/name switch for list transport.
+- Tests: localized/renamed prose, empty shapes, CRLF, mixed/hostile/oversize values, strict host validation, all shipped declarations and normal setup form invalid/edit/correct/submit. Invalid text retained; objects and large integers sent verbatim. queued on the mini.
+- No builds/tests locally; only editor formatting, TOML shape checks and whitespace checks. Rust/React/browser/old-code execution still pending; candidate is not BUILT. UI skill read; existing layout, components and tokens retained.
+- Scope: existing object-value editor retained per "keep existing form/parser"; this does not add a new structured object editor. No new library or engine dependency edge.
+
+## 2026-11-25 23:07 UTC START N18
+- Taking the final assigned SQL capability-contract finding on main-work/audit-n18 from origin/main, with compile-fail/behavior regressions and no fallback runtime Protocol stubs for required operations.
