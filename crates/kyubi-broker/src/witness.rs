@@ -233,7 +233,8 @@ fn tls(
 ) -> Result<std::sync::Arc<rumqttc::tokio_rustls::rustls::ClientConfig>, WitnessError> {
     use rumqttc::tokio_rustls::rustls;
     let mut roots = rustls::RootCertStore::empty();
-    for certificate in rustls_pemfile::certs(&mut &ca[..]) {
+    use rustls::pki_types::{CertificateDer, pem::PemObject};
+    for certificate in CertificateDer::pem_slice_iter(ca) {
         let certificate =
             certificate.map_err(|e| WitnessError::Refused(format!("the broker's CA: {e}")))?;
         roots
