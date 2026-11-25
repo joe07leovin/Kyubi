@@ -20,6 +20,9 @@ type Tried = (Vec<api::FoundPoint>, Vec<api::SeenReading>);
 /// The settings owner of the site's schema, naming and dictionary packs.
 const SCHEMA_OWNER: &str = "kyubi-schema";
 
+/// The found point detail that holds its data type as its source names it.
+const FOUND_DATA_TYPE: &str = "data_type";
+
 impl Ports {
     fn setup_path(&self) -> PathBuf {
         kyubi_collector::state::dir(&self.config).join("setup-draft.json")
@@ -583,12 +586,24 @@ impl Ports {
                 |named: &kyubi_adapter_contract::adapter_capabilities::DiscoveredChannel| {
                     if found.len() < limit {
                         report(found.len() as u64 + 1);
+                        // The point's own data type as the source names it (a Sparkplug
+                        // metric's Double), shown before how Kyubi stores the value (json).
+                        let mut details = named.properties.clone();
+                        if let Some(kind) = named
+                            .hints
+                            .names
+                            .as_ref()
+                            .and_then(|n| n.data_type.clone())
+                            .filter(|t| !t.trim().is_empty())
+                        {
+                            details.entry(FOUND_DATA_TYPE.into()).or_insert(kind);
+                        }
                         found.push(api::FoundPoint {
                             channel: named.channel.clone(),
                             name: Some(named.name.clone()).filter(|n| !n.is_empty()),
                             group: Some(named.path.join(" / ")).filter(|g| !g.is_empty()),
                             path: named.path.clone(),
-                            details: named.properties.clone(),
+                            details,
                         });
                     }
                     found.len() < limit

@@ -661,7 +661,7 @@ function Points({ connection, edit, onBrowse }: { readonly connection: DraftConn
               { key: 'place', header: t.pointColumns.place, cell: (p) => p.path.slice(1).join(' / ') },
               { key: 'latest', header: t.pointColumns.latest, align: 'end', cell: (p) => <span className="mono">{p.details.latest ?? ''}</span> },
               { key: 'address', header: t.pointColumns.address, cell: (p) => <span className="mono">{p.channel.address}</span> },
-              { key: 'encoding', header: t.pointColumns.encoding, cell: (p) => <span className="mono">{p.channel.encoding}</span> },
+              { key: 'encoding', header: t.pointColumns.encoding, cell: (p) => <span className="mono">{p.details.data_type ?? p.channel.encoding}</span> },
             ]}
           />
           <div className="acts">
