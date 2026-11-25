@@ -192,7 +192,7 @@ impl Ports {
         )
         .map_err(|e| {
             tracing::info!("no schema preview for {pack}: {e}");
-            api::Error::InvalidRequest
+            api::Error::Refused(api::Reason::SetupValueInvalid)
         })
     }
 
@@ -816,7 +816,7 @@ impl Ports {
                 let id = self
                     .schema_check(&text)?
                     .id
-                    .ok_or(api::Error::InvalidRequest)?;
+                    .ok_or(api::Error::Refused(api::Reason::SetupValueInvalid))?;
                 (
                     api::SetupEdit::Schema { pack: id.clone() },
                     Some((id, text)),
@@ -885,6 +885,7 @@ impl Ports {
         let mut hasher = Sha256::new();
         hasher.update(view.0.as_bytes());
         hasher.update(person.as_str().as_bytes());
+        // shape: an edit that cannot be written as JSON.
         hasher.update(serde_json::to_vec(&edit).map_err(|_| api::Error::InvalidRequest)?);
         hasher.update(now.to_be_bytes());
         let key: [u8; 32] = hasher.finalize().into();
@@ -1103,7 +1104,7 @@ impl Ports {
     ) -> Result<(), api::Error> {
         let read = kyubi_security::pem_file::read(pem).map_err(|why| {
             tracing::info!("certificate for {field} of {id} refused: {why}");
-            api::Error::InvalidRequest
+            api::Error::Refused(api::Reason::SetupValueInvalid)
         })?;
         let folder = kyubi_collector::state::dir(&self.config).join("certificates");
         let path = folder.join(api::certificate_file(id, field));
