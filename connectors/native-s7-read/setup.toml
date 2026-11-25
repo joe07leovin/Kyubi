@@ -9,6 +9,7 @@ id = "endpoint"
 label = "Endpoint"
 help = "The PLC, host or host:102"
 required = true
+essential = true
 max_bytes = 4096
 default = "127.0.0.1:102"
 
@@ -17,6 +18,7 @@ id = "rack"
 label = "Rack"
 help = "Rack of the CPU (0 for S7-1200/1500)"
 required = true
+essential = true
 max_bytes = 4
 default = "0"
 
@@ -25,6 +27,7 @@ id = "slot"
 label = "Slot"
 help = "Slot of the CPU (1 for S7-1200/1500, 2 for S7-300)"
 required = true
+essential = true
 max_bytes = 4
 default = "1"
 
@@ -33,6 +36,7 @@ id = "points"
 label = "Points"
 help = "JSON array of S7 addresses (DB1.DBD0:REAL, DB1.DBX4.0, MW10, I0.0, QB2) or symbol names from the symbols field"
 required = true
+essential = true
 max_bytes = 65536
 default = "[\"MW0\"]"
 
@@ -41,5 +45,6 @@ id = "symbols"
 label = "Symbols"
 help = "JSON object of symbol name to S7 address, from the PLC program's TIA tag tables (the PLC program reader proposes it)"
 required = false
+essential = false
 max_bytes = 262144
 default = "{}"
