@@ -3540,6 +3540,32 @@ pub struct PatternValue {
     pub count: u64,
     /// The unit most of them have.
     pub unit: Option<String>,
+    /// What the dictionary reads in it (a measure position's `frequency`: frequency, in Hz).
+    pub measure: Option<MeasureProposal>,
+}
+
+/// A measure Kyubi reads in a value, from the dictionary and naming packs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MeasureProposal {
+    /// The measure (signal property), or the sort when only that is known (`reading`).
+    pub measure: String,
+    /// The unit it is measured in, when the dictionary has one.
+    pub unit: Option<String>,
+    /// Why, in words.
+    pub reason: String,
+}
+
+/// The level Kyubi proposes for a position, preselected for a person to confirm.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PositionProposal {
+    /// The level (a schema column), or empty to ignore the position.
+    pub role: String,
+    /// Why, in words.
+    pub reason: String,
+    /// How sure: `high`, `medium` or `low`.
+    pub confidence: String,
 }
 
 /// One position as read from the names.
@@ -3556,6 +3582,8 @@ pub struct PatternColumn {
     pub values: Vec<PatternValue>,
     /// Values past the bound.
     pub not_shown: u64,
+    /// The level Kyubi proposes for it, when it has a reason to.
+    pub proposal: Option<PositionProposal>,
 }
 
 /// One tag on Site › Tags.

@@ -323,6 +323,8 @@ fn guessed_columns(row: &RawMappingRow) -> Vec<String> {
 
 /// The stored mapping prepared for the screens; rebuilt when its bytes change.
 struct Prepared {
+    /// The site's dictionary, for what Site › Tags reads in a value.
+    ontology: kyubi_context::mapping_ontology::Ontology,
     view: api::Digest,
     base: String,
     rows: Vec<RawMappingRow>,
@@ -487,6 +489,7 @@ fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
         .collect();
     let (naming, weights) = kyubi_collector::behaviour::context(&channels, &schema, &rows);
     Ok(Prepared {
+        ontology: ontology.clone(),
         context: channels.context.clone(),
         configured: configured.clone(),
         weights,
@@ -2500,7 +2503,7 @@ impl Ports {
             &mut problems,
         );
         if let Err(error) = checked {
-            tracing::info!(
+            tracing::warn!(
                 "a page edit was refused by the mapping check: {error:#}; {}",
                 String::from_utf8_lossy(&problems).replace(['\r', '\n'], " ")
             );

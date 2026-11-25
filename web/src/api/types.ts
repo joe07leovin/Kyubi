@@ -798,8 +798,12 @@ export interface SchemaCheck { readonly id: string | null; readonly problem: str
 export interface PatternPosition { readonly role: string; readonly typed: boolean; readonly meanings: Readonly<Record<string, string>> }
 export interface NamePattern { readonly separator: string; readonly positions: readonly PatternPosition[] }
 export type TagShow = 'all' | 'placed' | 'waiting' | 'fit' | 'misfit';
-export interface PatternValue { readonly value: string; readonly meaning: string; readonly count: number; readonly unit: string | null }
-export interface PatternColumn { readonly role: string; readonly typed: boolean; readonly distinct: number; readonly values: readonly PatternValue[]; readonly not_shown: number }
+/** What the dictionary reads in a value: its measure and unit, with why. */
+export interface MeasureProposal { readonly measure: string; readonly unit: string | null; readonly reason: string }
+/** The level Kyubi proposes for a position (empty: ignore it), with why and how sure. */
+export interface PositionProposal { readonly role: string; readonly reason: string; readonly confidence: string }
+export interface PatternValue { readonly value: string; readonly meaning: string; readonly count: number; readonly unit: string | null; readonly measure: MeasureProposal | null }
+export interface PatternColumn { readonly role: string; readonly typed: boolean; readonly distinct: number; readonly values: readonly PatternValue[]; readonly not_shown: number; readonly proposal: PositionProposal | null }
 export interface PatternRow { readonly tag: TagRef; readonly name: string; readonly placed: boolean; readonly fits: boolean; readonly place: readonly string[]; readonly why: string; readonly last: string | null; readonly at_ms: number | null }
 /** Site › Tags: the naming pattern read from the tag names and the tags with their places. */
 export interface TagPatternView {
