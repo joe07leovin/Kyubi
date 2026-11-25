@@ -25,6 +25,7 @@ impl TrendSide {
         config: &Path,
         refresh: Duration,
         page: kyubi_core::Limit,
+        keep: Duration,
         stop: mpsc::Receiver<()>,
         owners: &kyubi_core::KindOwners,
     ) -> anyhow::Result<Arc<Self>> {
@@ -37,7 +38,6 @@ impl TrendSide {
         let dir = kyubi_collector::log_view::log_dir(config, None);
         let worker = Arc::downgrade(&side);
         let config = config.to_owned();
-        let keep = crate::front_door_resume::KEEP_EVERY;
         std::thread::Builder::new()
             .name("kyubi-trend".into())
             .spawn(move || {

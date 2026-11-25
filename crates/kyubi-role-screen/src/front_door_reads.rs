@@ -116,7 +116,7 @@ impl ScreenReads {
         let dir = kyubi_collector::log_view::log_dir(config, None);
         let worker = Arc::downgrade(&reads);
         let config = config.to_owned();
-        let keep = crate::front_door_resume::KEEP_EVERY;
+        let keep = Duration::from_millis(screens.resume_keep_ms.get());
         std::thread::Builder::new()
             .name("screen-reads".into())
             .spawn(move || {

@@ -50,6 +50,9 @@ pub(crate) struct Screens {
     pub scan_records: NonZeroU64,
     /// Records read from the log per step while following it.
     pub follow_records: NonZeroU64,
+    /// How often a followed read side's state is kept, so a start reads at most this much of
+    /// the log again (audit N11).
+    pub resume_keep_ms: NonZeroU64,
     /// How long a review stays valid.
     pub review_ms: NonZeroU64,
     /// Reviews kept at once.
@@ -1017,6 +1020,7 @@ impl Ports {
             kyubi_core::Limit::new(
                 u32::try_from(screens.follow_records.get()).unwrap_or(u32::MAX),
             )?,
+            Duration::from_millis(screens.resume_keep_ms.get()),
             trend_stopped,
             owners,
         )?;

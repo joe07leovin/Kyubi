@@ -16,10 +16,11 @@ use kyubi_profiler::read::Follower;
 use sha2::{Digest, Sha256};
 
 const MAGIC: &[u8; 4] = b"KYSB";
-/// How often a followed read side is kept: a restart reads at most this much of the log again.
-pub(crate) const KEEP_EVERY: Duration = Duration::from_secs(30);
 const VERSION: u8 = 1;
-const HEADER: usize = 4 + 1 + 8 + 32 + 32;
+/// The header's length: magic, version, seq, record hash, state digest.
+fn header() -> usize {
+    MAGIC.len() + 1 + 8 + 32 + 32
+}
 
 /// A read side whose state can be kept and taken up again.
 pub(crate) trait Resume {
@@ -104,7 +105,7 @@ impl Bookmark {
             return;
         };
         let state = side.save();
-        let mut bytes = Vec::with_capacity(HEADER + state.len());
+        let mut bytes = Vec::with_capacity(header() + state.len());
         bytes.extend_from_slice(MAGIC);
         bytes.push(VERSION);
         bytes.extend_from_slice(&seq.get().to_be_bytes());
@@ -128,13 +129,13 @@ impl Bookmark {
 }
 
 fn decode(bytes: &[u8]) -> Option<(SeqId, Hash32, &[u8])> {
-    if bytes.len() < HEADER || &bytes[..4] != MAGIC || bytes[4] != VERSION {
+    if bytes.len() < header() || &bytes[..4] != MAGIC || bytes[4] != VERSION {
         return None;
     }
     let seq = SeqId::new(u64::from_be_bytes(bytes[5..13].try_into().ok()?)).ok()?;
     let hash = Hash32::from_bytes(bytes[13..45].try_into().ok()?);
     let digest: [u8; 32] = bytes[45..77].try_into().ok()?;
-    let state = &bytes[HEADER..];
+    let state = &bytes[header()..];
     (Sha256::digest(state).as_slice() == digest).then_some((seq, hash, state))
 }
 
