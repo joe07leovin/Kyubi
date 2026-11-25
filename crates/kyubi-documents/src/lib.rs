@@ -174,6 +174,10 @@ pub enum DocumentRecord {
         pages: u32,
         /// When it was kept.
         at_ms: i64,
+        /// How many evidence records follow it: the version is shown once all of them are
+        /// sealed, so a version sealed in several batches is never seen half sealed. `None` in
+        /// a log written before (kind version 1): shown at once, its evidence as it comes.
+        evidence: Option<u32>,
     },
     /// One finding of a kept document version.
     DocumentEvidence {
@@ -238,6 +242,8 @@ pub enum DocumentRecord {
 }
 
 impl kyubi_core::RecordKind for DocumentRecord {
+    /// 2: `DocumentKept` says how many evidence records follow it.
+    const VERSION: u32 = 2;
     const NAMES: &'static [&'static str] = &[
         "DocumentKept",
         "DocumentEvidence",
@@ -265,13 +271,15 @@ impl kyubi_core::RecordKind for DocumentRecord {
                 bytes,
                 pages,
                 at_ms,
+                evidence,
             } => {
                 enc.text(name)
                     .text(kind.as_str())
                     .text(version)
                     .u64(*bytes)
                     .u32(*pages)
-                    .i64(*at_ms);
+                    .i64(*at_ms)
+                    .u32(evidence.unwrap_or(0));
             }
             Self::DocumentEvidence { version, finding } => {
                 enc.text(version)
@@ -331,7 +339,11 @@ impl kyubi_core::RecordKind for DocumentRecord {
             }
         }
     }
-    fn decode_body(name: &str, _: u32, dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+    fn decode_body(
+        name: &str,
+        kind_version: u32,
+        dec: &mut Decoder<'_>,
+    ) -> Result<Self, DecodeError> {
         Ok(match name {
             "DocumentKept" => {
                 let name = dec.text()?.to_owned();
@@ -346,6 +358,11 @@ impl kyubi_core::RecordKind for DocumentRecord {
                     bytes: dec.u64()?,
                     pages: dec.u32()?,
                     at_ms: dec.i64()?,
+                    evidence: if kind_version >= 2 {
+                        Some(dec.u32()?)
+                    } else {
+                        None
+                    },
                 }
             }
             "DocumentEvidence" => Self::DocumentEvidence {

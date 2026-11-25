@@ -18,7 +18,7 @@ use kyubi_documents::{DocumentRecord, Documents, Kind, Settings};
 use kyubi_engine_api as api;
 use kyubi_profiler::read::Follower;
 use kyubi_security::keyring::KeyRing;
-use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
+use kyubi_wal::{BatchPolicy, Batcher, LogMode, Sealing, WalConfig, WalWriter};
 use sha2::{Digest as _, Sha256};
 
 /// The folders a document kind is put in, beside the configuration.
@@ -72,7 +72,9 @@ fn read_document(
     bytes: &[u8],
     settings: &Settings,
 ) -> Result<kyubi_documents::Read, kyubi_documents::Refused> {
-    let Some(reader) = confined_for(kind, bytes) else {
+    // A unit test's program cannot be the confined child: it reads in place. The child itself,
+    // with the same findings, is proved in crates/kyubi-bin/tests/confined_plc.rs.
+    let Some(reader) = confined_for(kind, bytes).filter(|_| !cfg!(test)) else {
         return kyubi_documents::read(kind, bytes, settings);
     };
     if bytes.len() > settings.document_bytes {
@@ -150,8 +152,22 @@ struct Receipt {
     at_ms: i64,
 }
 
-/// A new document version: its records to seal and its passages.
-type NewVersion = (Vec<DocumentRecord>, Vec<(u32, String)>);
+/// A new document version: its name, its records to seal (`DocumentKept` first) and its
+/// passages.
+struct NewVersion {
+    name: String,
+    version: String,
+    records: Vec<DocumentRecord>,
+    passages: Vec<(u32, String)>,
+}
+
+/// A version that could not be sealed: why, how many times, and when it is tried again.
+struct Wait {
+    reason: String,
+    failures: u32,
+    /// On this process's monotonic clock: a wall clock that jumps never shortens a wait.
+    next: std::time::Instant,
+}
 
 /// A record to seal, and where to say whether it was.
 type Seal = (DocumentRecord, mpsc::SyncSender<bool>);
@@ -186,6 +202,11 @@ pub(crate) struct DocumentSide {
     gone: std::sync::Mutex<std::collections::VecDeque<(String, String)>>,
     /// The clock an upload is dated by.
     now: crate::front_door::Clock,
+    /// The documents log's batch limits: a version is sealed in batches within them.
+    batch: BatchPolicy,
+    /// Versions that could not be sealed, by version: tried again after a wait that doubles
+    /// at each failure (`seal_retry_first_ms` to `seal_retry_max_ms`), never in a tight loop.
+    waits: std::sync::Mutex<std::collections::BTreeMap<String, Wait>>,
 }
 
 impl Drop for DocumentSide {
@@ -201,6 +222,25 @@ impl Drop for DocumentSide {
             let _ = thread.join();
         }
     }
+}
+
+/// The documents log of a site: where it is and how it is written.
+///
+/// # Errors
+/// The site's settings are not valid.
+pub(crate) fn documents_log(config: &Path, edge: kyubi_core::EdgeId) -> anyhow::Result<WalConfig> {
+    let log_dir = kyubi_collector::state::dir(config).join("documents-log");
+    let policy = kyubi_collector::settings::effective(config)?;
+    kyubi_collector::at_rest::chosen(WalConfig::builder(
+        &log_dir,
+        LogId::derived(edge),
+        LogMode::Sealing,
+        Arc::new(kyubi_collector::log_view::NoAlarms),
+    ))
+    .policy(policy.storage)
+    .owners(Arc::new(kyubi_documents::owners()))
+    .build()
+    .map_err(|e| anyhow!("{e}"))
 }
 
 /// The site's data keys, when it has them: documents are kept only encrypted.
@@ -239,16 +279,8 @@ impl DocumentSide {
             .enable_all()
             .build()
             .context("cannot start the document engine")?;
-        let wal = kyubi_collector::at_rest::chosen(WalConfig::builder(
-            &log_dir,
-            LogId::derived(edge),
-            LogMode::Sealing,
-            Arc::new(kyubi_collector::log_view::NoAlarms),
-        ))
-        .policy(policy.storage)
-        .owners(owners.clone())
-        .build()
-        .map_err(|e| anyhow!("{e}"))?;
+        let wal = documents_log(config, edge)?;
+        let batch = BatchPolicy::from(&wal);
         let rebuild = Rebuild {
             wal,
             log_dir,
@@ -281,6 +313,8 @@ impl DocumentSide {
             #[cfg(test)]
             closed: std::sync::Mutex::new(Some(closed)),
             now,
+            batch,
+            waits: std::sync::Mutex::new(std::collections::BTreeMap::new()),
         });
         let worker = Arc::downgrade(&side);
         let config = config.to_owned();
@@ -310,18 +344,31 @@ impl DocumentSide {
                         let Some(side) = worker.upgrade() else { break };
                         let records =
                             side.scan(&config, &folder, &state, &settings, &store, now().get());
-                        for (records, version_passages) in records {
+                        for new in records {
                             let sealed = match rebuild.writer(&mut wal).await {
-                                Some(writer) => seal_all(writer, &records).await,
-                                None => false,
+                                Some(writer) => side.seal_version(writer, &new).await,
+                                None => Err("the documents log cannot be opened".to_owned()),
                             };
-                            if sealed && let Ok(mut shared) = side.shared.write() {
-                                let version = records.first().and_then(version_of);
-                                for r in records {
-                                    shared.documents.take(r);
+                            match sealed {
+                                Ok(()) => {
+                                    if let Ok(mut waits) = side.waits.lock() {
+                                        waits.remove(&new.version);
+                                    }
+                                    if let Ok(mut shared) = side.shared.write() {
+                                        shared.index.add(&new.version, &new.passages);
+                                    }
                                 }
-                                if let Some(version) = version {
-                                    shared.index.add(&version, &version_passages);
+                                Err(why) => {
+                                    tracing::warn!(
+                                        document = %new.name,
+                                        "document records could not be sealed: {why}"
+                                    );
+                                    side.wait(&new, why);
+                                    // A failed append may have stopped the writer: the next
+                                    // try opens the log again (its recovery runs).
+                                    if let Some(writer) = wal.take() {
+                                        let _ = writer.close().await;
+                                    }
                                 }
                             }
                         }
@@ -330,7 +377,16 @@ impl DocumentSide {
                             Ok((record, done)) => {
                                 let sealed = match rebuild.writer(&mut wal).await {
                                     Some(writer) => {
-                                        seal_all(writer, std::slice::from_ref(&record)).await
+                                        match seal_all(writer, std::slice::from_ref(&record)).await
+                                        {
+                                            Ok(()) => true,
+                                            Err(why) => {
+                                                tracing::warn!(
+                                                    "a document record could not be sealed: {why}"
+                                                );
+                                                false
+                                            }
+                                        }
                                     }
                                     None => false,
                                 };
@@ -382,6 +438,10 @@ impl DocumentSide {
             if self.shared.read().is_ok_and(|s| s.documents.has(&version)) {
                 return;
             }
+            if let Some(waiting) = self.waiting(&version) {
+                rejected.push((name, waiting));
+                return;
+            }
             let Some(ring) = ring.as_ref() else {
                 rejected.push((
                     name,
@@ -396,11 +456,20 @@ impl DocumentSide {
             });
             match read {
                 Ok(Ok((records, version_passages))) if !records.is_empty() => {
+                    if let Err(why) = fits(&self.batch, &records) {
+                        rejected.push((name, why));
+                        return;
+                    }
                     if let Err(e) = store.put(ring, &bytes) {
                         rejected.push((name, e.to_string()));
                         return;
                     }
-                    found.push((records, version_passages));
+                    found.push(NewVersion {
+                        name,
+                        version,
+                        records,
+                        passages: version_passages,
+                    });
                 }
                 Ok(Err(why)) => rejected.push((name, why.0)),
                 _ => {}
@@ -686,6 +755,11 @@ impl DocumentSide {
             if !names.insert(receipt.name.clone()) {
                 continue;
             }
+            // Not sealed last time: shown as waiting, with why, until its wait is over.
+            if let Some(waiting) = self.waiting(&receipt.version) {
+                refused.push((receipt.name, waiting));
+                continue;
+            }
             let (Some(ring), Some(kind)) = (ring.as_ref(), Kind::parse(&receipt.kind)) else {
                 refused.push((
                     receipt.name,
@@ -725,7 +799,16 @@ impl DocumentSide {
             };
             match read {
                 Ok(Ok((records, version_passages))) if !records.is_empty() => {
-                    found.push((records, version_passages));
+                    // One that can never fit the log is refused once, its receipt gone.
+                    match fits(&self.batch, &records) {
+                        Ok(()) => found.push(NewVersion {
+                            name: receipt.name.clone(),
+                            version: receipt.version.clone(),
+                            records,
+                            passages: version_passages,
+                        }),
+                        Err(why) => done(format!("refused: {why}"), refused),
+                    }
                 }
                 Ok(Ok(_)) => done(
                     "this version is kept already; its upload adds nothing".to_owned(),
@@ -739,6 +822,115 @@ impl DocumentSide {
             }
         }
         found
+    }
+
+    /// Why a version waits, while its wait is not over; `None` when it may be tried now.
+    fn waiting(&self, version: &str) -> Option<String> {
+        let waits = self.waits.lock().ok()?;
+        let wait = waits.get(version)?;
+        let left = wait
+            .next
+            .checked_duration_since(std::time::Instant::now())?;
+        Some(format!(
+            "waiting: not sealed ({}); tried {} times, next in {} s",
+            wait.reason,
+            wait.failures,
+            left.as_secs().saturating_add(1)
+        ))
+    }
+
+    /// A version that could not be sealed waits: the first wait, doubled at each failure up to
+    /// the longest (settings).
+    fn wait(&self, new: &NewVersion, reason: String) {
+        let (first, longest) = self
+            .settings
+            .seal_retry()
+            .unwrap_or((Duration::from_secs(2), Duration::from_secs(300)));
+        let Ok(mut waits) = self.waits.lock() else {
+            return;
+        };
+        let failures = waits
+            .get(&new.version)
+            .map_or(1, |w| w.failures.saturating_add(1));
+        let doubled = first
+            .saturating_mul(2_u32.saturating_pow(failures.saturating_sub(1).min(30)))
+            .min(longest);
+        let next = std::time::Instant::now() + doubled;
+        // Bounded: as many as may wait at once (the receipts' limit).
+        if waits.len() >= self.receipts_max.max(1) && !waits.contains_key(&new.version) {
+            return;
+        }
+        waits.insert(
+            new.version.clone(),
+            Wait {
+                reason,
+                failures,
+                next,
+            },
+        );
+    }
+
+    /// Seal one version in batches within the log's limits, in order. Each sealed batch is
+    /// taken into the read side at once, which shows the version only once all of its records
+    /// are in; a seal cut short (a failed batch, a crash) goes on after the last sealed one.
+    async fn seal_version(
+        &self,
+        wal: &mut WalWriter<Sealing>,
+        new: &NewVersion,
+    ) -> Result<(), String> {
+        let expected = match new.records.first() {
+            Some(DocumentRecord::DocumentKept { evidence, .. }) => *evidence,
+            _ => None,
+        };
+        let done = self
+            .shared
+            .read()
+            .ok()
+            .and_then(|s| s.documents.sealing(&new.version));
+        let start = match (done, expected) {
+            (Some((said, taken)), Some(expected))
+                if said == expected && (taken as usize) < new.records.len() =>
+            {
+                1 + taken as usize
+            }
+            _ => 0,
+        };
+        let mut batcher = Batcher::new(self.batch);
+        let mut cursor = start;
+        for record in &new.records[start..] {
+            let record = Record::of(record).map_err(|e| format!("a record is not valid: {e}"))?;
+            let batch = batcher
+                .push(record, tokio::time::Instant::now())
+                .map_err(|e| e.to_string())?;
+            if let Some(batch) = batch {
+                cursor = self.append(wal, batch, &new.records, cursor).await?;
+            }
+        }
+        if !batcher.is_empty() {
+            self.append(wal, batcher.take(), &new.records, cursor)
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// Append one batch, then take its records (`records[from..]`, as many as the batch) into
+    /// the read side; the position after them.
+    async fn append(
+        &self,
+        wal: &mut WalWriter<Sealing>,
+        batch: Vec<Record>,
+        records: &[DocumentRecord],
+        from: usize,
+    ) -> Result<usize, String> {
+        let count = batch.len();
+        wal.append(batch).await.map_err(|e| e.to_string())?;
+        let to = from.saturating_add(count).min(records.len());
+        if let Ok(mut shared) = self.shared.write() {
+            for record in &records[from..to] {
+                shared.documents.take(record.clone());
+            }
+        }
+        Ok(to)
     }
 
     /// The event of the engine's log being closed (test only), taken once.
@@ -1147,24 +1339,32 @@ impl Rebuild {
     }
 }
 
-fn version_of(record: &DocumentRecord) -> Option<String> {
-    match record {
-        DocumentRecord::DocumentKept { version, .. } => Some(version.clone()),
-        _ => None,
+/// Whether every record of a version can be sealed within the log's limits: each one valid and
+/// small enough for a batch of its own. One that can never be sealed is refused before any of
+/// it is written, with why.
+fn fits(batch: &BatchPolicy, records: &[DocumentRecord]) -> Result<(), String> {
+    for record in records {
+        let sealed = Record::of(record).map_err(|e| format!("a record is not valid: {e}"))?;
+        let bytes = kyubi_wal::framed_len(&sealed);
+        if bytes > batch.max_bytes {
+            return Err(format!(
+                "one of its records is {bytes} bytes sealed, more than the documents log takes at once ({})",
+                batch.max_bytes
+            ));
+        }
     }
+    Ok(())
 }
 
-async fn seal_all(wal: &mut WalWriter<Sealing>, records: &[DocumentRecord]) -> bool {
-    let Ok(records) = records
+/// Seal a few records in one append (a person's decision): its reason when it cannot be.
+async fn seal_all(wal: &mut WalWriter<Sealing>, records: &[DocumentRecord]) -> Result<(), String> {
+    let records = records
         .iter()
         .map(Record::of)
         .collect::<Result<Vec<_>, _>>()
-    else {
-        return false;
-    };
-    let sealed = wal.append(records).await.is_ok();
-    if !sealed {
-        tracing::warn!("document records could not be sealed");
-    }
-    sealed
+        .map_err(|e| format!("a record is not valid: {e}"))?;
+    wal.append(records)
+        .await
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
