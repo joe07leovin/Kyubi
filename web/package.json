@@ -13,7 +13,9 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint --max-warnings 0 . && stylelint \"src/styles/**/*.css\" \"visualisers/**/*.css\"",
     "test": "vitest run",
-    "e2e": "cypress run"
+    "e2e": "cypress run",
+    "e2e:real": "cypress run --config-file cypress.real.config.ts",
+    "e2e:real:playwright": "node ../tools/e2e-real/playwright.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "5.108.0",

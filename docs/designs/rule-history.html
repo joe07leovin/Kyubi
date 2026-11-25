@@ -1,0 +1,141 @@
+<title>Kyubi Rule History</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500&family=Atkinson+Hyperlegible+Next:wght@400;500;700&family=Atkinson+Hyperlegible+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: Rules screen, one rule open, Tests tab; NOMOS tokens */
+:root{
+  --bg-1:#f6f6f4;--bg-2:#ebeceb;--bg-3:#dfe1e2;--fg-1:#111213;--fg-2:#46494c;--fg-3:#8a8e92;
+  --edge-1:#e4e6e5;--edge-2:#d5d7d7;--edge-3:#c4c8cb;--sel-bg:#d3d9df;--sel-fg:#14243d;
+  --blued:#1f3c88;--signal:#d0342c;--gilt:#a8700f;--sage:#2f6a55;
+  --ok-bg:#dce8e2;--warn-bg:#efe4cf;--err-bg:#f2dcda;--on-blued:#fff;
+  --f-head:"Jost",system-ui,sans-serif;--f-body:"Atkinson Hyperlegible Next","Atkinson Hyperlegible",system-ui,sans-serif;--f-mono:"Atkinson Hyperlegible Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg-1:#0e1a2b;--bg-2:#142338;--bg-3:#1c2f4a;--fg-1:#eeeae0;--fg-2:#b9bcc2;--fg-3:#7d8796;--edge-1:#1a2a40;--edge-2:#22344f;--edge-3:#2c4466;--sel-bg:#24395a;--sel-fg:#eef2f8;--blued:#a9bff0;--signal:#ff8a70;--gilt:#e2bf68;--sage:#86c7b0;--ok-bg:#173a34;--warn-bg:#3a3222;--err-bg:#40232a;--on-blued:#0e1a2b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg-1:#0e1a2b;--bg-2:#142338;--bg-3:#1c2f4a;--fg-1:#eeeae0;--fg-2:#b9bcc2;--fg-3:#7d8796;--edge-1:#1a2a40;--edge-2:#22344f;--edge-3:#2c4466;--sel-bg:#24395a;--sel-fg:#eef2f8;--blued:#a9bff0;--signal:#ff8a70;--gilt:#e2bf68;--sage:#86c7b0;--ok-bg:#173a34;--warn-bg:#3a3222;--err-bg:#40232a;--on-blued:#0e1a2b;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg-1);color:var(--fg-1);font:14px/1.5 var(--f-body);font-variant-numeric:tabular-nums}
+.main{max-width:1100px;margin:0 auto;padding-block:24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:16px}
+.crumb{color:var(--fg-2);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;border-bottom:1px solid var(--edge-1);padding-bottom:16px}.crumb b{color:var(--fg-1);font-weight:500}.mock{font-size:12px;color:var(--fg-3)}
+h1{font:400 24px/1.2 var(--f-head);margin:0}
+.head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+.state{display:inline-flex;gap:8px;align-items:center;font-size:12px;color:var(--fg-2)}
+.dot{width:8px;height:8px;border-radius:999px;background:var(--sage);display:inline-block}
+.tabs{display:flex;gap:24px;border-bottom:1px solid var(--edge-2)}
+.tabs span{padding:8px 0;color:var(--fg-2)}.tabs .on{color:var(--fg-1);border-bottom:2px solid var(--fg-1);font-weight:500}
+.panel{background:var(--bg-2);border:1px solid var(--edge-2);border-radius:8px;padding:24px;display:flex;flex-direction:column;gap:16px;min-width:0}
+.panel h2{font:500 16px/1.2 var(--f-head);margin:0}
+.lead{margin:0;color:var(--fg-2);max-width:70ch}
+.summary{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
+.chip{display:inline-block;font-size:12px;padding:0 8px;border-radius:999px;background:var(--bg-3);color:var(--fg-2);white-space:nowrap}
+.chip.ok{background:var(--ok-bg);color:var(--sage)}.chip.err{background:var(--err-bg);color:var(--signal)}.chip.warn{background:var(--warn-bg);color:var(--gilt)}
+.case{background:var(--bg-3);border:1px solid var(--edge-3);border-radius:8px;padding:16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px}
+.case.fail{background:var(--err-bg);border-color:var(--err-bg)}
+.case h3{font:500 14px/1.4 var(--f-body);margin:0}
+.case .when{color:var(--fg-2);margin:4px 0 0}
+.lines{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:8px}
+.line{display:flex;flex-direction:column;gap:2px}
+.line .k{font-size:12px;color:var(--fg-2)}
+.line svg{width:100%;height:28px}
+.line polyline{fill:none;stroke:var(--blued);stroke-width:1.5}
+.line .lim{stroke:var(--gilt);stroke-dasharray:3 3;stroke-width:1}
+.side{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.expect{font-size:12px;color:var(--fg-2);text-align:right}
+.expect b{color:var(--fg-1);font-weight:500}
+button{font:500 14px var(--f-body);border-radius:8px;padding:8px 16px;cursor:pointer;white-space:nowrap}
+button:focus-visible,textarea:focus-visible{outline:2px solid var(--blued);outline-offset:2px}
+.primary{background:var(--blued);color:var(--on-blued);border:1px solid var(--blued)}
+.secondary{background:transparent;color:var(--fg-1);border:1px solid var(--fg-2)}
+.link{background:none;border:0;color:var(--blued);padding:0;font-size:14px}
+.add{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.way{background:var(--bg-3);border:1px solid var(--edge-3);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.way b{font-weight:500}
+textarea{font:14px/1.5 var(--f-body);width:100%;min-height:64px;padding:8px;border:1px solid var(--edge-3);border-radius:4px;background:var(--bg-1);color:var(--fg-1);resize:vertical}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;border-top:1px solid var(--edge-1);padding-top:16px}
+.note{font-size:12px;color:var(--fg-2)}
+.shell{display:grid;grid-template-columns:64px 280px minmax(0,1fr);min-height:100vh}
+.rail{background:var(--bg-2);border-right:1px solid var(--edge-2);display:flex;flex-direction:column;align-items:center;gap:8px;padding-block:16px}
+.rail a{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;color:var(--fg-2);text-decoration:none;padding:8px 4px;border-radius:8px;width:56px}
+.rail a.on{background:var(--sel-bg);color:var(--sel-fg)}
+.rail svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.5}
+.list{border-right:1px solid var(--edge-2);padding:24px 16px;display:flex;flex-direction:column;gap:8px}
+.list h1{margin-bottom:8px}
+.rule{background:var(--bg-2);border:1px solid var(--edge-2);border-radius:8px;padding:12px 16px;display:flex;flex-direction:column;gap:2px}
+.rule.on{background:var(--sel-bg);color:var(--sel-fg);border-color:var(--sel-bg)}
+.rule small{color:var(--fg-2)}
+.shell .main{max-width:none;margin:0}
+.where{background:var(--sel-bg);color:var(--sel-fg);border-radius:8px;padding:8px 16px;font-size:12px}
+.tabs .on{outline:2px solid var(--gilt);outline-offset:4px;border-radius:2px}
+@media (max-width:900px){.shell{grid-template-columns:1fr}.rail,.list{display:none}}
+.versions{display:flex;flex-direction:column;gap:0;border-left:2px solid var(--edge-3);margin-left:8px}
+.ver{position:relative;padding:8px 16px 16px 24px;display:flex;flex-direction:column;gap:2px;cursor:pointer;border-radius:8px}
+.ver::before{content:"";position:absolute;left:-7px;top:14px;width:12px;height:12px;border-radius:999px;background:var(--bg-1);border:2px solid var(--edge-3)}
+.ver.on{background:var(--sel-bg);color:var(--sel-fg)}
+.ver.on::before{background:var(--blued);border-color:var(--blued)}
+.ver.base::before{background:var(--fg-3);border-color:var(--fg-3)}
+.ver b{font-weight:500}.ver small{color:var(--fg-2)}.ver.on small{color:var(--sel-fg)}
+.why{font-style:italic}
+.cols{display:grid;grid-template-columns:minmax(220px,320px) minmax(0,1fr);gap:24px}
+.cmp{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+select{font:500 14px var(--f-body);color:var(--fg-1);background:var(--bg-1);border:1px solid var(--edge-3);border-radius:4px;padding:4px 8px}
+.changes{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.chg{display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px;align-items:start;background:var(--bg-3);border-radius:8px;padding:12px 16px}
+.chg .ico{font:500 16px var(--f-mono);text-align:center}
+.chg.up .ico{color:var(--blued)}.chg.add .ico{color:var(--sage)}.chg.del .ico{color:var(--signal)}
+.was{color:var(--fg-2);text-decoration:line-through;text-decoration-color:var(--fg-3)}
+.now{font-weight:500}
+details{background:var(--bg-1);border:1px solid var(--edge-2);border-radius:8px;padding:8px 16px}
+summary{cursor:pointer;color:var(--blued);padding:4px 0}
+pre{font:13px/1.6 var(--f-mono);margin:8px 0 0;overflow-x:auto}
+.m{background:var(--err-bg);display:block}.p{background:var(--ok-bg);display:block}
+@media (max-width:900px){.cols{grid-template-columns:1fr}}
+@media (max-width:640px){.case{grid-template-columns:1fr}.side{align-items:flex-start}.expect{text-align:left}}
+</style>
+
+<div class="shell">
+<nav class="rail" aria-label="Main">
+  <a href="#"><svg viewBox="0 0 24 24"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</a>
+  <a href="#"><svg viewBox="0 0 24 24"><path d="M3 21V9l6 4V9l6 4V5l6 4v12z"/></svg>Site</a>
+  <a href="#"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/></svg>Model</a>
+  <a href="#" class="on"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Rules</a>
+  <a href="#"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 12l3 3 5-6"/></svg>Decisions</a>
+</nav>
+<aside class="list" aria-label="Rules">
+  <h1>Rules</h1>
+  <div class="rule on"><b>Line 1 output low</b><small>running · 4 tests, 1 fails</small></div>
+  <div class="rule"><b>Oil hot on press 1</b><small>running · 3 tests pass</small></div>
+  <div class="rule"><b>Line B predicts line A</b><small>paused · 2 tests pass</small></div>
+</aside>
+<main class="main">
+  <div class="where">You are here: Rules › Line 1 output low › History (tab, outlined)</div>
+  <div class="crumb"><span>Porto Plant · Rules · <b>Line 1 output low</b></span><span class="mock">Mockup for approval · example data</span></div>
+  <div class="head"><h1>Line 1 output low</h1><span class="state"><span class="dot"></span>Running · v4</span></div>
+  <div class="tabs"><span>Now</span><span>Change</span><span>Tests</span><span class="on">History</span><span>Sites</span></div>
+  <div class="cols">
+    <section class="panel">
+      <h2>Versions</h2>
+      <div class="versions">
+        <div class="ver on"><b>v4 · running now</b><small>21 Nov · changed by M. Costa, approved by A. Reis</small><small class="why">"Floor lowered after the new filler"</small></div>
+        <div class="ver base"><b>v3</b><small>12 Nov · changed by M. Costa, approved by A. Reis</small><small class="why">"Only alarm when the seal is at pressure"</small></div>
+        <div class="ver"><b>v2</b><small>2 Nov · approved by A. Reis</small><small class="why">"Ticket closes itself when output recovers"</small></div>
+        <div class="ver"><b>v1</b><small>28 Oct · asked by J. Silva, approved by A. Reis</small><small class="why">"If line 1 output is low while the agitator runs, open a ticket"</small></div>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>What changed</h2>
+      <div class="cmp"><label for="from" class="note">From</label><select id="from"><option>v3 · 12 Nov</option><option>v2</option><option>v1</option></select><span>→</span><label for="to" class="note">to</label><select id="to"><option>v4 · 21 Nov</option></select></div>
+      <ul class="changes">
+        <li class="chg up"><span class="ico">~</span><span>Output floor <span class="was">900 kg/h</span> → <span class="now">850 kg/h</span></span></li>
+        <li class="chg up"><span class="ico">~</span><span>Must run at speed for <span class="was">5 min</span> → <span class="now">10 min</span> before it can alarm</span></li>
+        <li class="chg add"><span class="ico">+</span><span>Test added: <span class="now">"Seal pressure drops while running"</span>, passes</span></li>
+        <li class="chg"><span class="ico">✓</span><span>Tests at v4: 4 pass. At v3: 3 pass.</span></li>
+      </ul>
+      <p class="lead">Since v4: the rule fired 2 times (v3 would have fired 7 times on the same readings).</p>
+      <details><summary>Show the exact change, line by line</summary>
+<pre>  let:
+<span class="m">-   running: "held(at_speed and at_seal and warm, 5m)"</span><span class="p">+   running: "held(at_speed and at_seal and warm, 10m)"</span><span class="m">-   low_out: "mean(output, window.check) &lt; 900"</span><span class="p">+   low_out: "mean(output, window.check) &lt; this.line.output_floor"   # 850 at Porto</span>  tests:
+<span class="p">+   - name: "Seal pressure drops while running"</span></pre></details>
+      <div class="foot"><span class="note">Going back never erases anything: it makes a new version that needs approval.</span><button class="secondary" type="button">Go back to v3</button></div>
+    </section>
+  </div>
+</main>
+</div>

@@ -32,6 +32,11 @@ fn budget() -> api::ReadBudget {
 
 /// A configuration of the test's own; never the repository's config/ or data/.
 fn config_in(dir: &Path) -> PathBuf {
+    config_with(dir, &["isa95-isa88", "isa51"])
+}
+
+/// A configuration in `dir` with the schema `packs`.
+fn config_with(dir: &Path, packs: &[&str]) -> PathBuf {
     let path = dir.join("channels.toml");
     std::fs::write(
         &path,
@@ -41,7 +46,7 @@ fn config_in(dir: &Path) -> PathBuf {
                 dir.join("state").display().to_string(),
                 dir.join("log").display().to_string()
             ),
-            &["isa95-isa88", "isa51"],
+            packs,
             &[("enterprise", "gis"), ("site", "pbg")],
         ),
     )
@@ -51,7 +56,11 @@ fn config_in(dir: &Path) -> PathBuf {
 
 /// The demo plant exported by the pre-fill and stored as it came: every row unsure.
 fn stored_prefill(dir: &Path) -> PathBuf {
-    let config = config_in(dir);
+    stored_prefill_with(dir, config_in(dir))
+}
+
+/// The demo plant exported by the pre-fill and stored under `config`.
+fn stored_prefill_with(dir: &Path, config: PathBuf) -> PathBuf {
     let file = dir.join("first.csv");
     kyubi_base::commands::mapping_export::run(
         &kyubi_base::role::RolePorts::default(),
@@ -157,6 +166,7 @@ fn change(view: api::Digest, edit: api::MappingEdit) -> api::ContextChange {
         },
         edit: Some(edit),
         relationship: None,
+        register: None,
     }
 }
 
@@ -2170,6 +2180,7 @@ fn documents_in_the_folder_are_kept_encrypted_searched_and_confirmed_through_the
             },
             edit: None,
             relationship: None,
+            register: None,
         };
         run(async {
             let reviewed = review(&ports, &who, change(sheet.digest)).await.unwrap();
@@ -2306,6 +2317,7 @@ fn one_upload_flow_files_a_document_where_it_belongs_and_takes_over_ask_attachme
         },
         edit: None,
         relationship: None,
+        register: None,
     };
     run(async {
         let reviewed = review(&ports, &who, change).await.unwrap();
@@ -3185,11 +3197,17 @@ fn site_tags_reads_the_naming_pattern_places_all_that_fit_as_one_group_and_undoe
             .as_deref(),
         Some("rpm")
     );
-    // The person's meanings: what fits is placed where its name says.
+    // Kyubi preselects the level it proposes for each position; the person confirms or changes.
     assert!(
-        first.pattern.positions.iter().all(|p| p.role.is_empty()),
-        "only a person says which level"
+        first
+            .pattern
+            .positions
+            .iter()
+            .zip(&first.positions)
+            .all(|(chosen, read)| Some(&chosen.role) == read.proposal.as_ref().map(|p| &p.role)),
+        "each position starts at its proposal"
     );
+    // The person's meanings: what fits is placed where its name says.
     let mut pattern = first.pattern.clone();
     for (position, level) in
         pattern
@@ -3418,6 +3436,7 @@ fn link_change(digest: api::Digest, change: api::RelationshipChange) -> api::Con
         },
         edit: None,
         relationship: Some(change),
+        register: None,
     }
 }
 
@@ -3712,4 +3731,406 @@ fn a_proposed_relation_waits_for_a_person_and_once_approved_is_in_the_graph_and_
             .is_ok()
         );
     });
+}
+
+/// A source set up and running whose points were never offered to name: its points enter the
+/// naming queue (unsure rows), the syntax engine reads their pattern, and nothing is added twice.
+#[test]
+fn every_configured_point_without_a_row_is_offered_to_name() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    assert_eq!(unsure(&ports).total, 0);
+    let added = ports.name_candidates("setup").unwrap() as u64;
+    let offered = unsure(&ports).total;
+    assert_eq!(added, offered);
+    let channels = kyubi_collector::workspace::load(&config).unwrap();
+    let configured = kyubi_base::mapping_import::configured_channels(&channels, true).unwrap();
+    assert_eq!(offered, configured.len() as u64);
+    assert_eq!(ports.name_candidates("setup").unwrap(), 0, "added twice");
+    let pattern = tag_pattern(&ports, None, api::TagShow::All);
+    assert!(pattern.total > 0, "{pattern:?}");
+}
+
+fn register_map(ports: &Ports) -> api::RegisterMapView {
+    match ports
+        .look_now(
+            api::LookQuery::RegisterMap {
+                limit: NonZeroUsize::new(50).unwrap(),
+            },
+            budget(),
+        )
+        .unwrap()
+    {
+        api::LookReply::RegisterMap(view) => view,
+        _ => panic!("not a register map reply"),
+    }
+}
+
+/// A register list in the documents folder proposes its rows; a person confirms one, changes
+/// one, declines one, and keeps the confirmed ones as a pack; all of it sealed and rebuilt.
+#[test]
+fn register_proposals_are_confirmed_changed_and_kept_as_a_pack() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    let keys = kyubi_collector::at_rest::keys(&config);
+    kyubi_security::keys::KeyProvider::issue_recovery(&keys).unwrap();
+    kyubi_security::keyring::KeyRing::open_or_create(
+        &kyubi_collector::at_rest::ring_file(&config),
+        &keys,
+        NonZeroUsize::new(1 << 20).unwrap(),
+        AT,
+    )
+    .unwrap();
+    let folder = dir.path().join("documents/registers");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("EXAMPLE-EM3.csv"),
+        "Register,Description,Data type,Unit,Word order\n30001,Voltage L1-N,FLOAT32,V,ABCD\n30007,Current L1,FLOAT32,A,CDAB\n40001,Spare,UINT16,,\n",
+    )
+    .unwrap();
+    // A meter at unit 1 already read: its voltage register is sealed in the raw log.
+    run(seal(
+        &config,
+        vec![Record::RawPayload(RawReading {
+            channel: SourceChannel {
+                device: DeviceId::new("EXAMPLE-meter").unwrap(),
+                adapter: "modbus".into(),
+                address: ChannelAddress::new("1/input/0/float32/ABCD").unwrap(),
+                encoding: PayloadEncoding::F32Be,
+            },
+            payload: 230.5f32.to_be_bytes().to_vec().into(),
+            run: RunId::new(1),
+            t_wall: TimestampMs::new(AT),
+            t_mono: MonoNs::new(1),
+            t_origin: None,
+            source_id: None,
+            source_quality: Some(SourceQuality {
+                class: QualityClass::Good,
+                native: None,
+            }),
+            late: None,
+        })],
+    ));
+    let ports = ports(&config);
+    let mut view = register_map(&ports);
+    for _ in 0..600 {
+        if view.proposals.len() == 3 && view.proposals.iter().any(|p| p.reading.is_some()) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        view = register_map(&ports);
+    }
+    assert_eq!(view.proposals.len(), 3, "{view:?}");
+    assert!(
+        view.proposals
+            .iter()
+            .all(|p| p.state == "proposed" && p.document == "EXAMPLE-EM3.csv")
+    );
+    // The latest value comes from the readings read side, by the point it names.
+    let voltage = view
+        .proposals
+        .iter()
+        .find(|p| p.name == "Voltage L1-N")
+        .unwrap();
+    let reading = voltage.reading.as_ref().unwrap();
+    assert_eq!(
+        (
+            reading.source.as_str(),
+            reading.address.as_str(),
+            reading.value.as_deref(),
+            reading.unit.as_deref()
+        ),
+        (
+            "EXAMPLE-meter",
+            "1/input/0/float32/ABCD",
+            Some("230.5"),
+            Some("V")
+        )
+    );
+    assert!(reading.quality.is_some() && reading.at_ms.is_some());
+    assert!(
+        view.proposals
+            .iter()
+            .find(|p| p.name == "Current L1")
+            .unwrap()
+            .reading
+            .is_none(),
+        "nothing reads it"
+    );
+    let id = |name: &str| {
+        view.proposals
+            .iter()
+            .find(|p| p.name == name)
+            .unwrap()
+            .id
+            .clone()
+    };
+    let who = person("engineer");
+    let change = |id: String, register: Option<api::RegisterEdit>| api::ContextChange {
+        resource: api::ContextResource::Model,
+        candidate: api::Artifact {
+            id: api::Name::new(id).unwrap(),
+            digest: api::Digest(kyubi_core::Hash32::from_bytes([0; 32])),
+        },
+        edit: None,
+        relationship: None,
+        register,
+    };
+    run(async {
+        // A pack before anything is confirmed is refused.
+        assert_eq!(
+            review(
+                &ports,
+                &who,
+                change("registers.keep-pack.EXAMPLE-EM3".into(), None)
+            )
+            .await,
+            Err(api::Error::InvalidRequest)
+        );
+        for c in [
+            change(format!("registers.confirm.{}", id("Voltage L1-N")), None),
+            change(
+                format!("registers.change.{}", id("Current L1")),
+                Some(api::RegisterEdit {
+                    name: "Current L1".into(),
+                    point: "input/6/float32/ABCD unit A".into(),
+                }),
+            ),
+            change(format!("registers.decline.{}", id("Spare")), None),
+            change("registers.keep-pack.EXAMPLE-EM3".into(), None),
+        ] {
+            let reviewed = review(&ports, &who, c).await.unwrap();
+            assert!(matches!(
+                apply(&ports, &who, reviewed).await,
+                Ok(api::Progress::Complete { .. })
+            ));
+        }
+        // A change without its point, or to an address nothing can read, is refused.
+        assert_eq!(
+            review(
+                &ports,
+                &who,
+                change(format!("registers.change.{}", id("Spare")), None)
+            )
+            .await,
+            Err(api::Error::InvalidRequest)
+        );
+        assert_eq!(
+            review(
+                &ports,
+                &who,
+                change(
+                    format!("registers.change.{}", id("Spare")),
+                    Some(api::RegisterEdit {
+                        name: "Spare".into(),
+                        point: "holding/70000/uint16".into()
+                    })
+                )
+            )
+            .await,
+            Err(api::Error::InvalidRequest)
+        );
+    });
+    let check = |view: api::RegisterMapView| {
+        let state = |name: &str| {
+            view.proposals
+                .iter()
+                .find(|p| p.name == name)
+                .map(|p| (p.state.clone(), p.point.clone()))
+                .unwrap()
+        };
+        assert_eq!(
+            state("Voltage L1-N"),
+            ("confirmed".into(), "input/0/float32/ABCD unit V".into())
+        );
+        assert_eq!(
+            state("Current L1"),
+            ("changed".into(), "input/6/float32/ABCD unit A".into())
+        );
+        assert_eq!(state("Spare").0, "declined");
+        assert_eq!(view.packs, ["EXAMPLE-EM3"]);
+    };
+    check(register_map(&ports));
+    drop(ports);
+    // A restart rebuilds it from the documents log.
+    let ports = self::ports(&config);
+    let mut view = register_map(&ports);
+    for _ in 0..600 {
+        if !view.packs.is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        view = register_map(&ports);
+    }
+    check(view);
+}
+
+/// Site › Tags on Sparkplug-style names (EXAMPLE values) with the naming and dictionary
+/// packs: each position comes preselected at the level Kyubi proposes, with its
+/// reason and confidence, and the measure position's values carry the dictionary's measure
+/// and unit.
+#[test]
+fn site_tags_preselects_each_position_and_reads_the_measures() {
+    let dir = TempDir::new().unwrap();
+    // The fixture selects the naming and dictionary packs.
+    let config = stored_prefill(dir.path());
+    let schema = kyubi_collector::workspace::load(&config)
+        .unwrap()
+        .context
+        .mapping_schema()
+        .unwrap();
+    let mut rows = kyubi_mapping_csv::read_mapping_with(&schema, &mapping_bytes(&config)).unwrap();
+    let signals = [
+        "PV",
+        "busVoltage",
+        "frequency",
+        "actuDayRunTime",
+        "pHValue",
+        "PV",
+    ];
+    let machines = ["DEV1", "DEV2", "MAA2"];
+    for (i, row) in rows.iter_mut().enumerate() {
+        row.tag_name = format!(
+            "Group/Site/PLC1/AREA3/{}/{}",
+            machines[i % machines.len()],
+            signals[i / machines.len() % signals.len()]
+        );
+        row.uom = String::new();
+    }
+    let file = dir.path().join("sparkplug.csv");
+    let metadata = kyubi_context::mapping_revision::ExportMetadata {
+        base_digest: kyubi_collector::mapping_commit::head_digest(&kyubi_collector::state::store(
+            &config,
+        ))
+        .unwrap(),
+        captured_at: "2025-11-17T00:00:00Z".into(),
+    };
+    std::fs::write(
+        &file,
+        kyubi_mapping_csv::write_mapping_with_metadata(&schema, &rows, Some(&metadata)).unwrap(),
+    )
+    .unwrap();
+    import(&config, &file, "setup");
+    let ports = ports(&config);
+    let view = tag_pattern(&ports, None, api::TagShow::All);
+    assert!(!view.levels.is_empty());
+    let roles: Vec<&str> = view.positions.iter().map(|p| p.role.as_str()).collect();
+    assert_eq!(roles[1..], ["site", "", "area", "equipment", "signal"]);
+    let chosen: Vec<&str> = view
+        .pattern
+        .positions
+        .iter()
+        .map(|p| p.role.as_str())
+        .collect();
+    assert_eq!(chosen, roles, "the proposal is preselected in the pattern");
+    for position in &view.positions {
+        let proposal = position.proposal.as_ref().unwrap();
+        assert!(!proposal.reason.is_empty() && !proposal.confidence.is_empty());
+    }
+    let measure = |value: &str| {
+        view.positions[5]
+            .values
+            .iter()
+            .find(|v| v.value == value)
+            .and_then(|v| v.measure.clone())
+            .map(|m| (m.measure, m.unit))
+    };
+    assert_eq!(
+        measure("frequency"),
+        Some(("frequency".into(), Some("Hz".into())))
+    );
+    assert_eq!(
+        measure("busVoltage"),
+        Some(("voltage".into(), Some("V".into())))
+    );
+    assert_eq!(measure("pHValue"), Some(("ph".into(), Some("pH".into()))));
+    assert_eq!(
+        measure("actuDayRunTime").map(|m| m.0),
+        Some("duration".into())
+    );
+    assert_eq!(measure("PV").map(|m| m.0), Some("reading".into()));
+    assert!(view.positions[4].values.iter().all(|v| v.measure.is_none()));
+}
+
+/// The cloud walk's shape (EXAMPLE values): Sparkplug metrics named by their metric path, one
+/// of them shorter. The proposed pattern, confirmed as it stands, places every tag that fits.
+#[test]
+fn site_tags_places_metric_paths_as_proposed() {
+    let dir = TempDir::new().unwrap();
+    // ISA-95 as the cloud walk chose it.
+    let config = stored_prefill_with(dir.path(), config_with(dir.path(), &["isa95"]));
+    let context = kyubi_collector::workspace::load(&config).unwrap().context;
+    let schema = context.mapping_schema().unwrap();
+    let mut rows = kyubi_mapping_csv::read_mapping_with(&schema, &mapping_bytes(&config)).unwrap();
+    // As set-up leaves them: only the site's defaults, nothing guessed, one area per machine.
+    let metrics = ["PV", "busVoltage", "frequency"];
+    for (i, row) in rows.iter_mut().enumerate() {
+        row.tag_name = if i == 0 {
+            "AREA5/pHValue".into()
+        } else {
+            let machine = i / 3;
+            let area = if machine % 2 == 0 { 3 } else { 5 };
+            format!("AREA{area}/DEV{machine}/{}", metrics[i % 3])
+        };
+        for column in schema.edit_fields() {
+            row.set_cell(column, String::new());
+        }
+        for (field, value) in context.defaults() {
+            row.set_cell(field, value.clone());
+        }
+        row.guessed.clear();
+    }
+    let file = dir.path().join("metrics.csv");
+    let metadata = kyubi_context::mapping_revision::ExportMetadata {
+        base_digest: kyubi_collector::mapping_commit::head_digest(&kyubi_collector::state::store(
+            &config,
+        ))
+        .unwrap(),
+        captured_at: "2025-11-17T00:00:00Z".into(),
+    };
+    std::fs::write(
+        &file,
+        kyubi_mapping_csv::write_mapping_with_metadata(&schema, &rows, Some(&metadata)).unwrap(),
+    )
+    .unwrap();
+    import(&config, &file, "setup");
+    let ports = ports(&config);
+    let first = tag_pattern(&ports, None, api::TagShow::Fit);
+    let roles: Vec<&str> = first
+        .pattern
+        .positions
+        .iter()
+        .map(|p| p.role.as_str())
+        .collect();
+    assert_eq!(roles, ["area", "equipment", "signal"]);
+    let pattern = first.pattern.clone();
+    let view = tag_pattern(&ports, Some(pattern.clone()), api::TagShow::Fit);
+    assert_eq!(view.fit, rows.len() as u64 - 1);
+    let evidence = view
+        .evidence
+        .iter()
+        .find(|e| !e.needs_shift)
+        .map(|e| e.id.clone())
+        .unwrap_or_default();
+    let place = api::MappingEdit::Place {
+        pattern,
+        tags: vec![],
+        count: view.fit,
+        digest: view.fit_digest,
+        cells: Default::default(),
+        evidence,
+    };
+    let tester = person("tester");
+    run(async {
+        let reviewed = review(&ports, &tester, change(view.view, place))
+            .await
+            .unwrap();
+        assert_eq!(
+            apply(&ports, &tester, reviewed).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
+    });
+    let after = tag_pattern(&ports, None, api::TagShow::Placed);
+    assert_eq!(after.placed, rows.len() as u64 - 1);
 }

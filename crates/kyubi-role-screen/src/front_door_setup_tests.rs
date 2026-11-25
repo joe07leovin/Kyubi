@@ -977,3 +977,268 @@ fn the_name_given_in_a_signed_set_up_names_the_site_and_an_unsigned_one_does_not
         Some("Cork packaging".to_owned())
     );
 }
+
+/// A source configured and running (its connection in the configuration), and a draft that was
+/// signed with it: what the set-up looks like after a first sign.
+fn signed_with_a_running_source(dir: &Path) -> PathBuf {
+    use kyubi_adapter_contract::installed_sources::InstalledConnection;
+    let config = config_in(dir);
+    let running = InstalledConnection {
+        resource: Default::default(),
+        id: "press-1".into(),
+        adapter: "reader".into(),
+        version: "1.0.0".into(),
+        digest: "00".repeat(32),
+        runtime: None,
+        enabled: true,
+        settings: kyubi_adapter_contract::connection_setup::SetupDraft {
+            adapter: "reader".into(),
+            values: BTreeMap::from([("host".to_owned(), "10.0.0.2".to_owned())]),
+        },
+        channels: vec![],
+        policy: toml::from_str(kyubi_config::installed_sources::DEFAULTS).unwrap(),
+    };
+    #[derive(serde::Serialize)]
+    struct Sources {
+        source: Vec<InstalledConnection>,
+    }
+    let mut text = std::fs::read_to_string(&config).unwrap();
+    text.push('\n');
+    text.push_str(
+        &toml::to_string(&Sources {
+            source: vec![running],
+        })
+        .unwrap(),
+    );
+    std::fs::write(&config, text).unwrap();
+    let draft = api::SetupDraft {
+        site_name: Some("Cork packaging".into()),
+        sources: vec![api::DraftConnection {
+            replaces: false,
+            id: "press-1".into(),
+            adapter: "reader".into(),
+            version: "1.0.0".into(),
+            values: BTreeMap::from([("host".to_owned(), "10.0.0.1".to_owned())]),
+            secrets: BTreeMap::new(),
+            points: vec![],
+            found: vec![],
+            test: None,
+            certificates: BTreeMap::new(),
+        }],
+        changed: Some(api::DraftChange {
+            by: "alice".into(),
+            at_ms: AT - 10,
+        }),
+        signed: Some(api::DraftSign {
+            by: "alice".into(),
+            at_ms: AT - 5,
+            ok: true,
+            cause: None,
+        }),
+        ..Default::default()
+    };
+    let state = kyubi_collector::state::dir(&config);
+    std::fs::create_dir_all(&state).unwrap();
+    std::fs::write(
+        state.join("setup-draft.json"),
+        serde_json::to_vec(&draft).unwrap(),
+    )
+    .unwrap();
+    config
+}
+
+/// The set-up "open" of a source a signed draft holds succeeds, with that source reading at a
+/// high rate the whole time: the review covers the draft and the configuration, never live
+/// readings. (It was refused every time: the signed draft still held the source.)
+#[test]
+fn opening_a_signed_source_succeeds_while_it_streams() {
+    let dir = TempDir::new().unwrap();
+    let config = signed_with_a_running_source(dir.path());
+    let ports = ports(&config);
+    let streaming = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let writer = {
+        let (config, streaming) = (config.clone(), streaming.clone());
+        std::thread::spawn(move || {
+            let mut n = 0u16;
+            while streaming.load(std::sync::atomic::Ordering::Relaxed) {
+                n = n.wrapping_add(1);
+                run(seal(&config, vec![reading(0, n, None)]));
+                std::thread::sleep(Duration::from_millis(30));
+            }
+        })
+    };
+    let who = person("alice");
+    run(async {
+        let reviewed = review_setup(
+            &ports,
+            &who,
+            edit_it(
+                draft(&ports).view,
+                api::SetupEdit::Open {
+                    id: "press-1".into(),
+                },
+            ),
+        )
+        .await
+        .unwrap();
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(matches!(
+            apply_setup(&ports, &who, reviewed).await,
+            Ok(api::Progress::Complete { .. })
+        ));
+    });
+    streaming.store(false, std::sync::atomic::Ordering::Relaxed);
+    writer.join().unwrap();
+    let opened = draft(&ports).draft;
+    assert_eq!(opened.sources.len(), 1);
+    assert_eq!(
+        opened.sources[0].values["host"], "10.0.0.2",
+        "what runs now"
+    );
+    assert!(opened.sources[0].replaces);
+}
+
+/// A real change between review and apply is still refused: the draft the open was reviewed on
+/// is not the draft any more.
+#[test]
+fn a_draft_changed_between_review_and_apply_refuses_the_open() {
+    let dir = TempDir::new().unwrap();
+    let config = signed_with_a_running_source(dir.path());
+    let ports = ports(&config);
+    let (alice, bob) = (person("alice"), person("bob"));
+    run(async {
+        let open = review_setup(
+            &ports,
+            &alice,
+            edit_it(
+                draft(&ports).view,
+                api::SetupEdit::Open {
+                    id: "press-1".into(),
+                },
+            ),
+        )
+        .await
+        .unwrap();
+        let rename = review_setup(&ports, &bob, name_it(draft(&ports).view, "Cork line 2"))
+            .await
+            .unwrap();
+        assert!(matches!(
+            apply_setup(&ports, &bob, rename).await,
+            Ok(api::Progress::Complete { .. })
+        ));
+        let refused = apply_setup(&ports, &alice, open).await;
+        assert!(
+            matches!(
+                refused,
+                Err(api::Error::Conflict) | Ok(api::Progress::Failed { .. })
+            ),
+            "{refused:?}"
+        );
+    });
+    let after = draft(&ports).draft;
+    assert_eq!(
+        after.sources[0].values["host"], "10.0.0.1",
+        "the open was not applied"
+    );
+}
+
+/// A fresh site (no packs configured) signs a set-up that chose the isa95 schema from a
+/// template: the schema, the template's naming and dictionary are stored as a reviewed
+/// revision from the packs shipped beside the program, and Site › Tags then offers the
+/// schema's levels (it offered only "Ignore": the choice never reached the configuration).
+#[test]
+fn a_signed_schema_choice_reaches_the_site_tags_levels_on_a_fresh_site() {
+    let dir = TempDir::new().unwrap();
+    let config = dir.path().join("channels.toml");
+    std::fs::write(
+        &config,
+        format!(
+            "[edge]\nid='edge-test'\nstate_dir={:?}\nlog_dir={:?}\n",
+            dir.path().join("state").display().to_string(),
+            dir.path().join("log").display().to_string()
+        ),
+    )
+    .unwrap();
+    let before = kyubi_collector::workspace::load(&config).unwrap();
+    assert!(
+        before
+            .context
+            .mapping_schema()
+            .unwrap()
+            .edit_fields()
+            .is_empty()
+    );
+    let ports = ports(&config);
+    let chosen = api::SetupDraft {
+        schema: Some("isa95".into()),
+        template: Some("water-wastewater".into()),
+        ..Default::default()
+    };
+    ports.apply_schema(&chosen, "alice").unwrap();
+    let after = kyubi_collector::workspace::load(&config).unwrap();
+    let schema = after.context.mapping_schema().unwrap();
+    for level in ["site", "area", "equipment", "signal"] {
+        assert!(schema.edit_fields().iter().any(|f| f == level), "{level}");
+    }
+    assert!(!schema.namer().data().fields.is_empty(), "naming pack");
+    assert!(
+        after
+            .ontology
+            .as_ref()
+            .is_some_and(|d| !d.ontology.units().is_empty())
+    );
+    // Signing the same choice again stores nothing new.
+    let head = kyubi_collector::workspace::collection_head(
+        &config,
+        &kyubi_collector::state::store(&config),
+    )
+    .unwrap();
+    ports.apply_schema(&chosen, "alice").unwrap();
+    assert_eq!(
+        kyubi_collector::workspace::collection_head(
+            &config,
+            &kyubi_collector::state::store(&config)
+        )
+        .unwrap(),
+        head
+    );
+}
+
+/// Only a schema card chosen, no template (the cloud walk's ISA-95 card): the naming and
+/// dictionary packs every isa95 template starts with are stored with it, so names get proposals.
+#[test]
+fn a_schema_chosen_without_a_template_gets_the_packs_its_templates_agree_on() {
+    let dir = TempDir::new().unwrap();
+    let config = dir.path().join("channels.toml");
+    std::fs::write(
+        &config,
+        format!(
+            "[edge]\nid='edge-test'\nstate_dir={:?}\nlog_dir={:?}\n",
+            dir.path().join("state").display().to_string(),
+            dir.path().join("log").display().to_string()
+        ),
+    )
+    .unwrap();
+    let ports = ports(&config);
+    let chosen = api::SetupDraft {
+        schema: Some("isa95".into()),
+        site_name: Some("Example Plant".into()),
+        ..Default::default()
+    };
+    ports.apply_schema(&chosen, "alice").unwrap();
+    let after = kyubi_collector::workspace::load(&config).unwrap();
+    let schema = after.context.mapping_schema().unwrap();
+    assert!(schema.edit_fields().iter().any(|f| f == "area"));
+    // The site's name is where every new tag starts (the pack's site field).
+    assert_eq!(
+        after.context.defaults().get("site").map(String::as_str),
+        Some("Example Plant")
+    );
+    assert!(!schema.namer().data().fields.is_empty(), "naming pack");
+    assert!(
+        after
+            .ontology
+            .as_ref()
+            .is_some_and(|d| !d.ontology.units().is_empty())
+    );
+}

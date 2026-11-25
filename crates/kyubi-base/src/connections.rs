@@ -12,6 +12,9 @@ use std::{
     time::Duration,
 };
 
+/// The guard a settings change runs under: a retained connection draft must already be applied.
+pub use crate::commands::workspace_ui::retained_connection_guard;
+
 /// The current candidate as `connections export` writes it.
 pub fn exported(config: &Path) -> Result<SourceCandidate> {
     let channels = kyubi_collector::workspace::load(config)?;
