@@ -268,6 +268,33 @@ pub(super) async fn quietly_async<F: Future>(insecure: Option<&Insecure>, future
 
 #[cfg(test)]
 mod tests {
+
+    /// The review's repro on the folder lock: taken and dropped for 5 s while four threads
+    /// start `true`; nobody else holds it, so no take may be refused.
+    #[cfg(unix)]
+    #[test]
+    fn the_folder_lock_taken_again_and_again_while_children_start_is_never_found_taken() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(LOCK_FILE);
+        std::fs::File::create(&path).unwrap();
+        let (taken, refused) = kyubi_fs::lease_stress(std::time::Duration::from_secs(5), || {
+            let file = File::open(&path).unwrap();
+            match file.try_lock() {
+                Ok(()) => {
+                    drop(Held(file));
+                    true
+                }
+                Err(std::fs::TryLockError::WouldBlock) => false,
+                Err(std::fs::TryLockError::Error(e)) => panic!("{e}"),
+            }
+        });
+        eprintln!("OPC UA folder lock: {taken} takes, {refused} refused");
+        assert!(taken > 0);
+        assert_eq!(
+            refused, 0,
+            "{refused} of {taken} takes refused with nobody holding it"
+        );
+    }
     use std::sync::{Arc, Mutex};
 
     use super::*;

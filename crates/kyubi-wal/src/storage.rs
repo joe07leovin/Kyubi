@@ -307,3 +307,33 @@ mod platform_tests {
         );
     }
 }
+
+#[cfg(all(test, unix))]
+#[allow(clippy::unwrap_used)]
+mod lock_tests {
+    use super::*;
+
+    /// The review's repro on the WAL's lock: taken and dropped for 5 s while four threads start
+    /// `true`; nobody else holds it, so no take may be refused.
+    #[test]
+    fn the_log_lock_taken_again_and_again_while_children_start_is_never_found_taken() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("LOCK");
+        let (taken, refused) = kyubi_fs::lease_stress(std::time::Duration::from_secs(5), || {
+            match OsStorage.lock_exclusive(&path) {
+                Ok(lock) => {
+                    drop(lock);
+                    true
+                }
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => false,
+                Err(e) => panic!("{e}"),
+            }
+        });
+        eprintln!("WAL OsLock: {taken} takes, {refused} refused");
+        assert!(taken > 0);
+        assert_eq!(
+            refused, 0,
+            "{refused} of {taken} takes refused with nobody holding it"
+        );
+    }
+}
