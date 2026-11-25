@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Site A · Out · What goes where</title>
+<link rel="stylesheet" href="kyubi.css">
+<style>
+/* Mock of the output map (docs/designs/site-out-map.md). Tokens come from kyubi.css only. */
+main { grid-template-rows: auto auto minmax(0,1fr); gap: 8px; padding: 16px 24px 16px; overflow: hidden; }
+.top .right { gap: 16px; }
+.seg button { font: inherit; font-size: 12px; border: 0; background: transparent; color: var(--fg-2); padding: 3px 10px; cursor: pointer; }
+.seg button.on { background: var(--sel-bg); color: var(--sel-fg); }
+.seg button:focus-visible, .btn:focus-visible, .mrow:focus-visible, .pk button:focus-visible, .lnk:focus-visible { outline: 2px solid var(--blued); outline-offset: 2px; }
+.mockctl { display: flex; gap: 8px; align-items: center; }
+.mockctl .ex { margin: 0; }
+.btn:disabled { cursor: default; background: var(--bg-3); border-color: var(--bg-3); color: var(--fg-2); }
+.lnk { font: inherit; font-size: 12px; border: 0; background: none; color: var(--blued); cursor: pointer; padding: 0; }
+
+.title { display: flex; align-items: center; gap: 16px; }
+.title h1 { font-size: 20px; font-weight: 400; }
+.title h1 small { font-size: 13px; color: var(--fg-3); margin-left: 8px; }
+.title .meta { margin-left: auto; display: flex; gap: 16px; align-items: center; color: var(--fg-2); font-size: 12px; }
+.title .meta .mono { font-size: 12px; color: var(--fg-1); }
+.verdict { display: flex; gap: 16px; align-items: baseline; border-bottom: 1px solid var(--hair); padding-bottom: 8px; }
+.verdict .v { font-size: 15px; display: flex; gap: 8px; align-items: baseline; }
+.verdict .mk { font-size: 15px; width: 16px; display: inline-block; text-align: center; }
+.verdict .mk.ok { color: var(--sage); } .verdict .mk.loss { color: var(--signal); } .verdict .mk.no { color: var(--signal); }
+.verdict .q { color: var(--gilt); font-size: 13px; }
+.verdict .by { margin-left: auto; color: var(--fg-3); font-size: 12px; }
+
+.body { display: grid; grid-template-columns: minmax(0,1fr) minmax(440px, 43%); gap: 24px; min-height: 0; }
+.map { overflow: auto; min-height: 0; padding-right: 8px; }
+.grp { margin-top: 12px; }
+.grp:first-child { margin-top: 4px; }
+.gh { display: flex; gap: 8px; align-items: baseline; padding: 0 8px 4px; border-bottom: 1px solid var(--hair); }
+.gh b { font-weight: 500; font-size: 14px; }
+.gh .mono { font-size: 11px; }
+.gh .feed { margin-left: auto; color: var(--fg-2); font-size: 12px; }
+.gnote { padding: 8px; color: var(--fg-2); font-size: 12px; }
+.rw { position: relative; }
+.mrow { display: grid; grid-template-columns: 200px 20px minmax(0,1fr) auto; align-items: center; column-gap: 8px; min-height: 28px; padding: 0 8px; border-bottom: 1px solid var(--hair); cursor: pointer; }
+.mrow:hover { background: var(--bg-2); }
+.mrow .tg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mrow .tg .mono { margin-left: 8px; }
+.mrow .ar { color: var(--fg-3); text-align: center; }
+.mrow .pt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mrow .pt.none { color: var(--fg-3); }
+.mrow .eg { color: var(--fg-3); font-size: 12px; white-space: nowrap; text-align: right; }
+.mrow .eg .mono { color: var(--fg-1); font-size: 12px; }
+.mrow .nd { color: var(--fg-3); font-size: 11px; margin-left: 6px; }
+.mrow .yours { color: var(--fg-3); font-size: 11px; margin-left: 6px; }
+.mrow .why { grid-column: 1 / -1; font-size: 12px; color: var(--fg-2); padding: 0 0 6px; }
+.mrow.guess { background: var(--warn-bg); padding-top: 4px; }
+.mrow.guess .why b { color: var(--gilt); font-weight: 500; }
+.mrow.sel { background: var(--sel-bg); color: var(--sel-fg); }
+.mrow.sel .mono, .mrow.sel .eg, .mrow.sel .ar, .mrow.sel .nd, .mrow.sel .why, .mrow.sel .eg .mono { color: var(--sel-fg-2); }
+.mrow.sel .why b { color: var(--sel-fg); }
+
+.pk { position: absolute; z-index: 5; left: 236px; top: calc(100% - 1px); width: 300px; background: var(--bg-2); border: 1px solid var(--edge-2); border-radius: 4px; padding: 4px 0; }
+.pk .ph { font-size: 12px; color: var(--fg-2); padding: 4px 12px 6px; }
+.pk button { display: grid; grid-template-columns: 1fr auto; width: 100%; font: inherit; text-align: left; border: 0; background: transparent; color: var(--fg-1); padding: 5px 12px; cursor: pointer; }
+.pk button:hover { background: var(--bg-3); }
+.pk button.on { background: var(--sel-bg); color: var(--sel-fg); }
+.pk button .mono { font-size: 12px; }
+.pk button.on .mono { color: var(--sel-fg-2); }
+.pk .sep { border-top: 1px solid var(--edge-2); margin: 4px 0; }
+
+.notsent { padding: 16px 8px 8px; font-size: 13px; color: var(--fg-2); }
+.notsent b { font-weight: 500; color: var(--fg-1); }
+.notsent .mk { color: var(--signal); margin-right: 4px; }
+.notsent .cv { color: var(--fg-3); font-size: 12px; display: block; margin-top: 4px; }
+
+.pv { background: var(--bg-2); border: 1px solid var(--edge-2); border-radius: 4px; display: grid; grid-template-rows: auto minmax(0,1fr) auto; min-height: 0; }
+.pv .ph { display: flex; gap: 12px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--edge-2); }
+.pv .ph .seg { background: var(--bg-1); border-color: var(--edge-2); }
+.pv .ph .src { margin-left: auto; font-size: 12px; color: var(--fg-3); text-align: right; }
+.pv .pb { overflow: auto; padding: 8px 12px; min-height: 0; }
+.pv pre { font-family: KMono, ui-monospace, monospace; font-size: 12px; line-height: 1.55; color: var(--fg-1); white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 8px; }
+.pv pre .k { color: var(--fg-2); }
+.pv pre .c { color: var(--fg-3); }
+.pv .meth { color: var(--fg-1); font-weight: 500; }
+.pv .pf { border-radius: 2px; }
+.pv .pf.hl { background: var(--sel-bg); color: var(--sel-fg); }
+.pv .pf.hl .k { color: var(--sel-fg-2); }
+.pv .pf.hl .c { color: var(--sel-fg-2); }
+.pv .pfoot { border-top: 1px solid var(--edge-2); padding: 8px 12px; font-size: 12px; color: var(--fg-3); }
+.pv .sqs { display: flex; flex-wrap: wrap; gap: 0 32px; }
+.pv .sq { margin: 0 0 8px; }
+.pv .sq .st { font-family: KMono, ui-monospace, monospace; font-size: 12px; color: var(--fg-2); margin-bottom: 2px; }
+.pv table { border-collapse: collapse; font-family: KMono, ui-monospace, monospace; font-size: 12px; }
+.pv th { text-align: left; font-weight: 400; color: var(--fg-3); padding: 0 12px 0 0; border-bottom: 1px solid var(--edge-2); white-space: nowrap; }
+.pv td { padding: 1px 12px 1px 0; white-space: nowrap; color: var(--fg-1); }
+.pv td.r, .pv th.r { text-align: right; }
+.pv td small { color: var(--fg-3); font-size: 11px; margin-left: 4px; }
+.pv .arr { border-bottom: 1px solid var(--edge-2); padding: 6px 0; }
+.pv .arr:first-child { padding-top: 0; }
+.pv .arr .ah { display: flex; gap: 12px; font-size: 12px; color: var(--fg-2); }
+.pv .arr .ah .num { color: var(--fg-1); }
+.pv .arr .ah .okk { color: var(--sage); }
+.pv .arr .ah .ct { margin-left: auto; color: var(--fg-3); font-family: KMono, ui-monospace, monospace; font-size: 11px; }
+.pv .arr pre { margin: 2px 0 0; }
+.num, .pv pre, .pv table, .mono { font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">K</div>
+  <div class="crumb">Group · Site A · Out · <b id="crumbOut">Maintenance</b></div>
+  <div class="right">
+    <span class="mockctl"><span class="ex">MOCK</span>
+      <span class="seg" id="exSeg" role="tablist" aria-label="Example output">
+        <button data-ex="openmaint">openMAINT</button><button data-ex="sql">SQL</button><button data-ex="rest">REST</button><button data-ex="mqtt">MQTT</button>
+      </span>
+      <button class="btn" id="themeBtn" type="button">Dark</button>
+    </span>
+    <span class="mono">edge-a</span><span>Ask</span>
+  </div>
+</header>
+<nav class="rail">
+  <a href="home.html"><span data-icon="site"></span>Home</a>
+  <a href="site.html" class="on"><span data-icon="log"></span>Site</a>
+  <a href="model.html"><svg class="i" viewBox="0 0 16 16"><path d="M8 2v4M3 10V6h10v4M3 10v4M13 10v4M8 6v8"/></svg>Model</a>
+  <a href="rules.html"><svg class="i" viewBox="0 0 16 16"><path d="M2 8h3l2-4 2 8 2-4h3"/></svg>Rules</a>
+  <a href="decisions.html"><svg class="i" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7"/></svg>Decisions</a>
+  <a href="learning.html"><svg class="i" viewBox="0 0 16 16"><circle cx="5" cy="5" r="1.6"/><circle cx="11" cy="5" r="1.6"/><circle cx="8" cy="11" r="1.6"/><path d="M6.3 5.8l1 3.6M9.7 5.8l-1 3.6M6.6 5h2.8"/></svg>Learning</a>
+  <span class="gap"></span>
+  <a href="settings.html"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2"/></svg>Settings</a>
+</nav>
+<main>
+  <div class="title">
+    <h1 id="h1">What goes into Maintenance</h1>
+    <div class="meta"><span>Contract <span class="mono" id="contract"></span></span><button class="btn pri" id="sign" type="button">Sign</button></div>
+  </div>
+  <div class="verdict" id="verdict"></div>
+  <section class="body">
+    <div class="map" id="map"></div>
+    <aside class="pv" aria-label="Payload">
+      <div class="ph">
+        <span class="seg" role="tablist" aria-label="Payload view"><button data-pv="send">Will send</button><button data-pv="arrived">What arrived</button></span>
+        <span class="src" id="pvSrc"></span>
+      </div>
+      <div class="pb" id="pvBody"></div>
+      <div class="pfoot" id="pvFoot"></div>
+    </aside>
+  </section>
+</main>
+<script src="icons.js"></script>
+<script>
+// Kyubi's central parts (crates/kyubi-output-mapping/central.toml), in plain words, with the
+// latest record the preview is built from. Synthetic values for the mock.
+const PARTS = {
+  site:         { w: 'site name',          t: 'text',   ex: 'Site A' },
+  area:         { w: 'area name',          t: 'text',   ex: 'GAA3' },
+  machine:      { w: 'machine name',       t: 'text',   ex: 'TAC1' },
+  parent:       { w: 'area it belongs to', t: 'ref',    ex: 'GAA3' },
+  kind:         { w: 'machine kind',       t: 'text',   ex: 'Compressor' },
+  relation:     { w: 'relation',           t: 'text',   ex: 'feeds' },
+  related:      { w: 'related machine',    t: 'ref',    ex: 'TAC2' },
+  signal:       { w: 'signal name',        t: 'text',   ex: 'pressure' },
+  value:        { w: 'value',              t: 'number', ex: '6.42' },
+  unit:         { w: 'unit',               t: 'text',   ex: 'bar' },
+  quality:      { w: 'quality',            t: 'text',   ex: 'good' },
+  time:         { w: 'source time',        t: 'time',   ex: '10:42:07', full: '2026-11-25T10:42:07Z' },
+  latest_value: { w: 'latest value',       t: 'number', ex: '6.42' },
+  latest_time:  { w: 'latest time',        t: 'time',   ex: '10:42:07', full: '2026-11-25T10:42:07Z' },
+};
+const ORDER = Object.keys(PARTS);
+const LOSS = [
+  { n: 'reading history', p: ['signal', 'value', 'unit', 'quality', 'time'] },
+  { n: 'latest values', p: ['latest_value', 'latest_time'] },
+  { n: 'relations', p: ['relation', 'related'] },
+  { n: 'kinds', p: ['kind'] },
+  { n: 'where machines belong', p: ['parent'] },
+];
+const T = { text: 'text', number: 'a number', ref: 'a link to another thing', time: 'a time' };
+
+// Each example: the target's own objects (from context/edge/*.toml), grouped as the target names them.
+const EX = {
+  openmaint: {
+    out: 'Maintenance', adapter: 'openMAINT', contract: 'maintenance@2', signed: 'maintenance@1',
+    from: "openMAINT's own classes", ids: { GAA3: 314, TAC1: 2207, TAC2: 2210, 'Site A': 101 },
+    open: 'Building.Code',
+    groups: [
+      { t: 'Site card', tech: 'Site', feed: 'one per site', rows: [ { f: 'Site.Code', l: 'Code', p: 'site' } ] },
+      { t: 'Building card', tech: 'Building', feed: 'one per area', rows: [
+        { f: 'Building.Code', l: 'Code', p: 'area', guess: 'openMAINT has no area; Building is the nearest of its classes, matched by meaning, not by name' } ] },
+      { t: 'Equipment card', tech: 'Equipment', feed: 'one per machine', rows: [
+        { f: 'Equipment.Code', l: 'Code', p: 'machine' },
+        { f: 'Equipment.Type', l: 'Type', p: 'kind' },
+        { f: 'Equipment.LastValue', l: 'Last value', p: 'latest_value' },
+        { f: 'Equipment.LastValueTime', l: 'Last value time', p: 'latest_time', req: true } ] },
+      { t: 'Building to equipment link', tech: 'domain BuildingEquipment', feed: 'one per machine', rows: [
+        { f: 'domain:BuildingEquipment', l: 'Building', m: '_sourceId', p: 'parent' } ] },
+      { t: 'Work order card', tech: 'WorkOrder', feed: 'one per rule action a person approves',
+        note: 'Filled by the write policy, not by this contract.' },
+    ],
+    covered: {},
+  },
+  sql: {
+    out: 'Plant history', adapter: 'PostgreSQL', contract: 'plant-history@3', signed: 'plant-history@2',
+    from: "the database's own tables", ids: { GAA3: 12, TAC1: 41, TAC2: 42, 'Site A': 1 },
+    groups: [
+      { t: 'Sites', tech: 'site', feed: 'one row per site', rows: [ { f: 'site.name', l: 'Name', c: 'name', p: 'site' } ] },
+      { t: 'Areas', tech: 'area', feed: 'one row per area', rows: [ { f: 'area.name', l: 'Name', c: 'name', p: 'area' } ] },
+      { t: 'Machines', tech: 'machine', feed: 'one row per machine', rows: [
+        { f: 'machine.name', l: 'Name', c: 'name', p: 'machine' },
+        { f: 'machine.parent_id', l: 'Parent', c: 'parent_id', p: 'parent' } ] },
+      { t: 'Kinds', tech: 'kind', feed: 'one row per kind', rows: [ { f: 'kind.name', l: 'Name', c: 'name', p: 'kind' } ] },
+      { t: 'Relations', tech: 'relation', feed: 'one row per relation', rows: [
+        { f: 'relation.name', l: 'Name', c: 'name', p: 'relation' },
+        { f: 'relation.to_id', l: 'To', c: 'to_id', p: 'related' } ] },
+      { t: 'Readings', tech: 'reading', feed: 'one row per reading', rows: [
+        { f: 'reading.signal', l: 'Signal', c: 'signal', p: 'signal' },
+        { f: 'reading.value', l: 'Value', c: 'value', p: 'value' },
+        { f: 'reading.unit', l: 'Unit', c: 'unit', p: 'unit' },
+        { f: 'reading.quality', l: 'Quality', c: 'quality', p: 'quality' },
+        { f: 'reading.time', l: 'Time', c: 'time', p: 'time', req: true } ] },
+      { t: 'Current values', tech: 'current', feed: 'one row per signal', rows: [
+        { f: 'current.value', l: 'Value', c: 'value', p: 'latest_value' },
+        { f: 'current.time', l: 'Time', c: 'time', p: 'latest_time' } ] },
+    ],
+    covered: {},
+  },
+  rest: {
+    out: 'Line alerts', adapter: 'Webhook', contract: 'line-alerts@2', signed: 'line-alerts@1',
+    from: 'the JSON over a webhook schema',
+    groups: [
+      { t: 'Endpoint', tech: 'POST /{site}/{machine}', feed: 'one call per reading', rows: [
+        { f: '{site}', l: 'Site in the path', p: 'site' },
+        { f: '{machine}', l: 'Machine in the path', p: 'machine' } ] },
+      { t: 'Message body', tech: 'JSON', feed: 'one per reading', rows: [
+        { f: 'point', l: 'Point', p: 'signal', guess: 'no field is called signal; point matched by meaning' },
+        { f: 'machine', l: 'Machine', p: 'machine' },
+        { f: 'value', l: 'Value', p: 'value' },
+        { f: 'unit', l: 'Unit', p: 'unit' },
+        { f: 'quality', l: 'Quality', p: 'quality' },
+        { f: 'time', l: 'Time', p: 'time', req: true },
+        { f: 'kind', l: 'Kind', p: 'kind' },
+        { f: 'parent', l: 'Parent', p: 'parent' } ] },
+    ],
+    covered: { area: 'Parent carries it', latest_value: 'every reading is sent', latest_time: 'every reading is sent' },
+  },
+  mqtt: {
+    out: 'Group broker', adapter: 'MQTT', contract: 'group-broker@4', signed: 'group-broker@3',
+    from: 'the ISA-95 UNS schema',
+    groups: [
+      { t: 'Topic', tech: '{site}/{area}/{machine}/{signal}', feed: 'one topic per signal', rows: [
+        { f: '{site}', l: 'Site level', p: 'site' },
+        { f: '{area}', l: 'Area level', p: 'area' },
+        { f: '{machine}', l: 'Machine level', p: 'machine' },
+        { f: '{signal}', l: 'Signal level', p: 'signal' } ] },
+      { t: 'Message', tech: 'JSON payload', feed: 'one per reading', rows: [
+        { f: 'payload.value', l: 'Value', p: 'value' },
+        { f: 'payload.unit', l: 'Unit', p: 'unit' },
+        { f: 'payload.quality', l: 'Quality', p: 'quality' },
+        { f: 'payload.time', l: 'Time', p: 'time', req: true },
+        { f: 'payload.kind', l: 'Kind', p: 'kind' } ] },
+    ],
+    covered: { parent: 'the topic holds it', latest_value: 'every reading is sent', latest_time: 'every reading is sent' },
+  },
+};
+
+const S = { ex: 'openmaint', lines: {}, guess: {}, yours: {}, sel: null, open: null, view: 'send', signed: false };
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const rows = () => EX[S.ex].groups.flatMap((g) => g.rows || []);
+const row = (f) => rows().find((r) => r.f === f);
+const val = (p) => (p ? (PARTS[p].full || PARTS[p].ex) : null);
+const slug = (s) => String(s).toLowerCase().replace(/\s+/g, '-');
+
+function load(ex) {
+  S.ex = ex; S.lines = {}; S.guess = {}; S.yours = {}; S.signed = false;
+  rows().forEach((r) => { S.lines[r.f] = r.p; if (r.guess) S.guess[r.f] = true; });
+  S.sel = null; S.open = null;
+}
+
+// ---- verdict and not sent, from the current lines
+function fit() {
+  const e = EX[S.ex];
+  const used = new Set(Object.values(S.lines).filter(Boolean));
+  const missing = rows().filter((r) => r.req && !S.lines[r.f]);
+  const unsent = ORDER.filter((p) => !used.has(p) && !e.covered[p]);
+  const lost = [];
+  LOSS.forEach((g) => {
+    const out = g.p.filter((p) => unsent.includes(p));
+    if (out.length === g.p.length) lost.push(g.n);
+    else out.forEach((p) => lost.push(PARTS[p].w));
+  });
+  ORDER.filter((p) => unsent.includes(p) && !LOSS.some((g) => g.p.includes(p))).forEach((p) => lost.push(PARTS[p].w + 's'));
+  const covered = ORDER.filter((p) => !used.has(p) && e.covered[p]).map((p) => PARTS[p].w + ' (' + e.covered[p] + ')');
+  return { missing, lost, covered, guesses: Object.keys(S.guess).length };
+}
+const list = (a) => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+
+function renderTop() {
+  const e = EX[S.ex], v = fit();
+  $('crumbOut').textContent = e.out;
+  $('h1').innerHTML = 'What goes into ' + esc(e.out) + '<small>' + esc(e.adapter) + '</small>';
+  $('contract').textContent = e.contract + (S.signed ? ' · signed 10:44' : ' · not signed');
+  const sign = $('sign');
+  sign.disabled = S.signed || v.missing.length > 0;
+  sign.textContent = S.signed ? 'Signed' : 'Sign';
+  let h;
+  if (v.missing.length) h = '<span class="v"><span class="mk no">✗︎</span>Can\'t take it: ' + esc(v.missing.map((r) => r.l).join(', ')) + ' needs a value</span>';
+  else if (v.lost.length) h = '<span class="v"><span class="mk loss">⚠︎</span>Loses ' + esc(list(v.lost)) + '</span><span class="q" style="color:var(--fg-2)">Signing records the loss</span>';
+  else h = '<span class="v"><span class="mk ok">✓︎</span>Takes everything the model holds</span>';
+  if (v.guesses && !S.signed) h += '<span class="q">' + v.guesses + (v.guesses > 1 ? ' guesses' : ' guess') + ' to confirm</span>';
+  h += '<span class="by">Proposed by Kyubi from ' + esc(e.from) + ', 10:40' + (Object.keys(S.yours).length ? ' · ' + Object.keys(S.yours).length + ' changed by you' : '') + '</span>';
+  $('verdict').innerHTML = h;
+}
+
+// ---- the map: one read-only sentence per target field
+function renderMap() {
+  const e = EX[S.ex], v = fit();
+  let h = '';
+  e.groups.forEach((g) => {
+    h += '<div class="grp"><div class="gh"><b>' + esc(g.t) + '</b><span class="mono">' + esc(g.tech) + '</span><span class="feed">' + esc(g.feed) + '</span></div>';
+    if (g.note) h += '<div class="gnote">' + esc(g.note) + ' <a class="lnk" href="site-writes.html">Writes</a></div>';
+    (g.rows || []).forEach((r) => {
+      const p = S.lines[r.f], cls = ['mrow'];
+      if (S.guess[r.f]) cls.push('guess');
+      if (S.sel === r.f) cls.push('sel');
+      h += '<div class="rw"><div class="' + cls.join(' ') + '" data-f="' + esc(r.f) + '" tabindex="0" role="button" aria-haspopup="listbox" aria-expanded="' + (S.open === r.f) + '">'
+        + '<span class="tg">' + esc(r.l) + (tech(r) ? '<span class="mono">' + esc(tech(r)) + '</span>' : '') + '</span>'
+        + '<span class="ar">←</span>'
+        + (p ? '<span class="pt">' + esc(PARTS[p].w) + (r.req ? '<span class="nd">needed</span>' : '') + (S.yours[r.f] ? '<span class="yours">yours</span>' : '') + '</span><span class="eg">e.g. <span class="mono">' + esc(PARTS[p].ex) + '</span></span>'
+             : '<span class="pt none">nothing' + (r.req ? '<span class="nd">needed</span>' : '') + '</span><span class="eg"></span>')
+        + (S.guess[r.f] ? '<span class="why"><b>Guess</b>: ' + esc(r.guess) + '. Click to confirm or change.</span>' : '')
+        + '</div>' + (S.open === r.f ? picker(r) : '') + '</div>';
+    });
+    h += '</div>';
+  });
+  if (v.lost.length || v.covered.length) {
+    h += '<div class="notsent">';
+    if (v.lost.length) h += '<span class="mk">⚠︎</span><b>Not sent:</b> ' + esc(list(v.lost));
+    else h += '<b>Not sent:</b> nothing that is lost';
+    if (v.covered.length) h += '<span class="cv">Also not a field of its own: ' + esc(v.covered.join('; ')) + '</span>';
+    h += '</div>';
+  }
+  $('map').innerHTML = h;
+}
+
+function tech(r) {
+  const m = r.m || r.c || r.f.replace(/^(payload|Site|Building|Equipment)\./, '');
+  return m.toLowerCase().replace(/[^a-z]/g, '') === r.l.toLowerCase().replace(/[^a-z]/g, '') ? '' : m;
+}
+function picker(r) {
+  const t = PARTS[S.lines[r.f] || ORDER.find((p) => PARTS[p].t === typeOf(r))].t;
+  let h = '<div class="pk" role="listbox" aria-label="Kyubi parts that fit ' + esc(r.l) + '"><div class="ph">Fits ' + esc(r.l) + ' (' + T[t] + ')</div>';
+  ORDER.filter((p) => PARTS[p].t === t).forEach((p) => {
+    h += '<button role="option" data-p="' + p + '" class="' + (S.lines[r.f] === p ? 'on' : '') + '" aria-selected="' + (S.lines[r.f] === p) + '"><span>' + esc(PARTS[p].w) + '</span><span class="mono">' + esc(PARTS[p].ex) + '</span></button>';
+  });
+  if (!r.req) h += '<div class="sep"></div><button role="option" data-p=""><span>Nothing, don\'t send this field</span><span></span></button>';
+  return h + '</div>';
+}
+function typeOf(r) { return PARTS[r.p].t; }
+
+// ---- payload preview, built from the current (unsigned) lines and the latest record
+function F(f, inner) { return '<span class="pf" data-f="' + esc(f) + '">' + inner + '</span>'; }
+function jv(r) {
+  const p = S.lines[r.f];
+  const v = val(p);
+  if (PARTS[p].t === 'number') return v;
+  return '"' + esc(v) + '"';
+}
+function idOf(p) { const v = PARTS[p].ex; return (EX[S.ex].ids || {})[v] ?? v; }
+function body(entries, oneLine) {
+  const on = entries.filter((x) => S.lines[x.r.f]);
+  if (oneLine) return '{' + on.map((x) => F(x.r.f, '<span class="k">"' + esc(x.k) + '"</span>: ' + (x.v ? x.v() : jv(x.r)))).join(', ') + '}';
+  return '{\n' + on.map((x, i) => '  ' + F(x.r.f, '<span class="k">"' + esc(x.k) + '"</span>: ' + (x.v ? x.v() : jv(x.r))) + (i < on.length - 1 ? ',' : '')).join('\n') + '\n}';
+}
+const BUILD = {
+  openmaint() {
+    const R = (f) => ({ r: row(f), k: f.split('.')[1] });
+    const base = '/services/rest/v3/classes/';
+    let h = '<pre><span class="c">every request</span>  <span class="k">CMDBuild-Authorization:</span> ••••••••\n<span class="c">server</span>         https://maint.example</pre>';
+    const rq = [];
+    if (S.lines['Site.Code']) rq.push('<span class="meth">PUT</span> ' + base + 'Site/cards/101\n' + body([R('Site.Code')], true));
+    if (S.lines['Building.Code']) rq.push('<span class="meth">PUT</span> ' + base + 'Building/cards/314\n' + body([R('Building.Code')], true));
+    rq.push('<span class="meth">PUT</span> ' + base + 'Equipment/cards/2207\n' + body(['Equipment.Code', 'Equipment.Type', 'Equipment.LastValue', 'Equipment.LastValueTime'].map(R)));
+    const d = S.lines['domain:BuildingEquipment'];
+    if (d) rq.push('<span class="meth">POST</span> /services/rest/v3/domains/BuildingEquipment/relations\n' + F('domain:BuildingEquipment', '{<span class="k">"_sourceType"</span>: "Building", <span class="k">"_sourceId"</span>: ' + idOf(d) + ' <span class="c">' + esc(PARTS[d].ex) + '</span>,\n <span class="k">"_destinationType"</span>: "Equipment", <span class="k">"_destinationId"</span>: 2207}'));
+    return { html: h + rq.map((x) => '<pre>' + x + '</pre>').join(''), n: rq.length + ' of ' + rq.length + ' requests for this record' };
+  },
+  sql() {
+    let h = '<pre><span class="c">connection</span>  postgres://kyubi_out:••••••••@db.example/plant</pre>';
+    const order = ['Readings', 'Current values', 'Machines', 'Areas', 'Sites', 'Kinds', 'Relations'];
+    const gs = order.map((t) => EX.sql.groups.find((g) => g.t === t));
+    const verb = { reading: 'INSERT INTO', current: 'UPSERT', machine: 'UPSERT', area: 'UPSERT', site: 'UPSERT', kind: 'UPSERT', relation: 'UPSERT' };
+    let small = '';
+    gs.forEach((g) => {
+      const rs = g.rows.filter((r) => S.lines[r.f]);
+      if (!rs.length) return;
+      const big = g.tech === 'reading' || g.tech === 'current';
+      const t = '<div class="sq"><div class="st">' + verb[g.tech] + ' ' + g.tech + '</div><table><tr>' + rs.map((r) => '<th class="' + (PARTS[S.lines[r.f]].t === 'number' ? 'r' : '') + '">' + F(r.f, esc(r.c)) + '</th>').join('') + '</tr><tr>'
+        + rs.map((r) => { const p = S.lines[r.f]; const t = PARTS[p].t;
+          const v = t === 'ref' ? idOf(p) + '<small>' + esc(PARTS[p].ex) + '</small>' : t === 'time' ? '2026-11-25 10:42:07+00' : esc(PARTS[p].ex);
+          return '<td class="' + (t === 'number' ? 'r' : '') + '">' + F(r.f, v) + '</td>'; }).join('') + '</tr></table></div>';
+      if (big) h += t; else small += t;
+    });
+    h += '<div class="sqs">' + small + '</div>';
+    return { html: h, n: '7 of 7 tables for this record; a batch shows its first 50 rows (limit in settings)' };
+  },
+  rest() {
+    const R = (f) => ({ r: row(f), k: f });
+    const seg = (f) => S.lines[f] ? F(f, esc(slug(PARTS[S.lines[f]].ex))) : '';
+    let h = '<pre><span class="meth">POST</span> https://alerts.example/hooks/' + seg('{site}') + '/' + seg('{machine}') + '\n<span class="k">Authorization:</span> Bearer ••••••••\n<span class="k">Content-Type:</span> application/json\n\n'
+      + body(['point', 'machine', 'value', 'unit', 'quality', 'time', 'kind', 'parent'].map(R)) + '</pre>';
+    return { html: h, n: '1 call for this record, 312 bytes; calls are capped at 4 KB (limit in settings)' };
+  },
+  mqtt() {
+    const R = (f) => ({ r: row(f), k: f.split('.')[1] });
+    const seg = (f) => S.lines[f] ? F(f, esc(slug(PARTS[S.lines[f]].ex))) : '';
+    let h = '<pre><span class="c">broker</span>  mqtts://broker.example:8883\n<span class="c">login</span>   kyubi-out  <span class="k">password</span> ••••••••\n<span class="c">topic</span>   ' + ['{site}', '{area}', '{machine}', '{signal}'].map(seg).join('/') + '\n<span class="c">qos</span>     1, not retained\n\n'
+      + body(['payload.value', 'payload.unit', 'payload.quality', 'payload.time', 'payload.kind'].map(R)) + '</pre>';
+    return { html: h, n: '1 message for this record, 118 bytes; messages are capped at 4 KB (limit in settings)' };
+  },
+};
+
+// What arrived: the last real deliveries under the signed contract, with time and age.
+const ARR = {
+  openmaint: { st: '200 OK', lines: [
+    ['PUT', '/classes/Equipment/cards/2207 {"Code": "TAC1", "Type": "Compressor", "LastValue": 6.40, "LastValueTime": "2026-11-25T10:41:52Z"}'],
+    ['POST', '/domains/BuildingEquipment/relations {"_sourceId": 314, "_destinationId": 2207}'],
+    ['PUT', '/classes/Equipment/cards/2207 {"Code": "TAC1", "Type": "Compressor", "LastValue": 6.38, "LastValueTime": "2026-11-25T10:41:37Z"}'] ] },
+  rest: { st: '200 OK', lines: [
+    ['POST', '/hooks/site-a/tac1 {"point": "pressure", "machine": "TAC1", "value": 6.40, "unit": "bar", "quality": "good", "time": "2026-11-25T10:41:52Z"}'],
+    ['POST', '/hooks/site-a/tac1 {"point": "temperature", "machine": "TAC1", "value": 71.2, "unit": "°C", "quality": "good", "time": "2026-11-25T10:41:50Z"}'],
+    ['POST', '/hooks/site-a/tac1 {"point": "pressure", "machine": "TAC1", "value": 6.38, "unit": "bar", "quality": "good", "time": "2026-11-25T10:41:37Z"}'] ] },
+  mqtt: { st: 'acked', lines: [
+    ['', 'site-a/gaa3/tac1/pressure {"value": 6.40, "unit": "bar", "quality": "good", "time": "2026-11-25T10:41:52Z", "kind": "Compressor"}'],
+    ['', 'site-a/gaa3/tac1/temperature {"value": 71.2, "unit": "°C", "quality": "good", "time": "2026-11-25T10:41:50Z", "kind": "Compressor"}'],
+    ['', 'site-a/gaa3/tac1/pressure {"value": 6.38, "unit": "bar", "quality": "good", "time": "2026-11-25T10:41:37Z", "kind": "Compressor"}'] ] },
+};
+const TIMES = [['10:41:52', '15 s ago'], ['10:41:50', '17 s ago'], ['10:41:37', '30 s ago']];
+
+function arrived() {
+  const e = EX[S.ex];
+  const c = S.signed ? e.contract : e.signed;
+  if (!c) return { html: '<p class="gnote" style="padding:0">Nothing has arrived yet: this output has no signed contract. It sends once you sign.</p>', n: '', src: '' };
+  if (S.ex === 'sql') {
+    const rs = [['10:41:52', 'pressure', '6.40', 'bar', 'good'], ['10:41:50', 'temperature', '71.2', '°C', 'good'], ['10:41:37', 'pressure', '6.38', 'bar', 'good']];
+    let h = '<div class="sq"><div class="st">reading, newest first, read back from the database</div><table><tr><th>time</th><th>signal</th><th class="r">value</th><th>unit</th><th>quality</th><th class="r">age</th></tr>'
+      + rs.map((r, i) => '<tr><td>2026-11-25 ' + r[0] + '+00</td><td>' + r[1] + '</td><td class="r">' + r[2] + '</td><td>' + r[3] + '</td><td>' + r[4] + '</td><td class="r">' + TIMES[i][1] + '</td></tr>').join('') + '</table></div>'
+      + '<div class="sq"><div class="st">machine</div><table><tr><th>name</th><th>parent_id</th></tr><tr><td>TAC1</td><td>12<small>GAA3</small></td></tr></table></div>';
+    return { html: h, n: 'First 3 of 10 rows per table (limit in settings)', src: 'contract ' + c };
+  }
+  const a = ARR[S.ex];
+  const h = a.lines.map((l, i) => '<div class="arr"><div class="ah"><span class="num">' + TIMES[i][0] + '</span><span>' + TIMES[i][1] + '</span><span class="okk">' + a.st + '</span></div><pre title="' + esc(l[1]) + '">' + (l[0] ? '<span class="meth">' + l[0] + '</span> ' : '') + esc(l[1]) + '</pre></div>').join('');
+  return { html: h, n: 'First 3 of 50 (limit in settings)', src: 'contract ' + c };
+}
+
+function renderPreview() {
+  document.querySelectorAll('[data-pv]').forEach((b) => { b.classList.toggle('on', b.dataset.pv === S.view); b.setAttribute('aria-selected', b.dataset.pv === S.view); });
+  if (S.view === 'send') {
+    const b = BUILD[S.ex]();
+    $('pvSrc').textContent = 'from TAC1 · pressure · 10:42:07, not signed';
+    $('pvBody').innerHTML = b.html;
+    $('pvFoot').hidden = false;
+    $('pvFoot').textContent = 'Built by the code that delivers, not a copy of it. Secrets masked. ' + b.n + '.';
+    if (S.sel) $('pvBody').querySelectorAll('.pf').forEach((x) => x.classList.toggle('hl', x.dataset.f === S.sel));
+  } else {
+    const a = arrived();
+    $('pvSrc').textContent = a.src;
+    $('pvBody').innerHTML = a.html;
+    $('pvFoot').textContent = a.n ? 'As delivered, secrets masked. ' + a.n + '.' : '';
+    $('pvFoot').hidden = !a.n;
+  }
+}
+function render() {
+  document.querySelectorAll('[data-ex]').forEach((b) => b.classList.toggle('on', b.dataset.ex === S.ex));
+  renderTop(); renderMap(); renderPreview();
+}
+
+// ---- interaction: click a row to select it (highlights its part of the payload) and open its picker
+$('map').addEventListener('click', (ev) => {
+  const opt = ev.target.closest('.pk button');
+  if (opt) {
+    const f = S.open, p = opt.dataset.p || null;
+    if (p !== row(f).p) S.yours[f] = true; else delete S.yours[f];
+    S.lines[f] = p; delete S.guess[f]; S.open = null; S.view = 'send'; S.signed = false;
+    render(); const r = document.querySelector('.mrow[data-f="' + CSS.escape(f) + '"]'); if (r) r.focus();
+    return;
+  }
+  const r = ev.target.closest('.mrow');
+  if (!r) return;
+  const f = r.dataset.f;
+  S.sel = f; S.open = S.open === f ? null : f; S.view = 'send';
+  render();
+});
+$('map').addEventListener('keydown', (ev) => {
+  const r = ev.target.closest('.mrow');
+  if (r && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); r.click(); }
+});
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && S.open) { const f = S.open; S.open = null; render(); document.querySelector('.mrow[data-f="' + CSS.escape(f) + '"]').focus(); } });
+document.addEventListener('click', (ev) => { if (S.open && !ev.target.closest('.rw')) { S.open = null; render(); } });
+document.querySelectorAll('[data-pv]').forEach((b) => b.addEventListener('click', () => { S.view = b.dataset.pv; renderPreview(); }));
+$('sign').addEventListener('click', () => { S.signed = true; S.guess = {}; S.open = null; S.sel = null; S.view = 'arrived'; render(); });
+document.querySelectorAll('[data-ex]').forEach((b) => b.addEventListener('click', () => { location.hash = b.dataset.ex; }));
+const setTheme = (t) => { document.documentElement.dataset.theme = t; $('themeBtn').textContent = t === 'dark' ? 'Light' : 'Dark'; };
+$('themeBtn').addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
+
+function fromUrl() {
+  const q = new URLSearchParams(location.search);
+  const ex = (location.hash.slice(1) || q.get('ex') || 'openmaint');
+  load(EX[ex] ? ex : 'openmaint');
+  if (q.get('state') === 'arrived') { S.view = 'arrived'; }
+  else if (EX[S.ex].open) { S.sel = EX[S.ex].open; S.open = EX[S.ex].open; }
+  render();
+}
+window.addEventListener('hashchange', fromUrl);
+setTheme(new URLSearchParams(location.search).get('theme') === 'dark' ? 'dark' : 'light');
+fromUrl();
+</script>
+</body>
+</html>
