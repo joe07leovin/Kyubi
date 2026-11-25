@@ -76,8 +76,10 @@ fn signed(site: &Site, version: &str, healthy: bool) -> tempfile::TempDir {
     let status = if healthy {
         let python = std::env::var("KYUBI_TEST_PLUGIN_PYTHON").unwrap();
         let python = python.replace('\'', "'\"'\"'");
+        // The signed program returns valid JSON larger than the stdout pipe. The updater
+        // must accept it and keep the active version, including through the launcher.
         format!(
-            "'{python}' -c 'import json,time; print(json.dumps({{\"phase\":\"running\",\"at_ms\":time.time_ns()//1000000,\"instance\":424242}}))'; exit 0"
+            "'{python}' -c 'import json,time; print(\" \" * (2 * 1024 * 1024), json.dumps({{\"phase\":\"running\",\"at_ms\":time.time_ns()//1000000,\"instance\":424242}}))'; exit 0"
         )
     } else {
         "exit 1".into()
