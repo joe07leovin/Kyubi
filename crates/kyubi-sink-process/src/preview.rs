@@ -138,11 +138,7 @@ pub fn body(bytes: &[u8], lines: &[MappedLine], shown_bytes: usize) -> Vec<Previ
         return json(&value, lines);
     }
     let mut out = Vec::new();
-    let hex: String = bytes
-        .iter()
-        .take(shown_bytes)
-        .map(|b| format!("{b:02x}"))
-        .collect();
+    let hex = kyubi_fs::hex::encode(&bytes[..bytes.len().min(shown_bytes)]);
     let rest = if bytes.len() > shown_bytes {
         "\u{2026}"
     } else {
