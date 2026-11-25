@@ -33,3 +33,6 @@
 - PostgreSQL, MySQL and SQL Server group parameterized writes under destination row/time limits. Failed bulk writes restart only after confirmed rollback. Replay conflicts take the ordered evidence path.
 - Added before/after SQLite load test with 250 microsecond simulated request latency, request counts, evidence conflict and replay checks.
 - queued on the mini; measured rows/s and AFFECTED RUN pending.
+
+## 2026-11-25 22:54 START M1 Sparkplug templates in Ignition
+- Checking the mini for the Ignition Gateway, MQTT Engine and live tag provider. The template publisher and rebirth work are already ancestors of main.
