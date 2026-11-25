@@ -41,6 +41,7 @@ import type { SiteLevelChoice, DraftCertificate,
   TrendSeries,
   TrendView,
   ReadingsView,
+  ReplayView,
   Review,
   ScreenSettings,
   AdapterChoice,
@@ -276,6 +277,7 @@ export const readingsView = object<ReadingsView>({
   total: count,
   not_tracked: count,
   page: page(readingView),
+  replaying: nullable(object<ReplayView>({ read: count, of: count })),
 });
 
 const plantNode = object<PlantNode>({

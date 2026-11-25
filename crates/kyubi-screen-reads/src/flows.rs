@@ -12,7 +12,7 @@ const HOUR_MS: i64 = 3_600_000;
 pub const HOURS: usize = 24;
 
 /// Bounds of the flows read side (screens settings).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FlowSettings {
     /// Seconds a readings-per-second figure averages over.
@@ -23,7 +23,7 @@ pub struct FlowSettings {
     pub max_channels: usize,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 struct Hour {
     /// Hour since the epoch this slot holds; another hour clears it.
     hour: i64,
@@ -32,7 +32,7 @@ struct Hour {
     missing_ms: u64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 struct Source {
     /// (second since the epoch, readings in it); ring of `rate_window_s + 1`.
     seconds: Vec<(i64, u64)>,
@@ -105,6 +105,16 @@ pub struct SourceFlow {
     pub last_reading_ms: Option<i64>,
 }
 
+/// The flows read side as kept between starts.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Saved {
+    settings: FlowSettings,
+    sources: Vec<(String, Source)>,
+    channels: Vec<([u8; 32], String)>,
+    not_tracked: u64,
+    unplaced_gaps: u64,
+}
+
 /// The flows read side.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Flows {
@@ -139,6 +149,49 @@ impl Flows {
                 .insert(device.to_owned(), Source::new(self.settings.rate_window_s));
         }
         self.sources.get_mut(device)
+    }
+
+    /// What a later start resumes from instead of reading the log again (audit N11).
+    pub fn save(&self) -> Vec<u8> {
+        let saved = Saved {
+            settings: self.settings,
+            sources: self
+                .sources
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect(),
+            channels: self
+                .channels
+                .iter()
+                .map(|(k, v)| (*k.as_hash().as_bytes(), v.clone()))
+                .collect(),
+            not_tracked: self.not_tracked,
+            unplaced_gaps: self.unplaced_gaps,
+        };
+        serde_json::to_vec(&saved).unwrap_or_default()
+    }
+
+    /// Take up what [`Flows::save`] kept, when it was kept with these settings. False (and
+    /// nothing changed) for anything else.
+    pub fn resume(&mut self, saved: &[u8]) -> bool {
+        let Ok(saved) = serde_json::from_slice::<Saved>(saved) else {
+            return false;
+        };
+        let window = self.settings.rate_window_s as usize + 1;
+        if saved.settings != self.settings
+            || saved.sources.iter().any(|(_, s)| s.seconds.len() != window)
+        {
+            return false;
+        }
+        self.sources = saved.sources.into_iter().collect();
+        self.channels = saved
+            .channels
+            .into_iter()
+            .map(|(k, v)| (ChannelId::from_hash(kyubi_core::Hash32::from_bytes(k)), v))
+            .collect();
+        self.not_tracked = saved.not_tracked;
+        self.unplaced_gaps = saved.unplaced_gaps;
+        true
     }
 
     /// Records about sources beyond `max_sources`.

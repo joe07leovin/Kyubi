@@ -361,6 +361,7 @@ fn samples() -> serde_json::Value {
         "readings": ReadingsView {
             total: 2,
             not_tracked: 0,
+            replaying: Some(ReplayView { read: 120, of: 400 }),
             page: Page {
                 items: vec![
                     ReadingView { source: Some("press-1".into()), address: Some("D:100".into()), point: "press-1 D:100".into(), meaning: Some("site/press/oil".into()), value: Some("41".into()), unit: Some("degC".into()), quality: Some("good".into()), at_ms: Some(1), gap: None, unconfirmed: false, parts: vec!["press-1".into(), "D:100".into()] },

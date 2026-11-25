@@ -105,10 +105,17 @@ export interface TrendQuery {
   readonly points: number;
 }
 
+export interface ReplayView {
+  readonly read: number;
+  readonly of: number;
+}
+
 export interface ReadingsView {
   readonly total: number;
   readonly not_tracked: number;
   readonly page: Page<ReadingView>;
+  /** Still reading the log back after a start; no reading is shown until it is current. */
+  readonly replaying: ReplayView | null;
 }
 
 export interface PlantNode {

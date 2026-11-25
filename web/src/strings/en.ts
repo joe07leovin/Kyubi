@@ -890,6 +890,7 @@ export const en = {
     noSpark: 'No values in the last 10 minutes', noSparkMark: '–',
     sparkLabel: (low: number, high: number) => `Last 10 minutes, from ${String(low)} to ${String(high)}`,
     readingsEmpty: 'No readings yet. They appear here as soon as a source delivers one.',
+    readingsReplaying: (read: number, of: number) => `Reading the log back after the start: ${count(read)} of ${count(of)} records. The latest readings show once it is current.`,
     notTracked: (n: number) => `${count(n)} readings from points beyond the configured limit are not shown.`,
     showRaw: 'Show raw',
     readingColumns: { point: 'Tag', meaning: 'Meaning', value: 'Value', quality: 'Quality', at: 'Time' },

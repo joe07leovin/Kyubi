@@ -40,6 +40,7 @@ describe('the six goal steps by keyboard alone', () => {
     const readingsNow = (): ReadingsView => ({
       total: 1,
       not_tracked: 0,
+      replaying: null,
       page: { next: null, items: [{ ...liveReading, point: 'press-1 M:7', parts: mapped ? ['Plant', 'Press 1', 'door closed'] : ['press-1 M:7'], meaning: mapped ? meaning : null }] },
     });
     const tree = { ...plant, page: { next: null, items: [{ measures: 1, id: 'n1', level: 'site', label: 'Plant', class: null, children: 1 }] } };

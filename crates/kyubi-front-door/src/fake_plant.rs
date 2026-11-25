@@ -663,6 +663,7 @@ impl Plant {
                     total: items.len() as u64,
                     not_tracked: 0,
                     page: page(&items, after.as_ref(), *limit)?,
+                    replaying: None,
                 }))
             }
             LookQuery::Plant {

@@ -949,6 +949,10 @@
       ],
       "next": "2"
     },
+    "replaying": {
+      "of": 400,
+      "read": 120
+    },
     "total": 2
   },
   "reasons": [

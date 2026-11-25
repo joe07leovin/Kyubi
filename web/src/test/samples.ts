@@ -20,6 +20,7 @@ export const gapReading: ReadingView = { source: 'press-2', address: 'D:7', poin
 export const readings: ReadingsView = {
   total: 2,
   not_tracked: 0,
+  replaying: null,
   page: {
     next: null,
     items: [liveReading, gapReading],

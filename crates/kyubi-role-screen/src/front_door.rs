@@ -659,6 +659,33 @@ struct Tracker {
     points: RwLock<BTreeMap<String, Envelope>>,
     not_tracked: AtomicU64,
     names: RwLock<Arc<kyubi_collector::log_view::Names>>,
+    /// How far the log has been read back since this start (audit N11).
+    replay: Replay,
+}
+
+/// How far a follower has read the log back since its start: from `begun` to `at`, of `head`.
+#[derive(Default)]
+struct Replay {
+    begun: AtomicU64,
+    at: AtomicU64,
+    head: AtomicU64,
+    current: std::sync::atomic::AtomicBool,
+}
+
+impl Replay {
+    /// None once current; else records read of records to read.
+    fn view(&self) -> Option<api::ReplayView> {
+        if self.current.load(Ordering::Acquire) {
+            return None;
+        }
+        let begun = self.begun.load(Ordering::Relaxed);
+        let at = self.at.load(Ordering::Relaxed).max(begun);
+        let head = self.head.load(Ordering::Relaxed).max(at);
+        Some(api::ReplayView {
+            read: at - begun,
+            of: head - begun,
+        })
+    }
 }
 
 impl Tracker {
@@ -687,6 +714,7 @@ impl Tracker {
             points: RwLock::new(BTreeMap::new()),
             not_tracked: AtomicU64::new(0),
             names: RwLock::new(Arc::new(load_names(&config))),
+            replay: Replay::default(),
         });
         let policy = kyubi_collector::settings::effective(&config)?;
         let dir = kyubi_collector::log_view::log_dir(&config, None);
@@ -726,10 +754,17 @@ impl Tracker {
                     let mut caught_up = true;
                     if let Some(reader) = &reader {
                         let start = *after.get_or_insert_with(|| {
-                            reader
+                            let start = reader
                                 .head()
-                                .and_then(|h| SeqId::new(h.id().get().saturating_sub(scan)).ok())
+                                .and_then(|h| SeqId::new(h.id().get().saturating_sub(scan)).ok());
+                            worker
+                                .replay
+                                .begun
+                                .store(start.map_or(0, SeqId::get), Ordering::Relaxed);
+                            start
                         });
+                        let head = reader.head().map_or(0, |h| h.id().get());
+                        worker.replay.head.store(head, Ordering::Relaxed);
                         if let Ok(rows) = reader.rows_since_blocking(start, step) {
                             caught_up = (rows.len() as u64) < u64::from(step.get());
                             // The value profiler reads the same sealed records, in the same
@@ -760,6 +795,14 @@ impl Tracker {
                                 }
                             }
                         }
+                    }
+                    if let Some(Some(at)) = after {
+                        worker.replay.at.store(at.get(), Ordering::Relaxed);
+                    }
+                    // Current once a step found nothing more than it read (or there is no
+                    // log yet): only then do the readings stand for now.
+                    if caught_up {
+                        worker.replay.current.store(true, Ordering::Release);
                     }
                     if caught_up {
                         behaviour.refresh();
@@ -1600,6 +1643,11 @@ impl Ports {
     fn register_readings(&self, view: &mut api::RegisterMapView) -> Result<(), api::Error> {
         let policy = kyubi_collector::settings::effective(&self.config)
             .map_err(|_| api::Error::Unavailable)?;
+        // Still reading the log back after a start: no register shows a reading from before the
+        // stop as its current one.
+        if self.tracker.replay.view().is_some() {
+            return Ok(());
+        }
         let names = self
             .tracker
             .names
@@ -1659,6 +1707,19 @@ impl Ports {
     ) -> Result<api::ReadingsView, api::Error> {
         let policy = kyubi_collector::settings::effective(&self.config)
             .map_err(|_| api::Error::Unavailable)?;
+        // Still reading the log back after a start: say how far, and show no reading, so values
+        // from before the stop never stand as the current ones.
+        if let Some(replaying) = self.tracker.replay.view() {
+            return Ok(api::ReadingsView {
+                total: 0,
+                not_tracked: 0,
+                page: api::Page {
+                    items: Vec::new(),
+                    next: None,
+                },
+                replaying: Some(replaying),
+            });
+        }
         let names = self
             .tracker
             .names
@@ -1726,6 +1787,7 @@ impl Ports {
         }
         let end = start + limit.get().min(total - start);
         Ok(api::ReadingsView {
+            replaying: None,
             total: total as u64,
             not_tracked: self.tracker.not_tracked.load(Ordering::Relaxed),
             page: api::Page {
