@@ -13,6 +13,12 @@ use std::process::{Command, Output};
 use kyubi_security::release::{self, Manifest, Version};
 use sha2::{Digest as _, Sha256};
 
+/// Tests in this file run in parallel threads of one process. A thread that forks while another
+/// holds an executable open for writing hands the child that write handle until its exec, and
+/// executing that file then fails (ETXTBSY). Writing an executable takes this lock exclusively,
+/// starting a process takes it shared: no fork ever sees an executable being written.
+static EXECUTABLES: std::sync::RwLock<()> = std::sync::RwLock::new(());
+
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -34,7 +40,10 @@ fn site(health_seconds: u64) -> Site {
     std::fs::create_dir_all(&root).unwrap();
     std::fs::create_dir_all(data.join("raw")).unwrap();
     std::fs::write(data.join("raw").join("segment-1"), b"sealed records").unwrap();
-    std::fs::copy(env!("CARGO_BIN_EXE_kyubi"), root.join("kyubi")).unwrap();
+    {
+        let _writing = EXECUTABLES.write().unwrap();
+        std::fs::copy(env!("CARGO_BIN_EXE_kyubi"), root.join("kyubi")).unwrap();
+    }
     let config = dir.path().join("kyubi.toml");
     std::fs::write(&config, "[edge]\nid = \"edge\"\n").unwrap();
     let (pkcs8, public) = release::new_key().unwrap();
@@ -71,7 +80,10 @@ fn signed(site: &Site, version: &str, healthy: bool) -> tempfile::TempDir {
     };
     let script =
         format!("#!/bin/sh\nif [ \"$1\" = status ]; then {status}; fi\necho \"ran {version}\"\n");
-    std::fs::write(dir.path().join("kyubi"), &script).unwrap();
+    {
+        let _writing = EXECUTABLES.write().unwrap();
+        std::fs::write(dir.path().join("kyubi"), &script).unwrap();
+    }
     let manifest = serde_json::to_vec(&Manifest {
         version: Version::parse(version).unwrap(),
         platform: release::this_platform(),
@@ -91,11 +103,17 @@ fn signed(site: &Site, version: &str, healthy: bool) -> tempfile::TempDir {
 }
 
 fn kyubi(site: &Site, args: &[&str]) -> Output {
-    Command::new(site.root.join("kyubi"))
-        .arg("update")
-        .args(args)
-        .output()
-        .unwrap()
+    let child = {
+        let _starting = EXECUTABLES.read().unwrap();
+        Command::new(site.root.join("kyubi"))
+            .arg("update")
+            .args(args)
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap()
+    };
+    child.wait_with_output().unwrap()
 }
 
 fn text(output: &Output) -> String {
@@ -204,7 +222,10 @@ fn a_tampered_or_unsigned_release_or_a_downgrade_is_refused_and_nothing_is_stage
     let site = site(10);
     let config = site.config.to_str().unwrap();
     let tampered = signed(&site, "9.0.0", true);
-    std::fs::write(tampered.path().join("kyubi"), "#!/bin/sh\necho evil\n").unwrap();
+    {
+        let _writing = EXECUTABLES.write().unwrap();
+        std::fs::write(tampered.path().join("kyubi"), "#!/bin/sh\necho evil\n").unwrap();
+    }
     let out = kyubi(
         &site,
         &[
@@ -260,6 +281,7 @@ fn a_tampered_or_unsigned_release_or_a_downgrade_is_refused_and_nothing_is_stage
 fn killed_during_the_health_check_the_next_starts_run_the_new_version_once_then_the_old_one() {
     let site = site(60);
     let release = signed(&site, "9.0.0", false);
+    let starting = EXECUTABLES.read().unwrap();
     let mut apply = Command::new(site.root.join("kyubi"))
         .args([
             "update",
@@ -271,6 +293,7 @@ fn killed_during_the_health_check_the_next_starts_run_the_new_version_once_then_
         ])
         .spawn()
         .unwrap();
+    drop(starting);
     // Wait for the switch, then kill the update the way a power cut would.
     let state = site.root.join("update").join("state.json");
     let started = std::time::Instant::now();

@@ -324,7 +324,7 @@ function PositionCard({ at, column, view, role, meanings, onRole, onMeaning }: {
         {view.levels.map((l) => <option key={l.column} value={l.column}>{l.header}</option>)}
         <option value="">{t.ignore}</option>
       </select>
-      {column.proposed !== null && role === column.role && role !== '' ? <p className="help">{t.proposed(column.proposed)}</p> : null}
+      {column.proposal !== null && column.proposal.role !== '' && role === column.proposal.role ? <p className="help">{t.proposed(column.proposal.reason, column.proposal.confidence)}</p> : null}
       <p className="help">{column.typed ? t.typed(n, column.distinct) : t.position(n, column.distinct)}</p>
       {long && all ? <TextField id={`position-find-${String(n)}`} label={t.findValue(n)} value={find} onChange={setFind} /> : null}
       <div className="position-values" role="group" aria-label={t.valuesOf(n)}>
@@ -333,6 +333,7 @@ function PositionCard({ at, column, view, role, meanings, onRole, onMeaning }: {
             <Truncate text={v.value} mono />
             <input className="input" aria-label={t.meaningOf(v.value)} value={meanings[v.value] ?? v.meaning} onChange={(e) => { onMeaning(v.value, e.target.value); }} />
             <span className="figure">{units ? (v.unit ?? '') : en.count(v.count)}</span>
+            {v.measure === null ? null : <span className="help" title={v.measure.reason}>{t.measureOf(v.measure.measure, v.measure.unit)}</span>}
           </div>
         ))}
       </div>

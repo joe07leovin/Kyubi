@@ -79,6 +79,7 @@ impl kyubi_base::role::RuleBook for Book {
             only_if: vec![],
             then: vec![],
             would_have_fired: None,
+            tests: Vec::new(),
             proposed: Some(api::RuleProposed {
                 version: 2,
                 asked: sentence,

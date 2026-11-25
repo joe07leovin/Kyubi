@@ -14,11 +14,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import pathlib
+import runpy
 import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+BUDGET = runpy.run_path(str(pathlib.Path(__file__).with_name("build_budget.py")))
+# Check runs build from scratch or from a shared cache, never incrementally (build diet).
+os.environ["CARGO_INCREMENTAL"] = "0"
 
 
 def run(cmd: list[str], **kw) -> str:
@@ -103,6 +108,8 @@ def main() -> int:
     print("affected: " + (", ".join(affected) or "none"))
     if args.list:
         return 0
+    # Low disk: the target folder goes before the build starts (tools/build-budget.toml).
+    BUDGET["clean_if_low"]()
     packages = [arg for crate in affected for arg in ("-p", crate)]
     results = []
     if sys.platform == "win32":

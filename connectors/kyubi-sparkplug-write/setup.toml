@@ -8,6 +8,7 @@ actions = []
 
 [[fields]]
 id = "client_id"
+essential = true
 label = "Client id"
 help = "Unique on the broker"
 required = true
@@ -16,6 +17,7 @@ default = "kyubi-gateway-write"
 
 [[fields]]
 id = "keep_alive_ms"
+essential = false
 label = "Keep-alive"
 help = "Whole seconds"
 required = true
@@ -29,6 +31,7 @@ unit = "ms"
 
 [[fields]]
 id = "max_packet_bytes"
+essential = false
 label = "Largest packet"
 help = "Largest command or acknowledgement packet"
 required = true
@@ -42,6 +45,7 @@ unit = "bytes"
 
 [[fields]]
 id = "reconnect_first_ms"
+essential = false
 label = "First reconnect wait"
 help = "Commands in this wait are not sent; doubles per failure"
 required = true
@@ -55,6 +59,7 @@ unit = "ms"
 
 [[fields]]
 id = "reconnect_ceiling_ms"
+essential = false
 label = "Longest reconnect wait"
 help = "Upper bound of the doubling wait"
 required = true

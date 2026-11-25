@@ -698,6 +698,29 @@ pub struct RelationshipsView {
     pub rules: Vec<KindRuleView>,
     /// The model's entities as a SQL output lays them out.
     pub tables: Vec<ModelTableView>,
+    /// The machine kinds in the model: a SQL output on the model layout keeps a view per kind.
+    #[serde(default)]
+    pub kinds: Vec<String>,
+    /// The configured outputs that write the model to SQL, with the names they use.
+    #[serde(default)]
+    pub outputs: Vec<ModelOutputView>,
+}
+
+/// A configured output that writes the model to SQL, as its settings and layout name it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModelOutputView {
+    /// The output's connection name.
+    pub id: String,
+    /// Its base table, as set.
+    pub table: Option<String>,
+    /// Its layout, as set (`context`: the shipped model layout).
+    pub layout: String,
+    /// The point register the readings refer to, when the layout names it.
+    pub register: Option<String>,
+    /// One view per kind in the model, when the layout names them: (kind, view).
+    #[serde(default)]
+    pub kind_views: Vec<(String, String)>,
 }
 
 /// Tags the plant tree does not hold.
@@ -1277,6 +1300,20 @@ pub struct DraftCertificate {
     pub by: String,
     /// When.
     pub at_ms: i64,
+    /// The file's name as the person picked it, when given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+/// A certificate file's name as a person picked it: plain (no folder, no control character),
+/// at most 255 bytes.
+pub fn plain_file_name(name: &str) -> bool {
+    !name.trim().is_empty()
+        && name.len() <= 255
+        && !name.contains(['/', '\\'])
+        && !name.chars().any(char::is_control)
+        && name != "."
+        && name != ".."
 }
 
 /// A point a browse found.
@@ -1308,6 +1345,10 @@ pub struct DraftTest {
     pub ok: bool,
     /// The package's or host's own reason when it was not; never a credential.
     pub cause: Option<String>,
+    /// The field the reason is about, when it is known (a value the package's declaration
+    /// refuses is found before the package starts).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
     /// The settings it was tested with; a later change makes the test old.
     pub settings: Digest,
     /// The newest readings the test saw, newest first: a preview, never collected.
@@ -1461,6 +1502,10 @@ pub enum SetupEdit {
         field: String,
         /// The PEM text.
         pem: SecretText,
+        /// The file's name as the person picked it (shown beside what it certifies); a plain
+        /// name, never a path.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
     },
     /// Choose the points to read from what the last browse found.
     Points {
@@ -1955,7 +2000,15 @@ impl SetupDraft {
                 }
                 connection.test = None;
             }
-            SetupEdit::Certificate { id, field, pem } => {
+            SetupEdit::Certificate {
+                id,
+                field,
+                pem,
+                name,
+            } => {
+                if name.as_deref().is_some_and(|n| !plain_file_name(n)) {
+                    return Err(invalid);
+                }
                 let connection = next.connection_mut(id)?;
                 let declared = package(&connection.adapter, &connection.version)?;
                 let field = declared
@@ -2073,10 +2126,17 @@ impl SetupDraft {
         by: &Name,
         at_ms: i64,
     ) -> Result<Self, crate::Error> {
-        if self.connection(&connection.id).is_some() {
-            return Err(crate::Error::Conflict);
-        }
         let mut next = self.clone();
+        // A signed draft still holds what it applied: opening a connection it holds brings in
+        // what runs now in its place. Only a draft with changes nobody signed yet keeps its
+        // own copy (opening would drop them): that is the conflict.
+        if self.connection(&connection.id).is_some() {
+            if !self.signed_as_is() {
+                return Err(crate::Error::Conflict);
+            }
+            next.sources.retain(|c| c.id != connection.id);
+            next.outputs.retain(|c| c.id != connection.id);
+        }
         let change = DraftChange {
             by: by.as_str().to_owned(),
             at_ms,
@@ -2104,6 +2164,15 @@ impl SetupDraft {
         Ok(next)
     }
 
+    /// Whether the draft is as it was last signed and applied: nothing changed after.
+    pub fn signed_as_is(&self) -> bool {
+        match (&self.signed, &self.changed) {
+            (Some(signed), Some(changed)) => signed.ok && signed.at_ms >= changed.at_ms,
+            (Some(signed), None) => signed.ok,
+            _ => false,
+        }
+    }
+
     /// Record what a browse found, keeping chosen points that are still there.
     pub fn browsed(&self, id: &str, found: Vec<FoundPoint>) -> Result<Self, crate::Error> {
         let mut next = self.clone();
@@ -2113,6 +2182,89 @@ impl SetupDraft {
             .retain(|p| found.iter().any(|f| &f.channel.address == p));
         connection.found = found;
         Ok(next)
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod open_tests {
+    use super::*;
+
+    fn connection(id: &str, host: &str) -> DraftConnection {
+        DraftConnection {
+            replaces: false,
+            id: id.into(),
+            adapter: "reader".into(),
+            version: "1.0.0".into(),
+            values: BTreeMap::from([("host".to_owned(), host.to_owned())]),
+            secrets: BTreeMap::new(),
+            points: vec![],
+            found: vec![],
+            test: None,
+            certificates: BTreeMap::new(),
+        }
+    }
+
+    fn signed(at_ms: i64, ok: bool) -> DraftSign {
+        DraftSign {
+            by: "alice".into(),
+            at_ms,
+            ok,
+            cause: None,
+        }
+    }
+
+    /// The set-up "open" refused every time after a sign: the signed draft still held the
+    /// source. Opening what a signed draft holds brings in what runs now; only unsigned
+    /// changes to it are the conflict.
+    #[test]
+    fn opening_what_a_signed_draft_holds_brings_in_what_runs_now() {
+        let by = Name::new("alice").unwrap();
+        let mut draft = SetupDraft {
+            sources: vec![connection("press-1", "10.0.0.1")],
+            changed: Some(DraftChange {
+                by: "alice".into(),
+                at_ms: 5,
+            }),
+            signed: Some(signed(6, true)),
+            ..Default::default()
+        };
+        assert!(draft.signed_as_is());
+        let opened = draft
+            .opened(Direction::In, connection("press-1", "10.0.0.2"), &by, 7)
+            .unwrap();
+        assert_eq!(opened.sources.len(), 1, "replaced, not doubled");
+        assert_eq!(opened.sources[0].values["host"], "10.0.0.2");
+        assert!(opened.sources[0].replaces);
+        assert!(!opened.signed_as_is(), "an open is a change to sign");
+        // Changed after its sign: the draft keeps its own copy and opening is the conflict.
+        draft.changed = Some(DraftChange {
+            by: "bob".into(),
+            at_ms: 8,
+        });
+        assert_eq!(
+            draft
+                .opened(Direction::In, connection("press-1", "10.0.0.2"), &by, 9)
+                .unwrap_err(),
+            crate::Error::Conflict
+        );
+        // A sign that failed applied nothing: the draft's copy is its own work.
+        draft.changed = Some(DraftChange {
+            by: "alice".into(),
+            at_ms: 5,
+        });
+        draft.signed = Some(signed(6, false));
+        assert_eq!(
+            draft
+                .opened(Direction::In, connection("press-1", "10.0.0.2"), &by, 9)
+                .unwrap_err(),
+            crate::Error::Conflict
+        );
+        // A connection the draft does not hold is added, as before.
+        let added = draft
+            .opened(Direction::Out, connection("uns", "10.0.0.3"), &by, 9)
+            .unwrap();
+        assert_eq!(added.outputs.len(), 1);
     }
 }
 
@@ -2139,6 +2291,38 @@ mod setup_tests {
             replaces: false,
             certificates: BTreeMap::new(),
         }
+    }
+
+    #[test]
+    fn a_certificate_file_name_is_a_plain_name_never_a_path() {
+        for good in ["plant-ca.pem", "Plant CA 2026.crt"] {
+            assert!(plain_file_name(good), "{good}");
+        }
+        let long = "x".repeat(256);
+        for bad in [
+            "",
+            " ",
+            "..",
+            "../ca.pem",
+            "certs/ca.pem",
+            "C:\\certs\\ca.pem",
+            "a\nb",
+            long.as_str(),
+        ] {
+            assert!(!plain_file_name(bad), "{bad:?}");
+        }
+        let edit = SetupEdit::Certificate {
+            id: "press-1".into(),
+            field: "ca".into(),
+            pem: SecretText("-----BEGIN CERTIFICATE-----".into()),
+            name: Some("../ca.pem".into()),
+        };
+        assert_eq!(
+            SetupDraft::default()
+                .edited(&edit, &by(), 1, MAX, &[])
+                .err(),
+            Some(crate::Error::InvalidRequest)
+        );
     }
 
     #[test]
@@ -2596,6 +2780,84 @@ pub struct WouldHaveFired {
     pub at_ms: Vec<i64>,
 }
 
+/// One reading in a rule test: a channel as its source names it, a time and a value.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleTestReading {
+    /// The device (source) the channel belongs to.
+    pub device: String,
+    /// The adapter that reads it.
+    pub adapter: String,
+    /// The channel's address at the source.
+    pub address: String,
+    /// How the source encodes its value (`f32be`, `i64be`, `bool`, ...).
+    pub encoding: String,
+    /// When it was read.
+    pub at_ms: i64,
+    /// The value as decimal text (`82.5`, `-3`); a yes/no reading is `1` or `0`.
+    pub value: String,
+}
+
+/// What a rule test expects of the version it tests.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RuleTestExpect {
+    /// The rule fires at least once over these readings.
+    Fires,
+    /// It never fires over them.
+    Quiet,
+}
+
+/// One stored test of a rule version: readings and what the rule must do over them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleTestCase {
+    /// The test's name, unique within the version.
+    pub name: String,
+    /// Why it is there, in a person's words.
+    pub why: String,
+    /// The readings, oldest first.
+    pub readings: Vec<RuleTestReading>,
+    /// What the rule must do.
+    pub expect: RuleTestExpect,
+}
+
+/// How a test did against the version it belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RuleTestOutcome {
+    /// The rule did what the test expects.
+    Passed,
+    /// It did not.
+    Failed,
+    /// It could not be run here; `note` says why.
+    NotRun,
+}
+
+/// One test with its outcome.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleTestResult {
+    /// The test.
+    pub case: RuleTestCase,
+    /// How it did.
+    pub outcome: RuleTestOutcome,
+    /// When the rule became true over the test's readings.
+    pub fired_at_ms: Vec<i64>,
+    /// Why it was not run, if so.
+    pub note: Option<String>,
+}
+
+/// The readings Kyubi kept between two times, to copy into a rule test.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleMomentView {
+    /// The readings, oldest first, at most the site's limit.
+    pub readings: Vec<RuleTestReading>,
+    /// More readings were kept in the range than are returned.
+    pub truncated: bool,
+}
+
 /// A version asked for and not yet approved, beside the running one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -2660,6 +2922,9 @@ pub struct RuleView {
     pub then: Vec<RuleCard>,
     /// For a draft; None until the rules runtime reports it.
     pub would_have_fired: Option<WouldHaveFired>,
+    /// The shown version's tests and how each did against it; empty when it has none.
+    #[serde(default)]
+    pub tests: Vec<RuleTestResult>,
     /// A version waiting for approval beside the running one.
     pub proposed: Option<RuleProposed>,
     /// Every version, newest first.
@@ -2699,6 +2964,14 @@ pub enum RuleChange {
     Offer {
         /// The sites, by name.
         sites: Vec<String>,
+    },
+    /// Keep these tests with a waiting version, in place of its earlier ones. They are approved
+    /// with the version, and a version whose tests do not all pass is not approved.
+    Tests {
+        /// The waiting version.
+        version: u32,
+        /// Its tests.
+        tests: Vec<RuleTestCase>,
     },
 }
 
@@ -2806,6 +3079,57 @@ pub struct DocumentFindingView {
     pub sure: String,
     /// `dexpi`, `rules`, `ask`, `logbook` or `pid`.
     pub how: String,
+}
+
+/// One register a document proposed (a register map's row), with its evidence and state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RegisterProposalView {
+    /// `<document version>.<line>`: what a confirm, change or decline names.
+    pub id: String,
+    /// The point's name.
+    pub name: String,
+    /// The point: `table/register/type[/order]`, then scale, unit and meanings.
+    pub point: String,
+    /// The document it came from.
+    pub document: String,
+    /// Where in it (row, sheet, page).
+    pub place: String,
+    /// `proposed`, `confirmed`, `changed` or `declined`.
+    pub state: String,
+    /// The point's latest reading, from the readings read side, when one source reads it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reading: Option<RegisterReading>,
+}
+
+/// The latest reading of a proposed register.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RegisterReading {
+    /// The source reading it.
+    pub source: String,
+    /// The point's address at that source (with its unit id).
+    pub address: String,
+    /// Shown value; None when the latest record is a gap.
+    pub value: Option<String>,
+    /// Unit: the mapping's, else the proposal's.
+    pub unit: Option<String>,
+    /// Quality word, when the source gives one.
+    pub quality: Option<String>,
+    /// Record time.
+    pub at_ms: Option<i64>,
+}
+
+/// The register map: proposals from documents and probes, and the packs kept from them.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RegisterMapView {
+    /// The proposals, newest document first.
+    pub proposals: Vec<RegisterProposalView>,
+    /// Proposals not listed because of the page budget.
+    pub more: usize,
+    /// The device-profile packs kept from confirmed registers.
+    pub packs: Vec<String>,
 }
 
 /// A person's decision on a document version's findings.
@@ -3365,6 +3689,32 @@ pub struct PatternValue {
     pub count: u64,
     /// The unit most of them have.
     pub unit: Option<String>,
+    /// What the dictionary reads in it (a measure position's `frequency`: frequency, in Hz).
+    pub measure: Option<MeasureProposal>,
+}
+
+/// A measure Kyubi reads in a value, from the dictionary and naming packs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MeasureProposal {
+    /// The measure (signal property), or the sort when only that is known (`reading`).
+    pub measure: String,
+    /// The unit it is measured in, when the dictionary has one.
+    pub unit: Option<String>,
+    /// Why, in words.
+    pub reason: String,
+}
+
+/// The level Kyubi proposes for a position, preselected for a person to confirm.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PositionProposal {
+    /// The level (a schema column), or empty to ignore the position.
+    pub role: String,
+    /// Why, in words.
+    pub reason: String,
+    /// How sure: `high`, `medium` or `low`.
+    pub confidence: String,
 }
 
 /// One position as read from the names.
@@ -3373,10 +3723,6 @@ pub struct PatternValue {
 pub struct PatternColumn {
     /// The level it fills, or empty.
     pub role: String,
-    /// Why Kyubi proposes that level (`Sparkplug B: device`, `the same in every name`), while it
-    /// is only proposed; absent once the pattern is the person's own.
-    #[serde(default)]
-    pub proposed: Option<String>,
     /// Letters for the type, digits for which one.
     pub typed: bool,
     /// Distinct values (for a typed position: machines).
@@ -3385,6 +3731,8 @@ pub struct PatternColumn {
     pub values: Vec<PatternValue>,
     /// Values past the bound.
     pub not_shown: u64,
+    /// The level Kyubi proposes for it, when it has a reason to.
+    pub proposal: Option<PositionProposal>,
 }
 
 /// One tag on Site › Tags.

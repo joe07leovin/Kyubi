@@ -28,6 +28,19 @@ class PackageAdapters(unittest.TestCase):
         with self.assertRaises(SystemExit) as refused:
             package_adapters.only(planned, "native-mqtt-in,no-such-adapter")
         self.assertIn("no-such-adapter", str(refused.exception))
+    def test_the_bundle_reports_which_must_ship_read_adapters_are_missing(self):
+        """Every must-ship read adapter ships (packaging/must-ship.toml); one taken away is
+        reported by its protocol and fails the check."""
+        self.assertEqual(package_adapters.coverage(package_adapters.plan()), [])
+        must = tomllib.loads((ROOT / "packaging/must-ship.toml").read_text())["read"]
+        every = [{"name": n} for w in must for n in w["packages"]]
+        self.assertEqual(package_adapters.coverage(every), [])
+        without = [p for p in every if p["name"] != "native-modbus-read"]
+        self.assertEqual(package_adapters.coverage(without), ["Modbus TCP and RTU"])
+        said = subprocess.run(["python3", str(ROOT / "tools/package_adapters.py"), "--coverage"],
+                              capture_output=True, text=True)
+        self.assertEqual(said.returncode, 0, said.stdout)
+        self.assertIn("every must-ship read adapter is in the bundle", said.stdout)
 
     def test_the_catalogue_fits_the_install_limit(self):
         limit = tomllib.loads((ROOT / "config/host-defaults.toml").read_text())["packages"]["versions"]

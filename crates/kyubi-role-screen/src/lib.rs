@@ -9,6 +9,9 @@ mod front_door;
 mod front_door_ask;
 mod front_door_data;
 mod front_door_documents;
+/// The confined child that reads untrusted documents (workbooks, PLC programs) for the
+/// document engine, started by the program before anything else.
+pub use front_door_documents::confined_child;
 mod front_door_field_ask;
 mod front_door_guard;
 mod front_door_learning;

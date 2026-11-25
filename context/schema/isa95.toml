@@ -21,6 +21,8 @@ member_template = "{signal}"
 [[levels]]
 id = "enterprise"
 label = "Enterprise"
+# A site of one enterprise need not name it.
+optional = true
 
 [[levels]]
 id = "site"
@@ -30,6 +32,7 @@ id = "area"
 
 [[levels]]
 id = "unit"
+optional = true
 
 [[levels]]
 id = "equipment"
@@ -163,7 +166,9 @@ example = "U200"
 always_visible = false
 enabled_for = ["isa95", "isa88"]
 required_always = false
-required_for = ["isa95", "isa88"]
+# Many plants name machines straight under an area (AREA3/DEV1/PV): ISA-95 alone does not
+# require a process unit; ISA-88's batch units do.
+required_for = ["isa88"]
 order = 4
 
 [[columns]]

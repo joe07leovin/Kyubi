@@ -12,7 +12,9 @@ use kyubi_credentials::{CredentialValues, SecretValue};
 use kyubi_sink_process::server::Backend;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-const RECORDING: &str = include_str!("../../native-mqtt-in/tests/fixtures/sparkplug_typed.txt");
+const WITH_BIRTHS: &str = include_str!("../../native-mqtt-in/tests/fixtures/sparkplug_typed.txt");
+const DDATA_ONLY: &str =
+    include_str!("../../native-mqtt-in/tests/fixtures/sparkplug_ddata_only.txt");
 
 /// A receiver that answers 200 to each request and hands back each JSON body.
 async fn receiver() -> (
@@ -63,38 +65,61 @@ async fn receiver() -> (
     (url, rx)
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn sparkplug_readings_reach_the_webhook_as_point_value_and_time() {
+/// The recording (address, quality, sealed payload per line) sealed as the host seals a
+/// source's readings, delivered by the webhook; each body's readable part, in order.
+async fn delivered(recording: &str, encrypted: bool) -> Vec<serde_json::Value> {
     let log = LogId::raw(EdgeId::new("example-edge").unwrap());
     let mut chain = Chain::new(log.clone());
-    let envelopes: Vec<_> = RECORDING
+    let envelopes: Vec<_> = recording
         .lines()
         .map(|line| {
-            let (address, payload) = line.split_once('\t').unwrap();
-            let before_birth = payload.contains("no_birth_seen");
-            chain
-                .append(Record::RawPayload(RawReading {
-                    channel: SourceChannel {
-                        device: DeviceId::new("example-broker").unwrap(),
-                        adapter: "native-mqtt-in".into(),
-                        address: ChannelAddress::new(address).unwrap(),
-                        encoding: PayloadEncoding::Json,
-                    },
-                    payload: payload.as_bytes().to_vec().into(),
-                    run: RunId::new(1),
-                    t_wall: TimestampMs::new(1_700_000_000_500),
-                    t_mono: MonoNs::new(0),
-                    t_origin: Some(TimestampMs::new(1_700_000_000_000)),
-                    source_id: None,
-                    source_quality: before_birth.then_some(SourceQuality {
-                        class: QualityClass::Uncertain,
-                        native: None,
-                    }),
-                    late: None,
-                }))
-                .unwrap()
+            let mut parts = line.splitn(3, '\t');
+            let (address, quality, payload) = (
+                parts.next().unwrap(),
+                parts.next().unwrap(),
+                parts.next().unwrap(),
+            );
+            let reading = Record::RawPayload(RawReading {
+                channel: SourceChannel {
+                    device: DeviceId::new("example-broker").unwrap(),
+                    adapter: "native-mqtt-in".into(),
+                    address: ChannelAddress::new(address).unwrap(),
+                    encoding: PayloadEncoding::Json,
+                },
+                payload: payload.as_bytes().to_vec().into(),
+                run: RunId::new(1),
+                t_wall: TimestampMs::new(1_700_000_000_500),
+                t_mono: MonoNs::new(0),
+                t_origin: Some(TimestampMs::new(1_700_000_000_000)),
+                source_id: None,
+                source_quality: quality.parse::<u8>().ok().map(|q| SourceQuality {
+                    class: QualityClass::from_code(q).unwrap(),
+                    native: None,
+                }),
+                late: None,
+            });
+            if encrypted {
+                // Stored as another record (as an Encrypted one is), opened by the host.
+                let stored = kyubi_core::testing::sample_records(1..2).remove(0);
+                chain.append(stored).unwrap().opened(reading)
+            } else {
+                chain.append(reading).unwrap()
+            }
         })
         .collect();
+    // Through the process boundary as the host sends it: sealed bytes, opened records beside.
+    let (bytes, old) = kyubi_adapter_contract::adapter_sink::to_delivery(&envelopes);
+    let opened = kyubi_adapter_contract::adapter_sink::opened_of(&envelopes);
+    assert_eq!(opened.len(), if encrypted { envelopes.len() } else { 0 });
+    let evidence: Vec<String> = envelopes
+        .iter()
+        .map(|e| kyubi_fs::hex::encode(&e.to_bytes()))
+        .collect();
+    let envelopes = kyubi_adapter_contract::adapter_sink::with_opened(
+        kyubi_adapter_contract::adapter_sink::decode_delivery(&bytes, &old).unwrap(),
+        &opened,
+    )
+    .unwrap();
     let (url, mut bodies) = receiver().await;
     let mut settings: SetupDraft = native_webhook::DOCUMENTS
         .declaration()
@@ -112,32 +137,97 @@ async fn sparkplug_readings_reach_the_webhook_as_point_value_and_time() {
         .await
         .unwrap();
     sink.deliver(envelopes).await.unwrap();
-    let mut got = Vec::new();
-    for _ in 0..RECORDING.lines().count() {
+    let mut out = Vec::new();
+    for _ in 0..recording.lines().count() {
         let body = bodies.recv().await.unwrap();
-        let r = &body["readable"];
-        assert_eq!(r["source_time_ms"], 1_700_000_000_000_i64, "{body}");
-        got.push((
-            r["point"].as_str().unwrap().to_owned(),
-            r["value_type"].clone(),
-            [&r["value_f64"], &r["value_bool"], &r["value_i64"]]
+        assert_eq!(
+            body["readable"]["source_time_ms"], 1_700_000_000_000_i64,
+            "{body}"
+        );
+        let text = body.to_string();
+        assert!(
+            evidence.iter().any(|e| text.contains(e.as_str())),
+            "the evidence is the sealed original: {body}"
+        );
+        out.push(body["readable"].clone());
+    }
+    out
+}
+
+/// Point, value type, value and quality of each readable part.
+fn shown(
+    readable: &[serde_json::Value],
+) -> Vec<(
+    String,
+    serde_json::Value,
+    serde_json::Value,
+    serde_json::Value,
+)> {
+    readable
+        .iter()
+        .map(|r| {
+            (
+                r["point"].as_str().unwrap().to_owned(),
+                r["value_type"].clone(),
+                [
+                    &r["value_f64"],
+                    &r["value_bool"],
+                    &r["value_i64"],
+                    &r["value_text"],
+                ]
                 .into_iter()
                 .find(|v| !v.is_null())
                 .cloned()
                 .unwrap_or_default(),
-            r["quality"].clone(),
-        ));
-    }
+                r["quality"].clone(),
+            )
+        })
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sparkplug_readings_reach_the_webhook_as_point_value_and_time() {
     let p = |k: &str| format!("EXAMPLE/Edge1/Line1/{k}");
     use serde_json::json;
     assert_eq!(
-        got,
+        shown(&delivered(WITH_BIRTHS, false).await),
         [
-            (p("Temp"), json!("f64"), json!(21.5), json!(2)),
+            (p("Temp"), json!("f64"), json!(21.5), json!(null)),
             (p("Temp"), json!("f64"), json!(21.75), json!(null)),
             (p("Running"), json!("bool"), json!(true), json!(null)),
             (p("Count"), json!("i64"), json!(40), json!(null)),
             (p("Count"), json!("i64"), json!(41), json!(null)),
         ]
+    );
+}
+
+/// DDATA only, never a birth (Kyubi joined a running edge node): every value present.
+#[tokio::test(flavor = "multi_thread")]
+async fn ddata_without_any_birth_reaches_the_webhook_with_its_values() {
+    let p = |k: &str| format!("EXAMPLE/Edge2/Mixer/Area1/Tank1/{k}");
+    use serde_json::json;
+    assert_eq!(
+        shown(&delivered(DDATA_ONLY, false).await),
+        [
+            (p("Level"), json!("f64"), json!(3.9568), json!(null)),
+            (p("Speed"), json!("i64"), json!(1450), json!(1)),
+            (p("Running"), json!("bool"), json!(true), json!(null)),
+            (p("Mode"), json!("text"), json!("auto"), json!(null)),
+        ]
+    );
+}
+
+/// Encryption at rest on: the host opens each record for the output; the readable values are
+/// the same as with it off, and the evidence stays the encrypted original.
+#[tokio::test(flavor = "multi_thread")]
+async fn with_encryption_at_rest_the_webhook_still_carries_values() {
+    assert_eq!(
+        shown(&delivered(DDATA_ONLY, true).await),
+        shown(&delivered(DDATA_ONLY, false).await)
+    );
+    assert!(
+        shown(&delivered(DDATA_ONLY, true).await)
+            .iter()
+            .all(|r| !r.2.is_null())
     );
 }

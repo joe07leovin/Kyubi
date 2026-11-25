@@ -894,6 +894,11 @@
     {
       "id": "hot-tank",
       "operation": "rule"
+    },
+    {
+      "from_ms": 1000,
+      "operation": "rule_moment",
+      "to_ms": 61000
     }
   ],
   "readings": {
@@ -940,6 +945,41 @@
     },
     "total": 2
   },
+  "register_change": {
+    "candidate": {
+      "digest": "abababababababababababababababababababababababababababababababab",
+      "id": "registers.change.abababababababababababababababababababababababababababababababab.3"
+    },
+    "register": {
+      "name": "Voltage L1-N",
+      "point": "input/0/float32/ABCD unit V"
+    },
+    "resource": "model"
+  },
+  "register_map": {
+    "more": 0,
+    "packs": [
+      "EXAMPLE-EM3"
+    ],
+    "proposals": [
+      {
+        "document": "EXAMPLE-EM3 registers.xlsx",
+        "id": "abababababababababababababababababababababababababababababababab.3",
+        "name": "Voltage L1-N",
+        "place": "sheet EXAMPLE, row 3",
+        "point": "input/0/float32/CDAB unit V",
+        "reading": {
+          "address": "1/input/0/float32/CDAB",
+          "at_ms": 1800000000000,
+          "quality": "good",
+          "source": "EXAMPLE-meter",
+          "unit": "V",
+          "value": "230.1"
+        },
+        "state": "proposed"
+      }
+    ]
+  },
   "relationships": {
     "has_part": [
       {
@@ -955,6 +995,10 @@
     "is_a": [
       "centrifugal pump",
       "pump"
+    ],
+    "kinds": [
+      "centrifugal pump",
+      "tank"
     ],
     "link_kinds": [
       {
@@ -986,6 +1030,24 @@
       "level": "equipment",
       "measures": 1
     },
+    "outputs": [
+      {
+        "id": "plant-db",
+        "kind_views": [
+          [
+            "centrifugal pump",
+            "plant_kind_centrifugal_pump"
+          ],
+          [
+            "tank",
+            "plant_kind_tank"
+          ]
+        ],
+        "layout": "context",
+        "register": "plant_point_register",
+        "table": "plant"
+      }
+    ],
     "part_of": [
       {
         "children": 0,
@@ -1142,6 +1204,50 @@
         "this_site": true
       }
     ],
+    "tests": [
+      {
+        "case": {
+          "expect": "fires",
+          "name": "night shift overheat",
+          "readings": [
+            {
+              "adapter": "modbus",
+              "address": "40001",
+              "at_ms": 1000,
+              "device": "tank-plc",
+              "encoding": "f32be",
+              "value": "82.5"
+            }
+          ],
+          "why": "TK-201 ran hot on 12 March and nobody was told"
+        },
+        "fired_at_ms": [
+          1000
+        ],
+        "note": null,
+        "outcome": "passed"
+      },
+      {
+        "case": {
+          "expect": "quiet",
+          "name": "night shift overheat",
+          "readings": [
+            {
+              "adapter": "modbus",
+              "address": "40001",
+              "at_ms": 1000,
+              "device": "tank-plc",
+              "encoding": "f32be",
+              "value": "82.5"
+            }
+          ],
+          "why": "TK-201 ran hot on 12 March and nobody was told"
+        },
+        "fired_at_ms": [],
+        "note": "the site's model is not in the readings Kyubi keeps yet",
+        "outcome": "not_run"
+      }
+    ],
     "then": [
       {
         "detail": "TK-201 temperature",
@@ -1219,8 +1325,42 @@
       "sites": [
         "Dublin bottling"
       ]
+    },
+    {
+      "change": "tests",
+      "tests": [
+        {
+          "expect": "fires",
+          "name": "night shift overheat",
+          "readings": [
+            {
+              "adapter": "modbus",
+              "address": "40001",
+              "at_ms": 1000,
+              "device": "tank-plc",
+              "encoding": "f32be",
+              "value": "82.5"
+            }
+          ],
+          "why": "TK-201 ran hot on 12 March and nobody was told"
+        }
+      ],
+      "version": 2
     }
   ],
+  "rule_moment": {
+    "readings": [
+      {
+        "adapter": "modbus",
+        "address": "40001",
+        "at_ms": 1000,
+        "device": "tank-plc",
+        "encoding": "f32be",
+        "value": "82.5"
+      }
+    ],
+    "truncated": true
+  },
   "rules": {
     "items": [
       {
@@ -1686,6 +1826,7 @@
             "test": {
               "at_ms": 3,
               "cause": "connect failed",
+              "field": "endpoint",
               "ok": false,
               "preview": [
                 {
@@ -2085,13 +2226,18 @@
       {
         "distinct": 1,
         "not_shown": 0,
-        "proposed": "the same in every name",
+        "proposal": {
+          "confidence": "medium",
+          "reason": "few values (1): an area",
+          "role": "area"
+        },
         "role": "area",
         "typed": false,
         "values": [
           {
             "count": 298,
             "meaning": "Packing 2",
+            "measure": null,
             "unit": null,
             "value": "PK2"
           }
@@ -2100,13 +2246,14 @@
       {
         "distinct": 186,
         "not_shown": 3,
-        "proposed": null,
+        "proposal": null,
         "role": "equipment",
         "typed": true,
         "values": [
           {
             "count": 64,
             "meaning": "Pump",
+            "measure": null,
             "unit": null,
             "value": "P"
           }
@@ -2115,13 +2262,22 @@
       {
         "distinct": 9,
         "not_shown": 0,
-        "proposed": null,
+        "proposal": {
+          "confidence": "high",
+          "reason": "the last part of every name: what is measured",
+          "role": "signal"
+        },
         "role": "signal",
         "typed": false,
         "values": [
           {
             "count": 120,
             "meaning": "speed",
+            "measure": {
+              "measure": "speed",
+              "reason": "the dictionary reads speed",
+              "unit": "rpm"
+            },
             "unit": "rpm",
             "value": "SPD"
           }

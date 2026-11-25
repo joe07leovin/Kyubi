@@ -16,6 +16,7 @@ fn adapter() -> SetupAdapter {
         label: "Business fixture".into(),
         description: "Read-only fixture adapter".into(),
         fields: vec![SetupField {
+            essential: None,
             draft: None,
             id: "tenant".into(),
             label: "Tenant reference".into(),
@@ -308,6 +309,7 @@ fn typed_defaults_choices_and_references_use_the_common_configure_form() {
     use kyubi_adapter_contract::connection_setup::{SetupOption, SetupValueKind};
     let (mut shell, state) = shell();
     let make = |id: &str, label: &str, kind, default: Option<&str>| SetupField {
+        essential: None,
         draft: None,
         id: id.into(),
         label: label.into(),
@@ -445,7 +447,7 @@ fn a_file_candidate_opens_the_same_form_without_a_successful_test_or_approval() 
 fn long_declared_forms_keep_the_selected_setting_visible_at_both_terminal_sizes() {
     let mut form = adapter();
     form.fields = (0..24)
-        .map(|index| SetupField { draft: None,
+        .map(|index| SetupField { draft: None, essential: None,
             id: format!("setting_{index}"),
             label: format!("Setting {index}"),
             help: format!("Help for setting {index}. This explanation deliberately wraps across several rows so the keyboard actions must stay visible below the status panel."),

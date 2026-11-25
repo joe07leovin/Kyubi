@@ -16,8 +16,8 @@ it('shows exact before and after settings and point changes without exposing ref
   const adapter: AdapterChoice = {
     id: 'device', version: '1', direction: 'in', presentation: null,
     setup: { label: 'Device', description: '', fields: [
-      { id: 'address', label: 'Endpoint', help: '', required: true, max_bytes: 64, default: null, draft: null, kind: { type: 'text' } },
-      { id: 'key', label: 'Key', help: '', required: true, max_bytes: 64, default: null, draft: null, kind: { type: 'text' } },
+      { id: 'address', label: 'Endpoint', help: '', required: true, essential: null, max_bytes: 64, default: null, draft: null, kind: { type: 'text' } },
+      { id: 'key', label: 'Key', help: '', required: true, essential: null, max_bytes: 64, default: null, draft: null, kind: { type: 'text' } },
     ] },
   };
   render(<ConnectionReview next={next} previous={{ values: { address: 'old host', key: 'old reference' }, points: ['old point'] }} adapter={adapter} />);
@@ -42,7 +42,7 @@ it('explains why an existing connection cannot be compared when its active setti
 it('allows an acknowledged draft to be signed when the active settings cannot be read', async () => {
   const connection: DraftConnection = {
     id: 'press', adapter: 'device', version: '1', values: {}, points: ['D:100'],
-    found: [], test: { at_ms: 1, ok: true, cause: null, preview: [] },
+    found: [], test: { at_ms: 1, ok: true, cause: null, field: null, preview: [] },
     replaces: true, certificates: {}, secrets: {},
   };
   const { node, fake } = engineFor({

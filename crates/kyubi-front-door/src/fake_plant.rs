@@ -956,6 +956,17 @@ impl Plant {
                             ],
                         },
                     ],
+                    kinds: vec!["press".into(), "pump".into(), "tank".into()],
+                    outputs: vec![ModelOutputView {
+                        id: "simulated-output".into(),
+                        table: Some("plant".into()),
+                        layout: "context".into(),
+                        register: Some("plant_point_register".into()),
+                        kind_views: ["press", "pump", "tank"]
+                            .into_iter()
+                            .map(|k| (k.to_owned(), format!("plant_kind_{k}")))
+                            .collect(),
+                    }],
                 };
                 state.links.fill(machine.as_str(), &mut view)?;
                 Ok(LookReply::Relationships(Box::new(view)))
@@ -1790,6 +1801,8 @@ impl Plant {
             evidence: &self.tag_evidence,
             settings: &self.syntax,
             view: Self::view(state),
+            hierarchy: &[],
+            measure: &|_| None,
         }
     }
 
@@ -2202,7 +2215,7 @@ impl Plant {
                 direction,
                 id: id.into(),
                 version: "1.0.0".into(),
-                setup: Self::fixture_setup(id, label, description),
+                setup: Self::fixture_setup(id, label, description).with_essentials(),
                 presentation: Some(Self::presentation(direction == Direction::In)),
             })
             .collect(),
@@ -2431,6 +2444,8 @@ impl Plant {
                             at_ms: self.settings.at_ms,
                             ok,
                             cause: (!ok).then(|| "connect failed: connection refused".into()),
+                            // The simulated refusal is about the address.
+                            field: (!ok).then(|| "host".into()),
                             settings: Self::setup_view(&state)?,
                             preview: if ok {
                                 ["D:100", "D:101"]

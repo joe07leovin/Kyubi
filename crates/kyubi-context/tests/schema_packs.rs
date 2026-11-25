@@ -383,3 +383,31 @@ fn presentation_cannot_reference_missing_fields_or_overwrite_source_identity() {
         );
     }
 }
+
+/// ISA-95's enterprise and process unit are optional levels: a machine named straight under its
+/// area (EXAMPLE values) resolves without them, and they are left out of the topic with their
+/// separators; a required level still refuses.
+#[test]
+fn optional_levels_are_left_out_of_the_path_and_topic() {
+    use kyubi_context_contract::context::ContextResolver as _;
+    let engine = catalog().select(&selection("isa95")).unwrap();
+    let mut fields = std::collections::BTreeMap::from([
+        ("site".to_owned(), "Example Plant".to_owned()),
+        ("area".to_owned(), "AREA3".to_owned()),
+        ("equipment".to_owned(), "DEV1".to_owned()),
+        ("signal".to_owned(), "frequency".to_owned()),
+    ]);
+    let resolved = engine.resolve(&fields, "raw").unwrap();
+    assert!(!resolved.topic.contains("//") && !resolved.topic.starts_with('/'));
+    assert_eq!(resolved.topic.matches('/').count(), 3, "{}", resolved.topic);
+    fields.insert("unit".into(), "U200".into());
+    let with_unit = engine.resolve(&fields, "raw").unwrap();
+    assert_eq!(
+        with_unit.topic.matches('/').count(),
+        4,
+        "{}",
+        with_unit.topic
+    );
+    fields.remove("area");
+    assert!(engine.resolve(&fields, "raw").is_err());
+}

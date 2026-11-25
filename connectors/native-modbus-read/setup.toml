@@ -1,0 +1,45 @@
+device_identity = [{ field = "endpoint", kind = "network_host" }]
+id = "native-modbus-read"
+label = "Modbus read-only source"
+description = "Reads Modbus TCP devices and Modbus RTU devices behind a TCP gateway; read functions only, no device writes"
+actions = []
+
+[[fields]]
+id = "endpoint"
+label = "Endpoint"
+help = "Modbus TCP device or RTU gateway, host:port"
+required = true
+max_bytes = 4096
+default = "127.0.0.1:502"
+
+[[fields]]
+id = "framing"
+label = "Framing"
+help = "tcp (Modbus TCP, MBAP header) or rtu-over-tcp (RTU frames with CRC through a transparent gateway)"
+required = true
+max_bytes = 32
+default = "tcp"
+
+[[fields]]
+id = "points"
+label = "Points"
+help = "JSON array of unit/table/register/type[/order]: 1/holding/100/float32/CDAB; tables coil, discrete, holding, input; types bool, bit0..bit15, int16, uint16, int32, uint32, int64, uint64, float32, float64, stringN; orders ABCD, CDAB, BADC, DCBA"
+required = true
+max_bytes = 65536
+default = "[\"1/holding/0/uint16\"]"
+
+[[fields]]
+id = "groups"
+label = "Polling groups"
+help = "JSON array of {\"every_ms\": n, \"points\": [...]}: points read no more often than every_ms; other points every host poll"
+required = false
+max_bytes = 65536
+default = "[]"
+
+[[fields]]
+id = "probe"
+label = "Probe range"
+help = "Optional unit/table/start/count read a few rounds at a bounded pace during Browse, to find registers and propose their types; read-only"
+required = false
+max_bytes = 64
+default = ""

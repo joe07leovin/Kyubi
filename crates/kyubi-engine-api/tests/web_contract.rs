@@ -54,7 +54,7 @@ fn samples() -> serde_json::Value {
         secrets: BTreeMap::from([("password".to_owned(), DraftChange { by: "engineer".into(), at_ms: 2 })]),
         points: vec!["D:100".into()],
         found: vec![FoundPoint { channel: serde_json::from_value(serde_json::json!({"protocol": {"namespace": "fixture"}, "address": "D:100", "encoding": "u16be"})).unwrap(), name: Some("TT100".into()), group: Some("Words".into()), path: vec!["Words".into()], details: [("latest".to_owned(), "1250".to_owned()), ("table rows".to_owned(), "about 30".to_owned())].into() }],
-        test: Some(DraftTest { at_ms: 3, ok: false, cause: Some("connect failed".into()), settings: digest(), preview: vec![kyubi_engine_api::SeenReading { address: "readings/1/temperature".into(), value: "21.5".into(), at_ms: 3 }] }),
+        test: Some(DraftTest { at_ms: 3, ok: false, cause: Some("connect failed".into()), field: Some("endpoint".into()), settings: digest(), preview: vec![kyubi_engine_api::SeenReading { address: "readings/1/temperature".into(), value: "21.5".into(), at_ms: 3 }] }),
     };
     let page = |items: serde_json::Value| serde_json::json!({ "items": items, "next": "10" });
     let tag = TagRef {
@@ -199,7 +199,25 @@ fn samples() -> serde_json::Value {
         LookQuery::Rule {
             id: name("hot-tank"),
         },
+        LookQuery::RuleMoment {
+            from_ms: 1_000,
+            to_ms: 61_000,
+        },
     ];
+    let test_reading = RuleTestReading {
+        device: "tank-plc".into(),
+        adapter: "modbus".into(),
+        address: "40001".into(),
+        encoding: "f32be".into(),
+        at_ms: 1_000,
+        value: "82.5".into(),
+    };
+    let test_case = RuleTestCase {
+        name: "night shift overheat".into(),
+        why: "TK-201 ran hot on 12 March and nobody was told".into(),
+        readings: vec![test_reading.clone()],
+        expect: RuleTestExpect::Fires,
+    };
     let summary = RuleSummary {
         id: "hot-tank".into(),
         name: "Hot tank".into(),
@@ -232,6 +250,23 @@ fn samples() -> serde_json::Value {
         only_if: vec![],
         then: vec![card("raise a flag: high temperature")],
         would_have_fired: None,
+        tests: vec![
+            RuleTestResult {
+                case: test_case.clone(),
+                outcome: RuleTestOutcome::Passed,
+                fired_at_ms: vec![1_000],
+                note: None,
+            },
+            RuleTestResult {
+                case: RuleTestCase {
+                    expect: RuleTestExpect::Quiet,
+                    ..test_case.clone()
+                },
+                outcome: RuleTestOutcome::NotRun,
+                fired_at_ms: vec![],
+                note: Some("the site's model is not in the readings Kyubi keeps yet".into()),
+            },
+        ],
         proposed: Some(RuleProposed {
             version: 2,
             asked: "Flag tank TK-201 above 85 degrees Celsius".into(),
@@ -342,7 +377,7 @@ fn samples() -> serde_json::Value {
             digest: digest(),
         },
         "link_draft": LinkDraftView { from: PlantNode { id: name("n1"), label: "P-101".into(), level: Some("equipment".into()), class: Some("pump".into()), children: 0, measures: 1 }, relation: "feeds".into(), word: "feeds".into(), to: PlantNode { id: name("n5"), label: "Tank 2".into(), level: Some("equipment".into()), class: Some("tank".into()), children: 0, measures: 1 } },
-        "link_change": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name("relationships"), digest: digest() }, edit: None, relationship: Some(RelationshipChange::ProposeRelationship { from: name("n1"), relation: "feeds".into(), to: name("n5"), why: "the drawing shows the line".into() }) },
+        "link_change": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name("relationships"), digest: digest() }, edit: None, relationship: Some(RelationshipChange::ProposeRelationship { from: name("n1"), relation: "feeds".into(), to: name("n5"), why: "the drawing shows the line".into() }), register: None },
         "link_decision": RelationshipChange::DecideRelationship { proposal: name("l1"), approve: true },
         "link_removal": RelationshipChange::RemoveRelationship { from: name("n1"), relation: "feeds".into(), to: name("n5"), why: "the line was cut".into() },
         "relationships": RelationshipsView {
@@ -365,6 +400,8 @@ fn samples() -> serde_json::Value {
                 ModelTableView { entity: "asset".into(), columns: vec!["kind".into(), "label".into(), "level".into()], references: vec![] },
                 ModelTableView { entity: "part".into(), columns: vec!["child".into(), "parent".into()], references: vec![("child".into(), "asset".into()), ("parent".into(), "asset".into())] },
             ],
+            kinds: vec!["centrifugal pump".into(), "tank".into()],
+            outputs: vec![ModelOutputView { id: "plant-db".into(), table: Some("plant".into()), layout: "context".into(), register: Some("plant_point_register".into()), kind_views: vec![("centrifugal pump".into(), "plant_kind_centrifugal_pump".into()), ("tank".into(), "plant_kind_tank".into())] }],
         },
         "measures": MeasuresView { machine: None, view: digest(), node: PlantNode { id: name("n1"), label: "Press 1".into(), level: None, class: None, children: 0, measures: 1 }, parent: None, total: 1, page: Page { items: vec![MeasureView { tag: tag.clone(), measure: "oil temperature".into(), kind: Some("reading".into()), unit: Some("degC".into()), reading: Some(ReadingView { source: Some("press-1".into()), address: Some("D:100".into()), point: "press-1 D:100".into(), meaning: None, value: Some("41".into()), unit: Some("degC".into()), quality: Some("good".into()), at_ms: Some(1), gap: None, unconfirmed: false, parts: vec![] }) }], next: None } },
         "name_groups": NameGroupsView {
@@ -388,7 +425,7 @@ fn samples() -> serde_json::Value {
         },
         "unknown_words": page(serde_json::to_value(vec![UnknownWord { column: "Machine type".into(), word: "glorbinator".into() }]).unwrap()),
         "queries": queries,
-        "change": ContextChange { resource: ContextResource::Mapping, candidate: Artifact { id: name("mapping"), digest: digest() }, edit: Some(edits[0].clone()), relationship: None },
+        "change": ContextChange { resource: ContextResource::Mapping, candidate: Artifact { id: name("mapping"), digest: digest() }, edit: Some(edits[0].clone()), relationship: None, register: None },
         "edits": edits,
         "tag_pattern": TagPatternView {
             view: digest(),
@@ -398,9 +435,9 @@ fn samples() -> serde_json::Value {
             levels: vec![ColumnView { column: "area".into(), header: "Area".into() }, ColumnView { column: "equipment".into(), header: "Equipment".into() }],
             pattern: name_pattern(),
             positions: vec![
-                PatternColumn { role: "area".into(), proposed: Some("the same in every name".into()), typed: false, distinct: 1, values: vec![PatternValue { value: "PK2".into(), meaning: "Packing 2".into(), count: 298, unit: None }], not_shown: 0 },
-                PatternColumn { role: "equipment".into(), proposed: None, typed: true, distinct: 186, values: vec![PatternValue { value: "P".into(), meaning: "Pump".into(), count: 64, unit: None }], not_shown: 3 },
-                PatternColumn { role: "signal".into(), proposed: None, typed: false, distinct: 9, values: vec![PatternValue { value: "SPD".into(), meaning: "speed".into(), count: 120, unit: Some("rpm".into()) }], not_shown: 0 },
+                PatternColumn { role: "area".into(), typed: false, distinct: 1, values: vec![PatternValue { value: "PK2".into(), meaning: "Packing 2".into(), count: 298, unit: None, measure: None }], not_shown: 0, proposal: Some(PositionProposal { role: "area".into(), reason: "few values (1): an area".into(), confidence: "medium".into() }) },
+                PatternColumn { role: "equipment".into(), typed: true, distinct: 186, values: vec![PatternValue { value: "P".into(), meaning: "Pump".into(), count: 64, unit: None, measure: None }], not_shown: 3, proposal: None },
+                PatternColumn { role: "signal".into(), typed: false, distinct: 9, values: vec![PatternValue { value: "SPD".into(), meaning: "speed".into(), count: 120, unit: Some("rpm".into()), measure: Some(MeasureProposal { measure: "speed".into(), unit: Some("rpm".into()), reason: "the dictionary reads speed".into() }) }], not_shown: 0, proposal: Some(PositionProposal { role: "signal".into(), reason: "the last part of every name: what is measured".into(), confidence: "high".into() }) },
             ],
             total: 1240,
             placed: 0,
@@ -466,8 +503,9 @@ fn samples() -> serde_json::Value {
         ],
         "rules": RulesView { view: digest(), items: vec![summary, RuleSummary { id: "low-level".into(), name: "Low level".into(), state: RuleState::Draft, since_ms: None, summary: "For each tank, flag when level is below 5 %".into(), cross_site: false, waiting: false, waiting_for: Vec::new() }, RuleSummary { id: "pt-205-high".into(), name: "PT-205 high".into(), state: RuleState::Waiting, since_ms: Some(1_800_000_000_000), summary: "Flag PT-205 above 6 bar".into(), cross_site: false, waiting: false, waiting_for: vec!["PT-205".into()] }] },
         "rule": rule,
+        "rule_moment": RuleMomentView { readings: vec![test_reading], truncated: true },
         "rule_changes": [
-            RuleChange::Pause {}, RuleChange::Resume {}, RuleChange::Send { version: 2 }, RuleChange::Discard { version: 2 }, RuleChange::Restore { version: 1 }, RuleChange::Offer { sites: vec!["Dublin bottling".into()] },
+            RuleChange::Pause {}, RuleChange::Resume {}, RuleChange::Send { version: 2 }, RuleChange::Discard { version: 2 }, RuleChange::Restore { version: 1 }, RuleChange::Offer { sites: vec!["Dublin bottling".into()] }, RuleChange::Tests { version: 2, tests: vec![test_case.clone()] },
         ],
         "rule_change": RuleChangeRequest { resource: RuleResource::Rule, candidate: Artifact { id: name("hot-tank"), digest: digest() }, change: RuleChange::Send { version: 2 } },
         "trend": TrendView { series: vec![TrendSeries { signal: SignalRef { source: "press-1".into(), address: "D:100".into() }, width_ms: 60_000, buckets: vec![TrendBucket(1_800_000_000_000, -1.5, 41.25, 20.5, 40.0, 6), TrendBucket(1_800_000_120_000, 2.0, 3.0, 2.5, 3.0, 2)] }] },
@@ -508,7 +546,7 @@ fn samples() -> serde_json::Value {
             indexed: 14,
             index_bytes: 26_880,
         },
-        "document_change": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name(&format!("documents.confirm.{}", "ab".repeat(32))), digest: digest() }, edit: None, relationship: None },
+        "document_change": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name(&format!("documents.confirm.{}", "ab".repeat(32))), digest: digest() }, edit: None, relationship: None, register: None },
         "learning": LearningView { view: digest(), packs: vec![
             LearningPackView { id: "drive-behaviour".into(), label: "Drive behaviour".into(), description: "Normal range per state".into(), kind: "normal-range".into(), inputs: vec!["frequency".into()], state: Some("state".into()), target: None, ranges: vec![LearnedRange { input: "frequency".into(), state: 1, count: 1_200, mean: 49.9, spread: 0.2, low: 49.1, high: 50.6 }], outside: 3, curve: None, samples: 2_400, versions: vec![], last_run: None },
             LearningPackView { id: "pump-curve".into(), label: "Pump curve".into(), description: "Flow against speed".into(), kind: "relation-curve".into(), inputs: vec!["speed".into()], state: None, target: Some("flow".into()), ranges: vec![], outside: 0, curve: Some(LearnedCurve { a: 1.0, b: 2.0, c: 0.02, r2: 0.98, samples: 800, bins: vec![(10.0, 22.0, 40)] }), samples: 800, versions: vec![], last_run: None },
@@ -608,6 +646,39 @@ fn samples() -> serde_json::Value {
         bytes: 25,
         by: "anna".into(),
         at_ms: 1_800_000_000_000
+    });
+    samples["register_map"] = serde_json::json!(RegisterMapView {
+        proposals: vec![RegisterProposalView {
+            id: format!("{}.3", "ab".repeat(32)),
+            name: "Voltage L1-N".into(),
+            point: "input/0/float32/CDAB unit V".into(),
+            document: "EXAMPLE-EM3 registers.xlsx".into(),
+            place: "sheet EXAMPLE, row 3".into(),
+            state: "proposed".into(),
+            reading: Some(RegisterReading {
+                source: "EXAMPLE-meter".into(),
+                address: "1/input/0/float32/CDAB".into(),
+                value: Some("230.1".into()),
+                unit: Some("V".into()),
+                quality: Some("good".into()),
+                at_ms: Some(1_800_000_000_000),
+            }),
+        }],
+        more: 0,
+        packs: vec!["EXAMPLE-EM3".into()],
+    });
+    samples["register_change"] = serde_json::json!(ContextChange {
+        resource: ContextResource::Model,
+        candidate: Artifact {
+            id: name(&format!("registers.change.{}.3", "ab".repeat(32))),
+            digest: digest()
+        },
+        edit: None,
+        relationship: None,
+        register: Some(RegisterEdit {
+            name: "Voltage L1-N".into(),
+            point: "input/0/float32/ABCD unit V".into()
+        }),
     });
     samples["upload_request"] = serde_json::json!(Upload {
         name: "pumps.txt".into(),

@@ -137,3 +137,21 @@ Open for the next owner of this screen:
   architecture, web ok; tests fail only on the known collector test and on
   kyubi-source-process `a_package_that_stops_before_answering…` (passes alone: load). The rename
   commit re-ran kyubi-context, kyubi-sql-sink context_links and the role-screen relationship tests.
+
+## The SQL names on Relationships (Codex: "Relationships Look lacks actual SQL table, foreign key, and view metadata")
+
+Branch main-work/relationships-sql-names (from main-work/source-connect-engine).
+- RelationshipsView.kinds: the machine kinds in the model (a SQL output on the model layout keeps a
+  view per kind).
+- RelationshipsView.outputs: each configured output that writes the model to SQL (a sink with a
+  `layout` setting): its id, base table, layout; for one on the shipped model layout (`context`), the
+  exact point register name and the exact view per kind (`plant_kind_centrifugal_pump`), read from
+  that layout's data file, never from the output's code (the architecture keeps the core off the
+  output packages). Another layout's names are its own: none are claimed.
+- Not given: the current tables' exact names. They carry the entity's shape code, which only the
+  output computes; the screen says "current tables, named by shape". The tables, their columns and
+  their references (the foreign keys) are RelationshipsView.tables, as before.
+- Test: role-screen `an_output_on_the_model_layout_names_its_register_and_a_view_per_kind`.
+- Proof: affected run at 27bb265e (base origin/main-work/test, 113 crates): fmt, clippy,
+  architecture, web ok; tests fail only on the collector NTFS test (fixed on
+  main-work/collector-test-fs).
