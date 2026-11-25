@@ -17,3 +17,18 @@ default = 50
 max = 500
 # Latest rows read per table for SQL outputs.
 rows_per_table = 10
+
+[source]
+# Inbound contracts (a source's names mapped into the central schema).
+# Bytes of one source name; a longer name waits unplaced, refused, and is never read.
+max_name_bytes = 1024
+# Levels one source name may have; a deeper name waits unplaced, refused.
+max_levels = 32
+# Names a person confirmed (one value of a source field to one value of a central part) that
+# one source's contract may hold; a larger proposal is refused whole.
+max_values = 8192
+# Tags with a broken contract one screen lists; the count is always the whole number.
+max_shown = 50
+# The edge schema a source maps in from when its card names none; its fields also say which
+# central part each of the site's own levels is.
+default_edge_schema = "company-tags"

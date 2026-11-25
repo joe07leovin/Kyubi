@@ -1,9 +1,19 @@
 id = "sparkplug-paths"
-version = 1
+version = 2
 title = "Sparkplug B paths (group / edge node / device / metric)"
 directions = ["in", "out"]
 style = "topic"
 template = "{site}/{area}/{machine}/{signal}"
+
+# Inbound: a Sparkplug point's name is group / edge node / device / metric (a metric may have
+# folders, numbered between the device and the metric). Each level is proposed into the part
+# below; a person confirms or changes it.
+[address]
+split = "/"
+head = ["group", "edge_node", "device"]
+tail = ["metric"]
+between = "folder"
+whole = "name"
 
 [[field]]
 name = "metric.value"
@@ -18,3 +28,28 @@ required = true
 name = "metric.quality"
 type = "text"
 from = "quality"
+
+[[field]]
+name = "name"
+type = "text"
+direction = "in"
+[[field]]
+name = "group"
+type = "text"
+from = "site"
+direction = "in"
+[[field]]
+name = "edge_node"
+type = "text"
+from = "area"
+direction = "in"
+[[field]]
+name = "device"
+type = "text"
+from = "machine"
+direction = "in"
+[[field]]
+name = "metric"
+type = "text"
+from = "signal"
+direction = "in"

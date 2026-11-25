@@ -17,6 +17,25 @@ pub struct Settings {
     pub describe_every_ms: u64,
     /// What arrived.
     pub arrived: ArrivedSettings,
+    /// Inbound: how a source's names are read and mapped in.
+    pub source: SourceSettings,
+}
+
+/// Inbound contracts' limits and their one default (`[source]`).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SourceSettings {
+    /// Bytes of one source name read; a longer name waits, refused, never read.
+    pub max_name_bytes: usize,
+    /// Levels one source name may have; a deeper one waits, refused.
+    pub max_levels: usize,
+    /// Confirmed names (value pins) one inbound contract may hold.
+    pub max_values: usize,
+    /// Tags with a broken contract one screen page lists (the count is always whole).
+    pub max_shown: usize,
+    /// The edge schema a source maps in from when its card names none, and the one whose
+    /// fields say which central part each of the site's own levels is.
+    pub default_edge_schema: String,
 }
 
 /// What arrived: shown by default, the most a page may ask for, rows per SQL table.
@@ -52,6 +71,17 @@ impl Settings {
         )
         .map_err(|e| Refused::new(format!("output-mapping settings: {e}")))?;
         let a = &settings.arrived;
+        let s = &settings.source;
+        if s.max_name_bytes == 0
+            || s.max_levels == 0
+            || s.max_values == 0
+            || s.max_shown == 0
+            || s.default_edge_schema.is_empty()
+        {
+            return Err(Refused::new(
+                "output-mapping settings: a [source] limit is 0",
+            ));
+        }
         if settings.max_lines == 0
             || settings.max_bytes == 0
             || settings.max_fields == 0

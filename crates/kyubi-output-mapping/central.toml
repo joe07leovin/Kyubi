@@ -8,6 +8,9 @@ types = ["text", "number", "integer", "time", "ref", "flag"]
 [[group]]
 name = "tree"
 meaning = "Where a thing is: site, area and machine."
+# A source field mapped into the tree is closed by the names a person confirmed: a name not
+# among them (a renamed device) waits unplaced, never makes a new thing by itself.
+closed = true
 [[group]]
 name = "reading"
 meaning = "A value a signal sent, with its unit, quality and time."

@@ -1,4 +1,4 @@
-use crate::{Central, Description, EdgeSchema, Refused, Settings};
+use crate::{Central, Description, Direction, EdgeSchema, Refused, Settings};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -16,13 +16,19 @@ pub struct Line {
     pub by: String,
 }
 
-/// The mapping between Kyubi and one output: the contract. Versioned; each delivery batch
-/// carries `output@version`.
+/// The mapping between Kyubi and one output, or one source: the contract. Versioned; each
+/// delivery batch carries `output@version`. An inbound contract (`direction = "in"`) maps a
+/// source's fields into the central schema with the same lines, read the other way, and may pin
+/// one value of a field to one value of a part (`device=D7` to `machine=P-101`): the names a
+/// person confirmed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Contract {
-    /// The output it is for.
+    /// The output (or, inbound, the source) it is for.
     pub output: String,
+    /// Which way it maps: out of the central schema (the default, left out of the file), or in.
+    #[serde(default, skip_serializing_if = "Direction::is_out")]
+    pub direction: Direction,
     /// Its version: 1 for the first signed contract, one more for each applied change.
     pub version: u32,
     /// The edge schema it maps to, `id@version`.
@@ -69,6 +75,11 @@ impl Contract {
         let mut lines = self.line.clone();
         lines.sort();
         let mut hasher = Sha256::new();
+        // An outbound contract's digest is as it always was; an inbound one says so first.
+        if self.direction == Direction::In {
+            hasher.update(b"in");
+            hasher.update([0]);
+        }
         hasher.update(self.output.as_bytes());
         hasher.update([0]);
         hasher.update(self.base.as_bytes());
@@ -104,6 +115,7 @@ impl Contract {
         let mut line: Vec<Line> = schema
             .field
             .iter()
+            .filter(|f| f.faces(Direction::Out))
             .filter_map(|f| {
                 f.from.as_ref().map(|from| Line {
                     part: from.clone(),
@@ -140,6 +152,7 @@ impl Contract {
         line.sort();
         Self {
             output: output.into(),
+            direction: Direction::Out,
             version: 0,
             base: schema.cite(),
             losses: BTreeSet::new(),
@@ -158,6 +171,9 @@ impl Contract {
         central: &Central,
         settings: &Settings,
     ) -> Result<(), Refused> {
+        if self.direction == Direction::In {
+            return crate::source::check_in(self, schema, central, settings);
+        }
         if self.line.len() > settings.max_lines {
             return Err(Refused::new(format!(
                 "mapping for {}: {} lines, more than max_lines ({})",
@@ -254,7 +270,7 @@ impl Contract {
         settings: &Settings,
     ) -> Result<Proposal, Refused> {
         if let Some(c) = current
-            && c.output != proposed.output
+            && (c.output != proposed.output || c.direction != proposed.direction)
         {
             return Err(Refused::new("mapping: proposed for another output"));
         }

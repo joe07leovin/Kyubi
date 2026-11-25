@@ -11,6 +11,9 @@
 //! - **Drift** ([`drift`]): checked before each batch; a broken contract pauses only that output.
 //! - **Fit** ([`fit`]): takes everything, loses parts, or can't take it.
 //! - **What arrived** ([`Arrived`]) and the **schema-only export review** ([`export`]).
+//! - **Inbound** ([`Inbound`], [`propose_source`]): a source's names mapped into the central
+//!   schema by the same contract, read the other way; a changed shape or a renamed thing waits
+//!   unplaced with "contract broken: ...", every other tag keeps flowing.
 //!
 //! No adapter, field name or limit is in code: the central schema is a shipped file, edge schemas
 //! and cards are pack data, limits are `config/output-mapping.toml`.
@@ -25,6 +28,7 @@ mod edge;
 mod export;
 mod fit;
 mod settings;
+mod source;
 mod view;
 
 pub use arrived::{Arrived, Page};
@@ -33,10 +37,13 @@ pub use central::{Central, Group, Part};
 pub use contract::{Change, Contract, Line, Proposal};
 pub use describe::{Description, FieldDesc};
 pub use drift::{Break, Gate, Next, drift};
-pub use edge::{Direction, Discover, EdgeField, EdgeSchema, Library};
+pub use edge::{Address, Direction, Discover, EdgeField, EdgeSchema, Library};
 pub use export::{Exported, export};
 pub use fit::{Fit, fit};
-pub use settings::Settings;
+pub use settings::{Settings, SourceSettings};
+pub use source::{
+    Inbound, Placed, Shape, Sorted, SourceProposal, SourceTag, parts_of, propose_source, schema_id,
+};
 pub use view::{contract_view, fit_view, output_view, with_line};
 
 /// Why a file, mapping or description was refused, in plain words.
@@ -50,5 +57,7 @@ impl Refused {
     }
 }
 
+#[cfg(test)]
+mod source_tests;
 #[cfg(test)]
 mod tests;

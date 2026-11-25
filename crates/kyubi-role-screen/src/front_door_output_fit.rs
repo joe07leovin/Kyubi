@@ -441,6 +441,7 @@ mod tests {
         let settings = kyubi_output_mapping::Settings::shipped().unwrap();
         let contract = Contract {
             output: "test-db".into(),
+            direction: kyubi_output_mapping::Direction::Out,
             version: 1,
             base: "postgres-context@1".into(),
             losses: BTreeSet::new(),

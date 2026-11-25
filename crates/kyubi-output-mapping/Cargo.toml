@@ -1,6 +1,6 @@
 [package]
 name = "kyubi-output-mapping"
-description = "Output fit and mapping: the fixed central schema, edge schemas as pack data, what each output card accepts, the mapping as a sealed and versioned contract, target self-description, drift before each batch, the fit check, what arrived, and the schema-only export review. No adapter, field or limit in code."
+description = "Output and source mapping (inbound and outbound): the fixed central schema, edge schemas as pack data, what each output card accepts, the mapping as a sealed and versioned contract, target self-description, drift before each batch, the fit check, what arrived, and the schema-only export review. No adapter, field or limit in code."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

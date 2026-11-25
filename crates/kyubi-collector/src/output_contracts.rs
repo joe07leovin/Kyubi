@@ -185,6 +185,7 @@ mod tests {
         std::fs::create_dir_all(dir.path().join(FOLDER)).unwrap();
         let contract = Contract {
             output: "x".into(),
+            direction: kyubi_output_mapping::Direction::Out,
             version: 1,
             base: "no-such-schema@1".into(),
             losses: BTreeSet::new(),

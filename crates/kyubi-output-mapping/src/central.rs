@@ -12,6 +12,11 @@ pub struct Group {
     pub name: String,
     /// What it is, in plain words.
     pub meaning: String,
+    /// Its parts name things (where a thing is): a source field mapped into one is closed by
+    /// the names a person confirmed, so a name not among them waits unplaced (a renamed
+    /// device) instead of making a new thing.
+    #[serde(default)]
+    pub closed: bool,
 }
 
 /// One part of the central schema (`site`, `value`, `parent`, ...).
@@ -91,6 +96,14 @@ impl Central {
     /// Every part.
     pub fn parts(&self) -> impl Iterator<Item = &Part> {
         self.parts.values()
+    }
+
+    /// Whether `part`'s group is closed (see [`Group::closed`]).
+    #[must_use]
+    pub fn closed(&self, part: &str) -> bool {
+        self.part(part)
+            .and_then(|p| self.groups.iter().find(|g| g.name == p.group))
+            .is_some_and(|g| g.closed)
     }
 
     /// Whether `name` is a group.

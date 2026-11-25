@@ -1,21 +1,30 @@
 use crate::{Central, Refused, Settings};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 /// Which way an edge schema is used.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Direction {
     /// How data arrives: mapped into the central schema.
     In,
     /// How data leaves: mapped out of the central schema.
+    #[default]
     Out,
+}
+
+impl Direction {
+    /// Whether this is [`Direction::Out`] (a contract's default, left out of its file).
+    #[must_use]
+    pub fn is_out(&self) -> bool {
+        *self == Self::Out
+    }
 }
 
 /// One field of an edge schema: its name on the edge side, its central type, and the central
 /// part it is proposed from.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EdgeField {
     /// The field's name on the edge side (`reading.value`, `Equipment.Code`, `payload.time`).
@@ -29,10 +38,57 @@ pub struct EdgeField {
     /// A field the output can't do without: an unmapped required field is "can't take it".
     #[serde(default)]
     pub required: bool,
+    /// The one way this field is used (a level of a source's address is `in` only); none for
+    /// both. An outbound proposal and fit leave `in`-only fields out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direction: Option<Direction>,
+}
+
+impl EdgeField {
+    /// Whether the field is used in `direction`.
+    #[must_use]
+    pub fn faces(&self, direction: Direction) -> bool {
+        self.direction.is_none_or(|d| d == direction)
+    }
+}
+
+/// How a source's addresses (its tag names) read as levels, for an edge schema used inbound:
+/// split at a separator into levels named from the left (`head`), from the right (`tail`) and
+/// numbered between, or cut at signs that start each level (`marks`, IEC 81346 style). A
+/// source's own shape, once confirmed, names every level in order (`levels`): a name with
+/// another number of levels does not fit its contract. Names only, read from the pack.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Address {
+    /// The separator between levels; empty with `marks`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub split: String,
+    /// Names of the leading levels, from the left.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub head: Vec<String>,
+    /// Names of the trailing levels, from the right.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tail: Vec<String>,
+    /// The name levels between head and tail take, numbered from 1 (`folder1`); none numbers
+    /// them by position alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub between: Option<String>,
+    /// A source's own shape: every level, in order (set by a confirmed proposal).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub levels: Vec<String>,
+    /// A sign that starts a level, and the level it starts (instead of `split`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub marks: BTreeMap<String, String>,
+    /// Levels that must hold one value (a namespace).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub fixed: BTreeMap<String, String>,
+    /// The field that holds the whole name: what a name with no shape (a messy name, a name
+    /// from a document) is mapped by.
+    pub whole: String,
 }
 
 /// An edge schema: a two-way profile to the central schema, pack data, versioned.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EdgeSchema {
     /// Its id (`postgres-context`, `sparkplug-paths`).
@@ -46,15 +102,18 @@ pub struct EdgeSchema {
     /// The shape (`tables`, `topic`, `path`, `series`, `cards`); names only, read from the pack.
     pub style: String,
     /// A topic or path template; every `{name}` is a central part.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub template: Option<String>,
     /// Native type names of the target and the central type each reads as (information_schema
     /// `data_type`, a REST catalog's attribute types).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub native: BTreeMap<String, String>,
     /// How a REST catalog describes itself (paths and keys), for targets that can.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub discover: Option<Discover>,
+    /// How a source's addresses read as levels, for a schema used inbound.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<Address>,
     /// Its fields.
     #[serde(default)]
     pub field: Vec<EdgeField>,
@@ -62,7 +121,7 @@ pub struct EdgeSchema {
 
 /// How to read a REST catalog's own description of itself: the paths the output asks, and
 /// the keys of its answers. Data in the edge schema; no vendor in code.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Discover {
     /// The path of the class list.
@@ -107,7 +166,7 @@ impl EdgeSchema {
         Ok(schema)
     }
 
-    fn check(&self, central: &Central, settings: &Settings) -> Result<(), Refused> {
+    pub(crate) fn check(&self, central: &Central, settings: &Settings) -> Result<(), Refused> {
         let id = &self.id;
         if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
             return Err(Refused::new(
@@ -154,6 +213,9 @@ impl EdgeSchema {
                     "edge schema {id}: native type reads as unknown {kind}"
                 )));
             }
+        }
+        if let Some(address) = &self.address {
+            crate::source::check_address(self, address, settings)?;
         }
         if let Some(template) = &self.template {
             for name in placeholders(template)? {
