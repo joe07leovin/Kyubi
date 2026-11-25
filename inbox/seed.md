@@ -28,3 +28,8 @@
 
 ## 2026-11-25 22:48 START M1 SQL destination batching
 - Tracing delivery, transaction boundaries and the before/after load fixture for known-holes 22.
+
+## 2026-11-25 22:54 COMPLETE main-work/sql-destination-batching dd37b391
+- PostgreSQL, MySQL and SQL Server group parameterized writes under destination row/time limits. Failed bulk writes restart only after confirmed rollback. Replay conflicts take the ordered evidence path.
+- Added before/after SQLite load test with 250 microsecond simulated request latency, request counts, evidence conflict and replay checks.
+- queued on the mini; measured rows/s and AFFECTED RUN pending.
