@@ -216,7 +216,7 @@ impl Submission {
                 PayloadKind::Bytes => "bytes",
             }
             .into(),
-            payload_hex: kyubi_fs::hex::encode(&self.payload),
+            payload_hex: kyubi_hex::encode(&self.payload),
             content_digest: self.content_digest.to_string(),
         };
         let bytes =

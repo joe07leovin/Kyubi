@@ -402,7 +402,7 @@ impl Ports {
                     p.paths.get(from).ok_or(api::Error::NotFound)?.clone(),
                     p.paths.get(to).ok_or(api::Error::NotFound)?.clone(),
                 );
-                let id = kyubi_fs::hex::encode(
+                let id = kyubi_hex::encode(
                     &Sha256::digest(format!(
                         "{relation}\t{}\t{}\t{by}\t{now}\t{remove}",
                         key(&from),

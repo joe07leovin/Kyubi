@@ -368,7 +368,7 @@ fn is_unsure(row: &RawMappingRow) -> bool {
 
 fn node_id(path: &str) -> Result<api::Name, api::Error> {
     let hash = Sha256::digest(path.as_bytes());
-    api::Name::new(format!("n{}", kyubi_fs::hex::encode(&hash[..12])))
+    api::Name::new(format!("n{}", kyubi_hex::encode(&hash[..12])))
 }
 
 /// Each node's path in the model, as (level, segment) pairs from the outermost.
@@ -2642,7 +2642,7 @@ impl Ports {
             ),
         };
         let bytes = kyubi_mapping_csv::write_mapping_with_metadata(&schema, rows, Some(&metadata))?;
-        let folder = kyubi_fs::hex::encode(key.as_ref());
+        let folder = kyubi_hex::encode(key.as_ref());
         let dir = kyubi_collector::state::dir(&self.config)
             .join("front-door-drafts")
             .join(folder);
@@ -3040,7 +3040,7 @@ impl Ports {
         };
         let by = caller.person.as_ref().ok_or(api::Error::Unauthorized)?;
         let bytes = std::fs::read(draft).map_err(|e| fail(e.into()))?;
-        let mapping: String = kyubi_fs::hex::encode(&Sha256::digest(&bytes));
+        let mapping: String = kyubi_hex::encode(&Sha256::digest(&bytes));
         let records = kyubi_context::names_confirmed::NamesConfirmed::parts(
             by.as_str(),
             (self.now)().get(),

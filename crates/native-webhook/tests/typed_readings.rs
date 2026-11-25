@@ -113,7 +113,7 @@ async fn delivered(recording: &str, encrypted: bool) -> Vec<serde_json::Value> {
     assert_eq!(opened.len(), if encrypted { envelopes.len() } else { 0 });
     let evidence: Vec<String> = envelopes
         .iter()
-        .map(|e| kyubi_fs::hex::encode(&e.to_bytes()))
+        .map(|e| kyubi_hex::encode(&e.to_bytes()))
         .collect();
     let envelopes = kyubi_adapter_contract::adapter_sink::with_opened(
         kyubi_adapter_contract::adapter_sink::decode_delivery(&bytes, &old).unwrap(),

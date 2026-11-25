@@ -89,7 +89,7 @@ pub fn admit(
     let Some(scanner) = scanner else {
         return Ok(Admitted::NotScanned);
     };
-    let digest: String = kyubi_fs::hex::encode(&Sha256::digest(bytes));
+    let digest: String = kyubi_hex::encode(&Sha256::digest(bytes));
     let held = place(quarantine, "held", &digest)?;
     kyubi_fs::save(&held, bytes).with_context(|| format!("cannot hold {name} in quarantine"))?;
     match scanner.scan(bytes) {

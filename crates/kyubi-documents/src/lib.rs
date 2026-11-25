@@ -138,7 +138,7 @@ pub struct Finding {
 /// A document's identity: the SHA-256 of its bytes, hex. The same bytes are one version.
 pub fn version(bytes: &[u8]) -> String {
     let digest = Sha256::digest(bytes);
-    kyubi_fs::hex::encode(&digest)
+    kyubi_hex::encode(&digest)
 }
 
 /// Why a document is refused: always with a reason, never a crash.

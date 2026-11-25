@@ -13,6 +13,9 @@ pub struct PinnedText {
     pub bytes: NonZeroUsize,
 }
 impl PinnedText {
+    /// Versioned environment envelope for reviewed text files.
+    pub(super) const ENV: &str = "KYUBI_PACKAGE_DATA_V1";
+
     /// Refuse links, changed bytes or unsupported text, without a fallback.
     pub fn read(&self) -> io::Result<String> {
         let meta = std::fs::symlink_metadata(&self.path)?;

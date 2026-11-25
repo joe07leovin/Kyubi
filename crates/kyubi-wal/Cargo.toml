@@ -11,6 +11,7 @@ publish.workspace = true
 test-support = []
 
 [dependencies]
+kyubi-calendar.workspace = true
 kyubi-adapter-contract.workspace = true
 kyubi-fs.workspace = true
 async-trait.workspace = true

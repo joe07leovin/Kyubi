@@ -108,9 +108,9 @@ impl Layouts {
                     return Err(Error::Document("a value table has no byte order"));
                 }
                 for (device, sealed) in &field.values {
-                    let device = kyubi_fs::hex::decode_lower(device)
+                    let device = kyubi_hex::decode_lower(device)
                         .ok_or(Error::Document("layout pattern is not lower-case hex"))?;
-                    let sealed = kyubi_fs::hex::decode_lower(sealed)
+                    let sealed = kyubi_hex::decode_lower(sealed)
                         .ok_or(Error::Document("layout pattern is not lower-case hex"))?;
                     if device.len() != field.bytes
                         || sample::payload(&sample::value(encoding, &sealed)?).is_err()

@@ -235,7 +235,7 @@ pub fn validate(layout: &Layout) -> Result<(), Error> {
 }
 fn signature(row: &Projection) -> Result<String, Error> {
     use sha2::{Digest, Sha256};
-    Ok(kyubi_fs::hex::encode(&Sha256::digest(
+    Ok(kyubi_hex::encode(&Sha256::digest(
         serde_json::to_vec(&row.fields).map_err(crate::failure)?,
     )))
 }

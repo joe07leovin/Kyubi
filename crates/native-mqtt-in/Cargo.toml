@@ -15,6 +15,7 @@ name = "native-mqtt-in"
 path = "src/main.rs"
 
 [dependencies]
+kyubi-hex.workspace = true
 kyubi-adapter-contract.workspace = true
 kyubi-credentials.workspace = true
 kyubi-retry.workspace = true
@@ -25,7 +26,6 @@ kyubi-push-source = { path = "../kyubi-push-source" }
 kyubi-source-process.workspace = true
 kyubi-core.workspace = true
 kyubi-security.workspace = true
-kyubi-fs.workspace = true
 kyubi-process.workspace = true
 async-trait.workspace = true
 bytes.workspace = true

@@ -286,10 +286,10 @@ pub fn data(tag: &Tag) -> Result<serde_json::Value, E> {
                 serde_json::Value::Null
             }
         }
-        _ => serde_json::json!({"raw_hex":kyubi_fs::hex::encode(&tag.value)}),
+        _ => serde_json::json!({"raw_hex":kyubi_hex::encode(&tag.value)}),
     };
     Ok(
-        serde_json::json!({"application_tag":tag.number,"value":value,"wire_hex":kyubi_fs::hex::encode(&tag.value)}),
+        serde_json::json!({"application_tag":tag.number,"value":value,"wire_hex":kyubi_hex::encode(&tag.value)}),
     )
 }
 #[cfg(test)]

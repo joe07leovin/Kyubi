@@ -969,7 +969,7 @@ fn decode_value_with_policy(
     };
     decoded.unwrap_or_else(|| {
         let hex =
-            kyubi_fs::hex::encode(&bytes[..bytes.len().min(policy.opaque_hex_preview_bytes.get())]);
+            kyubi_hex::encode(&bytes[..bytes.len().min(policy.opaque_hex_preview_bytes.get())]);
         let text = if bytes.len() > policy.opaque_hex_preview_bytes.get() {
             format!("0x{hex}... ({} bytes)", bytes.len())
         } else {
@@ -1337,13 +1337,13 @@ pub fn utc_text(time: std::time::SystemTime) -> String {
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
     let (year, month, day, hour, minute, _, _) =
-        kyubi_fs::calendar::parts_ms(secs.saturating_mul(1_000));
+        kyubi_calendar::parts_ms(secs.saturating_mul(1_000));
     format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02} UTC")
 }
 
 /// `2026-10-31 19:01:02.345` (UTC), to the millisecond.
 pub fn time_text(time: TimestampMs) -> String {
-    let (year, month, day, hour, minute, second, millis) = kyubi_fs::calendar::parts_ms(time.get());
+    let (year, month, day, hour, minute, second, millis) = kyubi_calendar::parts_ms(time.get());
     format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}.{millis:03}")
 }
 

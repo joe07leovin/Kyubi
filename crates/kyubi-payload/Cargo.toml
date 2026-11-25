@@ -7,8 +7,9 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+kyubi-hex.workspace = true
+kyubi-calendar.workspace = true
 kyubi-core.workspace = true
-kyubi-fs.workspace = true
 kyubi-history-contract.workspace = true
 kyubi-presentation.workspace = true
 serde.workspace = true

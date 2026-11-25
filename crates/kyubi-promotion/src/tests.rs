@@ -399,7 +399,7 @@ fn a_trust_list_names_keys_by_their_own_ids_and_refuses_anything_else() {
     let (signing, _) = key("unused");
     let public = crate::key::public_of(&signing.pkcs8).unwrap();
     let id = crate::key::id_of(&public);
-    let hex = kyubi_fs::hex::encode(&public);
+    let hex = kyubi_hex::encode(&public);
     let good = format!("keys:\n  - id: {id}\n    public: {hex}\n");
     assert_eq!(
         crate::trust::read(&good, limits()).unwrap().0,

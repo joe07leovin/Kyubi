@@ -98,7 +98,7 @@ fn micro_time() -> String {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default();
     let secs = i64::try_from(now.as_secs()).unwrap_or(0);
-    let (y, m, d) = kyubi_fs::calendar::civil_from_days(secs.div_euclid(86_400));
+    let (y, m, d) = kyubi_calendar::civil_from_days(secs.div_euclid(86_400));
     let t = secs.rem_euclid(86_400);
     format!(
         "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.{:06}Z",

@@ -7,7 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-kyubi-fs.workspace = true
+kyubi-hex.workspace = true
 kyubi-core.workspace = true
 kyubi-profiler.workspace = true
 

@@ -153,7 +153,7 @@ impl Language for PropertyLanguage {
         let sealed: Sealed = serde_json::from_str(model.value.get())?;
         let mut bytes = vec![(VALUES << 4) | 0x0e];
         for v in &sealed.values {
-            let value = kyubi_fs::hex::decode_lower(&v.wire_hex)
+            let value = kyubi_hex::decode_lower(&v.wire_hex)
                 .ok_or(kyubi_clr::Error::Wire("sample hex is not lower-case hex"))?;
             if v.application_tag == 1 {
                 // Booleans carry their value in the tag itself.

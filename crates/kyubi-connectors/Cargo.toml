@@ -36,6 +36,7 @@ tracing-core.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
+syn = { version = "2", features = ["full", "visit"] }
 kyubi-config = { workspace = true, features = ["test-support"] }
 cargo_metadata.workspace = true
 kyubi-process.workspace = true

@@ -256,7 +256,7 @@ mod tests {
             &[(presentation::KEY, CARD)],
         )
         .unwrap();
-        kyubi_fs::hex::encode(&sha2::Sha256::digest(
+        kyubi_hex::encode(&sha2::Sha256::digest(
             std::fs::read(candidate.join("adapter.toml")).unwrap(),
         ))
     }

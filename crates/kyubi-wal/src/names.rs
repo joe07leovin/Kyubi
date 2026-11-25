@@ -83,7 +83,7 @@ fn utc_basic(at: TimestampMs) -> String {
 
 /// Proleptic Gregorian date for days since 1970-01-01 (the one calendar home).
 fn civil_from_days(z: i64) -> (i64, i64, i64) {
-    kyubi_fs::calendar::civil_from_days(z)
+    kyubi_calendar::civil_from_days(z)
 }
 
 #[cfg(test)]

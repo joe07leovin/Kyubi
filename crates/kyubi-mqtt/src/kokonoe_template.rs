@@ -477,5 +477,5 @@ fn version(members: &BTreeMap<String, MemberDef>) -> String {
         digest.update(name.as_bytes());
         digest.update(m.datatype.code().to_le_bytes());
     }
-    kyubi_fs::hex::encode(&digest.finalize()[..8])
+    kyubi_hex::encode(&digest.finalize()[..8])
 }

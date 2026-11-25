@@ -43,5 +43,5 @@ pub fn public_of(pkcs8: &[u8]) -> std::io::Result<Vec<u8>> {
 /// A key's id: the first 16 hex digits of its public key's SHA-256.
 pub fn id_of(public: &[u8]) -> String {
     use sha2::Digest as _;
-    kyubi_fs::hex::encode(&sha2::Sha256::digest(public))[..16].to_owned()
+    kyubi_hex::encode(&sha2::Sha256::digest(public))[..16].to_owned()
 }

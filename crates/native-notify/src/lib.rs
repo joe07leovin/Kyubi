@@ -213,7 +213,7 @@ impl Native {
             rule: request.principal.clone(),
             site: request.site.as_str().to_owned(),
             target: parameters.target.clone(),
-            action_id: kyubi_fs::hex::encode(request.action_id.as_bytes()),
+            action_id: kyubi_hex::encode(request.action_id.as_bytes()),
         };
         match self.route.as_ref().ok_or(Error::Protocol)? {
             Route::Http { client, url, body } => {
@@ -335,7 +335,7 @@ impl Backend for Native {
             .collect();
         let path = folder.join(format!(
             "{name}-{}.ledger",
-            kyubi_fs::hex::encode(log.genesis().as_bytes())
+            kyubi_hex::encode(log.genesis().as_bytes())
         ));
         self.ledger = Some(
             kyubi_sink_process::ledger::Ledger::open(&path, policy.ledger_entries)
@@ -353,7 +353,7 @@ impl Backend for Native {
             };
             match record {
                 RulesRecord::ActionRetraction(retraction) => {
-                    let id = kyubi_fs::hex::encode(retraction.action_id.as_bytes());
+                    let id = kyubi_hex::encode(retraction.action_id.as_bytes());
                     self.retracted.push_back(id);
                     while self.retracted.len() > cap {
                         self.retracted.pop_front();
@@ -371,7 +371,7 @@ impl Backend for Native {
                     if !self.targets.contains(&parameters.target) {
                         continue;
                     }
-                    let id = kyubi_fs::hex::encode(request.action_id.as_bytes());
+                    let id = kyubi_hex::encode(request.action_id.as_bytes());
                     let ledger = self.ledger.as_ref().ok_or(Error::Protocol)?;
                     if ledger.has(&id) {
                         continue;

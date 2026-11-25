@@ -114,7 +114,7 @@ pub fn plain_name(id: &str) -> bool {
 
 /// The SHA-256 of `text`, hex.
 pub fn hash_of(text: &str) -> String {
-    kyubi_fs::hex::encode(&sha2::Sha256::digest(text.as_bytes()))
+    kyubi_hex::encode(&sha2::Sha256::digest(text.as_bytes()))
 }
 
 /// The bytes a signature covers: every field but the signature, in a fixed order.
@@ -163,7 +163,7 @@ pub fn write(
     };
     let pair =
         ring::signature::Ed25519KeyPair::from_pkcs8(&key.pkcs8).map_err(|_| Refused::Signature)?;
-    d.signature = kyubi_fs::hex::encode(pair.sign(&signed_bytes(&d)).as_ref());
+    d.signature = kyubi_hex::encode(pair.sign(&signed_bytes(&d)).as_ref());
     Ok(render(&d))
 }
 
@@ -240,7 +240,7 @@ pub fn read(
     if hash_of(&d.canonical) != d.hash {
         return Err(Refused::Hash);
     }
-    let signature = kyubi_fs::hex::decode(&d.signature).ok_or(Refused::Signature)?;
+    let signature = kyubi_hex::decode(&d.signature).ok_or(Refused::Signature)?;
     let bytes = signed_bytes(&d);
     let verified = trust.0.iter().any(|(id, key)| {
         *id == d.key

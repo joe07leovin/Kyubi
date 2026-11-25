@@ -97,9 +97,9 @@ impl Readable {
                         ) {
                             std::str::from_utf8(v.payload.as_bytes())
                                 .map(str::to_owned)
-                                .unwrap_or_else(|_| kyubi_fs::hex::encode(v.payload.as_bytes()))
+                                .unwrap_or_else(|_| kyubi_hex::encode(v.payload.as_bytes()))
                         } else {
-                            kyubi_fs::hex::encode(v.payload.as_bytes())
+                            kyubi_hex::encode(v.payload.as_bytes())
                         },
                     )
                 }
@@ -161,7 +161,7 @@ mod tests {
         assert!(r.value_f64.is_none());
         assert_eq!(
             r.value_text,
-            Some(kyubi_fs::hex::encode(&f64::NAN.to_be_bytes()))
+            Some(kyubi_hex::encode(&f64::NAN.to_be_bytes()))
         );
         let r = Readable::from_envelope(&reading(PayloadEncoding::Bytes, vec![0, 39, 92]));
         assert_eq!(r.value_text.as_deref(), Some("00275c"));

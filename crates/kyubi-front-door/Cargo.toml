@@ -7,7 +7,7 @@ publish.workspace = true
 [features]
 test-support = ["kyubi-core/test-support", "dep:async-trait", "dep:kyubi-schema-choices", "dep:kyubi-data-sql"]
 [dependencies]
-kyubi-fs.workspace = true
+kyubi-hex.workspace = true
 kyubi-adapter-contract.workspace = true
 kyubi-credentials.workspace = true
 kyubi-command-contract.workspace = true

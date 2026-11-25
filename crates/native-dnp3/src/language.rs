@@ -29,7 +29,7 @@ impl Classes {
         };
         headers
             .iter()
-            .flat_map(|h| kyubi_fs::hex::decode_lower(h).unwrap_or_default())
+            .flat_map(|h| kyubi_hex::decode_lower(h).unwrap_or_default())
             .collect()
     }
 }
@@ -52,9 +52,9 @@ impl Classes {
             // Each header is group, variation and the all-objects qualifier: three bytes.
             if headers.is_empty()
                 || headers.len() > p.channels.get()
-                || headers.iter().any(|h| {
-                    kyubi_fs::hex::decode_lower(h).is_none_or(|b| b.len() != 3 || b[2] != 6)
-                })
+                || headers
+                    .iter()
+                    .any(|h| kyubi_hex::decode_lower(h).is_none_or(|b| b.len() != 3 || b[2] != 6))
             {
                 return Err(SourceFailure::Configuration);
             }
@@ -95,7 +95,7 @@ impl ObjectLanguage {
     /// The value model of one read object: its sealed payload, time, quality and flags.
     pub(crate) fn model(&self, row: &codec::Value) -> Result<Model, SourceFailure> {
         let payload = kyubi_plant_source::json(
-            &serde_json::json!({"address":row.address,"group":row.group,"variation":row.variation,"flags":row.flags,"value":row.value,"wire_hex":kyubi_fs::hex::encode(&row.raw),"source_time_ms":row.time}),
+            &serde_json::json!({"address":row.address,"group":row.group,"variation":row.variation,"flags":row.flags,"value":row.value,"wire_hex":kyubi_hex::encode(&row.raw),"source_time_ms":row.time}),
             self.frame_bytes,
         )?;
         Ok(Model {
@@ -162,9 +162,7 @@ impl Language for ObjectLanguage {
             return Err(Error::Wire("payload address does not match its key"));
         }
         let mut bytes = vec![sealed.group, sealed.variation];
-        bytes.extend(
-            kyubi_fs::hex::decode_lower(&sealed.wire_hex).ok_or(Error::Wire("object hex"))?,
-        );
+        bytes.extend(kyubi_hex::decode_lower(&sealed.wire_hex).ok_or(Error::Wire("object hex"))?);
         let wire = Wire {
             path: model.key.clone(),
             bytes,

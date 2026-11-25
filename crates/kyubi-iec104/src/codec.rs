@@ -276,7 +276,7 @@ pub(crate) fn cp56(b: &[u8], offset_minutes: i32) -> Result<Option<i64>, Invalid
         return Err(Invalid);
     }
     // Gregorian civil date to Unix days (the one calendar home).
-    let unix_days = kyubi_fs::calendar::days_from_civil(year, month, day);
+    let unix_days = kyubi_calendar::days_from_civil(year, month, day);
     Ok(Some(
         (unix_days * 86400 + hour * 3600 + minute * 60 - i64::from(offset_minutes) * 60) * 1000
             + ms,

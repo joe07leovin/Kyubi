@@ -1,0 +1,10 @@
+[package]
+name = "kyubi-hex"
+description = "Hexadecimal encoding and decoding using the Rust standard library."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

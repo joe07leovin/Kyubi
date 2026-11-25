@@ -2,12 +2,12 @@
 //! `cargo run -q -p kyubi-formula --example shift [packs-folder]`. Two machines and their line;
 //! prints every result the engine hands out to be sealed.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::print_stdout)]
+use kyubi_calendar::HOUR_MS;
 use kyubi_core::{
     Chain, ChannelAddress, DeviceId, EdgeId, LogId, MonoNs, PayloadEncoding, RawReading, Record,
     RunId, SourceChannel, TimestampMs,
 };
 use kyubi_formula::{Catalogue, FormulaRecord, Formulas, Instance, Outcome, Settings, Source};
-use kyubi_fs::calendar::HOUR_MS;
 use kyubi_profiler::read::Feed;
 use std::{path::PathBuf, sync::Arc};
 

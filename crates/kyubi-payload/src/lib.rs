@@ -558,7 +558,7 @@ fn decode(encoding: PayloadEncoding, bytes: &[u8]) -> Decoded {
             _ => Decoded::bad(),
         },
         E::Bytes => {
-            let hex = format!("\"{}\"", kyubi_fs::hex::encode(bytes));
+            let hex = format!("\"{}\"", kyubi_hex::encode(bytes));
             Decoded {
                 json: hex,
                 marker: Some("hex"),
@@ -611,7 +611,7 @@ fn quote(text: &str) -> String {
 /// `t` as ISO 8601 UTC with milliseconds, `2023-11-14T22:13:20.123Z`. `None`
 /// outside the years 0000 to 9999.
 fn iso8601(t: TimestampMs) -> Option<String> {
-    let (year, month, day, hour, minute, second, milli) = kyubi_fs::calendar::parts_ms(t.get());
+    let (year, month, day, hour, minute, second, milli) = kyubi_calendar::parts_ms(t.get());
     if !(0..=9999).contains(&year) {
         return None;
     }

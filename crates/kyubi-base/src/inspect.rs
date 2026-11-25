@@ -555,7 +555,7 @@ fn preview_with_policy(
                 ("Payload length", r.payload.as_bytes().len().to_string()),
                 (payload_label.as_str(), {
                     let bytes = r.payload.as_bytes();
-                    kyubi_fs::hex::encode(
+                    kyubi_hex::encode(
                         &bytes[..bytes.len().min(policy.payload_hex_preview_bytes.get())],
                     )
                 }),
@@ -682,7 +682,7 @@ fn preview_with_policy(
                     ("Payload length", r.payload.len().to_string()),
                     (
                         payload_label.as_str(),
-                        kyubi_fs::hex::encode(
+                        kyubi_hex::encode(
                             &r.payload
                                 [..r.payload.len().min(policy.payload_hex_preview_bytes.get())],
                         ),

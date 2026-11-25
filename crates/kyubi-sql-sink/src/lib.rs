@@ -52,7 +52,7 @@ impl Row {
             log_name: log.to_string(),
             log: log.genesis().to_string(),
             position: envelope.id().get().to_string(),
-            evidence: kyubi_fs::hex::encode(&envelope.to_bytes()),
+            evidence: kyubi_hex::encode(&envelope.to_bytes()),
             readable: Readable::from_envelope(envelope),
             context: envelope
                 .open::<kyubi_context_contract::context_rows::Snapshot>()
@@ -988,7 +988,7 @@ pub mod qualification {
             );
             assert_eq!(
                 receipts.get(&seq.get()),
-                Some(&kyubi_fs::hex::encode(&envelope.to_bytes())),
+                Some(&kyubi_hex::encode(&envelope.to_bytes())),
                 "sealed evidence stored exactly"
             );
             assert!(
@@ -1091,7 +1091,7 @@ pub mod qualification {
         assert_eq!(rows.len(), 1);
         assert_eq!(
             rows[0]["evidence"],
-            kyubi_fs::hex::encode(&sealed[0].to_bytes())
+            kyubi_hex::encode(&sealed[0].to_bytes())
         );
     }
     /// Keep an unavailable remote from confirming or storing any batch.
@@ -1132,7 +1132,7 @@ pub mod qualification {
             assert_eq!(row["sequence"].as_u64(), Some(i as u64 + 1));
             assert_eq!(
                 row["evidence"].as_str(),
-                Some(kyubi_fs::hex::encode(&envelopes[i].to_bytes()).as_str())
+                Some(kyubi_hex::encode(&envelopes[i].to_bytes()).as_str())
             );
         }
         conformance::assert_private(fixture.directory());

@@ -475,7 +475,7 @@ pub fn open(
         url.push('/');
         url.push_str(segment);
     }
-    let digest = kyubi_fs::hex::encode(&Sha256::digest(&bytes));
+    let digest = kyubi_hex::encode(&Sha256::digest(&bytes));
     let mut canonical = draft.values.clone();
     canonical.insert("profile_sha256".into(), digest);
     let canonical = serde_json::to_string(&canonical).map_err(|e| e.to_string())?;

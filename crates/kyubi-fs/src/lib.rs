@@ -180,9 +180,6 @@ pub fn create_dir_durable(dir: &Path) -> io::Result<()> {
 #[allow(unsafe_code)]
 mod windows;
 
-pub mod calendar;
-pub mod hex;
-
 /// Evidence that a regular file still has the bytes it had when this was taken, made of
 /// something the file's writer cannot put back: on Unix the change time (set by the kernel on
 /// every write, rename or metadata change) with length, write time and identity; on Windows a
@@ -571,4 +568,4 @@ mod pinned_text;
 pub use pinned_text::PinnedText;
 
 /// Versioned envelope for caller-admitted text pins, not arbitrary filesystem access.
-pub const TEXT_PINS_ENV: &str = "KYUBI_PACKAGE_DATA_V1";
+pub const TEXT_PINS_ENV: &str = PinnedText::ENV;

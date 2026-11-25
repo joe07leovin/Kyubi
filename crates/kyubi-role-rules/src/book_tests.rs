@@ -455,7 +455,7 @@ fn a_running_rule_is_exported_and_its_promotion_checked() {
         format!(
             "keys:\n  - id: {}\n    public: {}\n",
             key.id,
-            kyubi_fs::hex::encode(&public)
+            kyubi_hex::encode(&public)
         ),
     )
     .unwrap();
@@ -522,7 +522,7 @@ fn a_rule_offered_by_central_waits_for_the_site_and_keeps_its_binding() {
         format!(
             "keys:\n  - id: {}\n    public: {}\n",
             key.id,
-            kyubi_fs::hex::encode(&public)
+            kyubi_hex::encode(&public)
         ),
     )
     .unwrap();

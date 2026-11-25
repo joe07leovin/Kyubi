@@ -4,11 +4,11 @@ use kyubi_adapter_contract::submission::{
     IdentityPart, Operation, PayloadKind, Revision, content_digest,
 };
 use kyubi_business::business::{BusinessObservation, ObservationIdentity};
+use kyubi_calendar::{HOUR_MS, MINUTE_MS};
 use kyubi_core::{
     Chain, ChannelAddress, DataGap, DeviceId, EdgeId, GapCause, Hash32, LogId, MonoNs,
     PayloadEncoding, RawReading, Record, RunId, SourceChannel, TimestampMs,
 };
-use kyubi_fs::calendar::{HOUR_MS, MINUTE_MS};
 use kyubi_profiler::read::Feed;
 use kyubi_rules_lang::pack::Pack as Units;
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc};

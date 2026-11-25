@@ -21,6 +21,8 @@ flate2 = "1"
 comfy-table = { version = "8", features = ["custom_styling"] }
 termtree = "1"
 indicatif = "0.18"
+kyubi-calendar = { path = "crates/kyubi-calendar" }
+kyubi-hex = { path = "crates/kyubi-hex" }
 kyubi-fs = { path = "crates/kyubi-fs" }
 kyubi-security = { path = "crates/kyubi-security" }
 kyubi-opcua-common = { path = "crates/kyubi-opcua-common" }

@@ -263,7 +263,7 @@ fn ask_table(settings: &Settings, written: &[(&str, String, &str)]) -> Option<to
         );
         reviewed.insert(
             "sha256".into(),
-            kyubi_fs::hex::encode(&sha(text.as_bytes())).into(),
+            kyubi_hex::encode(&sha(text.as_bytes())).into(),
         );
         reviewed.insert("network".into(), (*network).into());
         providers.insert((*name).into(), reviewed.into());
@@ -474,7 +474,7 @@ pub(crate) fn keep_upload(
     let dir = uploads_dir(config);
     kyubi_fs::create_dir_durable(&dir).map_err(unavailable)?;
     let digest = sha(upload.text.as_bytes());
-    let name = kyubi_fs::hex::encode(&digest);
+    let name = kyubi_hex::encode(&digest);
     let entries_path = dir.join(format!("{name}.json"));
     if !entries_path.is_file() {
         let held = std::fs::read_dir(&dir)

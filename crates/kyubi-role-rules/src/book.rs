@@ -885,7 +885,7 @@ impl Book {
                     sealed: kyubi_promotion::file::Sealed {
                         log: log.to_owned(),
                         record,
-                        chain: kyubi_fs::hex::encode(&chain),
+                        chain: kyubi_hex::encode(&chain),
                     },
                 })
             })
@@ -925,7 +925,7 @@ pub(crate) fn export(config: &Path, tree: &Path) -> anyhow::Result<()> {
         done.written.len(),
         done.unchanged,
         key.id,
-        kyubi_fs::hex::encode(&public)
+        kyubi_hex::encode(&public)
     );
     Ok(())
 }

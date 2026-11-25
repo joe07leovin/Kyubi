@@ -167,14 +167,14 @@ pub(crate) fn value(spec: &crate::Object, address: String, bytes: &[u8]) -> Resu
         if f.is_finite() {
             serde_json::json!(f)
         } else {
-            serde_json::json!({"non_finite_hex":kyubi_fs::hex::encode(data)})
+            serde_json::json!({"non_finite_hex":kyubi_hex::encode(data)})
         }
     } else if spec.coding == crate::Coding::Float64 {
         let f = f64::from_le_bytes(data.try_into().map_err(config)?);
         if f.is_finite() {
             serde_json::json!(f)
         } else {
-            serde_json::json!({"non_finite_hex":kyubi_fs::hex::encode(data)})
+            serde_json::json!({"non_finite_hex":kyubi_hex::encode(data)})
         }
     } else {
         let mut value = if data.last().is_some_and(|b| b & 128 != 0) {

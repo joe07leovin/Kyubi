@@ -152,7 +152,7 @@ fn new_key(keys: &dyn KeyProvider, id: u32, now_ms: i64) -> Result<Stored, KeyEr
         id,
         algorithm: Algorithm::preferred(),
         created_ms: now_ms,
-        wrapped: kyubi_fs::hex::encode(&keys.wrap(&*fresh)?),
+        wrapped: kyubi_hex::encode(&keys.wrap(&*fresh)?),
     })
 }
 
@@ -174,7 +174,7 @@ impl KeyRing {
             None => {
                 let file = File {
                     format: FORMAT,
-                    recovery: kyubi_fs::hex::encode(&keys.recovery_copy()?),
+                    recovery: kyubi_hex::encode(&keys.recovery_copy()?),
                     current: 1,
                     keys: vec![new_key(keys, 1, now_ms)?],
                 };
@@ -202,7 +202,7 @@ impl KeyRing {
         let mut opened = BTreeMap::new();
         for stored in &file.keys {
             let bytes =
-                keys.unwrap(&kyubi_fs::hex::decode(&stored.wrapped).ok_or(KeyError::Unavailable)?)?;
+                keys.unwrap(&kyubi_hex::decode(&stored.wrapped).ok_or(KeyError::Unavailable)?)?;
             let key =
                 UnboundKey::new(stored.algorithm.aead(), &bytes).map_err(|_| KeyError::WrongKey)?;
             opened.insert(
@@ -231,7 +231,7 @@ impl KeyRing {
     ) -> Result<(), KeyError> {
         let mut file = read(path, limit)?.ok_or(KeyError::NoMaster)?;
         Self::opened(&file, keys)?;
-        file.recovery = kyubi_fs::hex::encode(&keys.recovery_copy()?);
+        file.recovery = kyubi_hex::encode(&keys.recovery_copy()?);
         write(path, &file)
     }
 
@@ -275,7 +275,7 @@ impl KeyRing {
         let file = read(path, limit)?.ok_or(KeyError::NoMaster)?;
         keys.restore(
             recovery_key,
-            &kyubi_fs::hex::decode(&file.recovery).ok_or(KeyError::Unavailable)?,
+            &kyubi_hex::decode(&file.recovery).ok_or(KeyError::Unavailable)?,
         )
     }
 

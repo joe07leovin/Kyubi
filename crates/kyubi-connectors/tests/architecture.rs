@@ -10,6 +10,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use cargo_metadata::{DependencyKind, Metadata, MetadataCommand, Package, PackageId};
 
+#[path = "architecture/file_surface.rs"]
+mod file_surface;
+
 const CORE: &str = "kyubi-core";
 
 /// Where a crate sits in the core family (docs/designs/core-split.md, Target).
@@ -131,6 +134,8 @@ const HOST: &str = "kyubi-host";
 /// Ask: the shared sentence-to-draft service every role uses.
 const ASK: &str = "kyubi-ask";
 const FS: &str = "kyubi-fs";
+const CALENDAR: &str = "kyubi-calendar";
+const HEX: &str = "kyubi-hex";
 const SECURITY: &str = "kyubi-security";
 const CONFIG: &str = "kyubi-config";
 const INTEGRATION: &str = "kyubi-integration";
@@ -414,6 +419,8 @@ fn workspace_has_the_expected_crates() {
             &HOST,
             &ASK,
             &FS,
+            &CALENDAR,
+            &HEX,
             &COMMAND,
             &SECURITY,
             &CONFIG,
@@ -496,7 +503,12 @@ fn process_lifecycle_utility_has_no_domain_or_adapter_dependency() {
     );
     assert_eq!(
         normal_workspace_deps(workspace[SINK], &workspace),
-        BTreeSet::from([CORE.to_owned(), FS.to_owned(), PROCESS.to_owned(),])
+        BTreeSet::from([
+            CORE.to_owned(),
+            FS.to_owned(),
+            HEX.to_owned(),
+            PROCESS.to_owned(),
+        ])
     );
 }
 
@@ -507,7 +519,7 @@ fn adapters_depend_only_on_core_and_the_leaf_filesystem_utility() {
     for &adapter in ADAPTERS {
         let deps = normal_workspace_deps(ws[adapter], &ws);
         // Every reader speaks through the shared translation port (its own ports only).
-        let mut allowed = BTreeSet::from([CORE.to_string(), CLR.to_string()]);
+        let mut allowed = BTreeSet::from([CORE, CLR, HEX, CALENDAR].map(str::to_owned));
         // The two named protocol tiers: the shared layer, and its own family's codecs.
         allowed.extend(protocol_tiers(ws[adapter], &ws));
         // The shared package runtime (start-up, manifest output, exit): a leaf with no feature.
@@ -576,6 +588,8 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
         [
             CORE,
             FS,
+            HEX,
+            CALENDAR,
             SECURITY,
             PROCESS,
             CONTEXT,
@@ -773,7 +787,7 @@ fn translation_core_depends_only_on_existing_ports_context_and_leaf_infrastructu
     let metadata = metadata();
     let workspace = workspace_packages(&metadata);
     let dependencies = normal_workspace_deps(workspace[CLR], &workspace);
-    let allowed = BTreeSet::from([CORE, CONTEXT, PROCESS, FS].map(str::to_owned));
+    let allowed = BTreeSet::from([CORE, CONTEXT, PROCESS, FS, HEX, CALENDAR].map(str::to_owned));
     assert!(
         dependencies.is_subset(&allowed),
         "Translation core crosses its ports: {dependencies:?}"
@@ -869,10 +883,18 @@ fn ban_list_matches_names_and_families() {
 }
 
 #[test]
-fn filesystem_utility_is_a_leaf() {
+fn filesystem_calendar_and_hex_are_leaves() {
     let meta = metadata();
     let ws = workspace_packages(&meta);
-    assert!(normal_workspace_deps(ws[FS], &ws).is_empty());
+    for name in [FS, HEX, CALENDAR] {
+        for dependency in &ws[name].dependencies {
+            assert!(
+                !ws.contains_key(&dependency.name) && !dependency.name.starts_with("kyubi-"),
+                "{name} depends on {}",
+                dependency.name
+            );
+        }
+    }
 }
 
 #[test]
@@ -881,7 +903,7 @@ fn configuration_adapter_depends_inward_and_never_on_protocols_or_ui() {
     let ws = workspace_packages(&meta);
     assert_eq!(
         normal_workspace_deps(ws[CONFIG], &ws),
-        BTreeSet::from([CORE.into(), FS.into()])
+        BTreeSet::from([CORE.into(), FS.into(), HEX.into()])
     );
     assert!(!normal_closure(&meta, &ws[CORE].id).contains(CONFIG));
 }
@@ -892,7 +914,7 @@ fn shared_security_has_no_protocol_runtime_or_adapter_dependency() {
     let ws = workspace_packages(&meta);
     assert_eq!(
         normal_workspace_deps(ws[SECURITY], &ws),
-        BTreeSet::from([CORE.into(), FS.into()])
+        BTreeSet::from([CORE.into(), FS.into(), HEX.into()])
     );
     let closure = normal_closure(&meta, &ws[SECURITY].id);
     assert!(closure.iter().all(|name| !is_banned(name)));
@@ -2279,7 +2301,7 @@ fn packages_start_through_the_shared_runtime() {
 
 /// R2 + R5 (tasks/lanes/refactor-r2-r5.md): one safe-save, one calendar, one hex. A new
 /// hand-written copy in any crate's source fails here; use `kyubi_fs::{save, save_private,
-/// replace}`, `kyubi_fs::calendar` and `kyubi_fs::hex` instead.
+/// replace}`, `kyubi_calendar` and `kyubi_hex` instead.
 #[test]
 fn file_saves_dates_and_hex_have_one_home() {
     // Files whose temporary-then-rename is not a plain file save, with why.
@@ -2344,16 +2366,16 @@ fn file_saves_dates_and_hex_have_one_home() {
             let text = std::fs::read_to_string(&path).unwrap();
             // Code before the first test module only.
             let code = text.split("#[cfg(test)]").next().unwrap_or("");
-            if relative != "kyubi-fs/src/calendar.rs"
+            if relative != "kyubi-calendar/src/lib.rs"
                 && ["719_468", "719468", "146_097", "146097"]
                     .iter()
                     .any(|n| code.contains(n))
             {
                 found.push(format!(
-                    "{relative}: calendar arithmetic outside kyubi_fs::calendar"
+                    "{relative}: calendar arithmetic outside kyubi_calendar"
                 ));
             }
-            if relative != "kyubi-fs/src/hex.rs"
+            if relative != "kyubi-hex/src/lib.rs"
                 && [
                     "fn hex(",
                     "fn unhex(",
@@ -2365,16 +2387,16 @@ fn file_saves_dates_and_hex_have_one_home() {
                 .iter()
                 .any(|f| code.contains(f))
             {
-                found.push(format!("{relative}: a hex helper outside kyubi_fs::hex"));
+                found.push(format!("{relative}: a hex helper outside kyubi_hex"));
             }
-            // Hex text of bytes: kyubi_fs::hex only (kyubi-core's Hash32 display, below the
+            // Hex text of bytes: kyubi_hex only (kyubi-core's Hash32 display, below the
             // file crate, is the one exception).
             if !relative.starts_with("kyubi-fs/")
                 && relative != "kyubi-core/src/id.rs"
                 && code.contains(":02x}")
             {
                 found.push(format!(
-                    "{relative}: hex text written by hand (use kyubi_fs::hex)"
+                    "{relative}: hex text written by hand (use kyubi_hex)"
                 ));
             }
             // A plain file write: kyubi_fs::save; the list of files still doing it may only shrink.
@@ -3076,13 +3098,13 @@ fn nothing_runs_from_a_repo_file_without_a_local_approval() {
         .filter(|d| workspace.contains_key(&d.name))
         .map(|d| d.name.clone())
         .collect();
-    let allowed: BTreeSet<String> = ["kyubi-strict", "kyubi-fs"]
+    let allowed: BTreeSet<String> = ["kyubi-strict", FS, HEX]
         .iter()
         .map(|s| (*s).to_owned())
         .collect();
     assert!(
         deps.is_subset(&allowed),
-        "kyubi-promotion reaches beyond the loader and the file utility: {deps:?}"
+        "kyubi-promotion reaches beyond the loader and file/hex utilities: {deps:?}"
     );
     let mut readers = BTreeSet::new();
     let mut sealing = Vec::new();

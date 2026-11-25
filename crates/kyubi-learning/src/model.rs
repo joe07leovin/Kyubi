@@ -401,7 +401,7 @@ pub fn train(
 
 /// A short hex digest of `text`.
 pub(crate) fn digest(text: &str) -> String {
-    kyubi_fs::hex::encode(&Sha256::digest(text.as_bytes())[..16])
+    kyubi_hex::encode(&Sha256::digest(text.as_bytes())[..16])
 }
 
 #[cfg(test)]

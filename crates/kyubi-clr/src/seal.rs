@@ -98,7 +98,7 @@ pub fn json_value(value: &Typed) -> Option<String> {
         Typed::F32(_) | Typed::F64(_) => return None,
         Typed::Utf8(v) => serde_json::to_string(v).ok()?,
         Typed::Json(v) => v.clone(),
-        Typed::Bytes(v) => serde_json::to_string(&kyubi_fs::hex::encode(v)).ok()?,
+        Typed::Bytes(v) => serde_json::to_string(&kyubi_hex::encode(v)).ok()?,
     })
 }
 

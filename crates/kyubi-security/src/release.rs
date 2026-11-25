@@ -153,7 +153,7 @@ impl Trust {
         let keys = keys_hex
             .iter()
             .map(|hex| {
-                let bytes = kyubi_fs::hex::decode(hex).ok_or_else(|| {
+                let bytes = kyubi_hex::decode(hex).ok_or_else(|| {
                     Refused::Unreadable("a trusted key is not 64 hex characters".into())
                 })?;
                 <[u8; KEY_BYTES]>::try_from(bytes.as_slice())
@@ -270,7 +270,7 @@ pub fn new_key() -> Result<(Vec<u8>, String), Refused> {
     use ring::signature::KeyPair as _;
     Ok((
         pkcs8.as_ref().to_vec(),
-        kyubi_fs::hex::encode(pair.public_key().as_ref()),
+        kyubi_hex::encode(pair.public_key().as_ref()),
     ))
 }
 
@@ -295,7 +295,7 @@ pub fn hash_capped(path: &Path, cap: u64) -> Result<(u64, String), Refused> {
         }
         hasher.update(&buffer[..read]);
     }
-    Ok((size, kyubi_fs::hex::encode(&hasher.finalize())))
+    Ok((size, kyubi_hex::encode(&hasher.finalize())))
 }
 
 fn read_capped(path: &Path, cap: u64, what: &'static str) -> Result<Vec<u8>, Refused> {
@@ -349,7 +349,7 @@ mod tests {
             version: Version::parse(version).unwrap(),
             platform: PLATFORM.into(),
             program: "kyubi".into(),
-            sha256: kyubi_fs::hex::encode(&Sha256::digest(program)),
+            sha256: kyubi_hex::encode(&Sha256::digest(program)),
             size: program.len() as u64,
         };
         let bytes = serde_json::to_vec(&manifest).unwrap();

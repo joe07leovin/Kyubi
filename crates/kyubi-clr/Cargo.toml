@@ -6,6 +6,8 @@ rust-version.workspace = true
 publish.workspace = true
 description = "Bounded declarative translation using serde, csv, the influxdb-line-protocol parser (line-protocol decoder module) and existing Kyubi context and log ports"
 [dependencies]
+kyubi-hex.workspace = true
+kyubi-calendar.workspace = true
 kyubi-adapter-contract.workspace = true
 kyubi-context-contract.workspace = true
 kyubi-core.workspace = true

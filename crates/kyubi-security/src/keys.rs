@@ -146,7 +146,7 @@ impl StoreKeys {
                 NonZeroUsize::MIN.saturating_add(4095),
             )
             .map_err(|_| KeyError::NoMaster)?;
-        kyubi_fs::hex::decode(value.expose())
+        kyubi_hex::decode(value.expose())
             .map(Zeroizing::new)
             .ok_or(KeyError::Unavailable)
     }
@@ -193,7 +193,7 @@ impl KeyProvider for StoreKeys {
                 let mut fresh = Zeroizing::new(vec![0_u8; KEY_BYTES]);
                 random(&mut fresh)?;
                 store
-                    .put(MASTER, &kyubi_fs::hex::encode(&fresh))
+                    .put(MASTER, &kyubi_hex::encode(&fresh))
                     .map_err(|_| KeyError::Unavailable)?;
                 fresh
             }
@@ -222,7 +222,7 @@ impl KeyProvider for StoreKeys {
         wrapped.extend_from_slice(&nonce);
         wrapped.extend_from_slice(&sealed);
         store
-            .put(WRAPPED, &kyubi_fs::hex::encode(&wrapped))
+            .put(WRAPPED, &kyubi_hex::encode(&wrapped))
             .map_err(|_| KeyError::Unavailable)?;
         Ok(RecoveryKey(key))
     }
@@ -285,8 +285,8 @@ impl KeyProvider for StoreKeys {
             Ok(held) if bool::from(held.ct_eq(master)) => Ok(()),
             Ok(_) => Err(KeyError::WrongKey),
             Err(KeyError::NoMaster) => store
-                .put(MASTER, &kyubi_fs::hex::encode(master))
-                .and_then(|()| store.put(WRAPPED, &kyubi_fs::hex::encode(copy)))
+                .put(MASTER, &kyubi_hex::encode(master))
+                .and_then(|()| store.put(WRAPPED, &kyubi_hex::encode(copy)))
                 .map_err(|_| KeyError::Unavailable),
             Err(e) => Err(e),
         }

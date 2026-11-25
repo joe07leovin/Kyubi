@@ -506,7 +506,7 @@ impl DeliveryFactory for Host {
             hash.update((value.len() as u64).to_be_bytes());
             hash.update(value.as_bytes());
         }
-        Some(kyubi_fs::hex::encode(&hash.finalize()))
+        Some(kyubi_hex::encode(&hash.finalize()))
     }
 
     async fn open(&self, log: &LogId) -> Result<Box<dyn Delivery>, Error> {

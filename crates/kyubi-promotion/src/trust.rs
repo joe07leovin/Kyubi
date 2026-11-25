@@ -29,7 +29,7 @@ pub fn read(text: &str, limits: kyubi_strict::Limits) -> Result<Trust, String> {
         kyubi_strict::load(text, kyubi_strict::Format::Yaml, limits).map_err(|e| e.to_string())?;
     let mut keys = Vec::new();
     for key in list.keys {
-        let public = kyubi_fs::hex::decode(&key.public)
+        let public = kyubi_hex::decode(&key.public)
             .filter(|p| p.len() == 32)
             .ok_or_else(|| format!("key {}: not an Ed25519 public key", key.id))?;
         if crate::key::id_of(&public) != key.id {

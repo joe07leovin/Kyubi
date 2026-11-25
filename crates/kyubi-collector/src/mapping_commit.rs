@@ -113,7 +113,7 @@ impl Pending {
 
 /// Hex SHA-256 of `bytes`.
 pub fn digest_of(bytes: &[u8]) -> String {
-    kyubi_fs::hex::encode(&Sha256::digest(bytes))
+    kyubi_hex::encode(&Sha256::digest(bytes))
 }
 
 /// Current mapping content digest, or `none` only when no mapping exists.

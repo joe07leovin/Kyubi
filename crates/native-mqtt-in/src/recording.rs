@@ -88,7 +88,7 @@ fn chain(previous: &str, topic: &str, payload: &[u8], qos: u8, retain: bool, at:
     h.update(payload);
     h.update([qos, u8::from(retain)]);
     h.update(at.to_be_bytes());
-    kyubi_fs::hex::encode(&h.finalize())
+    kyubi_hex::encode(&h.finalize())
 }
 
 /// Refuse a path inside a source checkout: real messages never land in the repository.
@@ -205,7 +205,7 @@ pub async fn record(
         );
         let written = send(Line::Message(Entry {
             topic: publish.topic.clone(),
-            payload: kyubi_fs::hex::encode(&publish.payload),
+            payload: kyubi_hex::encode(&publish.payload),
             qos,
             retain: publish.retain,
             received_ms: at,
@@ -260,7 +260,7 @@ pub fn read(path: &Path, max_bytes: u64) -> Result<Recording, String> {
                 header = Some(h);
             }
             Line::Message(e) if header.is_some() => {
-                let payload = kyubi_fs::hex::decode(&e.payload)
+                let payload = kyubi_hex::decode(&e.payload)
                     .ok_or_else(|| "invalid payload hex".to_owned())?;
                 head = chain(&head, &e.topic, &payload, e.qos, e.retain, e.received_ms);
                 if head != e.hash {
@@ -477,10 +477,7 @@ impl Names {
                 let mut h = Sha256::new();
                 h.update(seed.to_be_bytes());
                 h.update(next.to_be_bytes());
-                format!(
-                    "{kind}{next}-{}",
-                    &kyubi_fs::hex::encode(&h.finalize())[..6]
-                )
+                format!("{kind}{next}-{}", &kyubi_hex::encode(&h.finalize())[..6])
             })
             .clone()
     }

@@ -49,7 +49,7 @@ pub fn value(encoding: PayloadEncoding, payload: &[u8]) -> Result<Box<RawValue>,
     let value = text.as_deref().map(serde_json::from_str).transpose()?;
     let shape = Shape {
         encoding: encoding.name(),
-        hex: value.is_none().then(|| kyubi_fs::hex::encode(payload)),
+        hex: value.is_none().then(|| kyubi_hex::encode(payload)),
         value,
     };
     Ok(RawValue::from_string(serde_json::to_string(&shape)?)?)
@@ -64,8 +64,9 @@ pub fn payload(value: &RawValue) -> Result<(PayloadEncoding, Vec<u8>), Error> {
     let shape: Shape<'_> = serde_json::from_str(value.get())?;
     let encoding = E::from_name(shape.encoding).ok_or(Error::Wire("unknown sample encoding"))?;
     let bytes = match (shape.value, shape.hex) {
-        (None, Some(text)) => kyubi_fs::hex::decode_lower(&text)
-            .ok_or(Error::Wire("sample hex is not lower-case hex"))?,
+        (None, Some(text)) => {
+            kyubi_hex::decode_lower(&text).ok_or(Error::Wire("sample hex is not lower-case hex"))?
+        }
         (Some(raw), None) => {
             let text = raw.get();
             let bad = || Error::Wire("sample value does not fit its encoding");

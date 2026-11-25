@@ -67,7 +67,7 @@ impl Ports {
                 }
                 // The id is the review's own: the same change reviewed twice is two requests,
                 // the same file handed over twice is one.
-                let id: String = format!("w{now}-{}", kyubi_fs::hex::encode(&key[..6]));
+                let id: String = format!("w{now}-{}", kyubi_hex::encode(&key[..6]));
                 (
                     "request",
                     serde_json::json!({
@@ -167,10 +167,7 @@ impl api::Writes for Ports {
             );
             let bytes = serde_json::to_vec(&command).map_err(|_| api::Error::InvalidRequest)?;
             kyubi_fs::save(
-                &inbox.join(InboxCommand::file_name(
-                    at,
-                    &kyubi_fs::hex::encode(&key[..8]),
-                )),
+                &inbox.join(InboxCommand::file_name(at, &kyubi_hex::encode(&key[..8]))),
                 &bytes,
             )
             .map_err(|_| api::Error::Unavailable)

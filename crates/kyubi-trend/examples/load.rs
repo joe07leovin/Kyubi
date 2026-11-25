@@ -6,7 +6,7 @@
 //! Prints feed time, readings a second, bucket memory, peak process memory (Linux) and query
 //! times; the lane's Result quotes them.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
-use kyubi_fs::calendar::MINUTE_MS;
+use kyubi_calendar::MINUTE_MS;
 use kyubi_trend::{Query, Settings, Signal, Trends};
 use std::time::Instant;
 

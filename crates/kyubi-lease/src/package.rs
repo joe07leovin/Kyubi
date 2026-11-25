@@ -93,7 +93,7 @@ impl PackageWitness {
         let bytes = tokio::fs::read(&s.executable)
             .await
             .map_err(|e| WitnessError::Refused(format!("the witness package: {e}")))?;
-        let found = kyubi_fs::hex::encode(Sha256::digest(&bytes).as_slice());
+        let found = kyubi_hex::encode(Sha256::digest(&bytes).as_slice());
         if !found.eq_ignore_ascii_case(&s.sha256) {
             return Err(WitnessError::Refused(
                 "the witness package is not the pinned one (its SHA-256 differs)".into(),

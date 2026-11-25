@@ -3,10 +3,10 @@ use crate::Error;
 const DAY_MS: i64 = 86_400_000;
 /// Days since 1970-01-01 of a proleptic Gregorian date (the one calendar home).
 fn days(year: i64, month: i64, day: i64) -> i64 {
-    kyubi_fs::calendar::days_from_civil(year, month, day)
+    kyubi_calendar::days_from_civil(year, month, day)
 }
 fn date(z: i64) -> (i64, i64, i64) {
-    kyubi_fs::calendar::civil_from_days(z)
+    kyubi_calendar::civil_from_days(z)
 }
 fn month_days(year: i64, month: i64) -> i64 {
     match month {

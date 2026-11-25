@@ -227,7 +227,7 @@ impl Native {
             .collect();
         let id = format!(
             "r{}",
-            &kyubi_fs::hex::encode(request.action_id.as_bytes())[..40]
+            &kyubi_hex::encode(request.action_id.as_bytes())[..40]
         );
         let mut body = serde_json::json!({
             "id": id, "target": point,
@@ -292,7 +292,7 @@ impl Backend for Native {
             .collect();
         let path = folder.join(format!(
             "{name}-{}.ledger",
-            kyubi_fs::hex::encode(log.genesis().as_bytes())
+            kyubi_hex::encode(log.genesis().as_bytes())
         ));
         self.ledger = Some(
             Ledger::open(&path, policy.ledger_entries)
@@ -314,7 +314,7 @@ impl Backend for Native {
             match record {
                 RulesRecord::ActionRetraction(retraction) => {
                     self.retracted
-                        .push_back(kyubi_fs::hex::encode(retraction.action_id.as_bytes()));
+                        .push_back(kyubi_hex::encode(retraction.action_id.as_bytes()));
                     while self.retracted.len() > cap {
                         self.retracted.pop_front();
                     }
@@ -322,7 +322,7 @@ impl Backend for Native {
                 RulesRecord::ActionRequest(request)
                     if request.operation == OPERATION || request.operation == WORK_ORDER =>
                 {
-                    let id = kyubi_fs::hex::encode(request.action_id.as_bytes());
+                    let id = kyubi_hex::encode(request.action_id.as_bytes());
                     if self.ledger.as_ref().ok_or(Error::Protocol)?.has(&id) {
                         continue;
                     }

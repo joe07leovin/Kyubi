@@ -293,7 +293,7 @@ const EXAMPLE_DOCUMENTS: [(&str, &str, &str, u32); 2] = [
 const SIMULATED_POLICY: &str = "5eed000000000000000000000000000000000000000000000000000000000001";
 
 fn simulated_request_id(key: &[u8; 32]) -> String {
-    format!("w-{}", kyubi_fs::hex::encode(&key[..6]))
+    format!("w-{}", kyubi_hex::encode(&key[..6]))
 }
 
 fn digest(bytes: &[u8]) -> Digest {
