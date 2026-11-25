@@ -23,3 +23,12 @@
 - Test-only baseline for N10. Identical mapping bytes under a new schema must produce a new review revision. The net diff adds six test lines.
 - Queued on the mini for fail-before evidence. Hold for the fix and a passing re-run.
 - The six coupling fixes are already pushed and queued at 4f171b42; the mini passed 133 crates there.
+
+## 2026-11-25 22:28 DONE main-work/fs-split 4f171b42
+- Copied verbatim from /tmp/kyubi-coupling.log on the mini (run before the queue service was installed).
+
+```text
+AFFECTED RUN PASSED: base origin/main, 133 crates, head 4f171b42
+```
+
+- Preserved mini runner commits fa930898 and d71be5f6 in GitHub coord history.
