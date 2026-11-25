@@ -1,0 +1,43 @@
+[package]
+name = "kyubi-broker"
+description = "Kyubi's own MQTT broker, its first slice (ADR 0018): one TLS listener, authentication and per-user topic permissions, MQTT 5 sessions with exact-topic routing at QoS 0 and 1, retained messages on the lease topics only, and the site's writer lease kept on a third machine (audit N02). What it does not support is refused with an MQTT 5 reason code and a reason string."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[package.metadata.kyubi]
+package = true
+family = "mqtt"
+
+[[bin]]
+name = "kyubi-broker"
+path = "src/main.rs"
+
+# The witness package a box's write gateway runs: the lease frame contract on its pipes, this
+# broker's lease on the network.
+[[bin]]
+name = "kyubi-broker-witness"
+path = "src/bin/witness.rs"
+
+[dependencies]
+kyubi-fs.workspace = true
+kyubi-lease-contract.workspace = true
+rumqttc.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "io-util", "io-std", "sync", "time", "macros", "signal"] }
+tokio-rustls.workspace = true
+rustls-pemfile.workspace = true
+
+[dev-dependencies]
+sha2.workspace = true
+kyubi-security.workspace = true
+native-mqtt-in = { path = "../native-mqtt-in" }
+kyubi-lease = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

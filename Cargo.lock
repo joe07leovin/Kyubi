@@ -2326,6 +2326,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-broker"
+version = "0.1.0"
+dependencies = [
+ "kyubi-fs",
+ "kyubi-lease",
+ "kyubi-lease-contract",
+ "kyubi-security",
+ "native-mqtt-in",
+ "rumqttc",
+ "rustls-pemfile",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-rustls",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-business"
 version = "0.1.0"
 dependencies = [
@@ -2812,6 +2833,7 @@ dependencies = [
  "kyubi-core",
  "kyubi-credentials",
  "kyubi-fs",
+ "kyubi-lease",
  "kyubi-opcua-common",
  "kyubi-opcua-write",
  "kyubi-process",
@@ -3031,6 +3053,35 @@ dependencies = [
  "serde",
  "sha2 0.11.0",
  "toml",
+]
+
+[[package]]
+name = "kyubi-lease"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "kyubi-fs",
+ "kyubi-lease",
+ "kyubi-lease-contract",
+ "kyubi-process",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
+name = "kyubi-lease-contract"
+version = "0.1.0"
+dependencies = [
+ "kyubi-process",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
 ]
 
 [[package]]
@@ -3459,6 +3510,8 @@ dependencies = [
  "kyubi-formula",
  "kyubi-fs",
  "kyubi-health",
+ "kyubi-lease",
+ "kyubi-lease-contract",
  "kyubi-process",
  "kyubi-promotion",
  "kyubi-rules-contract",
