@@ -1,7 +1,7 @@
 # Open items — one list, in build order
 
 Status: ✅ done · 🔄 being built · ⏳ next · 🅿 parked. Detail for each item (what, why, decisions,
-proof) is in [holes-detail.md](holes-detail.md); this page stays short. Updated 2026-11-22.
+proof) is in [holes-detail.md](holes-detail.md); this page stays short. Updated 2026-11-25.
 
 ## 1. Pilot blockers (the first live test)
 | # | Item | Status |
@@ -40,6 +40,7 @@ proof) is in [holes-detail.md](holes-detail.md); this page stays short. Updated 
 | # | Item | Status |
 |---|---|---|
 | 18 | Health guard (memory, CPU, disk, lag; shed load; fail over) + warm standby | ⏳ after R1 |
+| 18b | sealed-link `tls_forgery_cross_site_revocation_and_oversized_body_are_refused` hung past 60 s once, in a full workspace run on the Windows laptop. **Not reproduced, evidence needed**: none in 45 × 3 runs of the test and 6 × 2 runs of the whole test binary under CPU load, and 3 watched full runs (2026-11-25). Ruled out: a child process (the test is in-process), a failed assertion (fails in 4 s), a held connection (the server ends one after 5 s). If it comes back: a dump of the hung process (procdump on Windows, `sample` on the Mac mini) and the "has been running" lines. No timeout or retry as a fix | 🅿 evidence needed |
 | 19 | Security & compliance: SBOM, dependency audit, fuzzing, sandboxed parsers, malware hook, GDPR crypto-shredding, Part 11 signature meaning | ⏳ |
 | 20 | Release signing key; code-signing certificate | owner |
 | 21 | Linux build for testers (cloud session) | 🅿 after the dry test |
