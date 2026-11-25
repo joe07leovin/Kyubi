@@ -581,7 +581,10 @@ async fn a_readers_copy_does_not_grow_with_the_retained_history() {
     let mut w = e.writer(builder()).await;
     let page = |reader: &kyubi_wal::WalReader| -> Vec<u64> {
         reader
-            .rows_since_blocking(Some(SeqId::new(2).unwrap()), kyubi_core::Limit::new(5).unwrap())
+            .rows_since_blocking(
+                Some(SeqId::new(2).unwrap()),
+                kyubi_core::Limit::new(5).unwrap(),
+            )
             .unwrap()
             .iter()
             .map(|r| r.id().get())
