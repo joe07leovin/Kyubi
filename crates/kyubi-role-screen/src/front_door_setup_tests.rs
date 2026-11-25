@@ -841,6 +841,28 @@ fn a_value_the_package_refuses_is_named_at_its_field_and_the_package_is_not_star
         // host: required, but it has a default; password: optional.
         assert_eq!(shown, [("host", Some(false)), ("password", Some(false))]);
     });
+    // Never set (rather than cleared): the package takes the field's default, and so does the
+    // check; it is not refused at that field.
+    let mut unset = draft(&ports).draft;
+    unset.sources[0].values.remove("host");
+    std::fs::write(
+        kyubi_collector::state::dir(&config).join("setup-draft.json"),
+        serde_json::to_vec(&unset).unwrap(),
+    )
+    .unwrap();
+    run(async {
+        step(
+            &ports,
+            &alice,
+            api::SetupEdit::Test {
+                id: "press-1".into(),
+            },
+        )
+        .await
+        .unwrap();
+        let tested = draft(&ports).draft.sources[0].test.clone().unwrap();
+        assert_ne!(tested.field.as_deref(), Some("host"), "{tested:?}");
+    });
 }
 
 /// The plain files under `state` that hold `needle`, read as bytes, and the sealed logs there
