@@ -25,6 +25,7 @@ import { Kept, Outbound, Inbound } from './SiteParts';
 import { Writes } from './Writes';
 import { Tags } from './Tags';
 import { OutputMap } from './OutputMap';
+import { SourceMap } from './SourceMap';
 
 const t = en.site;
 type TabId = keyof typeof t.tabs;
@@ -39,6 +40,9 @@ export function SiteScreen() {
   // An output's map is a page of its own (Site › Out › output), not a block under the output.
   if (tab === 'out' && map !== '') {
     return <OutputMap output={map} />;
+  }
+  if (tab === 'in' && map !== '') {
+    return <SourceMap source={map} />;
   }
   const title = view === null ? en.nav.site : siteName(view);
   return <>

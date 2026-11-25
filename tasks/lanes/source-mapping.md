@@ -18,9 +18,11 @@ all, silently. The mapping in becomes the same sealed contract as the mapping ou
    confirmed and Kyubi's guesses; a person signs it (review, apply, seal; no second signer).
    Upgrade keeps every placed tag (reproduced by the contract, or kept as it is).
 3. Messy names and documents: Kyubi's guess pins the whole name through the same lines.
-4. Screen: waits for the map redesign (reviewer 2026-11-25). The API carries what the new
-   design needs: a verdict, rows grouped by central object with an example value each, and
-   which rows a person decided.
+4. Screen: the source's map on its own page (Site › In › source › What goes where), built from
+   the output map's parts (MapGroup, MapRow, InlinePicker, PayloadPreview, Aperture): the
+   source field on the left, the central part on the right, the example the engine read; a
+   verdict from `source_contracts`; the tags that wait listed with "contract broken: ...";
+   a proposal signed by its digest.
 5. Drift: a name the contract does not read waits unplaced with "contract broken: ...", only
    that tag; a Decision lists the source. Other tags keep flowing.
 6. Tests: Sparkplug births, OPC UA tree, hostile names and contracts, load, upgrade; simulator
@@ -44,5 +46,6 @@ typecheck, lint, vitest; Cypress `source-contract.cy.ts` (Mac mini).
 - Drift: a closed (tree) level places only confirmed names; new level or renamed device waits "contract broken: ..." for that tag alone; Tags placing leaves it out; Decisions lists the source.
 - API: look `source_contracts` (verdict, rows by group with example, decided, broken page), edits `source_contract_line` / `source_contract_proposal{digest}`; web types, decoder, client, Decisions entry.
 - Tests: output-mapping 24 (Sparkplug births, OPC UA, IEC 81346, upgrade keeps every placement, messy names, hostile names and contracts, 200k load, screen round); front-door simulator 2 (ports walk); role-screen real-box upgrade + held tags; collector record; engine-api web contract; vitest decode + Decisions.
-- Not done: source map screen waits for the map redesign (no Cypress walk, no screenshots); simulator does not hold broken tags on its own Tags placing; one shape per source (other depths wait).
+- Screen (after merging main-work/output-mapping): SourceMap.tsx with the output map's parts; rows per central part grouped by central group, the source field left; undecided lines tinted with why; picker inline (a fed row changes the part its field fills, an empty row takes an unread field), one `source_contract_line` each; Sign = `source_contract_proposal{digest}`; the waiting page beside the map. Tests: vitest SourceMap 3; Cypress `source-contract.cy.ts` walked with Playwright on the simulator; docs/designs/v27/site-source-map.built-*.png (1280/1366, light/dark, signed with picker and proposal).
+- Not done: changing which field fills a part already fed takes two lines (unmap, then map) and is not offered in one pick; no "what came in" payload (no look gives a raw inbound record); simulator does not hold broken tags on its own Tags placing; one shape per source (other depths wait).
 - Contract crates: none touched. kyubi-core: not touched. Awaits Mac mini: `tools/affected.py`; web `tools/built.test.ts` needs web/dist (fails here without a build).

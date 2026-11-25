@@ -76,6 +76,7 @@ function Source({ source, end, at }: { readonly source: SourceView; readonly end
     <Head end={end} />
     <p className="acts">
       <a className="btn-2" href={`#/setup?step=sources&change=${encodeURIComponent(source.source)}`}>{s.changeSettings}</a>
+      <a className="btn-2" href={`#/site?tab=in&selected=${encodeURIComponent(end.id)}&map=${encodeURIComponent(source.source)}`}>{en.map.open}</a>
       <span className="help">{s.changeHelp}</span>
     </p>
     {source.cause === null ? null : <p className="field-problem">{source.cause}</p>}

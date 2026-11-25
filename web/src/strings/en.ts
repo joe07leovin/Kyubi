@@ -1117,6 +1117,28 @@ export const en = {
     part: (name: string) => partWord[name] ?? name,
     /** A model group as the loss line says it. */
     group: (name: string) => groupWord[name] ?? name,
+    /** The source map: the same parts, read the other way. */
+    source: {
+      verdict: {
+        places_everything: 'Places every name the source sends',
+        some_wait: (n: number) => `${plural(n, 'name waits', 'names wait')}: the contract does not read ${n === 1 ? 'it' : 'them'}`,
+        not_signed: 'Not signed yet: names are placed by the pattern on Tags',
+      },
+      proposal: (cite: string) => `Kyubi proposes ${cite}: it reads names that wait now. The contract in force runs until you sign.`,
+      placed: (placed: number, kept: number) => `Places ${plural(placed, 'tag', 'tags')}${kept === 0 ? '' : `, keeps ${plural(kept, 'tag', 'tags')} placed before as ${kept === 1 ? 'it is' : 'they are'}`}`,
+      group: (name: string) => sourceGroupWord[name] ?? name,
+      guess: 'Kyubi\'s guess, from the names it reads',
+      names: (n: number) => `${plural(n, 'name a person confirmed', 'names a person confirmed')} for this part`,
+      none: 'Nothing, this field fills no part',
+      pick: (part: string) => `Source fields for ${part}`,
+      fills: (part: string) => `What fills ${part}`,
+      goes: (field: string) => `Where ${field} goes`,
+      signFirst: 'Sign Kyubi\'s proposal to change its lines here.',
+      waiting: 'Waiting',
+      waitingCount: (n: number) => `Waiting (${count(n)})`,
+      noneWait: 'Every name the source sends is read by its contract.',
+      shown: (shown: number, total: number) => (shown === total ? plural(total, 'name waits', 'names wait') : `First ${count(shown)} of ${count(total)} (limit in settings)`),
+    },
     payload: {
       label: 'Payload', tabs: 'Payload view', send: 'Will send', arrived: 'What arrived',
       from: 'from the newest reading', notSigned: ', not signed', arrivedFrom: (cite: string) => `contract ${cite}`,
@@ -1135,6 +1157,9 @@ const partWord: Readonly<Record<string, string>> = {
   site: 'site name', area: 'area name', machine: 'machine name', parent: 'what it belongs to', kind: 'machine kind',
   relation: 'relation', related: 'related machine', signal: 'signal name', value: 'value', unit: 'unit',
   quality: 'quality', time: 'source time', latest_value: 'latest value', latest_time: 'latest time',
+};
+const sourceGroupWord: Readonly<Record<string, string>> = {
+  tree: 'Where it is', reading: 'Readings', current: 'Latest values', kind: 'Kinds', has_part: 'What it belongs to', relationship: 'Relations',
 };
 const groupWord: Readonly<Record<string, string>> = {
   tree: 'where things are', reading: 'reading history', current: 'latest values', kind: 'kinds',
