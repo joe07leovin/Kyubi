@@ -10,7 +10,7 @@
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use crate::{Answer, Lease, Pending, Witness, WitnessError};
+use kyubi_lease_contract::{Answer, Lease, Pending, Witness, WitnessError};
 
 /// Where the Lease is and how to reach the API server.
 #[derive(Debug, Clone)]

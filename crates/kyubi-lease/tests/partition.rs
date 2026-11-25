@@ -96,19 +96,19 @@ fn keeper(settings: &LeaseSettings) -> Arc<Keeper> {
             Ok(TOKEN.to_owned())
         })
         .unwrap();
-    struct Named(Arc<dyn kyubi_lease::Witness>);
-    impl kyubi_lease::Witness for Named {
+    struct Named(Arc<dyn kyubi_lease_contract::Witness>);
+    impl kyubi_lease_contract::Witness for Named {
         fn place(&self) -> String {
             "witness.example:6443".into()
         }
-        fn read(&self) -> kyubi_lease::Pending<'_, Option<kyubi_lease::Lease>> {
+        fn read(&self) -> kyubi_lease_contract::Pending<'_, Option<kyubi_lease_contract::Lease>> {
             self.0.read()
         }
         fn acquire<'a>(
             &'a self,
             holder: &'a str,
             ttl: Duration,
-        ) -> kyubi_lease::Pending<'a, kyubi_lease::Answer> {
+        ) -> kyubi_lease_contract::Pending<'a, kyubi_lease_contract::Answer> {
             self.0.acquire(holder, ttl)
         }
         fn renew<'a>(
@@ -116,7 +116,7 @@ fn keeper(settings: &LeaseSettings) -> Arc<Keeper> {
             holder: &'a str,
             generation: u64,
             ttl: Duration,
-        ) -> kyubi_lease::Pending<'a, kyubi_lease::Answer> {
+        ) -> kyubi_lease_contract::Pending<'a, kyubi_lease_contract::Answer> {
             self.0.renew(holder, generation, ttl)
         }
     }

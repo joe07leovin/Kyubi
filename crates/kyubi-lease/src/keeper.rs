@@ -11,7 +11,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use crate::{Holder, Lease, Renewal, Timing, Witness, refuse_place};
+use crate::{Holder, Renewal, Timing, refuse_place};
+use kyubi_lease_contract::{Lease, Witness};
 
 /// `[lease]` in a write gateway's configuration.
 #[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
@@ -43,10 +44,16 @@ pub struct LeaseSettings {
     pub broker: Option<BrokerSettings>,
 }
 
-/// `[lease.broker]`.
+/// `[lease.broker]`: Kyubi's broker, reached through its pinned witness package.
 #[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct BrokerSettings {
+    /// The witness package's executable (`kyubi-broker-witness`), absolute.
+    pub package: PathBuf,
+    /// Its SHA-256 (lower-case hex), checked before every start.
+    pub sha256: String,
+    /// The largest frame on the package's pipes.
+    pub frame_bytes: usize,
     /// The broker's host and port.
     pub host: String,
     /// Its port (8883 with TLS).
@@ -138,21 +145,33 @@ impl LeaseSettings {
             (None, Some(b)) => {
                 let ca_pem = match &b.ca_file {
                     Some(path) => Some(
-                        std::fs::read(path)
+                        std::fs::read_to_string(path)
                             .map_err(|e| format!("the broker's CA {}: {e}", path.display()))?,
                     ),
                     None => None,
                 };
-                let witness = crate::broker::BrokerLease::new(crate::broker::Settings {
-                    host: b.host.clone(),
-                    port: b.port,
-                    lease: b.lease.clone(),
-                    user: self.me.clone(),
-                    password: resolve(&b.password)?,
-                    ca_pem,
-                    call: Duration::from_millis(b.call_ms),
-                    max_packet_bytes: b.max_packet_bytes,
-                    plaintext_fixture: b.plaintext_fixture,
+                let frame_bytes = std::num::NonZeroUsize::new(b.frame_bytes)
+                    .ok_or("[lease.broker] frame_bytes must be above 0")?;
+                let witness = crate::package::PackageWitness::new(crate::package::PackageSettings {
+                    executable: b.package.clone(),
+                    sha256: b.sha256.clone(),
+                    place: format!("{}:{}", b.host, b.port),
+                    holder: self.me.clone(),
+                    settings: serde_json::json!({
+                        "host": b.host,
+                        "port": b.port,
+                        "lease": b.lease,
+                        "ca_pem": ca_pem,
+                        "call_ms": b.call_ms,
+                        "max_packet_bytes": b.max_packet_bytes,
+                        "plaintext_fixture": b.plaintext_fixture,
+                        "frame_bytes": b.frame_bytes,
+                    }),
+                    secret: resolve(&b.password)?,
+                    // The package bounds its own call to the broker by call_ms; the gateway
+                    // bounds the whole exchange, the package's start included, by twice that.
+                    call: Duration::from_millis(b.call_ms.saturating_mul(2)),
+                    frame_bytes,
                 })
                 .map_err(|e| e.to_string())?;
                 Ok(Arc::new(witness))

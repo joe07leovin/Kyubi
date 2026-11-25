@@ -1,4 +1,5 @@
-//! Kyubi's own broker as the witness (the default; audit N02): the lease is a service on the
+//! The witness package's client of Kyubi's broker (the default witness; audit N02), run by
+//! the `kyubi-broker-witness` binary behind the lease frame contract: the lease is a service on the
 //! broker's `$kyubi/lease/<name>` topics, its compare-and-swap the broker's own. Each call is
 //! one bounded connection: CONNECT over TLS with the box's user and password, a check that
 //! the broker says it keeps leases (a plain or third-party MQTT broker is refused, as it has no
@@ -11,7 +12,7 @@ use rumqttc::v5::mqttbytes::QoS;
 use rumqttc::v5::mqttbytes::v5::{Packet, PublishProperties};
 use rumqttc::v5::{AsyncClient, Event, MqttOptions};
 
-use crate::{Answer, Lease, Pending, Witness, WitnessError};
+use kyubi_lease_contract::{Answer, Lease, Pending, Witness, WitnessError};
 
 /// Where the broker is and how this box logs in.
 #[derive(Debug, Clone)]

@@ -78,6 +78,9 @@ fn settings(me: &str, folder: &Path, link: &Link, first: bool) -> LeaseSettings 
         take_at_start: first,
         kubernetes: None,
         broker: Some(BrokerSettings {
+            package: std::path::PathBuf::from(env!("CARGO_BIN_EXE_kyubi-broker-witness")),
+            sha256: package_digest(),
+            frame_bytes: 64 * 1024,
             host: "127.0.0.1".into(),
             port: link.url.rsplit(':').next().unwrap().parse().unwrap(),
             lease: "example-writer".into(),
@@ -101,19 +104,19 @@ fn keeper(settings: &LeaseSettings) -> Arc<Keeper> {
                 .ok_or_else(|| reference.to_owned())
         })
         .unwrap();
-    struct Named(Arc<dyn kyubi_lease::Witness>);
-    impl kyubi_lease::Witness for Named {
+    struct Named(Arc<dyn kyubi_lease_contract::Witness>);
+    impl kyubi_lease_contract::Witness for Named {
         fn place(&self) -> String {
             "witness.example:8883".into()
         }
-        fn read(&self) -> kyubi_lease::Pending<'_, Option<kyubi_lease::Lease>> {
+        fn read(&self) -> kyubi_lease_contract::Pending<'_, Option<kyubi_lease_contract::Lease>> {
             self.0.read()
         }
         fn acquire<'a>(
             &'a self,
             holder: &'a str,
             ttl: Duration,
-        ) -> kyubi_lease::Pending<'a, kyubi_lease::Answer> {
+        ) -> kyubi_lease_contract::Pending<'a, kyubi_lease_contract::Answer> {
             self.0.acquire(holder, ttl)
         }
         fn renew<'a>(
@@ -121,7 +124,7 @@ fn keeper(settings: &LeaseSettings) -> Arc<Keeper> {
             holder: &'a str,
             generation: u64,
             ttl: Duration,
-        ) -> kyubi_lease::Pending<'a, kyubi_lease::Answer> {
+        ) -> kyubi_lease_contract::Pending<'a, kyubi_lease_contract::Answer> {
             self.0.renew(holder, generation, ttl)
         }
     }
@@ -209,6 +212,16 @@ fn broker_settings(dir: &Path, listen: &str) -> Settings {
             name: "example-writer".into(),
         }],
     }
+}
+
+/// The witness package's SHA-256, as an installation pins it.
+fn package_digest() -> String {
+    use sha2::Digest as _;
+    let bytes = std::fs::read(env!("CARGO_BIN_EXE_kyubi-broker-witness")).unwrap();
+    sha2::Sha256::digest(&bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 fn secret(reference: &str) -> Result<String, String> {

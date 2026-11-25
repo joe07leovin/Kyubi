@@ -210,8 +210,8 @@ const NEW: [&str; 31] = [
     "kyubi-nexo",
     // One writer per site: the lease and its witnesses (audit N02).
     "kyubi-lease",
-    // Kyubi's own MQTT broker, its first slice: the lease's default witness (ADR 0018).
-    "kyubi-broker",
+    // The lease contract a witness package serves (audit N02), with no protocol in it.
+    "kyubi-lease-contract",
 ];
 const ADAPTERS: &[&str] = &[
     "kyubi-wal",
@@ -599,6 +599,9 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
             // implement is the command contract's.
             "kyubi-command-contract",
             WRITE_PROCESS,
+            // The lease frame contract a witness package serves to the write gateway (audit
+            // N02), as the command contract is for write packages.
+            "kyubi-lease-contract",
         ]
         .map(str::to_owned),
     );

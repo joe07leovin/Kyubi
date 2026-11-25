@@ -12,20 +12,22 @@ test-support = ["dep:axum", "tokio/net", "tokio/rt", "tokio/sync", "tokio/io-uti
 [dependencies]
 axum = { version = "0.8", optional = true }
 kyubi-fs.workspace = true
+kyubi-lease-contract.workspace = true
+kyubi-process.workspace = true
+sha2.workspace = true
 reqwest.workspace = true
-rumqttc.workspace = true
-rustls-pemfile = "2"
-# The same rustls as the broker's and rumqttc's, with the ring provider named.
-tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["time", "macros"] }
+tokio = { workspace = true, features = ["time", "macros", "sync", "fs", "process", "io-util"] }
 
 [dev-dependencies]
+kyubi-lease-contract.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "time", "sync", "io-util"] }
 kyubi-lease = { path = ".", features = ["test-support"] }
 tempfile.workspace = true
+sha2.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true

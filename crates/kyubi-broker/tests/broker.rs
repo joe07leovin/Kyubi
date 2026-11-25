@@ -7,9 +7,9 @@
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use kyubi_broker::settings::{LeaseName, Limits, Settings, Tls, User};
+use kyubi_broker::witness::{BrokerLease, Settings as WitnessSettings};
 use kyubi_broker::{Broker, codec};
-use kyubi_lease::broker::{BrokerLease, Settings as WitnessSettings};
-use kyubi_lease::{Answer, Witness, WitnessError};
+use kyubi_lease_contract::{Answer, Witness, WitnessError};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 const LIMITS: Limits = Limits {

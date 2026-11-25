@@ -1,7 +1,13 @@
 # Site exclusion: one writer per site, settled by a witness (audit N02)
 
-Status: confirmed by the owner (with the witness change below) and built: `kyubi-lease`,
-`kyubi-broker`, the write gateway's `[lease]`, `kyubi standby take-over --gateway`.
+Status: confirmed by the owner (with the witness change below) and built:
+`kyubi-lease-contract` (the lease, its compare-and-swap core, the witness interface, the lease
+frame contract), `kyubi-lease` (the box side: timing, holder, settings, the Kubernetes Lease,
+the witness-package host), `kyubi-broker` (an installed package, family mqtt: the broker and
+its witness package `kyubi-broker-witness`), the write gateway's `[lease]`, and
+`kyubi standby take-over --gateway`. The gateway and `kyubi-lease` hold no protocol code: the
+gateway runs the pinned witness package over the lease frame contract, as it runs write
+drivers.
 
 **Problem (N02).** Today the takeover seals a higher fencing number in the standby's own
 files, and each write package keeps its own fence file. If the old primary is cut off, its
@@ -64,7 +70,10 @@ gateway and the packages both refuse it. Manual hand-over (`kyubi standby take-o
 `read()`, `acquire(holder, ttl)`, `renew(holder, generation, ttl)`. Each is one
 compare-and-swap at the witness.
 
-1. **Kyubi's broker** (the default, `kyubi-broker` on a third machine). The lease is a service
+1. **Kyubi's broker** (the default, `kyubi-broker` on a third machine, reached through the
+   pinned `kyubi-broker-witness` package: its SHA-256 is checked before every start, each
+   call is bounded, and a slow, killed or contract-breaking package is stopped and the call
+   fails, so the box stops writing when its lease runs out). The lease is a service
    on its `$kyubi/lease/<name>` topics: a box publishes a request with its own answer topic as
    the response topic, and the broker answers there and keeps the state retained. The swap is
    the broker's own lock. A box may ask only as its own user. A new tenure's generation is

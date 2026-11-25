@@ -13,6 +13,7 @@ kyubi-collector.workspace = true
 kyubi-engine.workspace = true
 kyubi-health.workspace = true
 kyubi-lease.workspace = true
+kyubi-lease-contract.workspace = true
 kyubi-credentials.workspace = true
 kyubi-context-contract.workspace = true
 kyubi-base = { path = "../kyubi-base" }

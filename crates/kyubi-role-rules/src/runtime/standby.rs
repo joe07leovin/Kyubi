@@ -194,7 +194,7 @@ fn lease_of(gateway: &Path) -> anyhow::Result<kyubi_lease::keeper::LeaseSettings
 fn witness_of(
     lease: &kyubi_lease::keeper::LeaseSettings,
     credentials: &dyn kyubi_credentials::CredentialProvider,
-) -> anyhow::Result<std::sync::Arc<dyn kyubi_lease::Witness>> {
+) -> anyhow::Result<std::sync::Arc<dyn kyubi_lease_contract::Witness>> {
     let limit = std::num::NonZeroUsize::new(64 * 1024).unwrap_or(std::num::NonZeroUsize::MIN);
     let resolve = |reference: &str| -> Result<String, String> {
         credentials.validate(reference).map_err(|e| e.to_string())?;

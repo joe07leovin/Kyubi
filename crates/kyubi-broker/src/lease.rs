@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use kyubi_lease::{Answer, LeaseCore};
+use kyubi_lease_contract::{Answer, LeaseCore};
 
 /// A request, as a holder sends it.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, serde::Serialize)]

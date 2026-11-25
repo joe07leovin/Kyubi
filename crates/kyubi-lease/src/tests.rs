@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used)]
 use super::*;
+use kyubi_lease_contract::{LeaseCore, Pending};
 use std::time::Instant;
 
 const S: Duration = Duration::from_secs(1);

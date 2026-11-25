@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use kyubi_lease::k8s::{K8sLease, Settings};
 use kyubi_lease::testing::{FakeApi, Mode, TOKEN};
-use kyubi_lease::{Answer, Witness, WitnessError};
+use kyubi_lease_contract::{Answer, Witness, WitnessError};
 
 const TTL: Duration = Duration::from_secs(1);
 
