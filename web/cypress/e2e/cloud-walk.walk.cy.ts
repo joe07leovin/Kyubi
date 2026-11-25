@@ -185,9 +185,14 @@ const STEPS: readonly (readonly [string, () => void])[] = [
     // Refused for a level the proposal left empty: a person gives it and confirms again.
     cy.wait(3000);
     cy.get('body').then((body) => {
-      const missing = /Missing: `([a-z_]+)`: required value is empty/.exec(body.text());
+      // The refusal, in either wording the engine has used.
+      const missing = /Missing: `([a-z_]+)`: required value is empty|A level every tag needs is empty/.exec(body.text());
       if (missing === null) { return; }
-      cy.task('log', `names: the proposal was refused, missing ${missing[1]}; a person gives it`);
+      cy.task('log', `names: the proposal was refused (${missing[0]}); a person gives the equipment`);
+      // The correction form closes with the refusal: open it again.
+      if (!body.find('button').toArray().some((e) => exact('Confirm with these values').test(e.textContent))) {
+        cy.contains('button', exact('Correct')).first().click();
+      }
       // The correction form is the one holding "Confirm with these values": its Equipment field.
       cy.contains('button', exact('Confirm with these values')).closest('form, .correction, section, div:has(> button)').parents().filter((_, e) => e.querySelector('label') !== null).first().within(() => {
         cy.contains('label', /^\s*Equipment\s*$/).invoke('attr', 'for').then((id) => {
@@ -227,6 +232,12 @@ const STEPS: readonly (readonly [string, () => void])[] = [
       cy.task<string>('psql', `SELECT count(*) FROM ${table.trim()} WHERE value_f64 IS NOT NULL`).then((n) => {
         cy.task('log', `typed rows in ${table.trim()}: ${n.trim()}`);
         expect(Number(n.trim()), 'rows with a typed value').to.be.greaterThan(0);
+      });
+      // The readable rows carry the site's signed name, and the box's id in its own column.
+      cy.task<string>('psql', `SELECT coalesce(site, '-') || '|' || coalesce(box, '-') || '|' || count(*) FROM ${table.trim()} WHERE value_f64 IS NOT NULL GROUP BY site, box ORDER BY 1`).then((sites) => {
+        cy.task('log', `site|box|rows: ${sites.trim().split('\n').join(' ')}`);
+        expect(sites.trim().split('\n').map((l) => l.split('|')[0]), 'the site column').to.deep.equal(['Example Plant']);
+        expect(sites.trim().split('|')[1], 'the box column').to.equal('example-edge');
       });
     });
   }],
