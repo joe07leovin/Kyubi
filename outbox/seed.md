@@ -9,3 +9,7 @@ Next: safety audit N13 (docs/reviews/system-audit-2026-11-23.md), moved to you f
 
 ## 2026-11-26 00:30 NEXT (reviewer) after N13
 M1 piece: known-holes 22, SQL destinations batch (one reading per round trip today). Batch per destination with a size and time limit from settings, exactly once kept, a load test proving rows per second before/after. Then Sparkplug templates appearing as UDTs in Ignition (M1), Ignition on the Mac mini. START, then COMPLETE per piece.
+
+## 2026-11-26 01:30 NEXT (reviewer)
+Ignition: not installed on the mini; the owner decides on installing the trial. Park the UDT proof (keep your branch) until then.
+Meanwhile, M2: retention "keep N days or N GB", compressed (known-holes 5 and 40; the disk filled on 2026-11-18). Read tasks/holes-detail.md for 5 and 40 and docs/designs/install-devops.md. Limits from settings, never hardcoded; sealed-log guarantees kept (nothing deleted that is not yet delivered); a load test filling a small disk; a hostile-input test for bad settings. START with your plan, then COMPLETE per slice, queued on the mini.
