@@ -56,6 +56,7 @@ import type {
   RuleChange,
   RulesView,
   RuleView,
+  RuleMomentView,
   RelationshipsView,
   LinkProposalsView,
   LinkDraftView,
@@ -274,6 +275,11 @@ export class Client {
     return this.look({ operation: 'rule', id }, d.ruleView, signal);
   }
 
+  /** The readings Kyubi kept between two times, to copy into a rule test. */
+  ruleMoment(fromMs: number, toMs: number, signal: AbortSignal | null = null): Promise<RuleMomentView> {
+    return this.look({ operation: 'rule_moment', from_ms: fromMs, to_ms: toMs }, d.ruleMomentView, signal);
+  }
+
   schemas(signal: AbortSignal | null = null): Promise<SchemasView> {
     return this.look({ operation: 'schemas' }, d.schemasView, signal);
   }
@@ -377,12 +383,12 @@ export class Client {
 
   /** Review a change to one rule on the view it was made on; applied like every other change. */
   /** A write asked for, approved or refused, on the gateway policy the person saw. */
-  reviewWrite(policy: string, id: string, change: WriteChange): Promise<Review> {
-    return this.call('/v1/writes/review', { resource: 'write', candidate: { id, digest: policy }, change }, (v) => d.decode(d.reviewResult, v));
+  reviewWrite(policy: string, id: string, change: WriteChange, signal: AbortSignal | null = null): Promise<Review & { readonly command_id: string | null }> {
+    return this.call('/v1/writes/review', { resource: 'write', candidate: { id, digest: policy }, change }, (v) => d.decode(d.writeReviewResult, v), signal);
   }
 
-  applyWrite(review: Review): Promise<JobHandle> {
-    return this.call('/v1/writes/apply', { digest: review.digest, approvals: [] }, (v) => d.decode(d.jobHandle, v));
+  applyWrite(review: Review, signal: AbortSignal | null = null): Promise<JobHandle> {
+    return this.call('/v1/writes/apply', { digest: review.digest, approvals: [] }, (v) => d.decode(d.jobHandle, v), signal);
   }
 
   reviewRule(view: string, id: string, change: RuleChange): Promise<Review> {
@@ -423,7 +429,7 @@ export class Client {
     );
   }
 
-  progress(job: JobHandle): Promise<Progress> {
-    return this.call('/v1/jobs/progress', job, (v) => d.decode(d.progress, v));
+  progress(job: JobHandle, signal: AbortSignal | null = null): Promise<Progress> {
+    return this.call('/v1/jobs/progress', job, (v) => d.decode(d.progress, v), signal);
   }
 }

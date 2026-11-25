@@ -112,7 +112,16 @@ def main() -> int:
     BUDGET["clean_if_low"]()
     packages = [arg for crate in affected for arg in ("-p", crate)]
     results = []
-    results.append(step("fmt", ["cargo", "fmt", "--all", "--check"]))
+    if sys.platform == "win32":
+        # cargo fmt passes every target's absolute path to rustfmt. Checking the full workspace
+        # in one invocation can exceed Windows' process command-line length.
+        names = sorted(dirs)
+        batch_size = 16
+        for start in range(0, len(names), batch_size):
+            fmt_packages = [flag for name in names[start:start + batch_size] for flag in ("-p", name)]
+            results.append(step("fmt", ["cargo", "fmt", *fmt_packages, "--check"]))
+    else:
+        results.append(step("fmt", ["cargo", "fmt", "--all", "--check"]))
     if packages:
         results.append(step("clippy", ["cargo", "clippy", "--locked", "--all-targets", *packages,
                                        "--", "-D", "warnings"]))

@@ -100,7 +100,26 @@ impl Ports {
         let settings = kyubi_syntax::Settings::for_config(&self.config)
             .map_err(|_| api::Error::Unavailable)?;
         let items = self.tag_items(&p)?;
+        let profile = self.naming_profile(&items, &settings);
         let evidence = self.behaviour.evidence();
+        let schema = p.context.mapping_schema().map_err(|e| {
+            tracing::warn!("Site › Tags cannot read the schema: {e}");
+            api::Error::Unavailable
+        })?;
+        // The place levels a position can be, top first: the schema's levels it shows.
+        let hierarchy: Vec<String> = schema
+            .path_fields()
+            .iter()
+            .filter(|f| p.columns.iter().any(|c| c.column.eq_ignore_ascii_case(f)))
+            .cloned()
+            .collect();
+        // A position is offered only the place levels, in the schema's order.
+        let levels: Vec<api::ColumnView> = hierarchy
+            .iter()
+            .filter_map(|f| p.columns.iter().find(|c| c.column.eq_ignore_ascii_case(f)))
+            .cloned()
+            .collect();
+        let measure = |value: &str| measure_of(&p.ontology, &schema, value);
         kyubi_front_door::tag_pattern::view(
             &items,
             &kyubi_front_door::tag_pattern::Ask {
@@ -109,12 +128,42 @@ impl Ports {
                 search,
                 after,
                 limit,
-                levels: &p.columns,
+                levels: &levels,
+                profile: profile.as_ref(),
                 evidence: &evidence,
                 settings: &settings,
                 view: p.view,
+                hierarchy: &hierarchy,
+                measure: &measure,
             },
         )
+    }
+
+    /// How the tags' sources build their names: the naming profile (syntax/profiles beside the
+    /// program) that every listed tag's source package declares, if one does.
+    fn naming_profile(
+        &self,
+        items: &[kyubi_front_door::tag_pattern::Item],
+        settings: &kyubi_syntax::Settings,
+    ) -> Option<kyubi_syntax::roles::Profile> {
+        let folder =
+            kyubi_collector::deploy_folder::data_folder("syntax", "profiles")?.join("profiles");
+        let profiles = kyubi_syntax::roles::Profile::load_all(&folder, settings.pack_bytes)
+            .inspect_err(|e| tracing::warn!("the naming profiles cannot be read: {e}"))
+            .ok()?;
+        let channels = kyubi_collector::workspace::load(&self.config).ok()?;
+        let sources: std::collections::BTreeSet<&str> =
+            items.iter().map(|i| i.tag.device.as_str()).collect();
+        let connections: Vec<_> = sources
+            .iter()
+            .map(|id| channels.installed.connections.iter().find(|c| c.id == *id))
+            .collect::<Option<_>>()?;
+        profiles.into_iter().find(|profile| {
+            !connections.is_empty()
+                && connections
+                    .iter()
+                    .all(|c| profile.applies(&c.adapter, &c.settings.values))
+        })
     }
 
     /// The rows a placing changes: each tag set to its place and confirmed; an undo doubts them.
@@ -246,4 +295,47 @@ impl Ports {
             _ => Ok(Vec::new()),
         }
     }
+}
+
+/// What the dictionary and the naming pack read in one value of the measure position, the
+/// way the pre-fill reads a tag's own name: its measure (or only its sort, PV a reading) and
+/// the one unit the dictionary has for it.
+fn measure_of(
+    ontology: &kyubi_context::mapping_ontology::Ontology,
+    schema: &kyubi_context::mapping_schema::MappingSchema,
+    value: &str,
+) -> Option<api::MeasureProposal> {
+    let known = kyubi_context::mapping_prefill::Known::default();
+    let variable = kyubi_adapter_contract::discovery::BrowseVariable {
+        node: value.to_owned(),
+        name: value.to_owned(),
+        display_name: value.to_owned(),
+        path: vec![value.to_owned()],
+        parent_type: None,
+        suggested: kyubi_core::PayloadEncoding::Json,
+        names: None,
+    };
+    let mut row = RawMappingRow::default();
+    kyubi_context::mapping_prefill::Prefill::new(ontology, &[], &known, schema)
+        .fill_row(&mut row, &variable, None);
+    let targets = &schema.namer().data().targets;
+    let unit = Some(row.cell(&targets.units).to_owned()).filter(|u| !u.is_empty());
+    let property = row.cell(&targets.property);
+    let sort = match ontology.sort_field() {
+        "" => "",
+        field => row.cell(field),
+    };
+    let (measure, reason) = match (property.is_empty(), sort.is_empty()) {
+        (false, _) => (
+            property,
+            format!("the dictionary reads {property} in {value}"),
+        ),
+        (true, false) => (sort, format!("the naming pack reads {value} as a {sort}")),
+        (true, true) => return None,
+    };
+    Some(api::MeasureProposal {
+        measure: measure.to_owned(),
+        unit,
+        reason,
+    })
 }

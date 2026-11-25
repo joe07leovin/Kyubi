@@ -77,6 +77,22 @@ describe('Decisions', () => {
     expect(await screen.findByText(en.model.done)).toBeTruthy();
   });
 
+  it('reports completed decisions and stops before sending another edit if the revision read fails', async () => {
+    const { fake, node } = engineFor(engine({
+      'look:unsure': (body: Record<string, unknown>) => body.limit === 1
+        ? { status: 503, body: { error: 'unavailable' } }
+        : { status: 200, body: view },
+    }), <DecisionsScreen />);
+    render(node);
+    const confirm = await screen.findByRole('button', { name: d.confirm(2) });
+    fireEvent.click(confirm);
+    const dialog = screen.getByRole('dialog', { name: d.confirmTitle(2) });
+    fireEvent.click(within(dialog).getByRole('button', { name: en.model.confirm }));
+    expect(await screen.findByText(en.changePartial(1, 2))).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(fake.calls.filter((call) => call.path === '/v1/context/apply')).toHaveLength(1);
+  });
+
   it('answers a tag without a proposal in place, then asks before it is recorded', async () => {
     const { fake, node } = engineFor(engine(), <DecisionsScreen />);
     render(node);
@@ -163,4 +179,21 @@ describe('Decisions', () => {
     expect(await screen.findByRole('button', { name: d.approveOf(d.linkRemoval('P-101', 'feeds', 'Tank 2')) })).toBeTruthy();
     expect(screen.queryByRole('button', { name: d.approveOf(d.link('P-101', 'feeds', 'Tank 2')) })).toBeNull();
   });
+});
+it.each([true, false])('shows a waiting write only to an eligible approver (%s)', async (approver) => {
+  const { node, fake } = engineFor(engine({
+    'look:unsure': ok(unsure([])),
+    'look:rules': ok({ ...ruleList, items: [] }),
+    'look:writes': ok({ ...contract.writes, you_request: !approver, you_approve: approver }),
+  }), <DecisionsScreen />);
+  render(node);
+  await waitFor(() => { expect(fake.calls.some((call) => call.path === '/v1/look')).toBe(true); });
+  if (approver) {
+    const table = await screen.findByRole('table', { name: d.writeWaiting });
+    const link = within(table).getAllByRole('link', { name: d.reviewWrite })[0];
+    expect(link?.getAttribute('href')).toMatch(/^#\/site\?tab=writes&write=/u);
+    expect(screen.queryByText(d.empty)).toBeNull();
+  } else {
+    expect(screen.queryByRole('table', { name: d.writeWaiting })).toBeNull();
+  }
 });

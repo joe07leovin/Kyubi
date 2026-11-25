@@ -9,6 +9,7 @@ id = "endpoint"
 label = "Endpoint"
 help = "The controller, or its EtherNet/IP module: host or host:44818"
 required = true
+essential = true
 max_bytes = 4096
 default = "127.0.0.1:44818"
 
@@ -17,6 +18,7 @@ id = "slot"
 label = "Processor slot"
 help = "The controller's slot in the chassis (ControlLogix); empty for a CompactLogix answering directly"
 required = false
+essential = false
 max_bytes = 4
 default = "0"
 
@@ -25,5 +27,6 @@ id = "points"
 label = "Tags"
 help = "JSON array of tag:TYPE, as Browse lists them: Tank_Level:REAL, Program:MainProgram.Pump_Run:BOOL, Recipe.Speed:DINT, Temps[3]:REAL"
 required = true
+essential = true
 max_bytes = 65536
 default = "[\"Tag1:DINT\"]"

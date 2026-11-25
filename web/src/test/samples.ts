@@ -112,6 +112,7 @@ export const ruleDetail: import('../api/types').RuleView = {
     { text: 'After 10 min still on, notify the shift lead', detail: 'shift lead on duty', now: 'in 4 min', state: 'waiting' },
   ],
   would_have_fired: null,
+  tests: [],
   proposed: {
     version: 4,
     asked: 'Only on weekdays, and also watch press-2.',

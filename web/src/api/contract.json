@@ -894,6 +894,11 @@
     {
       "id": "hot-tank",
       "operation": "rule"
+    },
+    {
+      "from_ms": 1000,
+      "operation": "rule_moment",
+      "to_ms": 61000
     }
   ],
   "readings": {
@@ -991,6 +996,10 @@
       "centrifugal pump",
       "pump"
     ],
+    "kinds": [
+      "centrifugal pump",
+      "tank"
+    ],
     "link_kinds": [
       {
         "back": "fed by",
@@ -1021,6 +1030,24 @@
       "level": "equipment",
       "measures": 1
     },
+    "outputs": [
+      {
+        "id": "plant-db",
+        "kind_views": [
+          [
+            "centrifugal pump",
+            "plant_kind_centrifugal_pump"
+          ],
+          [
+            "tank",
+            "plant_kind_tank"
+          ]
+        ],
+        "layout": "context",
+        "register": "plant_point_register",
+        "table": "plant"
+      }
+    ],
     "part_of": [
       {
         "children": 0,
@@ -1177,6 +1204,50 @@
         "this_site": true
       }
     ],
+    "tests": [
+      {
+        "case": {
+          "expect": "fires",
+          "name": "night shift overheat",
+          "readings": [
+            {
+              "adapter": "modbus",
+              "address": "40001",
+              "at_ms": 1000,
+              "device": "tank-plc",
+              "encoding": "f32be",
+              "value": "82.5"
+            }
+          ],
+          "why": "TK-201 ran hot on 12 March and nobody was told"
+        },
+        "fired_at_ms": [
+          1000
+        ],
+        "note": null,
+        "outcome": "passed"
+      },
+      {
+        "case": {
+          "expect": "quiet",
+          "name": "night shift overheat",
+          "readings": [
+            {
+              "adapter": "modbus",
+              "address": "40001",
+              "at_ms": 1000,
+              "device": "tank-plc",
+              "encoding": "f32be",
+              "value": "82.5"
+            }
+          ],
+          "why": "TK-201 ran hot on 12 March and nobody was told"
+        },
+        "fired_at_ms": [],
+        "note": "the site's model is not in the readings Kyubi keeps yet",
+        "outcome": "not_run"
+      }
+    ],
     "then": [
       {
         "detail": "TK-201 temperature",
@@ -1254,8 +1325,42 @@
       "sites": [
         "Dublin bottling"
       ]
+    },
+    {
+      "change": "tests",
+      "tests": [
+        {
+          "expect": "fires",
+          "name": "night shift overheat",
+          "readings": [
+            {
+              "adapter": "modbus",
+              "address": "40001",
+              "at_ms": 1000,
+              "device": "tank-plc",
+              "encoding": "f32be",
+              "value": "82.5"
+            }
+          ],
+          "why": "TK-201 ran hot on 12 March and nobody was told"
+        }
+      ],
+      "version": 2
     }
   ],
+  "rule_moment": {
+    "readings": [
+      {
+        "adapter": "modbus",
+        "address": "40001",
+        "at_ms": 1000,
+        "device": "tank-plc",
+        "encoding": "f32be",
+        "value": "82.5"
+      }
+    ],
+    "truncated": true
+  },
   "rules": {
     "items": [
       {
@@ -1721,6 +1826,7 @@
             "test": {
               "at_ms": 3,
               "cause": "connect failed",
+              "field": "endpoint",
               "ok": false,
               "preview": [
                 {
@@ -2120,12 +2226,18 @@
       {
         "distinct": 1,
         "not_shown": 0,
+        "proposal": {
+          "confidence": "medium",
+          "reason": "few values (1): an area",
+          "role": "area"
+        },
         "role": "area",
         "typed": false,
         "values": [
           {
             "count": 298,
             "meaning": "Packing 2",
+            "measure": null,
             "unit": null,
             "value": "PK2"
           }
@@ -2134,12 +2246,14 @@
       {
         "distinct": 186,
         "not_shown": 3,
+        "proposal": null,
         "role": "equipment",
         "typed": true,
         "values": [
           {
             "count": 64,
             "meaning": "Pump",
+            "measure": null,
             "unit": null,
             "value": "P"
           }
@@ -2148,12 +2262,22 @@
       {
         "distinct": 9,
         "not_shown": 0,
+        "proposal": {
+          "confidence": "high",
+          "reason": "the last part of every name: what is measured",
+          "role": "signal"
+        },
         "role": "signal",
         "typed": false,
         "values": [
           {
             "count": 120,
             "meaning": "speed",
+            "measure": {
+              "measure": "speed",
+              "reason": "the dictionary reads speed",
+              "unit": "rpm"
+            },
             "unit": "rpm",
             "value": "SPD"
           }

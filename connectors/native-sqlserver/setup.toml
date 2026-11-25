@@ -5,6 +5,7 @@ actions = []
 
 [[fields]]
 id = "host"
+essential = true
 label = "Server host"
 help = "Reviewed destination setting; credentials use references only"
 required = true
@@ -13,6 +14,7 @@ default = "127.0.0.1"
 
 [[fields]]
 id = "port"
+essential = true
 label = "Server port"
 help = "Reviewed destination setting; credentials use references only"
 required = true
@@ -21,6 +23,7 @@ default = "1433"
 
 [[fields]]
 id = "database"
+essential = true
 label = "Database"
 help = "Reviewed destination setting; credentials use references only"
 required = true
@@ -29,6 +32,7 @@ default = "kyubi"
 
 [[fields]]
 id = "table"
+essential = true
 label = "Evidence table"
 help = "Reviewed destination setting; credentials use references only"
 required = true
@@ -37,6 +41,7 @@ default = "kyubi_evidence"
 
 [[fields]]
 id = "tls"
+essential = false
 label = "TLS"
 help = "Reviewed destination setting; credentials use references only"
 required = true
@@ -48,6 +53,7 @@ options = [{value="required",label="Verified TLS"},{value="disabled",label="Expl
 
 [[fields]]
 id = "username"
+essential = true
 label = "Username reference"
 help = "Reviewed destination setting; credentials use references only"
 required = true
@@ -58,6 +64,7 @@ type = "reference"
 
 [[fields]]
 id = "password"
+essential = true
 label = "Password reference"
 help = "Reviewed destination setting; credentials use references only"
 required = true
@@ -68,6 +75,7 @@ type = "reference"
 
 [[fields]]
 id = "layout"
+essential = false
 label = "Readable layout"
 help = "shipped, or a reviewed package data key mapped in adapter.toml data; files are pinned by the host"
 required = true

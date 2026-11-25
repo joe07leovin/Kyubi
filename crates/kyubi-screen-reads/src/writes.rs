@@ -2,11 +2,11 @@
 //! writes with how each ended. Read only: nothing here can request, approve or send a write.
 //! Each record touches one entry; waiting requests, remembered targets and last writes are
 //! capped (`WriteSettings`), the rest counted.
-use kyubi_command_contract::command::CommandAudit;
+use kyubi_command_contract::command::{CommandAudit, CommandObservation};
 use kyubi_command_contract::command_execution::{
     CommandExecutionRecord, ExecutionEvent, ExecutionResult,
 };
-use kyubi_core::Envelope;
+use kyubi_core::{Envelope, PayloadEncoding, SeqId};
 use kyubi_profiler::read::Feed;
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
@@ -102,6 +102,31 @@ pub struct LastWrite {
     pub outcome: Outcome,
     /// When.
     pub at_ms: i64,
+    /// Sequence of this event in the sealed write log.
+    pub sequence: SeqId,
+    /// Evidence held within the configured remembered-request budget.
+    pub receipt: Receipt,
+}
+
+/// Evidence associated with a write, retained alongside its bounded history.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Receipt {
+    /// Target encoding, needed to interpret the sealed numeric observations.
+    pub encoding: Option<PayloadEncoding>,
+    /// When, by whom, expiry and write-log sequence of the original request.
+    pub requested: Option<(i64, String, i64, SeqId)>,
+    /// When, by whom and write-log sequence of the approval.
+    pub approved: Option<(i64, String, SeqId)>,
+    /// When and write-log sequence of the attempt, with its independent baseline if present.
+    pub attempted: Option<(i64, SeqId, Option<CommandObservation>)>,
+    /// The independent reading used to confirm the write.
+    pub readback: Option<CommandObservation>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Known {
+    target: Option<(String, String, f64)>,
+    receipt: Receipt,
 }
 
 /// The writes read side.
@@ -109,7 +134,7 @@ pub struct LastWrite {
 pub struct Writes {
     settings: WriteSettings,
     waiting: BTreeMap<String, Waiting>,
-    known: HashMap<String, (String, String, f64)>,
+    known: HashMap<String, Known>,
     known_order: VecDeque<String>,
     last: VecDeque<LastWrite>,
     not_kept: u64,
@@ -142,7 +167,16 @@ impl Writes {
 
     /// The last writes, newest first.
     pub fn last(&self) -> Vec<LastWrite> {
-        self.last.iter().cloned().collect()
+        self.last
+            .iter()
+            .cloned()
+            .map(|mut write| {
+                if let Some(known) = self.known.get(&write.id) {
+                    write.receipt = known.receipt.clone();
+                }
+                write
+            })
+            .collect()
     }
 
     /// Waiting requests beyond the cap, not kept.
@@ -150,13 +184,31 @@ impl Writes {
         self.not_kept
     }
 
-    fn ended(&mut self, id: &str, outcome: Outcome, at_ms: i64) {
+    fn remember(&mut self, id: &str) -> Option<&mut Known> {
+        if self.settings.max_known == 0 {
+            return None;
+        }
+        if !self.known.contains_key(id) {
+            if self.known_order.len() >= self.settings.max_known
+                && let Some(oldest) = self.known_order.pop_front()
+            {
+                self.known.remove(&oldest);
+            }
+            self.known_order.push_back(id.to_owned());
+        }
+        Some(self.known.entry(id.to_owned()).or_default())
+    }
+
+    fn ended(&mut self, id: &str, outcome: Outcome, at_ms: i64, sequence: SeqId) {
         self.waiting.remove(id);
+        let known = self.known.get(id).cloned().unwrap_or_default();
         self.last.push_front(LastWrite {
             id: id.to_owned(),
-            target: self.known.get(id).cloned(),
+            target: known.target,
             outcome,
             at_ms,
+            sequence,
+            receipt: known.receipt,
         });
         self.last.truncate(self.settings.last_writes);
     }
@@ -174,20 +226,21 @@ impl Feed for Writes {
                         request.target().address.to_string(),
                         request.number(),
                     );
-                    if !self.known.contains_key(&id) {
-                        if self.known_order.len() >= self.settings.max_known
-                            && let Some(oldest) = self.known_order.pop_front()
-                        {
-                            self.known.remove(&oldest);
-                        }
-                        self.known_order.push_back(id.clone());
+                    let context = request.context();
+                    if let Some(known) = self.remember(&id) {
+                        known.target = Some(target.clone());
+                        known.receipt.encoding = Some(request.target().encoding);
+                        known.receipt.requested = Some((
+                            context.received_at.get(),
+                            context.by.to_string(),
+                            context.expires_at.get(),
+                            envelope.id(),
+                        ));
                     }
-                    self.known.insert(id.clone(), target.clone());
                     if self.waiting.len() >= self.settings.max_waiting {
                         self.not_kept += 1;
                         return;
                     }
-                    let context = request.context();
                     self.waiting.insert(
                         id.clone(),
                         Waiting {
@@ -203,14 +256,19 @@ impl Feed for Writes {
                         },
                     );
                 } else if audit.is_approved() {
-                    self.ended(&id, Outcome::Approved, audit.at().get());
+                    if let Some(known) = self.remember(&id) {
+                        known.receipt.approved =
+                            Some((audit.at().get(), audit.actor().to_string(), envelope.id()));
+                    }
+                    self.ended(&id, Outcome::Approved, audit.at().get(), envelope.id());
                 } else {
-                    self.ended(&id, Outcome::Rejected, audit.at().get());
+                    self.ended(&id, Outcome::Rejected, audit.at().get(), envelope.id());
                 }
             }
         } else if let Some(Ok(execution)) = envelope.open::<CommandExecutionRecord>() {
             {
                 let at = execution.at().get();
+                let sequence = envelope.id();
                 match execution.event() {
                     ExecutionEvent::Result { id, outcome, .. } => {
                         let outcome = match outcome {
@@ -220,26 +278,39 @@ impl Feed for Writes {
                             ExecutionResult::Uncertain => Outcome::Uncertain,
                             ExecutionResult::Created(_) => Outcome::Created,
                         };
-                        self.ended(id.as_str(), outcome, at);
+                        self.ended(id.as_str(), outcome, at, sequence);
                     }
-                    ExecutionEvent::Confirmed { id, .. } => {
-                        self.ended(id.as_str(), Outcome::Confirmed, at);
+                    ExecutionEvent::Confirmed {
+                        id, observation, ..
+                    } => {
+                        if let Some(known) = self.remember(id.as_str()) {
+                            known.receipt.readback = Some(observation.clone());
+                        }
+                        self.ended(id.as_str(), Outcome::Confirmed, at, sequence);
                     }
                     ExecutionEvent::ManualCheckRequired { id, .. } => {
-                        self.ended(id.as_str(), Outcome::ManualCheck, at);
+                        self.ended(id.as_str(), Outcome::ManualCheck, at, sequence);
                     }
                     ExecutionEvent::Cancelled { id, .. } => {
-                        self.ended(id.as_str(), Outcome::Cancelled, at);
+                        self.ended(id.as_str(), Outcome::Cancelled, at, sequence);
                     }
                     ExecutionEvent::Found { id, .. } | ExecutionEvent::Reached { id, .. } => {
-                        self.ended(id.as_str(), Outcome::Reached, at);
+                        self.ended(id.as_str(), Outcome::Reached, at, sequence);
                     }
                     ExecutionEvent::NotReached { id, .. } => {
-                        self.ended(id.as_str(), Outcome::NotReached, at);
+                        self.ended(id.as_str(), Outcome::NotReached, at, sequence);
                     }
-                    ExecutionEvent::Attempt { .. }
-                    | ExecutionEvent::Sending { .. }
-                    | ExecutionEvent::IngressRefused { .. } => {}
+                    ExecutionEvent::Attempt { id, baseline, .. } => {
+                        if let Some(known) = self.remember(id.as_str()) {
+                            known.receipt.attempted = Some((at, sequence, Some(baseline.clone())));
+                        }
+                    }
+                    ExecutionEvent::Sending { id, .. } => {
+                        if let Some(known) = self.remember(id.as_str()) {
+                            known.receipt.attempted = Some((at, sequence, None));
+                        }
+                    }
+                    ExecutionEvent::IngressRefused { .. } => {}
                 }
             }
         }

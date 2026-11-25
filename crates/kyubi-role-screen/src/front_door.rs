@@ -327,6 +327,8 @@ struct Prepared {
     identity: Option<api::Digest>,
     /// The pack folders its configuration reads (part of its identity).
     folders: Vec<std::path::PathBuf>,
+    /// The site's dictionary, for what Site › Tags reads in a value.
+    ontology: kyubi_context::mapping_ontology::Ontology,
     view: api::Digest,
     base: String,
     rows: Vec<RawMappingRow>,
@@ -493,6 +495,7 @@ fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
     Ok(Prepared {
         identity: None,
         folders: channels.pack_folders(config),
+        ontology: ontology.clone(),
         context: channels.context.clone(),
         configured: configured.clone(),
         weights,
@@ -885,6 +888,9 @@ pub(crate) struct Ports {
     presentations: crate::presentation::Cache,
     /// One writer of the uploads folder at a time.
     uploads: Mutex<()>,
+    /// Who signed a set-up whose points could not be offered to name yet (the mapping was busy);
+    /// the check of held rules tries again until they are.
+    naming_pending: Mutex<Option<String>>,
     /// The packages that came with the program and the last install of some.
     packages: packages_port::Packages,
 }
@@ -989,6 +995,7 @@ impl Ports {
             learning: context.learning.clone(),
             presentations: crate::presentation::Cache::default(),
             uploads: Mutex::new(()),
+            naming_pending: Mutex::new(None),
             packages: packages_port::Packages::default(),
         });
         // Prepare the stored mapping once off the request path, so the first screen to open
@@ -1024,6 +1031,7 @@ impl Ports {
                     if let Err(e) = ports.wake_waiting_rules() {
                         tracing::debug!("rules held for their tags not checked: {e:?}");
                     }
+                    ports.retry_naming();
                 }
             })
             .context("cannot start the check of rules held for their tags")?;
@@ -1235,6 +1243,55 @@ impl Ports {
                         Some((s, a, v)) => (Some(s), Some(a), Some(v.into())),
                         None => (None, None, None),
                     };
+                    let step = |at_ms, actor, sequence| api::WriteReceiptStep {
+                        at_ms,
+                        actor,
+                        value: None,
+                        evidence: format!("write #{sequence}"),
+                    };
+                    let observation =
+                        |seen: &kyubi_command_contract::command::CommandObservation| {
+                            api::WriteReceiptStep {
+                                at_ms: seen.at.get(),
+                                actor: None,
+                                value: l
+                                    .receipt
+                                    .encoding
+                                    .and_then(|encoding| {
+                                        kyubi_command_contract::command::value::number(
+                                            encoding, seen.value,
+                                        )
+                                    })
+                                    .map(Into::into),
+                                evidence: format!("{} #{}", seen.record.log, seen.record.seq),
+                            }
+                        };
+                    let before = l
+                        .receipt
+                        .attempted
+                        .as_ref()
+                        .and_then(|(_, _, baseline)| baseline.as_ref().map(observation));
+                    let readback = l.receipt.readback.as_ref().map(observation);
+                    let expires_ms = l
+                        .receipt
+                        .requested
+                        .as_ref()
+                        .map(|(_, _, expiry, _)| *expiry);
+                    let receipt = api::WriteReceipt {
+                        requested: l
+                            .receipt
+                            .requested
+                            .map(|(at, actor, _, seq)| step(at, Some(actor), seq)),
+                        expires_ms,
+                        approved: l
+                            .receipt
+                            .approved
+                            .map(|(at, actor, seq)| step(at, Some(actor), seq)),
+                        attempted: l.receipt.attempted.map(|(at, seq, _)| step(at, None, seq)),
+                        before,
+                        readback,
+                        evidence: format!("write #{}", l.sequence),
+                    };
                     api::LastWrite {
                         id: l.id,
                         source,
@@ -1255,6 +1312,7 @@ impl Ports {
                             O::NotReached => api::WriteOutcome::NotReached,
                         },
                         at_ms: l.at_ms,
+                        receipt: Some(receipt),
                     }
                 })
                 .collect(),
@@ -2212,9 +2270,7 @@ impl Ports {
                 let p = self.prepared()?;
                 page(&p.words, after.as_ref(), limit).map(R::UnknownWords)
             }
-            Q::SetupDraft {} => self
-                .setup_draft()
-                .map(|(view, draft)| R::SetupDraft(api::SetupDraftView { view, draft })),
+            Q::SetupDraft {} => self.setup_view().map(R::SetupDraft),
             Q::SetupChoices {} => self.setup_choices(budget).map(R::SetupChoices),
             Q::SchemaPreview { pack, levels, site } => self
                 .schema_preview(&pack, levels.as_deref(), site.as_deref())
@@ -2236,6 +2292,10 @@ impl Ports {
                 .book()?
                 .rule(&self.config, id.as_str())
                 .map(|view| R::Rule(Box::new(view))),
+            Q::RuleMoment { from_ms, to_ms } => self
+                .book()?
+                .moment(&self.config, from_ms, to_ms)
+                .map(R::RuleMoment),
             // Sites are the central (Nexo) view; one plant's engine does not answer them.
             // Who is asking is answered by the door itself.
             Q::Viewer {} | Q::Lag {} | Q::Alarms { .. } | Q::ReadLog { .. } | Q::Sites { .. } => {
@@ -2569,7 +2629,7 @@ impl Ports {
             &mut problems,
         );
         if let Err(error) = checked {
-            tracing::info!(
+            tracing::warn!(
                 "a page edit was refused by the mapping check: {error:#}; {}",
                 String::from_utf8_lossy(&problems).replace(['\r', '\n'], " ")
             );
@@ -2708,6 +2768,7 @@ impl Ports {
             digest: api::Digest(kyubi_core::Hash32::from_bytes(key)),
             expires_at_ms: expires,
             approval_required: false,
+            command_id: None,
         }))
     }
 

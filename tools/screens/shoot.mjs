@@ -201,28 +201,294 @@ async function readingsAt(page) {
  * has a machine (once per run: a confirmed tag stays confirmed). */
 async function oneMachine(page) {
   const auth = { Authorization: `Bearer ${TOKEN}` };
-  const machines = await (await page.request.post(`${BASE}/v1/look`, { headers: auth, data: { operation: 'machines', after: null, limit: 1 } })).json();
-  if (machines.total > 0) { return; }
-  const unsure = await (await page.request.post(`${BASE}/v1/look`, { headers: auth, data: { operation: 'unsure', after: null, limit: 20 } })).json();
+  const post = async (path, data) => {
+    const result = await page.request.post(`${BASE}/v1/${path}`, { headers: auth, data });
+    if (!result.ok()) { throw new Error(`Could not prepare the simulated machine: ${path} returned ${result.status()}`); }
+    return result.json();
+  };
+  const machines = () => post('look', { operation: 'machines', after: null, limit: 1 });
+  if ((await machines()).total > 0) { return; }
+  const unsure = await post('look', { operation: 'unsure', after: null, limit: 20 });
   // A tag with nothing to fix, confirmed as matching a drawing (an evidence kind the view lists).
   const tag = unsure.page.items.find((item) => item.problems.length === 0)?.tag;
-  if (tag === undefined) { return; }
-  const evidence = unsure.evidence.find((e) => !e.needs_shift)?.id ?? '';
-  const review = await (await page.request.post(`${BASE}/v1/context/review`, { headers: auth, data: { resource: 'mapping', candidate: { id: 'mapping', digest: unsure.view }, edit: { edit: 'confirm', tag, evidence } } })).json();
-  await page.request.post(`${BASE}/v1/context/apply`, { headers: auth, data: { digest: review.value.digest, approvals: [] } });
-  await page.waitForTimeout(500);
+  const evidence = unsure.evidence.find((e) => !e.needs_shift)?.id;
+  if (tag === undefined || evidence === undefined) { throw new Error('The simulator has no tag ready to confirm'); }
+  const review = await post('context/review', { resource: 'mapping', candidate: { id: 'mapping', digest: unsure.view }, edit: { edit: 'confirm', tag, evidence } });
+  if (review.state !== 'ready') { throw new Error('The simulated machine could not be reviewed'); }
+  await post('context/apply', { digest: review.value.digest, approvals: [] });
+  if ((await machines()).total === 0) { throw new Error('The confirmed tag did not appear in the machine list'); }
 }
 
+async function openNotifications(page) {
+  await page.getByRole('button', { name: 'Notifications' }).click();
+  const panel = page.getByRole('complementary', { name: 'Notifications' });
+  await panel.waitFor();
+  await panel.evaluate(async (element) => {
+    const shell = element.parentElement;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await Promise.all([...(shell?.getAnimations() ?? []), ...element.getAnimations()].map((animation) => animation.finished.catch(() => undefined)));
+    const frame = element.getBoundingClientRect();
+    const close = element.querySelector('.ask-header button')?.getBoundingClientRect();
+    const styles = getComputedStyle(element);
+    if (close === undefined || close.right > frame.right || frame.right > document.documentElement.clientWidth + 1
+        || styles.opacity !== '1' || frame.width < parseFloat(styles.getPropertyValue('--panel-min'))) {
+      throw new Error('Notifications and its close button must fit at the shared panel width');
+    }
+  });
+}
+
+async function checkSourceDates(page) {
+  for (const label of ['Last reading', 'Connected since']) {
+    const fact = page.locator('.fact-pair').filter({ has: page.getByText(label, { exact: true }) });
+    const date = fact.locator('time');
+    await date.waitFor();
+    const fits = await date.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const value = element.closest('dd');
+      return range.getClientRects().length === 1 && element.scrollWidth <= element.clientWidth + 1
+        && value !== null && element.getBoundingClientRect().width <= value.clientWidth;
+    });
+    if (!fits) { throw new Error(`${label} must show its full date on one line`); }
+  }
+}
+
+async function checkEquipmentCodes(page) {
+  const codes = page.locator('.position-card:has(option[value="equipment"]:checked) .position-value > .mono');
+  await codes.first().waitFor();
+  const visible = await codes.evaluateAll((elements) => ['P', 'M'].every((code) => elements.some((element) =>
+    element.textContent === code && element.scrollWidth <= element.clientWidth + 1)));
+  if (!visible) { throw new Error('Equipment must display its one-letter codes in full'); }
+}
 /** name → how to reach it (signed in, theme set). */
 const shots = {
+  'sources-no-discovery.built': async (p) => {
+    await setupAt(p, 'Sources');
+    await p.locator('.adapter-grid').waitFor();
+    if (await p.getByText('Nothing found on the network yet.').count() > 0) {
+      throw new Error('An unscanned network must not claim an empty result');
+    }
+  },
+  'sign-review.built': async (p) => {
+    await p.route('**/v1/look', async (route) => {
+      if (route.request().postDataJSON()?.operation !== 'setup_draft') { return route.fallback(); }
+      const response = await route.fetch();
+      if (!response.ok()) { return route.fulfill({ response }); }
+      const view = await response.json();
+      const connection = (id, adapter, address, points) => ({
+        id, adapter, version: '1.0.0', values: { address }, points, secrets: {}, found: [],
+        test: { at_ms: Date.now(), ok: true, cause: null }, replaces: false, certificates: {},
+      });
+      const draft = { ...view.draft, site_name: 'Packaging hall', schema: 'isa95', signed: null,
+        sources: [connection('press', 'simulated-reader', 'press.local', ['D:100'])],
+        outputs: [connection('broker', 'simulated-sender', 'broker.local', [])],
+      };
+      const shown = { ...view, draft };
+      return route.fulfill({ json: longText ? lengthened(shown) : shown });
+    });
+    await open(p, '#/setup?step=sign');
+    const details = p.locator('.rv-group details').first();
+    await details.locator('summary').click();
+    await details.scrollIntoViewIfNeeded();
+    await p.getByText('I reviewed this draft revision.', { exact: true }).waitFor();
+  },
+  'sign-review-unavailable.built': async (p) => {
+    await p.route('**/v1/look', async (route) => {
+      if (route.request().postDataJSON()?.operation !== 'setup_draft') { return route.fallback(); }
+      const response = await route.fetch();
+      if (!response.ok()) { return route.fulfill({ response }); }
+      const view = await response.json();
+      const connection = (id, adapter, address, points) => ({
+        id, adapter, version: '1.0.0', values: { address }, points, secrets: {}, found: [],
+        test: { at_ms: Date.now(), ok: true, cause: null }, replaces: false, certificates: {},
+      });
+      const draft = { ...view.draft, site_name: 'Packaging hall', schema: 'isa95', signed: null,
+        sources: [{ ...connection('press', 'simulated-reader', 'press.local', ['D:100']), replaces: true }],
+        outputs: [connection('broker', 'simulated-sender', 'broker.local', [])],
+      };
+      const shown = { ...view, draft, active: null };
+      return route.fulfill({ json: longText ? lengthened(shown) : shown });
+    });
+    await open(p, '#/setup?step=sign');
+    await p.getByText('Signing still applies the new settings.', { exact: false }).scrollIntoViewIfNeeded();
+  },
+  'duration-editor.built': async (p) => {
+    await p.route('**/v1/look', async (route) => {
+      if (route.request().postDataJSON()?.operation !== 'setup_choices') { return route.fallback(); }
+      const response = await route.fetch();
+      if (!response.ok()) { return route.fulfill({ response }); }
+      const choices = await response.json();
+      const delay = { id: 'poll-delay', label: 'Poll delay', help: '', required: true, max_bytes: 64,
+        default: '1000', draft: null, kind: { type: 'unsigned', unit: 'ms', min: 1, max: 5000 } };
+      const adapters = choices.adapters.map((item) => item.direction === 'in'
+        ? { ...item, setup: { ...item.setup, fields: [delay, ...item.setup.fields] } } : item);
+      return route.fulfill({ json: { ...choices, adapters } });
+    });
+    await setupAt(p, 'Sources');
+    await p.locator('.adapter-grid .pkg-act button').first().click();
+    const editor = p.locator('.pkg-open .duration').first();
+    await editor.locator('select').selectOption('s');
+    await editor.locator('input').fill('1.5');
+    await editor.scrollIntoViewIfNeeded();
+    await p.getByText(/Effective duration:/u).waitFor();
+  },
+  'setup-unsaved.built': async (p) => {
+    await open(p, '#/setup?step=name');
+    await p.getByLabel('Site name').fill('Temporary workshop');
+    await p.getByText('Unsaved changes', { exact: true }).waitFor();
+  },
+  'setup-edit-recovery.built': async (p) => {
+    await setupAt(p, 'Sources');
+    await p.locator('.adapter-grid .pkg-act button').first().click();
+    let reviewed = false;
+    await p.route('**/v1/set-up/review', (route) => {
+      if (reviewed) { return route.fulfill({ status: 409, json: { error: 'conflict' } }); }
+      reviewed = true;
+      return route.fallback();
+    });
+    await p.getByRole('button', { name: 'Add to site', exact: true }).click();
+    const partial = p.getByRole('alert').filter({ hasText: /changes were saved/u });
+    await partial.waitFor();
+    await partial.scrollIntoViewIfNeeded();
+  },
+  'sign-in.built-retry': async (p) => {
+    await p.route('**/v1/look', async (route) => {
+      if (route.request().postDataJSON()?.operation !== 'screens') { return route.fallback(); }
+      return route.fulfill({ status: 503, json: { error: 'unavailable' } });
+    });
+    await p.reload();
+    await p.getByRole('button', { name: 'Retry opening Kyubi' }).waitFor();
+  },
+  'sign-in.built-starting': async (p) => {
+    await p.route('**/v1/first-run', (route) => route.fulfill({ status: 503 }));
+    await p.evaluate(() => sessionStorage.removeItem('kyubi.front-door'));
+    await p.reload();
+    await p.locator('#starting-title').waitFor();
+  },
   'site.built': (p) => open(p, '#/site'),
-  'site-in.built': (p) => open(p, '#/site?tab=in'),
+  'ask-transport-error.built': async (p) => {
+    await p.route('**/v1/data/ask/draft', (route) => route.fulfill({ status: 503, json: { error: 'unavailable' } }));
+    await open(p, '#/site?data-ask=sample-draft', true);
+    await p.getByText('The draft stopped updating.', { exact: true }).waitFor();
+  },
+  'site-shared-panel.built-ask': async (p) => {
+    await open(p, '#/site', true);
+    await p.getByRole('complementary', { name: 'Ask' }).waitFor();
+  },
+  'site-shared-panel.built-notifications': async (p) => {
+    await open(p, '#/site');
+    await openNotifications(p);
+  },
+  'site-overview-ask.built': async (p) => {
+    await open(p, '#/site', true);
+    await p.locator('.ask-panel').waitFor();
+    await p.locator('.site-flow').waitFor();
+    const fits = await p.locator('.site-flow').evaluate((diagram) => {
+      const frame = diagram.getBoundingClientRect();
+      return [...diagram.querySelectorAll('.flow-end')].every((card) => {
+        const box = card.getBoundingClientRect();
+        const name = card.querySelector('.flow-end-name > .truncate');
+        return name !== null && getComputedStyle(name).whiteSpace === 'nowrap'
+          && box.right <= frame.right && box.left >= frame.left;
+      });
+    });
+    if (!fits) { throw new Error('Overview nodes must retain one-line names and stay within the diagram'); }
+  },
+  'site-overview-notifications.built': async (p) => {
+    await open(p, '#/site');
+    await openNotifications(p);
+  },
+  'site-fault-toast.built': async (p) => {
+    let failed = false;
+    await p.route('**/v1/look', async (route) => {
+      const body = route.request().postDataJSON();
+      if (body?.operation !== 'sources') { return route.fallback(); }
+      const response = await route.fetch();
+      if (!response.ok()) { return route.fulfill({ response }); }
+      const site = await response.json();
+      const sources = failed ? site.sources : site.sources.filter((source) => source.state !== 'stopped' && source.state !== 'retrying');
+      const sample = { ...site, sources };
+      return route.fulfill({ json: longText ? lengthened(sample) : sample });
+    });
+    await open(p, '#/site');
+    await p.locator('.site-flow').waitFor();
+    failed = true;
+    await p.locator('.notification-toast').waitFor();
+  },
+  'site-in.built': async (p) => { await open(p, '#/site?tab=in'); await checkSourceDates(p); },
   'site-readings.built': async (p) => { await readingsAt(p); await p.locator('.readings').scrollIntoViewIfNeeded(); await p.waitForTimeout(800); },
   'site-out.built': (p) => open(p, '#/site?tab=out'),
+  'write-receipt.built': async (p) => {
+    await p.route('**/v1/look', async (route) => {
+      if (route.request().postDataJSON()?.operation !== 'writes') { return route.fallback(); }
+      const response = await route.fetch();
+      if (!response.ok()) { return route.fulfill({ response }); }
+      const view = await response.json();
+      const last = view.last.map((item) => {
+        if (item.id !== 'w-2') { return item; }
+        const step = (actor, value, evidence) => ({ at_ms: item.at_ms, actor, value, evidence });
+        return { ...item, receipt: {
+          requested: step('Requester', item.value, 'write #24'), expires_ms: null,
+          approved: step('Approver', null, 'write #25'), attempted: step(null, item.value, 'write #26'),
+          before: step(null, 35, 'write #27'), readback: step(null, item.value, 'write #28'), evidence: 'write #29',
+        } };
+      });
+      const shown = { ...view, last };
+      return route.fulfill({ json: longText ? lengthened(shown) : shown });
+    });
+    await open(p, '#/site?tab=writes&write=w-2');
+    await p.locator('#write-receipt-title').waitFor();
+  },
   'site-writes.built': (p) => open(p, '#/site?tab=writes'),
+  'kept-visualisers.built-empty': async (p) => {
+    await open(p, '#/site?tab=kept');
+    await p.getByRole('combobox', { name: 'Add a signal' }).waitFor();
+    if (await p.locator('.trend-slots iframe').count() !== 0) { throw new Error('An empty trend has no visualiser frames'); }
+  },
+  'kept-visualisers.built-one': async (p) => {
+    await open(p, '#/site?tab=kept');
+    const picker = p.getByRole('combobox', { name: 'Add a signal' });
+    await picker.selectOption({ index: 1 });
+    await p.locator('.trend-slots iframe').first().waitFor();
+  },
   'site-kept.built': async (p) => { await open(p, '#/site?tab=kept'); await p.waitForTimeout(1500); },
   'site-kept-log.built': async (p) => { await open(p, '#/site?tab=kept'); await p.locator('#kept-chain').scrollIntoViewIfNeeded(); await p.waitForTimeout(500); },
   'drawings.built': (p) => open(p, '#/model?tab=drawings'),
+  'tag-selection.built': async (p) => {
+    await open(p, '#/site?tab=tags');
+    await p.locator('tbody input[type="checkbox"]:enabled').first().check();
+    await p.locator('#tags-search').fill('unmatched tag name');
+    const selection = p.getByText(/0 selected on this page/u);
+    await selection.waitFor();
+    await selection.scrollIntoViewIfNeeded();
+  },
+  'catalogue-reach.built': async (p) => {
+    await p.route('**/v1/look', (route) => {
+      if (route.request().postDataJSON()?.operation !== 'machines') { return route.fallback(); }
+      return route.fulfill({ json: longText ? lengthened(contract.machines) : contract.machines });
+    });
+    await open(p, '#/model?tab=plant');
+    await p.getByRole('searchbox', { name: 'Search machines' }).fill('press');
+    await p.getByRole('button', { name: /^Select Press/u }).waitFor();
+  },
+  'machine.built-now': async (p) => {
+    await oneMachine(p);
+    await open(p, '#/model?tab=plant&node=machine');
+    const name = await p.locator('.machine-select[aria-current="true"] .truncate').textContent();
+    if (!name) { throw new Error('The selected machine is missing from the list'); }
+    await p.getByRole('heading', { name, exact: true }).waitFor();
+    const padded = await p.locator('.machine-select[aria-current="true"]').evaluate((row) => {
+      const bounds = row.getBoundingClientRect();
+      const label = row.querySelector('.truncate')?.getBoundingClientRect();
+      const count = row.querySelector('small')?.getBoundingClientRect();
+      const padding = parseFloat(getComputedStyle(row).getPropertyValue('--space-3'));
+      return label !== undefined && count !== undefined
+        && label.left - bounds.left >= padding && bounds.right - count.right >= padding;
+    });
+    if (!padded) { throw new Error('The highlighted machine row must pad both sides'); }
+  },
+  'machine.built-documents': async (p) => { await oneMachine(p); await open(p, '#/model?tab=plant&node=machine&machine=documents'); },
+  'machine.built-history': async (p) => { await oneMachine(p); await open(p, '#/model?tab=plant&node=machine&machine=history'); },
   'relationships.built': async (p) => { await oneMachine(p); await open(p, '#/model?tab=plant&node=machine&machine=relationships'); },
   // The operator journey of a relationship: said on the machine, waiting on Decisions, approved
   // there, then drawn on the machine (the fake engine keeps what it was told).
@@ -253,6 +519,16 @@ const shots = {
     await open(p, '#/model?tab=plant&node=machine&machine=relationships');
     await p.getByRole('button', { name: /^(feeds|fed by): /u }).first().waitFor();
   },
+  'write-inbox.built': async (p) => {
+    await p.route('**/v1/look', async (route) => {
+      if (route.request().postDataJSON()?.operation !== 'writes') { return route.fallback(); }
+      const response = await route.fetch();
+      if (!response.ok()) { return route.fulfill({ response }); }
+      return route.fulfill({ json: { ...await response.json(), you_approve: true } });
+    });
+    await open(p, '#/decisions?filter=writes');
+    await p.getByRole('table', { name: 'Writes waiting for approval' }).waitFor();
+  },
   'decisions.built': (p) => open(p, '#/decisions'),
   'decisions-learning.built': (p) => open(p, '#/decisions?filter=learning'),
   'learning.built': (p) => open(p, '#/learning'),
@@ -261,7 +537,7 @@ const shots = {
   'teach.built': (p) => open(p, '#/learning/teach'),
   'rules.built': (p) => open(p, '#/rules'),
   'rules-new.built': async (p) => { await open(p, '#/rules'); await clickFirst(p, /^New rule$/u); },
-  'site-tags.built': (p) => open(p, '#/site?tab=tags'),
+  'site-tags.built': async (p) => { await open(p, '#/site?tab=tags'); await checkEquipmentCodes(p); },
   'rule-edit.built': (p) => open(p, '#/rules?rule=hot-tank&tab=change'),
   'rule-history.built': (p) => open(p, '#/rules?rule=hot-tank&tab=history'),
   'rule-promote.built': (p) => open(p, '#/rules?rule=hot-tank&tab=sites'),
@@ -269,13 +545,29 @@ const shots = {
   'ask-rules-live.built-drafting': (p) => askRules(p, 0),
   'ask-rules-live.built-ready': (p) => askRules(p, 1),
   'setup-33.built': async (p) => { await setupAt(p, 'Sources'); await clickFirst(p, /^Edit$/u); },
+  'setup-second-reader.built': async (p) => {
+    await setupAt(p, 'Sources');
+    await p.locator('#site-in').waitFor();
+    const rows = p.locator('.added-list > li');
+    for (const name of ['review-reader-1', 'review-reader-2'].slice(await rows.count())) {
+      await p.getByRole('button', { name: /^Add Simulated reader/u }).click();
+      const form = p.getByRole('group', { name: 'New source' });
+      await form.locator('#new-in').fill(name);
+      await form.getByRole('button', { name: 'Add to site' }).click();
+      await p.getByRole('button', { name: `Edit ${name}`, exact: true }).waitFor();
+    }
+    const row = rows.nth(1);
+    await row.getByRole('button', { name: /^Edit/u }).click();
+    await row.locator('.cfgbox').waitFor();
+    await row.locator('.added-row').scrollIntoViewIfNeeded();
+  },
   'setup-2-edit.built': async (p) => { await setupAt(p, 'Schema'); await p.locator('main summary').first().click().catch(() => {}); await clickFirst(p, /Rename/u); },
   'setup-1.built': (p) => setupAt(p, 'Name'),
   'setup-1-templates.built': (p) => open(p, '#/setup?step=name'),
   'setup-2.built': (p) => setupAt(p, 'Schema'),
   'setup-2-preview.built': async (p) => { await setupAt(p, 'Schema'); await clickFirst(p, /^Preview$/u); await p.waitForTimeout(800); },
   'setup-3.built': async (p) => { await setupAt(p, 'Sources'); await realCards(p); },
-  'setup-4.built': (p) => setupAt(p, 'Tag names'),
+  'setup-4.built': async (p) => { await setupAt(p, 'Tag names'); await checkEquipmentCodes(p); },
   'setup-5.built': async (p) => { await setupAt(p, 'Outputs'); await realCards(p); },
   'setup-6.built': (p) => setupAt(p, 'Check and sign'),
 };
@@ -338,7 +630,7 @@ for (const theme of THEMES) {
       const beside = existsSync(join(ROOT, 'docs/designs', `${design}.html`)) ? join(ROOT, 'docs/designs') : V27;
       await page.screenshot({ path: join(beside, `${name}-${w}x${h}-${theme}.png`) });
       await checked(page, `${name}-${w}x${h}-${theme}`);
-      await page.unroute('**/v1/look').catch(() => {});
+      await page.unrouteAll({ behavior: 'wait' });
       await stub(page, { ask: true });
       made += 1;
     }
@@ -354,6 +646,7 @@ for (const theme of THEMES) {
       await checked(page, `polish-${name}-${w}x${h}-${theme}`);
       made += 1;
     }
+    await page.unrouteAll({ behavior: 'wait' });
     await context.close();
   }
 }
@@ -379,6 +672,7 @@ if ('ask-setup'.includes(only) || only.startsWith('ask-setup')) {
     await page.waitForTimeout(800);
     await page.screenshot({ path: join(LANE, `ask-attach-${theme}.png`) });
     made += 5;
+    await page.unrouteAll({ behavior: 'wait' });
     await context.close();
   }
 }
@@ -393,7 +687,7 @@ if (process.env.KYUBI_SHOTS_LONG !== '0') {
   const page = await context.newPage();
   await stub(page, { ask: true });
   await signIn(page, 'light');
-  for (const [name, reach] of [...Object.entries(shots).filter(([n]) => !n.startsWith('setup')), ...Object.entries(polish).map(([n, route]) => [`polish-${n}`, (p) => open(p, route)])]) {
+  for (const [name, reach] of [...Object.entries(shots).filter(([n]) => (!n.startsWith('setup') || n === 'setup-edit-recovery.built' || n === 'setup-unsaved.built')), ...Object.entries(polish).map(([n, route]) => [`polish-${n}`, (p) => open(p, route)])]) {
     if (!name.includes(only)) { continue; }
     try { await reach(page); } catch (error) { failures.push(`${name} long text: could not be reached: ${String(error).split('\n')[0]}`); continue; }
     const found = await longTextProblems(page);

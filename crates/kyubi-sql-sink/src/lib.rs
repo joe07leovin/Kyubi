@@ -1,6 +1,8 @@
 //! Shared sealed-row identity and transaction orchestration. Drivers own SQL dialects.
 /// Shared temporal context projection using reviewed layout identifiers.
 pub mod context_layout;
+/// Current tables with real foreign keys, and per-kind views.
+pub mod current;
 /// Default normalized table derivation.
 pub mod derive;
 /// Validation of destination-owned tables through reviewed catalog queries.

@@ -32,7 +32,8 @@ beforeEach(() => {
 
 describe('the six goal steps by keyboard alone', () => {
   it('logs in, reads sources and readings, opens the plant, confirms and corrects, and sees the meaning', async () => {
-    const user = userEvent.setup();
+    // Exercise the real focus order without test-driver delays between keystrokes.
+    const user = userEvent.setup({ delay: null });
     const meaning = 'Plant/Press 1/door closed';
     let open: UnsureTag[] = [tag('TT101_PV', { look_alikes: 0 }), tag('M7', { problems: ['`signal`: required value is empty'] })];
     let mapped = false;

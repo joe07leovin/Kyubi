@@ -20,7 +20,7 @@ export interface Session {
  * One local login. A box set up in the browser signs in with the admin's name and password; a
  * front door token works everywhere. Either way a good login also brings the screen numbers.
  */
-export function Login({ onLogin, fetcher, passwords = false }: { readonly onLogin: (session: Session, token: string) => void; readonly fetcher?: Fetch | undefined; readonly passwords?: boolean | undefined }) {
+export function Login({ onLogin, onAuthenticated, fetcher, passwords = false }: { readonly onLogin: (session: Session, token: string) => void; readonly onAuthenticated: (token: string) => void; readonly fetcher?: Fetch | undefined; readonly passwords?: boolean | undefined }) {
   const [withPassword, setWithPassword] = useState(passwords);
   // Filled as the page shows it, autofill included: never from React state alone.
   const { ref: tokenForm, filled } = useFilled(TOKEN_FIELDS);
@@ -50,10 +50,7 @@ export function Login({ onLogin, fetcher, passwords = false }: { readonly onLogi
           <div className="panel-body">
             <PasswordForm
               fetcher={fetcher}
-              onSigned={(signed) => {
-                const client = new Client(signed.token, fetcher);
-                void client.screens().then((settings) => { onLogin({ client, settings }, signed.token); });
-              }}
+              onSigned={(signed) => { onAuthenticated(signed.token); }}
             />
             <button type="button" className="linkish" onClick={() => { setWithPassword(false); }}>{en.password.useToken}</button>
           </div>

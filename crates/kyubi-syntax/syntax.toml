@@ -37,3 +37,20 @@ typed_distinct = 12
 setup = "isa-5.1-tags"
 rule = "names-in-text"
 ask = "names-in-text"
+
+# Which schema level Kyubi proposes for each position of the names (Site › Tags), by the
+# position's shape; a person confirms it. Each list names levels of the site's schema in order
+# of preference: the first the schema has, and no earlier position took, is proposed. A source
+# whose package declares how it builds names (syntax/profiles) is proposed by that instead.
+[roles]
+# One value in every name.
+constant = ["enterprise", "site"]
+# The last position.
+last = ["signal"]
+# Type letters and a number (P101).
+typed = ["equipment"]
+# At most few_values distinct values.
+few = ["area", "unit"]
+# Any other position.
+other = ["equipment"]
+few_values = 12

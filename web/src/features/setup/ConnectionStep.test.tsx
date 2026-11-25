@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DraftConnection, SetupDraft, SetupDraftView } from '../../api/types';
 import { en } from '../../strings/en';
 import { expectAccessible } from '../../test/a11y';
@@ -60,7 +60,7 @@ function stateful(start: SetupDraft) {
         draft = one(id, (c) => ({ ...c, points: strings(e.points) }));
         break;
       case 'test':
-        draft = one(id, (c) => ({ ...c, test: c.values.host === '127.0.0.1' ? { at_ms: AT, ok: true, cause: null, preview: [{ address: 'D:100', value: '1250', at_ms: AT }] } : { at_ms: AT, ok: false, cause: 'connect failed: connection refused', preview: [] } }));
+        draft = one(id, (c) => ({ ...c, test: c.values.host === '127.0.0.1' ? { at_ms: AT, ok: true, cause: null, field: null, preview: [{ address: 'D:100', value: '1250', at_ms: AT }] } : { at_ms: AT, ok: false, cause: 'connect failed: connection refused', field: 'host', preview: [] } }));
         break;
       case 'open': {
         const c: DraftConnection = { id, adapter: 'reader', version: '1.0.0', values: { host: '10.1.2.3', port: '5020' }, secrets: {}, points: ['D:100'], found: [point('D:100')], test: null, replaces: true, certificates: {} };
@@ -102,7 +102,10 @@ const addConnection = async (card: RegExp, direction: 'in' | 'out', name: string
 };
 const addSource = (name: string) => addConnection(/Press reader/, 'in', name);
 
+beforeEach(() => { vi.spyOn(window, 'confirm').mockReturnValue(true); });
+
 afterEach(() => {
+  vi.restoreAllMocks();
   window.location.hash = '';
 });
 
@@ -158,7 +161,9 @@ describe('the sources step', () => {
     const panel = screen.getByRole('group', { name: t.newSource });
     fireEvent.change(within(panel).getByLabelText('Address'), { target: { value: '10.9.9.9' } });
     fireEvent.click(within(panel).getByRole('button', { name: t.test }));
-    expect(await within(panel).findByRole('alert')).toHaveProperty('textContent', t.testRefused('connect failed: connection refused'));
+    const reported = (await within(panel).findByRole('alert')).textContent;
+    expect(reported).toContain(en.changePartial(2, 3));
+    expect(reported).toContain(t.testRefused('connect failed: connection refused'));
   });
 
   it('adds from one panel at the clicked card, with every setting, and leaves exactly one row and no open form', async () => {
@@ -194,7 +199,8 @@ describe('the sources step', () => {
     expect(within(list).queryByRole('checkbox')).toBeNull();
     expect(list.querySelector('.tick')).toBeNull();
     // Sources found on the network come first; this build finds none by itself and says so.
-    expect(screen.getByText(t.network.none)).toBeTruthy();
+    expect(screen.queryByText('Nothing found on the network yet.')).toBeNull();
+    expect(screen.getByRole('heading', { name: t.addSide('in') })).toBeTruthy();
     // The package's own picture is on its row; its tags find it.
     const reader = within(list).getByRole('button', { name: /Press reader/ }).closest('li');
     expect(reader?.querySelector('.adapter-icon path')?.getAttribute('d')).toBe('M3 3.5h10v9H3z');
@@ -312,7 +318,7 @@ describe('the sources step', () => {
 describe('the outputs step', () => {
   it('adds an output with a sending package, checks its settings, and says it sends once signed', async () => {
     window.location.hash = '#/setup?step=outputs';
-    const tested: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, preview: [] }, replaces: false, certificates: {} };
+    const tested: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, field: null, preview: [] }, replaces: false, certificates: {} };
     const { container, } = render(engineFor(stateful({ ...base, sources: [tested] }), <SetupScreen />).node);
     expect(await screen.findByText(t.nothingLeaves)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Press reader/ })).toBeNull();
@@ -325,7 +331,7 @@ describe('the outputs step', () => {
 });
 
 describe('the tag names and sign steps', () => {
-  const ready: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, preview: [] }, replaces: false, certificates: {} };
+  const ready: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, field: null, preview: [] }, replaces: false, certificates: {} };
   const out: DraftConnection = { ...ready, id: 'corporate-uns', adapter: 'sender', version: '2.0.0', points: [], found: [] };
 
   it('opens Site › Tags with the step band at the tag names step', async () => {
@@ -357,6 +363,7 @@ describe('the tag names and sign steps', () => {
     window.location.hash = '#/setup?step=sign';
     await screen.findByRole('region', { name: t.group.site });
     expect(container.querySelectorAll('[data-primary]')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('checkbox', { name: t.reviewAcknowledgement }));
     fireEvent.click(screen.getByRole('button', { name: t.sign }));
     expect(await screen.findByText(t.signedOk('engineer', en.at24(AT, AT + 4_000)))).toBeTruthy();
     expect(screen.getByRole('link', { name: t.toSite }).getAttribute('href')).toBe('#/site');

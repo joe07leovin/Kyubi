@@ -308,6 +308,25 @@
   ]
  },
  {
+  "say": "Site \u203a Tags: a level proposed for every position by the Sparkplug B profile, and placing the tags confirms it",
+  "pending": "set-up's Sign applies the sources but not the chosen schema: the site's [context] packs stay empty, so Site \u203a Tags has no levels to propose or place into (levels: []), and machines, relationships and SQL entities cannot follow",
+  "act": [
+   [
+    "visit",
+    "/#/site?tab=tags"
+   ],
+   [
+    "see",
+    "Proposed by Kyubi (Sparkplug B: device)",
+    30
+   ],
+   [
+    "press",
+    "Place all 2"
+   ]
+  ]
+ },
+ {
   "say": "the webhook receives the site's records",
   "act": [
    [

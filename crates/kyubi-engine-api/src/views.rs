@@ -378,6 +378,43 @@ pub struct LastWrite {
     pub outcome: WriteOutcome,
     /// When.
     pub at_ms: i64,
+    /// The sealed events and independently observed values still available for this request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub receipt: Option<WriteReceipt>,
+}
+
+/// The write log's evidence for the lifecycle of a request.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WriteReceipt {
+    /// Original request.
+    pub requested: Option<WriteReceiptStep>,
+    /// Expiry sealed with the original request.
+    pub expires_ms: Option<i64>,
+    /// Signed approval.
+    pub approved: Option<WriteReceiptStep>,
+    /// Durable attempted write.
+    pub attempted: Option<WriteReceiptStep>,
+    /// Independent value before dispatch.
+    pub before: Option<WriteReceiptStep>,
+    /// Independent value afterward.
+    pub readback: Option<WriteReceiptStep>,
+    /// Evidence reference of the freshest event.
+    pub evidence: String,
+}
+
+/// One audit event or reading, shown only with facts from its sealed record.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WriteReceiptStep {
+    /// Time of the event or independent reading.
+    pub at_ms: i64,
+    /// Requester or approver, if recorded on this event.
+    pub actor: Option<String>,
+    /// Observed value, when available.
+    pub value: Option<Number>,
+    /// Site-local sealed record address.
+    pub evidence: String,
 }
 
 /// The health guard: each watch's latest level and what was shed, from its sealed events.
@@ -661,6 +698,29 @@ pub struct RelationshipsView {
     pub rules: Vec<KindRuleView>,
     /// The model's entities as a SQL output lays them out.
     pub tables: Vec<ModelTableView>,
+    /// The machine kinds in the model: a SQL output on the model layout keeps a view per kind.
+    #[serde(default)]
+    pub kinds: Vec<String>,
+    /// The configured outputs that write the model to SQL, with the names they use.
+    #[serde(default)]
+    pub outputs: Vec<ModelOutputView>,
+}
+
+/// A configured output that writes the model to SQL, as its settings and layout name it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModelOutputView {
+    /// The output's connection name.
+    pub id: String,
+    /// Its base table, as set.
+    pub table: Option<String>,
+    /// Its layout, as set (`context`: the shipped model layout).
+    pub layout: String,
+    /// The point register the readings refer to, when the layout names it.
+    pub register: Option<String>,
+    /// One view per kind in the model, when the layout names them: (kind, view).
+    #[serde(default)]
+    pub kind_views: Vec<(String, String)>,
 }
 
 /// Tags the plant tree does not hold.
@@ -1240,6 +1300,20 @@ pub struct DraftCertificate {
     pub by: String,
     /// When.
     pub at_ms: i64,
+    /// The file's name as the person picked it, when given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+/// A certificate file's name as a person picked it: plain (no folder, no control character),
+/// at most 255 bytes.
+pub fn plain_file_name(name: &str) -> bool {
+    !name.trim().is_empty()
+        && name.len() <= 255
+        && !name.contains(['/', '\\'])
+        && !name.chars().any(char::is_control)
+        && name != "."
+        && name != ".."
 }
 
 /// A point a browse found.
@@ -1271,6 +1345,10 @@ pub struct DraftTest {
     pub ok: bool,
     /// The package's or host's own reason when it was not; never a credential.
     pub cause: Option<String>,
+    /// The field the reason is about, when it is known (a value the package's declaration
+    /// refuses is found before the package starts).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
     /// The settings it was tested with; a later change makes the test old.
     pub settings: Digest,
     /// The newest readings the test saw, newest first: a preview, never collected.
@@ -1322,6 +1400,29 @@ pub struct SetupDraftView {
     pub view: Digest,
     /// The draft.
     pub draft: SetupDraft,
+    /// Current connection settings for the affected connections, with secret values omitted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active: Option<SetupActive>,
+}
+
+/// The active collection revision compared in the setup review.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetupActive {
+    /// Collection head at export.
+    pub revision: String,
+    /// Comparison rows for edited connections whose setting definitions are installed.
+    pub connections: BTreeMap<String, SetupActiveConnection>,
+}
+
+/// Values safe to display and selected points from a running connection.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetupActiveConnection {
+    /// Package settings except secret references.
+    pub values: BTreeMap<String, String>,
+    /// Active point addresses.
+    pub points: Vec<String>,
 }
 
 /// One edit a person makes to the set-up draft.
@@ -1401,6 +1502,10 @@ pub enum SetupEdit {
         field: String,
         /// The PEM text.
         pem: SecretText,
+        /// The file's name as the person picked it (shown beside what it certifies); a plain
+        /// name, never a path.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
     },
     /// Choose the points to read from what the last browse found.
     Points {
@@ -1895,7 +2000,15 @@ impl SetupDraft {
                 }
                 connection.test = None;
             }
-            SetupEdit::Certificate { id, field, pem } => {
+            SetupEdit::Certificate {
+                id,
+                field,
+                pem,
+                name,
+            } => {
+                if name.as_deref().is_some_and(|n| !plain_file_name(n)) {
+                    return Err(invalid);
+                }
                 let connection = next.connection_mut(id)?;
                 let declared = package(&connection.adapter, &connection.version)?;
                 let field = declared
@@ -2178,6 +2291,38 @@ mod setup_tests {
             replaces: false,
             certificates: BTreeMap::new(),
         }
+    }
+
+    #[test]
+    fn a_certificate_file_name_is_a_plain_name_never_a_path() {
+        for good in ["plant-ca.pem", "Plant CA 2026.crt"] {
+            assert!(plain_file_name(good), "{good}");
+        }
+        let long = "x".repeat(256);
+        for bad in [
+            "",
+            " ",
+            "..",
+            "../ca.pem",
+            "certs/ca.pem",
+            "C:\\certs\\ca.pem",
+            "a\nb",
+            long.as_str(),
+        ] {
+            assert!(!plain_file_name(bad), "{bad:?}");
+        }
+        let edit = SetupEdit::Certificate {
+            id: "press-1".into(),
+            field: "ca".into(),
+            pem: SecretText("-----BEGIN CERTIFICATE-----".into()),
+            name: Some("../ca.pem".into()),
+        };
+        assert_eq!(
+            SetupDraft::default()
+                .edited(&edit, &by(), 1, MAX, &[])
+                .err(),
+            Some(crate::Error::InvalidRequest)
+        );
     }
 
     #[test]
@@ -2635,6 +2780,84 @@ pub struct WouldHaveFired {
     pub at_ms: Vec<i64>,
 }
 
+/// One reading in a rule test: a channel as its source names it, a time and a value.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleTestReading {
+    /// The device (source) the channel belongs to.
+    pub device: String,
+    /// The adapter that reads it.
+    pub adapter: String,
+    /// The channel's address at the source.
+    pub address: String,
+    /// How the source encodes its value (`f32be`, `i64be`, `bool`, ...).
+    pub encoding: String,
+    /// When it was read.
+    pub at_ms: i64,
+    /// The value as decimal text (`82.5`, `-3`); a yes/no reading is `1` or `0`.
+    pub value: String,
+}
+
+/// What a rule test expects of the version it tests.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RuleTestExpect {
+    /// The rule fires at least once over these readings.
+    Fires,
+    /// It never fires over them.
+    Quiet,
+}
+
+/// One stored test of a rule version: readings and what the rule must do over them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleTestCase {
+    /// The test's name, unique within the version.
+    pub name: String,
+    /// Why it is there, in a person's words.
+    pub why: String,
+    /// The readings, oldest first.
+    pub readings: Vec<RuleTestReading>,
+    /// What the rule must do.
+    pub expect: RuleTestExpect,
+}
+
+/// How a test did against the version it belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RuleTestOutcome {
+    /// The rule did what the test expects.
+    Passed,
+    /// It did not.
+    Failed,
+    /// It could not be run here; `note` says why.
+    NotRun,
+}
+
+/// One test with its outcome.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleTestResult {
+    /// The test.
+    pub case: RuleTestCase,
+    /// How it did.
+    pub outcome: RuleTestOutcome,
+    /// When the rule became true over the test's readings.
+    pub fired_at_ms: Vec<i64>,
+    /// Why it was not run, if so.
+    pub note: Option<String>,
+}
+
+/// The readings Kyubi kept between two times, to copy into a rule test.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleMomentView {
+    /// The readings, oldest first, at most the site's limit.
+    pub readings: Vec<RuleTestReading>,
+    /// More readings were kept in the range than are returned.
+    pub truncated: bool,
+}
+
 /// A version asked for and not yet approved, beside the running one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -2699,6 +2922,9 @@ pub struct RuleView {
     pub then: Vec<RuleCard>,
     /// For a draft; None until the rules runtime reports it.
     pub would_have_fired: Option<WouldHaveFired>,
+    /// The shown version's tests and how each did against it; empty when it has none.
+    #[serde(default)]
+    pub tests: Vec<RuleTestResult>,
     /// A version waiting for approval beside the running one.
     pub proposed: Option<RuleProposed>,
     /// Every version, newest first.
@@ -2738,6 +2964,14 @@ pub enum RuleChange {
     Offer {
         /// The sites, by name.
         sites: Vec<String>,
+    },
+    /// Keep these tests with a waiting version, in place of its earlier ones. They are approved
+    /// with the version, and a version whose tests do not all pass is not approved.
+    Tests {
+        /// The waiting version.
+        version: u32,
+        /// Its tests.
+        tests: Vec<RuleTestCase>,
     },
 }
 
@@ -3455,6 +3689,32 @@ pub struct PatternValue {
     pub count: u64,
     /// The unit most of them have.
     pub unit: Option<String>,
+    /// What the dictionary reads in it (a measure position's `frequency`: frequency, in Hz).
+    pub measure: Option<MeasureProposal>,
+}
+
+/// A measure Kyubi reads in a value, from the dictionary and naming packs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MeasureProposal {
+    /// The measure (signal property), or the sort when only that is known (`reading`).
+    pub measure: String,
+    /// The unit it is measured in, when the dictionary has one.
+    pub unit: Option<String>,
+    /// Why, in words.
+    pub reason: String,
+}
+
+/// The level Kyubi proposes for a position, preselected for a person to confirm.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PositionProposal {
+    /// The level (a schema column), or empty to ignore the position.
+    pub role: String,
+    /// Why, in words.
+    pub reason: String,
+    /// How sure: `high`, `medium` or `low`.
+    pub confidence: String,
 }
 
 /// One position as read from the names.
@@ -3471,6 +3731,8 @@ pub struct PatternColumn {
     pub values: Vec<PatternValue>,
     /// Values past the bound.
     pub not_shown: u64,
+    /// The level Kyubi proposes for it, when it has a reason to.
+    pub proposal: Option<PositionProposal>,
 }
 
 /// One tag on Site › Tags.

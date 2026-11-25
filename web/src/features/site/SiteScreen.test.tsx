@@ -33,10 +33,11 @@ describe('Site', () => {
     expect(document.body.textContent).not.toMatch(/not available|in this version/iu);
     // Machines below.
     expect(await screen.findByText('Press 1')).toBeTruthy();
-    // Adding a source is a plain link under the In boxes.
+    // Overview has one filled action, under the In boxes.
     const add = within(inbound).getByRole('link', { name: t.addSource });
     expect(add.getAttribute('href')).toBe('#/setup?step=sources');
-    expect(add.className).toBe('flow-add');
+    expect(container.querySelectorAll('.btn')).toHaveLength(1);
+    expect(container.querySelector('.btn')).toBe(add);
     expectAccessible(container);
   });
 
@@ -101,6 +102,11 @@ describe('Site tabs', () => {
     expect(await screen.findByText(f.rateOver(600, 60))).toBeTruthy();
     expect(screen.getByText(f.missingFor(42_000))).toBeTruthy();
     expect(screen.getByText(f.reconnects)).toBeTruthy();
+    for (const label of [f.last, f.connectedSince]) {
+      const date = screen.getByText(label).parentElement?.querySelector('.age-first time');
+      expect(date?.textContent).toBe(date?.getAttribute('title'));
+      expect(date?.getAttribute('datetime')).toBeTruthy();
+    }
     expectAccessible(container);
     fireEvent.click(within(screen.getByRole('group', { name: t.sections })).getByRole('button', { name: /^Out/ }));
     expect(await screen.findByText('kokonoe-json')).toBeTruthy();

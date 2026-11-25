@@ -11,7 +11,8 @@ use kyubi_core::{Hash32, LogId, LogKind, Record};
 use kyubi_engine_api as api;
 use kyubi_rules_contract::rules::{
     BindingDefinition, Bytes, MAX_ASKED_BYTES, RuleDecision, RuleDefinition, RuleId, RuleOffer,
-    RuleProposal, RuleRunState, RulesRecord, SiteId, binding_hash, definition_hash, tests_digest,
+    RuleProposal, RuleRunState, RuleTests, RulesRecord, SiteId, binding_hash, definition_hash,
+    tests_digest,
 };
 use kyubi_rules_lang::{
     document::{Document, Kind, Limits},
@@ -96,6 +97,8 @@ struct Version {
     approved_by: Option<String>,
     discarded: bool,
     at_ms: i64,
+    /// Its tests as sealed (canonical JSON); empty when it has none.
+    tests: Vec<u8>,
 }
 
 impl Version {
@@ -158,6 +161,8 @@ pub(crate) struct Book {
     /// This site in the engine's spelling; None when the edge id cannot be spelled so.
     site: Option<SiteId>,
     rules: BTreeMap<String, Entry>,
+    /// The configuration the book was read for: tests run against its site.
+    config: PathBuf,
 }
 
 impl Book {
@@ -173,6 +178,7 @@ impl Book {
                 .ok()
                 .and_then(|edge| crate::runtime::plans::site(edge.as_str())),
             rules: BTreeMap::new(),
+            config: config.to_owned(),
         };
         if !dir.exists() {
             return Ok(book);
@@ -209,6 +215,7 @@ impl Book {
             RulesRecord::RuleRunState(v) => v.rule_id.as_str(),
             RulesRecord::RuleOffer(v) => v.rule_id.as_str(),
             RulesRecord::BindingDefinition(v) => v.rule_id.as_str(),
+            RulesRecord::RuleTests(v) => v.rule_id.as_str(),
             _ => return,
         };
         let entry = self.rules.entry(id.to_owned()).or_default();
@@ -224,6 +231,7 @@ impl Book {
                     approved_by: Some(v.author),
                     discarded: false,
                     at_ms: 0,
+                    tests: Vec::new(),
                 });
                 entry.running = Some(v.version);
                 entry.defined_at = Some((seq, *hash.as_bytes()));
@@ -243,8 +251,18 @@ impl Book {
                         approved_by: None,
                         discarded: false,
                         at_ms: v.at_ms,
+                        tests: Vec::new(),
                     },
                 );
+            }
+            // A waiting version's tests, in place of its earlier ones; an approved version's
+            // tests went into its definition and stay.
+            RulesRecord::RuleTests(v) => {
+                if let Some(version) = entry.versions.get_mut(&v.version)
+                    && version.waiting()
+                {
+                    version.tests = v.canonical.0;
+                }
             }
             RulesRecord::RuleDecision(v) => {
                 if let Some(version) = entry.versions.get_mut(&v.version) {
@@ -427,6 +445,12 @@ impl Book {
             when: shown_cards.when,
             only_if: shown_cards.only_if,
             then: shown_cards.then,
+            tests: crate::runtime::trial::run(
+                config,
+                id,
+                &shown.canonical,
+                &crate::runtime::trial::parse(&shown.tests),
+            ),
             would_have_fired: (entry.state() == api::RuleState::Draft)
                 .then(|| crate::runtime::live::would_have_fired(config, id, &shown.canonical))
                 .flatten()
@@ -494,6 +518,17 @@ impl Book {
                     tracing::info!("rule {id} version {n} cannot run here: {reason}");
                     return Err(api::Error::InvalidRequest);
                 }
+                // A version whose tests do not all pass is not approved.
+                let tests = crate::runtime::trial::parse(&v.tests);
+                if !crate::runtime::trial::passed(&crate::runtime::trial::run(
+                    &self.config,
+                    id,
+                    &v.canonical,
+                    &tests,
+                )) {
+                    tracing::info!("rule {id} version {n}: its tests do not all pass");
+                    return Err(api::Error::InvalidRequest);
+                }
                 Ok(v.asked.as_ref().is_some_and(|a| a.by == person))
             }
             api::RuleChange::Discard { version: n } => {
@@ -509,6 +544,14 @@ impl Book {
                 } else {
                     Err(api::Error::InvalidRequest)
                 }
+            }
+            api::RuleChange::Tests { version: n, tests } => {
+                if !version(n)?.waiting() {
+                    return Err(api::Error::InvalidRequest);
+                }
+                crate::runtime::trial::check(tests, crate::runtime::settings(&self.config).tests)?;
+                // Kept with the version; the person who approves it approves them.
+                Ok(false)
             }
             api::RuleChange::Offer { sites } => {
                 if entry.running.is_none() || sites.is_empty() {
@@ -573,7 +616,7 @@ impl Book {
                     .map(|r| definition_hash(&r.canonical)),
                 canonical: Bytes(v.canonical.clone()),
                 def_hash: definition_hash(&v.canonical),
-                tests_digest: tests_digest(b""),
+                tests_digest: tests_digest(&v.tests),
                 author: person.into(),
                 reason: reason.into(),
             })];
@@ -610,6 +653,17 @@ impl Book {
                 let mut out = define(*version, "restore")?;
                 out.push(run(*version, entry.paused, "restore")?);
                 out
+            }
+            api::RuleChange::Tests { version, tests } => {
+                let canonical = crate::runtime::trial::canonical(tests)?;
+                vec![RulesRecord::RuleTests(RuleTests {
+                    rule_id: rule_id()?,
+                    version: *version,
+                    tests_digest: tests_digest(&canonical),
+                    canonical: Bytes(canonical),
+                    by: person.into(),
+                    at_ms,
+                })]
             }
             api::RuleChange::Offer { sites } => {
                 let mut sites = sites
@@ -1142,6 +1196,15 @@ impl kyubi_base::role::RuleBook for Kept {
             },
             unavailable,
         )
+    }
+
+    fn moment(
+        &self,
+        config: &Path,
+        from_ms: i64,
+        to_ms: i64,
+    ) -> Result<api::RuleMomentView, api::Error> {
+        crate::runtime::trial::moment(config, from_ms, to_ms)
     }
 
     fn hold(

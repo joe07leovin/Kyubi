@@ -290,6 +290,10 @@ const EXAMPLE_DOCUMENTS: [(&str, &str, &str, u32); 2] = [
 /// The simulated gateway's policy digest (EXAMPLE).
 const SIMULATED_POLICY: &str = "5eed000000000000000000000000000000000000000000000000000000000001";
 
+fn simulated_request_id(key: &[u8; 32]) -> String {
+    format!("w-{}", kyubi_fs::hex::encode(&key[..6]))
+}
+
 fn digest(bytes: &[u8]) -> Digest {
     Digest(kyubi_core::Hash32::from_bytes(Sha256::digest(bytes).into()))
 }
@@ -952,6 +956,17 @@ impl Plant {
                             ],
                         },
                     ],
+                    kinds: vec!["press".into(), "pump".into(), "tank".into()],
+                    outputs: vec![ModelOutputView {
+                        id: "simulated-output".into(),
+                        table: Some("plant".into()),
+                        layout: "context".into(),
+                        register: Some("plant_point_register".into()),
+                        kind_views: ["press", "pump", "tank"]
+                            .into_iter()
+                            .map(|k| (k.to_owned(), format!("plant_kind_{k}")))
+                            .collect(),
+                    }],
                 };
                 state.links.fill(machine.as_str(), &mut view)?;
                 Ok(LookReply::Relationships(Box::new(view)))
@@ -979,7 +994,9 @@ impl Plant {
                     .enumerate()
                     .find(|(index, _)| selected == format!("signal-{index}"))
                     .map(|(_, tag)| *tag);
-                if !matches!(selected, "site" | "machine") && leaf.is_none() {
+                if (selected == "machine" && confirmed.is_empty())
+                    || (!matches!(selected, "site" | "machine") && leaf.is_none())
+                {
                     return Err(Error::NotFound);
                 }
                 let chosen: Vec<_> = leaf.map_or_else(|| confirmed.clone(), |tag| vec![tag]);
@@ -1162,6 +1179,7 @@ impl Plant {
                 points,
             } => Self::trend(&state, signals, *from_ms, *to_ms, *points),
             LookQuery::SetupDraft {} => Ok(LookReply::SetupDraft(SetupDraftView {
+                active: None,
                 view: Self::setup_view(&state)?,
                 draft: state.setup.clone(),
             })),
@@ -1202,6 +1220,7 @@ impl Plant {
                 .at_ms
                 .saturating_add(i64::try_from(self.settings.review_ms.get()).unwrap_or(i64::MAX)),
             approval_required: false,
+            command_id: None,
         }))
     }
 
@@ -1391,6 +1410,7 @@ impl Plant {
                     value: Some(Number(40.0)),
                     outcome: WriteOutcome::Confirmed,
                     at_ms: at - 3_600_000,
+                    receipt: None,
                 },
                 LastWrite {
                     id: "w-1".into(),
@@ -1399,6 +1419,7 @@ impl Plant {
                     value: Some(Number(120.0)),
                     outcome: WriteOutcome::Rejected,
                     at_ms: at - 7_200_000,
+                    receipt: None,
                 },
             ],
             not_kept: 0,
@@ -1584,6 +1605,10 @@ impl Plant {
                 .at_ms
                 .saturating_add(i64::try_from(self.settings.review_ms.get()).unwrap_or(i64::MAX)),
             approval_required: false,
+            command_id: Some(match &change.change {
+                WriteChange::Request { .. } => simulated_request_id(&key),
+                WriteChange::Approve { id } | WriteChange::Refuse { id } => id.clone(),
+            }),
         }))
     }
 
@@ -1622,6 +1647,7 @@ impl Plant {
                     value: target.as_ref().map(|w| w.value),
                     outcome,
                     at_ms: at,
+                    receipt: None,
                 },
             );
         };
@@ -1643,7 +1669,7 @@ impl Plant {
                     .iter()
                     .find(|w| w.source == found.source && w.address == found.address)
                     .map(|w| w.id.clone());
-                let id = format!("w-{}", writes.last.len() + writes.waiting.len() + 1);
+                let id = simulated_request_id(&key);
                 match busy {
                     Some(old) if replace => ended(writes, &old, WriteOutcome::Cancelled),
                     Some(_) => {
@@ -1771,9 +1797,12 @@ impl Plant {
             after,
             limit,
             levels: &self.tag_levels,
+            profile: None,
             evidence: &self.tag_evidence,
             settings: &self.syntax,
             view: Self::view(state),
+            hierarchy: &[],
+            measure: &|_| None,
         }
     }
 
@@ -2010,6 +2039,7 @@ impl Plant {
                     i64::try_from(self.settings.review_ms.get()).unwrap_or(i64::MAX),
                 ),
                 approval_required: false,
+                command_id: None,
             }));
         }
         if let Some((version, confirmed)) = change.document_decision() {
@@ -2045,6 +2075,7 @@ impl Plant {
             digest: Digest(kyubi_core::Hash32::from_bytes(key)),
             expires_at_ms: expires,
             approval_required: false,
+            command_id: None,
         }))
     }
 
@@ -2184,7 +2215,7 @@ impl Plant {
                 direction,
                 id: id.into(),
                 version: "1.0.0".into(),
-                setup: Self::fixture_setup(id, label, description),
+                setup: Self::fixture_setup(id, label, description).with_essentials(),
                 presentation: Some(Self::presentation(direction == Direction::In)),
             })
             .collect(),
@@ -2370,6 +2401,7 @@ impl Plant {
                 .at_ms
                 .saturating_add(i64::try_from(self.settings.review_ms.get()).unwrap_or(i64::MAX)),
             approval_required: false,
+            command_id: None,
         }))
     }
 
@@ -2412,6 +2444,8 @@ impl Plant {
                             at_ms: self.settings.at_ms,
                             ok,
                             cause: (!ok).then(|| "connect failed: connection refused".into()),
+                            // The simulated refusal is about the address.
+                            field: (!ok).then(|| "host".into()),
                             settings: Self::setup_view(&state)?,
                             preview: if ok {
                                 ["D:100", "D:101"]

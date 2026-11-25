@@ -51,6 +51,7 @@ impl Installed {
             label: "Unregistered fixture".into(),
             description: "Private process qualification".into(),
             fields: vec![SetupField {
+                essential: None,
                 draft: None,
                 id: "token".into(),
                 label: "Token reference".into(),

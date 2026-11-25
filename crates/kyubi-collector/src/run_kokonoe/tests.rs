@@ -61,6 +61,7 @@ fn install(root: &Path, version: &str) -> InstalledConnection {
             label: "Upgrade fixture".into(),
             description: "Disposable delivery qualification".into(),
             fields: vec![SetupField {
+                essential: None,
                 draft: None,
                 id: "endpoint".into(),
                 label: "Endpoint".into(),
