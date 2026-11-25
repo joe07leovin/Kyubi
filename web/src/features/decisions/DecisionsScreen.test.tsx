@@ -12,7 +12,7 @@ const evidence = [{ id: 'requested-start', label: 'Started on request', needs_sh
 const view = unsure([
   tag('TT101_PV', { machine: 'press-1', proposed: 'press-1 · temperature', reason: 'the name looks like a temperature', confidence: 'High' }),
   tag('TT102_PV', { machine: 'press-1', proposed: 'press-1 · temperature', reason: 'the name looks like a temperature', confidence: 'Medium' }),
-  tag('LIC100', { machine: '', proposed: '', state: 'unknown', reason: 'it has not moved', confidence: 'Low' }),
+  tag('GAA5/pHValue', { machine: 'GAA5', proposed: '', state: 'unknown', reason: 'No known pattern matched for: Area, Process unit.', unmatched: 'GAA5', missing: ['Area', 'Process unit'], confidence: 'Low' }),
 ], { evidence });
 
 /** An engine that records every mapping edit and answers each one done. */
@@ -39,9 +39,21 @@ describe('Decisions', () => {
     const press = within(table).getByRole('columnheader', { name: /press-1/ });
     expect(press.textContent).toContain('the name looks like a temperature');
     expect(within(table).getAllByText('the name looks like a temperature')).toHaveLength(1);
-    expect(within(table).getByRole('columnheader', { name: new RegExp(d.noMachine) })).toBeTruthy();
+    // A group of one is one row: no head, its reason in plain words under its name.
+    expect(within(table).queryByRole('columnheader', { name: /GAA5/ })).toBeNull();
+    const lone = within(table).getByText('GAA5/pHValue').closest('tr');
+    expect(lone?.textContent).toContain(d.notInPattern('GAA5', 'Area'));
+    expect(lone?.textContent).toContain('GAA5 is not in the naming pattern yet: say what it is (an area?)');
+    expect(within(table).queryByText(/No known pattern matched/)).toBeNull();
+    // A group of two or more: its count and one action for all of them.
+    expect(press.textContent).toContain(d.groupCount(2));
+    expect(within(table).getByRole('button', { name: d.confirmGroup(2, 'press-1') })).toBeTruthy();
+    // One header row, one header cell per column.
+    const heads = table.querySelectorAll('thead tr');
+    expect(heads).toHaveLength(1);
+    expect(heads[0]?.querySelectorAll('th[scope="col"]')).toHaveLength(4);
     expect(within(table).getByRole('button', { name: d.changeOf('TT101_PV') }).textContent).toBe(d.change);
-    expect(within(table).getByRole('button', { name: d.answerOf('LIC100') }).textContent).toBe(d.answer);
+    expect(within(table).getByRole('button', { name: d.answerOf('GAA5/pHValue') }).textContent).toBe(d.answer);
     // No picker in the way of the list.
     expect(screen.queryByRole('combobox')).toBeNull();
     expect(screen.getByRole('button', { name: d.confirm(2) })).toBeTruthy();
@@ -96,13 +108,13 @@ describe('Decisions', () => {
   it('answers a tag without a proposal in place, then asks before it is recorded', async () => {
     const { fake, node } = engineFor(engine(), <DecisionsScreen />);
     render(node);
-    fireEvent.click(await screen.findByRole('button', { name: d.answerOf('LIC100') }));
+    fireEvent.click(await screen.findByRole('button', { name: d.answerOf('GAA5/pHValue') }));
     fireEvent.change(screen.getByLabelText('Machine'), { target: { value: 'tank-1' } });
     fireEvent.click(screen.getByRole('button', { name: en.model.saveCorrection }));
-    const dialog = screen.getByRole('dialog', { name: d.changeTitle('LIC100') });
+    const dialog = screen.getByRole('dialog', { name: d.changeTitle('GAA5/pHValue') });
     fireEvent.click(within(dialog).getByRole('button', { name: en.model.confirm }));
     await waitFor(() => {
-      expect(fake.calls.find((c) => c.path === '/v1/context/review')?.body.edit).toEqual({ edit: 'correct', tag: { device: 'press-1', address: 'LIC100' }, cells: { equipment: 'tank-1' }, evidence: 'drawing' });
+      expect(fake.calls.find((c) => c.path === '/v1/context/review')?.body.edit).toEqual({ edit: 'correct', tag: { device: 'press-1', address: 'GAA5/pHValue' }, cells: { equipment: 'tank-1' }, evidence: 'drawing' });
     });
   });
 

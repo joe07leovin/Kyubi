@@ -365,6 +365,7 @@ const shots = {
     await p.reload();
     await p.locator('#starting-title').waitFor();
   },
+  'home.built': (p) => open(p, '#/'),
   'site.built': (p) => open(p, '#/site'),
   'ask-transport-error.built': async (p) => {
     await p.route('**/v1/data/ask/draft', (route) => route.fulfill({ status: 503, json: { error: 'unavailable' } }));
@@ -530,6 +531,7 @@ const shots = {
     await p.getByRole('table', { name: 'Writes waiting for approval' }).waitFor();
   },
   'decisions.built': (p) => open(p, '#/decisions'),
+  'decisions-names.built': (p) => open(p, '#/decisions?filter=names'),
   'decisions-learning.built': (p) => open(p, '#/decisions?filter=learning'),
   'learning.built': (p) => open(p, '#/learning'),
   'learning-curve.built': (p) => open(p, '#/learning?pack=pump-curve'),

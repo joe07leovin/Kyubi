@@ -424,7 +424,7 @@ fn samples() -> serde_json::Value {
             evidence: vec![EvidenceView { id: "requested-start".into(), label: "Started on request and seen".into(), needs_shift: true }],
             total: 1,
             page: Page {
-                items: vec![UnsureTag { cohort: tag.clone(), tag: tag.clone(), name: "TT101_PV".into(), guess: vec![CellView { column: "Machine".into(), value: "Press 1".into() }], confidence: "Medium".into(), reason: "a known word".into(), look_alikes: 4, problems: vec!["`area`: required value is empty".into()], state: "proposed".into(), machine: "Press 1".into(), proposed: "Press 1 temperature".into(), unknown: String::new(), ask: "Start it and Kyubi will watch.".into(), questions: vec!["Is this one in degF?".into()], shifted_at_ms: Some(3) }],
+                items: vec![UnsureTag { cohort: tag.clone(), tag: tag.clone(), name: "TT101_PV".into(), guess: vec![CellView { column: "Machine".into(), value: "Press 1".into() }], confidence: "Medium".into(), reason: "a known word".into(), look_alikes: 4, problems: vec!["`area`: required value is empty".into()], state: "proposed".into(), machine: "Press 1".into(), proposed: "Press 1 temperature".into(), unknown: String::new(), ask: "Start it and Kyubi will watch.".into(), questions: vec!["Is this one in degF?".into()], shifted_at_ms: Some(3), unmatched: "GAA5".into(), missing: vec!["Area".into(), "Process unit".into()] }],
                 next: None,
             },
         },

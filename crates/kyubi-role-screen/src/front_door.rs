@@ -2139,6 +2139,36 @@ impl Ports {
                 let problems = p.problems.get(&i).cloned().unwrap_or_default();
                 let (state, unknown) =
                     shown_state(tagged.name.state.code(), &problems, shown.unknown);
+                let filled = |field: &str| {
+                    !row.cell(field).is_empty()
+                        || (tagged.clash.is_none()
+                            && tagged.cells.get(field).is_some_and(|v| !v.is_empty()))
+                };
+                let missing: Vec<String> = schema
+                    .namer()
+                    .data()
+                    .confidence_fields
+                    .iter()
+                    .filter(|field| schema.namer().declares(field) && !filled(field))
+                    .map(|field| schema.label(field).to_owned())
+                    .collect();
+                let placed: Vec<&str> = columns
+                    .iter()
+                    .filter(|c| **c != p.naming.object)
+                    .map(|c| row.cell(c))
+                    .chain(
+                        tagged
+                            .cells
+                            .iter()
+                            .filter(|(c, _)| tagged.clash.is_none() && **c != p.naming.object)
+                            .map(|(_, v)| v.as_str()),
+                    )
+                    .collect();
+                let unmatched = if missing.is_empty() {
+                    String::new()
+                } else {
+                    unplaced_part(row.source_name(), &placed)
+                };
                 api::UnsureTag {
                     cohort: api::TagRef {
                         device: representative.device.clone(),
@@ -2175,6 +2205,8 @@ impl Ports {
                     ask: tagged.proposal.ask.clone(),
                     questions: tagged.proposal.questions.clone(),
                     shifted_at_ms: tagged.shifted_at_ms,
+                    unmatched,
+                    missing,
                 }
             })
             .collect();
@@ -3300,6 +3332,27 @@ pub(crate) fn reading_parts(
 /// The state a name is shown in: one the schema's own check refuses (`problems`) is never shown
 /// as proposed or to confirm again; it is unknown because it is incomplete, and says what is
 /// missing instead.
+/// The first part of a source name (split at anything but letters and digits) that no placed
+/// value accounts for: what a person is asked to say. The first part when every part is placed.
+fn unplaced_part(name: &str, placed: &[&str]) -> String {
+    let parts: Vec<&str> = name
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|p| !p.is_empty())
+        .collect();
+    let known = |part: &str| {
+        placed.iter().any(|v| {
+            v.eq_ignore_ascii_case(part)
+                || v.split(|c: char| !c.is_alphanumeric())
+                    .any(|w| w.eq_ignore_ascii_case(part))
+        })
+    };
+    parts
+        .iter()
+        .find(|part| !known(part))
+        .or_else(|| parts.first())
+        .map_or_else(String::new, |p| (*p).to_owned())
+}
+
 fn shown_state(code: &str, problems: &[String], unknown: String) -> (String, String) {
     if matches!(code, "proposed" | "to_reconfirm") && !problems.is_empty() {
         ("unknown".to_owned(), "incomplete".to_owned())
