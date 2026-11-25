@@ -19,6 +19,10 @@ pub struct Settings {
     pub arrived: ArrivedSettings,
     /// Inbound: how a source's names are read and mapped in.
     pub source: SourceSettings,
+    /// Will send.
+    pub preview: PreviewSettings,
+    /// Readable SQL table names.
+    pub names: NameSettings,
 }
 
 /// Inbound contracts' limits and their one default (`[source]`).
@@ -38,6 +42,24 @@ pub struct SourceSettings {
     pub default_edge_schema: String,
 }
 
+/// What a readable table name may be (each database's own limit and words are in its profile).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NameSettings {
+    /// Characters a name may start with.
+    pub first: String,
+    /// Characters the rest of a name may be.
+    pub rest: String,
+    /// The longest name.
+    pub max_chars: usize,
+    /// Hex characters of the suffix added when two contracts in one database would clash.
+    pub suffix_chars: usize,
+    /// Words no table may be called.
+    pub reserved: std::collections::BTreeSet<String>,
+    /// Output settings that do not pick the database.
+    pub own_settings: std::collections::BTreeSet<String>,
+}
+
 /// What arrived: shown by default, the most a page may ask for, rows per SQL table.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -48,6 +70,16 @@ pub struct ArrivedSettings {
     pub max: usize,
     /// Latest rows read per SQL table.
     pub rows_per_table: usize,
+}
+
+/// Will send: readings rendered and items shown.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PreviewSettings {
+    /// The newest readings rendered.
+    pub records: usize,
+    /// The most items shown; the rest is counted.
+    pub items: usize,
 }
 
 impl Settings {
@@ -88,6 +120,13 @@ impl Settings {
             || a.default == 0
             || a.max == 0
             || a.rows_per_table == 0
+            || settings.preview.records == 0
+            || settings.preview.items == 0
+            || settings.names.max_chars == 0
+            || settings.names.first.is_empty()
+            || settings.names.rest.is_empty()
+            || !(1..=64).contains(&settings.names.suffix_chars)
+            || settings.names.suffix_chars >= settings.names.max_chars
         {
             return Err(Refused::new("output-mapping settings: a limit is 0"));
         }

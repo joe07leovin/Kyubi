@@ -17,6 +17,8 @@ pub use adapt::MemoryBudget;
 pub mod ledger;
 pub mod package;
 mod position;
+/// Preview pieces for "Will send", shared by every package that previews.
+pub mod preview;
 pub mod sent;
 pub mod server;
 use async_trait::async_trait;
@@ -480,6 +482,71 @@ impl Host {
             .await
         {
             Ok(Outcome::Arrived { items, next }) => Ok((items, next)),
+            Ok(_) => Err(Error::Protocol),
+            Err(error) => Err(session.explained(error).await),
+        };
+        Delivery::close(&mut session).await?;
+        answer
+    }
+    /// Open the destination as the running output would, have the package render what a
+    /// delivery under `lines` would send for `envelopes` (recent sealed records), and close:
+    /// nothing is sent and no position changes. At most `limit` items, secrets masked.
+    ///
+    /// # Errors
+    /// The package cannot render without sending, or the destination cannot be opened.
+    pub async fn preview(
+        &self,
+        log: &LogId,
+        envelopes: &[kyubi_core::Envelope],
+        lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+        limit: std::num::NonZeroUsize,
+    ) -> Result<(Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, u64), Error> {
+        let renders = self
+            .configuration
+            .package
+            .manifest
+            .sink
+            .as_ref()
+            .is_some_and(|d| {
+                d.capabilities
+                    .contains(&kyubi_adapter_contract::adapter_sink::Capability::Preview)
+            });
+        if !renders {
+            return Err(Error::Detail(
+                "this output cannot show what it will send without sending it".into(),
+            ));
+        }
+        if let Some(capability) = self.gates.refused_log(log) {
+            return Err(undeclared_capability(capability));
+        }
+        let (stored, old_layouts) = kyubi_adapter_contract::adapter_sink::to_delivery(envelopes);
+        let opened = envelopes
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| kyubi_adapter_contract::adapter_sink::is_opened(e))
+            .map(|(index, e)| kyubi_adapter_contract::adapter_sink::Opened {
+                index,
+                record: e.record().to_bytes(),
+            })
+            .collect();
+        let mut session = self.spawn(Some(log))?;
+        if let Err(error) = self.open_session(&mut session, log).await {
+            return Err(session.explained(error).await);
+        }
+        let answer = match session
+            .exchange(
+                Operation::Preview {
+                    envelopes: stored,
+                    old_layouts,
+                    opened,
+                    lines,
+                    limit,
+                },
+                None,
+            )
+            .await
+        {
+            Ok(Outcome::Previewed { items, more }) => Ok((items, more)),
             Ok(_) => Err(Error::Protocol),
             Err(error) => Err(session.explained(error).await),
         };

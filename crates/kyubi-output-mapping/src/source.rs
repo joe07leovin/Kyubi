@@ -598,6 +598,8 @@ pub fn propose_source(
         from: None,
         required: false,
         direction: Some(Direction::In),
+        object: None,
+        guess: None,
     }];
     for level in &address.levels {
         field.push(EdgeField {
@@ -610,6 +612,8 @@ pub fn propose_source(
             }),
             required: false,
             direction: Some(Direction::In),
+            object: None,
+            guess: None,
         });
     }
     let mut schema = EdgeSchema {
@@ -623,6 +627,8 @@ pub fn propose_source(
         discover: None,
         address: Some(address),
         field,
+        table: Vec::new(),
+        object: Vec::new(),
     };
     if let Some(prev) = previous {
         schema.version = if prev.address == schema.address && prev.field == schema.field {
@@ -644,6 +650,7 @@ pub fn propose_source(
         base: schema.cite(),
         losses: BTreeSet::new(),
         line: lines,
+        table: Vec::new(),
     };
     // Each level a part is mapped from, and the pattern's meanings of that level.
     let levels = schema

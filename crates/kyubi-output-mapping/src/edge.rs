@@ -42,6 +42,14 @@ pub struct EdgeField {
     /// both. An outbound proposal and fit leave `in`-only fields out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direction: Option<Direction>,
+    /// The target object it belongs to ([`EdgeObject::name`]); absent means the part of its
+    /// name before the first `.`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub object: Option<String>,
+    /// Why the part it is proposed from is a guess a person should confirm (matched by
+    /// meaning, not by name); absent when it is not one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guess: Option<String>,
 }
 
 impl EdgeField {
@@ -49,6 +57,13 @@ impl EdgeField {
     #[must_use]
     pub fn faces(&self, direction: Direction) -> bool {
         self.direction.is_none_or(|d| d == direction)
+    }
+    /// The target object it belongs to, if its schema names objects.
+    #[must_use]
+    pub fn object(&self) -> Option<&str> {
+        self.object
+            .as_deref()
+            .or_else(|| self.name.split_once('.').map(|(o, _)| o))
     }
 }
 
@@ -87,6 +102,34 @@ pub struct Address {
     pub whole: String,
 }
 
+/// One of the target's own objects (a table, a card class, a topic, a message body), as the
+/// map groups its fields: what the target calls it and what one of it is made for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EdgeObject {
+    /// The name its fields carry ([`EdgeField::object`]).
+    pub name: String,
+    /// What the target calls it, in words.
+    pub title: String,
+    /// What one of it is made for: a central part or group (`machine`, `reading`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub each: Option<String>,
+    /// Why nothing on the map fills it, when something else does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// One table a tables-style edge schema proposes a readable name for: its role (`asset.current`,
+/// `part.history`, `asset.ids`) and the name proposed. The owner can change the name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EdgeTable {
+    /// What the table holds, as the output's layout names it: `<entity>.<current|history|ids>`.
+    pub role: String,
+    /// The readable name proposed.
+    pub name: String,
+}
+
 /// An edge schema: a two-way profile to the central schema, pack data, versioned.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -117,6 +160,12 @@ pub struct EdgeSchema {
     /// Its fields.
     #[serde(default)]
     pub field: Vec<EdgeField>,
+    /// The tables it proposes readable names for (tables style only).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub table: Vec<EdgeTable>,
+    /// The target's own objects its fields belong to, in the order the map shows them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub object: Vec<EdgeObject>,
 }
 
 /// How to read a REST catalog's own description of itself: the paths the output asks, and
@@ -207,6 +256,47 @@ impl EdgeSchema {
                 }
             }
         }
+        let mut objects = BTreeSet::new();
+        for o in &self.object {
+            let each_known = o
+                .each
+                .as_deref()
+                .is_none_or(|e| central.part(e).is_some() || central.has_group(e));
+            if o.name.is_empty()
+                || o.title.is_empty()
+                || !objects.insert(o.name.as_str())
+                || !each_known
+            {
+                return Err(Refused::new(format!(
+                    "edge schema {id}: object {} is empty, twice, or made for an unknown part",
+                    o.name
+                )));
+            }
+        }
+        // A level of a source's address (in only) is no field of the target's objects.
+        if !self.object.is_empty()
+            && let Some(f) = self.field.iter().find(|f| {
+                f.faces(Direction::Out) && f.object().is_none_or(|o| !objects.contains(o))
+            })
+        {
+            return Err(Refused::new(format!(
+                "edge schema {id}: {} belongs to no object it names",
+                f.name
+            )));
+        }
+        let mut roles = BTreeSet::new();
+        let mut tables = BTreeSet::new();
+        for t in &self.table {
+            crate::names::role(&t.role)
+                .and_then(|()| crate::names::check(&t.name, &settings.names))
+                .map_err(|e| Refused::new(format!("edge schema {id}: {e}")))?;
+            if !roles.insert(t.role.as_str()) || !tables.insert(t.name.as_str()) {
+                return Err(Refused::new(format!(
+                    "edge schema {id}: table {} or {} twice",
+                    t.role, t.name
+                )));
+            }
+        }
         for kind in self.native.values() {
             if !central.has_type(kind) {
                 return Err(Refused::new(format!(
@@ -233,6 +323,12 @@ impl EdgeSchema {
     #[must_use]
     pub fn field(&self, name: &str) -> Option<&EdgeField> {
         self.field.iter().find(|f| f.name == name)
+    }
+
+    /// The table a role names, if this schema proposes one.
+    #[must_use]
+    pub fn table(&self, role: &str) -> Option<&EdgeTable> {
+        self.table.iter().find(|t| t.role == role)
     }
 
     /// `id@version`, the name a contract cites.

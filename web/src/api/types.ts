@@ -316,7 +316,8 @@ export type LookQuery =
   | { readonly operation: 'packages' }
   | { readonly operation: 'output_contracts' }
   | { readonly operation: 'source_contracts' }
-  | { readonly operation: 'output_arrived'; readonly output: string; readonly after?: string };
+  | { readonly operation: 'output_arrived'; readonly output: string; readonly after?: string }
+  | { readonly operation: 'output_preview'; readonly output: string; readonly lines: readonly PreviewLine[] };
 
 /** A schema's structure and one sample signal as published, from the engine's real encoder. */
 export interface SchemaPreview {
@@ -521,8 +522,12 @@ export type SetupEdit =
   | { readonly edit: 'sign' }
   /** Map one field of a signed output's contract from a central part, or unmap it (null). */
   | { readonly edit: 'contract_line'; readonly output: string; readonly field: string; readonly part: string | null }
+  /** Sign the map as a person left it: every changed line at once, as the contract's next version. */
+  | { readonly edit: 'contract_lines'; readonly output: string; readonly lines: readonly LineChange[] }
   /** Sign the contract change Kyubi proposes for an output because the model grew. */
   | { readonly edit: 'contract_proposal'; readonly output: string }
+  /** Rename one table of a signed SQL output's contract (reviewed, applied, sealed; rows kept). */
+  | { readonly edit: 'contract_table'; readonly output: string; readonly table: string; readonly name: string }
   /** Map one source field (or `level=name`) into a central part (or `part=name`), or unmap it. */
   | { readonly edit: 'source_contract_line'; readonly source: string; readonly field: string; readonly part: string | null }
   /** Sign the inbound contract Kyubi proposes for a source, exactly as shown (its digest). */
@@ -927,14 +932,27 @@ export interface SyntaxView { readonly grammar: string; readonly tokens: readonl
 
 /** Each output's mapping contract (docs/designs/output-mapping.md). */
 export interface ContractLine { readonly part: string; readonly field: string; readonly by: string }
-export interface ContractView { readonly cite: string; readonly base: string; readonly digest: string; readonly losses: readonly string[]; readonly lines: readonly ContractLine[] }
+/** One table's name in a SQL output's contract; `why` says why it carries a suffix. */
+export interface ContractTable { readonly role: string; readonly name: string; readonly by: string; readonly why: string | null }
+export interface ContractView { readonly cite: string; readonly base: string; readonly digest: string; readonly losses: readonly string[]; readonly lines: readonly ContractLine[]; /** Its tables' names (SQL outputs; the decoder always fills it). */ readonly tables?: readonly ContractTable[] }
 export type FitView =
   | { readonly state: 'takes_everything' }
   | { readonly state: 'loses'; readonly parts: readonly string[] }
   | { readonly state: 'cant_take'; readonly why: string }
   | { readonly state: 'unknown' };
-export interface MapPart { readonly name: string; readonly group: string }
-export interface MapField { readonly name: string; readonly kind: string; readonly required: boolean }
+export interface MapPart { readonly name: string; readonly group: string; readonly kind: string }
+/** An output field: its object (a table, a card, a body) and why Kyubi's proposal for it is a guess. */
+export interface MapField { readonly name: string; readonly kind: string; readonly required: boolean; readonly object: string | null; readonly guess: string | null }
+/** One of the target's own objects: what it calls it, what one is made for, or why the map does not fill it. */
+export interface MapObject { readonly name: string; readonly title: string; readonly each: string | null; readonly note: string | null }
+/** A line of a map not signed yet, and a line a person changed (null part: send nothing in it). */
+export interface PreviewLine { readonly part: string; readonly field: string }
+export interface LineChange { readonly field: string; readonly part: string | null }
+/** A piece of what would be sent, with the output field that produced it and its value alone. */
+export interface PreviewPiece { readonly text: string; readonly field: string | null; readonly value: string | null }
+export interface PreviewItem { readonly place: string; readonly pieces: readonly PreviewPiece[] }
+/** Will send: what the output's own delivering code renders for the newest readings, nothing sent. */
+export interface OutputPreviewView { readonly output: string; readonly fit: FitView; readonly items: readonly PreviewItem[]; readonly more: number; readonly at_ms: number | null; readonly unavailable: string | null }
 export interface OutputContractView {
   readonly output: string;
   readonly contract: ContractView | null;
@@ -943,6 +961,11 @@ export interface OutputContractView {
   readonly paused: string | null;
   readonly parts: readonly MapPart[];
   readonly fields: readonly MapField[];
+  readonly objects: readonly MapObject[];
+  /** The edge schema's name as people say it. */
+  readonly schema: string | null;
+  /** A topic or path template whose {part}s it always carries. */
+  readonly template: string | null;
 }
 export interface OutputContractsView { readonly outputs: readonly OutputContractView[] }
 /** Each source's inbound contract: its names mapped into the central schema, read the other way. */

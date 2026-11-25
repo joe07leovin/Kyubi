@@ -27,6 +27,21 @@ type = "text"
 from = "quality"
 [[field]]
 name = "time"
+object = "stamp"
 type = "time"
 from = "time"
 required = true
+
+# The target's own objects, in the order the map shows them (title, and what one is made for).
+[[object]]
+name = "tag"
+title = "Tags"
+each = "reading"
+[[object]]
+name = "field"
+title = "Fields"
+each = "reading"
+[[object]]
+name = "stamp"
+title = "Timestamp"
+each = "reading"

@@ -601,6 +601,10 @@ impl Plant {
                 crate::fake_contracts::arrived(output, after.as_deref())
                     .map(LookReply::OutputArrived)
             }
+            LookQuery::OutputPreview { output, lines } => {
+                crate::fake_contracts::preview(&state.contracts, output, lines)
+                    .map(LookReply::OutputPreview)
+            }
             LookQuery::Screens {} => Ok(LookReply::Screens(ScreenSettings {
                 refresh_ms: self.settings.refresh_ms,
                 page_items: self.settings.page_items.min(budget.items),
@@ -2419,7 +2423,10 @@ impl Plant {
         };
         match &chosen {
             // Contract changes are checked when applied, against the contract in force.
-            SetupEdit::ContractLine { .. } | SetupEdit::ContractProposal { .. } => {}
+            SetupEdit::ContractLine { .. }
+            | SetupEdit::ContractLines { .. }
+            | SetupEdit::ContractProposal { .. }
+            | SetupEdit::ContractTable { .. } => {}
             SetupEdit::SourceContractLine { source, .. }
             | SetupEdit::SourceContractProposal { source, .. } => {
                 let items = Self::named(&state, self.settings.at_ms);
@@ -2551,6 +2558,21 @@ impl Plant {
                     part,
                 } => {
                     state.contracts.line(output, field, part.as_deref());
+                    state.setup.clone()
+                }
+                SetupEdit::ContractTable {
+                    output,
+                    table,
+                    name,
+                } => {
+                    state.contracts.table(output, table, name)?;
+                    state.setup.clone()
+                }
+                SetupEdit::ContractLines { output, lines } => {
+                    if lines.is_empty() {
+                        return Err(Error::InvalidRequest);
+                    }
+                    state.contracts.lines(output, lines)?;
                     state.setup.clone()
                 }
                 SetupEdit::ContractProposal { output } => {

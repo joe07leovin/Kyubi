@@ -24,6 +24,7 @@ pub fn manifest(
     // It writes from its signed contract's lines and keeps copies of what it sent.
     kyubi_sink_process::package::enable_mapped(&mut manifest)?;
     kyubi_sink_process::package::enable_arrived(&mut manifest)?;
+    kyubi_sink_process::package::enable_preview(&mut manifest)?;
     kyubi_sink_context::enable(&mut manifest)?;
     Ok(manifest)
 }
@@ -135,6 +136,31 @@ impl Backend for Native {
     }
     fn lines(&mut self, lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>) {
         self.lines = lines;
+    }
+    async fn preview(
+        &mut self,
+        envelopes: Vec<Envelope>,
+        lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+        limit: std::num::NonZeroUsize,
+    ) -> Result<(Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, u64), Error> {
+        // The layout and body the delivery builds, without sending them.
+        let log = self.log.as_ref().ok_or(Error::Protocol)?;
+        let layout =
+            kyubi_sql_sink::mapped::apply(self.layout.as_ref().ok_or(Error::Protocol)?, &lines)?;
+
+        kyubi_sql_sink::mapped::preview::each(
+            log,
+            self.site_name.as_deref(),
+            &envelopes,
+            limit,
+            |row| {
+                let body = layout.influx_lines(row)?;
+                Ok(kyubi_sink_process::preview::item(
+                    format!("bucket {}", self.bucket),
+                    kyubi_sink_process::preview::influx(&body, &lines),
+                ))
+            },
+        )
     }
     async fn arrived(
         &mut self,

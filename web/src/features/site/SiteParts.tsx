@@ -1,6 +1,5 @@
 // The In, Out and Kept tabs of the Site: the boxes at the left, the picked one in full at the
 // right (v27 site-in.html, site-out.html, site-kept.html). Only what Kyubi holds is shown.
-import { OutputContract } from './OutputContract';
 import type { ReactNode } from 'react';
 import { useEngine, usePoll } from '../../app/engine';
 import { useUrlState } from '../../app/url';
@@ -172,7 +171,7 @@ function Output({ output, end, at }: { readonly output: DestinationView; readonl
         ]} />
       </section>
     </div>
-    <OutputContract output={output.id} />
+    <p className="acts"><a className="btn-2" href={`#/site?tab=out&selected=${encodeURIComponent(end.id)}&map=${encodeURIComponent(output.id)}`}>{en.map.open}</a></p>
   </>;
 }
 

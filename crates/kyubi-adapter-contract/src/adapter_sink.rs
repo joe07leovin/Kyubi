@@ -40,6 +40,10 @@ pub enum Capability {
     /// Writes from the signed contract's lines (central part to output field) sent with each
     /// delivery, in place of its layout's own field choice.
     Mapped,
+    /// Renders, without sending, what a delivery under given lines would send for given
+    /// records ("Will send"): the same renderer the delivery uses, each piece of text marked
+    /// with the output field that produced it.
+    Preview,
 }
 /// Manifest-owned delivery declaration, independent of source capabilities.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -208,6 +212,22 @@ pub enum Operation {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         after: Option<String>,
     },
+    /// Render what a delivery under `lines` would send for `envelopes`, without sending or
+    /// changing anything (sent only to a package that declares [`Capability::Preview`]).
+    Preview {
+        /// A few recent sealed envelopes, bounded by the request budget.
+        envelopes: Vec<Vec<u8>>,
+        /// As on [`Operation::Deliver`].
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        old_layouts: Vec<OldLayout>,
+        /// As on [`Operation::Deliver`].
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        opened: Vec<Opened>,
+        /// The lines to render under (signed or not yet signed).
+        lines: Vec<MappedLine>,
+        /// At most this many items in the answer.
+        limit: NonZeroUsize,
+    },
     /// Maintain destination sessions and rebirth obligations while the sealed head is idle.
     Maintain {},
     /// Release resources before reporting closure.
@@ -258,6 +278,14 @@ pub enum Outcome {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         next: Option<String>,
     },
+    /// What a delivery would send, rendered by the delivering code; nothing was sent.
+    Previewed {
+        /// One item per request, row, line or message, at most the request's limit.
+        items: Vec<PreviewItem>,
+        /// Items the records would make beyond the limit.
+        #[serde(default)]
+        more: u64,
+    },
     /// Session maintenance completed; this never advances delivery progress.
     Maintained {},
     /// Resources released.
@@ -287,6 +315,28 @@ pub struct ArrivedItem {
     pub place: String,
     /// The row or payload as the target holds it, as text (bounded by the reply budget).
     pub text: String,
+}
+/// One request, row, line or message a delivery would send.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PreviewItem {
+    /// Where it would go (a table, a path, a topic), secrets masked.
+    pub place: String,
+    /// Its text in order; each piece names the output field that produced it, if one did.
+    pub pieces: Vec<PreviewPiece>,
+}
+/// A piece of a rendered item's text.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PreviewPiece {
+    /// The text.
+    pub text: String,
+    /// The output field (a line's `field`) that produced it; absent for framing text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+    /// The value alone, when the piece is a field's value (its example on the map).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
 }
 /// One field of a target as the target describes it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

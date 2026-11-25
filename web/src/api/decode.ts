@@ -1,6 +1,6 @@
 // The one checked boundary: every byte from the engine is parsed here into the types in
 // types.ts or refused. Type assertions are allowed in this file only, and only after a check.
-import type { SiteLevelChoice, DraftCertificate, ContractLine, ContractView, FitView, MapField, MapPart, ArrivedRow, OutputArrivedView, OutputContractView, OutputContractsView, BrokenTag, SourceContractView, SourceContractsView, SourceMapRow, SourceVerdict,
+import type { SiteLevelChoice, DraftCertificate, ContractLine, ContractTable, ContractView, FitView, MapField, MapObject, MapPart, ArrivedRow, OutputArrivedView, OutputContractView, OutputContractsView, OutputPreviewView, PreviewItem, PreviewPiece, BrokenTag, SourceContractView, SourceContractsView, SourceMapRow, SourceVerdict,
   NamePattern, PatternPosition, PatternValue, PatternColumn, MeasureProposal, PositionProposal, PatternRow, TagPatternView, SyntaxToken, SyntaxDiagnostic, SyntaxSuggestion, SyntaxView,
   GroupBy,
   NameGroup,
@@ -137,6 +137,11 @@ const flag: Decoder<boolean> = (value, path) => {
   }
   return value;
 };
+
+/** A field an older engine leaves out: `fallback` when absent, else `inner`. */
+function absent<T>(inner: Decoder<T>, fallback: T): Decoder<T> {
+  return (value, path) => (value === undefined ? fallback : inner(value, path));
+}
 
 function nullable<T>(inner: Decoder<T>): Decoder<T | null> {
   return (value, path) => (value === null || value === undefined ? null : inner(value, path));
@@ -730,6 +735,8 @@ export const uploadView = object<UploadView>({ digest: text, name: text, media_t
 const contractView = object<ContractView>({
   cite: text, base: text, digest: text, losses: list(text),
   lines: list(object<ContractLine>({ part: text, field: text, by: text })),
+  // Absent from an engine older than table names: none named.
+  tables: (value, path) => (value === undefined ? [] : list(object<ContractTable>({ role: text, name: text, by: text, why: nullable(text) }))(value, path)),
 });
 /** A fit is one of four states; each carries only its own fields. */
 const fitView: Decoder<FitView> = (value, path) => {
@@ -771,13 +778,17 @@ const sourceVerdict: Decoder<SourceVerdict> = (value, path) => {
       throw new ShapeError(`${path}.state`);
   }
 };
+// A map's two sides, the same on an output and a source. Fields an older engine leaves out read as
+// absent (the engine's own defaults).
+const mapPart = object<MapPart>({ name: text, group: text, kind: absent(text, '') });
+const mapField = object<MapField>({ name: text, kind: text, required: flag, object: absent(nullable(text), null), guess: absent(nullable(text), null) });
 export const sourceContractsView = object<SourceContractsView>({
   sources: list(object<SourceContractView>({
     source: text, verdict: sourceVerdict,
     rows: list(object<SourceMapRow>({ group: text, part: text, field: nullable(text), example: nullable(text), names: count, decided: flag })),
     contract: nullable(contractView), proposal: nullable(contractView),
-    fields: list(object<MapField>({ name: text, kind: text, required: flag })),
-    parts: list(object<MapPart>({ name: text, group: text })),
+    fields: list(mapField),
+    parts: list(mapPart),
     placed: count, kept: count,
     broken: list(object<BrokenTag>({ name: text, why: text })),
     broken_total: count,
@@ -786,7 +797,15 @@ export const sourceContractsView = object<SourceContractsView>({
 export const outputContractsView = object<OutputContractsView>({
   outputs: list(object<OutputContractView>({
     output: text, contract: nullable(contractView), fit: fitView, proposal: nullable(contractView), paused: nullable(text),
-    parts: list(object<MapPart>({ name: text, group: text })),
-    fields: list(object<MapField>({ name: text, kind: text, required: flag })),
+    parts: list(mapPart),
+    fields: list(mapField),
+    objects: absent(list(object<MapObject>({ name: text, title: text, each: nullable(text), note: nullable(text) })), []),
+    schema: absent(nullable(text), null),
+    template: absent(nullable(text), null),
   })),
+});
+export const outputPreviewView = object<OutputPreviewView>({
+  output: text, fit: fitView,
+  items: list(object<PreviewItem>({ place: text, pieces: list(object<PreviewPiece>({ text, field: nullable(text), value: nullable(text) })) })),
+  more: count, at_ms: nullable(count), unavailable: nullable(text),
 });

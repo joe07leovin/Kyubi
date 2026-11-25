@@ -79,6 +79,19 @@ pub trait Backend: Send {
             "this output cannot read back what arrived at its target".into(),
         ))
     }
+    /// What a delivery under `lines` would send for `envelopes`, rendered by the delivering
+    /// code without sending or changing anything; at most `limit` items and how many more
+    /// (asked only of a package that declares the preview capability).
+    async fn preview(
+        &mut self,
+        _envelopes: Vec<Envelope>,
+        _lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+        _limit: NonZeroUsize,
+    ) -> Result<(Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, u64), Error> {
+        Err(Error::Detail(
+            "this output cannot show what it will send without sending it".into(),
+        ))
+    }
     /// Release resources on explicit close, protocol failure or parent EOF.
     async fn close(&mut self) -> Result<(), Error>;
 }
@@ -176,6 +189,29 @@ pub async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
                     .arrived(limit, after)
                     .await
                     .map(|(items, next)| Outcome::Arrived { items, next }),
+                Operation::Preview {
+                    envelopes,
+                    old_layouts,
+                    opened: inner,
+                    lines,
+                    limit,
+                } if opened => {
+                    let decoded = kyubi_adapter_contract::adapter_sink::decode_delivery(
+                        &envelopes,
+                        &old_layouts,
+                    )
+                    .and_then(|batch| {
+                        kyubi_adapter_contract::adapter_sink::with_opened(batch, &inner)
+                    })
+                    .map_err(|_| Error::Protocol)?;
+                    backend
+                        .preview(decoded, lines, limit)
+                        .await
+                        .map(|(items, more)| Outcome::Previewed {
+                            items: masked(items, limit, &secrets),
+                            more,
+                        })
+                }
                 Operation::Deliver {
                     envelopes,
                     window,
@@ -271,5 +307,77 @@ pub async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
     } else {
         let release = backend.close().await;
         result.and(release)
+    }
+}
+
+/// A preview never shows a credential: every resolved secret in its text becomes dots, and it
+/// holds at most `limit` items whatever the package answered.
+fn masked(
+    items: Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>,
+    limit: NonZeroUsize,
+    secrets: &CredentialValues,
+) -> Vec<kyubi_adapter_contract::adapter_sink::PreviewItem> {
+    let mut values: Vec<&str> = secrets
+        .values()
+        .map(SecretValue::expose)
+        .filter(|v| !v.is_empty())
+        .collect();
+    values.sort_by_key(|value| std::cmp::Reverse(value.len()));
+    let mask = |text: &str| {
+        values
+            .iter()
+            .fold(text.to_owned(), |t, secret| t.replace(secret, MASK))
+    };
+    items
+        .into_iter()
+        .take(limit.get())
+        .map(|item| kyubi_adapter_contract::adapter_sink::PreviewItem {
+            place: mask(&item.place),
+            pieces: item
+                .pieces
+                .into_iter()
+                .map(|p| kyubi_adapter_contract::adapter_sink::PreviewPiece {
+                    text: mask(&p.text),
+                    value: p.value.map(|v| mask(&v)),
+                    field: p.field,
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+/// What a masked secret looks like in a preview.
+pub const MASK: &str = "\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}";
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod preview_tests {
+    use super::*;
+    use kyubi_adapter_contract::adapter_sink::{PreviewItem, PreviewPiece};
+
+    #[test]
+    fn a_preview_masks_every_secret_and_keeps_its_limit() {
+        let mut secrets = CredentialValues::new();
+        secrets.insert(
+            "token".into(),
+            SecretValue::new("s3cret".into(), NonZeroUsize::MAX).unwrap(),
+        );
+        let item = |n: &str| PreviewItem {
+            place: format!("https://x/s3cret/{n}"),
+            pieces: vec![PreviewPiece {
+                text: "\"auth\": \"s3cret\"".into(),
+                field: Some("auth".into()),
+                value: Some("s3cret".into()),
+            }],
+        };
+        let out = masked(
+            vec![item("a"), item("b"), item("c")],
+            NonZeroUsize::new(2).unwrap(),
+            &secrets,
+        );
+        assert_eq!(out.len(), 2);
+        let text = serde_json::to_string(&out).unwrap();
+        assert!(!text.contains("s3cret"), "{text}");
+        assert!(out[0].place.contains(MASK));
     }
 }

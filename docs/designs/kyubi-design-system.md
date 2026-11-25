@@ -49,6 +49,13 @@ CTA conversion, SEO, bento grids) apply only to a future marketing site, never t
   (--layer-page), panels and cards on bg-2 (--layer-panel) with an edge-2 border, insets and the
   selected thing on bg-3 / --sel-bg (--layer-inset) with edge-3; rules on the page in edge-1.
   Every titled panel is a plate on the page, so regions read as layers without shadows.
+- Aperture (owner 2026-11-25), a window cut into the dial like the NOMOS date window: one depth
+  level DOWN from what holds it, never a layer above. Ground --aperture-ground (light bg-2
+  #e7e9e8 under the bg-1 page; dark #08111d, one step below the midnight dial), a thin inner edge
+  at the top --aperture-edge (light edge-3 #bcc1c4, dark #050b14) and a soft inner shade
+  --aperture-shade (light edge-2, dark #050b14), as an inset shadow only; no border, no drop shadow,
+  never floating over other content. One class, `.aperture` (components/Aperture.tsx). Used by
+  the map's inline picker and the payload panel ("Will send / What arrived").
 - Actions in three roles: primary filled blued (--action-primary, one per screen), secondary a
   blued outline with blued text on the ground (.btn-2, owner 2026-11-23), tertiary a quiet blued
   text link (links, .linkish). A field is never styled as a button: bg-1 with an edge-3 border,

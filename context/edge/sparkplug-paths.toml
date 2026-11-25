@@ -53,3 +53,9 @@ name = "metric"
 type = "text"
 from = "signal"
 direction = "in"
+
+# The target's own objects, in the order the map shows them (title, and what one is made for).
+[[object]]
+name = "metric"
+title = "Metric"
+each = "reading"

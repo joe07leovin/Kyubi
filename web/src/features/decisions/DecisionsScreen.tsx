@@ -132,7 +132,7 @@ export function DecisionsScreen() {
             <tr key={o.output}>
               <td>{o.output}</td>
               <td className="help">{d.contractChange(o.proposal?.cite ?? '')}</td>
-              <td className="end"><a className="btn-2" href={`#/site?tab=out&selected=${encodeURIComponent(o.output)}`}>{d.openOutput}</a></td>
+              <td className="end"><a className="btn-2" href={`#/site?tab=out&selected=${encodeURIComponent(`output:${o.output}`)}&map=${encodeURIComponent(o.output)}`}>{d.openOutput}</a></td>
             </tr>
           ))}
         </tbody>

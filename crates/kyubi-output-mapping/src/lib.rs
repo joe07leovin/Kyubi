@@ -27,6 +27,7 @@ mod drift;
 mod edge;
 mod export;
 mod fit;
+mod names;
 mod settings;
 mod source;
 mod view;
@@ -34,20 +35,24 @@ mod view;
 pub use arrived::{Arrived, Page};
 pub use card::Target;
 pub use central::{Central, Group, Part};
-pub use contract::{Change, Contract, Line, Proposal};
+pub use contract::{Change, Contract, Line, Proposal, TableLine};
 pub use describe::{Description, FieldDesc};
 pub use drift::{Break, Gate, Next, drift};
-pub use edge::{Address, Direction, Discover, EdgeField, EdgeSchema, Library};
+pub use edge::{
+    Address, Direction, Discover, EdgeField, EdgeObject, EdgeSchema, EdgeTable, Library,
+};
 pub use export::{Exported, export};
 pub use fit::{Fit, fit};
-pub use settings::{Settings, SourceSettings};
+pub use names::{same_database, taken};
+pub use settings::{NameSettings, PreviewSettings, Settings, SourceSettings};
 pub use source::{
     Inbound, Placed, Shape, Signed, Sorted, SourceProposal, SourceTag, parts_of, propose_source,
     schema_id,
 };
 pub use view::{
     SourceEdit, SourceEditError, contract_view, fit_view, output_view, propose_for, shape_of,
-    source_edit, source_proposal, source_tag, source_view, with_line,
+    source_edit, source_proposal, source_tag, source_view, unsigned, with_line, with_lines,
+    with_table,
 };
 
 /// Why a file, mapping or description was refused, in plain words.
@@ -61,6 +66,8 @@ impl Refused {
     }
 }
 
+#[cfg(test)]
+mod names_tests;
 #[cfg(test)]
 mod source_tests;
 #[cfg(test)]

@@ -31,14 +31,7 @@ impl kyubi_sink_process::ContractCheck for Check {
         self.contract.cite()
     }
     fn lines(&self) -> Vec<kyubi_adapter_contract::adapter_sink::MappedLine> {
-        self.contract
-            .line
-            .iter()
-            .map(|l| kyubi_adapter_contract::adapter_sink::MappedLine {
-                part: l.part.clone(),
-                field: l.field.clone(),
-            })
-            .collect()
+        mapped_lines(&self.contract)
     }
     fn describe_every(&self) -> Duration {
         Duration::from_millis(self.settings.describe_every_ms)
@@ -129,6 +122,38 @@ pub fn check(
     })))
 }
 
+/// A contract's lines as its package receives them: each central part to its field, and the
+/// table names as `table:` and `renamed:` lines.
+#[must_use]
+pub fn mapped_lines(
+    contract: &kyubi_output_mapping::Contract,
+) -> Vec<kyubi_adapter_contract::adapter_sink::MappedLine> {
+    use kyubi_adapter_contract::adapter_sink::MappedLine;
+    let mut lines: Vec<MappedLine> = contract
+        .line
+        .iter()
+        .map(|l| MappedLine {
+            part: l.part.clone(),
+            field: l.field.clone(),
+        })
+        .collect();
+    // Table names travel as lines too (the package reads `table:` and `renamed:` parts;
+    // they are no central part, so no other package acts on them).
+    for t in &contract.table {
+        lines.push(MappedLine {
+            part: format!("table:{}", t.role),
+            field: t.name.clone(),
+        });
+        if let Some(from) = &t.from {
+            lines.push(MappedLine {
+                part: format!("renamed:{}", t.role),
+                field: from.clone(),
+            });
+        }
+    }
+    lines
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -152,6 +177,13 @@ mod tests {
         .unwrap();
         let check = check(dir.path(), "test-db").unwrap().unwrap();
         assert_eq!(check.cite(), "test-db@1");
+        // The contract's table names reach the package as `table:` lines.
+        assert!(
+            check
+                .lines()
+                .iter()
+                .any(|l| l.part == "table:asset.current" && l.field == "assets_current")
+        );
         assert!(!check.containers().is_empty());
         // The target as it is: every mapped field with its own type name.
         let native_of = |kind: &str| {
@@ -190,6 +222,7 @@ mod tests {
             base: "no-such-schema@1".into(),
             losses: BTreeSet::new(),
             line: vec![],
+            table: vec![],
         };
         kyubi_fs::save(
             &dir.path().join(FOLDER).join("x.json"),

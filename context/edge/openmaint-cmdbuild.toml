@@ -41,6 +41,7 @@ type = "text"
 from = "site"
 [[field]]
 name = "Building.Code"
+guess = "openMAINT has no area; Building is the nearest of its classes, matched by meaning, not by name"
 type = "text"
 from = "area"
 [[field]]
@@ -53,6 +54,7 @@ type = "text"
 from = "kind"
 [[field]]
 name = "domain:BuildingEquipment"
+object = "BuildingEquipment"
 type = "ref"
 from = "parent"
 [[field]]
@@ -64,3 +66,25 @@ name = "Equipment.LastValueTime"
 type = "time"
 from = "latest_time"
 required = true
+
+# The target's own objects, in the order the map shows them (title, and what one is made for).
+[[object]]
+name = "Site"
+title = "Site card"
+each = "site"
+[[object]]
+name = "Building"
+title = "Building card"
+each = "area"
+[[object]]
+name = "Equipment"
+title = "Equipment card"
+each = "machine"
+[[object]]
+name = "BuildingEquipment"
+title = "Building to equipment link"
+each = "machine"
+[[object]]
+name = "WorkOrder"
+title = "Work order card"
+note = "Filled by the write policy when a person approves a rule action, not by this contract."

@@ -16,6 +16,27 @@ pub struct Line {
     pub by: String,
 }
 
+/// One table's readable name in a contract (SQL outputs): the role the output's layout gives
+/// the table, the name it has in the database, who set it, the name it had before (so the
+/// output renames it, keeping its rows), and why it carries a suffix when it does.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TableLine {
+    /// `<entity>.current`, `<entity>.history` or `<entity>.ids` (the history's identity table,
+    /// whose line turns that history table's foreign keys on).
+    pub role: String,
+    /// The table's name in the database.
+    pub name: String,
+    /// `proposed`, or the person who set it.
+    pub by: String,
+    /// The name it had under the contract this one replaced; none for the output's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    /// Why the name carries a suffix (another contract in the same database holds the name).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+}
+
 /// The mapping between Kyubi and one output, or one source: the contract. Versioned; each
 /// delivery batch carries `output@version`. An inbound contract (`direction = "in"`) maps a
 /// source's fields into the central schema with the same lines, read the other way, and may pin
@@ -38,6 +59,9 @@ pub struct Contract {
     pub losses: BTreeSet<String>,
     /// Its lines.
     pub line: Vec<Line>,
+    /// Its tables' names (SQL outputs); none keeps the names the output has always used.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub table: Vec<TableLine>,
 }
 
 /// What a review found: the proposed contract and the lines that changed.
@@ -49,6 +73,8 @@ pub struct Proposal {
     pub changed: Vec<Line>,
     /// Lines removed.
     pub removed: Vec<Line>,
+    /// Tables whose name is new or changes (a rename keeps the table's rows).
+    pub renamed: Vec<TableLine>,
 }
 
 /// An applied change, for the log to seal: who, the digests before and after, the version.
@@ -93,6 +119,18 @@ impl Contract {
                 hasher.update(s.as_bytes());
                 hasher.update([0]);
             }
+        }
+        // Tables only when it has them: a contract signed before names keeps its digest.
+        let mut tables = self.table.clone();
+        tables.sort();
+        for t in &tables {
+            hasher.update(b"table\0");
+            for s in [&t.role, &t.name, &t.by] {
+                hasher.update(s.as_bytes());
+                hasher.update([0]);
+            }
+            hasher.update(t.from.as_deref().unwrap_or_default().as_bytes());
+            hasher.update([0]);
         }
         kyubi_fs::hex::encode(&hasher.finalize())
     }
@@ -150,6 +188,17 @@ impl Contract {
             }
         }
         line.sort();
+        let table = schema
+            .table
+            .iter()
+            .map(|t| TableLine {
+                role: t.role.clone(),
+                name: t.name.clone(),
+                by: "proposed".into(),
+                from: None,
+                why: None,
+            })
+            .collect();
         Self {
             output: output.into(),
             direction: Direction::Out,
@@ -157,7 +206,41 @@ impl Contract {
             base: schema.cite(),
             losses: BTreeSet::new(),
             line,
+            table,
         }
+    }
+
+    /// The proposal kept clear of names other contracts in the same database hold (`taken`:
+    /// name to output): only a clashing name gets this output's suffix, with the reason.
+    #[must_use]
+    pub fn clear_of(mut self, taken: &BTreeMap<String, String>, settings: &Settings) -> Self {
+        for t in &mut self.table {
+            if let Some(other) = taken.get(&t.name).filter(|o| **o != self.output) {
+                let name = crate::names::suffixed(&t.name, &self.output, &settings.names);
+                t.why = Some(format!(
+                    "{} is already used by {other} in the same database",
+                    t.name
+                ));
+                t.name = name;
+            }
+        }
+        self
+    }
+
+    /// Refused when one of its table names is held by another contract in the same database.
+    ///
+    /// # Errors
+    /// The name and the output holding it.
+    pub fn clash(&self, taken: &BTreeMap<String, String>) -> Result<(), Refused> {
+        for t in &self.table {
+            if let Some(other) = taken.get(&t.name).filter(|o| **o != self.output) {
+                return Err(Refused::new(format!(
+                    "mapping for {}: table {} is already used by {other} in the same database",
+                    self.output, t.name
+                )));
+            }
+        }
+        Ok(())
     }
 
     /// Check a contract: size, every part central (or a copy of a field it maps), types that
@@ -174,13 +257,35 @@ impl Contract {
         if self.direction == Direction::In {
             return crate::source::check_in(self, schema, central, settings);
         }
-        if self.line.len() > settings.max_lines {
+        if self.line.len() + self.table.len() > settings.max_lines {
             return Err(Refused::new(format!(
                 "mapping for {}: {} lines, more than max_lines ({})",
                 self.output,
-                self.line.len(),
+                self.line.len() + self.table.len(),
                 settings.max_lines
             )));
+        }
+        let mut roles = BTreeSet::new();
+        let mut names = BTreeSet::new();
+        for t in &self.table {
+            if schema.table(&t.role).is_none() {
+                return Err(Refused::new(format!(
+                    "mapping for {}: {} is not a table of {}",
+                    self.output, t.role, schema.id
+                )));
+            }
+            crate::names::check(&t.name, &settings.names)
+                .map_err(|e| Refused::new(format!("mapping for {}: {e}", self.output)))?;
+            if let Some(from) = &t.from {
+                crate::names::check(from, &settings.names)
+                    .map_err(|e| Refused::new(format!("mapping for {}: {e}", self.output)))?;
+            }
+            if !roles.insert(&t.role) || !names.insert(&t.name) {
+                return Err(Refused::new(format!(
+                    "mapping for {}: table {} or name {} twice",
+                    self.output, t.role, t.name
+                )));
+            }
         }
         if self.base != schema.cite() {
             return Err(Refused::new(format!(
@@ -280,10 +385,25 @@ impl Contract {
         let new: BTreeSet<&Line> = proposed.line.iter().collect();
         let changed = new.difference(&old).map(|l| (*l).clone()).collect();
         let removed = old.difference(&new).map(|l| (*l).clone()).collect();
+        let before: BTreeMap<&str, &str> = current
+            .map(|c| {
+                c.table
+                    .iter()
+                    .map(|t| (t.role.as_str(), t.name.as_str()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let renamed = proposed
+            .table
+            .iter()
+            .filter(|t| before.get(t.role.as_str()) != Some(&t.name.as_str()))
+            .cloned()
+            .collect();
         Ok(Proposal {
             contract: proposed,
             changed,
             removed,
+            renamed,
         })
     }
 

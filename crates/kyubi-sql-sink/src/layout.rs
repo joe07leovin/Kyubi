@@ -115,6 +115,10 @@ pub struct Layout {
     /// Current tables derived from the captured schema (never read from a layout file).
     #[serde(skip)]
     pub current: Vec<crate::current::CurrentTable>,
+    /// History identity tables by entity (a signed contract's `<entity>.ids`): each gives that
+    /// entity's history table real FOREIGN KEY constraints. Never read from a layout file.
+    #[serde(skip)]
+    pub identities: BTreeMap<String, String>,
 }
 fn invalid(message: impl Into<String>) -> Error {
     Error::Detail(format!("Layout: {}", message.into()))

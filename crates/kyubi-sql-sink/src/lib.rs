@@ -9,6 +9,8 @@ pub mod derive;
 pub mod existing;
 pub mod layout;
 pub mod mapped;
+/// A signed contract's table names: checked, applied, and renamed to (rows kept).
+pub mod names;
 pub mod readable;
 use async_trait::async_trait;
 use kyubi_core::{Envelope, LogId, SeqId};
@@ -143,6 +145,17 @@ pub trait Database: Send {
     > {
         Err(Error::Detail(
             "this output cannot read back what arrived".into(),
+        ))
+    }
+    /// The readings row `row` would be written as under `lines` (its table and each column
+    /// with its value), rendered by the code that writes it; nothing is written or changed.
+    fn preview(
+        &self,
+        _lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
+        _row: &Row,
+    ) -> Result<kyubi_adapter_contract::adapter_sink::PreviewItem, Error> {
+        Err(Error::Detail(
+            "this output cannot show what it will send without sending it".into(),
         ))
     }
     /// Write from a signed contract's lines from now on (the layout is only the proposal);
@@ -569,6 +582,21 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
     fn lines(&mut self, lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>) {
         self.lines = lines;
     }
+    async fn preview(
+        &mut self,
+        envelopes: Vec<Envelope>,
+        lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+        limit: std::num::NonZeroUsize,
+    ) -> Result<(Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, u64), Error> {
+        let database = self.database.as_ref().ok_or(Error::Io)?;
+        mapped::preview::each(
+            self.log.as_ref().ok_or(Error::Protocol)?,
+            self.site_name.as_deref(),
+            &envelopes,
+            limit,
+            |row| database.preview(&lines, row),
+        )
+    }
     async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
         self.database
             .as_mut()
@@ -595,6 +623,9 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
     }
 }
 
+/// The readable-names and history-foreign-key walk every SQL package runs on a real server.
+#[cfg(feature = "test-support")]
+pub mod names_walk;
 /// Shared installed-process fixture lifecycle; transport simulators are package-owned.
 #[cfg(feature = "test-support")]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
