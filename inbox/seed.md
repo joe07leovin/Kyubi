@@ -36,3 +36,7 @@
 
 ## 2026-11-25 22:54 START M1 Sparkplug templates in Ignition
 - Checking the mini for the Ignition Gateway, MQTT Engine and live tag provider. The template publisher and rebirth work are already ancestors of main.
+
+## 2026-11-25 22:55 BLOCKED M1 Sparkplug live Ignition proof
+- Main includes the Sparkplug template and rebirth publisher. On the mini I found no Ignition Gateway application, service, installer receipt, Java gateway process or gateway listener. There is no live MQTT Engine provider available to inspect in this environment.
+- Please identify the trial gateway endpoint and test provider if hosted separately, or provision the mini trial with MQTT Engine. The UDT type/instance, member metadata and rebirth proof remain open.
