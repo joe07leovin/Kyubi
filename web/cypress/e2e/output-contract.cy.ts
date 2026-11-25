@@ -20,6 +20,11 @@ describe('Output map', () => {
     cy.contains('.map-feed', m.each('reading')).should('be.visible');
     // Examples come from the engine's own rendering.
     row('area.name').should('contain.text', m.eg).and('contain.text', 'EXAMPLE-A1');
+    // One proposed line is Kyubi's guess: tinted, with why, until a person decides it.
+    row('machine.parent_id').should('contain.text', m.guess).and('have.attr', 'data-tone', 'warn');
+    cy.contains('.map-guesses', '1').should('be.visible');
+    // The payload was read just now, never a stale sample.
+    cy.get('.payload-source').should('contain.text', 'ago').and('not.contain.text', ' d ago');
     cy.get('.payload').contains('button', m.payload.send).should('have.attr', 'aria-pressed', 'true');
     cy.get('.payload-item').should('have.length.greaterThan', 0);
     cy.contains('button', m.sign).should('be.disabled');

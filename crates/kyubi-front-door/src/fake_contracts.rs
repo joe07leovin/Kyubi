@@ -167,7 +167,7 @@ pub(crate) fn edited(edits: &Edits) -> Result<OutputContractsView, Error> {
         if let Fit::Loses(parts) = &fit {
             contract.losses = parts.clone();
         }
-        outputs.push(output_view(
+        let mut view = output_view(
             name,
             Some(&contract),
             &fit,
@@ -175,10 +175,24 @@ pub(crate) fn edited(edits: &Edits) -> Result<OutputContractsView, Error> {
             paused,
             Some(schema),
             &central,
-        ));
+        );
+        // One proposed line the simulator marks as Kyubi's guess, with why, so the map shows an
+        // undecided row (test support only: a real box takes guesses from the edge schema).
+        if name == "simulated-output" {
+            for field in view.fields.iter_mut().filter(|f| f.name == GUESSED.0) {
+                field.guess = Some(GUESSED.1.to_owned());
+            }
+        }
+        outputs.push(view);
     }
     Ok(OutputContractsView { outputs })
 }
+
+/// The simulated output's field Kyubi's proposal fills by a guess, and why.
+const GUESSED: (&str, &str) = (
+    "machine.parent_id",
+    "EXAMPLE: no column says what a machine belongs to; Kyubi took the nearest level above it",
+);
 
 /// Which entity's tables (`asset.history`, ...) the simulated context writes each target object
 /// into, as the context layout derives them from the plant's schema pack.
@@ -204,9 +218,7 @@ const EXAMPLE: &[(&str, &str)] = &[
     ("value", "1482"),
     ("unit", "rpm"),
     ("quality", "good"),
-    ("time", "2026-11-25T10:42:07Z"),
     ("latest_value", "1482"),
-    ("latest_time", "2026-11-25T10:42:07Z"),
 ];
 
 /// The simulated "Will send": the fit of `lines` by the real library, and the EXAMPLE reading's
@@ -260,7 +272,11 @@ pub(crate) fn preview(
     // One EXAMPLE reading and the EXAMPLE context sealed last, in the shape the SQL renderer
     // gives: the readings row first, then every table the contract names under its readable
     // name (identity, history, current), each column a line fills marked with that line.
+    let read_at = utc_text(wall_ms());
     let value_of = |part: &str| {
+        if part == "time" || part == "latest_time" {
+            return read_at.clone();
+        }
         EXAMPLE
             .iter()
             .find(|(p, _)| *p == part)
@@ -367,9 +383,39 @@ pub(crate) fn preview(
         fit,
         items,
         more: u64::try_from(total - shown_items).unwrap_or_default(),
-        at_ms: Some(1_764_067_327_000),
+        // The simulated reading is the newest one: read just now.
+        at_ms: u64::try_from(wall_ms()).ok(),
         unavailable: None,
     })
+}
+
+/// The wall clock, for what the simulator says it read just now.
+pub(crate) fn wall_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+}
+
+/// A wall-clock time as UTC text (`2026-11-25T10:42:07Z`), days to a civil date by the usual
+/// proleptic Gregorian count.
+fn utc_text(ms: i64) -> String {
+    let secs = ms.div_euclid(1000);
+    let (days, rest) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        rest / 3600,
+        rest % 3600 / 60,
+        rest % 60
+    )
 }
 
 /// The simulated "What arrived": EXAMPLE rows for a SQL output, a plain refusal for one that
@@ -396,7 +442,7 @@ pub(crate) fn arrived(
         .map_err(|_| Error::InvalidRequest)?;
     let items = (skip..total.min(skip + limit))
         .map(|i| kyubi_engine_api::ArrivedRow {
-            place: "example_readings".into(),
+            place: "readings".into(),
             text: format!(
                 r#"{{"log_id":"EXAMPLE","position":{},"point":"EXAMPLE-P-101/speed","value_f64":{}}}"#,
                 total - i,
@@ -630,5 +676,31 @@ mod tests {
                 .as_deref()
                 .is_some_and(|p| p.starts_with("contract broken:"))
         }));
+    }
+
+    #[test]
+    fn the_simulator_shows_one_guess_readable_names_and_times_near_now() {
+        let edits = Edits::default();
+        let v = super::edited(&edits).unwrap();
+        let out = &v.outputs[0];
+        let guessed: Vec<_> = out.fields.iter().filter(|f| f.guess.is_some()).collect();
+        assert_eq!(guessed.len(), 1, "one undecided row with its reason");
+        assert!(guessed[0].guess.as_deref().unwrap().starts_with("EXAMPLE"));
+        let now = super::wall_ms();
+        let p = super::preview(
+            &edits,
+            "simulated-output",
+            &[kyubi_engine_api::PreviewLine {
+                part: "time".into(),
+                field: "reading.time".into(),
+            }],
+        )
+        .unwrap();
+        let at = i64::try_from(p.at_ms.unwrap()).unwrap();
+        assert!((now - at).abs() < 60_000, "read just now");
+        let a = super::arrived("simulated-output", None).unwrap();
+        assert!(a.items.iter().all(|i| i.place == "readings"));
+        assert_eq!(super::utc_text(1_764_067_327_000), "2025-11-25T10:42:07Z");
+        assert_eq!(super::utc_text(0), "1970-01-01T00:00:00Z");
     }
 }

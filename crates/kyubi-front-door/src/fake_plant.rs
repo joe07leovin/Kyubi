@@ -602,7 +602,7 @@ impl Plant {
                 let pattern = self.read_pattern(&state, &items)?;
                 state
                     .source_contracts
-                    .came_in(&items, &pattern, source, at)
+                    .came_in(&items, &pattern, source, crate::fake_contracts::wall_ms())
                     .map(LookReply::SourceCameIn)
             }
             LookQuery::OutputArrived { output, after } => {

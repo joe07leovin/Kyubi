@@ -252,9 +252,17 @@ impl Sources {
                 })
                 .collect()
         } else {
+            // Their times moved so the newest is `at_ms`, each keeping its age to the others.
+            let newest = items.iter().filter_map(|i| i.at_ms).max().unwrap_or(at_ms);
             items
                 .iter()
-                .map(|i| (i.name.clone(), i.last.clone(), i.at_ms))
+                .map(|i| {
+                    (
+                        i.name.clone(),
+                        i.last.clone(),
+                        i.at_ms.map(|t| at_ms - (newest - t)),
+                    )
+                })
                 .collect()
         };
         records.sort_by_key(|(_, _, at)| std::cmp::Reverse(*at));
