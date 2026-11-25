@@ -25,3 +25,6 @@
 - Preserved the existing bounded, concurrent probe reader and cancellation/reaping tests at 7c164734. Extended the signed-update CLI test to make the healthy executable return 2 MiB of whitespace plus valid status JSON; applying the release must succeed and its launcher must still work.
 - The previous lane recorded a timeout with the original wait-before-drain algorithm and a pass with the fix. That proof is in tasks/lanes/audit-p2.md. Current head: queued on the mini.
 - Merge note: the inherited branch includes N07 (1b81e55e). Windows and Linux execution remains unverified.
+
+## 2026-11-25 22:48 START M1 SQL destination batching
+- Tracing delivery, transaction boundaries and the before/after load fixture for known-holes 22.
