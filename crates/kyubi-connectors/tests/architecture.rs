@@ -2941,7 +2941,7 @@ const TOP_LEVEL_COMMANDS: [&str; 23] = [
 /// production code), with how often. May only shrink: a command moves onto the engine API.
 /// `launch.rs` composes the engine for `kyubi run` and is not counted.
 const COMMANDS_REACHING_THE_ENGINE: [(&str, usize); 38] = [
-    ("adapters.rs", 6),
+    ("adapters.rs", 4),
     ("browse.rs", 2),
     ("business_preview.rs", 8),
     ("cert.rs", 12),
