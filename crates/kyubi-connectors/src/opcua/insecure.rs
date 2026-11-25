@@ -34,8 +34,18 @@ use tracing_core::span::Current;
 pub(super) struct Insecure {
     pki: tempfile::TempDir,
     /// Locked while the session lives: the folder is in use.
-    _lock: File,
+    _lock: Held,
     logs: Dispatch,
+}
+
+/// A locked file, unlocked when dropped before it is closed: a child another thread is starting
+/// holds a copy of the open file until its program starts, and would otherwise keep the lock.
+struct Held(File);
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
 }
 
 /// The name every temporary certificate folder starts with.
@@ -60,7 +70,7 @@ impl Insecure {
         let current = tracing::dispatcher::get_default(Dispatch::clone);
         Ok(Self {
             pki,
-            _lock: lock,
+            _lock: Held(lock),
             logs: Dispatch::new(WithoutMissingClientCertificate { inner: current }),
         })
     }
@@ -127,7 +137,7 @@ fn remove_stale_in(temp: &Path, older_than: Duration, now: SystemTime) -> StaleF
         // Held for the removal, so no session can take the folder meanwhile.
         let lock = match File::open(path.join(LOCK_FILE)) {
             Ok(file) => match file.try_lock() {
-                Ok(()) => Some(file),
+                Ok(()) => Some(Held(file)),
                 Err(std::fs::TryLockError::WouldBlock) => continue,
                 Err(std::fs::TryLockError::Error(e)) => {
                     done.failed.push((path, e));

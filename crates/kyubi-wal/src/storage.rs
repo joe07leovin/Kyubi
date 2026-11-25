@@ -135,7 +135,7 @@ impl Storage for OsStorage {
             .truncate(false)
             .open(path)?;
         match file.try_lock() {
-            Ok(()) => Ok(Box::new(OsLock { _file: file })),
+            Ok(()) => Ok(Box::new(OsLock { file })),
             Err(TryLockError::WouldBlock) => Err(io::Error::new(
                 io::ErrorKind::WouldBlock,
                 "lock is held by another writer",
@@ -149,9 +149,17 @@ impl Storage for OsStorage {
     }
 }
 
-/// An `flock`-style lock on an open file; released when the file is closed.
+/// An `flock`-style lock on an open file. Unlocked when dropped, before the file is closed: a
+/// child another thread is starting holds a copy of the open file until its program starts,
+/// and would otherwise keep the lock past its owner.
 struct OsLock {
-    _file: File,
+    file: File,
+}
+
+impl Drop for OsLock {
+    fn drop(&mut self) {
+        let _ = self.file.unlock();
+    }
 }
 
 impl LockGuard for OsLock {}
