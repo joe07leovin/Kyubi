@@ -25,3 +25,6 @@ Options:
 A) Cards keep a short starter list, but every type must be an ont-001 class and every measure an ont-001 measure (a test refuses anything else). References only, no copied definitions. Needs ont-001 to gain the missing words (transmitter, controller, switch; command, load, value, status, setpoint, output, mode) — vocabulary, no rules.
 B) Cards name types only; measures come from ont-001's rules. That needs signed-off rules for valve, motor, conveyor, etc., which the seed lane says must stay draft until an OT engineer confirms; until then the set-up preview would show no measures.
 Recommend A. ont-001 is the seed lane's generated output, though: should I add the missing words in context/dictionary/ont-001.toml myself (on a branch from seed-ontology), or should the seed lane add them?
+
+## 2026-11-25 START main-work/ont-001-cards (from main 3defc1c0)
+- Option A: transmitter, controller, switch and command, load, value, status, setpoint, output, mode added to the seed generator's hand-kept input ("Kyubi core vocabulary", licence none), current mapped to electric-current; cards reference ont-001 only, with a test refusing anything else.
