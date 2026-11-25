@@ -1203,3 +1203,42 @@ fn a_signed_schema_choice_reaches_the_site_tags_levels_on_a_fresh_site() {
         head
     );
 }
+
+/// Only a schema card chosen, no template (the cloud walk's ISA-95 card): the naming and
+/// dictionary packs every isa95 template starts with are stored with it, so names get proposals.
+#[test]
+fn a_schema_chosen_without_a_template_gets_the_packs_its_templates_agree_on() {
+    let dir = TempDir::new().unwrap();
+    let config = dir.path().join("channels.toml");
+    std::fs::write(
+        &config,
+        format!(
+            "[edge]\nid='edge-test'\nstate_dir={:?}\nlog_dir={:?}\n",
+            dir.path().join("state").display().to_string(),
+            dir.path().join("log").display().to_string()
+        ),
+    )
+    .unwrap();
+    let ports = ports(&config);
+    let chosen = api::SetupDraft {
+        schema: Some("isa95".into()),
+        site_name: Some("Example Plant".into()),
+        ..Default::default()
+    };
+    ports.apply_schema(&chosen, "alice").unwrap();
+    let after = kyubi_collector::workspace::load(&config).unwrap();
+    let schema = after.context.mapping_schema().unwrap();
+    assert!(schema.edit_fields().iter().any(|f| f == "area"));
+    // The site's name is where every new tag starts (the pack's site field).
+    assert_eq!(
+        after.context.defaults().get("site").map(String::as_str),
+        Some("Example Plant")
+    );
+    assert!(!schema.namer().data().fields.is_empty(), "naming pack");
+    assert!(
+        after
+            .ontology
+            .as_ref()
+            .is_some_and(|d| !d.ontology.units().is_empty())
+    );
+}

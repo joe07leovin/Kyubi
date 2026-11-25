@@ -35,6 +35,10 @@ pub struct LevelRule {
     /// How people name the level where it has no column of its own ("Enterprise").
     #[serde(default)]
     pub label: Option<String>,
+    /// A level a plant may not have (no process units: AREA3/DEV1/PV): left empty, it is left
+    /// out of the path and of the topic instead of refusing the tag.
+    #[serde(default)]
+    pub optional: bool,
 }
 /// Segment validation and normalization, owned by data rather than a named standard.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -929,12 +933,26 @@ impl ContextResolver for Engine {
             .ok_or_else(|| invalid("segment", "segment matcher unavailable"))?;
         let mut path = Vec::new();
         let mut normalized = BTreeMap::new();
+        let mut topic = self
+            .pack
+            .topic_template
+            .clone()
+            .ok_or_else(|| invalid("template", "publication template unavailable"))?;
         for level in levels {
             let key = level.field.as_ref().unwrap_or(&level.id);
-            let raw = values
-                .get(key)
-                .filter(|s| !s.is_empty())
-                .ok_or_else(|| invalid(key, "required hierarchy component"))?;
+            let Some(raw) = values.get(key).filter(|s| !s.is_empty()) else {
+                if !level.optional {
+                    return Err(invalid(key, "required hierarchy component"));
+                }
+                // Left out with its separator, wherever it stands in the topic.
+                for (from, to) in [
+                    (format!("{{{}}}/", level.id), ""),
+                    (format!("/{{{}}}", level.id), ""),
+                ] {
+                    topic = topic.replace(&from, to);
+                }
+                continue;
+            };
             let segment = if rule.slug {
                 self.naming
                     .normalize_field(key, raw, rule.max_bytes.get())
@@ -978,13 +996,7 @@ impl ContextResolver for Engine {
         // Resolve every source field and role before overlaying the canonical template names.
         values.extend(normalized);
         Ok(ResolvedContext {
-            topic: self.render(
-                self.pack
-                    .topic_template
-                    .as_deref()
-                    .ok_or_else(|| invalid("template", "publication template unavailable"))?,
-                &values,
-            )?,
+            topic: self.render(&topic, &values)?,
             owner,
             name: self
                 .pack

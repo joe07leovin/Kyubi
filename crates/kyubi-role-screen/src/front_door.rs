@@ -2445,7 +2445,7 @@ impl Ports {
             &mut problems,
         );
         if let Err(error) = checked {
-            tracing::info!(
+            tracing::warn!(
                 "a page edit was refused by the mapping check: {error:#}; {}",
                 String::from_utf8_lossy(&problems).replace(['\r', '\n'], " ")
             );

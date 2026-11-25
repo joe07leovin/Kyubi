@@ -112,6 +112,12 @@ impl Ports {
             .filter(|f| p.columns.iter().any(|c| c.column.eq_ignore_ascii_case(f)))
             .cloned()
             .collect();
+        // A position is offered only the place levels, in the schema's order.
+        let levels: Vec<api::ColumnView> = hierarchy
+            .iter()
+            .filter_map(|f| p.columns.iter().find(|c| c.column.eq_ignore_ascii_case(f)))
+            .cloned()
+            .collect();
         let measure = |value: &str| measure_of(&p.ontology, &schema, value);
         kyubi_front_door::tag_pattern::view(
             &items,
@@ -121,7 +127,7 @@ impl Ports {
                 search,
                 after,
                 limit,
-                levels: &p.columns,
+                levels: &levels,
                 evidence: &evidence,
                 settings: &settings,
                 view: p.view,

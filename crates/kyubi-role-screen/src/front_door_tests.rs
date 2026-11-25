@@ -32,6 +32,11 @@ fn budget() -> api::ReadBudget {
 
 /// A configuration of the test's own; never the repository's config/ or data/.
 fn config_in(dir: &Path) -> PathBuf {
+    config_with(dir, &["isa95-isa88", "isa51"])
+}
+
+/// A configuration in `dir` with the schema `packs`.
+fn config_with(dir: &Path, packs: &[&str]) -> PathBuf {
     let path = dir.join("channels.toml");
     std::fs::write(
         &path,
@@ -41,7 +46,7 @@ fn config_in(dir: &Path) -> PathBuf {
                 dir.join("state").display().to_string(),
                 dir.join("log").display().to_string()
             ),
-            &["isa95-isa88", "isa51"],
+            packs,
             &[("enterprise", "gis"), ("site", "pbg")],
         ),
     )
@@ -51,7 +56,11 @@ fn config_in(dir: &Path) -> PathBuf {
 
 /// The demo plant exported by the pre-fill and stored as it came: every row unsure.
 fn stored_prefill(dir: &Path) -> PathBuf {
-    let config = config_in(dir);
+    stored_prefill_with(dir, config_in(dir))
+}
+
+/// The demo plant exported by the pre-fill and stored under `config`.
+fn stored_prefill_with(dir: &Path, config: PathBuf) -> PathBuf {
     let file = dir.join("first.csv");
     kyubi_base::commands::mapping_export::run(
         &kyubi_base::role::RolePorts::default(),
@@ -3600,4 +3609,86 @@ fn site_tags_preselects_each_position_and_reads_the_measures() {
     );
     assert_eq!(measure("PV").map(|m| m.0), Some("reading".into()));
     assert!(view.positions[4].values.iter().all(|v| v.measure.is_none()));
+}
+
+/// The cloud walk's shape (EXAMPLE values): Sparkplug metrics named by their metric path, one
+/// of them shorter. The proposed pattern, confirmed as it stands, places every tag that fits.
+#[test]
+fn site_tags_places_metric_paths_as_proposed() {
+    let dir = TempDir::new().unwrap();
+    // ISA-95 as the cloud walk chose it.
+    let config = stored_prefill_with(dir.path(), config_with(dir.path(), &["isa95"]));
+    let context = kyubi_collector::workspace::load(&config).unwrap().context;
+    let schema = context.mapping_schema().unwrap();
+    let mut rows = kyubi_mapping_csv::read_mapping_with(&schema, &mapping_bytes(&config)).unwrap();
+    // As set-up leaves them: only the site's defaults, nothing guessed, one area per machine.
+    let metrics = ["PV", "busVoltage", "frequency"];
+    for (i, row) in rows.iter_mut().enumerate() {
+        row.tag_name = if i == 0 {
+            "AREA5/pHValue".into()
+        } else {
+            let machine = i / 3;
+            let area = if machine % 2 == 0 { 3 } else { 5 };
+            format!("AREA{area}/DEV{machine}/{}", metrics[i % 3])
+        };
+        for column in schema.edit_fields() {
+            row.set_cell(column, String::new());
+        }
+        for (field, value) in context.defaults() {
+            row.set_cell(field, value.clone());
+        }
+        row.guessed.clear();
+    }
+    let file = dir.path().join("metrics.csv");
+    let metadata = kyubi_context::mapping_revision::ExportMetadata {
+        base_digest: kyubi_collector::mapping_commit::head_digest(&kyubi_collector::state::store(
+            &config,
+        ))
+        .unwrap(),
+        captured_at: "2025-11-17T00:00:00Z".into(),
+    };
+    std::fs::write(
+        &file,
+        kyubi_mapping_csv::write_mapping_with_metadata(&schema, &rows, Some(&metadata)).unwrap(),
+    )
+    .unwrap();
+    import(&config, &file, "setup");
+    let ports = ports(&config);
+    let first = tag_pattern(&ports, None, api::TagShow::Fit);
+    let roles: Vec<&str> = first
+        .pattern
+        .positions
+        .iter()
+        .map(|p| p.role.as_str())
+        .collect();
+    assert_eq!(roles, ["area", "equipment", "signal"]);
+    let pattern = first.pattern.clone();
+    let view = tag_pattern(&ports, Some(pattern.clone()), api::TagShow::Fit);
+    assert_eq!(view.fit, rows.len() as u64 - 1);
+    let evidence = view
+        .evidence
+        .iter()
+        .find(|e| !e.needs_shift)
+        .map(|e| e.id.clone())
+        .unwrap_or_default();
+    let place = api::MappingEdit::Place {
+        pattern,
+        tags: vec![],
+        count: view.fit,
+        digest: view.fit_digest,
+        cells: Default::default(),
+        evidence,
+    };
+    let tester = person("tester");
+    run(async {
+        let reviewed = review(&ports, &tester, change(view.view, place))
+            .await
+            .unwrap();
+        assert_eq!(
+            apply(&ports, &tester, reviewed).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
+    });
+    let after = tag_pattern(&ports, None, api::TagShow::Placed);
+    assert_eq!(after.placed, rows.len() as u64 - 1);
 }

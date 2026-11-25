@@ -516,9 +516,7 @@ impl Ports {
         let (editing, _) = kyubi_collector::workspace::component_edit(&self.config, SCHEMA_OWNER)?;
         let mut next = editing.opening.clone();
         next.values.insert("schema".into(), schema.clone());
-        if let Some(id) = &draft.template
-            && let Some(directory) = channels.context_choice(&self.config).directory
-        {
+        if let Some(directory) = channels.context_choice(&self.config).directory {
             let limit = kyubi_collector::settings::bootstrap()
                 .runtime
                 .runtime_input_max_bytes;
@@ -530,14 +528,69 @@ impl Ports {
                     .selectable()
                     .into_iter()
                     .collect();
-            if let Some(template) = self.loaded_templates(&directory, schemas, limit).get(id) {
-                for (field, pack) in [
-                    ("naming", &template.naming),
-                    ("dictionary", &template.ontology),
-                ] {
-                    if let Some(pack) = pack {
-                        next.values.insert(field.into(), pack.clone());
-                    }
+            // The site's name fills the field the pack names for it (`site_field`), so every new
+            // tag starts in this site; other defaults are kept.
+            let catalog =
+                kyubi_context::schema_pack::Catalog::load_with(&directory, &company, limit)?;
+            if let Some(name) = draft
+                .site_name
+                .as_deref()
+                .map(str::trim)
+                .filter(|n| !n.is_empty())
+                && let Ok(engine) = catalog.select(&kyubi_context::schema_pack::Selection {
+                    packs: vec![schema.clone()],
+                    ..Default::default()
+                })
+                && let Some(field) = engine
+                    .pack
+                    .card
+                    .as_ref()
+                    .map(|c| c.site_field.clone())
+                    .filter(|f| !f.is_empty())
+            {
+                let mut pairs: Vec<(String, String)> = next
+                    .values
+                    .get("defaults")
+                    .map_or("", String::as_str)
+                    .split(';')
+                    .filter_map(|p| p.split_once('='))
+                    .filter(|(k, _)| *k != field)
+                    .map(|(k, v)| (k.to_owned(), v.to_owned()))
+                    .collect();
+                pairs.push((field, name.replace([';', '='], " ")));
+                pairs.sort();
+                next.values.insert(
+                    "defaults".into(),
+                    pairs
+                        .iter()
+                        .map(|(k, v)| format!("{k}={v}"))
+                        .collect::<Vec<_>>()
+                        .join(";"),
+                );
+            }
+            let templates = self.loaded_templates(&directory, schemas, limit);
+            // The chosen template's packs; with none chosen (only a schema card), the packs every
+            // template for that schema starts with, when they agree.
+            let starting: Vec<_> = match &draft.template {
+                Some(id) => templates.get(id).into_iter().collect(),
+                None => templates
+                    .values()
+                    .filter(|t| t.schema.as_ref() == Some(schema))
+                    .collect(),
+            };
+            for (field, pack) in [
+                (
+                    "naming",
+                    starting.iter().map(|t| &t.naming).collect::<Vec<_>>(),
+                ),
+                ("dictionary", starting.iter().map(|t| &t.ontology).collect()),
+            ] {
+                let agreed: std::collections::BTreeSet<_> = pack.into_iter().collect();
+                let have = next.values.get(field).is_some_and(|v| !v.is_empty());
+                if let [Some(pack)] = agreed.into_iter().collect::<Vec<_>>().as_slice()
+                    && (draft.template.is_some() || !have)
+                {
+                    next.values.insert(field.into(), (*pack).clone());
                 }
             }
         }

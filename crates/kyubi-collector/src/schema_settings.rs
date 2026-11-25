@@ -1,5 +1,5 @@
 //! The site's schema, naming and dictionary packs (`[context]`, `[naming]`, `[dictionary]`
-//! packs) through the shared reviewed settings revision: the signed set-up Form stores the
+//! packs) and the values new tags start with (`[context.defaults]`) through the shared reviewed settings revision: the signed set-up Form stores the
 //! schema a person chose, with its template's naming and dictionary, never by editing
 //! channels.toml. A pack folder already configured is kept; none configured means the packs
 //! shipped beside the program.
@@ -62,6 +62,19 @@ impl ConfigurationSettingsOwner for SchemaOwner {
             };
             values.insert(field.to_owned(), first);
         }
+        let defaults = document
+            .get("context")
+            .and_then(|t| t.get("defaults"))
+            .map(|d| d.as_table().ok_or("[context.defaults] must be a table"))
+            .transpose()?
+            .cloned()
+            .unwrap_or_default();
+        let mut pairs = Vec::new();
+        for (field, value) in &defaults {
+            let value = value.as_str().ok_or("a default must be text")?;
+            pairs.push(format!("{field}={value}"));
+        }
+        values.insert("defaults".into(), pairs.join(";"));
         Ok(SetupDraft {
             adapter: self.declaration()?.id,
             values,
@@ -102,6 +115,50 @@ impl ConfigurationSettingsOwner for SchemaOwner {
                 }
             }
         }
+        let mut defaults = toml::Table::new();
+        for pair in requested
+            .values
+            .get("defaults")
+            .map_or("", String::as_str)
+            .split(';')
+            .filter(|p| !p.trim().is_empty())
+        {
+            let (field, value) = pair.split_once('=').ok_or(SetupError::Field {
+                label: "Defaults".into(),
+                reason: "write each default as field=value",
+            })?;
+            let (field, value) = (field.trim(), value.trim());
+            if !pack_id(field) || value.is_empty() || value.chars().any(char::is_control) {
+                return Err(SetupError::Field {
+                    label: "Defaults".into(),
+                    reason: "a default is a field name and a value of plain text",
+                });
+            }
+            defaults.insert(field.into(), toml::Value::String(value.into()));
+        }
+        match root.get_mut("context") {
+            Some(toml::Value::Table(t)) if defaults.is_empty() => {
+                t.remove("defaults");
+            }
+            Some(toml::Value::Table(t)) => {
+                t.insert("defaults".into(), toml::Value::Table(defaults));
+            }
+            Some(_) => return Err("[context] is not a table".into()),
+            None if defaults.is_empty() => {}
+            None => {
+                root.insert(
+                    "context".into(),
+                    toml::Value::Table(
+                        [
+                            ("packs".to_owned(), toml::Value::Array(vec![])),
+                            ("defaults".to_owned(), toml::Value::Table(defaults)),
+                        ]
+                        .into_iter()
+                        .collect(),
+                    ),
+                );
+            }
+        }
         toml::to_string(&document).map_err(|source| SetupError::Failed {
             message: "Cannot overlay the schema".into(),
             source: Box::new(source),
@@ -122,11 +179,23 @@ mod tests {
         draft.values.insert("schema".into(), "isa95".into());
         draft.values.insert("naming".into(), "industrial".into());
         draft.values.insert("dictionary".into(), "ONT-001".into());
+        draft
+            .values
+            .insert("defaults".into(), "site=Example Plant".into());
         let set = owner.overlay(base, &draft).unwrap();
         assert_eq!(owner.read(&set).unwrap(), draft);
         let parsed: toml::Value = toml::from_str(&set).unwrap();
         assert_eq!(parsed["context"]["directory"].as_str(), Some("packs"));
+        assert_eq!(
+            parsed["context"]["defaults"]["site"].as_str(),
+            Some("Example Plant")
+        );
         assert_eq!(parsed["edge"]["id"].as_str(), Some("box-one"));
+        let mut bad = draft.clone();
+        for hostile in ["site", "../x=1", "site=a\nb"] {
+            bad.values.insert("defaults".into(), hostile.into());
+            assert!(owner.overlay(base, &bad).is_err(), "{hostile:?}");
+        }
         for hostile in ["isa 95", "../../etc", "a\"\n[source]", &"a".repeat(65)] {
             draft.values.insert("schema".into(), hostile.into());
             assert!(owner.overlay(base, &draft).is_err(), "{hostile:?}");

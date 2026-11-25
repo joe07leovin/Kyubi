@@ -23,6 +23,14 @@
         "kind": { "type": "text" }
       },
       {
+        "id": "defaults",
+        "label": "Defaults",
+        "help": "Values every new tag starts with, as field=value pairs separated by semicolons (site=Example Plant): the set-up Form writes the site's name into the schema's site field.",
+        "required": false,
+        "max_bytes": 512,
+        "kind": { "type": "text" }
+      },
+      {
         "id": "dictionary",
         "label": "Dictionary pack",
         "help": "The dictionary pack's id (ONT-001): the measures, units and machine kinds. Empty selects none.",
