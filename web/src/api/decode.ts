@@ -1,6 +1,6 @@
 // The one checked boundary: every byte from the engine is parsed here into the types in
 // types.ts or refused. Type assertions are allowed in this file only, and only after a check.
-import type { SiteLevelChoice, DraftCertificate, ContractLine, ContractTable, ContractView, FitView, MapField, MapPart, ArrivedRow, OutputArrivedView, OutputContractView, OutputContractsView,
+import type { SiteLevelChoice, DraftCertificate, ContractLine, ContractTable, ContractView, FitView, MapField, MapObject, MapPart, ArrivedRow, OutputArrivedView, OutputContractView, OutputContractsView, OutputPreviewView, PreviewItem, PreviewPiece,
   NamePattern, PatternPosition, PatternValue, PatternColumn, MeasureProposal, PositionProposal, PatternRow, TagPatternView, SyntaxToken, SyntaxDiagnostic, SyntaxSuggestion, SyntaxView,
   GroupBy,
   NameGroup,
@@ -137,6 +137,11 @@ const flag: Decoder<boolean> = (value, path) => {
   }
   return value;
 };
+
+/** A field an older engine leaves out: `fallback` when absent, else `inner`. */
+function absent<T>(inner: Decoder<T>, fallback: T): Decoder<T> {
+  return (value, path) => (value === undefined ? fallback : inner(value, path));
+}
 
 function nullable<T>(inner: Decoder<T>): Decoder<T | null> {
   return (value, path) => (value === null || value === undefined ? null : inner(value, path));
@@ -760,7 +765,16 @@ export const outputArrivedView = object<OutputArrivedView>({
 export const outputContractsView = object<OutputContractsView>({
   outputs: list(object<OutputContractView>({
     output: text, contract: nullable(contractView), fit: fitView, proposal: nullable(contractView), paused: nullable(text),
-    parts: list(object<MapPart>({ name: text, group: text })),
-    fields: list(object<MapField>({ name: text, kind: text, required: flag })),
+    // Fields an older engine leaves out read as absent (the engine's own defaults).
+    parts: list(object<MapPart>({ name: text, group: text, kind: absent(text, '') })),
+    fields: list(object<MapField>({ name: text, kind: text, required: flag, object: absent(nullable(text), null), guess: absent(nullable(text), null) })),
+    objects: absent(list(object<MapObject>({ name: text, title: text, each: nullable(text), note: nullable(text) })), []),
+    schema: absent(nullable(text), null),
+    template: absent(nullable(text), null),
   })),
+});
+export const outputPreviewView = object<OutputPreviewView>({
+  output: text, fit: fitView,
+  items: list(object<PreviewItem>({ place: text, pieces: list(object<PreviewPiece>({ text, field: nullable(text), value: nullable(text) })) })),
+  more: count, at_ms: nullable(count), unavailable: nullable(text),
 });

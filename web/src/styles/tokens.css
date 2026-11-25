@@ -23,6 +23,10 @@
   --tint-error: #f5d9d5;
   --tint-warning: #f2e3c4;
   --tint-ok: #d6e8de;
+  /* Aperture (owner 2026-11-25): a window one depth level down from its holder. */
+  --aperture-ground: var(--bg-2);
+  --aperture-edge: var(--edge-3);
+  --aperture-shade: var(--edge-2);
   --cat-1: #005b9c;
   --cat-2: #017862;
   --cat-3: #e26922;
@@ -55,6 +59,9 @@
   --tint-error: #44232b;
   --tint-warning: #3d3420;
   --tint-ok: #183d3a;
+  --aperture-ground: #08111d;
+  --aperture-edge: #050b14;
+  --aperture-shade: #050b14;
   --cat-1: #5fa0d6;
   --cat-2: #3fb39b;
   --cat-3: #f2884a;
@@ -86,6 +93,9 @@
     --tint-error: #44232b;
     --tint-warning: #3d3420;
     --tint-ok: #183d3a;
+  --aperture-ground: #08111d;
+  --aperture-edge: #050b14;
+  --aperture-shade: #050b14;
     --cat-1: #5fa0d6;
     --cat-2: #3fb39b;
     --cat-3: #f2884a;
@@ -212,6 +222,11 @@
   --row-pad-inline: 12px;
   --disabled: 0.5;
   --column-min: 440px;
+  /* A map row (output and source maps): the field's words, the arrow between the sides. */
+  --map-label: 192px;
+  --map-arrow: 24px;
+  /* A map's inline picker: as wide as a short list of words and examples. */
+  --picker-width: 360px;
   /* A card in a row of cards (Site › Tags positions): four fit at 1280 px. */
   --card-min: 216px;
   /* A card's corners (Site › Tags positions, the design's cards). */

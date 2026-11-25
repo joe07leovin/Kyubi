@@ -639,6 +639,22 @@ impl<D: Database> Planned<D> {
 }
 #[async_trait]
 impl<D: Database> Database for Planned<D> {
+    fn preview(
+        &self,
+        lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
+        row: &Row,
+    ) -> Result<kyubi_adapter_contract::adapter_sink::PreviewItem, Error> {
+        // The layout [`Self::map`] would write under these lines, without moving or adding
+        // anything at the target.
+        let (names, columns) = crate::names::Names::split(lines, &self.plan)?;
+        let own = crate::mapped::reshape(&self.proposal, &columns, crate::mapped::Unmapped::Keep)?;
+        let layout = names.apply(&own, None);
+        let table = layout.table(&self.table)?;
+        Ok(kyubi_sink_process::preview::item(
+            format!("INSERT INTO {table}"),
+            crate::mapped::preview::row(&layout, row, &columns)?,
+        ))
+    }
     // Read-only catalog and read-back queries reach the driver unchanged: describing the target
     // for the mapping contract asks them through this plan.
     async fn query(&mut self, sql: &str, params: &[Param]) -> Result<Option<String>, Error> {
@@ -1176,6 +1192,10 @@ fn command_with_context(
         }
         // Every output on this runner writes from its signed contract's lines.
         kyubi_sink_process::package::enable_mapped(&mut m)?;
+        // A planned table shows the row it would write ("Will send") without writing it.
+        if profile.is_some() || docs.sql_plan()?.is_some() {
+            kyubi_sink_process::package::enable_preview(&mut m)?;
+        }
         // A table read back by its profile's query, or a package without one (it keeps
         // copies of what it sent).
         if docs

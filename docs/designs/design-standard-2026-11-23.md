@@ -47,6 +47,8 @@ the exact CSS values are below.
 | Panel edge | #D0D3D3 | #23374F | Panel boundaries and row separators |
 | Inset edge | #BCC1C4 | #2F4A6E | Boundaries within inset surfaces |
 | Functional outline | #747A7F | #8295AE | Input/control boundary when needed to identify the control |
+| Aperture ground | #E7E9E8 | #08111D | A window one level down from its holder: the map's inline picker and payload panel (owner 2026-11-25) |
+| Aperture edge | #BCC1C4 | #050B14 | The aperture's thin inner edge at the top, and its soft inner shade (no drop shadow) |
 
 Surface rule: start with the primary canvas; add a secondary surface only for a region with a
 separate job; the tertiary fill only for a small interaction state or a functional inset. Quiet

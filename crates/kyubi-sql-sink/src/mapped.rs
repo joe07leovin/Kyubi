@@ -96,6 +96,65 @@ pub fn reshape(layout: &Layout, lines: &[MappedLine], unmapped: Unmapped) -> Res
     Ok(out)
 }
 
+/// Preview pieces: the same renderer's output, each part marked with the line whose column
+/// produced it ("Will send"). Nothing here renders anything of its own.
+pub mod preview {
+    use crate::{Error, Row, layout::Layout};
+    use kyubi_adapter_contract::adapter_sink::{MappedLine, PreviewItem, PreviewPiece};
+    use kyubi_sink_process::preview::{field_of, plain, push};
+
+    /// A table row (SQL family) as the delivery binds it: each column with the value
+    /// [`Layout::value`] gives it, one per line.
+    ///
+    /// # Errors
+    /// A column cannot represent this record's value (the delivery would refuse it too).
+    pub fn row(
+        layout: &Layout,
+        row: &Row,
+        lines: &[MappedLine],
+    ) -> Result<Vec<PreviewPiece>, Error> {
+        let mut out = Vec::new();
+        for c in &layout.column {
+            let value = layout.value(c, row)?;
+            let text = format!("{} = {value}\n", c.name);
+            match field_of(lines, &c.name) {
+                Some(field) => out.push(PreviewPiece {
+                    text,
+                    field: Some(field.to_owned()),
+                    value: plain(&value),
+                }),
+                None => push(&mut out, text),
+            }
+        }
+        Ok(out)
+    }
+
+    /// The items for `envelopes`, at most `limit`, and how many more the records would make.
+    ///
+    /// # Errors
+    /// A record cannot become a row, or the renderer refuses it.
+    pub fn each<F>(
+        log: &kyubi_core::LogId,
+        site_name: Option<&str>,
+        envelopes: &[kyubi_core::Envelope],
+        limit: std::num::NonZeroUsize,
+        mut render: F,
+    ) -> Result<(Vec<PreviewItem>, u64), Error>
+    where
+        F: FnMut(&Row) -> Result<PreviewItem, Error>,
+    {
+        let mut items = Vec::new();
+        for envelope in envelopes.iter().rev().take(limit.get()) {
+            let row = Row::from_envelope(log, envelope)
+                .map_err(|e| Error::Detail(e.to_string()))?
+                .named(site_name);
+            items.push(render(&row)?);
+        }
+        let more = envelopes.len().saturating_sub(limit.get());
+        Ok((items, u64::try_from(more).unwrap_or(u64::MAX)))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -210,6 +269,43 @@ mod tests {
             .unwrap();
         assert_ne!(before, after);
         assert!(after.contains("tag="), "{after}");
+    }
+
+    #[test]
+    fn previews_mark_the_part_each_line_produced_in_every_shape() {
+        let layout = Layout::parse(include_str!("../layouts/default.toml")).unwrap();
+        let r = row();
+        let l = lines("reading.tag");
+        let mapped = apply(&layout, &l).unwrap();
+        let json =
+            kyubi_sink_process::preview::json(&mapped.object(&r, "fixture/raw", true).unwrap(), &l);
+        let tag = json
+            .iter()
+            .find(|p| p.field.as_deref() == Some("reading.tag"))
+            .unwrap();
+        assert_eq!(tag.text, "\"tag\": \"temperature\"");
+        assert_eq!(tag.value.as_deref(), Some("temperature"));
+        // The pieces put together are the body the delivery sends, pretty printed.
+        let whole: String = json.iter().map(|p| p.text.as_str()).collect();
+        let back: serde_json::Value = serde_json::from_str(&whole).unwrap();
+        assert_eq!(back, mapped.object(&r, "fixture/raw", true).unwrap());
+        let sql = preview::row(&reshape(&layout, &l, Unmapped::Keep).unwrap(), &r, &l).unwrap();
+        assert!(
+            sql.iter()
+                .any(|p| p.field.as_deref() == Some("reading.value_f64")
+                    && p.value.as_deref() == Some("21.5"))
+        );
+        let line = mapped.influx_lines(&r).unwrap();
+        let influx = kyubi_sink_process::preview::influx(&line, &l);
+        assert_eq!(
+            influx.iter().map(|p| p.text.as_str()).collect::<String>(),
+            line
+        );
+        assert!(
+            influx
+                .iter()
+                .any(|p| p.field.as_deref() == Some("reading.tag") && p.text.starts_with("tag="))
+        );
     }
 
     #[test]

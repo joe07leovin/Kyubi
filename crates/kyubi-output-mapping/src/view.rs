@@ -68,6 +68,7 @@ pub fn output_view(
             .map(|p| api::MapPart {
                 name: p.name.clone(),
                 group: p.group.clone(),
+                kind: p.kind.clone(),
             })
             .collect(),
         fields: schema
@@ -78,10 +79,29 @@ pub fn output_view(
                         name: f.name.clone(),
                         kind: f.kind.clone(),
                         required: f.required,
+                        object: (!s.object.is_empty())
+                            .then(|| f.object().map(str::to_owned))
+                            .flatten(),
+                        guess: f.guess.clone(),
                     })
                     .collect()
             })
             .unwrap_or_default(),
+        objects: schema
+            .map(|s| {
+                s.object
+                    .iter()
+                    .map(|o| api::MapObject {
+                        name: o.name.clone(),
+                        title: o.title.clone(),
+                        each: o.each.clone(),
+                        note: o.note.clone(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        schema: schema.map(|s| s.title.clone()),
+        template: schema.and_then(|s| s.template.clone()),
     }
 }
 
@@ -98,6 +118,45 @@ pub fn with_line(contract: &Contract, field: &str, part: Option<&str>, by: &str)
         });
     }
     next
+}
+
+/// A contract after several lines changed by `by` at once: each `field` now takes its part, or
+/// is unmapped.
+#[must_use]
+pub fn with_lines(contract: &Contract, changes: &[api::LineChange], by: &str) -> Contract {
+    changes.iter().fold(contract.clone(), |next, c| {
+        with_line(&next, &c.field, c.part.as_deref(), by)
+    })
+}
+
+/// The map as a person has it on the screen, not signed: `contract` with exactly `lines`,
+/// checked like any contract (an unknown field or part, a type that does not fit, too many
+/// lines are refused), for "Will send" and its fit.
+///
+/// # Errors
+/// The lines do not make a contract this schema takes.
+pub fn unsigned(
+    contract: &Contract,
+    lines: &[api::PreviewLine],
+    schema: &EdgeSchema,
+    central: &Central,
+    settings: &crate::Settings,
+) -> Result<Contract, crate::Refused> {
+    if lines.len() > settings.max_lines {
+        return Err(crate::Refused::new("more lines than max_lines"));
+    }
+    let mut next = contract.clone();
+    next.line = lines
+        .iter()
+        .map(|l| crate::Line {
+            part: l.part.clone(),
+            field: l.field.clone(),
+            by: "not signed".into(),
+        })
+        .collect();
+    next.line.sort();
+    next.check(schema, central, settings)?;
+    Ok(next)
 }
 
 /// A contract after one table renamed by `by`: the name it had becomes `from`, so the output

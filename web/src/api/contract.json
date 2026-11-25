@@ -813,9 +813,18 @@
         },
         "fields": [
           {
+            "guess": null,
             "kind": "number",
             "name": "reading.value",
+            "object": "reading",
             "required": true
+          },
+          {
+            "guess": "no table is called area; matched by meaning",
+            "kind": "text",
+            "name": "area.name",
+            "object": "area",
+            "required": false
           }
         ],
         "fit": {
@@ -824,10 +833,31 @@
           ],
           "state": "loses"
         },
+        "objects": [
+          {
+            "each": "reading",
+            "name": "reading",
+            "note": null,
+            "title": "Readings"
+          },
+          {
+            "each": "area",
+            "name": "area",
+            "note": null,
+            "title": "Areas"
+          },
+          {
+            "each": null,
+            "name": "work",
+            "note": "Filled by the write policy.",
+            "title": "Work orders"
+          }
+        ],
         "output": "example-db",
         "parts": [
           {
             "group": "reading",
+            "kind": "number",
             "name": "value"
           }
         ],
@@ -839,7 +869,9 @@
           "lines": [],
           "losses": [],
           "tables": []
-        }
+        },
+        "schema": "PostgreSQL context tables",
+        "template": null
       },
       {
         "contract": null,
@@ -847,10 +879,13 @@
         "fit": {
           "state": "unknown"
         },
+        "objects": [],
         "output": "example-uns",
         "parts": [],
         "paused": null,
-        "proposal": null
+        "proposal": null,
+        "schema": null,
+        "template": "{site}/{area}/{machine}/{signal}"
       },
       {
         "contract": null,
@@ -859,10 +894,13 @@
           "state": "cant_take",
           "why": "needs Equipment.Code; none mapped"
         },
+        "objects": [],
         "output": "example-cmms",
         "parts": [],
         "paused": null,
-        "proposal": null
+        "proposal": null,
+        "schema": null,
+        "template": null
       },
       {
         "contract": null,
@@ -870,15 +908,67 @@
         "fit": {
           "state": "takes_everything"
         },
+        "objects": [],
         "output": "example-kafka",
         "parts": [],
         "paused": null,
-        "proposal": null
+        "proposal": null,
+        "schema": null,
+        "template": null
       }
     ]
   },
   "output_contracts_query": {
     "operation": "output_contracts"
+  },
+  "output_preview": {
+    "at_ms": 1800000000000,
+    "fit": {
+      "parts": [
+        "relationship"
+      ],
+      "state": "loses"
+    },
+    "items": [
+      {
+        "pieces": [
+          {
+            "field": null,
+            "text": "position = 120\n",
+            "value": null
+          },
+          {
+            "field": "reading.value",
+            "text": "value = 1482\n",
+            "value": "1482"
+          }
+        ],
+        "place": "INSERT INTO example_readings"
+      }
+    ],
+    "more": 2,
+    "output": "example-db",
+    "unavailable": null
+  },
+  "output_preview_query": {
+    "lines": [
+      {
+        "field": "reading.value",
+        "part": "value"
+      }
+    ],
+    "operation": "output_preview",
+    "output": "example-db"
+  },
+  "output_preview_unavailable": {
+    "at_ms": null,
+    "fit": {
+      "state": "takes_everything"
+    },
+    "items": [],
+    "more": 0,
+    "output": "example-uns",
+    "unavailable": "this output cannot show what it will send without sending it"
   },
   "packages": {
     "bundled": [
@@ -2115,6 +2205,20 @@
       "field": "reading.unit",
       "output": "example-db",
       "part": null
+    },
+    {
+      "edit": "contract_lines",
+      "lines": [
+        {
+          "field": "area.name",
+          "part": "area"
+        },
+        {
+          "field": "reading.unit",
+          "part": null
+        }
+      ],
+      "output": "example-db"
     },
     {
       "edit": "contract_proposal",

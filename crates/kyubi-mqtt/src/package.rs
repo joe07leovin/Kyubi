@@ -120,6 +120,7 @@ pub fn manifest(
     // take them yet, so it is not sent them.
     if matches!(format, Format::Json) {
         kyubi_sink_process::package::enable_mapped(&mut manifest)?;
+        kyubi_sink_process::package::enable_preview(&mut manifest)?;
     }
     Ok(manifest)
 }
@@ -601,6 +602,43 @@ impl<T: KokonoeTransport> Backend for Package<T> {
     }
     fn lines(&mut self, lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>) {
         self.lines = lines;
+    }
+    async fn preview(
+        &mut self,
+        envelopes: Vec<Envelope>,
+        lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+        limit: std::num::NonZeroUsize,
+    ) -> Result<(Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, u64), Error> {
+        // A copy of the delivering encoder, respelt by these lines: topic and payload exactly
+        // as the next delivery would publish them; nothing is published.
+        let Some(Publisher::Json(publisher)) = self.publisher.as_mut() else {
+            return Err(Error::Detail(
+                "this output cannot show what it will send without sending it".into(),
+            ));
+        };
+        let mut encoder = publisher.encoder_mut().clone();
+        encoder.map_lines(&lines).map_err(Error::Detail)?;
+        let mut items = Vec::new();
+        let mut shown = 0usize;
+        for envelope in envelopes.iter().rev() {
+            let Projection::Publish(Projected { topic, message }) =
+                encoder.project_resolved(envelope, None)
+            else {
+                continue;
+            };
+            shown += 1;
+            if items.len() == limit.get() {
+                continue;
+            }
+            let body: serde_json::Value =
+                serde_json::from_str(message.as_str()).map_err(|_| Error::Protocol)?;
+            items.push(kyubi_sink_process::preview::item(
+                topic.to_string(),
+                kyubi_sink_process::preview::json(&body, &lines),
+            ));
+        }
+        let more = shown.saturating_sub(items.len());
+        Ok((items, u64::try_from(more).unwrap_or(u64::MAX)))
     }
     async fn arrived(
         &mut self,

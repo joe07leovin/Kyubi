@@ -590,6 +590,10 @@ impl Plant {
                 crate::fake_contracts::arrived(output, after.as_deref())
                     .map(LookReply::OutputArrived)
             }
+            LookQuery::OutputPreview { output, lines } => {
+                crate::fake_contracts::preview(&state.contracts, output, lines)
+                    .map(LookReply::OutputPreview)
+            }
             LookQuery::Screens {} => Ok(LookReply::Screens(ScreenSettings {
                 refresh_ms: self.settings.refresh_ms,
                 page_items: self.settings.page_items.min(budget.items),
@@ -2395,13 +2399,24 @@ impl Plant {
             },
             other => other.clone(),
         };
-        state.setup.edited(
-            &chosen,
-            person,
-            self.settings.at_ms,
-            self.settings.cell_bytes,
-            &Self::choices(&state.company_schemas).adapters,
-        )?;
+        // A contract change is engine work on the signed contract, checked when it is applied
+        // (as the engine does); every other edit is checked against the draft here.
+        let contract = matches!(
+            chosen,
+            SetupEdit::ContractLine { .. }
+                | SetupEdit::ContractLines { .. }
+                | SetupEdit::ContractProposal { .. }
+                | SetupEdit::ContractTable { .. }
+        );
+        if !contract {
+            state.setup.edited(
+                &chosen,
+                person,
+                self.settings.at_ms,
+                self.settings.cell_bytes,
+                &Self::choices(&state.company_schemas).adapters,
+            )?;
+        }
         if state.setup_reviews.len() >= self.settings.jobs.get() {
             return Err(Error::TryLater);
         }
@@ -2510,6 +2525,13 @@ impl Plant {
                     name,
                 } => {
                     state.contracts.table(output, table, name)?;
+                    state.setup.clone()
+                }
+                SetupEdit::ContractLines { output, lines } => {
+                    if lines.is_empty() {
+                        return Err(Error::InvalidRequest);
+                    }
+                    state.contracts.lines(output, lines)?;
                     state.setup.clone()
                 }
                 SetupEdit::ContractProposal { output } => {

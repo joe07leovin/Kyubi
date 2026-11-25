@@ -147,6 +147,17 @@ pub trait Database: Send {
             "this output cannot read back what arrived".into(),
         ))
     }
+    /// The readings row `row` would be written as under `lines` (its table and each column
+    /// with its value), rendered by the code that writes it; nothing is written or changed.
+    fn preview(
+        &self,
+        _lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
+        _row: &Row,
+    ) -> Result<kyubi_adapter_contract::adapter_sink::PreviewItem, Error> {
+        Err(Error::Detail(
+            "this output cannot show what it will send without sending it".into(),
+        ))
+    }
     /// Write from a signed contract's lines from now on (the layout is only the proposal);
     /// empty lines restore the layout. A transport without a layout ignores them.
     async fn map(
@@ -570,6 +581,21 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
     }
     fn lines(&mut self, lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>) {
         self.lines = lines;
+    }
+    async fn preview(
+        &mut self,
+        envelopes: Vec<Envelope>,
+        lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+        limit: std::num::NonZeroUsize,
+    ) -> Result<(Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, u64), Error> {
+        let database = self.database.as_ref().ok_or(Error::Io)?;
+        mapped::preview::each(
+            self.log.as_ref().ok_or(Error::Protocol)?,
+            self.site_name.as_deref(),
+            &envelopes,
+            limit,
+            |row| database.preview(&lines, row),
+        )
     }
     async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
         self.database

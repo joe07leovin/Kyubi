@@ -24,6 +24,7 @@ import { outputEnd, sideSummary, sourceEnd, tone } from './flow';
 import { Kept, Outbound, Inbound } from './SiteParts';
 import { Writes } from './Writes';
 import { Tags } from './Tags';
+import { OutputMap } from './OutputMap';
 
 const t = en.site;
 type TabId = keyof typeof t.tabs;
@@ -33,7 +34,12 @@ export function SiteScreen() {
   const [state] = useSite();
   const [asked, setTab] = useUrlState('tab', 'overview');
   const tab: TabId = isTab(asked) ? asked : 'overview';
+  const [map] = useUrlState('map');
   const view = state.kind === 'ready' ? state.data : null;
+  // An output's map is a page of its own (Site › Out › output), not a block under the output.
+  if (tab === 'out' && map !== '') {
+    return <OutputMap output={map} />;
+  }
   const title = view === null ? en.nav.site : siteName(view);
   return <>
     <ScreenHeader title={title} truncate />

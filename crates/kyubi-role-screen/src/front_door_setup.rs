@@ -892,6 +892,7 @@ impl Ports {
         } else if matches!(
             edit,
             api::SetupEdit::ContractLine { .. }
+                | api::SetupEdit::ContractLines { .. }
                 | api::SetupEdit::ContractProposal { .. }
                 | api::SetupEdit::ContractTable { .. }
         ) {
@@ -899,6 +900,7 @@ impl Ports {
             // (a stale one refused); here only that the output has one.
             let output = match &edit {
                 api::SetupEdit::ContractLine { output, .. }
+                | api::SetupEdit::ContractLines { output, .. }
                 | api::SetupEdit::ContractProposal { output }
                 | api::SetupEdit::ContractTable { output, .. } => output,
                 _ => unreachable!("matched above"),
@@ -974,6 +976,7 @@ impl Ports {
         if matches!(
             edit,
             api::SetupEdit::ContractLine { .. }
+                | api::SetupEdit::ContractLines { .. }
                 | api::SetupEdit::ContractProposal { .. }
                 | api::SetupEdit::ContractTable { .. }
         ) {

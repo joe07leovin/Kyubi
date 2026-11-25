@@ -415,6 +415,40 @@ pub async fn arrived(
         .arrived(&kyubi_core::LogId::raw(edge), limit, after)
         .await?)
 }
+/// "Will send" at one output: the `records` most recent records of the site's log (readings
+/// only; a gap or a context snapshot is not what a person checks a map against), rendered by
+/// the output's package under `lines` as its delivery would, without sending. The package opens
+/// its target as the running output would and closes; nothing is delivered, no position moves.
+///
+/// # Errors
+/// The log cannot be read, the package cannot render without sending, or the target cannot be
+/// opened.
+pub async fn preview(
+    config: &Path,
+    launch: kyubi_config::installed_sources::Launch,
+    provider: &dyn CredentialProvider,
+    owners: &kyubi_core::KindOwners,
+    lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+    records: std::num::NonZeroUsize,
+    limit: std::num::NonZeroUsize,
+) -> Result<(
+    Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>,
+    u64,
+    Option<kyubi_core::TimestampMs>,
+)> {
+    let policy = crate::settings::effective(config)?;
+    let edge = crate::channels::Channels::load(config)?.edge_id(None)?;
+    let (recent, at) = crate::log_view::recent_readings(config, owners, records).await?;
+    let admission = Arc::new(kyubi_process::Admission::new(
+        policy.runtime.max_source_workers,
+    )?);
+    let root = std::path::absolute(crate::state::dir(config).join(DIR))?;
+    let (host, _) = host(&edge, launch, provider, &root, vec![], admission, owners)?;
+    let (items, more) = host
+        .preview(&kyubi_core::LogId::raw(edge), &recent, lines, limit)
+        .await?;
+    Ok((items, more, at))
+}
 /// Resolve one pinned package. Same composition is used by review/test and running delivery.
 pub fn host<'a>(
     writer: impl Into<Writer<'a>>,

@@ -17,6 +17,8 @@ pub struct Settings {
     pub describe_every_ms: u64,
     /// What arrived.
     pub arrived: ArrivedSettings,
+    /// Will send.
+    pub preview: PreviewSettings,
     /// Readable SQL table names.
     pub names: NameSettings,
 }
@@ -51,6 +53,16 @@ pub struct ArrivedSettings {
     pub rows_per_table: usize,
 }
 
+/// Will send: readings rendered and items shown.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PreviewSettings {
+    /// The newest readings rendered.
+    pub records: usize,
+    /// The most items shown; the rest is counted.
+    pub items: usize,
+}
+
 impl Settings {
     /// The shipped settings.
     ///
@@ -78,6 +90,8 @@ impl Settings {
             || a.default == 0
             || a.max == 0
             || a.rows_per_table == 0
+            || settings.preview.records == 0
+            || settings.preview.items == 0
             || settings.names.max_chars == 0
             || settings.names.first.is_empty()
             || settings.names.rest.is_empty()

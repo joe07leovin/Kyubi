@@ -113,3 +113,33 @@ name = "flows_history"
 [[table]]
 role = "flow.ids"
 name = "flows_ids"
+
+# The target's own objects, in the order the map shows them (title, and what one is made for).
+[[object]]
+name = "site"
+title = "Sites"
+each = "site"
+[[object]]
+name = "area"
+title = "Areas"
+each = "area"
+[[object]]
+name = "machine"
+title = "Machines"
+each = "machine"
+[[object]]
+name = "kind"
+title = "Kinds"
+each = "kind"
+[[object]]
+name = "relation"
+title = "Relations"
+each = "relation"
+[[object]]
+name = "reading"
+title = "Readings"
+each = "reading"
+[[object]]
+name = "current"
+title = "Current values"
+each = "signal"

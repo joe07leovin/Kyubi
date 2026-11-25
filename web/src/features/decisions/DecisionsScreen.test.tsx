@@ -123,7 +123,7 @@ describe('Decisions', () => {
     ] };
     render(engineFor(engine({ 'look:output_contracts': ok(contracts) }), <DecisionsScreen />).node);
     const open = await screen.findByRole('link', { name: d.openOutput });
-    expect(open.getAttribute('href')).toBe('#/site?tab=out&selected=example-db');
+    expect(open.getAttribute('href')).toBe('#/site?tab=out&selected=output%3Aexample-db&map=example-db');
     expect(screen.getByText(d.contractChange('example-db@3'))).toBeTruthy();
     expect(screen.queryByText('example-uns')).toBeNull();
   });

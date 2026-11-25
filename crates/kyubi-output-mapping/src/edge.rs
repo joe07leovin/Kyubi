@@ -29,6 +29,41 @@ pub struct EdgeField {
     /// A field the output can't do without: an unmapped required field is "can't take it".
     #[serde(default)]
     pub required: bool,
+    /// The target object it belongs to ([`EdgeObject::name`]); absent means the part of its
+    /// name before the first `.`.
+    #[serde(default)]
+    pub object: Option<String>,
+    /// Why the part it is proposed from is a guess a person should confirm (matched by
+    /// meaning, not by name); absent when it is not one.
+    #[serde(default)]
+    pub guess: Option<String>,
+}
+
+impl EdgeField {
+    /// The target object it belongs to, if its schema names objects.
+    #[must_use]
+    pub fn object(&self) -> Option<&str> {
+        self.object
+            .as_deref()
+            .or_else(|| self.name.split_once('.').map(|(o, _)| o))
+    }
+}
+
+/// One of the target's own objects (a table, a card class, a topic, a message body), as the
+/// map groups its fields: what the target calls it and what one of it is made for.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EdgeObject {
+    /// The name its fields carry ([`EdgeField::object`]).
+    pub name: String,
+    /// What the target calls it, in words.
+    pub title: String,
+    /// What one of it is made for: a central part or group (`machine`, `reading`).
+    #[serde(default)]
+    pub each: Option<String>,
+    /// Why nothing on the map fills it, when something else does.
+    #[serde(default)]
+    pub note: Option<String>,
 }
 
 /// One table a tables-style edge schema proposes a readable name for: its role (`asset.current`,
@@ -72,6 +107,9 @@ pub struct EdgeSchema {
     /// The tables it proposes readable names for (tables style only).
     #[serde(default)]
     pub table: Vec<EdgeTable>,
+    /// The target's own objects its fields belong to, in the order the map shows them.
+    #[serde(default)]
+    pub object: Vec<EdgeObject>,
 }
 
 /// How to read a REST catalog's own description of itself: the paths the output asks, and
@@ -161,6 +199,34 @@ impl EdgeSchema {
                     )));
                 }
             }
+        }
+        let mut objects = BTreeSet::new();
+        for o in &self.object {
+            let each_known = o
+                .each
+                .as_deref()
+                .is_none_or(|e| central.part(e).is_some() || central.has_group(e));
+            if o.name.is_empty()
+                || o.title.is_empty()
+                || !objects.insert(o.name.as_str())
+                || !each_known
+            {
+                return Err(Refused::new(format!(
+                    "edge schema {id}: object {} is empty, twice, or made for an unknown part",
+                    o.name
+                )));
+            }
+        }
+        if !self.object.is_empty()
+            && let Some(f) = self
+                .field
+                .iter()
+                .find(|f| f.object().is_none_or(|o| !objects.contains(o)))
+        {
+            return Err(Refused::new(format!(
+                "edge schema {id}: {} belongs to no object it names",
+                f.name
+            )));
         }
         let mut roles = BTreeSet::new();
         let mut tables = BTreeSet::new();

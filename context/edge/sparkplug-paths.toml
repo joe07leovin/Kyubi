@@ -18,3 +18,9 @@ required = true
 name = "metric.quality"
 type = "text"
 from = "quality"
+
+# The target's own objects, in the order the map shows them (title, and what one is made for).
+[[object]]
+name = "metric"
+title = "Metric"
+each = "reading"

@@ -18,6 +18,12 @@ max = 500
 # Latest rows read per table for SQL outputs.
 rows_per_table = 10
 
+[preview]
+# Will send: the newest readings the map's payload panel is rendered from (by the output's own
+# delivering code, nothing sent), and the most items it shows; the rest is counted.
+records = 3
+items = 8
+
 [names]
 # Readable SQL table names (assets_current, parts_history, ...): a contract line per table, the
 # owner may change it on the map screen. Characters a name may start with, and the rest.

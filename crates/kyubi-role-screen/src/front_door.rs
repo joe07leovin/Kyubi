@@ -2289,6 +2289,9 @@ impl Ports {
             Q::OutputArrived { output, after } => self
                 .arrived_view(output.as_str(), after.clone())
                 .map(R::OutputArrived),
+            Q::OutputPreview { output, lines } => self
+                .preview_view(output.as_str(), &lines)
+                .map(R::OutputPreview),
             Q::Screens {} => Ok(R::Screens(api::ScreenSettings {
                 refresh_ms: self.screens.refresh_ms,
                 page_items: self.screens.page_items.min(budget.items),

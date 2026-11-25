@@ -48,6 +48,56 @@ impl Edits {
         *self = next;
         Ok(())
     }
+    /// Several lines a person changed, signed at once: the contract's next version.
+    /// Refused, nothing changed, when they make no contract the output takes.
+    pub(crate) fn lines(
+        &mut self,
+        output: &str,
+        changes: &[kyubi_engine_api::LineChange],
+    ) -> Result<(), Error> {
+        let mut next = self.clone();
+        for c in changes {
+            next.lines
+                .insert((output.to_owned(), c.field.clone()), c.part.clone());
+        }
+        *next.versions.entry(output.to_owned()).or_default() += 1;
+        let central = Central::shipped().map_err(|_| Error::Unavailable)?;
+        let settings = Settings::shipped().map_err(|_| Error::Unavailable)?;
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context/edge");
+        let library =
+            Library::load(&folder, &central, &settings).map_err(|_| Error::Unavailable)?;
+        let view = edited(&next)?;
+        let shown = view
+            .outputs
+            .iter()
+            .find(|o| o.output == output)
+            .ok_or(Error::NotFound)?;
+        let contract = shown.contract.as_ref().ok_or(Error::NotFound)?;
+        let schema = library
+            .get(contract.base.split('@').next().unwrap_or_default())
+            .ok_or(Error::Unavailable)?;
+        let lines: Vec<_> = contract
+            .lines
+            .iter()
+            .map(|l| kyubi_engine_api::PreviewLine {
+                part: l.part.clone(),
+                field: l.field.clone(),
+            })
+            .collect();
+        kyubi_output_mapping::unsigned(
+            &Contract::propose(output, schema, &central, None),
+            &lines,
+            schema,
+            &central,
+            &settings,
+        )
+        .map_err(|_| Error::InvalidRequest)?;
+        if matches!(shown.fit, kyubi_engine_api::FitView::CantTake { .. }) {
+            return Err(Error::InvalidRequest);
+        }
+        *self = next;
+        Ok(())
+    }
     /// The proposed change signed: the next version.
     pub(crate) fn proposal(&mut self, output: &str) {
         *self.versions.entry(output.to_owned()).or_default() += 1;
@@ -125,6 +175,126 @@ pub(crate) fn edited(edits: &Edits) -> Result<OutputContractsView, Error> {
         ));
     }
     Ok(OutputContractsView { outputs })
+}
+
+/// EXAMPLE values the simulated readings carry, per central part (the simulated plant's).
+const EXAMPLE: &[(&str, &str)] = &[
+    ("site", "EXAMPLE Site"),
+    ("area", "EXAMPLE-A1"),
+    ("machine", "EXAMPLE-P-101"),
+    ("kind", "Pump"),
+    ("parent", "EXAMPLE-A1"),
+    ("relation", "feeds"),
+    ("related", "EXAMPLE-P-102"),
+    ("signal", "EXAMPLE-P-101/speed"),
+    ("value", "1482"),
+    ("unit", "rpm"),
+    ("quality", "good"),
+    ("time", "2026-11-25T10:42:07Z"),
+    ("latest_value", "1482"),
+    ("latest_time", "2026-11-25T10:42:07Z"),
+];
+
+/// The simulated "Will send": the fit of `lines` by the real library, and one EXAMPLE row per
+/// simulated reading in the shape the SQL renderer gives (each column a piece marked with its
+/// line). The broker output's real package renders its messages; the simulator does not, and
+/// says so. Lines that make no contract the output takes are refused, as the engine refuses them.
+pub(crate) fn preview(
+    edits: &Edits,
+    output: &str,
+    lines: &[kyubi_engine_api::PreviewLine],
+) -> Result<kyubi_engine_api::OutputPreviewView, Error> {
+    let central = Central::shipped().map_err(|_| Error::Unavailable)?;
+    let settings = Settings::shipped().map_err(|_| Error::Unavailable)?;
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context/edge");
+    let library = Library::load(&folder, &central, &settings).map_err(|_| Error::Unavailable)?;
+    let view = edited(edits)?;
+    let shown = view
+        .outputs
+        .iter()
+        .find(|o| o.output == output)
+        .ok_or(Error::NotFound)?;
+    let base = shown.contract.as_ref().ok_or(Error::NotFound)?;
+    let schema = library
+        .get(base.base.split('@').next().unwrap_or_default())
+        .ok_or(Error::Unavailable)?;
+    let proposed = Contract::propose(output, schema, &central, None);
+    let contract = kyubi_output_mapping::unsigned(&proposed, lines, schema, &central, &settings)
+        .map_err(|_| Error::InvalidRequest)?;
+    let held: BTreeSet<String> = central.groups().iter().map(|g| g.name.clone()).collect();
+    let target = kyubi_output_mapping::Target {
+        accepts: held.clone(),
+        style: schema.style.clone(),
+        edge_schema: schema.id.clone(),
+    };
+    let fit = kyubi_output_mapping::fit_view(&kyubi_output_mapping::fit(
+        &held,
+        Some(&target),
+        schema,
+        &contract,
+        &central,
+    ));
+    if schema.style != "tables" {
+        return Ok(kyubi_engine_api::OutputPreviewView {
+            output: output.to_owned(),
+            fit,
+            items: vec![],
+            more: 0,
+            at_ms: None,
+            unavailable: Some(
+                "EXAMPLE: the simulator renders only its SQL outputs; a real broker output's package shows its messages here".into(),
+            ),
+        });
+    }
+    // One EXAMPLE reading: a row per target object its lines fill, the reading's own first.
+    let value_of = |part: &str| {
+        EXAMPLE
+            .iter()
+            .find(|(p, _)| *p == part)
+            .map(|(_, v)| (*v).to_owned())
+            .unwrap_or_default()
+    };
+    let mut objects: Vec<String> = schema.object.iter().map(|o| o.name.clone()).collect();
+    objects.sort_by_key(|o| o != "reading");
+    let all: Vec<kyubi_engine_api::PreviewItemView> = objects
+        .iter()
+        .filter_map(|object| {
+            let pieces: Vec<_> = contract
+                .line
+                .iter()
+                .filter(|l| {
+                    schema.field(&l.field).and_then(|f| f.object()) == Some(object.as_str())
+                })
+                .map(|l| {
+                    let value = value_of(&l.part);
+                    let column = l
+                        .field
+                        .rsplit_once('.')
+                        .map_or(l.field.as_str(), |(_, c)| c);
+                    kyubi_engine_api::PreviewPieceView {
+                        text: format!("{column} = {value}\n"),
+                        field: Some(l.field.clone()),
+                        value: Some(value),
+                    }
+                })
+                .collect();
+            (!pieces.is_empty()).then(|| kyubi_engine_api::PreviewItemView {
+                place: format!("INSERT INTO example_{object}"),
+                pieces,
+            })
+        })
+        .collect();
+    let total = all.len();
+    let items: Vec<_> = all.into_iter().take(settings.preview.items).collect();
+    let shown_items = items.len();
+    Ok(kyubi_engine_api::OutputPreviewView {
+        output: output.to_owned(),
+        fit,
+        items,
+        more: u64::try_from(total - shown_items).unwrap_or_default(),
+        at_ms: Some(1_764_067_327_000),
+        unavailable: None,
+    })
 }
 
 /// The simulated "What arrived": EXAMPLE rows for a SQL output, a plain refusal for one that
@@ -262,6 +432,84 @@ mod tests {
         let one = &v.outputs[0].contract.as_ref().unwrap();
         assert_eq!(one.cite, "simulated-output@4");
         assert!(!one.lines.iter().any(|l| l.field == "site.name"));
+    }
+
+    #[test]
+    fn will_send_follows_the_lines_shown_marks_each_piece_and_refuses_hostile_lines() {
+        let edits = Edits::default();
+        let line = |part: &str, field: &str| kyubi_engine_api::PreviewLine {
+            part: part.into(),
+            field: field.into(),
+        };
+        let v = super::preview(
+            &edits,
+            "simulated-output",
+            &[line("time", "reading.time"), line("area", "site.name")],
+        )
+        .unwrap();
+        assert!(!v.items.is_empty() && v.unavailable.is_none());
+        let piece = v
+            .items
+            .iter()
+            .flat_map(|i| &i.pieces)
+            .find(|p| p.field.as_deref() == Some("site.name"))
+            .unwrap();
+        assert_eq!(piece.value.as_deref(), Some("EXAMPLE-A1"));
+        assert!(matches!(v.fit, kyubi_engine_api::FitView::Loses { .. }));
+        // The time line taken away: the output can't take it (time is required).
+        let v = super::preview(&edits, "simulated-output", &[line("area", "site.name")]).unwrap();
+        assert!(matches!(v.fit, kyubi_engine_api::FitView::CantTake { .. }));
+        for bad in [
+            line("value", "reading.drop table x"),
+            line("nonsense", "reading.time"),
+            line("site", "reading.value"),
+        ] {
+            assert!(super::preview(&edits, "simulated-output", &[bad]).is_err());
+        }
+        let uns = super::preview(&edits, "example-uns", &[line("time", "payload.time")]).unwrap();
+        assert!(uns.items.is_empty() && uns.unavailable.is_some());
+    }
+
+    #[test]
+    fn signing_several_lines_is_one_version() {
+        let mut edits = Edits::default();
+        edits
+            .lines(
+                "simulated-output",
+                &[
+                    kyubi_engine_api::LineChange {
+                        field: "site.name".into(),
+                        part: Some("area".into()),
+                    },
+                    kyubi_engine_api::LineChange {
+                        field: "reading.unit".into(),
+                        part: None,
+                    },
+                ],
+            )
+            .unwrap();
+        // The time line taken away (the output can't take it), or a hostile field: refused.
+        for bad in [
+            kyubi_engine_api::LineChange {
+                field: "reading.time".into(),
+                part: None,
+            },
+            kyubi_engine_api::LineChange {
+                field: "reading.x; drop table y".into(),
+                part: Some("value".into()),
+            },
+        ] {
+            assert!(edits.lines("simulated-output", &[bad]).is_err());
+        }
+        let v = super::edited(&edits).unwrap();
+        let one = v.outputs[0].contract.as_ref().unwrap();
+        assert_eq!(one.cite, "simulated-output@2");
+        assert!(
+            one.lines
+                .iter()
+                .any(|l| l.field == "site.name" && l.part == "area")
+        );
+        assert!(!one.lines.iter().any(|l| l.field == "reading.unit"));
     }
 
     #[test]

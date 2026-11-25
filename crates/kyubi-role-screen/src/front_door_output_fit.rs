@@ -142,24 +142,7 @@ impl Ports {
             .map_err(|_| api::Error::Unavailable)
             .map(|runtime| {
                 runtime.block_on(async {
-                    let candidate = kyubi_base::connections::exported(&self.config)?;
-                    let text = toml::to_string_pretty(&candidate)?;
-                    let (_, launches, _) = kyubi_base::connections::review_candidate(
-                        &self.config,
-                        candidate,
-                        text,
-                        credentials.as_ref(),
-                    )?;
-                    let launch = launches
-                        .into_iter()
-                        .find(|l| {
-                            l.connection.id == output
-                                && l.connection.resource
-                                    == kyubi_adapter_contract::adapter::ResourceKind::Sink
-                        })
-                        .ok_or_else(|| {
-                            anyhow::anyhow!("no output named {output} is configured here")
-                        })?;
+                    let launch = self.output_launch(output, credentials.as_ref()).await?;
                     kyubi_collector::run_kokonoe::arrived(
                         &self.config,
                         launch,
@@ -195,6 +178,139 @@ impl Ports {
                 }
             }
         })
+    }
+
+    /// "Will send" for `output` under `lines` (the map as shown, signed or not): their fit, and
+    /// what the output's own package renders for the newest readings, nothing sent (bounded
+    /// by the output-mapping settings, secrets masked). A package that cannot render without
+    /// sending, or no reading yet, is said in plain words; lines that make no contract this
+    /// output takes are refused.
+    pub(crate) fn preview_view(
+        &self,
+        output: &str,
+        lines: &[api::PreviewLine],
+    ) -> Result<api::OutputPreviewView, api::Error> {
+        let (_, draft) = self.setup_draft()?;
+        let fits = self.output_fits(&draft).map_err(|e| {
+            tracing::warn!("Will send at {output}: {e}");
+            api::Error::Unavailable
+        })?;
+        let shown = fits
+            .iter()
+            .find(|f| f.output == output)
+            .ok_or(api::Error::NotFound)?;
+        let central = Central::shipped().map_err(|_| api::Error::Unavailable)?;
+        let (library, settings) =
+            kyubi_collector::output_contracts::library().map_err(|_| api::Error::Unavailable)?;
+        let folder = kyubi_collector::output_contracts::folder(&self.config);
+        let base = kyubi_collector::output_contracts::signed(
+            folder.parent().unwrap_or(&folder),
+            output,
+            &settings,
+        )
+        .map_err(|_| api::Error::Unavailable)?
+        .or_else(|| shown.contract.clone())
+        .ok_or(api::Error::NotFound)?;
+        let schema = library
+            .get(base.base.split('@').next().unwrap_or_default())
+            .ok_or(api::Error::Unavailable)?;
+        let contract = kyubi_output_mapping::unsigned(&base, lines, schema, &central, &settings)
+            .map_err(|e| {
+                tracing::info!("Will send at {output} refused: {e}");
+                api::Error::InvalidRequest
+            })?;
+        let target = kyubi_output_mapping::Target {
+            accepts: central.groups().iter().map(|g| g.name.clone()).collect(),
+            style: schema.style.clone(),
+            edge_schema: schema.id.clone(),
+        };
+        let fit = kyubi_output_mapping::fit_view(&kyubi_output_mapping::fit(
+            &held(&draft),
+            Some(&target),
+            schema,
+            &contract,
+            &central,
+        ));
+        let (records, items) = (
+            std::num::NonZeroUsize::new(settings.preview.records).ok_or(api::Error::Unavailable)?,
+            std::num::NonZeroUsize::new(settings.preview.items).ok_or(api::Error::Unavailable)?,
+        );
+        let mapped = kyubi_collector::output_contracts::mapped_lines(&contract);
+        let credentials = kyubi_base::secrets::resolver(&self.config);
+        let rendered = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|_| api::Error::Unavailable)
+            .map(|runtime| {
+                runtime.block_on(async {
+                    let launch = self.output_launch(output, credentials.as_ref()).await?;
+                    kyubi_collector::run_kokonoe::preview(
+                        &self.config,
+                        launch,
+                        credentials.as_ref(),
+                        &self.owners,
+                        mapped,
+                        records,
+                        items,
+                    )
+                    .await
+                })
+            })?;
+        Ok(match rendered {
+            Ok((items, more, at)) => api::OutputPreviewView {
+                output: output.to_owned(),
+                fit,
+                items: items
+                    .into_iter()
+                    .map(|i| api::PreviewItemView {
+                        place: i.place,
+                        pieces: i
+                            .pieces
+                            .into_iter()
+                            .map(|p| api::PreviewPieceView {
+                                text: p.text,
+                                field: p.field,
+                                value: p.value,
+                            })
+                            .collect(),
+                    })
+                    .collect(),
+                more,
+                at_ms: at.map(|t| u64::try_from(t.get()).unwrap_or_default()),
+                unavailable: None,
+            },
+            Err(error) => {
+                let why = format!("{error:#}").replace(['\r', '\n'], " ");
+                tracing::info!("Will send at {output}: {why}");
+                api::OutputPreviewView {
+                    output: output.to_owned(),
+                    fit,
+                    items: Vec::new(),
+                    more: 0,
+                    at_ms: None,
+                    unavailable: Some(why),
+                }
+            }
+        })
+    }
+
+    /// The running launch of one configured output, as its host would start it.
+    async fn output_launch(
+        &self,
+        output: &str,
+        credentials: &dyn kyubi_credentials::CredentialProvider,
+    ) -> anyhow::Result<kyubi_config::installed_sources::Launch> {
+        let candidate = kyubi_base::connections::exported(&self.config)?;
+        let text = toml::to_string_pretty(&candidate)?;
+        let (_, launches, _) =
+            kyubi_base::connections::review_candidate(&self.config, candidate, text, credentials)?;
+        launches
+            .into_iter()
+            .find(|l| {
+                l.connection.id == output
+                    && l.connection.resource == kyubi_adapter_contract::adapter::ResourceKind::Sink
+            })
+            .ok_or_else(|| anyhow::anyhow!("no output named {output} is configured here"))
     }
 
     /// Every output's contract as the screens show it: its map, its lines, the fit now, the
@@ -243,6 +359,9 @@ impl Ports {
                         || p.table.len() != signed.table.len())
                     .then_some(p)
                 }
+                // Never signed: the contract the set-up's sign would carry, shown on the map
+                // (it is signed with the set-up, not here).
+                (None, _) => f.contract.clone(),
                 _ => None,
             };
             let paused = snapshot
@@ -271,18 +390,21 @@ impl Ports {
         edit: &api::SetupEdit,
         by: &str,
     ) -> Result<(), api::Error> {
-        let (output, line, table) = match edit {
+        let (output, line, table, many) = match edit {
             api::SetupEdit::ContractLine {
                 output,
                 field,
                 part,
-            } => (output, Some((field.as_str(), part.as_deref())), None),
-            api::SetupEdit::ContractProposal { output } => (output, None, None),
+            } => (output, Some((field.as_str(), part.as_deref())), None, None),
+            api::SetupEdit::ContractLines { output, lines } => {
+                (output, None, None, Some(lines.as_slice()))
+            }
+            api::SetupEdit::ContractProposal { output } => (output, None, None, None),
             api::SetupEdit::ContractTable {
                 output,
                 table,
                 name,
-            } => (output, None, Some((table.as_str(), name.as_str()))),
+            } => (output, None, Some((table.as_str(), name.as_str())), None),
             _ => return Err(api::Error::InvalidRequest),
         };
         let view = self.contracts_view()?;
@@ -312,6 +434,13 @@ impl Ports {
             (Some((field, part)), _) => kyubi_output_mapping::with_line(&current, field, part, by),
             (None, Some((role, name))) => {
                 kyubi_output_mapping::with_table(&current, role, name, by)
+            }
+            (None, None) if many.is_some() => {
+                let changes = many.unwrap_or_default();
+                if changes.is_empty() || changes.len() > settings.max_lines {
+                    return Err(api::Error::InvalidRequest);
+                }
+                kyubi_output_mapping::with_lines(&current, changes, by)
             }
             (None, None) => {
                 let shown = shown.proposal.as_ref().ok_or(api::Error::Conflict)?;

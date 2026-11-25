@@ -65,6 +65,14 @@ describe('the engine contract', () => {
     expect([arrived.items.length, arrived.next, arrived.unavailable]).toEqual([1, '100', null]);
     expect(d.decode(d.outputArrivedView, contract.output_arrived_unavailable).unavailable).toMatch(/no history/);
     expect(contract.output_arrived_query).toEqual({ operation: 'output_arrived', output: 'example-db', after: '50' });
+    expect(contracts.outputs[0]?.fields[1]?.guess).toMatch(/meaning/);
+    expect(contracts.outputs[0]?.objects.map((o) => o.title)).toEqual(['Readings', 'Areas', 'Work orders']);
+    expect(contracts.outputs[1]?.template).toBe('{site}/{area}/{machine}/{signal}');
+    const preview = d.decode(d.outputPreviewView, contract.output_preview);
+    expect(preview.items[0]?.pieces.map((p) => p.field)).toEqual([null, 'reading.value']);
+    expect([preview.more, preview.fit.state]).toEqual([2, 'loses']);
+    expect(d.decode(d.outputPreviewView, contract.output_preview_unavailable).unavailable).toMatch(/without sending/);
+    expect(contract.output_preview_query).toEqual({ operation: 'output_preview', output: 'example-db', lines: [{ part: 'value', field: 'reading.value' }] });
     const learning = d.decode(d.learningView, contract.learning);
     expect(learning.packs.map((p) => p.kind)).toEqual(['normal-range', 'relation-curve', 'linear']);
     expect(learning.packs[1]?.curve?.bins[0]).toEqual([10, 22, 40]);

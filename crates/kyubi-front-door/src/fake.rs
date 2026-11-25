@@ -397,6 +397,7 @@ impl Look for FakeEngine {
             LookQuery::Screens {}
             | LookQuery::OutputContracts {}
             | LookQuery::OutputArrived { .. }
+            | LookQuery::OutputPreview { .. }
             | LookQuery::Sources {}
             | LookQuery::Readings { .. }
             | LookQuery::Measures { .. }

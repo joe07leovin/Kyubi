@@ -105,6 +105,38 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
 - **BigNumber**: one large count with its sentence and link (Not sent yet 302). Used: Outputs.
 - **VersionList**: versions with state (v5 in use, v6 waiting) and a note. Used: Outputs.
 
+## Maps (owner-approved docs/designs/site-out-map.md, 2026-11-25)
+Built once, used by the output map (Site › Out › output › What goes where) and the source map
+(the source's page); never a second copy for either side.
+- **Aperture** (components/Aperture.tsx): a recessed window, one depth level down from its
+  holder (tokens --aperture-ground, --aperture-edge, --aperture-shade; no border, no drop
+  shadow, never floating). Takes children, an element and a label. Used: InlinePicker,
+  PayloadPreview.
+- **MapGroup** (components/MapGroup.tsx): one of the far side's own objects (a table, a card
+  class, a topic, a message body): its name in words, its technical name small and mono, what
+  feeds one of it ("one per machine"), its rows, or a note why the map does not fill it. Takes
+  title, tech, feed, note, children. Used: output map, source map.
+- **MapRow** (components/MapRow.tsx): one line of a map as a read-only sentence: the field in
+  words with its technical name small and mono, an arrow, what fills it in words ("machine
+  name"; "nothing" quiet), "needed", "yours", the example value from the engine ("e.g. TAC1",
+  never invented); tinted only while undecided (a guess, with its reason). A button with
+  aria-haspopup=listbox and aria-expanded; selected in the selection tone; opens its
+  InlinePicker under itself (rows below move down). Takes label, tech, fill, example, needed,
+  yours, guess, selected, open, arrow (in or out), onToggle, children (the picker). Used: output
+  map, source map (and the table-name rows).
+- **InlinePicker** (components/InlinePicker.tsx): the choices for one MapRow, inline under it in
+  an Aperture, never an overlay: a listbox of options (words, example), the current one
+  selected; Up, Down, Home, End move, Enter or Space picks, Esc, Tab or a click outside closes
+  and focus returns to the row; hovering or moving onto a choice is reported (the payload shows
+  it). Takes label, heading, options (id, label, example), current, onPick, onTry, onClose.
+  Used: output map, source map.
+- **PayloadPreview** (components/PayloadPreview.tsx): what is sent, in an Aperture beside the
+  map: Will send (built by the code that delivers, the pieces a hovered or selected line
+  produced highlighted, secrets masked, bounded with the rest counted) and What arrived (the
+  target read back, after signing); its source and its foot. Takes view (send, arrived), items
+  (place, pieces with their field), highlight, source, foot, unavailable, onView. Used: output
+  map, source map (what came in).
+
 ## Pictures and cards
 - **FlowMap**: columns of nodes, links with state (ok, broken red with x, late, testing
   dashed), a centre node with stats, selection raised to the page. Used: Home (how the sites

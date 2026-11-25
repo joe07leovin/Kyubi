@@ -386,6 +386,14 @@ pub enum LookQuery {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         after: Option<String>,
     },
+    /// "Will send": what one output's delivering code renders for the newest readings under
+    /// `lines` (the map as shown, signed or not), nothing sent; and the fit of those lines.
+    OutputPreview {
+        /// The output.
+        output: String,
+        /// The lines, bounded by the output-mapping settings.
+        lines: Vec<crate::PreviewLine>,
+    },
     /// Sources and whether each is reading.
     Sources {},
     /// Latest reading or declared gap per point.
@@ -620,6 +628,7 @@ impl LookQuery {
             | Self::Screens {}
             | Self::OutputContracts {}
             | Self::OutputArrived { .. }
+            | Self::OutputPreview { .. }
             | Self::Sources {}
             | Self::SetupDraft {}
             | Self::Viewer {}
@@ -714,6 +723,8 @@ pub enum LookReply {
     OutputContracts(crate::OutputContractsView),
     /// What landed at one output.
     OutputArrived(crate::OutputArrivedView),
+    /// What one output will send.
+    OutputPreview(crate::OutputPreviewView),
     /// Sources.
     Sources(SourcesView),
     /// Latest readings.
@@ -801,6 +812,7 @@ impl LookReply {
                 | (LookQuery::Screens {}, Self::Screens(_))
                 | (LookQuery::OutputContracts {}, Self::OutputContracts(_))
                 | (LookQuery::OutputArrived { .. }, Self::OutputArrived(_))
+                | (LookQuery::OutputPreview { .. }, Self::OutputPreview(_))
                 | (LookQuery::Sources {}, Self::Sources(_))
                 | (LookQuery::Readings { .. }, Self::Readings(_))
                 | (LookQuery::Plant { .. }, Self::Plant(_))
@@ -886,6 +898,7 @@ impl LookReply {
             Self::Documents(v) => v.documents.len().max(v.passages.len()),
             Self::OutputContracts(v) => v.outputs.len(),
             Self::OutputArrived(v) => v.items.len(),
+            Self::OutputPreview(v) => v.items.len(),
             Self::RegisterMap(v) => v.proposals.len(),
             Self::Health(_) | Self::Screens(_) | Self::SetupDraft(_) => 0,
         }

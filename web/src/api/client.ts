@@ -16,6 +16,8 @@ import type {
   AskSetupView,
   PackagesView,
   OutputContractsView,
+  OutputPreviewView,
+  PreviewLine,
   OutputArrivedView,
   UploadView,
   SchemaNamesView,
@@ -347,6 +349,11 @@ export class Client {
   /** Every output's mapping contract: its map, lines, fit, proposal and pause. */
   outputArrived(output: string, after: string | null, signal: AbortSignal | null = null): Promise<OutputArrivedView> {
     return this.look({ operation: 'output_arrived', output, ...(after === null ? {} : { after }) }, d.outputArrivedView, signal);
+  }
+  /** Will send under `lines` (the map as shown, signed or not): rendered by the output's own
+   * delivering code for the newest readings, nothing sent; asked on request, never polled. */
+  outputPreview(output: string, lines: readonly PreviewLine[], signal: AbortSignal | null = null): Promise<OutputPreviewView> {
+    return this.look({ operation: 'output_preview', output, lines }, d.outputPreviewView, signal);
   }
   outputContracts(signal: AbortSignal | null = null): Promise<OutputContractsView> {
     return this.look({ operation: 'output_contracts' }, d.outputContractsView, signal);

@@ -93,3 +93,14 @@ pub fn enable_arrived(manifest: &mut AdapterManifest) -> Result<(), String> {
         .insert(kyubi_adapter_contract::adapter_sink::Capability::Arrived);
     Ok(())
 }
+
+/// Declare that the backend renders, without sending, what a delivery would send ("Will send").
+pub fn enable_preview(manifest: &mut AdapterManifest) -> Result<(), String> {
+    manifest
+        .sink
+        .as_mut()
+        .ok_or("Missing sink declaration")?
+        .capabilities
+        .insert(kyubi_adapter_contract::adapter_sink::Capability::Preview);
+    Ok(())
+}

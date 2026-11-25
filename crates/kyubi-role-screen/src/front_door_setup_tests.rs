@@ -1435,6 +1435,84 @@ fn an_outputs_contract_is_shown_with_its_map_and_a_line_changes_it_through_revie
             "example-db@2"
         );
     }
+    // Several lines signed at once from the map: one version, by the person.
+    let back = contract
+        .line
+        .iter()
+        .find(|l| l.field == field)
+        .unwrap()
+        .clone();
+    run(async {
+        step(
+            &ports,
+            &alice,
+            api::SetupEdit::ContractLines {
+                output: "example-db".into(),
+                lines: vec![api::LineChange {
+                    field: back.field.clone(),
+                    part: Some(back.part.clone()),
+                }],
+            },
+        )
+        .await
+        .unwrap();
+    });
+    let signed = view(&ports).outputs[0].contract.clone().unwrap();
+    assert_eq!(signed.cite, "example-db@3");
+    assert!(
+        signed
+            .lines
+            .iter()
+            .any(|l| l.field == back.field && l.by == "alice")
+    );
+    // Will send under lines not signed: their fit, and in plain words why nothing is rendered
+    // here (no reading and no installed package); hostile lines are refused, never run.
+    let lines: Vec<api::PreviewLine> = signed
+        .lines
+        .iter()
+        .map(|l| api::PreviewLine {
+            part: l.part.clone(),
+            field: l.field.clone(),
+        })
+        .collect();
+    let api::LookReply::OutputPreview(will) = ports
+        .look_now(
+            api::LookQuery::OutputPreview {
+                output: "example-db".into(),
+                lines: lines.clone(),
+            },
+            budget(),
+        )
+        .unwrap()
+    else {
+        panic!("not a preview")
+    };
+    assert!(
+        will.items.is_empty() && will.unavailable.is_some(),
+        "{will:?}"
+    );
+    for bad in [
+        api::PreviewLine {
+            part: "value".into(),
+            field: "reading.x; drop table y".into(),
+        },
+        api::PreviewLine {
+            part: "no-such-part".into(),
+            field: back.field.clone(),
+        },
+    ] {
+        assert!(
+            ports
+                .look_now(
+                    api::LookQuery::OutputPreview {
+                        output: "example-db".into(),
+                        lines: vec![bad]
+                    },
+                    budget(),
+                )
+                .is_err()
+        );
+    }
     // A contract change for an output with no signed contract is not found.
     run(async {
         assert!(

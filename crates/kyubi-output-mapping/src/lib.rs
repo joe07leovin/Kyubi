@@ -34,12 +34,12 @@ pub use central::{Central, Group, Part};
 pub use contract::{Change, Contract, Line, Proposal, TableLine};
 pub use describe::{Description, FieldDesc};
 pub use drift::{Break, Gate, Next, drift};
-pub use edge::{Direction, Discover, EdgeField, EdgeSchema, EdgeTable, Library};
+pub use edge::{Direction, Discover, EdgeField, EdgeObject, EdgeSchema, EdgeTable, Library};
 pub use export::{Exported, export};
 pub use fit::{Fit, fit};
 pub use names::{same_database, taken};
-pub use settings::{NameSettings, Settings};
-pub use view::{contract_view, fit_view, output_view, with_line, with_table};
+pub use settings::{NameSettings, PreviewSettings, Settings};
+pub use view::{contract_view, fit_view, output_view, unsigned, with_line, with_lines, with_table};
 
 /// Why a file, mapping or description was refused, in plain words.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

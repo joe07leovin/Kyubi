@@ -26,3 +26,9 @@ required = true
 name = "payload.kind"
 type = "text"
 from = "kind"
+
+# The target's own objects, in the order the map shows them (title, and what one is made for).
+[[object]]
+name = "payload"
+title = "Message"
+each = "reading"

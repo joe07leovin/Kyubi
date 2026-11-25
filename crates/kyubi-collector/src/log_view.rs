@@ -235,6 +235,50 @@ pub fn open_on(
     logs.reader(config).map_err(|e| damaged(dir, &e))
 }
 
+/// The `records` newest readings of the site's log, oldest first, and when the newest was read
+/// (a gap or a context snapshot is not a reading). Walks back from the head a bounded window of
+/// sixteen records per reading asked; nothing is written.
+///
+/// # Errors
+/// The log cannot be read, or holds no reading in that window.
+pub async fn recent_readings(
+    config: &Path,
+    owners: &kyubi_core::KindOwners,
+    records: std::num::NonZeroUsize,
+) -> anyhow::Result<(Vec<kyubi_core::Envelope>, Option<TimestampMs>)> {
+    use kyubi_core::LogReplay as _;
+    let reader = open(&log_dir(config, None), owners)?;
+    let Some(head) = reader.head() else {
+        anyhow::bail!(
+            "nothing has been read yet: Kyubi shows what it will send once a reading is in"
+        );
+    };
+    let window = u64::try_from(records.get().saturating_mul(16)).unwrap_or(u64::MAX);
+    let from = kyubi_core::SeqId::new(head.id().get().saturating_sub(window).max(1))?;
+    let mut recent = std::collections::VecDeque::new();
+    let mut at = None;
+    let mut replay = reader.replay(from);
+    while let Some(envelope) =
+        std::future::poll_fn(|cx| futures_core::Stream::poll_next(replay.as_mut(), cx)).await
+    {
+        let envelope = envelope?;
+        if let kyubi_core::Record::RawPayload(reading) = envelope.record() {
+            at = Some(reading.t_wall);
+            if recent.len() == records.get() {
+                recent.pop_front();
+            }
+            recent.push_back(envelope);
+        }
+    }
+    drop(replay);
+    if recent.is_empty() {
+        anyhow::bail!(
+            "no reading among the newest records yet: Kyubi shows what it will send once a reading is in"
+        );
+    }
+    Ok((recent.into(), at))
+}
+
 /// The wall clock, in milliseconds since 1970.
 pub fn now() -> TimestampMs {
     let ms = std::time::SystemTime::now()

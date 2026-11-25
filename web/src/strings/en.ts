@@ -93,6 +93,9 @@ const unknownWhy: Readonly<Record<string, string>> = { no_clue: 'Unknown: nothin
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
 
+/** A central type in plain words (the map's picker says what a field takes). */
+const kindWord: Readonly<Record<string, string>> = { text: 'text', number: 'a number', integer: 'a whole number', time: 'a time', ref: 'a link to another thing', flag: 'yes or no' };
+
 export const en = {
   changePartial: (completed: number, total: number) => `${count(completed)} of ${count(total)} changes were saved. The remaining changes stopped. Check the current changes before continuing.`,
   unsaved: {
@@ -1063,29 +1066,75 @@ export const en = {
     stillRaw: 'No values to draw yet: these readings are still raw.',
   },
   contract: {
-    arrived: {
-      title: 'What arrived',
-      read: 'Read what arrived',
-      older: 'Older',
-      empty: 'Nothing has arrived yet.',
-      note: 'Read back from the target itself, newest first. Nothing is changed.',
-    },
-    title: 'What goes where',
-    model: 'Kyubi model', output: 'This output',
-    cite: (cite: string) => `Contract ${cite}`,
-    fit: {
-      takes_everything: 'Takes everything the model holds.',
-      loses: (parts: readonly string[]) => `Loses: ${parts.join(', ')}. Signed with the loss recorded.`,
-      cant_take: (why: string) => `Can't take the model: ${why}`,
-      unknown: 'Its package says nothing about what it carries.',
-    },
-    required: 'needed', notSent: 'Not sent', dot: (text: string) => ` · ${text}`,
-    change: 'Change', save: 'Save the line', saved: 'Saved as the next version.',
-    by: (who: string) => (who === 'proposed' ? 'proposed by Kyubi' : `set by ${who}`),
-    proposal: (cite: string) => `The model grew: Kyubi proposes ${cite}. The contract in force keeps running until you sign it.`,
-    signProposal: 'Sign the proposal',
     none: 'No contract is signed for this output yet: it is signed with the set-up.',
   },
+  /** The map of one output or source (owner-approved docs/designs/site-out-map.md). */
+  map: {
+    open: 'What goes where',
+    title: (output: string) => `What goes into ${output}`,
+    sourceTitle: (source: string) => `What comes from ${source}`,
+    crumb: { out: 'Out', in: 'In', sep: ' \u203A ' },
+    back: 'Back to the output',
+    backSource: 'Back to the source',
+    contract: 'Contract',
+    signed: 'signed', notSigned: 'not signed',
+    sign: 'Sign', signedNow: 'Signed as the next version.',
+    signHere: 'Signed with the site\'s set-up',
+    proposed: (from: string | null, changed: number) => `Proposed by Kyubi${from === null ? '' : ` from ${from}`}${changed === 0 ? '' : ` · ${plural(changed, 'line changed by you', 'lines changed by you')}`}`,
+    proposal: (cite: string) => `The model grew: Kyubi proposes ${cite}. The contract in force runs until you sign.`,
+    verdict: {
+      takes_everything: 'Takes everything the model holds',
+      loses: (parts: string) => `Loses ${parts}`,
+      lossNote: 'Signing records the loss',
+      cant_take: (why: string) => `Can't take it: ${why}`,
+      unknown: 'Its package says nothing about what it carries',
+    },
+    guesses: (n: number) => `${plural(n, 'guess', 'guesses')} to confirm`,
+    paused: 'Paused',
+    notSent: 'Not sent:',
+    nothingLost: 'nothing that is lost',
+    carried: (parts: string) => `Also not a field of its own: ${parts} (the template carries it)`,
+    nothing: 'nothing', needed: 'needed', yours: 'yours', eg: 'e.g.', guess: 'Guess:', dot: (text: string) => ` · ${text}`,
+    marks: { ok: '\u2713\uFE0E', loss: '\u26A0\uFE0E', no: '\u2717\uFE0E', unknown: '?' },
+    confirm: 'Pick to confirm or change.',
+    pick: (field: string) => `Kyubi parts that fit ${field}`,
+    fits: (field: string, kind: string) => `Fits ${field} (${kind})`,
+    none: 'Nothing, don\'t send this field',
+    kinds: kindWord,
+    level: (part: string) => `${part} in the template`,
+    template: 'Where it goes',
+    tables: 'Table names',
+    tablesTech: 'in the database',
+    rename: 'Rename', renamed: 'Renamed as the next version.',
+    tableName: (role: string) => `Name of the ${role} table`,
+    clash: (why: string) => `Suffixed: ${why}`,
+    each: (each: string) => `one per ${eachWord[each] ?? each}`,
+    /** A central part in plain words; an unknown one reads as its name. */
+    part: (name: string) => partWord[name] ?? name,
+    /** A model group as the loss line says it. */
+    group: (name: string) => groupWord[name] ?? name,
+    payload: {
+      label: 'Payload', tabs: 'Payload view', send: 'Will send', arrived: 'What arrived',
+      from: 'from the newest reading', notSigned: ', not signed', arrivedFrom: (cite: string) => `contract ${cite}`,
+      foot: (shown: number, more: number) => `Built by the code that delivers, not a copy of it. Secrets masked. ${more === 0 ? plural(shown, 'item', 'items') : `First ${count(shown)} of ${count(shown + more)} (limit in settings)`}.`,
+      waiting: 'Asking the output\'s own code what it would send...',
+      arrivedFoot: 'Read back from the target itself, newest first. Nothing is changed.',
+    },
+  },
+};
+
+const eachWord: Readonly<Record<string, string>> = {
+  site: 'site', area: 'area', machine: 'machine', kind: 'kind', relation: 'relation', signal: 'signal',
+  reading: 'reading', current: 'signal', tree: 'place', has_part: 'part', relationship: 'relation',
+};
+const partWord: Readonly<Record<string, string>> = {
+  site: 'site name', area: 'area name', machine: 'machine name', parent: 'what it belongs to', kind: 'machine kind',
+  relation: 'relation', related: 'related machine', signal: 'signal name', value: 'value', unit: 'unit',
+  quality: 'quality', time: 'source time', latest_value: 'latest value', latest_time: 'latest time',
+};
+const groupWord: Readonly<Record<string, string>> = {
+  tree: 'where things are', reading: 'reading history', current: 'latest values', kind: 'kinds',
+  has_part: 'where machines belong', relationship: 'relations',
 };
 
 export type Strings = typeof en;
