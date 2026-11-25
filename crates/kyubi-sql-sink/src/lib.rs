@@ -717,6 +717,10 @@ pub mod qualification {
                 policy: documents.delivery().unwrap(),
             })
         }
+        /// The installed host, as the connection Test and the running output use it.
+        pub fn host(&self) -> &Host {
+            &self.host
+        }
         /// Independent remote rows, not local delivery acknowledgements.
         pub fn rows(&self) -> Vec<serde_json::Value> {
             let path = self.directory.path().join("receipts.jsonl");

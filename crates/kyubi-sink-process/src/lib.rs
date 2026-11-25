@@ -394,6 +394,27 @@ impl Host {
         }
         session.close().await
     }
+    /// Open the destination as the running output would, check the versions it announces
+    /// against the package's own rule, and close: no record delivered, no position changed.
+    /// Returns the versions the destination announced.
+    ///
+    /// # Errors
+    /// The destination cannot be opened, or announces a version the package does not accept.
+    pub async fn check(
+        &self,
+        log: &LogId,
+    ) -> Result<Vec<kyubi_adapter_contract::adapter_versions::PeerVersion>, Error> {
+        if let Some(capability) = self.gates.refused_log(log) {
+            return Err(undeclared_capability(capability));
+        }
+        let mut session = self.spawn(Some(log))?;
+        if let Err(error) = self.open_session(&mut session, log).await {
+            return Err(session.explained(error).await);
+        }
+        let versions = session.peers.clone();
+        Delivery::close(&mut session).await?;
+        Ok(versions)
+    }
     fn spawn(&self, log: Option<&LogId>) -> Result<Session, Error> {
         let mut specification = self.configuration.process.clone();
         if let Some(log) = log

@@ -16,3 +16,14 @@ package accepts from 16"): the Test never asked the server its version.
    uses (versions.toml), and says so in plain words.
 
 ## Result
+
+| Part | Commit | Check |
+|---|---|---|
+| 1 versions 14-18, one level | 18db6859 | native-postgres conformance 13/13 (simulator announcing 14.13, 15.8, 16.4, 17.2, 18.0 open; 13.16 and 19.0 refused, no rows) |
+| 2 real servers per major | 03a4b626 | `tests/majors.rs` (ignored; run with `--ignored`): 16.15 installed; 14.25, 15.20, 17.12, 18.7 from `postgres:<major>` images via podman. Each opened, 3 sealed records stored and read back. pgdg apt is refused by this network (403), hence images |
+| 3 Test checks the version | this commit | `Host::check`: opens as the running output does, applies versions.toml, closes; nothing delivered. `connections test` says "connected; PostgreSQL server 17.2 accepted". Conformance: 17.2 accepted, 13.16 refused with both numbers, no rows. kyubi-bin destination test, role-screen 97, architecture 57, clippy clean |
+
+Decision (safer for the person): the Test now opens the destination, so an SQL output's Test
+creates its tables if missing (the same statements the running output runs on its first open);
+it delivers no record and moves no position. A version the package refuses is refused before
+any table is touched.
