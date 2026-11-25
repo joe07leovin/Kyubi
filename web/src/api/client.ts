@@ -73,7 +73,8 @@ export class Unreachable extends Error {
 
 /** The engine answered with a fixed refusal. */
 export class Refused extends Error {
-  constructor(readonly code: ErrorCode) {
+  /** For a stated reason: the engine's stable code and its one plain sentence. */
+  constructor(readonly code: ErrorCode, readonly reason: string | null = null, readonly said: string | null = null) {
     super(code);
     this.name = 'Refused';
   }
@@ -108,7 +109,8 @@ export class Client {
       throw new Unreachable();
     }
     if (!response.ok) {
-      throw new Refused(d.decode(d.refusal, value).error);
+      const refused = d.decode(d.refusal, value);
+      throw new Refused(refused.error, refused.code, refused.message);
     }
     return decoder(value);
   }

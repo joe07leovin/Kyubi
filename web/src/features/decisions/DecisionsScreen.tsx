@@ -8,7 +8,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { EvidenceKind, LinkProposalsView, MappingEdit, UnsureTag, UnsureView, WaitingWrite } from '../../api/types';
-import { sequence, useEngineChange, type Outcome } from '../../app/change';
+import { sequence, useEngineChange, type Outcome, refusedText } from '../../app/change';
 import { useDecisionCount, useWaitingWrites } from '../../app/decisions';
 import { useUnsure } from '../../app/Naming';
 import { useEngine, usePoll } from '../../app/engine';
@@ -70,7 +70,7 @@ export function DecisionsScreen() {
   return <>
     <ScreenHeader title={en.nav.decisions} />
     <TabPanel label={d.filters} tabs={tabs} selected={shown} onSelect={setFilter}>
-    {decide.said === null ? null : <p className={decide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{decide.partial ?? (decide.said.kind === 'done' ? en.model.done : decide.said.kind === 'refused' ? en.refused[decide.said.code] : en.unreachable.title)}</p>}
+    {decide.said === null ? null : <p className={decide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{decide.partial ?? (decide.said.kind === 'done' ? en.model.done : decide.said.kind === 'refused' ? refusedText(decide.said) : en.unreachable.title)}</p>}
     {pending === null || state.kind !== 'ready' ? null : (
       <Question pending={pending} kinds={state.data.evidence} busy={decide.busy} onCancel={() => { setPending(null); }} onConfirm={(evidence) => { decide.run(pending.view, pending.edits(evidence), () => { setPending(null); }); }} />
     )}
@@ -99,7 +99,7 @@ export function DecisionsScreen() {
     )}
     {shown === 'relationships' && waitingLinks?.total === 0 ? <EmptyState text={d.empty} /> : null}
     {/* The receipt of the last decision stays on screen while the list reloads or empties. */}
-    {linkDecide.said === null ? null : <p className={linkDecide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{linkDecide.said.kind === 'done' ? d.linkDone : linkDecide.said.kind === 'refused' ? en.refused[linkDecide.said.code] : en.unreachable.title}</p>}
+    {linkDecide.said === null ? null : <p className={linkDecide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{linkDecide.said.kind === 'done' ? d.linkDone : linkDecide.said.kind === 'refused' ? refusedText(linkDecide.said) : en.unreachable.title}</p>}
     {(shown === 'all' || shown === 'relationships') && waitingLinks !== null && waitingLinks.total > 0 ? <LinksWaiting view={waitingLinks} decide={linkDecide} /> : null}
     {shown === 'learning' && waitingModels.length === 0 ? <EmptyState text={d.empty} /> : null}
     {(shown === 'all' || shown === 'learning') && learning.kind === 'ready' && waitingModels.length > 0 ? <ModelsWaiting view={learning.data.view} waiting={waitingModels} /> : null}

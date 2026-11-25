@@ -774,6 +774,7 @@ export const en = {
     timeout: 'Kyubi did not answer in time. Nothing was confirmed; look again before retrying.',
     budget: 'That is more than Kyubi shows at once.',
     invalid_request: 'Kyubi cannot accept this as it stands.',
+    refused: 'Kyubi refused this change.',
     unknown_review: 'This change was not reviewed, or the review ran out. Start again.',
     conflict: 'Someone changed the mapping since you opened this. The list has been loaded again; look at it before you confirm.',
     approval_required: 'This needs a separate approval.',
