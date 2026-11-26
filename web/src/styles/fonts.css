@@ -1,3 +1,3 @@
-@font-face { font-family: Jost; src: url('../fonts/jost/Jost[wght].ttf') format('truetype'); font-weight: 300 500; font-style: normal; font-display: swap; }
-@font-face { font-family: 'Atkinson Hyperlegible Next'; src: url('../fonts/atkinsonhyperlegiblenext/AtkinsonHyperlegibleNext[wght].ttf') format('truetype'); font-weight: 400 500; font-style: normal; font-display: swap; }
-@font-face { font-family: 'Atkinson Hyperlegible Mono'; src: url('../fonts/atkinsonhyperlegiblemono/AtkinsonHyperlegibleMono[wght].ttf') format('truetype'); font-weight: 300 500; font-style: normal; font-display: swap; }
+@font-face { font-family: Jost; src: url('../fonts/jost/Jost[wght].ttf') format('truetype'); font-weight: 300 600; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Atkinson Hyperlegible Next'; src: url('../fonts/atkinsonhyperlegiblenext/AtkinsonHyperlegibleNext[wght].ttf') format('truetype'); font-weight: 400 600; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Atkinson Hyperlegible Mono'; src: url('../fonts/atkinsonhyperlegiblemono/AtkinsonHyperlegibleMono[wght].ttf') format('truetype'); font-weight: 300 600; font-style: normal; font-display: swap; }
