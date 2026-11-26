@@ -24,6 +24,7 @@ struct Case {
     checkpoint_every: i64,
     #[serde(default = "every_point")]
     change_percent: usize,
+    maximum_p99_ms: Option<u64>,
 }
 fn every_point() -> usize {
     100
@@ -228,6 +229,13 @@ fn lag(case: &Case, limits: &Bounds, name: &str) {
         "{}",
         serde_json::json!({"case":name,"points":case.points,"rules":case.rules,"change_percent":case.change_percent,"batches":case.ticks,"p99_batch_lag_seconds":latencies[p99],"p50_batch_lag_seconds":latencies[order[order.len() / 2]],"first_batch_lags_seconds":&latencies[..latencies.len().min(5)],"first_phases_ns":&phases[..phases.len().min(3)],"p99_phases_ns":phases[p99],"last_phases_ns":phases.last(),"mean_phase_ms":{"inputs":mean(|p|p.inputs),"evaluate":mean(|p|p.evaluate),"encode":mean(|p|p.encode),"retain":mean(|p|p.retain),"wake":mean(|p|p.wake),"slots":mean(|p|p.slots)*1e6,"records":mean(|p|p.records)*1e6},"seconds":started.elapsed().as_secs_f64(),"results":results,"resident_peak_bytes":resident,"source_behavior":"one bounded batch at a time; next batch waits for acknowledgement","resident_limit":limits.maximum_resident_bytes})
     );
+    if let Some(maximum) = case.maximum_p99_ms {
+        assert!(
+            latencies[p99] <= std::time::Duration::from_millis(maximum).as_secs_f64(),
+            "p99 was {:.3} ms, target {maximum} ms",
+            latencies[p99] * 1000.0
+        );
+    }
 }
 #[test]
 #[ignore = "explicit 2,000 point x 100 rule measurement, every point changes every second"]
