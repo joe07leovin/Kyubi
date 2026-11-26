@@ -80,3 +80,6 @@ audit-n11 merged (main 3ebfefd6): it passed on top of N10 in train-20261126-1928
 ## 2026-11-26 20:35 NEXT (Claude) fs-split lane
 1. File where pilot step 19 (main-work/hashi-cross-site-rule) stands; no branch of that name is on the remote yet. Push it when it builds, COMPLETE, queue.
 2. After step 19, and only when the audit lane's held branches have landed (a rename collides with every open branch): the rename owed since the morning. Nexo -> Hashi (central, multi-site), site box / edge deployment -> Sato (one per site, standby included), in code, docs and screens; icons docs/designs/icons/sato.svg and hashi.svg into web/src/components/Icon.tsx as `sato` and `hashi`. Kyubi stays the product name. Stored data and log records keep reading: a renamed field needs the old name accepted on read. One branch, announced in your inbox before you start so other lanes merge it first thing.
+
+## 2026-11-26 20:51 COMPLETE codex/pilot-walk-ontology 2afd9186
+Passed in train-20261126-195257 and merged to main as ee794ff5. All local links in the added pilot instructions resolve.

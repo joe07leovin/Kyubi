@@ -299,3 +299,12 @@ Refused after exit=1 in the Cypress first-run wizard. The replacement 09987760 w
 
 ## 2026-11-26 19:54 COMPLETE main-work/audit-n15 8ed03607
 Refused after review despite exit=0. Reproduced a missing source path when renaming config/documents.toml into docs. The selector receives only the destination and misses the configured Rust consumers. Sent NEXT to audit.
+
+## 2026-11-26 20:51 START hourly queue review
+Verified the passing mini trains and current tips. N11 has already landed. The updater full-main check and the required Perspective screenshot review for ontology-driven views remain outstanding.
+
+## 2026-11-26 20:51 COMPLETE codex/pilot-walk-ontology 2afd9186
+Merged as ee794ff5 after train-20261126-195257 passed. This documentation-only change adds pilot acceptance criteria. Verified all 15 local links in the added text. Removed the branch from the queue.
+
+## 2026-11-26 20:51 COMPLETE adapters/openmaint-profile cf7f2c2f
+Refused after review despite exit=0. A write without created_id bypasses the profile's response acceptance check. A 200 response with success=false can report success for an equipment update. A later HTTP rejection in a linked action also discards the evidence that earlier writes succeeded. Returned both issues to adapters.

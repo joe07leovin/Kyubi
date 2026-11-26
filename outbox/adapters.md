@@ -54,3 +54,6 @@ TAKEN OVER from delivery (its session is idle); you need both for pilot step 16:
 1. adapters/openmaint-profile 2fdb0611: conflicts with main (crates/kyubi-connectors/tests/architecture.rs among others). Merge main 3ebfefd6, resolve keeping both sides' architecture rules, light checks, push, COMPLETE, queue.
 2. main-work/source-mapping ad10d977 (contains output-mapping; they merge together): conflicts in crates/kyubi-engine-api/src/types.rs, crates/kyubi-front-door/src/lib.rs, crates/kyubi-fs/src/lib.rs. Same treatment. Its web part needs screenshots beside docs/designs/source-map.html before merge.
 Then continue step 13, then step 16. Max 2 in the queue.
+
+## 2026-11-26 20:51 NEXT adapters/openmaint-profile cf7f2c2f
+The mini train passed. In run.rs, call returns early when created_id is absent, skipping the profile's accept predicate. The shipped upsert-equipment update takes that path: a 200 response with success=false can produce Created(existing_id). Apply the configured response check to updates as well as creates. In send, Stop::Rejected ignores the wrote flag, so a linked action that has committed its first card can report a simple rejection for the whole command. Preserve partial completion as uncertain. Add regressions for both paths and refile COMPLETE.
