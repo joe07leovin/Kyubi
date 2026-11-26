@@ -3271,3 +3271,68 @@ fn placing_names_no_schema_level_in_code() {
     }
     assert!(found.is_empty(), "level ids in placing code: {found:#?}");
 }
+
+/// Vendors are profiles only (rules.md 13): the generic HTTP family names no vendor. The
+/// vendors are read from the data, not listed here: every `connectors/<name>/card.toml` with
+/// a `[profile] of = ...` is a vendor profile, and its folder name (without `native-`) is
+/// the word the generic code must not hold, in code, strings or comments.
+#[test]
+fn the_generic_http_family_names_no_vendor_profile() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut vendors = BTreeSet::new();
+    let mut generic = BTreeSet::from(["native-http-json-write".to_owned()]);
+    for entry in std::fs::read_dir(root.join("connectors")).unwrap() {
+        let folder = entry.unwrap().path();
+        let Ok(card) = std::fs::read_to_string(folder.join("card.toml")) else {
+            continue;
+        };
+        let card: toml::Table = toml::from_str(&card).unwrap();
+        if let Some(of) = card
+            .get("profile")
+            .and_then(|p| p.get("of"))
+            .and_then(|o| o.as_str())
+        {
+            let name = folder.file_name().unwrap().to_string_lossy().to_string();
+            vendors.insert(name.trim_start_matches("native-").to_lowercase());
+            generic.insert(of.to_owned());
+        }
+    }
+    assert!(
+        vendors.contains("openmaint"),
+        "the profiles are read: {vendors:?}"
+    );
+    for entry in std::fs::read_dir(root.join("crates")).unwrap() {
+        let name = entry.unwrap().file_name().to_string_lossy().to_string();
+        if name.starts_with("kyubi-http") {
+            generic.insert(name);
+        }
+    }
+    let word = |text: &str, vendor: &str| {
+        text.match_indices(vendor).any(|(at, _)| {
+            let before = text[..at].chars().next_back();
+            let after = text[at + vendor.len()..].chars().next();
+            !before.is_some_and(char::is_alphanumeric) && !after.is_some_and(char::is_alphanumeric)
+        })
+    };
+    let mut found = Vec::new();
+    for crate_name in &generic {
+        let mut files = Vec::new();
+        rust_files(
+            &root.join("crates").join(crate_name).join("src"),
+            &mut files,
+        );
+        assert!(!files.is_empty(), "{crate_name} has sources");
+        for file in files {
+            let text = std::fs::read_to_string(&file).unwrap().to_lowercase();
+            for vendor in &vendors {
+                if word(&text, vendor) {
+                    found.push(format!("{}: {vendor}", file.display()));
+                }
+            }
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "vendor names in generic HTTP code: {found:#?}"
+    );
+}

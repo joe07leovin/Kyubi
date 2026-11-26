@@ -1,13 +1,13 @@
 id = "native-http-json-write"
 label = "Business system write (HTTP JSON)"
-description = "Creates one business record (a work order) per approved command, as the write profile describes"
+description = "Creates, updates or links business records per approved command, as the write profile describes"
 actions = []
 
 [[fields]]
 id = "profile"
 essential = true
 label = "Write profile"
-help = "The write profile file (JSON) of the business system: its actions, fields and where the new id is"
+help = "The write profile file (JSON, or TOML when it ends in .toml) of the business system: its actions (one request, update-or-create by a key, or records then a link), fields and where the ids are"
 required = true
 max_bytes = 1024
 [fields.kind]
