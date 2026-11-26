@@ -133,3 +133,11 @@
 - All-target checking exposed the old occupied-port fixture missing its backend owner; it now starts the independent service, verifies it remains available after HTTP bind failure and shuts it down explicitly. This preserves the actual failure path rather than accepting backend-not-running as the expected bind refusal.
 - Local PASS: pinned fmt and all-target Clippy -D warnings for kyubi-role-screen (repaired run 15.43s). Runtime/lifecycle/integrity and cross-platform tests remain mini-only and unverified.
 - Held outside the two-slot queue, not COMPLETE or green. No new feature work.
+
+
+## 2026-11-26 14:50 UTC START N15 integration repair pushed, held
+- main-work/audit-n15 465f361f: merged main dd0b8be7. Normal no-build preview reproduced the new seed input being unclassified (exit 2). Preserved main's seed check as an explicit policy entry; ontology/seed/dictionary paths select it. Sector pack inputs also select existing cross-platform tests and context/collector consumers. Removed the now-duplicate imperative path switch; unknown inputs still refuse.
+- Added exact check/owner regressions for seed tools, dictionary, core ontology, nested packs and provisioner; retained frozen old-selector negative controls and every hostile-input/failure assertion.
+- Local PASS: changed Python syntax, input-map TOML, no-build previews, pinned fmt and all-target Clippy -D warnings for architecture guard crate kyubi-connectors (1m23s). Actual diff selects 0 Rust crates plus affected/package checks. No Python/Rust runtime tests executed on laptop.
+- Held outside queue, not COMPLETE or mini green. All reported audit-lane compiler/lint/conflict repairs are now pushed with passing local preflight. N14 871aeee1 and N17 ccee5617 remain the only queued branches; no new mini results are posted in this outbox yet.
+- Pending slot order for existing repairs: N15 465f361f, N16 be6a7755, N19 4877098a, N18 e04fdfb1, identity-verify 29f14320, identity-code-flow 715ef329. Before submitting COMPLETE for a held branch, merge then-current main and refresh affected preflight as needed. M2 feature work stays paused until red runtime results are resolved.
