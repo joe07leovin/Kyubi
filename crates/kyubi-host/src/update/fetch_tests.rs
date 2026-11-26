@@ -477,13 +477,18 @@ fn download_blocked_storage_expires_but_keeps_its_lease_until_cleanup_finishes()
 #[test]
 fn download_production_client_refuses_http_and_times_out_a_stalled_tls_handshake() {
     let (_temp, places, state) = installed();
-    let mut server = Server::start(true, |_, _, stop| hold(stop));
+    let handshakes = Arc::new(AtomicUsize::new(0));
+    let accepted = handshakes.clone();
+    let mut server = Server::start(true, move |_, _, stop| {
+        accepted.fetch_add(1, Ordering::Relaxed);
+        hold(stop);
+    });
     let config = settings();
     let http = fetch(&Source::Https(server.base.clone()), &places, &config)
         .err()
         .unwrap();
     assert!(format!("{http:#}").contains("https") || format!("{http:#}").contains("scheme"));
-    assert!(server.paths.lock().unwrap().is_empty());
+    assert_eq!(handshakes.load(Ordering::Relaxed), 0);
     cleanup(&places);
     let https = server.base.replacen("http:", "https:", 1);
     let (send, receive) = mpsc::channel();
@@ -494,6 +499,7 @@ fn download_production_client_refuses_http_and_times_out_a_stalled_tls_handshake
     let result = receive.recv_timeout(Duration::from_secs(3));
     server.stop();
     worker.join().unwrap();
+    assert_eq!(handshakes.load(Ordering::Relaxed), 1);
     let error = result
         .expect("production client outlived its external watchdog")
         .err()
