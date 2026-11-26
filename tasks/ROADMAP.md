@@ -134,3 +134,16 @@ the small Ask model, later and in parallel, see tasks/known-holes.md); complianc
 - The laptop only checks and never idles: stress cases first (red within 30 minutes), changed
   crates next, the whole workspace once before merge. The Mac mini checks too from 2026-11-27.
 - A fault found in a check goes back to its builder the same hour with the evidence.
+
+## Pilot milestones (owner 2026-11-23)
+
+1. **Porto Plant live** — plant connects, typed values arrive, visible in Site › In and in database rows; tags named by pattern AND by the PLC program reader (owner 2026-11-24: symbol table names/comments/types, value meanings e.g. 0 stopped/1 running/2 fault, machine types from function blocks, units; one generic IEC 61131-3 reader + vendor export profiles as data: PLCopen XML, Siemens TIA, Rockwell L5X, CODESYS, TwinCAT; HMI exports confirm value meanings; every finding is evidence with file+line to the context hub, a person confirms; built and tested on public fixtures, plant files only locally).
+2. **Porto Plant understood** — machines and relationships shown and written to the database with foreign keys; one rule fires on a live value.
+3. **Kyubi OS** (owner 2026-11-24, all or nothing; next after 2): a minimal read-only Linux image with its own Wayland compositor where Kyubi IS the desktop (floor map, live state, notifications, Ask; no generic desktop, not a kiosk browser), running Kyubi + adapters; signed A/B OTA updates with rollback, hardened services, operator/engineer/admin sessions; works headless as an edge appliance too. Windows/Linux/macOS installers and the container stay supported. Supersedes the parked "Kyubi OS desktop shell".
+4. **Incident evidence** (after 1 and 2; nothing starts earlier), in this order:
+   1. Asset page with evidence (claims show source and review status; conflicting sources reviewed once, used everywhere)
+   2. Verified change receipts (requested, prior, approver, ack, readback, outcome; overlaps UX-06)
+   3. Delivery tracking per destination (sealed vs acknowledged per output, pending spans and failures)
+   4. Incident replay, one site (read-only timeline over the sealed log)
+   5. Replay across sites in Nexo (bounded reads over verified copies; equipment resolved across collectors; copy gaps vs source gaps distinct)
+   6. Evidence-linked Ask (answers cite records, open Replay at the moment, say where evidence ends)

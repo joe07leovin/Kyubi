@@ -12,7 +12,7 @@ const HOUR_MS: i64 = 3_600_000;
 pub const HOURS: usize = 24;
 
 /// Bounds of the flows read side (screens settings).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FlowSettings {
     /// Seconds a readings-per-second figure averages over.
@@ -23,7 +23,7 @@ pub struct FlowSettings {
     pub max_channels: usize,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 struct Hour {
     /// Hour since the epoch this slot holds; another hour clears it.
     hour: i64,
@@ -32,7 +32,7 @@ struct Hour {
     missing_ms: u64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 struct Source {
     /// (second since the epoch, readings in it); ring of `rate_window_s + 1`.
     seconds: Vec<(i64, u64)>,
@@ -41,6 +41,9 @@ struct Source {
     /// Down after a fault (failed, read failed, still down); the next open is a reconnect.
     faulted: bool,
     last_reading_ms: Option<i64>,
+    /// The second of the first reading seen: a source reading for less than the window is
+    /// rated over the seconds it has read, not over the whole window.
+    first_second: Option<i64>,
 }
 
 impl Source {
@@ -51,6 +54,7 @@ impl Source {
             connected_since_ms: None,
             faulted: false,
             last_reading_ms: None,
+            first_second: None,
         }
     }
 
@@ -74,6 +78,7 @@ impl Source {
             *slot = (second, 0);
         }
         slot.1 += 1;
+        self.first_second = Some(self.first_second.map_or(second, |first| first.min(second)));
         self.last_reading_ms = Some(self.last_reading_ms.map_or(at_ms, |last| last.max(at_ms)));
     }
 }
@@ -85,7 +90,8 @@ pub struct SourceFlow {
     pub source: String,
     /// Readings sealed in the last `window_s` whole seconds.
     pub window_readings: u64,
-    /// The seconds `window_readings` covers.
+    /// The whole seconds `window_readings` covers: the window, or fewer for a source that has
+    /// read for less than it; 0 before its first whole second (no rate yet).
     pub window_s: u32,
     /// Reopened after a fault in the last 24 hours.
     pub reconnects_24h: u64,
@@ -97,6 +103,16 @@ pub struct SourceFlow {
     pub connected_since_ms: Option<i64>,
     /// The newest reading's receive time.
     pub last_reading_ms: Option<i64>,
+}
+
+/// The flows read side as kept between starts.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Saved {
+    settings: FlowSettings,
+    sources: Vec<(String, Source)>,
+    channels: Vec<([u8; 32], String)>,
+    not_tracked: u64,
+    unplaced_gaps: u64,
 }
 
 /// The flows read side.
@@ -135,6 +151,49 @@ impl Flows {
         self.sources.get_mut(device)
     }
 
+    /// What a later start resumes from instead of reading the log again (audit N11).
+    pub fn save(&self) -> Vec<u8> {
+        let saved = Saved {
+            settings: self.settings,
+            sources: self
+                .sources
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect(),
+            channels: self
+                .channels
+                .iter()
+                .map(|(k, v)| (*k.as_hash().as_bytes(), v.clone()))
+                .collect(),
+            not_tracked: self.not_tracked,
+            unplaced_gaps: self.unplaced_gaps,
+        };
+        serde_json::to_vec(&saved).unwrap_or_default()
+    }
+
+    /// Take up what [`Flows::save`] kept, when it was kept with these settings. False (and
+    /// nothing changed) for anything else.
+    pub fn resume(&mut self, saved: &[u8]) -> bool {
+        let Ok(saved) = serde_json::from_slice::<Saved>(saved) else {
+            return false;
+        };
+        let window = self.settings.rate_window_s as usize + 1;
+        if saved.settings != self.settings
+            || saved.sources.iter().any(|(_, s)| s.seconds.len() != window)
+        {
+            return false;
+        }
+        self.sources = saved.sources.into_iter().collect();
+        self.channels = saved
+            .channels
+            .into_iter()
+            .map(|(k, v)| (ChannelId::from_hash(kyubi_core::Hash32::from_bytes(k)), v))
+            .collect();
+        self.not_tracked = saved.not_tracked;
+        self.unplaced_gaps = saved.unplaced_gaps;
+        true
+    }
+
     /// Records about sources beyond `max_sources`.
     pub fn not_tracked(&self) -> u64 {
         self.not_tracked
@@ -149,7 +208,12 @@ impl Flows {
     pub fn view(&self, source: &str, now_ms: i64) -> Option<SourceFlow> {
         let s = self.sources.get(source)?;
         let now_s = now_ms.div_euclid(SECOND_MS);
-        let window = i64::from(self.settings.rate_window_s);
+        // The whole seconds before this one, at most the window, and only those after the first
+        // reading's second (usually begun part way): 20 readings in a source's first 2 whole
+        // seconds are 10 a second, not 20 over the whole window.
+        let window = s.first_second.map_or(0, |first| {
+            (now_s - first - 1).clamp(0, i64::from(self.settings.rate_window_s))
+        });
         let window_readings = s
             .seconds
             .iter()
@@ -170,7 +234,7 @@ impl Flows {
         Some(SourceFlow {
             source: source.to_owned(),
             window_readings,
-            window_s: self.settings.rate_window_s,
+            window_s: u32::try_from(window).unwrap_or(self.settings.rate_window_s),
             reconnects_24h: reconnects,
             gaps_24h: gaps,
             missing_ms_24h: missing,

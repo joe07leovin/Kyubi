@@ -134,8 +134,13 @@ pub fn site_cipher(config: &std::path::Path, now_ms: i64) -> anyhow::Result<Opti
 /// The process cipher: the site's cipher once there is one. Installed at start in every
 /// process, so a site the first-run wizard turns on encrypts new records without a restart.
 /// Until then records pass as they are, and an encrypted record is refused with what to do.
+/// The second field is what this process has verified of its logs, given to every log it opens,
+/// so a log opened again (rules, screens, the writer) verifies only what came after (audit N11).
 #[derive(Debug, Default)]
-struct Live(std::sync::RwLock<Option<std::sync::Arc<SiteCipher>>>);
+struct Live(
+    std::sync::RwLock<Option<std::sync::Arc<SiteCipher>>>,
+    std::sync::Arc<kyubi_wal::Verified>,
+);
 
 impl RecordCipher for Live {
     fn encrypt(&self, log: &LogId, record: &Record) -> Result<Record, String> {
@@ -170,7 +175,7 @@ static LIVE: std::sync::OnceLock<std::sync::Arc<Live>> = std::sync::OnceLock::ne
 /// engine and the roles open names its choice through this (kyubi-wal refuses one without).
 pub fn chosen(builder: kyubi_wal::WalConfigBuilder) -> kyubi_wal::WalConfigBuilder {
     match LIVE.get() {
-        Some(live) => builder.cipher(live.clone()),
+        Some(live) => builder.cipher(live.clone()).verified(live.1.clone()),
         None => builder.plaintext("this process installed no site cipher"),
     }
 }

@@ -6,6 +6,7 @@ description = "Loopback fixture, not a production device protocol"
 actions = []
 [[fields]]
 id = "endpoint"
+essential = true
 label = "Endpoint"
 help = "Loopback simulator host:port"
 required = true
@@ -14,6 +15,7 @@ default = "127.0.0.1:0"
 
 [[fields]]
 id = "replay"
+essential = false
 label = "Replayable queue"
 help = "false: current counter; true: queue acknowledged only after sealing"
 required = false

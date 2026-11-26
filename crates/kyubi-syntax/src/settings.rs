@@ -45,6 +45,8 @@ pub struct Settings {
     pub typed_distinct: usize,
     /// The grammar of each place (`setup`, `rule`, `ask`), by pack name.
     pub contexts: BTreeMap<String, String>,
+    /// The levels proposed for a naming pattern's positions by their shape.
+    pub roles: crate::roles::RoleRules,
 }
 
 impl Settings {
@@ -80,6 +82,10 @@ impl Settings {
             ("table_entries", settings.table_entries),
             ("pattern_values", settings.pattern_values),
             ("typed_distinct", settings.typed_distinct),
+            (
+                "roles.few_values",
+                usize::try_from(settings.roles.few_values).unwrap_or(usize::MAX),
+            ),
         ];
         if let Some((key, _)) = numbers.iter().find(|(_, v)| *v == 0) {
             return Err(Refused(format!("syntax settings: {key} must be above 0")));

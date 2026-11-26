@@ -527,10 +527,17 @@ impl Session {
             && !matches!(error, Error::Rejected(_))
             && let Ok(child) = pipes.child.get()
         {
-            // A child that just failed may still be writing its last words.
+            // A child that just failed may still be writing its last words: its exit, then
+            // everything it wrote taken from its error output (the exit alone came first
+            // under load, and the words were missing). One wait bounds both, for a child
+            // that left something holding its error output open.
             stopped = tokio::time::timeout(
                 Duration::from_millis(self.stopped.exit_wait_ms.get()),
-                child.wait(),
+                async {
+                    let status = child.wait().await;
+                    tail.ended().await;
+                    status
+                },
             )
             .await
             .ok()

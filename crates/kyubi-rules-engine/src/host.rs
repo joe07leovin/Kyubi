@@ -77,7 +77,11 @@ async fn inputs(
         let mut seq = positions.get(&position.log).copied().unwrap_or(0);
         let mut records = Vec::new();
         while seq < position.seq {
-            let batch = reader.rows_since(SeqId::new(seq).ok(), page).await?;
+            // Only the rows the tick names: a page past its position is read and thrown away,
+            // and recovery replays every tick (audit N11).
+            let wanted = u32::try_from(position.seq - seq).unwrap_or(u32::MAX);
+            let limit = Limit::new(page.get().min(wanted))?;
+            let batch = reader.rows_since(SeqId::new(seq).ok(), limit).await?;
             let mut count = 0;
             for e in batch
                 .into_iter()

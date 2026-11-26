@@ -34,6 +34,7 @@ export interface TableSelect<T> {
   readonly onChange: (keys: ReadonlySet<string>) => void;
   readonly label: (row: T) => string;
   readonly allLabel: string;
+  readonly allowed?: (row: T) => boolean;
 }
 
 export interface TableGroup<T> {
@@ -65,10 +66,13 @@ export function Table<T>({ caption, columns: given, rows, rowKey, rowTone, detai
     cell: (row: T) => {
       const key = rowKey(row);
       const on = select.selected.has(key);
-      return <input type="checkbox" aria-label={select.label(row)} checked={on} onChange={() => { const next = new Set(select.selected); if (on) { next.delete(key); } else { next.add(key); } select.onChange(next); }} />;
+      return <input type="checkbox" aria-label={select.label(row)} checked={on} disabled={select.allowed?.(row) === false} onChange={() => { const next = new Set(select.selected); if (on) { next.delete(key); } else { next.add(key); } select.onChange(next); }} />;
     },
   }, ...given];
-  const allOn = select !== undefined && rows.length > 0 && rows.every((row) => select.selected.has(rowKey(row)));
+  const available = rows.filter((row) => select?.allowed?.(row) !== false).map(rowKey);
+  const count = available.filter((key) => select?.selected.has(key) === true).length;
+  const allOn = available.length > 0 && count === available.length;
+  const mixed = count > 0 && !allOn;
   const body = (items: readonly T[]) => items.map((row) => { const detail = details?.(row); return (
     <Fragment key={rowKey(row)}><tr {...tone(rowTone?.(row) === 'ok' ? 'none' : rowTone?.(row))}>
       {columns.map((c) => (
@@ -87,7 +91,15 @@ export function Table<T>({ caption, columns: given, rows, rowKey, rowTone, detai
           <tr>
             {columns.map((c) => (
               <th key={c.key} scope="col" className={cellClass(c)}>
-                {c.key === 'select' && select !== undefined ? <input type="checkbox" aria-label={select.allLabel} checked={allOn} onChange={() => { select.onChange(allOn ? new Set() : new Set(rows.map(rowKey))); }} /> : c.header}
+                {c.key === 'select' && select !== undefined ? <input type="checkbox" aria-label={select.allLabel} checked={allOn} disabled={available.length === 0}
+                  ref={(box) => { if (box !== null) { box.indeterminate = mixed; } }}
+                  onChange={() => {
+                    const next = new Set(select.selected);
+                    for (const key of available) {
+                      if (allOn) { next.delete(key); } else { next.add(key); }
+                    }
+                    select.onChange(next);
+                  }} /> : c.header}
               </th>
             ))}
           </tr>

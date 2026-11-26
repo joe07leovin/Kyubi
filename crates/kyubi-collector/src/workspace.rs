@@ -111,6 +111,28 @@ pub fn prepare_settings_candidate(
     Ok((candidate, active, summary))
 }
 
+/// Store one collection settings owner's `draft` as a reviewed revision, as `workspace settings
+/// apply` does (the signed set-up Form's schema choice), under `retained_guard`. Returns false
+/// when the configuration already holds it.
+///
+/// # Errors
+/// The owner is unknown, the draft is refused, or the revision cannot be stored.
+pub fn apply_settings(
+    config: &Path,
+    draft: &kyubi_adapter_contract::connection_setup::SetupDraft,
+    retained_guard: impl FnOnce(&Path, &Path) -> anyhow::Result<Option<String>>,
+    by: Option<&str>,
+) -> anyhow::Result<bool> {
+    let (editing, _) = component_edit(config, &draft.adapter)?;
+    if &editing.opening == draft {
+        return Ok(false);
+    }
+    let (candidate, _, _) = prepare_settings_candidate(config, &editing, draft, retained_guard)?;
+    let digest = candidate.digest.clone();
+    commit_connection_change(config, candidate, &digest, by)?;
+    Ok(true)
+}
+
 /// Shared revision actions: UI and file workflows reuse the existing transaction.
 pub struct AdditionalConnection {
     pub(crate) policy: kyubi_adapter_contract::configuration::ConfigurationPolicy,

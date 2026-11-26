@@ -58,6 +58,7 @@ fn form(config: &Path, package: &InstalledAdapter) -> anyhow::Result<SetupAdapte
     schema.fields.insert(
         0,
         SetupField {
+            essential: None,
             draft: None,
             id: ID.into(),
             label: "Connection ID".into(),
@@ -82,6 +83,7 @@ fn form(config: &Path, package: &InstalledAdapter) -> anyhow::Result<SetupAdapte
         schema.fields.insert(
             1,
             SetupField {
+                essential: None,
                 draft: None,
                 id: RUNTIME.into(),
                 label: "Reviewed runtime profile".into(),

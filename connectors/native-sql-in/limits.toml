@@ -17,3 +17,9 @@ label_columns = ["name", "label", "title", "description"]
 tables = 64
 # Time columns preferred as a table's change column, in this order (else the first time column).
 change_columns = ["updated_at", "modified_at", "changed_at", "taken_at", "recorded_at", "timestamp", "time", "created_at"]
+# The connection pool to the server (one per source and login): connections open at once, seconds
+# an idle one is kept, seconds one is used for at most. A failed or cancelled read closes its
+# connection; open connections never exceed pool_size.
+pool_size = 2
+pool_idle_s = 300
+pool_lifetime_s = 3600

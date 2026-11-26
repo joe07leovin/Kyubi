@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { en } from '../strings/en';
 import { DismissButton } from './DismissButton';
 
@@ -28,13 +29,20 @@ export function RightPanel({ active, leaving, screen, ask, notices, onClose }: {
     setWidth(Math.round(Math.min(Math.max(next, min), max)));
   };
   useEffect(() => {
-    if (width === null) { return; }
+    if (width === null || active === null) { return; }
     const shell = panel.current?.parentElement;
     shell?.style.setProperty('--panel-preferred', `${String(width)}px`);
     try { localStorage.setItem('kyubi.panel.width', String(width)); } catch { /* resizing still works */ }
-  }, [width]);
+  }, [active, width]);
   const [last, setLast] = useState<'ask' | 'notifications'>('ask');
   const [asked, setAsked] = useState(false);
+  // Detach the composer with the frame so a closed panel leaves no DOM and keeps its draft.
+  const [askHost] = useState(() => document.createElement('div'));
+  const mountAsk = useCallback((slot: HTMLDivElement | null) => {
+    if (slot === null) { return; }
+    slot.append(askHost);
+    return () => { askHost.remove(); };
+  }, [askHost]);
   if (active !== null && last !== active) { setLast(active); }
   if (active === 'ask' && !asked) { setAsked(true); }
   const showing = active ?? last;
@@ -57,8 +65,8 @@ export function RightPanel({ active, leaving, screen, ask, notices, onClose }: {
     observer.observe(element, { childList: true, subtree: true });
     return () => { observer.disconnect(); };
   }, [active]);
-  return <aside ref={panel} className={leaving ? 'ask-panel ask-panel-leaving' : 'ask-panel'}
-    aria-label={showing === 'ask' ? en.ask : t.title} hidden={active === null && !leaving} inert={active === null}>
+  const frame = active === null && !leaving ? null : <aside ref={panel} className={leaving ? 'ask-panel ask-panel-leaving' : 'ask-panel'}
+    aria-label={showing === 'ask' ? en.ask : t.title} inert={active === null}>
     <button className="right-panel-grip" type="button" aria-label={t.resize}
       onPointerDown={(event) => {
         drag.current = { x: event.clientX, width: panel.current?.clientWidth ?? 0 };
@@ -79,7 +87,8 @@ export function RightPanel({ active, leaving, screen, ask, notices, onClose }: {
       {showing === 'ask' ? <p className="caption">{en.r2.beside(screen)}</p> : null}</div>
       <DismissButton label={showing === 'ask' ? en.r3.closeAsk : t.close} onClick={onClose} />
     </header>
-    {asked ? <div className="right-panel-content" data-ask hidden={showing !== 'ask'}>{ask}</div> : null}
+    {asked ? <div className="right-panel-content" data-ask hidden={showing !== 'ask'} ref={mountAsk} /> : null}
     {showing === 'notifications' ? notices : null}
   </aside>;
+  return <>{asked ? createPortal(ask, askHost) : null}{frame}</>;
 }

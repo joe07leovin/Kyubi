@@ -50,18 +50,26 @@ enum StandbyCommand {
     /// Which fencing number holds the site, from the copy of the primary's health log.
     Status {
         /// The copy of the primary's health log.
-        #[arg(long)]
-        copy: std::path::PathBuf,
+        #[arg(long, required_unless_present = "gateway", conflicts_with = "gateway")]
+        copy: Option<std::path::PathBuf>,
         /// This box's fence file (the write gateway's `fence_file`).
+        #[arg(long, required_unless_present = "gateway", conflicts_with = "gateway")]
+        fence_file: Option<std::path::PathBuf>,
+        /// This box's write gateway configuration, when the site has a witness (`[lease]`).
         #[arg(long)]
-        fence_file: std::path::PathBuf,
+        gateway: Option<std::path::PathBuf>,
     },
-    /// Hand the site to this box: one fencing number above any seen, sealed, then in force.
+    /// Hand the site to this box. With a witness (`--gateway`): this box's write gateway is
+    /// asked to take the lease, which the witness gives once the old one ran out. Without:
+    /// one fencing number above any seen, sealed, then in force.
     TakeOver {
+        #[arg(long, required_unless_present = "gateway", conflicts_with = "gateway")]
+        copy: Option<std::path::PathBuf>,
+        #[arg(long, required_unless_present = "gateway", conflicts_with = "gateway")]
+        fence_file: Option<std::path::PathBuf>,
+        /// This box's write gateway configuration, when the site has a witness (`[lease]`).
         #[arg(long)]
-        copy: std::path::PathBuf,
-        #[arg(long)]
-        fence_file: std::path::PathBuf,
+        gateway: Option<std::path::PathBuf>,
         /// The person handing over.
         #[arg(long)]
         by: String,
@@ -73,6 +81,28 @@ enum StandbyCommand {
 enum RulesCommand {
     /// Turn a sentence into a checked draft.
     Draft { sentence: String },
+    /// Write the running rules as signed files into a Git working tree, for review.
+    Export {
+        /// The working tree (one per environment, or the environment's branch checked out).
+        tree: std::path::PathBuf,
+    },
+    /// What promoting the rules of one environment's tree into the next changes, in plain words.
+    /// The running rules against the environment's tree: in step, ahead, behind, or changed.
+    Drift {
+        /// The environment's tree.
+        tree: std::path::PathBuf,
+    },
+    /// A rule version central offers this site (a signed file): sealed as a waiting version.
+    Receive {
+        /// The signed definition file.
+        file: std::path::PathBuf,
+    },
+    PromoteCheck {
+        /// The tree promoted from.
+        from: std::path::PathBuf,
+        /// The tree promoted to (its trust list decides which signatures are believed).
+        to: std::path::PathBuf,
+    },
 }
 
 fn run(context: &Context, command: Command) -> anyhow::Result<()> {
@@ -80,20 +110,68 @@ fn run(context: &Context, command: Command) -> anyhow::Result<()> {
         Command::Rules(RulesCommand::Draft { sentence }) => {
             rules_ask::run(&context.config, &sentence, context.credentials.as_ref())
         }
-        Command::Standby(StandbyCommand::Status { copy, fence_file }) => {
-            runtime::standby::status(&context.config, &copy, &fence_file, &context.owners)
+        Command::Rules(RulesCommand::Export { tree }) => book::export(&context.config, &tree),
+        Command::Rules(RulesCommand::Drift { tree }) => book::drift(&context.config, &tree),
+        Command::Rules(RulesCommand::Receive { file }) => {
+            let at_ms = i64::try_from(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis())
+                    .unwrap_or(0),
+            )
+            .unwrap_or(i64::MAX);
+            match book::receive(&context.config, &file, at_ms)? {
+                book::Received::Waiting(id, version) => println!(
+                    "{id} version {version} waits for a decision here; this site's binding is unchanged"
+                ),
+                book::Received::Already(id, version) => {
+                    println!("{id}: the same offer is already here as version {version}");
+                }
+            }
+            Ok(())
         }
+        Command::Rules(RulesCommand::PromoteCheck { from, to }) => {
+            book::promote_check(&context.config, &from, &to)
+        }
+        Command::Standby(StandbyCommand::Status {
+            copy,
+            fence_file,
+            gateway,
+        }) => match (gateway, copy, fence_file) {
+            (Some(gateway), _, _) => {
+                runtime::standby::witness_status(&gateway, context.credentials.as_ref())
+            }
+            (None, Some(copy), Some(fence_file)) => {
+                runtime::standby::status(&context.config, &copy, &fence_file, &context.owners)
+            }
+            _ => Err(anyhow::anyhow!(
+                "give --gateway, or --copy and --fence-file"
+            )),
+        },
         Command::Standby(StandbyCommand::TakeOver {
             copy,
             fence_file,
+            gateway,
             by,
-        }) => runtime::standby::take_over_command(
-            &context.config,
-            &copy,
-            &fence_file,
-            &by,
-            &context.owners,
-        ),
+        }) => match (gateway, copy, fence_file) {
+            (Some(gateway), _, _) => runtime::standby::take_over_at_witness(
+                &context.config,
+                &gateway,
+                &by,
+                &context.owners,
+                context.credentials.as_ref(),
+            ),
+            (None, Some(copy), Some(fence_file)) => runtime::standby::take_over_command(
+                &context.config,
+                &copy,
+                &fence_file,
+                &by,
+                &context.owners,
+            ),
+            _ => Err(anyhow::anyhow!(
+                "give --gateway, or --copy and --fence-file"
+            )),
+        },
     }
 }
 

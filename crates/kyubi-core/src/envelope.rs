@@ -125,7 +125,8 @@ impl Envelope {
         }
     }
 
-    fn stored(&self) -> &Record {
+    /// The original record committed to the chain, even after opening at rest.
+    pub fn stored(&self) -> &Record {
         self.sealed.as_deref().unwrap_or(&self.record)
     }
 

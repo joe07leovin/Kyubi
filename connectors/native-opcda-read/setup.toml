@@ -1,0 +1,31 @@
+id = "native-opcda-read"
+label = "OPC DA read-only source (Windows)"
+description = "Reads a classic OPC DA server (COM/DCOM, Windows only): browses its items and reads them from a group the server keeps updated; no writes"
+actions = []
+
+[[fields]]
+id = "host"
+label = "Computer"
+help = "The computer running the OPC DA server; empty for this one (DCOM for another)"
+required = false
+essential = false
+max_bytes = 255
+default = ""
+
+[[fields]]
+id = "server"
+label = "Server"
+help = "The OPC DA server's ProgID, e.g. Vendor.OPC.Server.1"
+required = true
+essential = true
+max_bytes = 255
+default = "Matrikon.OPC.Simulation.1"
+
+[[fields]]
+id = "points"
+label = "Items"
+help = "JSON array of ItemID:TYPE, as Browse lists them: Channel1.Device1.Tag1:R4 (BOOL, I1, I2, I4, I8, UI1, UI2, UI4, UI8, R4, R8, STRING)"
+required = true
+essential = true
+max_bytes = 65536
+default = "[\"Random.Int4:I4\"]"
