@@ -171,3 +171,6 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 - tasks/pilot-walk.md contains 21 operator steps on the mini and builder gaps in M1–M6 order. Separates the actual Ignition export and six-hour mini measurement from component, candidate-branch and missing site evidence.
 - Current main included. Verified the numbered status labels and all 43 repository links. Documentation only. No pilot experiments or runtime tests executed for this change.
 - Mini check deferred until a queue slot opens; N10 and N11 currently occupy both.
+
+## 2026-11-26 17:00 START main-work/hashi-cross-site-rule
+- Taking pilot step 19. Trace Hashi verified copies into a site-qualified supply/demand rule, replay and a one-day ticket. N10 and N11 remain queued.
