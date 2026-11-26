@@ -2,6 +2,14 @@
 
 ## Result on the mini
 
+### Site project, stage 1
+
+The mini generated a separate Perspective project with its name derived from the confirmed site. It combines [site project resources](../../generate/packs/perspective-site-project) and the existing [overview pack](../../generate/packs/perspective-process-overview). The root page is the five-machine overview. Installation created a new directory and refused to overwrite any existing project. KyubiScreenProof was left as it was. The site-specific resources and identities are kept on the mini.
+
+The site has eight confirmed channels and no approved connections. A read-only check of the running plant log matched **8 of 8 channels** by source device and address. All eight had numeric samples and collector timestamps. None supplied explicit source quality. The local engine was still collecting new records. This verifies the source side. Live values in the site Perspective project still need delivery and session proof.
+
+The generator obtains its edge list from the approved context link store. Each emitted edge now also carries the selected context schema's forward and reverse wording. The Perspective pack uses those words for its captions and supplies neutral wording for unlabeled edges. The synthetic fixture contains test data in the normal confirmed-link format, not a second diagram edge list. The root of the accepted proof remains available separately for review.
+
 ### Live plant model and proof-screen handoff
 
 The mini generated the plant overview from the active plant mapping bundle (revision 0005). It contains **5 machines, 8 confirmed points, 5 unconfirmed kinds and 0 confirmed connections**. Generation used an isolated, read-only copy of the active mapping and its installed channel catalogue, the ISA-95 hierarchy and the installed ONT-001 representations. The synthetic fixture uses ISA-88. The online plant configuration and mapping were not edited.

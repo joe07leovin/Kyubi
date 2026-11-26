@@ -522,7 +522,7 @@
         "transforms": [
           {
             "type": "script",
-            "code": "\towner = self.custom.owner\n\tlabels = self.custom.labels\n\tfacts = []\n\tfor edge in value:\n\t    if edge['from'] == owner:\n\t        direction, other = 'forward', edge['to']\n\t    elif edge['to'] == owner:\n\t        direction, other = 'back', edge['from']\n\t    else:\n\t        continue\n\t    key = edge['kind'] + '_' + direction\n\t    verb = labels[key] if key in labels else labels['other_' + direction]\n\t    facts.append(verb + ' ' + other.rsplit('/', 1)[-1])\n\treturn '\\n'.join(facts) if facts else 'Not connected yet'"
+            "code": "\towner = self.custom.owner\n\tlabels = self.custom.labels\n\tfacts = []\n\tfor edge in value:\n\t    if edge['from'] == owner:\n\t        direction, other = 'forward', edge['to']\n\t    elif edge['to'] == owner:\n\t        direction, other = 'back', edge['from']\n\t    else:\n\t        continue\n\t    verb = edge[direction] or labels['other_' + direction]\n\t    verb = verb[:1].upper() + verb[1:]\n\t    facts.append(verb + ' ' + other.rsplit('/', 1)[-1])\n\treturn '\\n'.join(facts) if facts else 'Not connected yet'"
           }
         ]
       }

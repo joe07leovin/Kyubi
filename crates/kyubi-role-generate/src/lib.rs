@@ -197,6 +197,12 @@ pub fn views(config: &Path) -> anyhow::Result<Views> {
     .with_relations(relations)
     .with_kinds(&kinds)
     .with_parents(parents);
+    for edge in &mut views.relations {
+        if let Some(link) = declared.get(&edge.kind) {
+            edge.forward = Some(link.forward.clone());
+            edge.back = Some(link.back.clone());
+        }
+    }
     views.representation_folder = channels
         .ontology
         .as_ref()

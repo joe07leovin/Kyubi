@@ -1,0 +1,19 @@
+name = "perspective-site-project"
+version = "1.0.0"
+licence = "Apache-2.0"
+description = "Site-named read-only Perspective project with the process overview as its home page."
+
+[views]
+site = 1
+
+[[file]]
+template = "project.json"
+out = "project.json"
+
+[[file]]
+template = "pages.json"
+out = "com.inductiveautomation.perspective/page-config/config.json"
+
+[[file]]
+template = "page-resource.json"
+out = "com.inductiveautomation.perspective/page-config/resource.json"

@@ -123,6 +123,10 @@ pub struct Relation {
     pub to: String,
     /// What the relation is.
     pub kind: String,
+    /// Forward wording from the selected context schema.
+    pub forward: Option<String>,
+    /// Reverse wording from the selected context schema.
+    pub back: Option<String>,
     /// The `from` machine's `xid`.
     pub from_xid: String,
     /// The `to` machine's `xid`.
@@ -253,6 +257,8 @@ impl Views {
             .into_iter()
             .filter_map(|(from, to, kind)| {
                 Some(Relation {
+                    forward: None,
+                    back: None,
                     from_xid: xid(&from)?,
                     to_xid: xid(&to)?,
                     from,
