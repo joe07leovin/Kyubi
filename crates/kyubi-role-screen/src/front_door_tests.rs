@@ -4482,6 +4482,7 @@ fn a_schema_change_reaches_the_next_tags_look_without_a_restart() {
         view.levels.iter().map(|l| l.column.clone()).collect()
     };
     let before = levels(&tag_pattern(&ports, None, api::TagShow::All));
+    let before_revision = ports.prepared().unwrap().view;
     let mapping = mapping_bytes(&config);
     ports
         .apply_schema(
@@ -4499,6 +4500,11 @@ fn a_schema_change_reaches_the_next_tags_look_without_a_restart() {
     );
     let after = levels(&tag_pattern(&ports, None, api::TagShow::All));
     assert_ne!(after, before, "the new schema's levels, without a restart");
+    assert_ne!(
+        before_revision,
+        ports.prepared().unwrap().view,
+        "a review made under the previous schema must have a different revision"
+    );
     // The new schema's place levels, in its order.
     let schema = kyubi_collector::workspace::load(&config)
         .unwrap()
@@ -5161,6 +5167,44 @@ fn a_document_that_cannot_be_sealed_now_waits_with_why_and_is_tried_again_after_
     std::fs::remove_file(&log_dir).unwrap();
     let kept = shown(&door, &version);
     assert_eq!(kept.name, "example-wait.plcopen.xml");
+}
+
+#[test]
+fn unchanged_mapping_reuses_the_prepared_rows_and_a_base_only_change_replaces_them() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    let absent = ports.prepared().unwrap();
+    assert!(Arc::ptr_eq(&absent, &ports.prepared().unwrap()));
+    let store = kyubi_collector::state::store(&config);
+    std::fs::create_dir_all(store.parent().unwrap()).unwrap();
+    std::fs::write(&store, []).unwrap();
+    let empty = ports.prepared().unwrap();
+    assert!(absent.rows.is_empty() && empty.rows.is_empty());
+    assert_ne!(absent.base, empty.base);
+    assert_ne!(absent.view, empty.view);
+    assert!(Arc::ptr_eq(&empty, &ports.prepared().unwrap()));
+}
+
+#[test]
+fn changing_only_the_configured_source_invalidates_the_mapping_review() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let text = std::fs::read_to_string(&config).unwrap();
+    let policy: toml::Value = toml::from_str(kyubi_config::installed_sources::DEFAULTS).unwrap();
+    let pin = "0".repeat(64);
+    let write = |id: &str| {
+        std::fs::write(&config, format!(
+            "{text}\n[[source]]\nid='{id}'\nadapter='fixture'\nversion='1'\ndigest='{pin}'\nenabled=false\nchannels=[]\npolicy={policy}\n[source.settings]\nadapter='fixture'\nvalues={{}}\n"
+        )).unwrap();
+    };
+    write("source-a");
+    let ports = ports(&config);
+    let before = ports.prepared().unwrap();
+    write("source-b");
+    let after = ports.prepared().unwrap();
+    assert_eq!(before.base, after.base);
+    assert_ne!(before.view, after.view);
 }
 
 /// Wait until `job` says it has ended.
