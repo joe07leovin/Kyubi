@@ -60,3 +60,19 @@ Gate: queued on the mini through coord `queue/audit.txt`; fmt/Clippy/architectur
 Tutorial: `docs/tutorials/update-downloads.md`, real copied CLI plus loopback stalled TLS; no service, certificate trust, credentials or site data changed.
 Load/security: streaming slices bounded by buffer policy; queue capacity checked against runtime representability; stalled I/O retains its lease; malformed policy, excess bytes, bad signature and injected storage-full refuse. Unit fixtures own and join their servers/processes.
 Limits: native focused execution is macOS; other platforms are covered by portable code/tests but not executed for N14. Download cleanup can remain pending behind an uninterruptible OS operation; active program remains intact.
+
+
+## N14 mini repair — local preflight, then fresh mini result
+
+- Integrated `origin/main` at `23f2d429` before this repair; all main changes retained.
+- The architecture inventory still exempted `update/fetch.rs` after storage ownership moved
+  out of that file. Removed that obsolete entry (the allowed plain-writer list shrinks);
+  the guard and its assertions are unchanged.
+- The unknown-key regression used TOML index assignment for a key that was absent, so the
+  fixture panicked before calling the parser. It now inserts that key through the table API;
+  the assertion still requires the complete malformed policy to be refused. No assertion,
+  production limit, parser behavior, download deadline or durability rule was relaxed.
+- Local preflight PASS: `cargo +1.99.1 fmt --check -p kyubi-host -p kyubi-connectors`;
+  `cargo clippy --locked --all-targets -p kyubi-host -p kyubi-connectors -- -D warnings`
+  finished successfully (5m 16s), pinned toolchain, existing target, two jobs, incremental off.
+  Runtime settings and architecture tests remain queued on the mini; no Rust tests ran locally.

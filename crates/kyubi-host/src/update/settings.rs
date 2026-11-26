@@ -269,7 +269,11 @@ mod tests {
             );
         }
         let mut bad = shipped.clone();
-        bad["fetch"]["surprise"] = toml::Value::Integer(1);
+        bad.get_mut("fetch")
+            .unwrap()
+            .as_table_mut()
+            .unwrap()
+            .insert("surprise".into(), toml::Value::Integer(1));
         assert!(Settings::parse(&toml::to_string(&bad).unwrap()).is_err());
         let mut bad = shipped.clone();
         bad["fetch"]["connect_ms"] = bad["fetch"]["total_ms"].clone();
