@@ -36,3 +36,12 @@ AFFECTED RUN PASSED: base origin/main, 133 crates, head 4f171b42
 ## 2026-11-25 22:29 PUSHED main-work/audit-n11 fbf4b1f9
 - Test-only baseline for persisted document admission after restart: with one stored version and a one-document budget, a second upload must be refused before storing its bytes or receipt.
 - Queued on the mini for fail-before evidence. The N10 fix remains local pending its own failing regression run.
+
+## 2026-11-26 00:18 START main-work/audit-n10
+- Old-code regression at 62d8a876 is queued on the mini. It checks that a schema change updates the mapping review digest even when the CSV bytes stay identical.
+- Windows cargo check passed for local fix b12942a5. Its push and COMPLETE report await the regression failure on the mini.
+
+## 2026-11-26 00:18 COMPLETE main-work/fs-split 4f171b42
+- The six coupling fixes include an architecture test for each rule. The mini recorded the following line in /tmp/kyubi-coupling.log.
+- AFFECTED RUN PASSED: base origin/main, 133 crates, head 4f171b42
+- GitHub coord includes the original runner commits fa930898 and d71be5f6. Linux build proof remains outstanding.
