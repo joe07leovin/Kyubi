@@ -174,3 +174,7 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 
 ## 2026-11-26 17:00 START main-work/hashi-cross-site-rule
 - Taking pilot step 19. Trace Hashi verified copies into a site-qualified supply/demand rule, replay and a one-day ticket. N10 and N11 remain queued.
+
+## 2026-11-26 START codex/pilot-walk-ontology
+- Taking the plant and business ontology extension and per-step acceptance checks before continuing Hashi.
+- N10's combined train: AFFECTED RUN FAILED: base origin/main, 128 crates, head 9d4eab22. First panic in kyubi-host/src/update/fetch_tests.rs:360:9 (connection closed before message completed). Individual N10 and N11 results pending.
