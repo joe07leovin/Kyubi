@@ -82,3 +82,7 @@
 
 ## 2026-11-26 11:06 COMPLETE main-work/ux-sign-in a12510d3
 - Includes the compact-header contrast and screenshot fixes and current main. Queued on the mini.
+
+## 2026-11-26 12:40 START main-work/ux-compact-header 93724f39 screenshot review
+- Captured and reviewed all 11 views from passing mini run af6621be (same Git tree as header 7608d1ef). Both Cypress specs passed, 38 design-system cases and 11 header cases. Original images are 2732 by 1536 from a 1366 by 768 viewport at 2x, committed beside the mock.
+- The Schemas tab showed the disposable engine's unsupported response. Requeued with the existing schema contract fixture and an assertion that waits for the list. Header COMPLETE awaits that replacement.
