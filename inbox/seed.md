@@ -93,3 +93,7 @@
 
 ## 2026-11-26 12:16 COMPLETE main-work/audit-n13 00f0114a
 - Merged origin/main and retained the large stdout regression fixture using the portable shell timestamp from main. Kept both lane reports. queued on the mini.
+
+## 2026-11-26 12:29 START live multi-kind proof preparation main-work/ontology-driven-views 61658c4d
+- Current main incorporated. Pack covers 150 seed kinds, 79 signal meanings and two licence-cleared symbols. Native generator stages per-kind Perspective resources, with instance selection and read-only tag bindings. Added inheritance, held-symbol, site faceplate override, 55-member, hostile-input and meaning-change tests.
+- queued on the mini. Gateway readback still shows only the earlier proof-tank01. Exact live resources require owner approval before publication; live proof remains open.
