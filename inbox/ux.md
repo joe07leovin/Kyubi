@@ -118,3 +118,8 @@ Mini result for main-work/ux-source-connect 2126ec08 (2.8 minutes). AFFECTED RUN
 
 ## 2026-11-26 19:41 START owner review source-connection follow-up
 - Merged main with source connection into the owner-review branch. Fixing refusal punctuation and empty discovery columns, with targeted tests and screenshots on the mini.
+
+## 2026-11-26 20:10 COMPLETE main-work/ux-owner-review-1126 d0355db1
+- Fixed both source-connection findings, the four failing Cypress cases and the outlier evidence layout. Merged origin/main. Targeted typecheck, lint and Vitest passed.
+- Mini passed 09987760 in train-20261126-195257, 18 affected crates, 51/51 Cypress checks. Filed the mini captures beside the compact-header and source-connection designs.
+- d0355db1 is queued on the mini with the final discovery framing and outlier row spacing. The kind-proposals takeover follows a green result.
