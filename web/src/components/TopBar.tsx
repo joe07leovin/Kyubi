@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { StatusBadge } from './StatusBadge';
+import type { ReactNode, Ref } from 'react';
 import { Brand } from './Brand';
 import { Icon } from './Icon';
 import { tone } from './State';
@@ -14,7 +15,7 @@ export interface Crumb {
  * The frame's one top row, the watch case: Kyubi (home) above the rail, where you are, this
  * box's name and Ask. Who is viewing, the theme and Log out live in Settings.
  */
-export function TopBar({ crumb, box, askOpen, onAsk, noticesOpen, onNotices, faultCount, warningCount, toast }: { readonly crumb: readonly Crumb[]; readonly box: string | null; readonly askOpen: boolean; readonly onAsk: () => void; readonly noticesOpen: boolean; readonly onNotices: () => void; readonly faultCount: number; readonly warningCount: number; readonly toast?: ReactNode }) {
+export function TopBar({ tabsRef, connection, crumb, box, askOpen, onAsk, noticesOpen, onNotices, faultCount, warningCount, toast }: { readonly tabsRef?: Ref<HTMLDivElement>; readonly connection?: 'offline' | 'stale' | 'live' | null; readonly crumb: readonly Crumb[]; readonly box: string | null; readonly askOpen: boolean; readonly onAsk: () => void; readonly noticesOpen: boolean; readonly onNotices: () => void; readonly faultCount: number; readonly warningCount: number; readonly toast?: ReactNode }) {
   const hasFault = faultCount > 0;
   const hasWarning = warningCount > 0;
   return (
@@ -27,7 +28,9 @@ export function TopBar({ crumb, box, askOpen, onAsk, noticesOpen, onNotices, fau
           ))}
         </ol>
       </nav>
+      <div className="page-tabs" ref={tabsRef} />
       <div className="top-right">
+        {connection === undefined || connection === null ? null : <StatusBadge tone={connection === 'live' ? 'ok' : connection === 'offline' ? 'fault' : 'warn'} label={en.shell.connection[connection]} />}
         {box === null ? null : <span className="mono" title={en.shell.box}>{box}</span>}
         <button type="button" id="notifications-toggle" className="linkish notification-bell" aria-expanded={noticesOpen} aria-label={en.notifications.title} aria-describedby={hasFault || hasWarning ? "notifications-summary" : undefined} onClick={onNotices}>
           <Icon name="bell" />
