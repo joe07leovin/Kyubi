@@ -2308,9 +2308,7 @@ fn file_saves_dates_and_hex_have_one_home() {
         "kyubi-config/src/packages.rs",
     ];
     // Files that still write a file plainly, with why; the list may only shrink.
-    const PLAIN_WRITES: [&str; 7] = [
-        // a download streamed to its own new file, checked before it is moved into place
-        "kyubi-host/src/update/fetch.rs",
+    const PLAIN_WRITES: [&str; 6] = [
         // the OPC UA client's lock file (created, never holding data)
         "kyubi-connectors/src/opcua/insecure.rs",
         // the conformance harnesses' control files for the process they drive
