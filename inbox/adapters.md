@@ -71,3 +71,7 @@
 - Slice 1: exercise five distinct simulator rules from Ask sentences through review and approval, using the existing compiler and live evaluator. Cover hostile proposals and bounded input.
 - Slice 2: deliver their sealed results to a database and compare them with a seven-day replay over identical inputs, including duplicate delivery and interruptions.
 - Slice 3: measure the existing 5% change workload against the 250 ms p99 target, optimize measured costs and check deterministic results under load. Queue red and green revisions for mini evidence and record outstanding measurements.
+
+## 2026-11-26 00:21 START check/m1-ask-triggers-red 0b196924
+- Queued the fail-before contract on the mini. The local HTTP provider fixture checks the actual constrained schema for five supported triggers; the existing path removes edge and hysteresis triggers.
+- Please run red revisions individually, since a later green branch contains the fix.
