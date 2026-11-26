@@ -81,3 +81,6 @@
 ## 2026-11-26 12:13 START representation pack and Perspective proof; mini repairs first
 - Merging origin/main and fixing the SQL row-count test, generated retention defaults and sector-pack merge conflict before new representation work. The accepted train passed the earlier generator commit.
 - Then continue representation data, generic views and live multi-kind proof.
+
+## 2026-11-26 12:14 COMPLETE main-work/sql-destination-batching 64eddecf
+- Merged origin/main, retained both SQL profile contracts, fixed SQLite COUNT decoding as i64. queued on the mini.
