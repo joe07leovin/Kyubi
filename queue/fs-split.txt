@@ -1,2 +1,1 @@
-main-work/parquet-output
 main-work/audit-n10
