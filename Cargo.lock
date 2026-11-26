@@ -2814,6 +2814,7 @@ dependencies = [
  "toml",
  "tower",
  "tracing",
+ "url",
  "zeroize",
 ]
 

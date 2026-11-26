@@ -17,7 +17,7 @@ const SUBJECT: &str = "opaque-account";
 const KEY: &[u8] = include_bytes!(
     "../../../kyubi-iec104/src/tests/fixtures/identity-made-before-rsa-0.10/own/private/key.der"
 );
-fn name(s: &str) -> Name {
+pub(super) fn name(s: &str) -> Name {
     Name::new(s).unwrap()
 }
 fn time() -> Time {
@@ -26,12 +26,12 @@ fn time() -> Time {
         monotonic_ms: 1,
     }
 }
-struct Fixture {
+pub(super) struct Fixture {
     signer: RsaKeyPair,
     keys: Vec<u8>,
 }
 impl Fixture {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let signer = RsaKeyPair::from_pkcs8(KEY)
             .or_else(|_| RsaKeyPair::from_der(KEY))
             .unwrap();
@@ -61,7 +61,7 @@ impl Fixture {
             .unwrap();
         format!("{signed}.{}", URL_SAFE_NO_PAD.encode(signature))
     }
-    fn token(&self, nonce: &str, change: impl FnOnce(&mut Value)) -> String {
+    pub(super) fn token(&self, nonce: &str, change: impl FnOnce(&mut Value)) -> String {
         let mut claims =
             json!({"iss":ISSUER,"sub":SUBJECT,"aud":CLIENT,"exp":1010,"iat":990,"nonce":nonce});
         change(&mut claims);
@@ -70,7 +70,7 @@ impl Fixture {
             &claims.to_string(),
         )
     }
-    fn verifier(&self, change: impl FnOnce(&mut Policy)) -> Verifier {
+    pub(super) fn verifier(&self, change: impl FnOnce(&mut Policy)) -> Verifier {
         let mut p = policy();
         change(&mut p);
         let keys = p
@@ -81,7 +81,7 @@ impl Fixture {
         Verifier::capture(p, keys, &settings(), 0).unwrap()
     }
 }
-fn settings() -> Settings {
+pub(super) fn settings() -> Settings {
     let mut s = Settings::bundled().unwrap();
     s.identities.clear();
     s.roles.clear();
@@ -89,7 +89,7 @@ fn settings() -> Settings {
         .insert(name("shift-reviewer"), vec![kyubi_engine_api::Group::Look]);
     s
 }
-fn policy() -> Policy {
+pub(super) fn policy() -> Policy {
     let mut p = Policy::bundled().unwrap();
     p.providers.push(Provider {
         id: name("work"),

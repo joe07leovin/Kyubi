@@ -1,6 +1,8 @@
 //! Work-account ID-token verification for an OIDC code-flow callback, not API bearer auth.
 //! The front-door adapter verifies identity; existing role grants and engine audit/approval
 //! boundaries still decide what an authenticated person may do. No HTTP or key discovery here.
+/// Browser-bound authorization-code coordinator; transport and session issuance stay injected.
+pub mod flow;
 mod policy;
 mod token;
 use crate::settings::Settings;
@@ -30,6 +32,9 @@ pub enum Refused {
     /// Signature or required identity claims are invalid.
     #[error("Work-account token was not accepted")]
     Token,
+    /// The one-use token exchange did not complete; start a new sign-in, never retry the code.
+    #[error("Work-account code exchange did not complete")]
+    Exchange,
     /// This issuer/subject has no reviewed local role binding.
     #[error("Work account has no role at this site")]
     Unmapped,
@@ -183,6 +188,12 @@ impl Verifier {
             until_ms,
             checks: AtomicUsize::new(0),
         })
+    }
+    fn cancel(&self, challenge: &Challenge) {
+        if let Ok(mut pending) = self.challenges.lock() {
+            let hash: [u8; 32] = Sha256::digest(challenge.nonce().as_bytes()).into();
+            pending.remove(&hash);
+        }
     }
     fn fresh(&self, now_ms: u64) -> Result<(), Refused> {
         if now_ms < self.captured_ms || now_ms >= self.until_ms {

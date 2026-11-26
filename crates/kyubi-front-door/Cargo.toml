@@ -11,6 +11,7 @@ test-support = ["kyubi-core/test-support", "dep:async-trait", "dep:kyubi-schema-
 # Already locked through rustls / HTTP auth; ID-token signature verification and JOSE encoding.
 ring = "0.17"
 base64 = "0.22"
+url.workspace = true
 kyubi-fs.workspace = true
 kyubi-adapter-contract.workspace = true
 kyubi-credentials.workspace = true

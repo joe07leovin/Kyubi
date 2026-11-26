@@ -6,9 +6,9 @@ one sign-in attempt. The local access list still decides what the visitor can do
 An email address or a provider's group named “admin” grants nothing by itself.
 
 This first piece is the verification boundary, not a browser login. Existing local
-sign-in is unchanged. No ID token is accepted as an API bearer credential. The next
-piece must exchange an authorization code, bind the callback to its browser and issue
-a local session before the sign-in screen can use it.
+sign-in is unchanged. No ID token is accepted as an API bearer credential. The code-flow coordinator exchanges an authorization code and binds its callback to
+one browser. Trusted network transport, local session issuance and the screen handoff
+must still be composed before the sign-in screen can use it.
 
 On the build host, run the signed-token simulator checks from this checkout:
 
