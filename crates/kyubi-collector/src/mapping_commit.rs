@@ -400,16 +400,26 @@ pub fn verify_active(store: &Path) -> anyhow::Result<()> {
         return Ok(());
     };
     let revision = mapping_bundle::revision_digest(store, &name)?;
-    let audit = mapping_history::last(&mapping_history::dir_beside(store))?;
     let mapping_digest = if revision.is_none() {
         head_digest(store)?
     } else {
         String::new()
     };
+    verify_captured(store, &name, &mapping_digest, revision.as_deref())
+}
+
+/// Verify a captured bundle against its independently sealed history.
+pub(crate) fn verify_captured(
+    store: &Path,
+    name: &str,
+    mapping_digest: &str,
+    revision: Option<&str>,
+) -> anyhow::Result<()> {
+    let audit = mapping_history::last(&mapping_history::dir_beside(store))?;
     kyubi_config::workspace_snapshot::verify_provenance(
-        &name,
-        &mapping_digest,
-        revision.as_deref(),
+        name,
+        mapping_digest,
+        revision,
         audit
             .as_ref()
             .and_then(|change| change.sealed_bundle())

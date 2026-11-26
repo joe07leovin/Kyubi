@@ -101,3 +101,6 @@ Limits: native focused execution is macOS; other platforms are covered by portab
 
 ### N17 post-pass main integration — 2026-11-26
 Reviewer 15:50 reports N17 passed on the mini. Merged current main 67708d28; the sole conflict was the N14/N17 Result append, resolved by retaining both sections and their evidence. No production code or assertions changed by the resolution. Local scoped fmt and all-target Clippy passed for the twelve changed crates (4m31s). Main then advanced to 8e93fe7b with only UI/capture/result files; merged that too, with no candidate web change or Rust input change. Post-merge preflight is recorded in the audit inbox; fresh integration proof remains queued, not yet green.
+
+### N17 updater-fixture integration — 2026-11-26
+Integrated main 3ebfefd6 including updater fixture repair 838837a8 (reviewer reports 50/50 rounds). The sole conflict appends N17 queue-policy tests and main N11 document-scan tests: retain both modules with independent cfg(test) gates. No assertion, production limit or deadline changed in this resolution. Local changed-crate light preflight and fresh mini submission are recorded in the audit inbox; prior failed result is not relabelled green.
