@@ -133,3 +133,6 @@ Merged main 02928701, repeated locked metadata, fmt and SQL sink all-target Clip
 
 ## 2026-11-26 17:26 COMPLETE main-work/audit-n13 96c4594f
 The isolated views run exposed the same HTTP fixture panic on two additional paths. Completed the local test server behavior: incomplete requests are discarded and valid paths without a release file receive HTTP 404. The downloader must still fetch the right file to pass. Retains the closed-port fixture repair. Merged main; host, FS and connector fmt and all-target Clippy passed. Queued on the mini.
+
+## 2026-11-26 17:28 COMPLETE main-work/ontology-driven-views ec60bcc6 red-check repair
+The isolated 843a3da9 run again passed the three targeted regressions. The shared HTTP fixture panicked in two other download tests at fetch_tests.rs:316 and :261, before the audit fix was available on this branch. Copied only the two repaired test fixtures from audit-n13 and merged current main. Local fmt and all-target Clippy passed across all five affected repair crates. Queued on the mini; four staged proof views retain their reviewed manifest digest.
