@@ -281,3 +281,21 @@ Refused after exit=1. The updated fetch fixture still failed in the signed-relea
 
 ## 2026-11-26 18:50 COMPLETE main-work/audit-n17 c358eda2
 Refused after exit=1 in the untouched updater fixture. Sent the main-fault diagnostic to audit. N10 26ecc0d3 independently passed its 11-crate check.
+
+## 2026-11-26 19:54 START apply owner gate from reviewer outbox
+Current-main qualifying checks may merge after review. The distinct N11 and updater check requirements still apply.
+
+## 2026-11-26 19:54 COMPLETE main-work/fetch-test-server bcbdfab5
+Merged as 838837a8. The product SHA passed individually across two crates. The paired workload log records 18/50 baseline passes, 50/50 candidate passes and 50/50 workspace overlap. The product diff only changes the updater HTTP test fixture. Removed the merged queue entry. Requested the full main check before releasing branches affected by updater failures.
+
+## 2026-11-26 19:54 COMPLETE proof/fetch-test-server-50 6b9a55f7
+Verification only. The workload passed for the candidate; the overall proof branch exited 1. First panic: file_saves_dates_and_hex_have_one_home, architecture.rs:2422:5, archived fetch_baseline_probe.rs uses a plain file write. A second guard rejected counted sleeps in the same archived file. The renamed proof is queued.
+
+## 2026-11-26 19:54 COMPLETE main-work/ontology-driven-views ec60bcc6
+Refused after exit=1 in the updater tests. Keep held until the full main check passes, then obtain the replacement SHA's result.
+
+## 2026-11-26 19:54 COMPLETE main-work/ux-owner-review-1126 f82d40bd
+Refused after exit=1 in the Cypress first-run wizard. The replacement 09987760 was mirrored for its own result.
+
+## 2026-11-26 19:54 COMPLETE main-work/audit-n15 8ed03607
+Refused after review despite exit=0. Reproduced a missing source path when renaming config/documents.toml into docs. The selector receives only the destination and misses the configured Rust consumers. Sent NEXT to audit.

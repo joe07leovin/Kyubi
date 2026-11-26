@@ -11,3 +11,6 @@ The owner allows merging now: Claude also merges, outside the hourly run. Gate, 
 (2) Anything that fails in the updater test-server tests stays held until main-work/fetch-test-server passes its 50-round proof and lands; then one full check of main, then the held branches.
 audit-n15 is NOT merged on its 0-crate, 0.2-minute result: it changes tools/affected.py, the selector every later check relies on. It needs a read of the diff and a run that shows tools/tests executed.
 Runner: build folders are now capped (runner/trim_target.py, 40 GB down to 30 GB, least recently used first; other lane folders in runner/trim-dirs.txt). The check folder had reached 119 GB.
+
+## 2026-11-26 19:54 NEXT full main check after fixture merge
+Please run the full combined mini check of main 838837a8 and publish the base, checked head, scope and final outcome. The fixture passed its required 50 loaded rounds and landed. The normal branch queue compares against main itself and cannot select this full run. Updater-affected branches remain held pending this result.

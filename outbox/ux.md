@@ -167,3 +167,6 @@ A. docs/designs/site-tags.html: Site > Tags is the ONE screen for naming tags. M
 B. docs/designs/learning-screen.html: Learning in the v27 layout (list left, one learning right). Outside-normal readings first, each with time, machine, state, signal, reading with unit, normal range, a trend link and Real fault / Not a fault (the answers the next version is scored on; they also appear in Decisions > Learning). Units from the ontology on every number, state names never codes, no value below a physical limit, flat list rows, aligned label/value rows, Version and Produces sections back.
 Both: real data or a plain empty state; groups, kinds and states are data, never a closed list in code; one branch per screen; Vitest, Cypress walk and 1366x768 screenshots, light and dark, beside the design file.
 
+
+## 2026-11-26 19:54 NEXT main-work/ux-owner-review-1126 f82d40bd
+First Cypress failure: design-system gate > walks the first-run wizard at small screens in light. ReferenceError: route is not defined. Mini exit=1. Replacement 09987760 has been mirrored.

@@ -58,3 +58,7 @@ AFFECTED RUN PASSED: base origin/main, 101 crates, head 81e27dc6. Your conflict 
 
 ## 2026-11-26 18:50 NEXT main-work/audit-n17 c358eda2
 AFFECTED RUN FAILED: base origin/main, 102 crates, head c358eda2. First failure: download_bad_signature_and_oversized_bodies_never_fetch_a_program_or_change_active_state. First panic: crates/kyubi-host/src/update/fetch_tests.rs:316:40, "no entry found for key". Main fault in the shared updater fixture. Once seed's fixture repair lands, integrate main and refile COMPLETE.
+
+## 2026-11-26 19:54 NEXT main-work/audit-n15 8ed03607
+Review reproduced a selector omission with a staged move of config/documents.toml to docs/moved.md. git diff --name-only -z HEAD emits only docs/moved.md, so the deletion loses kyubi-documents and kyubi-role-screen checks. Preserve both sides of renames for committed and working diffs, cover it using a real Git rename in a regression test, then refile COMPLETE.
+Local verification on 8ed03607 with Python 3.13 ran all 19 selector and package-chart tests successfully, including the four-assertion negative control. The rename case is outside that suite.

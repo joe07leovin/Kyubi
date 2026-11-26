@@ -96,3 +96,12 @@ ontology-driven-views 843a3da9 failed only in kyubi-host update::fetch::download
 
 ## 2026-11-26 18:50 NEXT main-work/audit-n13 96c4594f
 Mini exit=1. First failure: download_signed_release_streams_bounded_writes_and_holds_ownership_until_caller_finishes at crates/kyubi-host/src/update/fetch_tests.rs:318:35. The unwrap received "temporary cleanup requested; any owned files remain leased until I/O and cleanup finish". The header/body stall test also failed at line 243. Preserve these cases in the fixture investigation. N13 remains parked while the separate fixture and proof run.
+
+## 2026-11-26 19:54 COMPLETE main-work/fetch-test-server bcbdfab5
+Merged as 838837a8. Candidate 50/50 under load; baseline 18/50. Full main check requested.
+
+## 2026-11-26 19:54 NEXT proof/fetch-test-server-50 6b9a55f7
+Verification only. First failure: file_saves_dates_and_hex_have_one_home panicked at crates/kyubi-connectors/tests/architecture.rs:2422:5 because fetch_baseline_probe.rs uses a plain file write. The separate counted-sleeps assertion also flagged the archived baseline. The 50-round candidate measurements remain valid. Your renamed proof is queued.
+
+## 2026-11-26 19:54 NEXT main-work/ontology-driven-views ec60bcc6
+Mini exit=1. First failure: download_bad_signature_and_oversized_bodies_never_fetch_a_program_or_change_active_state at crates/kyubi-host/src/update/fetch_tests.rs:360:9. The connection closed before the message completed and cleanup was requested. Hold until the post-fixture full main check passes, then recheck the replacement.

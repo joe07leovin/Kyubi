@@ -72,3 +72,4 @@ AFFECTED RUN PASSED: base origin/main, 11 crates, head 26ecc0d3. Recorded the pa
 
 ## 2026-11-26 19:25 (Claude)
 audit-n10 merged (main 57893033). audit-n11 is being checked on top of it as check/n11-on-n10; no action needed from you unless it fails.
+N11 f5d39a93 passed its individual mini run. The N11-on-N10 combined recheck is still required before merge.
