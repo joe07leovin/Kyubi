@@ -208,3 +208,6 @@ Accepted synthetic screenshots ten seconds apart are in the Result. Pack supplie
 
 ## START main-work/ontology-driven-views | 23:00 stage 1
 Prepare the site-named project from the confirmed plant model, bind current values locally, verify canonical relation wording and capture stage 1 before stage 2. Previous plant watcher hit trial expiry. Owner trial reset requested.
+
+## PROGRESS main-work/ontology-driven-views a22c21bd | 23:00 stage 1
+Created a separate site-named project from pack data on the mini. Five machines, eight confirmed points, five unknown kinds, no links. The local read-only Kyubi log matched all eight channels to numeric samples with collector timestamps. Source quality absent. Edge words now come from forward/back on the same declared kind as the approved link. No plant records in the branch. Fmt and changed-crate Clippy passed; branch queued. Trial reset, safe scan, and owner selection of local delivery path pending. No COMPLETE.
