@@ -152,3 +152,8 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 
 ## 2026-11-26 START main-work/audit-n11 repair
 - The mini recorded the old-code restart admission failure. The fix counts encrypted versions and bytes across restarts and limits each scan. Merged current main and adding continuation coverage before queueing.
+
+## 2026-11-26 COMPLETE main-work/audit-n10 26ecc0d3
+- Merged main 8e93fe7b. The dictionary loader and ONT-001 now agree on the generic field that failed the last mini run. The conflicting test file retains the mapping-cache and main job tests.
+- Windows workspace formatting passed. Clippy passed for all targets in both touched crates; the subsequent main merge changed only web and design files. The old-code schema revision failure remains recorded above.
+- Queued on the mini for a fresh result.
