@@ -399,6 +399,7 @@ impl Look for FakeEngine {
             | LookQuery::Readings { .. }
             | LookQuery::Measures { .. }
             | LookQuery::Relationships { .. }
+            | LookQuery::KindProposals {}
             | LookQuery::LinkProposals {}
             | LookQuery::LinkDraft { .. }
             | LookQuery::Machines { .. }

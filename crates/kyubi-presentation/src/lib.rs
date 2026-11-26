@@ -4,6 +4,8 @@
 
 /// Terminal-independent appearance document shared by file and form consumers.
 pub mod appearance;
+#[cfg(feature = "arrow")]
+pub mod arrow;
 
 /// Failure while validating presentation.
 #[derive(Debug, thiserror::Error)]

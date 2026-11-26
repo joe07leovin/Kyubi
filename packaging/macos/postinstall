@@ -64,7 +64,20 @@ if [ ! -e "{settings}/kyubi.toml" ]; then
     id=$(scutil --get LocalHostName 2>/dev/null || hostname -s)
     id=$(printf '%s' "$id" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9-' '-' | cut -c1-64 | sed 's/^-*//; s/-*$//')
     [ -n "$id" ] || id=edge
-    sed "s/{edge_id}/$id/" "{program}/kyubi.toml.template" > "{settings}/kyubi.toml"
+    if [ -z "${KYUBI_SECTOR_PACKS+x}" ]; then
+        KYUBI_SECTOR_PACKS=""
+        for marker in "{program}"/sector-choice/*; do
+            [ -f "$marker" ] && KYUBI_SECTOR_PACKS="$KYUBI_SECTOR_PACKS $(basename "$marker")"
+        done
+    fi
+    candidate=$(mktemp "{settings}/.kyubi.toml.XXXXXX")
+    trap 'rm -f "$candidate"' EXIT
+    sed "s/{edge_id}/$id/" "{program}/kyubi.toml.template" > "$candidate"
+    if [ -n "${KYUBI_SECTOR_PACKS:-}" ]; then
+        sudo -u {user} env KYUBI_SECTOR_PACKS="$KYUBI_SECTOR_PACKS" python3 -EsB "{program}/ontology/site_packs.py" --site "{data}/ontology" setup >> "$candidate"
+    fi
+    mv "$candidate" "{settings}/kyubi.toml"
+    trap - EXIT
     chown {user}:{user} "{settings}/kyubi.toml"
     chmod 0640 "{settings}/kyubi.toml"
 fi

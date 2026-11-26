@@ -88,6 +88,14 @@ impl PackageWitness {
         })
     }
 
+    /// Open a fixture before measuring lease requests. The handshake grants no lease.
+    #[cfg(feature = "test-support")]
+    pub async fn ready_for_test(mut self) -> Result<Self, WitnessError> {
+        let live = self.start().await?;
+        *self.live.get_mut() = Some(live);
+        Ok(self)
+    }
+
     async fn start(&self) -> Result<Live, WitnessError> {
         let s = &self.settings;
         let bytes = tokio::fs::read(&s.executable)

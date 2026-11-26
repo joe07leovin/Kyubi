@@ -47,6 +47,13 @@ struct File {
     /// The generic package a vendor profile ships in; not shown.
     #[serde(default, rename = "profile")]
     _profile: Option<toml::Value>,
+    /// The edge schema the package maps to by default (docs/designs/output-mapping.md); read
+    /// by the output mapping, not shown here.
+    #[serde(default, rename = "edge_schema")]
+    _edge_schema: Option<String>,
+    /// What an output can carry; read by the output mapping, not shown here.
+    #[serde(default, rename = "target")]
+    _target: Option<toml::Value>,
 }
 
 /// Path data only: the SVG path command letters, digits, sign, dot, comma, space and exponent.
@@ -92,6 +99,8 @@ pub(crate) fn checked(
         suggested_for: Vec::new(),
         _packages: None,
         _profile: None,
+        _edge_schema: None,
+        _target: None,
     };
     if file.icon.len() > limits.paths.get() {
         return Err("more icon paths than icon_paths");

@@ -38,6 +38,7 @@ kyubi-wal.workspace = true
 kyubi-mapping-csv.workspace = true
 kyubi-sink-process.workspace = true
 serde.workspace = true
+rusqlite.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "signal", "time", "sync", "process", "io-util"] }
