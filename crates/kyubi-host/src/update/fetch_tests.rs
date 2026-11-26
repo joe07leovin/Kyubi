@@ -54,6 +54,10 @@ impl Server {
                             _ => break,
                         }
                     }
+                    // A cancelled download can close its connection before sending a request.
+                    if !request.ends_with(b"\r\n\r\n") {
+                        continue;
+                    }
                 }
                 let path = String::from_utf8_lossy(&request)
                     .split_whitespace()
@@ -83,6 +87,29 @@ impl Drop for Server {
         self.stop();
     }
 }
+#[test]
+fn a_cancelled_http_connection_is_never_dispatched_as_a_release_file() {
+    let (seen, requests) = mpsc::channel();
+    let mut server = Server::start(false, move |path, _, _| {
+        seen.send(path.to_owned()).unwrap();
+    });
+    let addr = server.base.strip_prefix("http://").unwrap();
+    {
+        let mut cancelled = TcpStream::connect(addr).unwrap();
+        cancelled.write_all(b"GET /partial").unwrap();
+    }
+    let mut client = TcpStream::connect(addr).unwrap();
+    client
+        .write_all(b"GET /complete HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        .unwrap();
+    assert_eq!(
+        requests.recv_timeout(Duration::from_secs(3)).unwrap(),
+        "/complete"
+    );
+    server.stop();
+    assert_eq!(*server.paths.lock().unwrap(), ["/complete"]);
+}
+
 fn hold(stop: &AtomicBool) {
     while !stop.load(Ordering::Acquire) {
         std::thread::sleep(Duration::from_millis(1));
