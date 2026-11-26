@@ -8,7 +8,7 @@ import { useEngine } from './engine';
 import { en } from '../strings/en';
 import { after, DeadlinePassed, sleep } from '../lib/timers';
 
-export type Outcome = { readonly kind: 'done' } | { readonly kind: 'refused'; readonly code: ErrorCode; readonly said?: string | null } | { readonly kind: 'unreachable' };
+export type Outcome = { readonly kind: 'done' } | { readonly kind: 'refused'; readonly code: ErrorCode; readonly reason?: string; readonly said?: string | null } | { readonly kind: 'unreachable' };
 
 /** What a refusal says: the engine's own sentence for a stated reason, else the word's. */
 export function refusedText(outcome: { readonly code: ErrorCode; readonly said?: string | null }): string {
@@ -16,7 +16,7 @@ export function refusedText(outcome: { readonly code: ErrorCode; readonly said?:
 }
 
 function failure(error: unknown): Outcome {
-  if (error instanceof Refused) { return { kind: 'refused', code: error.code, said: error.said }; }
+  if (error instanceof Refused) { return { kind: 'refused', code: error.code, said: error.said, ...(error.reason === null ? {} : { reason: error.reason }) }; }
   if (error instanceof DeadlinePassed) { return { kind: 'refused', code: 'timeout' }; }
   if (error instanceof Unreachable) { return { kind: 'unreachable' }; }
   return { kind: 'refused', code: 'unavailable' };
@@ -94,7 +94,7 @@ export async function change(client: Pick<Client, 'progress'>, submit: () => Pro
         throw error;
       });
       if (progress.state === 'complete') { return { kind: 'done' }; }
-      if (progress.state === 'failed') { return { kind: 'refused', code: progress.error }; }
+      if (progress.state === 'failed') { return { kind: 'refused', code: progress.error, ...(progress.reason === undefined ? {} : { reason: progress.reason }) }; }
       if (progress.state === 'running') { waiting.progress?.(progress.completed); }
       if (Date.now() + waiting.every_ms > deadline) { return { kind: 'refused', code: 'timeout' }; }
       await sleep(waiting.every_ms, waiting.signal).catch(() => { throw new Stopped(); });

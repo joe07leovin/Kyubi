@@ -433,6 +433,8 @@ impl<'a> Prefill<'a> {
         }
         let names: Vec<&str> = names.iter().map(AsRef::as_ref).collect();
         let own = names.last().copied().unwrap_or(tag_name);
+        let parent = names.iter().rev().nth(1).copied().unwrap_or_default();
+        let signal = crate::mapping_suggest::strip_parent_prefix(own, parent).unwrap_or(own);
         let t = &naming.data().targets;
         let mut guess = base;
         let mut object_found = false;
@@ -543,8 +545,8 @@ impl<'a> Prefill<'a> {
             guess.set(&t.member, property);
         }
         if guess.cell(&t.property).is_empty()
-            && let Some(found) = self.ontology.suggest_property(uom, own).or_else(|| {
-                split_tag(own)
+            && let Some(found) = self.ontology.suggest_property(uom, signal).or_else(|| {
+                split_tag(signal)
                     .iter()
                     .find_map(|token| self.ontology.suggest_property(None, token))
             })
@@ -553,7 +555,7 @@ impl<'a> Prefill<'a> {
         }
         if guess.cell(&t.code).is_empty()
             && let Some(chosen) =
-                self.weighed_measure(guess.cell(&t.class), uom, own, coded_measure)
+                self.weighed_measure(guess.cell(&t.class), uom, signal, coded_measure)
         {
             guess.set(&t.property, chosen);
         }
@@ -666,6 +668,7 @@ impl<'a> Prefill<'a> {
             .checked_sub(2)
             .map_or("", |i| variable.path[i].as_str());
         let own = variable.path.last().map_or("", String::as_str);
+        let own = crate::mapping_suggest::strip_parent_prefix(own, parent).unwrap_or(own);
         base.set(
             &t.class,
             self.ontology

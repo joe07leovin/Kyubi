@@ -5,6 +5,7 @@
 // model versions waiting for approval, approved or refused here through review and apply.
 // relations between machines proposed on Model, approved or turned down here.
 // Waiting writes link to the existing approval detail in Site.
+import { MappingRefusal } from '../../app/ConfirmationEvidence';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { EvidenceKind, LinkProposalsView, MappingEdit, UnsureTag, UnsureView, WaitingWrite } from '../../api/types';
@@ -70,7 +71,14 @@ export function DecisionsScreen() {
   return <>
     <ScreenHeader title={en.nav.decisions} />
     <TabPanel label={d.filters} tabs={tabs} selected={shown} onSelect={setFilter}>
-    {decide.said === null ? null : <p className={decide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{decide.partial ?? (decide.said.kind === 'done' ? en.model.done : decide.said.kind === 'refused' ? refusedText(decide.said) : en.unreachable.title)}</p>}
+    {decide.said === null ? null : (
+      <p className={decide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">
+        {decide.partial}
+        {decide.said.kind === 'refused'
+          ? decide.partial === null || decide.said.reason === 'evidence_unknown' ? <> <MappingRefusal outcome={decide.said} /></> : null
+          : decide.partial === null && (decide.said.kind === 'done' ? en.model.done : en.unreachable.title)}
+      </p>
+    )}
     {pending === null || state.kind !== 'ready' ? null : (
       <Question pending={pending} kinds={state.data.evidence} busy={decide.busy} onCancel={() => { setPending(null); }} onConfirm={(evidence) => { decide.run(pending.view, pending.edits(evidence), () => { setPending(null); }); }} />
     )}
