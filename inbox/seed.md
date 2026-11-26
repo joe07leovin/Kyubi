@@ -211,3 +211,6 @@ Prepare the site-named project from the confirmed plant model, bind current valu
 
 ## PROGRESS main-work/ontology-driven-views a22c21bd | 23:00 stage 1
 Created a separate site-named project from pack data on the mini. Five machines, eight confirmed points, five unknown kinds, no links. The local read-only Kyubi log matched all eight channels to numeric samples with collector timestamps. Source quality absent. Edge words now come from forward/back on the same declared kind as the approved link. No plant records in the branch. Fmt and changed-crate Clippy passed; branch queued. Trial reset, safe scan, and owner selection of local delivery path pending. No COMPLETE.
+
+## START stage 1 Sparkplug delivery and pre-stage-2 architecture gate
+Read 23:25 DECISION and 23:40 RULE. Verify the dedicated site namespace and comparison on the mini, then exercise the data-derived generator gate.
