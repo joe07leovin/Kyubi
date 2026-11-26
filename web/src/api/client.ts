@@ -40,6 +40,7 @@ import type {
   KeptView,
   WritesView,
   DocumentsView,
+  DocumentFileView,
   DocumentUpload,
   DocumentUploaded,
   LearningView,
@@ -189,6 +190,11 @@ export class Client {
 
   writes(signal: AbortSignal | null = null): Promise<WritesView> {
     return this.look({ operation: 'writes' }, d.writesView, signal);
+  }
+
+  /** One kept document as a file a person reads: its machines and a page of its findings, copies folded. */
+  documentFile(version: string, search: string | null, after: number, limit: number, signal: AbortSignal | null = null): Promise<DocumentFileView> {
+    return this.look({ operation: 'document_file', version, search, after, limit }, d.documentFileView, signal);
   }
 
   documents(search: string | null, limit: number, signal: AbortSignal | null = null): Promise<DocumentsView> {

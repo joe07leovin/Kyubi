@@ -1,0 +1,7 @@
+namespace = "graphql"
+runtime_threads = 2
+frame_bytes = 65536
+timeout_ms = 10000
+poll_ms = 100
+channels = 1024
+pending = 1024

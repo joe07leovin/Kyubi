@@ -39,6 +39,20 @@ describe('Decisions', () => {
     expect(within(table).getByText('Zylotron')).toBeTruthy();
     expect(within(table).getByText('equipment_classes')).toBeTruthy();
   });
+
+  it.each([{ accepted: evidence }, { accepted: [] }])('explains an unrecognised kind using the site evidence list $accepted', async ({ accepted }) => {
+    render(engineFor(engine({
+      'look:unsure': ok({ ...view, evidence: accepted }),
+      '/v1/context/review': () => ({ status: 400, body: { error: 'refused', code: 'evidence_unknown', message: 'Unknown evidence' } }),
+    }), <DecisionsScreen />).node);
+    fireEvent.click(await screen.findByRole('button', { name: d.confirm(2) }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.model.confirm }));
+    const link = await screen.findByRole('link', { name: en.confirmationEvidence.settings });
+    expect(link.getAttribute('href')).toBe('#/settings?section=confirmation-evidence');
+    const message = link.closest('p');
+    expect(message?.textContent).toContain(accepted.length === 0 ? en.confirmationEvidence.empty : en.confirmationEvidence.accepted(accepted.map((kind) => kind.label)));
+    expect(message?.textContent).toContain(en.confirmationEvidence.add);
+  });
   it('groups names by machine with the reason once, one action per row, and one Confirm at the foot', async () => {
     const { node } = engineFor(engine(), <DecisionsScreen />);
     const { container } = render(node);

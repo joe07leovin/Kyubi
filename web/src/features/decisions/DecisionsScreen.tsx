@@ -5,6 +5,7 @@
 // model versions waiting for approval, approved or refused here through review and apply.
 // relations between machines proposed on Model, approved or turned down here.
 // Waiting writes link to the existing approval detail in Site.
+import { MappingRefusal } from '../../app/ConfirmationEvidence';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { EvidenceKind, LinkProposalsView, MappingEdit, UnsureTag, UnsureView, WaitingWrite } from '../../api/types';
@@ -21,6 +22,7 @@ import { DecisionTable, confirmable } from '../../components/DecisionTable';
 import { EmptyState } from '../../components/EmptyState';
 import { Pager } from '../../components/Pager';
 import { ScreenHeader } from '../../components/ScreenHeader';
+import { Select } from '../../components/Select';
 import { Table } from '../../components/Table';
 import { Truncate } from '../../components/Truncate';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -72,7 +74,14 @@ export function DecisionsScreen() {
   return <>
     <ScreenHeader title={en.nav.decisions} />
     <TabPanel label={d.filters} tabs={tabs} selected={shown} onSelect={setFilter}>
-    {decide.said === null ? null : <p className={decide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{decide.partial ?? (decide.said.kind === 'done' ? en.model.done : decide.said.kind === 'refused' ? refusedText(decide.said) : en.unreachable.title)}</p>}
+    {decide.said === null ? null : (
+      <p className={decide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">
+        {decide.partial}
+        {decide.said.kind === 'refused'
+          ? decide.partial === null || decide.said.reason === 'evidence_unknown' ? <> <MappingRefusal outcome={decide.said} /></> : null
+          : decide.partial === null && (decide.said.kind === 'done' ? en.model.done : en.unreachable.title)}
+      </p>
+    )}
     {pending === null || state.kind !== 'ready' ? null : (
       <Question pending={pending} kinds={state.data.evidence} busy={decide.busy} onCancel={() => { setPending(null); }} onConfirm={(evidence) => { decide.run(pending.view, pending.edits(evidence), () => { setPending(null); }); }} />
     )}
@@ -251,9 +260,9 @@ function Question({ pending, kinds, busy, onConfirm, onCancel }: {
       {plain.length === 0 ? null : (
         <div className="field">
           <label htmlFor="decision-evidence">{d.checked}</label>
-          <select id="decision-evidence" className="select" value={chosen} onChange={(e) => { setChosen(e.target.value); }}>
+          <Select id="decision-evidence" value={chosen} onChange={(e) => { setChosen(e.target.value); }}>
             {plain.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
-          </select>
+          </Select>
         </div>
       )}
     </ConfirmDialog>

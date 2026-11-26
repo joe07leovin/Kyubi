@@ -47,7 +47,7 @@ import type { SiteLevelChoice, DraftCertificate,
   AdapterChoice,
   TemplateChoice,
   LearningView, LearningPackView, LearningKind, LearnedRange, LearnedCurve, CurveBin, ModelVersionView, ModelDecisionView, TrainingRunView,
-  FlowsView, DocumentsView, DocumentUploaded, DocumentView, DocumentFindingView, DocumentDecisionView, DocumentPassageView, RefusedDocument, WritesView, WritablePoint, WaitingWrite, WriteField, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
+  FlowsView, DocumentsView, DocumentFileView, FoldedFindingView, ProgramMachineView, DocumentUploaded, DocumentView, DocumentFindingView, DocumentDecisionView, DocumentPassageView, RefusedDocument, WritesView, WritablePoint, WaitingWrite, WriteField, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
   Presentation,
   Direction,
   DraftConnection,
@@ -480,14 +480,29 @@ const chainCheck: Decoder<ChainCheck> = (value, path) => {
 
 export const documentUploaded = object<DocumentUploaded>({ version: text, name: text, kind: text, known: flag });
 
+const documentFindingView = object<DocumentFindingView>({ kind: text, subject: text, value: text, page: count, place: text, sure: text, how: text });
+const documentView = object<DocumentView>({
+  name: text, kind: text, version: text, versions: count, pages: count, bytes: count, at_ms: count, links: list(text), proposed: list(text),
+  findings: list(documentFindingView),
+  not_shown: count,
+  decision: nullable(object<DocumentDecisionView>({ confirmed: flag, by: text, at_ms: count })),
+  digest: text,
+});
+
+export const documentFileView = object<DocumentFileView>({
+  document: documentView,
+  reader: text,
+  machines: list(object<ProgramMachineView>({ instance: text, fb_type: text, place: text, line: count, machine: nullable(plantNode), tags: list(text), explained: count, tags_total: count })),
+  machines_not_shown: count,
+  findings: list(object<FoldedFindingView>({ finding: documentFindingView, copies: list(text) })),
+  total: count,
+  folded: count,
+  matching: count,
+  next: nullable(count),
+});
+
 export const documentsView = object<DocumentsView>({
-  documents: list(object<DocumentView>({
-    name: text, kind: text, version: text, versions: count, pages: count, bytes: count, at_ms: count, links: list(text), proposed: list(text),
-    findings: list(object<DocumentFindingView>({ kind: text, subject: text, value: text, page: count, place: text, sure: text, how: text })),
-    not_shown: count,
-    decision: nullable(object<DocumentDecisionView>({ confirmed: flag, by: text, at_ms: count })),
-    digest: text,
-  })),
+  documents: list(documentView),
   not_shown: count,
   passages: list(object<DocumentPassageView>({ name: text, version: text, page: count, text, score: count })),
   refused: list(object<RefusedDocument>({ name: text, reason: text })),
@@ -611,7 +626,7 @@ export const progress: Decoder<Progress> = (value, path) => {
         total: nullable(count)(value.total, `${path}.total`),
       };
     case 'failed':
-      return { state: 'failed', error: errorCode(value.error, `${path}.error`) };
+      return { state: 'failed', error: errorCode(value.error, `${path}.error`), ...(isRecord(value.error) && typeof value.error.refused === 'string' ? { reason: value.error.refused } : {}) };
     default:
       throw new ShapeError(`${path}.state`);
   }

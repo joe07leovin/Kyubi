@@ -4325,14 +4325,8 @@ fn site_tags_preselects_each_position_and_reads_the_measures() {
             .and_then(|v| v.measure.clone())
             .map(|m| (m.measure, m.unit))
     };
-    assert_eq!(
-        measure("frequency"),
-        Some(("frequency".into(), Some("Hz".into())))
-    );
-    assert_eq!(
-        measure("busVoltage"),
-        Some(("voltage".into(), Some("V".into())))
-    );
+    assert_eq!(measure("frequency"), Some(("frequency".into(), None)));
+    assert_eq!(measure("busVoltage"), Some(("voltage".into(), None)));
     assert_eq!(measure("pHValue"), Some(("ph".into(), Some("pH".into()))));
     assert_eq!(
         measure("actuDayRunTime").map(|m| m.0),
@@ -5167,4 +5161,273 @@ fn a_document_that_cannot_be_sealed_now_waits_with_why_and_is_tried_again_after_
     std::fs::remove_file(&log_dir).unwrap();
     let kept = shown(&door, &version);
     assert_eq!(kept.name, "example-wait.plcopen.xml");
+}
+
+/// Wait until `job` says it has ended.
+async fn ended(door: &Ports, who: &api::Caller, job: &api::JobHandle) -> api::Progress {
+    use api::Jobs as _;
+    for _ in 0..800 {
+        let progress = door.progress(who, job).await.unwrap();
+        if matches!(
+            progress,
+            api::Progress::Complete { .. } | api::Progress::Failed { .. }
+        ) {
+            return progress;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("the change never ended")
+}
+
+/// A screens.toml beside `config` with `jobs` places.
+fn with_jobs(config: &Path, jobs: usize) {
+    let screens = include_str!("../../../config/screens.toml")
+        .replace("jobs = 64", &format!("jobs = {jobs}"));
+    std::fs::write(config.with_file_name("screens.toml"), screens).unwrap();
+}
+
+#[test]
+fn a_change_past_the_running_limit_is_refused_and_the_running_one_stays_known() {
+    // Audit N06: one place (jobs = 1), and a change whose work is held (a blocked store).
+    use api::Jobs as _;
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    with_jobs(&config, 1);
+    let door = ports(&config);
+    let who = person("engineer");
+    let ran_second = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    // One runtime for the whole walk: its blocking work outlives each call.
+    let third = run(async {
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let held = std::sync::Mutex::new(held);
+        let first = door
+            .submit(&who, api::Group::Context, move |_| {
+                held.lock().unwrap().recv().unwrap();
+                Ok(())
+            })
+            .await
+            .unwrap();
+        // The second is refused before anything of it happens; the first is still known.
+        let flag = ran_second.clone();
+        let second = door
+            .submit(&who, api::Group::Context, move |_| {
+                flag.store(true, std::sync::atomic::Ordering::SeqCst);
+                Ok(())
+            })
+            .await;
+        assert_eq!(second.unwrap_err(), api::Error::TryLater);
+        assert!(matches!(
+            door.progress(&who, &first).await.unwrap(),
+            api::Progress::Queued | api::Progress::Running { .. }
+        ));
+        // Released: it completes (whether anyone asks or not: the work is the engine's).
+        release.send(()).unwrap();
+        assert!(matches!(
+            ended(&door, &who, &first).await,
+            api::Progress::Complete { .. }
+        ));
+        // At the limit, a finished one makes room: the next change is taken.
+        let third = door
+            .submit(&who, api::Group::Context, |_| Ok(()))
+            .await
+            .unwrap();
+        ended(&door, &who, &third).await;
+        // Another caller is never told about it.
+        assert_eq!(
+            door.progress(&person("other"), &third).await.unwrap_err(),
+            api::Error::NotFound
+        );
+        third
+    });
+    assert!(!ran_second.load(std::sync::atomic::Ordering::SeqCst));
+    // After a restart the engine does not know the handle: not found, never "no effect".
+    let closed = door.documents.closed().unwrap();
+    drop(door);
+    let _ = closed.recv();
+    let again = ports(&config);
+    assert_eq!(
+        run(again.progress(&who, &third)).unwrap_err(),
+        api::Error::NotFound
+    );
+}
+
+#[test]
+fn a_running_change_is_never_forgotten_to_make_room() {
+    // Audit N06: finished results are forgotten oldest finished first, never a running one.
+    use api::Jobs as _;
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    with_jobs(&config, 2);
+    let door = ports(&config);
+    let who = person("engineer");
+    run(async {
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let held = std::sync::Mutex::new(held);
+        let running = door
+            .submit(&who, api::Group::Context, move |_| {
+                held.lock().unwrap().recv().unwrap();
+                Ok(())
+            })
+            .await
+            .unwrap();
+        // One place left: quick changes in turn, each ended before the next.
+        for _ in 0..5 {
+            let quick = door
+                .submit(&who, api::Group::Context, |_| Ok(()))
+                .await
+                .unwrap();
+            ended(&door, &who, &quick).await;
+            assert!(matches!(
+                door.progress(&who, &running).await.unwrap(),
+                api::Progress::Queued | api::Progress::Running { .. }
+            ));
+        }
+        release.send(()).unwrap();
+        ended(&door, &who, &running).await;
+    });
+}
+
+/// A PLCopen export (EXAMPLE) with one function-block instance named like `machine` and
+/// `alarms` alarm words, each with a backup twin.
+fn program_with_twins(machine: &str, alarms: usize) -> Vec<u8> {
+    let mut xml = String::from(
+        "<?xml version='1.0' encoding='utf-8'?>\n\
+         <project xmlns:xhtml=\"http://www.w3.org/1999/xhtml\" xmlns=\"http://www.plcopen.org/xml/tc6_0201\">\n\
+         <fileHeader companyName=\"EXAMPLE\" productName=\"EXAMPLE\" productVersion=\"1\" creationDateTime=\"2026-01-01T00:00:00\"/>\n\
+         <contentHeader name=\"EXAMPLE twins\"><coordinateInfo><fbd><scaling x=\"0\" y=\"0\"/></fbd>\
+         <ld><scaling x=\"0\" y=\"0\"/></ld><sfc><scaling x=\"0\" y=\"0\"/></sfc></coordinateInfo></contentHeader>\n\
+         <types><dataTypes/><pous><pou name=\"EXAMPLE_ALARMS\" pouType=\"program\"><interface><localVars>\n",
+    );
+    xml.push_str(&format!(
+        "<variable name=\"{machine}\"><type><derived name=\"FB_ExampleCtrl\"/></type></variable>\n"
+    ));
+    for n in 0..alarms {
+        for name in [format!("EXAMPLE_ALARM{n}"), format!("EXAMPLE_ALARM{n}Bkp")] {
+            xml.push_str(&format!(
+                "<variable name=\"{name}\"><type><WORD/></type><documentation><xhtml:p>EXAMPLE alarm word {n}</xhtml:p></documentation></variable>\n"
+            ));
+        }
+    }
+    xml.push_str(
+        "</localVars></interface><body><ST><xhtml:p>EXAMPLE_ALARM0 := EXAMPLE_ALARM1;</xhtml:p></ST></body></pou></pous></types>\n\
+         <instances><configurations/></instances></project>\n",
+    );
+    xml.into_bytes()
+}
+
+fn document_file(
+    door: &Ports,
+    version: &str,
+    search: Option<&str>,
+    after: u64,
+    limit: usize,
+) -> api::DocumentFileView {
+    match door
+        .look_now(
+            api::LookQuery::DocumentFile {
+                version: version.into(),
+                search: search.map(str::to_owned),
+                after,
+                limit: NonZeroUsize::new(limit).unwrap(),
+            },
+            budget(),
+        )
+        .unwrap()
+    {
+        api::LookReply::DocumentFile(view) => view,
+        _ => panic!("not a document file reply"),
+    }
+}
+
+#[test]
+fn a_plc_file_shows_its_machines_from_the_plant_and_its_findings_once_each_searched_and_paged() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = stored_prefill(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let door = ports(&config);
+    // A machine the plant has (one name confirmed), named in the program as PLC programmers
+    // write it.
+    let now = unsure(&door);
+    let tag = now
+        .page
+        .items
+        .iter()
+        .find(|item| item.problems.is_empty())
+        .unwrap()
+        .tag
+        .clone();
+    run(async {
+        let reviewed = review(&door, &person("operator"), change(now.view, confirm(tag)))
+            .await
+            .unwrap();
+        apply(&door, &person("operator"), reviewed).await.unwrap();
+    });
+    let machine = door.prepared().unwrap().machines[0].node.clone();
+    let instance = machine.label.to_uppercase().replace('-', "_");
+    let alarms = 5_000;
+    let export = program_with_twins(&instance, alarms);
+    let version = upload_plc(&door, "example-twins.plcopen.xml", &export);
+    let kept = shown(&door, &version);
+    let page = 50;
+    let file = document_file(&door, &version, None, 0, page);
+    assert_eq!(file.document.version, version);
+    assert!(
+        file.document.findings.is_empty(),
+        "the findings are the page, not the header"
+    );
+    assert_eq!(file.total, kept.findings.len() as u64 + kept.not_shown);
+    // Every alarm word once, its backup twin named beside it.
+    assert!(file.total >= 2 * alarms as u64, "{}", file.total);
+    assert!(
+        file.folded <= file.total - alarms as u64,
+        "{} of {}",
+        file.folded,
+        file.total
+    );
+    assert_eq!(file.matching, file.folded);
+    assert_eq!(file.findings.len(), page);
+    assert_eq!(file.next, Some(page as u64));
+    let alarm = file
+        .findings
+        .iter()
+        .find(|f| f.finding.subject == "EXAMPLE_ALARM0" && f.finding.kind == "tag")
+        .unwrap();
+    assert_eq!(alarm.copies, vec!["EXAMPLE_ALARM0Bkp".to_owned()]);
+    assert!(
+        alarm.finding.place.contains("line "),
+        "{}",
+        alarm.finding.place
+    );
+    // Its machine: the plant's, matched by name, with that machine's tags.
+    assert_eq!(file.machines.len(), 1);
+    let m = &file.machines[0];
+    assert_eq!(
+        (m.instance.as_str(), m.fb_type.as_str()),
+        (instance.as_str(), "FB_ExampleCtrl")
+    );
+    assert_eq!(m.machine.as_ref().map(|n| &n.id), Some(&machine.id));
+    assert_eq!(m.tags_total, machine.measures);
+    assert!(m.explained <= m.tags_total);
+    // Search: a copy's name finds its original; the pages count what matches.
+    let found = document_file(&door, &version, Some("ALARM4999bkp"), 0, page);
+    assert_eq!(found.matching, 1);
+    assert_eq!(found.findings[0].finding.subject, "EXAMPLE_ALARM4999");
+    let tens = document_file(&door, &version, Some("example_alarm49 word"), 0, page);
+    // ALARM49 and ALARM490..499 and ALARM4900..4999: 111 tags.
+    assert_eq!(tens.matching, 111);
+    let last = document_file(&door, &version, Some("example_alarm49 word"), 100, page);
+    assert_eq!((last.findings.len(), last.next), (11, None));
+    // An unknown version is not found.
+    assert!(matches!(
+        door.look_now(
+            api::LookQuery::DocumentFile {
+                version: "ab".repeat(32),
+                search: None,
+                after: 0,
+                limit: NonZeroUsize::MIN,
+            },
+            budget(),
+        ),
+        Err(api::Error::NotFound)
+    ));
 }

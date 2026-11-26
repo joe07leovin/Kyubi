@@ -26,6 +26,9 @@ pub struct Term {
     pub cannot_have: Vec<String>,
     /// Expected part classes on machines of this class.
     pub parts: Vec<String>,
+    /// A measure that names what sort of signal it is (`value`), not what it measures: never read
+    /// from a signal's name.
+    pub generic: bool,
 }
 
 /// One entry in an [`EffectiveRules`] list, with the class that defined it.
@@ -64,6 +67,7 @@ impl Term {
             can_have: Vec::new(),
             cannot_have: Vec::new(),
             parts: Vec::new(),
+            generic: false,
         }
     }
 
@@ -202,7 +206,7 @@ impl Ontology {
             .collect()
     }
 
-    fn parent_of(&self, class: &str) -> Option<&str> {
+    pub(crate) fn parent_of(&self, class: &str) -> Option<&str> {
         self.classes
             .iter()
             .find(|t| t.name == class)
@@ -277,6 +281,9 @@ impl Ontology {
     }
 
     fn class_of_words(&self, text: &str, tag_prefix_allowed: bool) -> Option<String> {
+        if let Some(term) = compound_term(&self.classes, text) {
+            return Some(term.name.clone());
+        }
         let letters: String = text
             .chars()
             .take_while(|c| c.is_ascii_alphabetic())
@@ -309,6 +316,7 @@ impl Ontology {
 
     /// The property for a signal, if sure: its unit first, then its name (`Temperature`,
     /// `LevelHigh`, `Running`), then the classification-code first letter of a tag such as `LT-101` or `FIC201`.
+    /// A generic word (`Value`) says what sort of signal it is, not what it measures: never read.
     pub fn suggest_property(&self, unit: Option<&str>, signal_name: &str) -> Option<String> {
         unit.and_then(|u| self.property_of_unit(u))
             .or_else(|| self.property_of_name(signal_name))
@@ -333,6 +341,9 @@ impl Ontology {
     /// A property named in a signal name: its first word that is a property's name or synonym
     /// (`Tank Level` gives level).
     fn property_of_name(&self, name: &str) -> Option<&str> {
+        if let Some(term) = compound_term(&self.properties, name) {
+            return (!term.generic).then_some(term.name.as_str());
+        }
         let plain = name
             .split(|c: char| !c.is_ascii_alphabetic())
             .filter(|w| !w.is_empty());
@@ -342,11 +353,13 @@ impl Ontology {
         let found = |word: &str| {
             self.properties
                 .iter()
-                .find(|t| t.is_word(word))
+                .find(|t| !t.generic && t.is_word(word))
                 .map(|t| t.name.as_str())
         };
+        // The head noun of a compound measure comes last (e.g. volume flow); a generic word
+        // (`Value` in `pHValue`) is never it.
         plain
-            .chain(camel.iter().copied())
+            .chain(camel.iter().rev().copied())
             .find_map(found)
             .or_else(|| joined.iter().find_map(|word| found(word)))
     }
@@ -365,6 +378,29 @@ impl Ontology {
         }
         self.measure_of_isa_letter(name.chars().next()?)
     }
+}
+
+/// Prefer the most specific compound name or an exact multi-word synonym.
+fn compound_term<'a>(terms: &'a [Term], text: &str) -> Option<&'a Term> {
+    let words = text
+        .split(|c: char| !c.is_ascii_alphabetic())
+        .flat_map(camel_words)
+        .collect::<Vec<_>>()
+        .join("-")
+        .to_ascii_lowercase();
+    terms
+        .iter()
+        .filter(|term| {
+            (term.name.contains('-')
+                && words
+                    .strip_prefix(&term.name)
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('-')))
+                || term
+                    .synonyms
+                    .iter()
+                    .any(|alias| alias.contains(' ') && alias.eq_ignore_ascii_case(text))
+        })
+        .max_by_key(|term| term.name.len())
 }
 
 /// The words of a CamelCase name (`TankLevelHigh` gives Tank, Level, High).

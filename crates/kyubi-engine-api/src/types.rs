@@ -557,6 +557,20 @@ pub enum LookQuery {
         /// Maximum documents and passages.
         limit: NonZeroUsize,
     },
+    /// One kept document as a file a person reads (a PLC program): the machines it describes and
+    /// a page of its findings, copies folded, searched.
+    DocumentFile {
+        /// The document version (SHA-256 of its bytes).
+        version: String,
+        /// Words every finding shown must hold; absent shows all.
+        #[serde(default)]
+        search: Option<String>,
+        /// Matching findings already shown (the page's start).
+        #[serde(default)]
+        after: u64,
+        /// Maximum machines and findings.
+        limit: NonZeroUsize,
+    },
     /// The register map: register proposals with their evidence and state, and kept packs.
     RegisterMap {
         /// Maximum proposals.
@@ -596,6 +610,7 @@ impl LookQuery {
             | Self::UnknownWords { limit, .. }
             | Self::Schema { limit, .. }
             | Self::Documents { limit, .. }
+            | Self::DocumentFile { limit, .. }
             | Self::RegisterMap { limit } => Some(*limit),
             Self::ReadLog { query } => Some(query.limit),
             // The trend read side applies its own points and signals limits from its settings.
@@ -773,6 +788,8 @@ pub enum LookReply {
     Writes(crate::views::WritesView),
     /// Documents.
     Documents(crate::views::DocumentsView),
+    /// One document as a file a person reads.
+    DocumentFile(crate::views::DocumentFileView),
     /// The register map.
     RegisterMap(crate::views::RegisterMapView),
 }
@@ -827,6 +844,7 @@ impl LookReply {
                 | (LookQuery::SyntaxCheck { .. }, Self::Syntax(_))
                 | (LookQuery::Writes {}, Self::Writes(_))
                 | (LookQuery::Documents { .. }, Self::Documents(_))
+                | (LookQuery::DocumentFile { .. }, Self::DocumentFile(_))
                 | (LookQuery::RegisterMap { .. }, Self::RegisterMap(_))
         )
     }
@@ -873,6 +891,7 @@ impl LookReply {
             Self::AskSetup(v) => v.owner_steps.len().max(v.upload_types.len()),
             Self::Packages(v) => v.bundled.len().max(v.last.len()),
             Self::Documents(v) => v.documents.len().max(v.passages.len()),
+            Self::DocumentFile(v) => v.findings.len().max(v.machines.len()),
             Self::RegisterMap(v) => v.proposals.len(),
             Self::Health(_) | Self::Screens(_) | Self::SetupDraft(_) => 0,
         }
