@@ -1585,3 +1585,9 @@ main#view { padding: var(--space-3) var(--space-4); background: var(--bg-1); }
 .doc-file-name { font: var(--type-title); margin: 0; }
 .file-kind { padding-inline: var(--space-2); background: var(--bg-2); color: var(--fg-2); border-radius: var(--radius-sm); }
 .doc-file-said:empty { display: none; }
+
+#view :where(h1, h2, h3, h4, h5, h6, small, sub, sup, button, input, select, textarea) { font-size: var(--size-body); }
+.learning-detail { container-type: inline-size; }
+@container (width < 48em) {
+  .learning-detail > .cols2 { grid-template-columns: minmax(0, 1fr); }
+}
