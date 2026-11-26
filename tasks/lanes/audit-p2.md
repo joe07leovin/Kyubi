@@ -65,3 +65,35 @@ Changed: lists use the shared contract validator in the draft, retaining existin
 Regression: normal draft edits cover CRLF, empty arrays, duplicate policy, controls, malformed/mixed/oversize values and exact u64 object bytes. Client decoding and the full form exercise refusal, correction and canonical submission; the old browser decoder failed the normal-form test before this repair.
 Integration: origin/main dd0b8be7 merged. Local typecheck PASS; focused Vitest PASS, 3 files / 41 tests. Local fmt and all-target Clippy PASS for adapter-contract, engine-api and front-door; web lint PASS.
 Proof boundary: Rust runtime/architecture and cross-platform tests remain mini-only; held outside the two-slot queue until N14 or N17 completes. No browser acceptance or mini green claimed; no UI layout/theme change, new setting or dependency.
+
+
+## Result — N14 (candidate; mini gate queued)
+Cause: `crates/kyubi-host/src/update/fetch.rs` had only byte caps; an idle or drip-feeding source could wait indefinitely, and synchronous file work blocked the async timer path.
+Changed: captured connect/idle/total policy plus buffer/queue bounds in the owned update.toml; no timer resets across files/progress; only new fetch settings inherit owned defaults for old installed files.
+Storage: one bounded serial worker reuses FileLease and durable publication primitives; cancellation never releases ownership before in-flight I/O and cleanup return. The caller keeps the lease while checking/staging downloaded files.
+Safety: signature checked before requesting the program; byte caps and HTTPS-only remain; request errors omit URL credentials; fetch failure does not change installed program/state/site data. No new dependency or engine edge.
+Focused: five network/storage cases passed on the mini before queue coordination began (f9498298); settings, normal CLI, external TLS watchdog and injected full-storage cases are included for the queued gate.
+Old behavior: watchdog regressions target no headers, stalled bodies, legal drips, blocked disk and real CLI TLS connect. A separate old-code negative-control run has not been executed; this remains an explicit proof item for coordination.
+Gate: queued on the mini through coord `queue/audit.txt`; fmt/Clippy/architecture/affected tests are not yet claimed passed for this candidate.
+Tutorial: `docs/tutorials/update-downloads.md`, real copied CLI plus loopback stalled TLS; no service, certificate trust, credentials or site data changed.
+Load/security: streaming slices bounded by buffer policy; queue capacity checked against runtime representability; stalled I/O retains its lease; malformed policy, excess bytes, bad signature and injected storage-full refuse. Unit fixtures own and join their servers/processes.
+Limits: native focused execution is macOS; other platforms are covered by portable code/tests but not executed for N14. Download cleanup can remain pending behind an uninterruptible OS operation; active program remains intact.
+
+
+## N14 mini repair — local preflight, then fresh mini result
+
+- Integrated `origin/main` at `23f2d429` before this repair; all main changes retained.
+- The architecture inventory still exempted `update/fetch.rs` after storage ownership moved
+  out of that file. Removed that obsolete entry (the allowed plain-writer list shrinks);
+  the guard and its assertions are unchanged.
+- The unknown-key regression used TOML index assignment for a key that was absent, so the
+  fixture panicked before calling the parser. It now inserts that key through the table API;
+  the assertion still requires the complete malformed policy to be refused. No assertion,
+  production limit, parser behavior, download deadline or durability rule was relaxed.
+- Local preflight PASS: `cargo +1.99.1 fmt --check -p kyubi-host -p kyubi-connectors`;
+  `cargo clippy --locked --all-targets -p kyubi-host -p kyubi-connectors -- -D warnings`
+  finished successfully (5m 16s), pinned toolchain, existing target, two jobs, incremental off.
+  Runtime settings and architecture tests remain queued on the mini; no Rust tests ran locally.
+
+### N19 held candidate refresh — current main ee794ff5
+Merged current main. Kept main's essential/advanced grouping, field-specific refused-connection notices and reconnect label together with declared-list Save/Test/Reconnect refusal. Both the localized-list operator test and main's essentials regression are retained independently. No new layout, CSS token, library, operating limit or protocol/name switch. Local PASS: pinned fmt and all-target Clippy -D warnings for adapter-contract, engine-api and front-door (1m36s), web typecheck, configured lint, focused Vitest (3 files, 45/45). Existing target and locked node_modules reused. Fresh mini runtime/platform/browser evidence remains pending. Held outside the two-slot queue, not COMPLETE.
