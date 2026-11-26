@@ -198,3 +198,8 @@
 - Result now quotes the actual previous mini log: 17 selector tests, 9 packaging tests (including chart), 58 architecture tests, exit=0, tested merge 918812b5. Those lines are explicitly prior evidence, not claimed proof of the rename fix. Retrieved logs read-only; no direct mini test/build commands.
 - Result includes five whole actual weekly commit diff comparisons against old main 3ebfefd6: web 7608d1ef; host-only bcbdfab5; core/lock e7c837a8; Markdown 1007d0aa; tools-only f8078a8a. Both algorithms use the same graph; dry selections only. Tools diff gains affected/build-tools checks; Cargo.lock correctly selects 128 crates in both previews, none executed.
 - Held outside queue and not COMPLETE/fresh-mini-green: N17 4963a170 and N13 d9cce230 fill both slots. Next: submit N15 after a slot opens (merge then-current main first), then N16/N19/N18/identity per NEXT. N06 cancellation repair and advisories remain later, unstarted.
+
+
+## 2026-11-26 21:03 UTC START N16 existing held repair — current-main integration
+- Read newest NEXT and current coord rules. Main advanced from 3ebfefd6 to ee794ff5 only by pilot-walk documentation. N17 4963a170 and N13 d9cce230 are not merged, remain queued, and have no corresponding result files yet (read-only check; no mini tests/builds started directly).
+- N15 rename REDO/evidence is already pushed at 860c4013 and remains held under the two-slot cap. Taking the next existing held repair N16: merge current main, preserve N10/N11 limits and independent backend ownership, resolve conflicts, run only changed-crate light checks, push held. No new feature or third queue entry.
