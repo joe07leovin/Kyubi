@@ -1,4 +1,3 @@
 main-work/select-style
-adapters/http-common
 adapters/openmaint-profile
 main-work/source-mapping
