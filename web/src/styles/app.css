@@ -1537,3 +1537,22 @@ button.rel-box:focus-visible { outline: var(--focus) solid var(--blued); outline
 @container (width < 48em) {
   .trend-slots:has(.trend-side) { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Shared compact frame. Long place names and tabs stay within the bar. */
+.top-bar, .rail { background: var(--bg-2); border-color: var(--edge-2); }
+.top-bar .brand, .top-right { flex-shrink: 0; }
+.crumb { min-width: 0; font-family: var(--font-heading); }
+.crumb ol { flex-wrap: nowrap; }
+.crumb li { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.crumb li + li::before { content: '/'; }
+.page-tabs { align-self: stretch; min-width: 0; overflow-x: auto; }
+.page-tabs .view-tabs { height: 100%; flex-wrap: nowrap; border: 0; }
+.page-tabs .view-tabs button { white-space: nowrap; padding: 0 var(--space-2); }
+.rail a, .rail .rail-later { font-size: var(--size-rail); }
+main#view { padding: var(--space-3) var(--space-4); background: var(--bg-1); }
+.screen-head, .doc-file-facts { display: flex; flex-flow: row wrap; align-items: center; gap: var(--space-3); }
+.screen-head .acts { margin-inline-start: auto; }
+.doc-file { padding-block-end: var(--space-3); border-bottom: var(--rule) solid var(--edge-2); }
+.doc-file-name { font: var(--type-title); margin: 0; }
+.file-kind { padding-inline: var(--space-2); background: var(--bg-2); color: var(--fg-2); border-radius: var(--radius-sm); }
+.doc-file-said:empty { display: none; }

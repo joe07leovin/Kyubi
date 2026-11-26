@@ -70,7 +70,7 @@ export function DecisionsScreen() {
   const shown: Filter = tabs.find((x) => x.id === filter && x.soon === undefined)?.id ?? 'all';
   return <>
     <ScreenHeader title={en.nav.decisions} />
-    <TabPanel label={d.filters} tabs={tabs} selected={shown} onSelect={setFilter}>
+    <TabPanel placement="page" label={d.filters} tabs={tabs} selected={shown} onSelect={setFilter}>
     {decide.said === null ? null : (
       <p className={decide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">
         {decide.partial}
