@@ -124,6 +124,10 @@ struct MapSpec {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct FileSpec {
+    /// Render a separate file for each item of this declared view. The item is exposed
+    /// as `item`, and its stable string id selects the output subdirectory.
+    #[serde(default)]
+    each: Option<String>,
     template: String,
     out: String,
 }
@@ -146,7 +150,7 @@ pub struct Pack {
     values: BTreeMap<String, String>,
     grid: Option<diagram::Grid>,
     import: Option<import::Spec>,
-    files: Vec<(String, kyubi_templates::Template)>,
+    files: Vec<(FileSpec, kyubi_templates::Template)>,
 }
 
 /// An output path inside the set: relative, plain segments, no `..`, no drive or root.
@@ -262,7 +266,12 @@ impl Pack {
             ));
         }
         let mut files = Vec::new();
-        for spec in &declared.files {
+        for spec in declared.files {
+            if let Some(view) = &spec.each
+                && !declared.views.contains_key(view)
+            {
+                return Err(fail!("file {} iterates undeclared view {view}", spec.out));
+            }
             if !plain_out(&spec.out, limits.name_chars)
                 || !plain_out(&spec.template, limits.name_chars)
             {
@@ -275,9 +284,12 @@ impl Pack {
             let text = read(&folder.join(&spec.template))?;
             let template = kyubi_templates::Template::parse(&spec.template, &text, limits.bounds())
                 .map_err(|e| fail!("{e}"))?;
-            files.push((spec.out.clone(), template));
+            files.push((spec, template));
         }
-        let mut outs: Vec<_> = files.iter().map(|(out, _)| out.as_str()).collect();
+        let mut outs: Vec<_> = files
+            .iter()
+            .map(|(spec, _)| (&spec.each, &spec.out))
+            .collect();
         outs.sort_unstable();
         if outs.windows(2).any(|w| w[0] == w[1]) {
             return Err(fail!("pack {} writes one path twice", declared.name));
@@ -397,11 +409,20 @@ impl Pack {
         let mut files = Vec::new();
         let mut contents = Vec::new();
         let mut total = 0_usize;
-        for (out, template) in &self.files {
+        let mut paths = std::collections::BTreeSet::new();
+        let mut emit = |out: String,
+                        template: &kyubi_templates::Template,
+                        scope: &Value|
+         -> Result<(), Error> {
+            if files.len() >= limits.files || !paths.insert(out.clone()) {
+                return Err(fail!("too many output files or duplicate path: {out}"));
+            }
             let text = template
-                .render(&context, limits.file_bytes)
+                .render(scope, limits.file_bytes)
                 .map_err(|e| fail!("{} ({out}): {e}", self.name))?;
-            total += text.len();
+            total = total
+                .checked_add(text.len())
+                .ok_or_else(|| fail!("output size overflow"))?;
             if total > limits.set_bytes {
                 return Err(fail!(
                     "pack {} makes more than {} bytes",
@@ -415,7 +436,35 @@ impl Pack {
                 sha256: kyubi_core::Hash32::from_bytes(sha256),
                 bytes: text.len() as u64,
             });
-            contents.push((out.clone(), text.into_bytes()));
+            contents.push((out, text.into_bytes()));
+            Ok(())
+        };
+        for (spec, template) in &self.files {
+            if let Some(view) = &spec.each {
+                let items = context[view.as_str()]
+                    .as_array()
+                    .ok_or_else(|| fail!("view {view} is not a list"))?;
+                for item in items {
+                    let id = item
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .filter(|s| !s.is_empty())
+                        .ok_or_else(|| fail!("view {view} needs a stable item id"))?;
+                    // A model label never becomes a path. Hash the full id so inserting
+                    // or renaming a different item leaves the resource address stable.
+                    let digest =
+                        kyubi_core::Hash32::from_bytes(Sha256::digest(id.as_bytes()).into())
+                            .to_string();
+                    let out = format!("{}/{}", &digest[..32], spec.out);
+                    if !plain_out(&out, limits.name_chars) {
+                        return Err(fail!("generated path exceeds pack limits"));
+                    }
+                    let scope = serde_json::json!({"item": item, "values": context["values"]});
+                    emit(out, template, &scope)?;
+                }
+            } else {
+                emit(spec.out.clone(), template, &context)?;
+            }
         }
         Ok((
             GeneratedSet {

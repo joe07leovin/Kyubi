@@ -14,6 +14,7 @@ import { DetailList } from '../../components/DetailList';
 import { EmptyState } from '../../components/EmptyState';
 import { StatusBadge, type Tone } from '../../components/StatusBadge';
 import { Truncate } from '../../components/Truncate';
+import { Select } from '../../components/Select';
 import { TextField } from '../../components/TextField';
 import { en } from '../../strings/en';
 import { queryKeys } from '../../api/queryKeys';
@@ -239,9 +240,9 @@ function Ask({ view, policy, decide }: { readonly view: WritesView; readonly pol
       {view.points.length > 1 ? (
         <div className="field">
           <label htmlFor="writes-point">{w.point}</label>
-          <select id="writes-point" className="select" value={alias} disabled={decide.busy} onChange={(e) => { setAlias(e.target.value); setReplace(false); }}>
+          <Select id="writes-point" value={alias} disabled={decide.busy} onChange={(e) => { setAlias(e.target.value); setReplace(false); }}>
             {view.points.map((p) => <option key={p.alias} value={p.alias}>{p.alias}</option>)}
-          </select>
+          </Select>
         </div>
       ) : null}
       <TextField id="writes-value" label={w.value(point.alias)} value={value} onChange={setValue} error={problem} disabled={decide.busy} required />

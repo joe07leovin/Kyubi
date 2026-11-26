@@ -1,0 +1,45 @@
+[package]
+name = "native-grpc"
+description = "Profile-selected gRPC methods using tonic, protox and prost-reflect."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[package.metadata.kyubi]
+package = true
+
+[dependencies]
+thiserror.workspace = true
+kyubi-core.workspace = true
+kyubi-write-process.workspace = true
+kyubi-adapter-contract.workspace = true
+kyubi-clr = { path = "../kyubi-clr" }
+futures-util.workspace = true
+tokio = { workspace = true, features = ["time"] }
+prost-types = "0.14"
+prost.workspace = true
+prost-reflect = { workspace = true, features = ["serde"] }
+protox.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+kyubi-http-common = { path = "../kyubi-http-common", features = ["package"] }
+async-trait.workspace = true
+kyubi-plant-source = { path = "../kyubi-plant-source" }
+tonic-prost = "0.14"
+tonic = { version = "0.14", features = ["tls-native-roots", "tls-ring"] }
+tonic-reflection = { version = "0.14", default-features = false }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+kyubi-source-process = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
+toml.workspace = true
+kyubi-command-contract.workspace = true
+anyhow.workspace = true
+tonic-health = "0.14"
+tokio-stream = { version = "0.1", features = ["net"] }
+tonic-reflection = { version = "0.14", features = ["server"] }
+tokio = { workspace = true, features = ["io-util", "net", "sync", "time", "rt-multi-thread"] }
