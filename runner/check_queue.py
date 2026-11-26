@@ -13,6 +13,8 @@ import subprocess
 import time
 from pathlib import Path
 
+import trim_target
+
 HOME = Path.home()
 COORD = Path(os.environ.get("CHECKQ_COORD", HOME / "coord"))
 WORK = Path(os.environ.get("CHECKQ_WORK", HOME / "kyubi-check"))
@@ -157,6 +159,35 @@ def run_train(train):
         run_one(branch, sha)
 
 
+def build_running():
+    for name in ("cargo", "rustc"):
+        if subprocess.run(["pgrep", "-x", name], text=True, capture_output=True).stdout.strip():
+            return True
+    return other_check_running()
+
+
+def trim_build_output():
+    """Build output never grows past the limit: least recently used files go first."""
+    targets = [WORK / "target"]
+    listed = Path(__file__).with_name("trim-dirs.txt")
+    if listed.exists():
+        for line in listed.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                targets.append(HOME / line)
+    for target in targets:
+        if not target.is_dir():
+            continue
+        # Another lane's folder is only touched while nothing is building anywhere.
+        if build_running():
+            return
+        before, freed = trim_target.trim(target, trim_target.MAX_GB * trim_target.GB,
+                                         trim_target.KEEP_GB * trim_target.GB)
+        if freed:
+            print(f"{time.strftime('%H:%M:%S')} trimmed {target}: {before / trim_target.GB:.1f} GB, "
+                  f"freed {freed / trim_target.GB:.1f} GB", flush=True)
+
+
 def main():
     RESULTS.mkdir(parents=True, exist_ok=True)
     print(f"checkq started: work={WORK}, remote={REMOTE}, results={RESULTS}, train={TRAIN_SIZE}", flush=True)
@@ -164,6 +195,7 @@ def main():
         try:
             sh(["git", "pull", "-q", "--rebase"], cwd=COORD)
             sh(["git", "fetch", "-q", "--prune", REMOTE], cwd=WORK)
+            trim_build_output()
             todo = pending()
             if todo:
                 while other_check_running():

@@ -1,0 +1,5 @@
+# Build folders on the mini that the runner keeps under the size limit, besides its own.
+# One path per line, relative to the home folder. Trimmed only while no build is running.
+kyubi-seed/target
+kyubi-fs-split/target
+kyubi-audit/target
