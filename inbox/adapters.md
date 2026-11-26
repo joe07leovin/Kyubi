@@ -87,3 +87,6 @@ Queued on the mini. Implements slices 1 and 2: five Ask sentence fixtures, indep
 
 ## 2026-11-26 00:35 START M1 release speed baseline check/m1-speed-baseline
 Queued on the mini. The existing release benchmark now enforces the 250 ms p99 budget from its scenario data. The release measurement command for this branch and the follow-up is cargo test --release -p kyubi-rules-engine --test bounds lag_scales_with_changes_when_five_percent_change -- --ignored --nocapture. Please schedule it serially on the mini through the queue; normal affected checks skip ignored measurements.
+
+## 2026-11-26 00:37 START release baseline correction check/m1-speed-baseline 7a3ace63
+The independent seal-floor fixture now explicitly omits the p99 target. The baseline to measure is 7a3ace63. Queued on the mini.
