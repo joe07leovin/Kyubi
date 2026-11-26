@@ -12,11 +12,8 @@ fn fixture(version: Option<&str>) -> Arc<Installed> {
         version,
     )
 }
-#[tokio::test]
-async fn installed_sink_shared_contract() {
-    kyubi_sink_conformance::conformance::contract(fixture(None), fixture(None), fixture(None))
-        .await;
-}
+// The shared contract, one test per part (they run side by side).
+kyubi_sink_conformance::sink_contract_tests!(installed_sink_shared_contract, fixture(None));
 #[tokio::test]
 async fn replay_and_lost_confirmation_keep_exact_remote_rows() {
     kyubi_sql_sink::qualification::replay(fixture(None)).await;

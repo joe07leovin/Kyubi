@@ -5180,6 +5180,130 @@ fn a_document_that_cannot_be_sealed_now_waits_with_why_and_is_tried_again_after_
     assert_eq!(kept.name, "example-wait.plcopen.xml");
 }
 
+/// Wait until `job` says it has ended.
+async fn ended(door: &Ports, who: &api::Caller, job: &api::JobHandle) -> api::Progress {
+    use api::Jobs as _;
+    for _ in 0..800 {
+        let progress = door.progress(who, job).await.unwrap();
+        if matches!(
+            progress,
+            api::Progress::Complete { .. } | api::Progress::Failed { .. }
+        ) {
+            return progress;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("the change never ended")
+}
+
+/// A screens.toml beside `config` with `jobs` places.
+fn with_jobs(config: &Path, jobs: usize) {
+    let screens = include_str!("../../../config/screens.toml")
+        .replace("jobs = 64", &format!("jobs = {jobs}"));
+    std::fs::write(config.with_file_name("screens.toml"), screens).unwrap();
+}
+
+#[test]
+fn a_change_past_the_running_limit_is_refused_and_the_running_one_stays_known() {
+    // Audit N06: one place (jobs = 1), and a change whose work is held (a blocked store).
+    use api::Jobs as _;
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    with_jobs(&config, 1);
+    let door = ports(&config);
+    let who = person("engineer");
+    let ran_second = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    // One runtime for the whole walk: its blocking work outlives each call.
+    let third = run(async {
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let held = std::sync::Mutex::new(held);
+        let first = door
+            .submit(&who, api::Group::Context, move |_| {
+                held.lock().unwrap().recv().unwrap();
+                Ok(())
+            })
+            .await
+            .unwrap();
+        // The second is refused before anything of it happens; the first is still known.
+        let flag = ran_second.clone();
+        let second = door
+            .submit(&who, api::Group::Context, move |_| {
+                flag.store(true, std::sync::atomic::Ordering::SeqCst);
+                Ok(())
+            })
+            .await;
+        assert_eq!(second.unwrap_err(), api::Error::TryLater);
+        assert!(matches!(
+            door.progress(&who, &first).await.unwrap(),
+            api::Progress::Queued | api::Progress::Running { .. }
+        ));
+        // Released: it completes (whether anyone asks or not: the work is the engine's).
+        release.send(()).unwrap();
+        assert!(matches!(
+            ended(&door, &who, &first).await,
+            api::Progress::Complete { .. }
+        ));
+        // At the limit, a finished one makes room: the next change is taken.
+        let third = door
+            .submit(&who, api::Group::Context, |_| Ok(()))
+            .await
+            .unwrap();
+        ended(&door, &who, &third).await;
+        // Another caller is never told about it.
+        assert_eq!(
+            door.progress(&person("other"), &third).await.unwrap_err(),
+            api::Error::NotFound
+        );
+        third
+    });
+    assert!(!ran_second.load(std::sync::atomic::Ordering::SeqCst));
+    // After a restart the engine does not know the handle: not found, never "no effect".
+    let closed = door.documents.closed().unwrap();
+    drop(door);
+    let _ = closed.recv();
+    let again = ports(&config);
+    assert_eq!(
+        run(again.progress(&who, &third)).unwrap_err(),
+        api::Error::NotFound
+    );
+}
+
+#[test]
+fn a_running_change_is_never_forgotten_to_make_room() {
+    // Audit N06: finished results are forgotten oldest finished first, never a running one.
+    use api::Jobs as _;
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    with_jobs(&config, 2);
+    let door = ports(&config);
+    let who = person("engineer");
+    run(async {
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let held = std::sync::Mutex::new(held);
+        let running = door
+            .submit(&who, api::Group::Context, move |_| {
+                held.lock().unwrap().recv().unwrap();
+                Ok(())
+            })
+            .await
+            .unwrap();
+        // One place left: quick changes in turn, each ended before the next.
+        for _ in 0..5 {
+            let quick = door
+                .submit(&who, api::Group::Context, |_| Ok(()))
+                .await
+                .unwrap();
+            ended(&door, &who, &quick).await;
+            assert!(matches!(
+                door.progress(&who, &running).await.unwrap(),
+                api::Progress::Queued | api::Progress::Running { .. }
+            ));
+        }
+        release.send(()).unwrap();
+        ended(&door, &who, &running).await;
+    });
+}
+
 /// A PLCopen export (EXAMPLE) with one function-block instance named like `machine` and
 /// `alarms` alarm words, each with a backup twin.
 fn program_with_twins(machine: &str, alarms: usize) -> Vec<u8> {

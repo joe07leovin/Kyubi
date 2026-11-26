@@ -380,7 +380,156 @@ pub async fn contract_on<F: Fixture + 'static>(
     clock.run(cases(fixture, healthy, replica_fixture)).await;
 }
 
+/// One part of the shared contract. Each part makes its own folder, log and bookmarks and
+/// counts only what it delivered itself, so the parts are independent: a test program runs
+/// them as separate tests (`sink_contract_tests!`), side by side, each on its own fixture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    /// Delivery, an unavailable destination, restart, replica import, backlog restart and
+    /// private folders.
+    Core,
+    /// Refused records set aside and resent.
+    Refusals,
+    /// Bookmarks.
+    Bookmarks,
+    /// A slow far side.
+    Slow,
+    /// Batch size and in-flight adapting to the far side.
+    Adaptive,
+    /// A slow disk.
+    SlowDisk,
+    /// An outage.
+    Outage,
+    /// Destinations together.
+    Together,
+    /// Restarts stop at the hourly limit.
+    Restarts,
+    /// A month of running stays bounded.
+    Month,
+    /// A backlog behind an outage, caught up.
+    Load,
+}
+
+impl Part {
+    /// Every part, in the order the whole contract runs them.
+    pub const ALL: [Part; 11] = [
+        Part::Core,
+        Part::Refusals,
+        Part::Bookmarks,
+        Part::Slow,
+        Part::Adaptive,
+        Part::SlowDisk,
+        Part::Outage,
+        Part::Together,
+        Part::Restarts,
+        Part::Month,
+        Part::Load,
+    ];
+}
+
+/// Run one part of the shared contract on this platform's clock.
+pub async fn contract_part<F: Fixture + 'static>(
+    part: Part,
+    fixture: Arc<F>,
+    healthy: Arc<F>,
+    replica_fixture: Arc<F>,
+) {
+    ContractClock::for_this_platform()
+        .run(run_part(part, fixture, healthy, replica_fixture))
+        .await;
+}
+
+/// One test per part of the shared contract, in module `$module`, each on its own fixtures
+/// from `$fixture` (an expression evaluated for each fixture it needs).
+#[macro_export]
+macro_rules! sink_contract_tests {
+    ($module:ident, $fixture:expr) => {
+        mod $module {
+            #[allow(unused_imports)]
+            use super::*;
+            use $crate::conformance::{Part, contract_part};
+            #[tokio::test]
+            async fn core() {
+                contract_part(Part::Core, $fixture, $fixture, $fixture).await;
+            }
+            #[tokio::test]
+            async fn refusals() {
+                contract_part(Part::Refusals, $fixture, $fixture, $fixture).await;
+            }
+            #[tokio::test]
+            async fn bookmarks() {
+                contract_part(Part::Bookmarks, $fixture, $fixture, $fixture).await;
+            }
+            #[tokio::test]
+            async fn slow() {
+                contract_part(Part::Slow, $fixture, $fixture, $fixture).await;
+            }
+            #[tokio::test]
+            async fn adaptive() {
+                contract_part(Part::Adaptive, $fixture, $fixture, $fixture).await;
+            }
+            #[tokio::test]
+            async fn slow_disk() {
+                contract_part(Part::SlowDisk, $fixture, $fixture, $fixture).await;
+            }
+            #[tokio::test]
+            async fn outage() {
+                contract_part(Part::Outage, $fixture, $fixture, $fixture).await;
+            }
+            #[tokio::test]
+            async fn together() {
+                contract_part(Part::Together, $fixture, $fixture, $fixture).await;
+            }
+            #[tokio::test]
+            async fn restarts() {
+                contract_part(Part::Restarts, $fixture, $fixture, $fixture).await;
+            }
+            #[tokio::test]
+            async fn month() {
+                contract_part(Part::Month, $fixture, $fixture, $fixture).await;
+            }
+            #[tokio::test]
+            async fn load() {
+                contract_part(Part::Load, $fixture, $fixture, $fixture).await;
+            }
+        }
+    };
+}
+
 async fn cases<F: Fixture + 'static>(fixture: Arc<F>, healthy: Arc<F>, replica_fixture: Arc<F>) {
+    for part in Part::ALL {
+        run_part(
+            part,
+            fixture.clone(),
+            healthy.clone(),
+            replica_fixture.clone(),
+        )
+        .await;
+    }
+}
+
+async fn run_part<F: Fixture + 'static>(
+    part: Part,
+    fixture: Arc<F>,
+    healthy: Arc<F>,
+    replica_fixture: Arc<F>,
+) {
+    match part {
+        Part::Core => core(fixture, healthy, replica_fixture).await,
+        Part::Refusals => refusals(fixture).await,
+        Part::Bookmarks => bookmarks(fixture).await,
+        Part::Slow => slow(fixture).await,
+        Part::Adaptive => adaptive(fixture).await,
+        Part::SlowDisk => slow_disk(fixture).await,
+        Part::Outage => outage(fixture).await,
+        Part::Together => together(fixture).await,
+        Part::Restarts => restarts(fixture).await,
+        Part::Month => month(fixture),
+        Part::Load => load(fixture).await,
+    }
+}
+
+async fn core<F: Fixture + 'static>(fixture: Arc<F>, healthy: Arc<F>, replica_fixture: Arc<F>) {
     if let Some(package) = fixture.installation() {
         kyubi_config::packages::qualification::rejects_dropped_shape(package).unwrap();
     }
@@ -502,16 +651,6 @@ async fn cases<F: Fixture + 'static>(fixture: Arc<F>, healthy: Arc<F>, replica_f
     assert_private(healthy.directory());
     wal.close().await.unwrap();
     replica.close().await.unwrap();
-    refusals(fixture.clone()).await;
-    bookmarks(fixture.clone()).await;
-    slow(fixture.clone()).await;
-    adaptive(fixture.clone()).await;
-    slow_disk(fixture.clone()).await;
-    outage(fixture.clone()).await;
-    together(fixture.clone()).await;
-    restarts(fixture.clone()).await;
-    month(fixture.clone());
-    load(fixture).await;
 }
 
 /// A month of running: at one try per ceiling wait a month of outage is 43,200 tries; this

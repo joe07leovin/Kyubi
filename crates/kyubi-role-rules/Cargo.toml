@@ -49,6 +49,9 @@ tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time
 
 [dev-dependencies]
 kyubi-context = { workspace = true, features = ["test-support"] }
+kyubi-sql-sink = { path = "../kyubi-sql-sink" }
+rusqlite.workspace = true
+kyubi-sink-process.workspace = true
 kyubi-lease = { workspace = true, features = ["test-support"] }
 kyubi-collector = { workspace = true, features = ["test-support"] }
 kyubi-core = { workspace = true, features = ["test-support"] }

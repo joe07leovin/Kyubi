@@ -13,7 +13,7 @@ async fn installed_contract() -> Result<()> {
     let case = toml::from_str(include_str!(
         "../../../connectors/native-graphql/example/qualification.toml"
     ))?;
-    kyubi_source_process::conformance::qualify_endpoint(
+    kyubi_source_conformance::conformance::qualify_endpoint(
         Path::new(env!("CARGO_BIN_EXE_native-graphql")),
         |p, h, b| native_graphql::installed::Peer::documents().manifest(p, h, b),
         &case,

@@ -196,10 +196,8 @@ impl Fixture for Installed {
         Some(Arc::new(installed))
     }
 }
-#[tokio::test]
-async fn installed_kafka_delivery_contract() {
-    conformance::contract(Installed::new(), Installed::new(), Installed::new()).await;
-}
+// The shared contract, one test per part (they run side by side).
+kyubi_sink_conformance::sink_contract_tests!(installed_kafka_delivery_contract, Installed::new());
 
 #[tokio::test]
 async fn keyed_context_uses_the_same_confirmed_delivery_and_replay_contract() {

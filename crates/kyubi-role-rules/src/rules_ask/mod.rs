@@ -4,7 +4,7 @@ mod draft;
 mod guard;
 mod slice;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
 use kyubi_context::shape::{ProjectionRule, Scope};

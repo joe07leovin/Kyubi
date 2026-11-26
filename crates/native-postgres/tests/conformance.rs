@@ -11,11 +11,8 @@ fn fixture(version: Option<&str>) -> Arc<Installed> {
         version,
     )
 }
-#[tokio::test]
-async fn installed_sink_shared_contract() {
-    kyubi_sink_conformance::conformance::contract(fixture(None), fixture(None), fixture(None))
-        .await;
-}
+// The shared contract, one test per part (they run side by side).
+kyubi_sink_conformance::sink_contract_tests!(installed_sink_shared_contract, fixture(None));
 #[tokio::test]
 async fn replay_and_lost_confirmation_keep_exact_remote_rows() {
     kyubi_sql_sink::qualification::replay(fixture(None)).await;
@@ -168,4 +165,17 @@ async fn the_test_checks_the_server_version_with_the_running_rule() {
     assert!(error.contains("announced 13.16"), "{error}");
     assert!(error.contains("14"), "{error}");
     assert!(refused.rows().is_empty());
+}
+
+#[test]
+fn rules_log_can_be_routed_to_the_evidence_database() {
+    use kyubi_adapter_contract::adapter_sink::Capability;
+    let manifest = native_postgres::manifest("driver".into(), "11".repeat(32), 1).unwrap();
+    assert!(
+        manifest
+            .sink
+            .unwrap()
+            .capabilities
+            .contains(&Capability::Rules)
+    );
 }

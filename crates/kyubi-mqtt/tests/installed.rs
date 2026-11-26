@@ -295,24 +295,15 @@ fn received(publications: &[(String, Vec<u8>, bool)]) -> Vec<conformance::Receiv
     }
     out
 }
-#[tokio::test]
-async fn installed_json_delivery_contract() {
-    conformance::contract(
-        Installed::new(Format::Json),
-        Installed::new(Format::Json),
-        Installed::new(Format::Json),
-    )
-    .await;
-}
-#[tokio::test]
-async fn installed_sparkplug_delivery_contract() {
-    conformance::contract(
-        Installed::new(Format::Sparkplug),
-        Installed::new(Format::Sparkplug),
-        Installed::new(Format::Sparkplug),
-    )
-    .await;
-}
+// The shared contract, one test per part (they run side by side).
+kyubi_sink_conformance::sink_contract_tests!(
+    installed_json_delivery_contract,
+    Installed::new(Format::Json)
+);
+kyubi_sink_conformance::sink_contract_tests!(
+    installed_sparkplug_delivery_contract,
+    Installed::new(Format::Sparkplug)
+);
 
 /// The same unmodified delivery and context contracts (kills, broker down,
 /// restart, replica, context change) with `shape = "templates"`: this test
@@ -339,17 +330,21 @@ async fn installed_sparkplug_contracts_pass_with_templates_on() {
             serde_json::to_string(&std::collections::BTreeMap::from([("layout.toml", pin)]))
                 .unwrap();
         let out = std::process::Command::new(std::env::current_exe().unwrap())
+            // The sparkplug contract's parts side by side, and this test's own checks.
             .args([
+                "installed_sparkplug_delivery_contract::",
                 "installed_sparkplug_contracts_pass_with_templates_on",
-                "--exact",
-                "--nocapture",
             ])
             .env(kyubi_fs::TEXT_PINS_ENV, envelope)
             .output()
             .unwrap();
         let stdout = String::from_utf8_lossy(&out.stdout);
         assert!(
-            out.status.success() && stdout.contains("1 passed"),
+            out.status.success()
+                && stdout.contains(&format!(
+                    "{} passed",
+                    kyubi_sink_conformance::conformance::Part::ALL.len() + 1
+                )),
             "{stdout}\n{}",
             String::from_utf8_lossy(&out.stderr)
         );
@@ -360,12 +355,7 @@ async fn installed_sparkplug_contracts_pass_with_templates_on() {
         layout.sparkplug.unwrap().templates(),
         "the pinned layout is in use"
     );
-    conformance::contract(
-        Installed::new(Format::Sparkplug),
-        Installed::new(Format::Sparkplug),
-        Installed::new(Format::Sparkplug),
-    )
-    .await;
+    // The contract itself ran beside this test, under the same pinned layout.
     let installed = Installed::new(Format::Sparkplug);
     conformance::context_contract(installed.as_ref(), &installed.policy()).await;
     // The context model's kind is born as a definition and the point as its instance.

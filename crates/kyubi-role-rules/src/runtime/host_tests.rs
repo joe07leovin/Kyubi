@@ -532,3 +532,6 @@ fn ticks_land_on_every_whole_interval_however_long_a_step_takes() {
         }
     }
 }
+
+#[path = "milestone.rs"]
+mod milestone;

@@ -18,6 +18,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { tone } from '../../components/State';
 import { CursorControls } from '../../components/CursorControls';
 import { Truncate } from '../../components/Truncate';
+import { Select } from '../../components/Select';
 import { Table } from '../../components/Table';
 import { TextField } from '../../components/TextField';
 import { ViewTabs } from '../../components/ViewTabs';
@@ -325,10 +326,10 @@ function PositionCard({ at, column, view, role, meanings, onRole, onMeaning }: {
   return (
     <div className="position-card" {...tone(role === '' ? null : 'selected')}>
       <label className="sr-only" htmlFor={`position-${String(n)}`}>{t.positionIs(n)}</label>
-      <select id={`position-${String(n)}`} className="input position-role" value={role} onChange={(e) => { onRole(e.target.value); }}>
+      <Select id={`position-${String(n)}`} className="position-role" value={role} onChange={(e) => { onRole(e.target.value); }}>
         {view.levels.map((l) => <option key={l.column} value={l.column}>{l.header}</option>)}
         <option value="">{t.ignore}</option>
-      </select>
+      </Select>
       {column.proposal !== null && column.proposal.role !== '' && role === column.proposal.role ? <p className="help">{t.proposed(column.proposal.reason, column.proposal.confidence)}</p> : null}
       <p className="help">{column.typed ? t.typed(n, column.distinct) : t.position(n, column.distinct)}</p>
       {long && all ? <TextField id={`position-find-${String(n)}`} label={t.findValue(n)} value={find} onChange={setFind} /> : null}
