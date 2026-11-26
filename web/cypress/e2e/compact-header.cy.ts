@@ -1,3 +1,4 @@
+import contract from '../../src/api/contract.json';
 import { machines, ruleDetail, ruleList } from '../../src/test/samples';
 import { en } from '../../src/strings/en';
 import { login, reviewClock } from '../support/disposable';
@@ -6,7 +7,7 @@ const cases = [
   ['home', '/', '[data-flow-node]'],
   ['site', '/site', '.site-overview'],
   ['model-plant', '/model?tab=plant', '.machine-select'],
-  ['model-schemas', '/model?tab=schemas', '.tab-body'],
+  ['model-schemas', '/model?tab=schemas', '.machine-select'],
   ['model-drawings', '/model?tab=drawings', '.documents-search'],
   ['model-naming', '/model?tab=naming', '.tab-body'],
   ['rules', '/rules', '.rule-list'],
@@ -39,12 +40,13 @@ describe('Shared compact header', () => {
   beforeEach(() => { cy.viewport(1366, 768); reviewClock(); });
   for (const [name, route, ready] of cases) {
     it(name, () => {
-      if (name === 'rules' || name === 'model-plant') {
+      if (name === 'rules' || name === 'model-plant' || name === 'model-schemas') {
         // The disposable engine has no rule reader and can have an empty plant after the design walk.
         cy.intercept('POST', '/v1/look', (request) => {
           const body: unknown = request.body;
           const operation = typeof body === 'object' && body !== null && 'operation' in body ? body.operation : '';
           if (name === 'model-plant' && operation === 'machines') { request.reply({ body: machines }); }
+          else if (name === 'model-schemas' && operation === 'schemas') { request.reply({ body: contract.schemas }); }
           else if (name === 'rules' && operation === 'rules') { request.reply({ body: ruleList }); }
           else if (name === 'rules' && operation === 'rule') { request.reply({ body: ruleDetail }); }
           else { request.continue(); }
