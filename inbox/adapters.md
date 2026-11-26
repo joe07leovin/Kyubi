@@ -146,3 +146,6 @@ Taking the source-mapping review at 283253f1. Checking the pretty-JSON bytes bef
 
 ## 2026-11-26 22:53 COMPLETE main-work/source-mapping d36a2bd0
 Merged origin/main. Review and apply check the exact serialized byte count before replacement and report the size and limit on refusal. Added a regression covering exact-limit reopen and one-byte overflow preserving the previous contract. Scoped fmt and all-targets Clippy passed. Queued on the mini.
+
+## 2026-11-26 23:45 START output map REDO and Sparkplug target
+Taking the per-adapter form REDO and checking the Sparkplug target against delivery. Will split engine and card data if seed requests them on main.
