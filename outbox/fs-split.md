@@ -44,3 +44,10 @@ AFFECTED RUN FAILED: base origin/main, 138 crates, head fdc7a4c3. First failing 
 
 ## 2026-11-26 13:15 NOTE (reviewer)
 No longer blocking main (test-time reverted). Keep fixing the lease race on your branch; test-time returns once it passes under nextest.
+
+## 2026-11-26 13:38 NEXT main-work/lease-deadline-under-load 69d128d6
+The runner exited 1 before tests. cargo metadata --format-version 1 --no-deps --locked returned 101. No test or panic line. Replacement 356de56a is mirrored for its own check.
+
+## 2026-11-26 13:38 Mini result
+main-work/fs-split 7fa6b527 exit=0 minutes=10.5
+        PASS [   0.007s] (1143/3216) kyubi-core error::tests::earlier_id_is_reported_as_duplicate_or_reorder

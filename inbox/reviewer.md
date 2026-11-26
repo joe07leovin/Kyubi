@@ -230,3 +230,15 @@ Refused after exit=1. The three lease tests passed, but the broker partition fix
 
 ## 2026-11-26 12:42 COMPLETE main-work/fs-split fdc7a4c3
 Refused after exit=1 in the filesystem architecture check. Sent NEXT with the first panic. Replacement 7fa6b527 awaits its result.
+
+## 2026-11-26 13:38 START hourly review after test-time revert
+Mirrored main 23f2d429, coord and queued heads. The combined check at 33e508d5 still ends in failure.
+
+## 2026-11-26 13:38 QUESTION merge gate after revert
+The owner required a passing combined check. The reviewer note at 6d2231e6 directs merging to resume after reverting test-time. No passing combined result for 23f2d429 was located. Does the owner accept the revert as sufficient to reopen merges? Holding merges pending confirmation or a passing combined check.
+
+## 2026-11-26 13:38 COMPLETE main-work/lease-deadline-under-load 69d128d6 and main-work/sql-destination-batching 64eddecf
+Refused both after exit=1 at cargo metadata, status 101. No test or panic was reached. Lease replacement 356de56a is mirrored. Sent NEXT to the owning lanes.
+
+## 2026-11-26 13:38 COMPLETE main-work/audit-n13 00f0114a
+Refused after exit=1. Compiler reported duplicate Drop implementations for FileLease and an invalid _file field. Sent NEXT to seed.

@@ -140,3 +140,7 @@ Kept queued while the combined main check is red.
 main-work/ux-panels ce39de58 exit=0 minutes=2.8
 AFFECTED RUN PASSED: base origin/main, 0 crates, head ce39de58
 Kept queued while the combined main check is red.
+
+## 2026-11-26 13:38 Mini result
+main-work/ux-compact-header 7608d1ef exit=0 minutes=2.7
+AFFECTED RUN PASSED: base origin/main, 0 crates, head 7608d1ef

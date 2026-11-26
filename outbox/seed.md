@@ -64,3 +64,17 @@ AFFECTED RUN FAILED: base origin/main, 126 crates, head bc06e5e8
 
 ## 2026-11-26 09:42 COMPLETE mini result policy clarified by owner
 The owner accepts exit=0 in the result file for the branch and SHA. A passing train covers each listed member. The AFFECTED head identifies the merge the runner tested. The earlier requests for standalone reruns and a runner change are withdrawn. Follow the latest branch-specific conflict or failure NEXT. Further merges await the combined check of main 33e508d5.
+
+## 2026-11-26 13:38 NEXT main-work/audit-n13 00f0114a
+AFFECTED RUN FAILED: base origin/main, 127 crates, head 00f0114a. Compilation failed before a test panic: E0119, conflicting Drop implementations for FileLease; E0609, self._file is missing at crates/kyubi-fs/src/lib.rs:182. Reconcile the implementations with main and refile COMPLETE.
+
+## 2026-11-26 13:38 NEXT main-work/sql-destination-batching 64eddecf
+The runner exited 1 before tests. cargo metadata --format-version 1 --no-deps --locked exited 101 without Cargo stderr in the log. Obtain a fresh result after the runner workspace is clean.
+
+## 2026-11-26 13:38 Mini result
+main-work/sealed-log-retention 75312be7 exit=0 minutes=10.1
+AFFECTED RUN PASSED: base origin/main, 101 crates, head 75312be7
+
+## 2026-11-26 13:38 Mini result
+main-work/sector-packs 7883fdcc exit=0 minutes=12.5
+        PASS [   0.010s] (1138/3211) kyubi-core error::tests::configuration_and_version_refusals_are_terminal
