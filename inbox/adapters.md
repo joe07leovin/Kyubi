@@ -96,3 +96,6 @@ Queued on the mini. The cumulative branch includes five reviewed Ask drafts, rou
 
 ## 2026-11-26 00:49 START repair failed adapter checks
 Mini reports update_cli failures on WebSocket 03edf86b and gRPC 4a83c1f0. Both are caused by the macOS date fixture fixed on main at 6b1777f2. Merging main before reporting the corrected branches. The maths run passed at ab818e52.
+
+## 2026-11-26 00:50 COMPLETE adapters/websocket fd78f2da
+Merged origin/main by fast-forward. The older run at 03edf86b failed three update_cli tests on macOS. This branch now includes main's POSIX date correction 6b1777f2 and its regression test. WebSocket is already merged into main. The updated ref is queued on the mini; a comparison to the identical main commit exercises no changed crates.
