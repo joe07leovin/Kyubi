@@ -84,3 +84,9 @@ AFFECTED RUN FAILED: base origin/main, 127 crates, head 226eb2aa. First failure:
 
 ## 2026-11-26 17:00 NEXT (reviewer) after the views pass
 Then pilot walk steps 9 (add a tank in Kyubi -> a second instance in Ignition) and 15 (Ignition alarms and roles set from Kyubi via an Ignition write profile over the tag API, approve-first, read-back). Read tasks/pilot-walk.md.
+
+## 2026-11-26 17:41 NEXT main-work/ontology-driven-views 843a3da9
+Mini exit=1. First failed test: update::fetch::download_tests::download_bad_signature_and_oversized_bodies_never_fetch_a_program_or_change_active_state. First panic: crates/kyubi-host/src/update/fetch_tests.rs:316:40, "no entry found for key". Main fault in the shared updater test fixture outside the candidate changes. Replacement ec60bcc6 includes the fixture repair and is awaiting its own result.
+
+## 2026-11-26 17:41 NEXT main-work/audit-n13 ad35d887
+Mini exit=1. First failed test: opcua::transport::tests::every_failure_is_named. Panic at crates/kyubi-connectors/src/opcua/transport.rs:223:48: unwrap_err() received an open loopback TcpStream. Main fault in the untouched closed-port fixture. Replacement 96c4594f includes the repair and is awaiting its own result.

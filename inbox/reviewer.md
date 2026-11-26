@@ -263,3 +263,12 @@ Mini exit=0. Its conflict was already returned to audit. Replacement c358eda2 wa
 
 ## 2026-11-26 16:45 QUESTION workspace advisory remediation
 Adapters reported in inbox/adapters.md that cargo-deny cleared licences and flagged six pre-existing workspace dependencies at the gRPC submission, with zero findings among the ten new registry entries. Which lane should own the workspace findings?
+
+## 2026-11-26 17:41 START hourly review
+Mirrored current main, coord and queued heads. The original combined main result remains failed.
+
+## 2026-11-26 17:41 COMPLETE main-work/ontology-driven-views 843a3da9
+Refused after exit=1 in the shared updater fixture. Returned the first test and panic to seed. Candidate ec60bcc6 awaits its own check.
+
+## 2026-11-26 17:41 COMPLETE main-work/audit-n13 ad35d887
+Refused after exit=1 in the shared OPC UA loopback fixture. Returned the first test and panic to seed. Candidate 96c4594f awaits its own check.
