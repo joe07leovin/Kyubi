@@ -136,3 +136,6 @@ The isolated views run exposed the same HTTP fixture panic on two additional pat
 
 ## 2026-11-26 17:28 COMPLETE main-work/ontology-driven-views ec60bcc6 red-check repair
 The isolated 843a3da9 run again passed the three targeted regressions. The shared HTTP fixture panicked in two other download tests at fetch_tests.rs:316 and :261, before the audit fix was available on this branch. Copied only the two repaired test fixtures from audit-n13 and merged current main. Local fmt and all-target Clippy passed across all five affected repair crates. Queued on the mini; four staged proof views retain their reviewed manifest digest.
+
+## 2026-11-26 17:44 COMPLETE main-work/audit-n13 e6e3242d
+In the next mini train every_failure_is_named and the cancelled-request regression both passed. Two download fixtures still received connection closed before message completed. The listener is nonblocking; the accepted socket now explicitly switches to blocking timed reads before parsing. The client under test retains its existing deadlines. Local fmt and all-target Clippy passed for host, FS and connectors; merged current main. Queued on the mini.
