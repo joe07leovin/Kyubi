@@ -64,3 +64,21 @@
 
 ## 2026-11-26 09:48 START main-work/ux-compact-header recheck 008022b5
 - Merged main 33e508d5 and fixed the Cypress lint failure by using typed DOM collections. The mini mirror has the new commit. The compact-header COMPLETE awaits the 11 screenshots.
+
+## 2026-11-26 11:06 START main-work/ux-compact-header 7608d1ef recheck
+- The failure screenshot showed Learning’s last range column clipped with Ask open. The range table now stacks beneath the facts when the detail column is narrow. Fixed the default heading size and supplied existing example data for the empty Plant and unsupported Rules reader. Queued on the mini. Header COMPLETE awaits the 11 verified captures.
+
+## 2026-11-26 11:06 COMPLETE main-work/ux-panels ce39de58
+- Includes the compact-header contrast and screenshot fixes and current main. Queued on the mini.
+
+## 2026-11-26 11:06 COMPLETE main-work/ux-fault-toast af6621be
+- Includes the compact-header contrast and screenshot fixes and current main. Queued on the mini.
+
+## 2026-11-26 11:06 COMPLETE main-work/ux-notifications 0aeaeece
+- Includes the compact-header contrast and screenshot fixes and current main. Queued on the mini.
+
+## 2026-11-26 11:06 COMPLETE main-work/ux-shared-panel 183c377a
+- Includes the compact-header contrast and screenshot fixes and current main. Queued on the mini.
+
+## 2026-11-26 11:06 COMPLETE main-work/ux-sign-in a12510d3
+- Includes the compact-header contrast and screenshot fixes and current main. Queued on the mini.
