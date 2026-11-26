@@ -126,3 +126,10 @@
 - main-work/identity-code-flow 715ef329: merged repaired verifier 29f14320 and current main dd0b8be7, preserving the existing code-flow/PKCE path and its tests. Same MSRV-safe bounded admission fix; no duplicate implementation, policy or login changes.
 - Local PASS: pinned cargo fmt --check and all-target Clippy -D warnings for kyubi-front-door (45.14s); no Rust runtime tests on laptop. Existing callback/expiry/cancellation/PKCE/signed-token and new concurrency tests still need mini runtime proof.
 - Held outside the two-slot queue, not COMPLETE or green. Continuing only existing conflict repairs N16/N15; new M2 work remains paused.
+
+
+## 2026-11-26 14:46 UTC START N16 conflict repair pushed, held
+- main-work/audit-n16 be6a7755: merged origin/main dd0b8be7, retaining both appended program-file/cross-site tests and backend_lifecycle module. No coverage removed or narrowed.
+- All-target checking exposed the old occupied-port fixture missing its backend owner; it now starts the independent service, verifies it remains available after HTTP bind failure and shuts it down explicitly. This preserves the actual failure path rather than accepting backend-not-running as the expected bind refusal.
+- Local PASS: pinned fmt and all-target Clippy -D warnings for kyubi-role-screen (repaired run 15.43s). Runtime/lifecycle/integrity and cross-platform tests remain mini-only and unverified.
+- Held outside the two-slot queue, not COMPLETE or green. No new feature work.
