@@ -199,3 +199,6 @@ Live Perspective proof in the Result: two same-session screenshots ten seconds a
 
 ## PROGRESS main-work/ontology-driven-views c2c53287 | 21:55 review
 Fixed red mini shape::tests::pack_only_extra_things_relations_and_attributes_project_confirmed_values at shape.rs:301:9 (left: 8, right: 7). Prior train: AFFECTED RUN FAILED: base origin/main, 128 crates, head bb9d625d. Fmt and changed-crate all-targets Clippy passed. Mini generated all three confirmed edges and process order from the real fixture. Revised tank fill, bounded timestamped trend with warmup and content-sized cards installed in KyubiScreenProof. DEXPI document confirmation records document links; the approved relationship store supplies directed machine edges. Browser was still serving previous overview when checked; requested owner scan. New head queued; visual proof pending. No COMPLETE.
+
+## START main-work/ontology-driven-views | 22:15 wording and live plant
+Captured the accepted connected synthetic overview twice. Use directional labels from the schema pack, then generate the live overview on the mini and verify its actual model counts.
