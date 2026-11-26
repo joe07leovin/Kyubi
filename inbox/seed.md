@@ -106,3 +106,6 @@ Merged current origin/main first. The Perspective pack now accepts owner style c
 
 ## 2026-11-26 16:11 START repair seed mini failures
 Prioritizing the compiler failure in audit-n13 and three failing tests in ontology-driven-views. Parked SQL batching to enforce the two-branch cap. Will retry SQL metadata when a slot opens.
+
+## 2026-11-26 16:23 COMPLETE main-work/audit-n13 ad35d887
+Repaired E0119 and E0609 by retaining main's explicit FileLease unlock and testing its live descriptor. Reconciled fetch and probe-output fallback settings, validation and Tokio features. Local cargo fmt --check and all-target Clippy with warnings denied passed for both repair crates (kyubi-fs and kyubi-host). Queued on the mini.
