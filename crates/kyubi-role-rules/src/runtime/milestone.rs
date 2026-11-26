@@ -45,7 +45,7 @@ fn examples() -> Vec<Example> {
 
 fn approved(config: &Path, runtime: &tokio::runtime::Runtime) {
     let book = crate::book::Kept;
-    let writing = kyubi_collector::definitions_log::Writing::definitions(config);
+    let writing = kyubi_collector::definitions_log::writing(config);
     for case in examples() {
         let file = runtime
             .block_on(crate::rules_ask::tests::tank_draft(
