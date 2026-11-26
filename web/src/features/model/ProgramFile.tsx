@@ -111,7 +111,7 @@ function MachinesSection({ view }: { readonly view: DocumentFileView }) {
           rows={view.machines}
           rowKey={(m) => m.instance}
           columns={[
-            { key: 'machine', header: t.columns.machine, cell: (m) => <span className="two-line"><strong><Truncate text={m.machine?.label ?? m.instance} /></strong><small className="help">{m.machine === null ? t.notInPlant : t.inPlant}</small></span> },
+            { key: 'machine', header: t.columns.machine, cell: (m) => <span className="two-line"><strong><Truncate text={m.machine?.label ?? m.instance} /></strong>{m.machine === null ? <small className="help">{t.notInPlant}</small> : null}</span> },
             { key: 'type', header: t.columns.type, cell: (m) => <span className="mono"><Truncate text={m.fb_type} /></span> },
             { key: 'sits', header: t.columns.sits, cell: (m) => <Truncate text={m.place} /> },
             { key: 'tags', header: t.columns.tags, cell: (m) => <span className="two-line">

@@ -9,7 +9,6 @@ import { Show } from './Polled';
 import { useEngine, usePoll } from './engine';
 import { useUrlState } from './url';
 import { EmptyState } from '../components/EmptyState';
-import { Panel } from '../components/Panel';
 import { en } from '../strings/en';
 
 const g = en.model.groups;
@@ -62,7 +61,8 @@ export function NameGroups() {
   };
   const blocked = fixing && (past === null || future);
   return (
-    <Panel title={g.title}>
+    <section className="name-review" aria-label={g.title}>
+      <h2>{g.title}</h2>
       {mapping.parts}
       <Show state={state}>
         {(view) => {
@@ -70,14 +70,7 @@ export function NameGroups() {
             return <EmptyState text={g.none} />;
           }
           return (
-            <div className="panel-body name-groups">
-              <div className="fix-past">
-                <div className="acts">
-                  <label className="line"><input type="checkbox" checked={fixing} onChange={(e) => { setFixing(e.target.checked); }} /><span>{g.fixPast}</span></label>
-                  <input type="datetime-local" className="input" aria-label={g.fixPastFrom} disabled={!fixing} value={from} onChange={(e) => { setFrom(e.target.value); }} />
-                </div>
-                <p className={future ? 'field-problem' : 'help'}>{future ? g.fixPastFuture : g.fixPastHelp}</p>
-              </div>
+            <div className="name-groups">
               {view.sure.count === 0 ? null : (
                 <section aria-labelledby="names-sure">
                   <h3 id="names-sure" className="caption">{g.sure(view.sure.count)}</h3>
@@ -96,9 +89,8 @@ export function NameGroups() {
                       const shown = group.proposed === '' ? label : `${label} → ${group.proposed}`;
                       return (
                         <li key={group.key} className="group-line">
-                          <span className="mono">{shown}</span>
-                          <span className="figure">{en.count(group.count)}</span>
-                          <details><summary>{g.show(group.preview.length)}</summary><Preview group={group} /></details>
+                          <span className="mono">{group.preview[0] ? g.example(group.preview[0].name, group.preview[0].proposed) : shown}</span>
+                          <details><summary>{g.previewCount(group.preview.length, group.count)}</summary><Preview group={group} /></details>
                           <button type="button" className="btn-2" disabled={blocked} onClick={() => { accept(view, group, shown); }}>{g.accept(group.count)}</button>
                         </li>
                       );
@@ -117,17 +109,24 @@ export function NameGroups() {
                       return (
                         <li key={`${t.tag.device}\u0000${t.tag.address}`}>
                           {first ? <p className="caption">{g.machineLine(t.machine, t.machine_tags)}</p> : null}
-                          <span className="line"><span className="mono">{t.name}</span><span className="help">{t.reason}</span></span>
+                          <span className="line"><span className="mono">{t.name}</span><span className="help">{t.missing !== undefined && t.missing.length > 0 ? g.needsPlacement(t.missing) : null}</span><a className="more" href={`#/site?tab=tags&show=all&q=${encodeURIComponent(t.name)}`}>{g.checkPlacement}</a></span>
                         </li>
                       );
                     })}
                   </ul>
                 </section>
               )}
+              <details className="fix-past"><summary>{g.historyOptions}</summary>
+                <div className="acts">
+                  <label className="line"><input type="checkbox" checked={fixing} onChange={(e) => { setFixing(e.target.checked); }} /><span>{g.fixPast}</span></label>
+                  <input type="datetime-local" className="input" aria-label={g.fixPastFrom} disabled={!fixing} value={from} onChange={(e) => { setFrom(e.target.value); }} />
+                </div>
+                <p className={future ? 'field-problem' : 'help'}>{future ? g.fixPastFuture : g.fixPastHelp}</p>
+              </details>
             </div>
           );
         }}
       </Show>
-    </Panel>
+    </section>
   );
 }

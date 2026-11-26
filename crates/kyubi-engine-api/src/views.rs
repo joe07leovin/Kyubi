@@ -914,6 +914,9 @@ pub struct NameGroup {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UnknownName {
+    /// Missing placement fields, using the configured display labels.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing: Vec<String>,
     /// The tag.
     pub tag: TagRef,
     /// Its name in the source.
@@ -3452,6 +3455,9 @@ pub struct LearningPackView {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LearnedRange {
+    /// Display metadata and retained evidence from the learned signal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display: Option<RangeDisplay>,
     /// Input word.
     pub input: String,
     /// Operating state.
@@ -3466,6 +3472,28 @@ pub struct LearnedRange {
     pub low: f64,
     /// Highest.
     pub high: f64,
+}
+
+/// How to read a learned range.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RangeDisplay {
+    /// Unit from the mapped signal and site unit catalogue.
+    pub unit: Option<String>,
+    /// Site pack label for the operating state, when defined.
+    pub state_label: Option<String>,
+    /// Recent out-of-band observations, each from a sealed record.
+    pub outside: Vec<OutsideReading>,
+}
+
+/// One observed reading that crossed the learned band.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OutsideReading {
+    /// Sealed sequence.
+    pub seq: u64,
+    /// Observation time in milliseconds.
+    pub at_ms: i64,
+    /// Recorded value in the input's unit.
+    pub value: f64,
 }
 
 /// A learned relation: y = a + b·x + c·x², with how well it fits and its bins.

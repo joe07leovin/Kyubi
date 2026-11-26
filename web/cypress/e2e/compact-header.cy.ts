@@ -54,7 +54,25 @@ describe('Shared compact header', () => {
       }
       login('/#' + route);
       cy.get(ready).first().should('be.visible');
+      if (name === 'model-naming') {
+        cy.contains('main button, main a', en.r2.addDrawing).should('not.exist');
+        cy.contains('summary', en.model.groups.historyOptions).parent('details').should('not.have.attr', 'open');
+        cy.contains('a', en.model.groups.checkPlacement).should('have.attr', 'href').and('include', 'tab=tags');
+      }
+      if (name === 'learning') {
+        cy.get('.learning-detail tbody tr').each(($row) => {
+          const cells = $row.find('td');
+          expect(cells.eq(1).text()).to.match(/^(Stopped|Running)$/);
+          for (const index of [2, 3]) { expect(cells.eq(index).text()).to.match(/ (Hz|A)$/); }
+          expect(cells.eq(4).text()).to.match(/ readings?$/);
+        });
+      }
       capture(name);
+      if (name === 'learning') {
+        cy.contains('button', en.learning.outsideOf(3)).click();
+        cy.get(`section[aria-label="${en.learning.outsideTitle}"] li`).should('have.length', 3);
+        capture('learning-outside');
+      }
     });
   }
   it('puts the opened PLC file directly below the Model tabs', () => {
