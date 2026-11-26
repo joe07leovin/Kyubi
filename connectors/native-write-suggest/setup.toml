@@ -5,6 +5,7 @@ actions = []
 
 [[fields]]
 id = "inbox"
+essential = true
 label = "Gateway inbox folder"
 help = "The write gateway's inbox folder (its Writes screen intake's folder)"
 required = true
@@ -14,6 +15,7 @@ type = "text"
 
 [[fields]]
 id = "policy_file"
+essential = true
 label = "Gateway policy file"
 help = "The file naming the gateway's policy in force: its write folder's .policies/current"
 required = true
@@ -23,6 +25,7 @@ type = "text"
 
 [[fields]]
 id = "lifetime_ms"
+essential = false
 label = "Request lifetime"
 help = "How long a suggested write waits for approval, at most the point's own limit"
 required = false

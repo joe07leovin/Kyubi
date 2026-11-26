@@ -192,6 +192,16 @@ file and, for a new log, the manifest; every repair is in step 6.
    the file name, contiguous with the previous segment, linked to its last
    hash), every frame (through `Envelope::decode`) and the whole chain are
    verified.
+   - **As built (audit N11):** within one process, a later open of the same log
+     (the rules runtime, the screens and the writer each open it at a start)
+     takes up what an earlier open in that process verified and verifies only
+     the frames after it, when the segment files still match it (the same
+     segments, sealed ones at their verified length, the last at least as
+     long); anything else is verified in full. A new process verifies the whole
+     log, as before, and `kyubi verify` always does. Only the operating
+     system's storage is remembered. Change inside the verified prefix with
+     the length kept is not seen by a later open in the same process; every
+     read still checks each frame's CRC and hash.
    - **A torn tail is accepted only at the end of the last segment**, and only
      if it is at most `max_batch_bytes`: an incomplete frame, or one whose
      magic, version, length or CRC is wrong. Such bytes were never

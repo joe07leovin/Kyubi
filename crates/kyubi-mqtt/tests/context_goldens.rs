@@ -104,6 +104,19 @@ fn selected_pack_preserves_csv_workbook_topics_and_birth_bytes() {
         .pack
         .edit_fields
         .retain(|field| field != "signal_sort");
+    // ISA-95's process unit became optional after this capture (1067efe7: names like
+    // AREA3/DEV1/PV carry none; only ISA-88's batch units require it), so the workbook no longer
+    // marks it required. The capture still holds for everything else: project that change out too.
+    for column in historical
+        .pack
+        .columns
+        .iter_mut()
+        .filter(|column| column.name == "unit")
+    {
+        if !column.required_for.iter().any(|pack| pack == "isa95") {
+            column.required_for.insert(0, "isa95".into());
+        }
+    }
     let schema = historical.mapping_schema().unwrap();
     assert_eq!(
         kyubi_mapping_csv::write_mapping_with(&schema, std::slice::from_ref(&row)).unwrap(),

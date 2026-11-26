@@ -8,6 +8,7 @@ actions = []
 
 [[fields]]
 id = "folder"
+essential = true
 label = "Inbox folder"
 help = "The folder the front door's write_inbox setting names; only Kyubi may read and write it"
 required = true
@@ -15,6 +16,7 @@ max_bytes = 1024
 
 [[fields]]
 id = "poll_ms"
+essential = false
 label = "Look again after"
 help = "Wait before looking at an empty folder again"
 required = false

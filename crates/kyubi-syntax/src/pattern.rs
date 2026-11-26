@@ -138,8 +138,9 @@ pub fn parts(name: &str, separator: Option<&str>) -> Vec<String> {
 
 /// Read the pattern of `names`; `None` when no separator splits most of them alike.
 pub fn read(names: &[Named<'_>], settings: &Settings) -> Option<Reading> {
-    // The separator: the punctuation most names hold.
-    let mut held: BTreeMap<char, usize> = BTreeMap::new();
+    // The separator: the punctuation most names hold; of those held alike, the one that splits
+    // them into the most parts (`/` in `Group/node-1/Pump/Speed`, not the `-` inside a part).
+    let mut held: BTreeMap<char, (usize, usize)> = BTreeMap::new();
     for named in names {
         let mut seen: Vec<char> = named
             .name
@@ -147,14 +148,17 @@ pub fn read(names: &[Named<'_>], settings: &Settings) -> Option<Reading> {
             .filter(|c| !c.is_alphanumeric() && !c.is_whitespace())
             .collect();
         seen.sort_unstable();
+        let all = seen.clone();
         seen.dedup();
         for c in seen {
-            *held.entry(c).or_default() += 1;
+            let entry = held.entry(c).or_default();
+            entry.0 += 1;
+            entry.1 += all.iter().filter(|x| **x == c).count();
         }
     }
     let separator = held
         .iter()
-        .max_by_key(|(c, n)| (**n, std::cmp::Reverse(**c)))?
+        .max_by_key(|(c, (n, times))| (*n, *times, std::cmp::Reverse(**c)))?
         .0
         .to_string();
     // The usual number of parts.

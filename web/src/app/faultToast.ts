@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { Fault } from '../components/FaultBanner';
+import type { Fault } from '../lib/notifications';
 import { after } from '../lib/timers';
 
 const TOAST_MS = 4000;

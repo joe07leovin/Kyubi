@@ -97,17 +97,9 @@ fn bundled(config: &Path, set: Option<&str>, json: bool) -> Result<()> {
     // The site's package limits when this account can read the settings; otherwise (the
     // installer's Modify as an administrator, the settings owned by the service) the shipped
     // limits. Packages are files and their registry: no settings, keys or log are needed.
-    let limits = match kyubi_collector::settings::effective(config) {
-        Ok(policy) => policy.packages,
-        Err(why) => {
-            eprintln!("Package limits as shipped: the site settings cannot be read here ({why})");
-            kyubi_collector::settings::bootstrap().packages
-        }
-    };
-    let mut repository = kyubi_config::packages::DirectoryPackages::in_state(
-        &kyubi_collector::state::dir(config),
-        limits,
-    )
+    let mut repository = packages(config, |why| {
+        eprintln!("Package limits as shipped: the site settings cannot be read here ({why})");
+    })
     .map_err(anyhow::Error::msg)?;
     let offered: std::collections::BTreeSet<String> = repository
         .bundled(&catalog)
@@ -179,6 +171,31 @@ fn bundled(config: &Path, set: Option<&str>, json: bool) -> Result<()> {
             }
         })
         .map_err(anyhow::Error::msg)?;
+    // Installed already, with other bytes than this program brings (the program was replaced):
+    // the bundled bytes are installed, the same version's old ones leave the registry, and the
+    // connections pinned to the old ones run the new ones (no collection change: an install
+    // cannot open a site's encrypted logs).
+    let kept: Vec<String> = wanted.intersection(&installed).cloned().collect();
+    repository
+        .replace_bundled_each(&catalog, &kept, &mut |id, result| match result {
+            Ok((old, new)) => {
+                let was: Vec<_> = old
+                    .iter()
+                    .map(|p| format!("{} {}", p.manifest.version, short(&p.digest)))
+                    .collect();
+                println!(
+                    "replaced {id}: {} with the bundled {} {}; connections pinned to it run the bundled bytes",
+                    was.join(", "),
+                    new.manifest.version,
+                    short(&new.digest)
+                );
+            }
+            Err(why) => {
+                failed += 1;
+                println!("failed {id}: the bundled bytes differ from the installed ones and cannot replace them: {why}");
+            }
+        })
+        .map_err(anyhow::Error::msg)?;
     // A package a connection or the settings name stays: removing it would stop that source.
     let used = in_use(config);
     for id in offered
@@ -201,6 +218,69 @@ fn bundled(config: &Path, set: Option<&str>, json: bool) -> Result<()> {
         anyhow::bail!("{failed} adapter(s) could not be changed; see the lines above");
     }
     Ok(())
+}
+
+/// The warnings for the bundled adapters installed here with other bytes than this program
+/// brings (the program was replaced, the adapters were not): one line each, saying what to run.
+/// None when every installed bundled adapter is this program's, or nothing came with it.
+pub fn stale_bundled_warnings(config: &Path) -> Vec<String> {
+    let Some(catalog) = std::env::current_exe().ok().and_then(|exe| {
+        Some(
+            exe.parent()?
+                .join(kyubi_config::packages::DISTRIBUTION_CATALOG),
+        )
+    }) else {
+        return Vec::new();
+    };
+    if !catalog.is_file() {
+        return Vec::new();
+    }
+    let stale = packages(config, |_| {}).and_then(|repository| repository.stale_bundled(&catalog));
+    match stale {
+        Ok(stale) => stale
+            .iter()
+            .map(|(installed, bundled)| {
+                let was: Vec<_> = installed
+                    .iter()
+                    .map(|p| format!("{} {}", p.manifest.version, short(&p.digest)))
+                    .collect();
+                format!(
+                    "installed {id} ({}) differs from the bundled {id} ({} {}); run `kyubi adapters bundled --set` with the adapters to keep, {id} among them",
+                    was.join(", "),
+                    bundled.manifest.version,
+                    short(&bundled.digest),
+                    id = bundled.manifest.id,
+                )
+            })
+            .collect(),
+        Err(why) => vec![format!(
+            "the installed adapters could not be compared with the bundled ones: {why}"
+        )],
+    }
+}
+
+/// The site's installed packages, with the site's package limits when this account can read the
+/// settings; otherwise (the installer's Modify as an administrator, the settings owned by the
+/// service) the shipped limits, `unread` told why. Packages are files and their registry: no
+/// settings, keys or log are needed.
+fn packages(
+    config: &Path,
+    unread: impl FnOnce(&anyhow::Error),
+) -> Result<kyubi_config::packages::DirectoryPackages, String> {
+    use kyubi_collector::{settings, state};
+    let limits = match settings::effective(config) {
+        Ok(policy) => policy.packages,
+        Err(why) => {
+            unread(&why);
+            settings::bootstrap().packages
+        }
+    };
+    kyubi_config::packages::DirectoryPackages::in_state(&state::dir(config), limits)
+}
+
+/// The first 12 characters of a digest, as these lines show it.
+fn short(digest: &str) -> &str {
+    digest.get(..12).unwrap_or(digest)
 }
 
 /// The package ids the connections use or the settings file names; `None` when they cannot be

@@ -1,0 +1,20 @@
+namespace = "modbus"
+runtime_threads = 2
+frame_bytes = 4096
+timeout_ms = 3000
+poll_ms = 100
+channels = 2048
+pending = 8192
+# Modbus limits (application protocol 1.1b3): at most 125 registers or 2000 bits per read.
+max_registers = 125
+max_bits = 2000
+# Registers between two points that one batch read may span without reading points for them.
+merge_gap = 8
+# The fastest a polling group may be read.
+min_group_ms = 100
+# Read requests to one gateway per poll, at most (each batch is one request).
+requests_per_poll = 64
+# Guided discovery: registers one probe may cover, and its pause between reads.
+probe_registers = 2000
+probe_pause_ms = 50
+probe_rounds = 3

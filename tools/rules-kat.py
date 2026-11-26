@@ -28,7 +28,11 @@ records={
 'RuleDecision':'rule_id:RuleId version:u32 approved:bool by:String reason:String at_ms:i64',
 'RuleRunState':'rule_id:RuleId running:u32 paused:bool by:String reason:String at_ms:i64',
 'RuleOffer':'rule_id:RuleId version:u32 sites:Vec<SiteId> by:String at_ms:i64',
+# A rule version's tests (rule tests lane, config/kinds.toml 38: codes 35-37 belong to others).
+'RuleTests':'rule_id:RuleId version:u32 canonical:Bytes tests_digest:Hash32 by:String at_ms:i64',
 }
+# Record codes that do not follow on from 18 in order (config/kinds.toml).
+CODES={'RuleTests':38}
 
 out=Path('crates/kyubi-core/tests/rules_known_answers.rs')
 text='//! Independent Python big-endian known answers for every frozen record.\n#![expect(\n    clippy::expect_used,\n    reason = "known-answer fixtures fail with a named cause"\n)]\nuse kyubi_core::{Chain, EdgeId, Envelope, Hash32, LogId, RecordRef, SeqId, rules as r};\nfn h() -> Hash32 {\n    Hash32::from_bytes([7; 32])\n}\nfn reference() -> RecordRef {\n    RecordRef {\n        log: LogId::raw(EdgeId::new("box").expect("fixture edge")),\n        seq: SeqId::new(2).expect("fixture seq"),\n    }\n}\nfn verify(record: r::RulesRecord, hex: &str) {\n    let expected: Vec<u8> = hex\n        .trim()\n        .as_bytes()\n        .as_chunks::<2>()\n        .0\n        .iter()\n        .map(|pair| {\n            u8::from_str_radix(std::str::from_utf8(pair).expect("hex ASCII"), 16).expect("hex byte")\n        })\n        .collect();\n    if let r::RulesRecord::RuleResult(result) = &record {\n        let mut revised = result.clone();\n        revised.revision += 1;\n        revised.supersedes = Some(h());\n        assert_eq!(revised.result_key, result.result_key);\n        assert_eq!(revised.revision, result.revision + 1);\n        r::RulesRecord::RuleResult(revised).validate().expect("superseding metadata");\n    }\n    if let r::RulesRecord::ActionRequest(action) = &record {\n        let mut malformed = action.clone();\n        malformed.parameters = r::Bytes(b"not JSON".to_vec());\n        let cause = r::RulesRecord::ActionRequest(malformed).validate().expect_err("malformed JSON");\n        assert!(std::error::Error::source(&cause).is_some());\n        let mut oversized = action.clone();\n        oversized.parameters = r::Bytes(vec![b\' \'; r::MAX_PARAMETERS_BYTES + 1]);\n        assert!(r::RulesRecord::ActionRequest(oversized).validate().is_err());\n    }\n    let mut chain = Chain::new(LogId {\n        edge: reference().log.edge,\n        kind: record.log_kind(),\n    });\n    let envelope = chain\n        .append(record.into_record().expect("valid fixture"))\n        .expect("correct log");\n    let bytes = envelope.to_bytes();\n    assert_eq!(&bytes[40..bytes.len() - 32], expected);\n    assert_eq!(Envelope::decode(&bytes).expect("round trip"), envelope);\n    for end in 0..bytes.len() {\n        assert!(Envelope::decode(&bytes[..end]).is_err());\n    }\n}\n'
@@ -106,13 +110,18 @@ for i,(name,fields) in enumerate(records.items(),18):
  if name in ('RuleDefinition','BindingDefinition','RuleProposal'):
   domain='kyubi.rules.binding/1' if name=='BindingDefinition' else 'kyubi.rules.def/1'
   values['def_hash']=hash_pair(hashed(domain,values['canonical'][1]))
+ if name=='RuleTests':
+  # A JSON list, as the contract requires; the digest is over its encoded bytes.
+  content='[]'
+  values['canonical']=pair('r::Bytes('+json.dumps(content)+'.as_bytes().to_vec())',t(content))
+  values['tests_digest']=hash_pair(hashed('kyubi.rules.tests/1',values['canonical'][1]))
  if name=='SettingsRevision': values['digest']=hash_pair(hashed('kyubi.rules.settings/1',values['entries'][1]))
  if name=='RulesPackRevision': values['digest']=hash_pair(hashed('kyubi.rules.pack/1',b''.join(values[k][1] for k in ('units','attribute_units','kind_values','state_maps'))))
  parts=[values[k] for k,_ in fields]
  for ty in {ty for _,ty in fields}:
   encoded=[values[k][1] for k,field_type in fields if field_type==ty]
   assert len(encoded)==len(set(encoded)), (name,ty,"same-typed field values must differ")
- body=bytes([i])+b''.join(b for _,b in parts)
+ body=bytes([CODES.get(name,i)])+b''.join(b for _,b in parts)
  (fixtures/f'{name}.hex').write_text(body.hex()+'\n', newline='\n')
  text+=f'#[test]\nfn {name.lower()}_known_answer() {{\nverify(r::RulesRecord::{name}(r::{name}{{'+','.join(f'{field}:{sample[0]}' for (field,_),sample in zip(fields,parts))+'}),include_str!("../../../fixtures/rules/'+name+'.hex"));\n}\n'
 # Identity vectors use only Python hashlib and the independent encoder above.

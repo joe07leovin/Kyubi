@@ -1,0 +1,129 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>From drawings · a PLC file</title><link rel="stylesheet" href="kyubi.css"><style>
+/* Three sections on the 4/8/16/24/32 spacing scale, one rule between them. */
+.doc { display: flex; flex-direction: column; gap: 32px; padding-top: 8px; }
+.doc section + section { border-top: 1px solid var(--rule); padding-top: 24px; }
+.sec-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 16px; }
+.sec-head .lbl { margin: 0; }
+/* The file and its one action. */
+.file { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: center; }
+.file .name { font-size: 20px; font-weight: 500; margin: 4px 0; }
+.file .acts { display: flex; gap: 8px; align-items: center; }
+.file .acts .hint { margin-right: 8px; }
+/* Machines: one aligned grid, two-line rows with room between them, like Decisions › Names. */
+.mx { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.mx th { text-align: left; font-weight: 400; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 0 16px 8px 0; border-bottom: 1px solid var(--rule); }
+.mx td { padding: 12px 16px 12px 0; border-bottom: 1px solid var(--rule); vertical-align: top; line-height: 1.45; }
+.mx td:last-child, .mx th:last-child { padding-right: 0; text-align: right; }
+.mx .sub { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; white-space: normal; }
+.mx .mono { font-size: 12px; }
+.mx .tags { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.sure { display: inline-block; width: 40px; height: 4px; background: var(--rule); border-radius: 2px; vertical-align: middle; margin-right: 8px; position: relative; }
+.sure i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--muted); border-radius: 2px; }
+.unsure { color: var(--warn); }
+.foot { display: flex; justify-content: flex-end; gap: 16px; align-items: center; padding-top: 16px; }
+/* All findings: folded; search, then the list; a copy shown once. */
+.all summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: baseline; }
+.all summary::before { content: "▸"; color: var(--muted); margin-right: 8px; }
+.all[open] summary::before { content: "▾"; }
+.all summary .t { font-weight: 500; flex: 1; }
+.all .body { padding-top: 16px; display: flex; flex-direction: column; gap: 16px; }
+.all input[type=search] { width: 360px; height: 32px; padding: 0 8px; border: 1px solid var(--edge-2); border-radius: 3px; background: var(--bg-1); font: inherit; }
+.fx { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.fx th { text-align: left; font-weight: 400; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 0 16px 8px 0; border-bottom: 1px solid var(--rule); }
+.fx td { padding: 8px 16px 8px 0; border-bottom: 1px solid var(--rule); }
+.copy { color: var(--muted); font-size: 12px; margin-left: 8px; }
+.pager { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
+</style></head><body>
+<header class="top"><div class="brand">K</div><div class="crumb">Group · <b>Site A</b></div><div class="right"><span class="mono">edge-a</span><span>Ask</span></div></header>
+<nav class="rail">
+  <a href="home.html"><span data-icon="site"></span>Home</a>
+  <a href="site.html"><span data-icon="log"></span>Site</a>
+  <a href="model.html" class="on"><svg class="i" viewBox="0 0 16 16"><path d="M8 2v4M3 10V6h10v4M3 10v4M13 10v4M8 6v8"/></svg>Model</a>
+  <a href="rules.html"><svg class="i" viewBox="0 0 16 16"><path d="M2 8h3l2-4 2 8 2-4h3"/></svg>Rules</a>
+  <a href="decisions.html"><span class="badge num">9</span><svg class="i" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7"/></svg>Decisions</a>
+  <a href="learning.html"><svg class="i" viewBox="0 0 16 16"><circle cx="5" cy="5" r="1.6"/><circle cx="11" cy="5" r="1.6"/><circle cx="8" cy="11" r="1.6"/><path d="M6.3 5.8l1 3.6M9.7 5.8l-1 3.6M6.6 5h2.8"/></svg>Learning</a>
+  <span class="gap"></span>
+  <a href="settings.html"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2"/></svg>Settings</a>
+</nav>
+<main style="grid-template-rows:auto auto 1fr"><div class="head"><h1>Model</h1><span class="live"><span class="dot"></span>live</span></div><nav class="tabs"><a href="model.html">Plant</a><a href="types.html">Ontology</a><a href="schemas.html">Schemas</a><a class="on" href="drawings.html">From drawings</a></nav>
+<div class="doc" style="overflow:auto">
+
+  <!-- 1. The file, and its one action: where it is filed. -->
+  <section class="file" aria-label="The file">
+    <div>
+      <div class="lbl">PLC program</div>
+      <div class="name">LINE-A-program.xml</div>
+      <div class="hint">One file, no pages · 2.4 MB · version 3 of 3 · read by the PLC export reader</div>
+    </div>
+    <div class="acts">
+      <span class="hint">Nothing is filed until you say so.</span>
+      <button class="btn">Change where</button>
+      <button class="btn pri">File to DRV-A1, MOT-A1, PMP-A2 and FPR-A3</button>
+    </div>
+  </section>
+
+  <!-- 2. What matters for the model: the machines it describes. -->
+  <section aria-label="Machines this file describes">
+    <div class="sec-head"><div class="lbl">Machines this file describes · 4</div><span class="hint">Confirming a machine's kind also files the file to it.</span></div>
+    <table class="mx">
+      <colgroup><col style="width:13%"><col style="width:13%"><col style="width:16%"><col style="width:20%"><col><col style="width:96px"></colgroup>
+      <thead><tr><th>Machine</th><th>Type in the file</th><th>Sits in</th><th>Explains live tags</th><th>Kind proposed</th><th></th></tr></thead>
+      <tbody>
+        <tr>
+          <td><b style="font-weight:500">DRV-A1</b><span class="sub">a machine in the plant</span></td>
+          <td class="mono">DriveStatusX</td>
+          <td>program PUMPING<span class="sub">POU DRIVES, line 12</span></td>
+          <td><span class="tags"><span class="mono">DRV-A1/speed</span><span class="mono">DRV-A1/current</span><span class="mono">DRV-A1/fault</span></span><span class="sub">3 of its 3 tags</span></td>
+          <td><span class="sure"><i style="width:85%"></i></span>drive, 85%<span class="sub">The file types it DriveStatusX; it has speed and current; a drive must have speed.</span></td>
+          <td><button class="btn">Confirm</button></td>
+        </tr>
+        <tr>
+          <td><b style="font-weight:500">MOT-A1</b><span class="sub">a machine in the plant</span></td>
+          <td class="mono">MotorStatusX</td>
+          <td>program PUMPING<span class="sub">POU MOTORS, line 40</span></td>
+          <td><span class="tags"><span class="mono">MOT-A1/running</span><span class="mono">MOT-A1/temperature</span></span><span class="sub">2 of its 2 tags</span></td>
+          <td><span class="sure"><i style="width:80%"></i></span>electric motor, 80%<span class="sub">The file types it MotorStatusX; DRV-A1 drives it.</span></td>
+          <td><button class="btn">Confirm</button></td>
+        </tr>
+        <tr>
+          <td><b style="font-weight:500">PMP-A2</b><span class="sub">a machine in the plant</span></td>
+          <td class="mono">PumpCtrlX</td>
+          <td>program PUMPING<span class="sub">POU PUMPS, line 7</span></td>
+          <td><span class="tags"><span class="mono">PMP-A2/pressure</span><span class="mono">PMP-A2/flow</span></span><span class="sub">2 of its 4 tags</span></td>
+          <td><span class="sure"><i style="width:90%"></i></span>pump, 90%<span class="sub">The file types it PumpCtrlX; it has pressure; a pump must have pressure.</span></td>
+          <td><button class="btn">Confirm</button></td>
+        </tr>
+        <tr>
+          <td><b style="font-weight:500">FPR-A3</b><span class="sub">a machine in the plant</span></td>
+          <td class="mono">FilterSeqX</td>
+          <td>program FILTERING<span class="sub">POU FILTER, line 3</span></td>
+          <td><span class="tags"><span class="mono">FPR-A3/cycle</span></span><span class="sub">1 of its 5 tags</span></td>
+          <td class="unsure"><span class="sure"><i style="width:55%"></i></span>filter press, 55%<span class="sub">Site rule "FPR is a filter press here" (confirmed by the site engineer, 3 Nov); the naming standard's F says filter. Not sure: one more pressure tag would decide it.</span></td>
+          <td><button class="btn">Change</button></td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="foot"><span class="hint">1 is not sure yet.</span><button class="btn">Confirm the 3 that are sure</button></div>
+  </section>
+
+  <!-- 3. Everything the reader found, for who needs it: folded, searchable, a copy shown once. -->
+  <section aria-label="All findings">
+    <details class="all">
+      <summary><span class="t">All findings (5,012)</span><span class="hint">2,506 after folding copies</span></summary>
+      <div class="body">
+        <input type="search" placeholder="Search the findings (alarmFQ1, line 454)" aria-label="Search the findings">
+        <table class="fx">
+          <colgroup><col><col style="width:28%"><col style="width:20%"></colgroup>
+          <thead><tr><th>Found</th><th>Where</th><th>Read by</th></tr></thead>
+          <tbody>
+            <tr><td><span class="mono">alarmFQ1</span> limit <span class="mono">16#0</span><span class="copy">+1 copy (alarmFQ1Bkp)</span></td><td>POU ALARMS, line 454</td><td class="hint">PLC export reader</td></tr>
+            <tr><td><span class="mono">DRV-A1</span> type <span class="mono">DriveStatusX</span></td><td>POU DRIVES, line 12</td><td class="hint">PLC export reader</td></tr>
+            <tr><td><span class="mono">PMP-A2.setpoint</span> initial value <span class="mono">4.5</span><span class="copy">+1 copy</span></td><td>POU PUMPS, line 9</td><td class="hint">PLC export reader</td></tr>
+            <tr><td><span class="mono">FPR-A3</span> comment <span class="mono">"filter press 3, west"</span></td><td>POU FILTER, line 2</td><td class="hint">PLC export reader</td></tr>
+          </tbody>
+        </table>
+        <div class="pager"><span>1–4 of 2,506</span><a href="#">Next</a></div>
+      </div>
+    </details>
+  </section>
+</div></main><script src="icons.js"></script></body></html>

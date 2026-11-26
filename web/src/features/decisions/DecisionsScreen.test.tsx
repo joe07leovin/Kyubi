@@ -12,7 +12,7 @@ const evidence = [{ id: 'requested-start', label: 'Started on request', needs_sh
 const view = unsure([
   tag('TT101_PV', { machine: 'press-1', proposed: 'press-1 · temperature', reason: 'the name looks like a temperature', confidence: 'High' }),
   tag('TT102_PV', { machine: 'press-1', proposed: 'press-1 · temperature', reason: 'the name looks like a temperature', confidence: 'Medium' }),
-  tag('LIC100', { machine: '', proposed: '', state: 'unknown', reason: 'it has not moved', confidence: 'Low' }),
+  tag('GAA5/pHValue', { machine: 'GAA5', proposed: '', state: 'unknown', reason: 'No known pattern matched for: Area, Process unit.', unmatched: 'GAA5', missing: ['Area', 'Process unit'], confidence: 'Low' }),
 ], { evidence });
 
 /** An engine that records every mapping edit and answers each one done. */
@@ -32,6 +32,19 @@ afterEach(() => {
 });
 
 describe('Decisions', () => {
+  it.each([{ accepted: evidence }, { accepted: [] }])('explains an unrecognised kind using the site evidence list $accepted', async ({ accepted }) => {
+    render(engineFor(engine({
+      'look:unsure': ok({ ...view, evidence: accepted }),
+      '/v1/context/review': () => ({ status: 400, body: { error: 'refused', code: 'evidence_unknown', message: 'Unknown evidence' } }),
+    }), <DecisionsScreen />).node);
+    fireEvent.click(await screen.findByRole('button', { name: d.confirm(2) }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.model.confirm }));
+    const link = await screen.findByRole('link', { name: en.confirmationEvidence.settings });
+    expect(link.getAttribute('href')).toBe('#/settings?section=confirmation-evidence');
+    const message = link.closest('p');
+    expect(message?.textContent).toContain(accepted.length === 0 ? en.confirmationEvidence.empty : en.confirmationEvidence.accepted(accepted.map((kind) => kind.label)));
+    expect(message?.textContent).toContain(en.confirmationEvidence.add);
+  });
   it('groups names by machine with the reason once, one action per row, and one Confirm at the foot', async () => {
     const { node } = engineFor(engine(), <DecisionsScreen />);
     const { container } = render(node);
@@ -39,9 +52,33 @@ describe('Decisions', () => {
     const press = within(table).getByRole('columnheader', { name: /press-1/ });
     expect(press.textContent).toContain('the name looks like a temperature');
     expect(within(table).getAllByText('the name looks like a temperature')).toHaveLength(1);
-    expect(within(table).getByRole('columnheader', { name: new RegExp(d.noMachine) })).toBeTruthy();
+    // A group of one is one row: no head, its reason in plain words under its name.
+    expect(within(table).queryByRole('columnheader', { name: /GAA5/ })).toBeNull();
+    const lone = within(table).getByText('GAA5/pHValue').closest('tr');
+    expect(lone?.textContent).toContain(d.notInPattern('GAA5', 'Area'));
+    expect(lone?.textContent).toContain('GAA5 is not in the naming pattern yet: say what it is (an area?)');
+    expect(within(table).queryByText(/No known pattern matched/)).toBeNull();
+    // A group of two or more: its count and one action for all of them.
+    expect(press.textContent).toContain(d.groupCount(2));
+    expect(within(table).getByRole('button', { name: d.confirmGroup(2, 'press-1') })).toBeTruthy();
+    // The group reads as one block: its own body, a gap row first, then its head, then its tags
+    // inset under it; the group's Confirm stays on the head row, and a lone row is outside.
+    const block = press.closest('tbody');
+    expect(block?.classList.contains('decision-block')).toBe(true);
+    expect(block?.firstElementChild?.classList.contains('decision-gap')).toBe(true);
+    expect(block?.firstElementChild?.getAttribute('aria-hidden')).toBe('true');
+    expect(press.closest('tr')?.classList.contains('decision-group')).toBe(true);
+    const head = press.closest('tr');
+    if (head === null || block === null) throw new Error('the group has no head row or block');
+    expect(within(head).getByRole('button', { name: d.confirmGroup(2, 'press-1') })).toBeTruthy();
+    expect(within(block).getByText('TT101_PV').closest('tbody')).toBe(block);
+    expect(lone?.closest('tbody')?.classList.contains('decision-block')).toBe(false);
+    // One header row, one header cell per column.
+    const heads = table.querySelectorAll('thead tr');
+    expect(heads).toHaveLength(1);
+    expect(heads[0]?.querySelectorAll('th[scope="col"]')).toHaveLength(4);
     expect(within(table).getByRole('button', { name: d.changeOf('TT101_PV') }).textContent).toBe(d.change);
-    expect(within(table).getByRole('button', { name: d.answerOf('LIC100') }).textContent).toBe(d.answer);
+    expect(within(table).getByRole('button', { name: d.answerOf('GAA5/pHValue') }).textContent).toBe(d.answer);
     // No picker in the way of the list.
     expect(screen.queryByRole('combobox')).toBeNull();
     expect(screen.getByRole('button', { name: d.confirm(2) })).toBeTruthy();
@@ -77,16 +114,32 @@ describe('Decisions', () => {
     expect(await screen.findByText(en.model.done)).toBeTruthy();
   });
 
+  it('reports completed decisions and stops before sending another edit if the revision read fails', async () => {
+    const { fake, node } = engineFor(engine({
+      'look:unsure': (body: Record<string, unknown>) => body.limit === 1
+        ? { status: 503, body: { error: 'unavailable' } }
+        : { status: 200, body: view },
+    }), <DecisionsScreen />);
+    render(node);
+    const confirm = await screen.findByRole('button', { name: d.confirm(2) });
+    fireEvent.click(confirm);
+    const dialog = screen.getByRole('dialog', { name: d.confirmTitle(2) });
+    fireEvent.click(within(dialog).getByRole('button', { name: en.model.confirm }));
+    expect(await screen.findByText(en.changePartial(1, 2))).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(fake.calls.filter((call) => call.path === '/v1/context/apply')).toHaveLength(1);
+  });
+
   it('answers a tag without a proposal in place, then asks before it is recorded', async () => {
     const { fake, node } = engineFor(engine(), <DecisionsScreen />);
     render(node);
-    fireEvent.click(await screen.findByRole('button', { name: d.answerOf('LIC100') }));
+    fireEvent.click(await screen.findByRole('button', { name: d.answerOf('GAA5/pHValue') }));
     fireEvent.change(screen.getByLabelText('Machine'), { target: { value: 'tank-1' } });
     fireEvent.click(screen.getByRole('button', { name: en.model.saveCorrection }));
-    const dialog = screen.getByRole('dialog', { name: d.changeTitle('LIC100') });
+    const dialog = screen.getByRole('dialog', { name: d.changeTitle('GAA5/pHValue') });
     fireEvent.click(within(dialog).getByRole('button', { name: en.model.confirm }));
     await waitFor(() => {
-      expect(fake.calls.find((c) => c.path === '/v1/context/review')?.body.edit).toEqual({ edit: 'correct', tag: { device: 'press-1', address: 'LIC100' }, cells: { equipment: 'tank-1' }, evidence: 'drawing' });
+      expect(fake.calls.find((c) => c.path === '/v1/context/review')?.body.edit).toEqual({ edit: 'correct', tag: { device: 'press-1', address: 'GAA5/pHValue' }, cells: { equipment: 'tank-1' }, evidence: 'drawing' });
     });
   });
 
@@ -154,4 +207,30 @@ describe('Decisions', () => {
     expect(screen.getByText(d.linkDone)).toBeTruthy();
     expectAccessible(container);
   });
+
+  it('names a waiting removal as a removal, so nobody approves it as an addition', async () => {
+    window.location.hash = '#/decisions?filter=relationships';
+    const removal = { ...contract.link_proposals, items: contract.link_proposals.items.map((p) => ({ ...p, remove: true })) };
+    const { node } = engineFor(engine({ 'look:link_proposals': ok(removal) }), <DecisionsScreen />);
+    render(node);
+    expect(await screen.findByRole('button', { name: d.approveOf(d.linkRemoval('P-101', 'feeds', 'Tank 2')) })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: d.approveOf(d.link('P-101', 'feeds', 'Tank 2')) })).toBeNull();
+  });
+});
+it.each([true, false])('shows a waiting write only to an eligible approver (%s)', async (approver) => {
+  const { node, fake } = engineFor(engine({
+    'look:unsure': ok(unsure([])),
+    'look:rules': ok({ ...ruleList, items: [] }),
+    'look:writes': ok({ ...contract.writes, you_request: !approver, you_approve: approver }),
+  }), <DecisionsScreen />);
+  render(node);
+  await waitFor(() => { expect(fake.calls.some((call) => call.path === '/v1/look')).toBe(true); });
+  if (approver) {
+    const table = await screen.findByRole('table', { name: d.writeWaiting });
+    const link = within(table).getAllByRole('link', { name: d.reviewWrite })[0];
+    expect(link?.getAttribute('href')).toMatch(/^#\/site\?tab=writes&write=/u);
+    expect(screen.queryByText(d.empty)).toBeNull();
+  } else {
+    expect(screen.queryByRole('table', { name: d.writeWaiting })).toBeNull();
+  }
 });

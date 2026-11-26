@@ -1,3 +1,4 @@
+import { Truncate } from './Truncate';
 import { AdapterIcon } from './AdapterIcon';
 import { Icon } from './Icon';
 
@@ -32,12 +33,16 @@ export function AdapterCards({ label, cards, selected, chosen, onPick }: {
           <button type="button" className="pkg" aria-pressed={chosen === undefined ? selected === card.id : chosen.has(card.id)} onClick={() => { onPick(card.id); }}>
             {chosen === undefined ? null : <span className="tick" data-on={chosen.has(card.id)} aria-hidden="true">{chosen.has(card.id) ? <Icon name="check" /> : null}</span>}
             <span className="pkg-icon"><AdapterIcon paths={card.icon} /></span>
-            <span className="pkg-top"><span className="pkg-title">{card.title}</span><small>{card.version}</small></span>
-            <span className="pkg-text">{card.description}</span>
+            <span className="pkg-top"><span className="pkg-title"><CardText text={card.title} /></span><small>{card.version}</small></span>
+            <span className="pkg-text"><CardText text={card.description} /></span>
             {card.tags === undefined || card.tags.length === 0 ? null : <span className="pkg-tags">{card.tags.map((tag) => <span key={tag}>{tag}</span>)}</span>}
           </button>
         </li>
       ))}
     </ul>
   );
+}
+
+function CardText({ text }: { readonly text: string }) {
+  return /\s/u.test(text.trim()) ? text : <Truncate text={text} />;
 }
