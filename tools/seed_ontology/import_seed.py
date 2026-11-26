@@ -268,6 +268,31 @@ def wikidata(seed):
                 seed.conflicts.append(f"{key}: {label} already belongs to {owner}")
 
 
+def additions(seed):
+    """Kyubi's own words no imported source has (tools/seed_ontology/additions.json): kept by
+    every regeneration, each with its own provenance; vocabulary only, never a rule."""
+    hand = json.loads((HERE / "additions.json").read_bytes())
+    for group in ("equipment_classes", "signal_properties"):
+        for row in hand[group]:
+            name = slug(row["name"])
+            origin = dict(source=word(hand["source"]), source_id=group + "/" + name,
+                          version=word(hand["version"]), licence=word(hand["licence"]))
+            term = seed.term(group, name, row["description"], origin)
+            if row.get("generic"):
+                require(group == "signal_properties", "only a measure can be generic")
+                term["generic"] = True
+    for row in hand.get("synonyms", []):
+        group = row["group"]
+        require(group in ("equipment_classes", "signal_properties"), "unknown group " + group)
+        target = seed.groups[group].get(slug(row["of"]))
+        require(target is not None, "synonym of an unknown word " + row["of"])
+        alias = word(row["word"])
+        if alias not in target.setdefault("synonyms", []):
+            target["synonyms"].append(alias)
+        add_origin(target, dict(source=word(hand["source"]), source_id=group + "/" + target["name"] + "#" + alias,
+                                version=word(hand["version"]), licence=word(hand["licence"])))
+
+
 def assemble():
     seed = Seed()
     dexpi(seed)
@@ -275,6 +300,7 @@ def assemble():
         nodeset(seed, key)
     qudt(seed)
     wikidata(seed)
+    additions(seed)
     return seed.finish(), seed.conflicts
 
 
@@ -300,7 +326,7 @@ def project(doc):
     for group in ("equipment_classes", "signal_properties", "units"):
         for row in doc[group]:
             out.extend(["", "[[" + group + "]]"])
-            for field in ("name", "description", "synonyms", "isa_letter", "code", "display", "measures"):
+            for field in ("name", "description", "synonyms", "isa_letter", "generic", "code", "display", "measures"):
                 if field in row:
                     out.append(field + " = " + dump(row[field]))
             rules = row.get("draft_rules", [])

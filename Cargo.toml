@@ -156,3 +156,9 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+# Dependencies optimized in development and test builds (built once, then cached); the
+# workspace's own crates stay unoptimized. Tests check each installed package's SHA-256
+# before every start and push thousands of records through real package processes, as
+# production does; unoptimized, the dependencies' code (hashing, JSON, the runtime) took
+# most of that time. The checks are the same.
+opt-level = 2

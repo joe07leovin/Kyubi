@@ -30,6 +30,9 @@ struct Word {
     #[serde(default)]
     synonyms: Vec<String>,
     isa_letter: Option<char>,
+    /// A measure that names what sort of signal it is, not what it measures.
+    #[serde(default)]
+    generic: bool,
     #[serde(default)]
     advisory: Advisory,
 }
@@ -217,6 +220,7 @@ impl Dictionary {
                     if old.isa_letter != word.isa_letter && word.isa_letter.is_some() {
                         return Err(format!("{source}: child changes letter for {}", word.name));
                     }
+                    old.generic |= word.generic;
                     for synonym in &word.synonyms {
                         if !old.synonyms.contains(synonym) {
                             old.synonyms.push(synonym.clone());
@@ -225,6 +229,7 @@ impl Dictionary {
                 } else {
                     let mut term = Term::new(&word.name).with_synonyms(word.synonyms.clone());
                     term.isa_letter = word.isa_letter;
+                    term.generic = word.generic;
                     terms.push(term);
                 }
                 self.descriptions
