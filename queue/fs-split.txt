@@ -1,3 +1,4 @@
+main-work/lease-deadline-under-load
 main-work/source-mapping
 main-work/parquet-output
 main-work/fs-split

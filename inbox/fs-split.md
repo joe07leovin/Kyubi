@@ -76,3 +76,9 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 
 ## 2026-11-26 10:53 START main-work/lease-deadline-under-load
 - Investigating the three witness package deadline failures under parallel nextest on main 33e508d5. Parquet is on hold.
+
+## 2026-11-26 PUSHED main-work/lease-deadline-under-load 4e98de59
+- The parallel mini log main-after-merges-33e508d5.log records the honest, slow/killed and backwards-generation package cases failing on their first grant at package.rs lines 66, 91 and 122.
+- AFFECTED RUN FAILED: base fd78f2da, 127 crates, head 33e508d5
+- All three multi-threaded tests now wait for the real pinned fixture to open before issuing a timed lease request. The slow/killed case checks write permission immediately before and exactly at TTL minus margin.
+- Queued on the mini. Each case requires 20 fresh iterations in one invocation and fails on the first error. COMPLETE awaits that evidence.
