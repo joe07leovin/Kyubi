@@ -166,3 +166,8 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 
 ## 2026-11-26 START codex/pilot-walk
 - Writing the ordered Mac mini pilot walk from M1–M6 and WANT, with the evidence boundary and builder gaps for each scenario.
+
+## 2026-11-26 COMPLETE codex/pilot-walk 8fb9b7fa
+- tasks/pilot-walk.md contains 21 operator steps on the mini and builder gaps in M1–M6 order. Separates the actual Ignition export and six-hour mini measurement from component, candidate-branch and missing site evidence.
+- Current main included. Verified the numbered status labels and all 43 repository links. Documentation only. No pilot experiments or runtime tests executed for this change.
+- Mini check deferred until a queue slot opens; N10 and N11 currently occupy both.
