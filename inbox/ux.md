@@ -133,3 +133,5 @@ Mini result for main-work/ux-source-connect 2126ec08 (2.8 minutes). AFFECTED RUN
 ## 2026-11-26 21:58 PUSHED main-work/site-tags 875bc759
 - Site > Tags now owns placement. One grouped table, one checked-batch review, undo, editable pattern, and optional correction of historical readings. Model, Decisions and the bell link to it.
 - 60 affected local Vitest tests passed, along with typecheck, lint, fmt and Clippy. Queued on the mini for the full run and the two 1366x768 screenshots. Hold merge for the owner's comparison.
+
+Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED RUN PASSED: base origin/main, 18 crates, head 27455902. All 51 Cypress checks passed. Site Tags 875bc759 still awaits its separate light and dark captures.
