@@ -1,3 +1,4 @@
+import { machines, ruleDetail, ruleList } from '../../src/test/samples';
 import { en } from '../../src/strings/en';
 import { login, reviewClock } from '../support/disposable';
 
@@ -38,6 +39,17 @@ describe('Shared compact header', () => {
   beforeEach(() => { cy.viewport(1366, 768); reviewClock(); });
   for (const [name, route, ready] of cases) {
     it(name, () => {
+      if (name === 'rules' || name === 'model-plant') {
+        // The disposable engine has no rule reader and can have an empty plant after the design walk.
+        cy.intercept('POST', '/v1/look', (request) => {
+          const body: unknown = request.body;
+          const operation = typeof body === 'object' && body !== null && 'operation' in body ? body.operation : '';
+          if (name === 'model-plant' && operation === 'machines') { request.reply({ body: machines }); }
+          else if (name === 'rules' && operation === 'rules') { request.reply({ body: ruleList }); }
+          else if (name === 'rules' && operation === 'rule') { request.reply({ body: ruleDetail }); }
+          else { request.continue(); }
+        });
+      }
       login('/#' + route);
       cy.get(ready).first().should('be.visible');
       capture(name);
