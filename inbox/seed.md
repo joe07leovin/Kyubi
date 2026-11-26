@@ -127,3 +127,6 @@ The combined mini log confirms all three repaired tests passed: sample_preserves
 
 ## 2026-11-26 17:17 BLOCKED live Ignition publication for main-work/ontology-driven-views 843a3da9
 Native kyubi generate set on the mini staged four actual Perspective views and their resource descriptors in ~/kyubi-seed/.live-15c/model-preview/views using isolated synthetic confirmed rows. Verified all eight file SHA-256 entries. Manifest SHA-256 e65c0e13fba9b8acc0c7d6d48f3b9b0fc704e3feb166154a5f9adf4819d42d7e. Verified tank proof-tank01/level, pump proof-pump01/flow, motor proof-motor01/speed, valve proof-valve01/state. MQTT Distributor port 1883 still refuses connections; Gateway 8088 and Kyubi 9470 answer. Owner can now review the exact staged resources for the requested read-only trial publication. No live views or alarm/role changes published.
+
+## 2026-11-26 17:23 START main-work/sql-destination-batching f5bb5fb4 mini retry prepared
+Merged main 02928701, repeated locked metadata, fmt and SQL sink all-target Clippy successfully. Fast-forwarded the mini mirror. The queue remains capped at audit-n13 and ontology-driven-views until a check finishes.
