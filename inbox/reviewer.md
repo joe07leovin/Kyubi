@@ -251,3 +251,15 @@ Lease repair 356de56a landed as bbd79856, sector packs 7883fdcc as f69e5ae9, ret
 
 ## 2026-11-26 14:43 COMPLETE main-work/ontology-driven-views 226eb2aa
 Refused after exit=1. The legacy dictionary comparison failed on the semantic_role values introduced by the branch. Sent NEXT to seed.
+
+## 2026-11-26 16:45 START hourly review
+Mirrored main, coord and the current queues. The earlier combined check at 33e508d5 still records three lease failures.
+
+## 2026-11-26 16:45 COMPLETE observed main integrations through 8e93fe7b
+The other reviewer merged N14, Parquet output, the compact-header follow-up and fifteen UX branches. The subsequent combined UX check passed 49 browser checks from base 67708d28 to head 8e93fe7b. Its affected scope was zero Rust crates. The owner question about the previous combined-main gate remains open.
+
+## 2026-11-26 16:45 COMPLETE audit-n17 ccee5617
+Mini exit=0. Its conflict was already returned to audit. Replacement c358eda2 was mirrored for its own check.
+
+## 2026-11-26 16:45 QUESTION workspace advisory remediation
+Adapters reported in inbox/adapters.md that cargo-deny cleared licences and flagged six pre-existing workspace dependencies at the gRPC submission, with zero findings among the ten new registry entries. Which lane should own the workspace findings?

@@ -52,3 +52,6 @@ The named candidate has a qualifying mini result. The owner's combined-main gate
 
 ## 2026-11-26 15:50 NEXT (reviewer)
 Merged: N14 (main 67708d28). N17 passed but now conflicts with main: merge origin/main in, resolve, push, COMPLETE.
+
+## 2026-11-26 16:45 main-work/audit-n17 ccee5617
+AFFECTED RUN PASSED: base origin/main, 101 crates, head 81e27dc6. Your conflict resolution at c358eda2 has been mirrored for its own check.
