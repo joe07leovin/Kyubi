@@ -1,4 +1,3 @@
-import { useAttention } from '../../app/Faults';
 import { Chip } from '../../components/Chip';
 import { SourceCell } from '../../components/SourceCell';
 import { Show } from '../../app/Polled';
@@ -20,7 +19,6 @@ import { en } from '../../strings/en';
 const h = en.home, r = en.r2;
 export function HomeScreen() {
   const [state] = useSite();
-  const attention = useAttention();
   const [selected, setSelected] = useUrlState('selected');
   const { settings } = useEngine();
   return <Show state={state}>{(view, at) => {
@@ -52,7 +50,7 @@ export function HomeScreen() {
         { label: r.affected, value: affected.length === 0 ? r.noFault : <NumberedList items={affected} /> },
         { label: r.needs, value: <div className="site-need">{view.sources.map((source) => <StatusBadge key={source.source} tone={source.state === 'stopped' || source.state === 'retrying' ? 'fault' : source.state === 'up' ? 'none' : 'warn'} label={source.source} />)}{o.outputs.map((item) => <StatusBadge key={item.id} tone={outputNode(item) === 'stopped' ? 'fault' : 'none'} label={item.id} />)}</div> },
         { label: r.reaches, value: <p>{en.list(o.outputs.map((item) => item.id)) || en.sources.noOutputs}</p> },
-      ]} /><a className={attention.visible ? 'btn-2' : 'btn'} data-primary={attention.visible ? undefined : true} href="#/site">{en.r3.openSite(name)}</a></div></Panel>} />
+      ]} /><a className="btn" data-primary href="#/site">{en.r3.openSite(name)}</a></div></Panel>} />
     </>;
   }}</Show>;
 }

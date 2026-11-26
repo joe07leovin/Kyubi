@@ -177,7 +177,9 @@ const GENERIC: [&str; 19] = [
 ];
 /// What the protocol layer and the codec crates may build on.
 const INFRASTRUCTURE: [&str; 4] = [CORE, FS, SECURITY, PROCESS];
-const NEW: [&str; 27] = [
+const NEW: [&str; 31] = [
+    "kyubi-register-map",
+    "kyubi-promotion",
     // The published message's one home (MQTT output, schema preview).
     "kyubi-payload",
     "kyubi-schema-choices",
@@ -206,6 +208,10 @@ const NEW: [&str; 27] = [
     "kyubi-rules-lang",
     "kyubi-rules-engine",
     "kyubi-nexo",
+    // One writer per site: the lease and its witnesses (audit N02).
+    "kyubi-lease",
+    // The lease contract a witness package serves (audit N02), with no protocol in it.
+    "kyubi-lease-contract",
 ];
 const ADAPTERS: &[&str] = &[
     "kyubi-wal",
@@ -593,6 +599,9 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
             // implement is the command contract's.
             "kyubi-command-contract",
             WRITE_PROCESS,
+            // The lease frame contract a witness package serves to the write gateway (audit
+            // N02), as the command contract is for write packages.
+            "kyubi-lease-contract",
         ]
         .map(str::to_owned),
     );
@@ -609,13 +618,24 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
             "Source family {family} crosses its ports: {dependencies:?}"
         );
     }
-    let infrastructure = allowed.clone();
-    for (name, package) in &workspace {
-        if installed_package(package) && !package.targets.iter().any(|target| target.is_bin()) {
-            let dependencies = normal_workspace_deps(package, &workspace);
-            if dependencies.is_subset(&infrastructure) {
-                allowed.insert(name.clone());
+    // A shared package library may itself reuse another shared library. Start at
+    // the allowed leaves and admit each layer only after all its dependencies pass.
+    let libraries: Vec<_> = workspace
+        .iter()
+        .filter(|(_, package)| {
+            installed_package(package) && !package.targets.iter().any(|target| target.is_bin())
+        })
+        .map(|(name, package)| (name, normal_workspace_deps(package, &workspace)))
+        .collect();
+    loop {
+        let previous = allowed.len();
+        for (name, dependencies) in &libraries {
+            if dependencies.is_subset(&allowed) {
+                allowed.insert((*name).clone());
             }
+        }
+        if allowed.len() == previous {
+            break;
         }
     }
     for (name, package) in &workspace {
@@ -2939,7 +2959,7 @@ const TOP_LEVEL_COMMANDS: [&str; 23] = [
 /// production code), with how often. May only shrink: a command moves onto the engine API.
 /// `launch.rs` composes the engine for `kyubi run` and is not counted.
 const COMMANDS_REACHING_THE_ENGINE: [(&str, usize); 38] = [
-    ("adapters.rs", 6),
+    ("adapters.rs", 4),
     ("browse.rs", 2),
     ("business_preview.rs", 8),
     ("cert.rs", 12),
@@ -3046,6 +3066,90 @@ fn commands_reach_the_engine_only_as_listed() {
     );
 }
 
+// ---- Promotion (tasks/lanes/promotion.md) ----
+
+/// The files outside kyubi-promotion that read a definition file from a repo. May only shrink.
+const READS_DEFINITION_FILES: [&str; 1] = ["kyubi-role-rules/src/book.rs"];
+
+/// Git is the exchange, never the source of truth: kyubi-promotion reaches no log (it depends on
+/// the strict loader and the file utility only), and a function that reads a repo file as a
+/// definition seals nothing itself; it may only propose a waiting version, which runs once a
+/// person on the site approves it through the rule book.
+#[test]
+fn nothing_runs_from_a_repo_file_without_a_local_approval() {
+    let meta = metadata();
+    let workspace = workspace_packages(&meta);
+    let promotion = workspace["kyubi-promotion"];
+    let deps: BTreeSet<String> = promotion
+        .dependencies
+        .iter()
+        .filter(|d| d.kind == cargo_metadata::DependencyKind::Normal)
+        .filter(|d| workspace.contains_key(&d.name))
+        .map(|d| d.name.clone())
+        .collect();
+    let allowed: BTreeSet<String> = ["kyubi-strict", "kyubi-fs"]
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect();
+    assert!(
+        deps.is_subset(&allowed),
+        "kyubi-promotion reaches beyond the loader and the file utility: {deps:?}"
+    );
+    let mut readers = BTreeSet::new();
+    let mut sealing = Vec::new();
+    for (path, text) in production_files() {
+        if path.starts_with("kyubi-promotion/") {
+            continue;
+        }
+        let mut chunks: Vec<String> = vec![String::new()];
+        for line in text.lines() {
+            let t = line.trim_start();
+            if t.starts_with("fn ") || t.starts_with("pub fn ") || t.starts_with("pub(crate) fn ") {
+                chunks.push(String::new());
+            }
+            let last = chunks.last_mut().expect("one chunk");
+            last.push_str(line);
+            last.push('\n');
+        }
+        for chunk in chunks {
+            if !chunk.contains("kyubi_promotion::file::read(") {
+                continue;
+            }
+            readers.insert(path.clone());
+            let seals = [
+                "seal(",
+                "seal_if(",
+                "RuleDefinition",
+                "BindingDefinition",
+                "RuleDecision",
+            ]
+            .iter()
+            .any(|w| chunk.contains(w));
+            if seals {
+                let name = chunk.lines().next().unwrap_or("").trim().to_owned();
+                sealing.push(format!("{path}: {name}"));
+            }
+        }
+    }
+    assert!(
+        sealing.is_empty(),
+        "functions that read a repo file and seal it themselves: {sealing:?}"
+    );
+    let listed: BTreeSet<String> = READS_DEFINITION_FILES
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect();
+    assert!(
+        readers.is_subset(&listed),
+        "new readers of repo definition files (may only shrink): {:?}",
+        readers.difference(&listed).collect::<Vec<_>>()
+    );
+    assert_eq!(
+        readers, listed,
+        "a reader left: shrink READS_DEFINITION_FILES"
+    );
+}
+
 /// Text that was UTF-8 read as Windows-1252 and saved again (an ellipsis shown as three odd characters) reaches people's
 /// logs and screens as gibberish. No source, settings or package file may hold it.
 #[test]
@@ -3082,4 +3186,90 @@ fn no_text_is_double_encoded() {
         .map(|path| path.display().to_string())
         .collect();
     assert!(found.is_empty(), "double-encoded text in: {found:?}");
+}
+
+/// Every refusal a person meets on the review and apply paths of mapping edits (place, confirm,
+/// correct), set-up edits and rules says why (owner 2026-11-25): a stated `Reason`, its code and
+/// one plain sentence. A bare `InvalidRequest` is left only for a request the screens never send
+/// (a malformed shape), and says so with a `shape:` comment on its line or the two before it.
+#[test]
+fn review_and_apply_refusals_carry_a_reason() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let files = [
+        "kyubi-role-screen/src/front_door.rs",
+        "kyubi-role-screen/src/front_door_tags.rs",
+        "kyubi-role-screen/src/front_door_setup.rs",
+        "kyubi-role-screen/src/front_door_rules.rs",
+        "kyubi-collector/src/behaviour.rs",
+        "kyubi-front-door/src/tag_pattern.rs",
+        "kyubi-engine-api/src/views.rs",
+        "kyubi-role-rules/src/book.rs",
+        "kyubi-role-rules/src/runtime/trial.rs",
+    ];
+    let mut bare = Vec::new();
+    for file in files {
+        let text = std::fs::read_to_string(root.join(file)).unwrap();
+        let code = without_test_module(&text);
+        let lines: Vec<&str> = code.lines().collect();
+        for (at, line) in lines.iter().enumerate() {
+            if line.contains("InvalidRequest")
+                && !lines[at.saturating_sub(2)..=at]
+                    .iter()
+                    .any(|l| l.contains("shape:"))
+            {
+                bare.push(format!("{file}:{}: {}", at + 1, line.trim()));
+            }
+        }
+    }
+    assert!(
+        bare.is_empty(),
+        "refusals without a reason (use api::Reason, or mark a malformed request `shape:`): {bare:#?}"
+    );
+}
+
+/// Placing is generic (owner 2026-11-25): the required levels, the site's own levels and the
+/// proposed chain come only from the active schema pack's data. No level id a shipped pack
+/// declares appears as a string literal in the code that asks, proposes and places them.
+#[test]
+fn placing_names_no_schema_level_in_code() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut ids = std::collections::BTreeSet::new();
+    for entry in std::fs::read_dir(root.join("../context/schema")).unwrap() {
+        let text = std::fs::read_to_string(entry.unwrap().path()).unwrap();
+        let pack: toml::Table = toml::from_str(&text).unwrap();
+        for level in pack
+            .get("levels")
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            if let Some(id) = level.get("id").and_then(toml::Value::as_str) {
+                ids.insert(id.to_owned());
+            }
+        }
+    }
+    assert!(!ids.is_empty(), "the shipped packs declare levels");
+    let files = [
+        "kyubi-front-door/src/tag_pattern.rs",
+        "kyubi-role-screen/src/front_door_tags.rs",
+        "kyubi-role-screen/src/front_door_setup.rs",
+        "kyubi-collector/src/schema_settings.rs",
+        "kyubi-schema-choices/src/lib.rs",
+    ];
+    let mut found = Vec::new();
+    for file in files {
+        let text = std::fs::read_to_string(root.join(file)).unwrap();
+        let code = without_test_module(&text);
+        for (at, line) in code.lines().enumerate() {
+            if line.trim_start().starts_with("//") {
+                continue;
+            }
+            for id in &ids {
+                if line.contains(&format!("\"{id}\"")) {
+                    found.push(format!("{file}:{}: \"{id}\"", at + 1));
+                }
+            }
+        }
+    }
+    assert!(found.is_empty(), "level ids in placing code: {found:#?}");
 }

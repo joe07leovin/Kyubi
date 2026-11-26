@@ -1,18 +1,15 @@
-import type { BannerState } from './FaultBanner';
-import { DismissButton } from './DismissButton';
+import type { NotificationState, Fault } from '../lib/notifications';
 import { en } from '../strings/en';
 
 const t = en.notifications;
 
-export function NotificationsPanel({ state, now, waiting, onClose }: {
-  readonly state: BannerState;
+export function NotificationsPanel({ state, now, waiting, earlier }: {
+  readonly state: NotificationState;
   readonly now: number;
   readonly waiting: number | undefined;
-  readonly onClose: () => void;
+  readonly earlier: readonly Fault[];
 }) {
-  return <aside className="ask-panel" aria-label={t.title}>
-    <header className="ask-header"><div><h2 className="h3">{t.title}</h2></div><DismissButton label={t.close} onClick={onClose} /></header>
-    <div className="ask-body">
+  return <div className="ask-body">
       <section>
         <h3 className="h3">{t.now}</h3>
         {state.kind === 'clear' ? <p>{t.clear}</p> : null}
@@ -32,6 +29,9 @@ export function NotificationsPanel({ state, now, waiting, onClose }: {
       {waiting === undefined || waiting === 0 ? null : <section>
         <h3 className="h3">{t.waiting}</h3><p>{en.shell.decisions(waiting)}</p><a href="#/decisions">{t.review}</a>
       </section>}
-    </div>
-  </aside>;
+    {earlier.length === 0 ? null : <details>
+      <summary>{t.earlier}</summary>
+      <ul className="notification-list">{earlier.map((fault) => <li key={fault.id}><p>{t.description(fault.name, fault.reason)}</p><a href={fault.action.href}>{fault.action.label}</a></li>)}</ul>
+    </details>}
+  </div>;
 }

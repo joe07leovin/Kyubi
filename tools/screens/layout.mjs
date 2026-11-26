@@ -23,7 +23,7 @@ export async function layoutProblems(page) {
       problems.push(`the page is ${doc.scrollWidth - doc.clientWidth}px wider than the window`);
     }
     const SKIP = 'table, thead, tbody, tr, td, th, svg, iframe, .view-tabs, .seg, .sr-only, nav, .top-bar, .rail, option, select, input, textarea, button.chip-x, .chip, .mark, .tab-count, .switch, details > summary';
-    const CONTROL = 'button, a, input, select, textarea, label, .chip, .badge, .status-badge, .mark, summary, code, .btn, .btn-2';
+    const CONTROL = 'button, a, input, select, textarea, .chip, .badge, .status-badge, .mark, summary, code, .btn, .btn-2';
     const visible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
     const bordered = (s) => ['Top', 'Right', 'Bottom', 'Left'].filter((side) => parseFloat(s[`border${side}Width`]) > 0 && s[`border${side}Style`] !== 'none').length >= 3;
     const ground = (el) => {

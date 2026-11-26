@@ -42,3 +42,17 @@ source_skew_ms = 300000
 
 # Results waiting to be sealed; beyond it a window stays pending and is retried.
 max_pending = 10000
+
+# Meanings one input may name (stopped, running, fault), and raw values a site's binding may map
+# to them from its model.
+max_meanings = 64
+
+# The formula engine on the engine bus.
+[bus]
+# Raw-log rows read per step at most (at most 10000); a backlog is read over several steps.
+rows_per_step = 5000
+# Resident memory it may hold, and CPU per second of wall time; the health guard reads these.
+memory_bytes = 536870912
+cpu_ms_per_s = 200
+# Bytes counted per reading held, for the memory it reports.
+bytes_per_sample = 96

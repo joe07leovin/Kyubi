@@ -4,7 +4,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { LearningChange, LearningPackView, LearningView, ModelVersionView } from '../api/types';
-import { useEngineChange, type Outcome } from './change';
+import { useEngineChange, type Outcome, refusedText } from './change';
 import { useEngine, usePoll } from './engine';
 import { en } from '../strings/en';
 import { queryKeys } from '../api/queryKeys';
@@ -74,6 +74,6 @@ export function Said({ decide, done }: { readonly decide: LearningDecide; readon
   if (decide.said === null) {
     return null;
   }
-  return <p className={decide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{decide.said.kind === 'done' ? done : decide.said.kind === 'refused' ? en.refused[decide.said.code] : en.unreachable.title}</p>;
+  return <p className={decide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{decide.said.kind === 'done' ? done : decide.said.kind === 'refused' ? refusedText(decide.said) : en.unreachable.title}</p>;
 }
 

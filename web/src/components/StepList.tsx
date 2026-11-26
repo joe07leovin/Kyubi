@@ -1,3 +1,5 @@
+import { Truncate } from './Truncate';
+
 export type StepState = 'done' | 'current' | 'later';
 
 export interface StepItem {
@@ -27,7 +29,7 @@ export function StepList({ label, steps, doneWord, tick }: {
       <ol>
         {steps.map((step, at) => {
           const mark = <span className="n" aria-hidden="true">{step.state === 'done' ? tick : at + 1}</span>;
-          const body = <>{mark}<span className="t">{step.title}{step.state === 'done' ? <span className="sr-only">{doneWord}</span> : null}</span>{step.line === null || step.line === '' ? null : <span className="s">{step.line}</span>}</>;
+          const body = <>{mark}<span className="t">{step.title}{step.state === 'done' ? <span className="sr-only">{doneWord}</span> : null}</span>{step.line === null || step.line === '' ? null : <span className="s"><Truncate text={step.line} /></span>}</>;
           return (
             <li key={step.id} data-state={step.state} aria-current={step.state === 'current' ? 'step' : undefined}>
               {step.open === undefined ? <div className="step-item">{body}</div> : <button type="button" className="step-item" aria-label={step.open.name} onClick={step.open.onOpen}>{body}</button>}

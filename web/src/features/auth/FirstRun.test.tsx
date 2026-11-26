@@ -13,7 +13,7 @@ const t = en.firstRun;
 const KEY = 'K7QF-2M9X-VR4D-8HTL-PW3C';
 const TOKEN = 'session-token';
 const point = (address: string) => ({ channel: { address, encoding: 'u16' }, name: null, group: null, path: [], details: {} });
-const draft = (sources: SetupDraftView['draft']['sources']): SetupDraftView => ({ view: 'draft-1', draft: { site_name: null, schema: null, template: null, stack: [], sources, outputs: [], parts: {}, signed: null, changed: null } });
+const draft = (sources: SetupDraftView['draft']['sources']): SetupDraftView => ({ view: 'draft-1', draft: { site_name: null, schema: null, site_levels: {}, template: null, stack: [], sources, outputs: [], parts: {}, signed: null, changed: null } });
 const nothing = draft([]);
 const press = draft([{ id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: [], found: [point('D:100'), point('D:101')], test: null, replaces: false, certificates: {} }]);
 const ready = {
@@ -64,6 +64,30 @@ describe('the one-time code as typed', () => {
 });
 
 describe('First run', () => {
+  it('paints the starting state before discovery answers', () => {
+    box({ '/v1/first-run': () => 'hang' });
+    expect(screen.getByRole('heading', { name: t.starting })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe(t.startingExplain);
+  });
+
+  it('reopens the workspace after a failed wizard handoff without repeating sign-in or setup', async () => {
+    let screens = 0;
+    const { fake } = box({
+      ...ready,
+      'look:setup_draft': ok(nothing),
+      'look:screens': () => {
+        screens += 1;
+        return screens === 1 ? 'unreachable' : { status: 200, body: settings };
+      },
+    });
+    await toStepThree();
+    fireEvent.click(screen.getByRole('button', { name: t.site.later }));
+    fireEvent.click(await screen.findByRole('button', { name: en.login.retryOpen }));
+    await screen.findByRole('navigation', { name: en.nav.label });
+    expect(fake.calls.filter((call) => call.path === '/v1/login')).toHaveLength(1);
+    expect(fake.calls.filter((call) => call.path === '/v1/first-run/finish')).toHaveLength(1);
+    expect(screens).toBe(2);
+  });
   it('makes the admin, shows the recovery key once, needs "stored", then hands over to the set-up form', async () => {
     let tries = 0;
     const { fake, container } = box({

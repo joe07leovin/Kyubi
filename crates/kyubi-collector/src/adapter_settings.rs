@@ -80,6 +80,14 @@ pub(crate) fn collection_settings() -> Result<std::collections::BTreeMap<String,
         },
         RegisteredSettings {
             file: None,
+            owner: Box::new(crate::schema_settings::SchemaOwner),
+            probe: |_config, channels, _provider| {
+                channels.context.mapping_schema()?;
+                Ok("Schema packs loaded; the screens use them once stored.".into())
+            },
+        },
+        RegisteredSettings {
+            file: None,
             owner: Box::new(crate::site_settings::SiteOwner),
             probe: |_config, _channels, _provider| {
                 Ok("Site validated; no collector or network change until restart.".into())
