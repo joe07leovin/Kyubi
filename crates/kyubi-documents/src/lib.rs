@@ -18,6 +18,7 @@ pub mod logbook;
 pub mod pdf;
 pub mod pid;
 pub mod plc;
+pub mod program_file;
 pub mod registers;
 pub mod scada;
 pub mod settings;

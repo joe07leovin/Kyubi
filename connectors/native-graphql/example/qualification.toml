@@ -1,0 +1,3 @@
+id = "native-graphql"
+policy = { interval_ms = 100 }
+channels = [{ protocol = { namespace = "graphql" }, address = "room", encoding = "json" }]

@@ -33,6 +33,19 @@ const FOLDERS: [(&str, Kind); 7] = [
 ];
 
 /// One reader run in a confined child: its task name, the child's work, its answer read back.
+/// The plant machine of a program's instance name, with its live tags.
+pub(crate) type PlantOf<'a> = dyn Fn(&str) -> Option<(api::PlantNode, Vec<PlantTag>)> + 'a;
+
+/// A live tag of a plant machine, for what a program file explains.
+pub(crate) struct PlantTag {
+    /// As the screens show it (`DRV-A1/speed`).
+    pub(crate) shown: String,
+    /// Its tag name.
+    pub(crate) tag: String,
+    /// Its signal.
+    pub(crate) signal: String,
+}
+
 struct Confined {
     task: &'static str,
     input: fn(&Settings, &[u8]) -> Vec<u8>,
@@ -1179,6 +1192,138 @@ impl DocumentSide {
         Ok(())
     }
 
+    /// One kept version as the list shows it, with at most `limit` findings.
+    fn document_view(
+        shared: &Shared,
+        k: &kyubi_documents::side::Kept,
+        limit: usize,
+        targets: &[(String, String)],
+    ) -> api::DocumentView {
+        api::DocumentView {
+            name: k.name.clone(),
+            kind: k.kind.as_str().to_owned(),
+            version: k.version.clone(),
+            versions: u32::try_from(shared.documents.history(&k.name).len()).unwrap_or(u32::MAX),
+            pages: k.pages,
+            bytes: k.bytes,
+            at_ms: k.at_ms,
+            links: k.links.clone(),
+            proposed: Self::proposal(shared, &k.version, targets),
+            findings: k
+                .findings
+                .iter()
+                .take(limit)
+                .map(Self::finding_view)
+                .collect(),
+            not_shown: k.findings.len().saturating_sub(limit) as u64,
+            decision: k
+                .decision
+                .as_ref()
+                .map(|(confirmed, by, at_ms)| api::DocumentDecisionView {
+                    confirmed: *confirmed,
+                    by: by.clone(),
+                    at_ms: *at_ms,
+                }),
+            digest: Self::digest(
+                &shared.documents,
+                &k.version,
+                &Self::proposal(shared, &k.version, targets),
+            )
+            .unwrap_or(api::Digest(kyubi_core::Hash32::from_bytes([0; 32]))),
+        }
+    }
+
+    /// One kept version as a file a person reads: the machines it describes (each matched by
+    /// `plant` to the plant machine of that name, with that machine's tags) and a page of its
+    /// findings, copies folded, matching `search`.
+    pub(crate) fn file(
+        &self,
+        version: &str,
+        search: Option<&str>,
+        after: usize,
+        limit: usize,
+        targets: &[(String, String)],
+        plant: &PlantOf<'_>,
+    ) -> Result<api::DocumentFileView, api::Error> {
+        use kyubi_documents::program_file as file;
+        let shared = self.shared.read().map_err(|_| api::Error::Unavailable)?;
+        let k = shared.documents.get(version).ok_or(api::Error::NotFound)?;
+        let suffixes = kyubi_documents::plc::Profiles::shipped()
+            .map(|p| p.words.copy_suffixes)
+            .unwrap_or_default();
+        let folded = file::fold(&k.findings, &suffixes);
+        let (page, matching, next) = file::page(&folded, search, after, limit);
+        // Every name the file says, as the plant would write it: a tag the file names is one of
+        // these, or the instance's name with the tag's signal (`DRV_A1.speed`).
+        let named: std::collections::HashSet<String> =
+            k.findings.iter().map(|f| file::plain(&f.subject)).collect();
+        let all = file::machines(&folded);
+        let machines = all
+            .iter()
+            .take(limit)
+            .map(|m| {
+                let found = plant(m.instance);
+                let (machine, tags) = found.map_or((None, Vec::new()), |(n, t)| (Some(n), t));
+                let explained: Vec<&PlantTag> = tags
+                    .iter()
+                    .filter(|t| {
+                        named.contains(&file::plain(&t.tag))
+                            || named.contains(&file::plain(&format!("{}{}", m.instance, t.signal)))
+                    })
+                    .collect();
+                api::ProgramMachineView {
+                    instance: m.instance.to_owned(),
+                    fb_type: m.fb_type.to_owned(),
+                    place: m.place.to_owned(),
+                    line: m.line,
+                    machine,
+                    tags: explained
+                        .iter()
+                        .take(limit)
+                        .map(|t| t.shown.clone())
+                        .collect(),
+                    explained: explained.len() as u64,
+                    tags_total: tags.len() as u64,
+                }
+            })
+            .collect();
+        let mut document = Self::document_view(&shared, k, 0, targets);
+        document.not_shown = k.findings.len() as u64;
+        Ok(api::DocumentFileView {
+            document,
+            reader: k
+                .findings
+                .first()
+                .map(|f| f.how.clone())
+                .unwrap_or_default(),
+            machines,
+            machines_not_shown: all.len().saturating_sub(limit) as u64,
+            findings: page
+                .iter()
+                .map(|f| api::FoldedFindingView {
+                    finding: Self::finding_view(f.finding),
+                    copies: f.copies.iter().map(|c| (*c).to_owned()).collect(),
+                })
+                .collect(),
+            total: k.findings.len() as u64,
+            folded: folded.len() as u64,
+            matching: matching as u64,
+            next: next.map(|n| n as u64),
+        })
+    }
+
+    fn finding_view(f: &kyubi_documents::Finding) -> api::DocumentFindingView {
+        api::DocumentFindingView {
+            kind: f.kind.clone(),
+            subject: f.subject.clone(),
+            value: f.value.clone(),
+            page: f.page,
+            place: f.place.clone(),
+            sure: f.sure.as_str().to_owned(),
+            how: f.how.clone(),
+        }
+    }
+
     /// The Look: the newest version of each name, newest first, and passages for a search.
     pub(crate) fn look(
         &self,
@@ -1197,46 +1342,7 @@ impl DocumentSide {
         let documents = newest
             .iter()
             .take(limit)
-            .map(|k| api::DocumentView {
-                name: k.name.clone(),
-                kind: k.kind.as_str().to_owned(),
-                version: k.version.clone(),
-                versions: u32::try_from(shared.documents.history(&k.name).len())
-                    .unwrap_or(u32::MAX),
-                pages: k.pages,
-                bytes: k.bytes,
-                at_ms: k.at_ms,
-                links: k.links.clone(),
-                proposed: Self::proposal(&shared, &k.version, targets),
-                findings: k
-                    .findings
-                    .iter()
-                    .take(limit)
-                    .map(|f| api::DocumentFindingView {
-                        kind: f.kind.clone(),
-                        subject: f.subject.clone(),
-                        value: f.value.clone(),
-                        page: f.page,
-                        place: f.place.clone(),
-                        sure: f.sure.as_str().to_owned(),
-                        how: f.how.clone(),
-                    })
-                    .collect(),
-                not_shown: k.findings.len().saturating_sub(limit) as u64,
-                decision: k.decision.as_ref().map(|(confirmed, by, at_ms)| {
-                    api::DocumentDecisionView {
-                        confirmed: *confirmed,
-                        by: by.clone(),
-                        at_ms: *at_ms,
-                    }
-                }),
-                digest: Self::digest(
-                    &shared.documents,
-                    &k.version,
-                    &Self::proposal(&shared, &k.version, targets),
-                )
-                .unwrap_or(api::Digest(kyubi_core::Hash32::from_bytes([0; 32]))),
-            })
+            .map(|k| Self::document_view(&shared, k, limit, targets))
             .collect();
         let passages = search
             .filter(|s| !s.trim().is_empty())

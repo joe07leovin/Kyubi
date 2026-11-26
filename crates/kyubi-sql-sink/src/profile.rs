@@ -16,6 +16,8 @@ use std::{
 #[derive(Clone, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SqlPlan {
+    /// Optional wire contract for storing independently sealed rules evidence.
+    pub rules_evidence: Option<SealedContract>,
     /// Maximum catalog JSON bytes accepted before parsing destination metadata.
     pub catalog_bytes: Option<NonZeroUsize>,
     /// Maximum physical identifier bytes, supplied by the SQL family profile.
@@ -120,6 +122,16 @@ pub struct SqlPlan {
     /// How values reach the database: bound parameters, or one declared escaping function.
     pub values: crate::values::ValuePlan,
 }
+/// Record contract whose envelopes the reviewed statements retain losslessly.
+#[derive(Clone, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SealedContract {
+    /// Negotiated contract label.
+    pub label: String,
+    /// Exact wire version.
+    pub version: String,
+}
+
 impl SqlPlan {
     /// Prevent server truncation using the profile's identifier budget.
     pub fn identifiers(&self, layout: &crate::layout::Layout, base: &str) -> Result<(), Error> {
@@ -201,7 +213,12 @@ impl SqlPlan {
             self.commit.is_some(),
             self.rollback.is_some(),
         ];
-        if self.version_query.is_empty()
+        if self.rules_evidence.as_ref().is_some_and(|contract| {
+            contract.label.trim().is_empty()
+                || contract.version.trim().is_empty()
+                || self.replay != "exact"
+                || self.verify_before.is_none()
+        }) || self.version_query.is_empty()
             || self.put.is_empty()
             || self.context_prepare.is_some()
                 && (!transactions[0] || self.verify_before.is_none() || self.verify_after.is_none())
@@ -815,9 +832,7 @@ impl Profile {
     ) -> Result<AdapterManifest, String> {
         use sha2::{Digest, Sha256};
         let mut m = self.documents().manifest(path, hash, bytes)?;
-        if self.plan().context_prepare.is_some() {
-            kyubi_sink_context::enable(&mut m)?;
-        }
+        self.plan().declare_records(&mut m)?;
         m.version = self.definition.version.clone();
         m.data.insert("profile.toml".into(), "profile.toml".into());
         m.files.push(PackageFile {
@@ -1026,7 +1041,15 @@ pub fn run_cli(
     // Constructing a backend does no I/O. Its declared port drives both the
     // CLI inventory and the served peer labels, including non-SQL sinks.
     let mut backend = make(docs, profile.as_ref().map(Profile::plan));
-    if command_with_context(profile.as_ref(), docs, args, !backend.speaks().is_empty())? {
+    if command_with_context(
+        profile.as_ref(),
+        docs,
+        args,
+        backend
+            .speaks()
+            .iter()
+            .any(|peer| kyubi_sink_context::speaks().contains(peer)),
+    )? {
         return Ok(());
     }
     let threads = usize::try_from(

@@ -1,0 +1,85 @@
+{
+  "dexpi": {
+    "source": "DEXPI",
+    "version": "2.0.1",
+    "licence": "CC-BY-4.0",
+    "url": "https://gitlab.com/api/v4/projects/dexpi%2FSpecification/repository/files/src%2Fmodel%2FPlant%2FProcessEquipment%2FProcessEquipment.py/raw?ref=eef0f0c6e8edfe84582e7a45d109c396bdc544f8",
+    "sha256": "78e938e1a8c112388f44b5b03aa05b2209286e21e5f215c0878f2c3cb2a5fcd7"
+  },
+  "Pumps": {
+    "source": "Pumps",
+    "version": "1.0.0",
+    "licence": "OPC Foundation MIT License 1.00",
+    "url": "https://raw.githubusercontent.com/OPCFoundation/UA-Nodeset/ed0b821f6a6f1f0c440c442ed95a9146ae8b7f8d/Pumps/Opc.Ua.Pumps.NodeSet2.xml",
+    "sha256": "6a688bbac36113659dd3288c1b86c0b7d2e2cca546f0747638076a8ae56a5f5d"
+  },
+  "Machinery": {
+    "source": "Machinery",
+    "version": "1.04.2",
+    "licence": "MIT",
+    "url": "https://raw.githubusercontent.com/OPCFoundation/UA-Nodeset/ed0b821f6a6f1f0c440c442ed95a9146ae8b7f8d/Machinery/Opc.Ua.Machinery.NodeSet2.xml",
+    "sha256": "7b0e4132b83c8c8bdbf9d1a0d09ed67adc7c8aa9e97a4beac1622664b3096376"
+  },
+  "units": {
+    "source": "QUDT",
+    "version": "3.5.4",
+    "licence": "CC-BY-4.0",
+    "url": "https://raw.githubusercontent.com/qudt/qudt-public-repo/91870e1e281e5ce048e019eb5871832f2ee69f1d/src/main/rdf/vocab/unit/VOCAB_QUDT-UNITS-ALL.ttl",
+    "sha256": "0fd10340a9ff300137f5619a99c648f84ac915a412243a5d40873999f3ddb7b4"
+  },
+  "kinds": {
+    "source": "QUDT",
+    "version": "3.5.4",
+    "licence": "CC-BY-4.0",
+    "url": "https://raw.githubusercontent.com/qudt/qudt-public-repo/91870e1e281e5ce048e019eb5871832f2ee69f1d/src/main/rdf/vocab/quantitykinds/VOCAB_QUDT-QUANTITY-KINDS-ALL.ttl",
+    "sha256": "5edab48e1a5a83d30a45b076f909233eb2a5f7b96c3e9398aa4150180b97554f"
+  },
+  "Q740460": {
+    "source": "Wikidata",
+    "version": "2556698663",
+    "licence": "CC0-1.0",
+    "url": "https://www.wikidata.org/w/api.php?action=query&format=json&formatversion=2&prop=revisions&revids=2556698663&rvprop=ids%7Ccontent&rvslots=main",
+    "sha256": "4805fbe8fb049e36dbc74bea2f52dbe3a0dd5cb05d68f77355cb774989850d1a",
+    "term": "pressure-vessel"
+  },
+  "Q191134": {
+    "source": "Wikidata",
+    "version": "2561099766",
+    "licence": "CC0-1.0",
+    "url": "https://www.wikidata.org/w/api.php?action=query&format=json&formatversion=2&prop=revisions&revids=2561099766&rvprop=ids%7Ccontent&rvslots=main",
+    "sha256": "91233c3f246be2aa80765ea4c4894f63ee06608dada2a48a7a611afd9c769736",
+    "term": "centrifuge"
+  },
+  "Q178898": {
+    "source": "Wikidata",
+    "version": "2574394527",
+    "licence": "CC0-1.0",
+    "url": "https://www.wikidata.org/w/api.php?action=query&format=json&formatversion=2&prop=revisions&revids=2574394527&rvprop=ids%7Ccontent&rvslots=main",
+    "sha256": "bf60954d4415b505032fc4097f2e9c677e3cbee7ed4fb4c5695374ce5198093b",
+    "term": "compressor"
+  },
+  "Q627111": {
+    "source": "Wikidata",
+    "version": "2545005845",
+    "licence": "CC0-1.0",
+    "url": "https://www.wikidata.org/w/api.php?action=query&format=json&formatversion=2&prop=revisions&revids=2545005845&rvprop=ids%7Ccontent&rvslots=main",
+    "sha256": "9d1a9d788a50e9feedbb8074a18b8b61cf87ff480c708f37ba6d88ea92be6798",
+    "term": "centrifugal-pump"
+  },
+  "Q189124": {
+    "source": "Wikidata",
+    "version": "2567813457",
+    "licence": "CC0-1.0",
+    "url": "https://www.wikidata.org/w/api.php?action=query&format=json&formatversion=2&prop=revisions&revids=2567813457&rvprop=ids%7Ccontent&rvslots=main",
+    "sha256": "a2ba329a6bfc33526cd52b28da302067eae1d95e56ca3e30144eb90634df6b7a",
+    "term": "heat-exchanger"
+  },
+  "Q134574": {
+    "source": "Wikidata",
+    "version": "2534296989",
+    "licence": "CC0-1.0",
+    "url": "https://www.wikidata.org/w/api.php?action=query&format=json&formatversion=2&prop=revisions&revids=2534296989&rvprop=ids%7Ccontent&rvslots=main",
+    "sha256": "25e71c12502a9596a8e98377880e0c694c98c2f08a8aa8ed851b85a54fbfae18",
+    "term": "pump"
+  }
+}
