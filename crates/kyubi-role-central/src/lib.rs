@@ -2,6 +2,8 @@
 //! `sites`, the same answer for this plant; and replicas, imported and published from. Built on
 //! the base's role port and log, and the shared Nexo, front door and engine API libraries.
 
+pub mod cross_site;
+mod cross_site_replay;
 mod nexo;
 mod replica;
 
@@ -21,7 +23,7 @@ impl Role for Central {
         vec![
             Box::new(Group::new(run).behaviour(|name| Behaviour {
                 workspace: name == "sites",
-                layout: name != "nexo",
+                layout: !matches!(name, "nexo" | "cross-site-replay"),
                 ..Behaviour::default()
             })),
             Box::new(Group::new(run_published).under(&[kyubi_collector::run_kokonoe::COMMAND])),
@@ -37,6 +39,20 @@ enum Command {
         /// Central-role settings file, including TLS, identities and budgets.
         #[arg(long)]
         settings: PathBuf,
+    },
+    /// Rehearse a bound cross-site rule over two acknowledged Hashi copies.
+    CrossSiteReplay {
+        /// TOML rule and its two site-qualified channel bindings.
+        #[arg(long)]
+        rule: PathBuf,
+        /// Central storage directory containing the verified copies.
+        #[arg(long)]
+        directory: PathBuf,
+        /// Inclusive start and exclusive end in Unix milliseconds.
+        #[arg(long)]
+        from_ms: i64,
+        #[arg(long)]
+        to_ms: i64,
     },
     /// Observe this plant using the same sites answer as the central front door.
     Sites,
@@ -71,6 +87,12 @@ fn run(context: &Context, command: Command) -> anyhow::Result<()> {
         Command::Nexo { settings } => {
             nexo::run(&settings, context.credentials.clone(), &context.owners).map_err(Into::into)
         }
+        Command::CrossSiteReplay {
+            rule,
+            directory,
+            from_ms,
+            to_ms,
+        } => cross_site_replay::run(context, &rule, &directory, from_ms, to_ms),
         Command::Sites => nexo::plant_sites(&context.config, &context.owners).map_err(Into::into),
         Command::Replica(ReplicaCommand::Import { from, to }) => {
             replica::import_command(&context.config, &from, &to, &context.owners)
