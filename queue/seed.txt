@@ -1,3 +1,2 @@
 main-work/audit-n13
-main-work/sql-destination-batching
 main-work/ontology-driven-views

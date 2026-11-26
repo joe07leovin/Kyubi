@@ -103,3 +103,6 @@ Gateway HTTP 8088 returned 200 for the existing tank UDTInstance export. MQTT Di
 
 ## 2026-11-26 12:35 START progress main-work/ontology-driven-views 226eb2aa
 Merged current origin/main first. The Perspective pack now accepts owner style classes and licence-cleared local site images, rejects remote or traversing image paths, and exports inherited part-kind metadata. Mini verification queued. Live proof awaits the Distributor and project publication approval as reported above.
+
+## 2026-11-26 16:11 START repair seed mini failures
+Prioritizing the compiler failure in audit-n13 and three failing tests in ontology-driven-views. Parked SQL batching to enforce the two-branch cap. Will retry SQL metadata when a slot opens.
