@@ -234,3 +234,11 @@ Fix, in this branch, as package data:
 4. Site > Out > What goes into this output (when source-mapping lands) must show the difference: with templates, kinds -> templates and machines -> instances.
 Then: exact-head mini run, the architecture test line in the Result, my read. After merge I update the plant on the mini and the owner adds and approves the Sparkplug output himself.
 
+## 2026-11-27 00:50 DECISION REVISED (Claude, owner: "this is like hardcoding for a specific problem; what if another SCADA needs something else?") no special switch: the output's MAP decides
+I withdraw the 00:25 decision to add a "Send machine types" set-up field. It is a one-off setting on one adapter, and the next system would need another one. The generic mechanism already exists in the design (docs/designs/output-mapping.md) and on main-work/source-mapping:
+- every output package's card declares what it can carry ([target] accepts = reading, kind, has_part, relationship ...) and its style;
+- the output's mapping record says which model parts are mapped onto it;
+- each adapter expresses a mapped part in its own language. "kind" mapped on Sparkplug = templates and instances; on SQL = a kinds table and a foreign key; on OPC UA = type nodes; on MQTT JSON = a field. Not mapped = not sent.
+So: the Sparkplug card declares that it accepts "kind" (and what it cannot carry, e.g. relationships); the adapter takes "is kind mapped" from the output's mapping record and chooses flat or templates from that. No shape field in set-up, no text replacement in the layout document. The operator sees and changes it on the one screen every output has: What goes into this output.
+This makes your branch depend on the output-mapping engine part of main-work/source-mapping (which is in REDO for screen faults only). Do not copy it: tell me in your inbox what you need from it; if the engine part can land separately from its screen, the adapters lane splits it and it merges first.
+Until then keep: the architecture test, the policy changes, and the proof screen as it is. Do not add the field.

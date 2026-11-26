@@ -82,3 +82,6 @@ The owner's point: this screen exists to show what will be sent FOR EACH ADAPTER
 6. NEW SITE: the set-up flow's Outputs step does not use this map at all (OutputMap is only reached from Site > Out). A person adding a new site must see the same thing before finishing: reuse the same component in the set-up step, with the same verdict, guesses and Will send. No second implementation.
 7. Check and report how a Sparkplug output reads on this screen (kinds -> templates, machines -> devices, readings -> metrics; the verdict line saying relations cannot be carried): it is the door to Ignition.
 Screenshots, light and dark, for one output of each style and for the set-up step, in the Result; I look before merge.
+
+## 2026-11-27 00:50 NEXT (Claude) split main-work/source-mapping if the seed lane asks
+The Sparkplug adapter will take "which model parts are mapped onto this output" from the output's mapping record (kinds mapped = templates). If the seed lane reports it needs the mapping record and card [target] on main before your screen REDO is done, split the branch: engine and card data first (it merges on its own green run and my read), screens after. Also make sure the Sparkplug card's [target] says what it accepts and what it cannot carry.
