@@ -115,3 +115,6 @@ All three previous panics addressed. Preserved the legacy dictionary comparison 
 
 ## 2026-11-26 16:31 BLOCKED main-work/sql-destination-batching b43fdcf9 mini retry waiting for slot
 The runner's exact locked cargo metadata command exits 0 locally on both 64eddecf and the replacement merged with main. SQL sink fmt and all-target Clippy with warnings denied pass locally. The mini runner checkout still has tracked web screenshot changes. SQL retry is parked while both permitted seed slots are occupied.
+
+## 2026-11-26 16:41 COMPLETE main-work/audit-n13 15f89f87
+The mini train passed the copied-descriptor lease regression, then exposed a separate panic in the loopback updater fixture: download_blocked_storage_expires_but_keeps_its_lease_until_cleanup_finishes, fetch_tests.rs:367:89, no entry found for key. Incomplete HTTP headers previously dispatched to the file map even after cancellation. The fixture now discards incomplete requests. Added a partial-then-complete TCP regression. Local host/fs fmt and all-target Clippy passed. Queued on the mini.
