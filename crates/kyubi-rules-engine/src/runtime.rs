@@ -940,8 +940,8 @@ impl Engine {
             .as_ref()
             .map(|h| *h.hash())
             .unwrap_or_else(|| self.log.genesis());
-        let envelope = Envelope::seal(seq, previous, record.into_record()?);
-        if let Some(RulesRecord::RuleResult(r)) = crate::rules_of(envelope.record()) {
+        let envelope = Envelope::seal(seq, previous, record.to_record()?);
+        if let RulesRecord::RuleResult(r) = record {
             let consumed = self.consumers.contains(r.rule_id.as_str());
             if consumed || !r.final_result {
                 self.chained_refs.insert(
@@ -966,7 +966,7 @@ impl Engine {
                         instance,
                         format!("{:?}", r.window),
                     ),
-                    r.clone(),
+                    r,
                 );
             }
         }

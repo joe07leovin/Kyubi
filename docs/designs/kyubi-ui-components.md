@@ -156,6 +156,15 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
   beside it), × to remove, a dashed "+ Add a level" at the end. Used: Set up (Schema).
 - **FixedField**: a form line that cannot be typed into: label above, the value as it stands
   or "not in this version". Used: Set up (This box, Part of, Time zone).
+- **Select** (components/Select.tsx, owner 2026-11-25): every select on the screens. The native
+  control without its own arrow (appearance none), one Lucide chevron-down in --select-chevron
+  inset by the field padding, --select-pad-end kept at the end so the chosen text ends in an
+  ellipsis before the chevron; the text field's height, padding, outline and type; focus the
+  fields' ring, disabled and a refused choice (`invalid`, tinted through State.tsx) change the
+  ground. Takes the select's own props and children (options). No raw <select> or CSS on the
+  select element elsewhere (tools/selects.test.ts). Used: Set up (choice, yes/no and duration
+  unit fields), Site › Tags (position), Site › Kept (Add a signal), Site › Writes (point),
+  Decisions (how it was checked), NamingTable (evidence).
 - **TextField**: one labelled text input, label above, the refusal reason under it
   (`role="alert"`, `aria-invalid`). Takes id, label, value, type, placeholder, error. Used:
   Login (token), Set up (site name; later every adapter-declared field).
