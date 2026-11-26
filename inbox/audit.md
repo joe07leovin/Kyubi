@@ -156,3 +156,10 @@
 
 ## 2026-11-26 16:20 UTC START N15 held-candidate current-main submission
 - Taking the next held existing repair for the free second slot. Merge current main and preserve N14/N15 evidence; refresh scoped preflight and no-build gate preview, then push/COMPLETE and queue. No new feature work while old repairs need verification.
+
+
+## 2026-11-26 16:24 UTC COMPLETE main-work/audit-n15 8ed03607
+- Merged origin/main 8e93fe7b; sole conflict was the N14/N15 Result append. Kept both result histories and all existing policy-selection, hostile-input, failure and frozen pre-fix negative-control tests. No production code or assertion changed in this reconciliation.
+- Local PASS: Python AST syntax for changed tools, ownership TOML, normal no-build gate preview (8 changed files; 0 Rust crates; affected/package external checks; no web), pinned fmt and all-target Clippy -D warnings for the architecture guard crate kyubi-connectors (59.80s). Existing target reused, jobs=2, incremental off. No Rust/Python runtime tests on laptop.
+- queued on the mini: fresh affected-selector/package tests plus architecture proof required for the current candidate; no fresh mini PASS claimed. Queue now contains only N17 and N15 (two-slot cap).
+- Remaining held repaired candidates: N16 be6a7755, N19 4877098a, N18 e04fdfb1, identity-verify 29f14320, identity-code-flow 715ef329. No new feature task started; merge then-current main and refresh scoped preflight before their later COMPLETE submissions. N14 is already merged; N17's current-main reconciliation is submitted as c358eda2.
