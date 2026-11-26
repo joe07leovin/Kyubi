@@ -93,3 +93,6 @@ The independent seal-floor fixture now explicitly omits the p99 target. The base
 
 ## 2026-11-26 00:39 COMPLETE main-work/m1-rules-core 0da67f4c
 Queued on the mini. The cumulative branch includes five reviewed Ask drafts, routing to SQL, a read-only historical replay command and a seven-day database equivalence test. The seal path uses the already-checked typed result for downstream chains, removing redundant validation, decoding and cloning. Golden wire tests and a duplicate-position refusal cover this change. The release workload checks 2,000 points x 100 rules at 5% change against 250 ms p99. Windows cargo check --locked --all-targets passed for kyubi-rules-engine, kyubi-rules-contract, kyubi-role-rules and native-postgres. The mini AFFECTED RUN and measured p99 are outstanding; acceptance of the performance target awaits measurement. Baseline for the serial release comparison: check/m1-speed-baseline at 7a3ace63.
+
+## 2026-11-26 00:49 START repair failed adapter checks
+Mini reports update_cli failures on WebSocket 03edf86b and gRPC 4a83c1f0. Both are caused by the macOS date fixture fixed on main at 6b1777f2. Merging main before reporting the corrected branches. The maths run passed at ab818e52.
