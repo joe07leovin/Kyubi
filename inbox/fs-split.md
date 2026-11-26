@@ -197,3 +197,8 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 ## 2026-11-26 20:35 START main-work/hashi-cross-site-rule (status requested)
 - Verified-copy rehearsal, site-qualified bookmarks and the one-day supplier request compile on Windows. Tests cover incomplete copies, the deadline and stable ticket identity. Preparing the first buildable branch for the mini.
 - Approved live execution and durable supplier pickup are still open. The Sato/Hashi rename waits for step 19 and the audit branches to land.
+
+## 2026-11-26 PUSHED main-work/hashi-cross-site-rule 9de45f5a
+- First buildable rehearsal is on GitHub, including main 3ebfefd6. Added tests for late copies, duplicate evaluation, the one-day boundary, stable ticket IDs and original source seals.
+- Queued on the mini. Windows Clippy passed before the merge; formatting passed after it. The post-merge Windows check is rebuilding.
+- Step 19 remains open for approved live activation, sealed results and durable supplier pickup. Hold the rename.
