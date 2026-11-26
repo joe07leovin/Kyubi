@@ -973,8 +973,10 @@ mod tests {
     use super::*;
     #[test]
     fn dispatch_uses_captured_global_budget_and_preserves_each_target_ceiling() {
-        let mut policy = kyubi_adapter_contract::configuration::GatewayPolicy::default();
-        policy.dispatch_per_s = std::num::NonZeroU32::new(2).unwrap();
+        let mut policy = kyubi_adapter_contract::configuration::GatewayPolicy {
+            dispatch_per_s: std::num::NonZeroU32::new(2).unwrap(),
+            ..Default::default()
+        };
         let mut rates = HashMap::new();
         assert!(admit_dispatch(&mut rates, &policy, "a", 4));
         assert!(admit_dispatch(&mut rates, &policy, "b", 4));

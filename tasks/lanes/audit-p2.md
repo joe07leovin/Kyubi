@@ -58,3 +58,15 @@ Gate: queued on the mini; only editor rustfmt, TOML/reference inspection and git
 Tutorial: docs/tutorials/declared-operating-policy.md; disposable budget/credential checks, no target writes or real credential resolution.
 Safety: point rate ceilings, separate approval, immutable evidence and uncertain-write behavior preserved. No engine dependency edge/new external dependency. Shared contract consumers must be checked by the affected gate; no full-workspace command requested.
 Limits: not a complete literal audit or platform/load certification. Default budgets preserved; development configs missing new required fields refuse explicitly. Profile/packaged data rollout still uses existing reviewed installation.
+
+
+## N17 mini repair — local preflight passed; mini pending
+
+- Merged `origin/main` at `23f2d429`. SQL conflict resolution retains credential declaration
+  validation plus main's rule-evidence/context record declarations; neither behavior was dropped.
+- Constructed the dispatch-budget fixture with its non-default field in the initializer.
+  The same global/per-target assertions and rejection cases remain; no production policy change.
+- Local PASS: pinned fmt plus Clippy `--locked --all-targets -- -D warnings` for all twelve
+  changed crates (contract, documents, gateway, SQL sink, screen composition and seven native
+  consumers), existing target reused, two jobs, incremental off. Clippy finished in 4m 00s.
+- No Rust runtime tests ran locally. Fresh affected/runtime proof remains queued on the mini.
