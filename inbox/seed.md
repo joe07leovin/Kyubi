@@ -214,3 +214,6 @@ Created a separate site-named project from pack data on the mini. Five machines,
 
 ## START stage 1 Sparkplug delivery and pre-stage-2 architecture gate
 Read 23:25 DECISION and 23:40 RULE. Verify the dedicated site namespace and comparison on the mini, then exercise the data-derived generator gate.
+
+## PROGRESS main-work/ontology-driven-views 14240ac1 | product-path prerequisites
+At ff0b1f33 the temporary mini relay produced eight matching numeric tags, but it built presentation envelopes. On receipt of the 23:35 rule I stopped the relay and removed its site-view bindings. The diagnostic is withdrawn as stage 1 proof. No product output configured, live plant not updated. Site > Out declares group/node, host/port, and broker credential references. Layout takes a reviewed package key; the shipped default is flat and there is no explicit template-shape selector. A selectable template-layout resource must be verified in the updated installation. Prerequisites: exact-head architecture/mini pass and review; Claude updates plant; then owner approves Site > Out destination. Pack-data architecture gate, naming and clearance policy, page and colour settings pushed. Changed-crate fmt and all-targets Clippy passed. Hardcoding gate pending mini. No COMPLETE.
