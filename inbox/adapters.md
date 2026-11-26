@@ -122,3 +122,6 @@ Workspace findings: chrono 0.4.45 RUSTSEC-2026-0543, parquet 60.1.0 RUSTSEC-2026
 
 ## 2026-11-26 17:02 START pilot walk step 13
 Taking the reviewed Git round-trip. First trace the existing rule-book approval, signed export, rehearsal and history paths. Build the missing owned-repository operations and cover stale edits and restoring prior revisions. Step 16 follows with the delivery lane profile.
+
+## 2026-11-26 20:08 START pilot step 13 status and delivery takeovers
+Step 13 is in progress on main-work/pilot-rule-git. The local signed-file preparation refactor in kyubi-promotion passes formatting. Repository operations, rehearsal and restore are unfinished. Preserving that checkout while taking openmaint-profile first and source-mapping second.
