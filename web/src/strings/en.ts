@@ -991,6 +991,9 @@ export const en = {
     machineTabs: { now: 'Now', documents: 'Documents', history: 'History', unavailable: 'Not available in this version', signals: (n: number) => `Signals ${count(n)}`, relationships: 'Relationships' }, machineSections: 'About this machine',
     rel: {
       remove: 'Remove relationship',
+      removeLink: (link: string) => `Remove ${link}`,
+      removeWhy: 'Why remove this relationship?', cancelRemoval: 'Cancel',
+      removalWaiting: 'Removal requested. It is waiting for a decision.',
       around: (machine: string) => `Around ${machine}`,
       legend: 'Solid lines are in the confirmed model. Dashed: the kind should have it, but no signal was found.',
       inWords: 'In words', isA: 'is a', partOf: 'part of', hasPart: 'has part', mustHave: 'must have',
