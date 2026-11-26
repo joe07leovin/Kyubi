@@ -112,3 +112,6 @@ Repaired E0119 and E0609 by retaining main's explicit FileLease unlock and testi
 
 ## 2026-11-26 16:29 COMPLETE main-work/ontology-driven-views 843a3da9 mini failure repair
 All three previous panics addressed. Preserved the legacy dictionary comparison while verifying additive roles, repaired invalid Perspective template delimiters, and included semanticRole in the 20,000-member Sparkplug definition regression. Local formatting and all-target Clippy with warnings denied passed for kyubi-context, kyubi-generator and kyubi-mqtt. Queued on the mini. This report covers the red-check repair. The live session screenshot remains blocked on the trial broker and owner-approved project deployment.
+
+## 2026-11-26 16:31 BLOCKED main-work/sql-destination-batching b43fdcf9 mini retry waiting for slot
+The runner's exact locked cargo metadata command exits 0 locally on both 64eddecf and the replacement merged with main. SQL sink fmt and all-target Clippy with warnings denied pass locally. The mini runner checkout still has tracked web screenshot changes. SQL retry is parked while both permitted seed slots are occupied.
