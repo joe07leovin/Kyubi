@@ -76,6 +76,30 @@ fn the_same_bytes_are_stored_once_encrypted_and_a_changed_file_does_not_open() {
 }
 
 #[test]
+fn encrypted_byte_quota_counts_old_versions_after_reopen() {
+    let dir = tempfile::tempdir().unwrap();
+    let ring = ring(dir.path());
+    let path = dir.path().join("documents");
+    let original = Store::open(&path).unwrap();
+    let (first, _) = original.put(&ring, b"one").unwrap();
+    drop(original);
+    let sealed_len = std::fs::metadata(path.join(format!("{first}.kyd")))
+        .unwrap()
+        .len();
+    let mut policy = settings();
+    policy.store_bytes = std::num::NonZeroU64::new(2 * sealed_len);
+    let store = Store::with_settings(&path, &policy).unwrap();
+    let (second, new) = store.put(&ring, b"two").unwrap();
+    assert!(new);
+    assert_eq!(store.put(&ring, b"ten"), Err(StoreError::Budget));
+    assert_eq!(store.put(&ring, b"one").unwrap(), (first.clone(), false));
+    assert_eq!(&store.get_bounded(&ring, &first, 3).unwrap()[..], b"one");
+    assert!(store.get_bounded(&ring, &first, 2).is_err());
+    assert_eq!(&store.get(&ring, &second).unwrap()[..], b"two");
+    assert_eq!(store.versions().unwrap().len(), 2);
+}
+
+#[test]
 fn a_name_keeps_its_versions_in_order_and_folders_are_views_over_links() {
     let mut side = Documents::new(&settings());
     let first = keep(
