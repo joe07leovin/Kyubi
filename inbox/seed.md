@@ -121,3 +121,6 @@ The mini train passed the copied-descriptor lease regression, then exposed a sep
 
 ## 2026-11-26 17:02 COMPLETE main-work/audit-n13 094a8806
 The isolated run of ad35d887 exposed a second loopback fixture race. opcua::transport::tests::every_failure_is_named at transport.rs:223:48 received an open TCP connection on the supposedly refused address. The fixture had dropped its listener and released the port before checking. It now holds a bound non-listening socket until both connect checks finish. Host, FS and connectors formatting and all-target Clippy passed; merged latest main. Queued on the mini.
+
+## 2026-11-26 17:06 START main-work/ontology-driven-views 843a3da9 mini evidence
+The combined mini log confirms all three repaired tests passed: sample_preserves_every_legacy_term_rule_and_mapping_warning, perspective_stages_each_kind_with_its_instances_and_live_read_only_members, and templates::the_shipped_packs_give_units_ranges_and_meaning_on_every_member_of_the_20000_point_model. AFFECTED RUN FAILED: base origin/main, 128 crates, head 0f94f75a. Only the updater fixture panicked in that train; its repair is on audit-n13. The runner is checking the two branches individually. Read the 17:00 NEXT and pilot-walk steps 9 and 15; port 1883 still refuses connections on the mini.
