@@ -1,0 +1,6 @@
+# Bounds shared by maths settings validation and sealed verdict readers.
+max_order = 16
+max_window = 65536
+min_readings_per_pole = 8
+max_root_iterations = 10000
+max_terms = 64

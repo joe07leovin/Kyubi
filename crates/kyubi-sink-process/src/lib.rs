@@ -394,6 +394,27 @@ impl Host {
         }
         session.close().await
     }
+    /// Open the destination as the running output would, check the versions it announces
+    /// against the package's own rule, and close: no record delivered, no position changed.
+    /// Returns the versions the destination announced.
+    ///
+    /// # Errors
+    /// The destination cannot be opened, or announces a version the package does not accept.
+    pub async fn check(
+        &self,
+        log: &LogId,
+    ) -> Result<Vec<kyubi_adapter_contract::adapter_versions::PeerVersion>, Error> {
+        if let Some(capability) = self.gates.refused_log(log) {
+            return Err(undeclared_capability(capability));
+        }
+        let mut session = self.spawn(Some(log))?;
+        if let Err(error) = self.open_session(&mut session, log).await {
+            return Err(session.explained(error).await);
+        }
+        let versions = session.peers.clone();
+        Delivery::close(&mut session).await?;
+        Ok(versions)
+    }
     fn spawn(&self, log: Option<&LogId>) -> Result<Session, Error> {
         let mut specification = self.configuration.process.clone();
         if let Some(log) = log
@@ -589,12 +610,14 @@ impl Session {
         let expected = run.last().ok_or(Error::Protocol)?.id().get();
         let first = expected + 1 - run.len() as u64;
         let (envelopes, old_layouts) = kyubi_adapter_contract::adapter_sink::to_delivery(&run);
+        let opened = kyubi_adapter_contract::adapter_sink::opened_of(&run);
         match self
             .exchange(
                 Operation::Deliver {
                     envelopes,
                     window: self.window,
                     old_layouts,
+                    opened,
                 },
                 None,
             )
@@ -791,6 +814,8 @@ pub struct ProcessSink {
     wait: kyubi_retry::Backoff,
     /// Failures in a row; at `down_after` the destination is down.
     failures: u32,
+    /// Whether "delivering" is said since the last failure (said once, not per batch).
+    delivering: bool,
     /// Earliest start of the next batch under the records-per-second ceiling.
     paced_until: tokio::time::Instant,
     /// A bookmark save running on the blocking pool. A cancelled turn leaves it here and
@@ -824,6 +849,7 @@ impl ProcessSink {
         Ok(Self {
             wait,
             failures: 0,
+            delivering: false,
             paced_until: tokio::time::Instant::now(),
             saving: None,
             sizes: adapt::Sizes::new(&policy, &policy, &host),
@@ -907,6 +933,7 @@ impl ProcessSink {
     fn next_wait(&mut self, error: &Error) -> Duration {
         use kyubi_adapter_contract::operations::DestinationState;
         self.failures = self.failures.saturating_add(1);
+        self.delivering = false;
         let next_try = self.wait.next_delay();
         let cause = error.to_string();
         let down = self.failures >= self.host.down_after.get();
@@ -928,9 +955,16 @@ impl ProcessSink {
         }
         next_try
     }
-    /// The far side answered: end an outage with its one recovery record.
+    /// The far side answered: it is delivering (said from the first answer, not only after an
+    /// outage), and an outage ends with its one recovery record.
     fn answered(&mut self) {
         if self.failures == 0 {
+            if !self.delivering
+                && let Some(observer) = &self.observer
+            {
+                observer.state(&kyubi_adapter_contract::operations::DestinationState::Delivering);
+            }
+            self.delivering = true;
             return;
         }
         if self.failures >= self.host.down_after.get() {
@@ -944,6 +978,7 @@ impl ProcessSink {
         }
         self.failures = 0;
         self.wait.reset();
+        self.delivering = true;
         if let Some(observer) = &self.observer {
             observer.state(&kyubi_adapter_contract::operations::DestinationState::Delivering);
         }
@@ -1028,6 +1063,7 @@ impl ProcessSink {
                 envelopes: vec![],
                 window: Some(std::num::NonZeroUsize::MAX),
                 old_layouts: vec![],
+                opened: vec![],
             },
         };
         let mut used = kyubi_process::encode_private(&empty, self.policy.request_bytes.get())
@@ -1066,6 +1102,21 @@ impl ProcessSink {
             } else {
                 0
             };
+            // An envelope opened at rest also carries its inner record (counted with room for
+            // the list's name, so never under).
+            let hint = hint
+                + if kyubi_adapter_contract::adapter_sink::is_opened(&envelope) {
+                    let entry = kyubi_adapter_contract::adapter_sink::Opened {
+                        index: usize::MAX,
+                        record: envelope.record().to_bytes(),
+                    };
+                    kyubi_process::encode_private(&entry, usize::MAX)
+                        .map_err(|_| Error::Protocol)?
+                        .len()
+                        + r#","opened":[]"#.len()
+                } else {
+                    0
+                };
             let comma = usize::from(!batch.is_empty());
             let remaining = self
                 .policy
@@ -1100,7 +1151,7 @@ impl ProcessSink {
             used += comma + encoded.len() + hint;
             old_hints += usize::from(hint > 0);
             last = encoded.len() + 1;
-            batch.push(envelope.to_wire());
+            batch.push(kyubi_adapter_contract::adapter_sink::host_wire(&envelope));
             through = Some(id);
         }
         // A full batch with no room for one more record like the last is at the byte

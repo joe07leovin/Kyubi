@@ -226,6 +226,7 @@ mod tests {
 
     fn field() -> SetupField {
         SetupField {
+            essential: None,
             id: "query".into(),
             label: "Own SELECT".into(),
             help: "One read-only SELECT".into(),

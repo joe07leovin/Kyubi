@@ -11,7 +11,8 @@ use kyubi_core::{Hash32, LogId, LogKind, Record};
 use kyubi_engine_api as api;
 use kyubi_rules_contract::rules::{
     BindingDefinition, Bytes, MAX_ASKED_BYTES, RuleDecision, RuleDefinition, RuleId, RuleOffer,
-    RuleProposal, RuleRunState, RulesRecord, SiteId, binding_hash, definition_hash, tests_digest,
+    RuleProposal, RuleRunState, RuleTests, RulesRecord, SiteId, binding_hash, definition_hash,
+    tests_digest,
 };
 use kyubi_rules_lang::{
     document::{Document, Kind, Limits},
@@ -96,6 +97,8 @@ struct Version {
     approved_by: Option<String>,
     discarded: bool,
     at_ms: i64,
+    /// Its tests as sealed (canonical JSON); empty when it has none.
+    tests: Vec<u8>,
 }
 
 impl Version {
@@ -108,6 +111,8 @@ impl Version {
 struct Entry {
     versions: BTreeMap<u32, Version>,
     running: Option<u32>,
+    /// Where the running version's definition was sealed: (record, chain hash).
+    defined_at: Option<(u64, [u8; 32])>,
     paused: bool,
     since_ms: Option<i64>,
     /// Kyubi holds it until these tags exist (a pause of its own, sealed); empty when not held.
@@ -156,6 +161,8 @@ pub(crate) struct Book {
     /// This site in the engine's spelling; None when the edge id cannot be spelled so.
     site: Option<SiteId>,
     rules: BTreeMap<String, Entry>,
+    /// The configuration the book was read for: tests run against its site.
+    config: PathBuf,
 }
 
 impl Book {
@@ -171,6 +178,7 @@ impl Book {
                 .ok()
                 .and_then(|edge| crate::runtime::plans::site(edge.as_str())),
             rules: BTreeMap::new(),
+            config: config.to_owned(),
         };
         if !dir.exists() {
             return Ok(book);
@@ -192,13 +200,13 @@ impl Book {
                         unavailable("a record in the definitions log is not a rule record")
                     })?
                     .map_err(unavailable)?;
-                book.fold(record, row.hash());
+                book.fold(record, row.id().get(), row.hash());
             }
         }
         Ok(book)
     }
 
-    fn fold(&mut self, record: RulesRecord, hash: &Hash32) {
+    fn fold(&mut self, record: RulesRecord, seq: u64, hash: &Hash32) {
         self.head = *hash.as_bytes();
         let id = match &record {
             RulesRecord::RuleDefinition(v) => v.rule_id.as_str(),
@@ -207,6 +215,7 @@ impl Book {
             RulesRecord::RuleRunState(v) => v.rule_id.as_str(),
             RulesRecord::RuleOffer(v) => v.rule_id.as_str(),
             RulesRecord::BindingDefinition(v) => v.rule_id.as_str(),
+            RulesRecord::RuleTests(v) => v.rule_id.as_str(),
             _ => return,
         };
         let entry = self.rules.entry(id.to_owned()).or_default();
@@ -222,8 +231,10 @@ impl Book {
                     approved_by: Some(v.author),
                     discarded: false,
                     at_ms: 0,
+                    tests: Vec::new(),
                 });
                 entry.running = Some(v.version);
+                entry.defined_at = Some((seq, *hash.as_bytes()));
             }
             RulesRecord::BindingDefinition(_) => entry.bound = true,
             RulesRecord::RuleProposal(v) => {
@@ -240,8 +251,18 @@ impl Book {
                         approved_by: None,
                         discarded: false,
                         at_ms: v.at_ms,
+                        tests: Vec::new(),
                     },
                 );
+            }
+            // A waiting version's tests, in place of its earlier ones; an approved version's
+            // tests went into its definition and stay.
+            RulesRecord::RuleTests(v) => {
+                if let Some(version) = entry.versions.get_mut(&v.version)
+                    && version.waiting()
+                {
+                    version.tests = v.canonical.0;
+                }
             }
             RulesRecord::RuleDecision(v) => {
                 if let Some(version) = entry.versions.get_mut(&v.version) {
@@ -424,6 +445,12 @@ impl Book {
             when: shown_cards.when,
             only_if: shown_cards.only_if,
             then: shown_cards.then,
+            tests: crate::runtime::trial::run(
+                config,
+                id,
+                &shown.canonical,
+                &crate::runtime::trial::parse(&shown.tests),
+            ),
             would_have_fired: (entry.state() == api::RuleState::Draft)
                 .then(|| crate::runtime::live::would_have_fired(config, id, &shown.canonical))
                 .flatten()
@@ -462,7 +489,7 @@ impl Book {
         change: &api::RuleChangeRequest,
     ) -> Result<bool, api::Error> {
         let id = change.candidate.id.as_str();
-        RuleId::new(id).map_err(|_| api::Error::InvalidRequest)?;
+        RuleId::new(id).map_err(|_| api::Error::from(api::Reason::RuleNameInvalid))?;
         let entry = self.rules.get(id).ok_or(api::Error::NotFound)?;
         if change.candidate.digest != entry.view() && change.candidate.digest != self.view() {
             return Err(api::Error::Conflict);
@@ -472,15 +499,18 @@ impl Book {
             api::RuleChange::Pause {} if entry.running.is_some() && !entry.paused => Ok(false),
             api::RuleChange::Resume {} if entry.running.is_some() && entry.paused => Ok(false),
             api::RuleChange::Pause {} | api::RuleChange::Resume {} => {
-                Err(api::Error::InvalidRequest)
+                Err(api::Error::from(api::Reason::RuleState))
             }
             api::RuleChange::Send { version: n } => {
                 let v = version(n)?;
                 if !v.waiting() {
-                    return Err(api::Error::InvalidRequest);
+                    return Err(api::Error::from(api::Reason::RuleState));
                 }
                 // A version that cannot run on this site is not approved.
-                let site = self.site.as_ref().ok_or(api::Error::InvalidRequest)?;
+                let site = self
+                    .site
+                    .as_ref()
+                    .ok_or(api::Error::from(api::Reason::NoSite))?;
                 let checked = crate::runtime::plans::check(
                     &[(id.to_owned(), v.canonical.clone())],
                     site,
@@ -489,7 +519,18 @@ impl Book {
                 );
                 if let Some(reason) = checked.refused.get(id) {
                     tracing::info!("rule {id} version {n} cannot run here: {reason}");
-                    return Err(api::Error::InvalidRequest);
+                    return Err(api::Error::from(api::Reason::RuleCannotRunHere));
+                }
+                // A version whose tests do not all pass is not approved.
+                let tests = crate::runtime::trial::parse(&v.tests);
+                if !crate::runtime::trial::passed(&crate::runtime::trial::run(
+                    &self.config,
+                    id,
+                    &v.canonical,
+                    &tests,
+                )) {
+                    tracing::info!("rule {id} version {n}: its tests do not all pass");
+                    return Err(api::Error::from(api::Reason::RuleTestsFail));
                 }
                 Ok(v.asked.as_ref().is_some_and(|a| a.by == person))
             }
@@ -497,28 +538,37 @@ impl Book {
                 if version(n)?.waiting() {
                     Ok(false)
                 } else {
-                    Err(api::Error::InvalidRequest)
+                    Err(api::Error::from(api::Reason::RuleState))
                 }
             }
             api::RuleChange::Restore { version: n } => {
                 if version(n)?.approved_by.is_some() && entry.running != Some(*n) {
                     Ok(false)
                 } else {
-                    Err(api::Error::InvalidRequest)
+                    Err(api::Error::from(api::Reason::RuleState))
                 }
+            }
+            api::RuleChange::Tests { version: n, tests } => {
+                if !version(n)?.waiting() {
+                    return Err(api::Error::from(api::Reason::RuleState));
+                }
+                crate::runtime::trial::check(tests, crate::runtime::settings(&self.config).tests)?;
+                // Kept with the version; the person who approves it approves them.
+                Ok(false)
             }
             api::RuleChange::Offer { sites } => {
                 if entry.running.is_none() || sites.is_empty() {
-                    return Err(api::Error::InvalidRequest);
+                    return Err(api::Error::from(api::Reason::SitesInvalid));
                 }
                 let mut seen = BTreeSet::new();
                 for site in sites {
-                    SiteId::new(site.as_str()).map_err(|_| api::Error::InvalidRequest)?;
+                    SiteId::new(site.as_str())
+                        .map_err(|_| api::Error::from(api::Reason::SitesInvalid))?;
                     if site.trim() != site
                         || site.chars().any(char::is_control)
                         || !seen.insert(site)
                     {
-                        return Err(api::Error::InvalidRequest);
+                        return Err(api::Error::from(api::Reason::SitesInvalid));
                     }
                 }
                 Ok(false)
@@ -535,7 +585,8 @@ impl Book {
     ) -> Result<Vec<RulesRecord>, api::Error> {
         let id = change.candidate.id.as_str();
         let entry = self.rules.get(id).ok_or(api::Error::NotFound)?;
-        let rule_id = || RuleId::new(id).map_err(|_| api::Error::InvalidRequest);
+        let rule_id =
+            || RuleId::new(id).map_err(|_| api::Error::from(api::Reason::RuleNameInvalid));
         let run = |running: u32, paused: bool, reason: &str| -> Result<RulesRecord, api::Error> {
             Ok(RulesRecord::RuleRunState(RuleRunState {
                 rule_id: rule_id()?,
@@ -557,7 +608,9 @@ impl Book {
                     at_ms,
                 }))
             };
-        let running = entry.running.ok_or(api::Error::InvalidRequest);
+        let running = entry
+            .running
+            .ok_or(api::Error::from(api::Reason::RuleState));
         // The engine's definitions of `version`: the rule, and the first time, its binding here.
         let define = |version: u32, reason: &str| -> Result<Vec<RulesRecord>, api::Error> {
             let v = entry.versions.get(&version).ok_or(api::Error::NotFound)?;
@@ -570,16 +623,19 @@ impl Book {
                     .map(|r| definition_hash(&r.canonical)),
                 canonical: Bytes(v.canonical.clone()),
                 def_hash: definition_hash(&v.canonical),
-                tests_digest: tests_digest(b""),
+                tests_digest: tests_digest(&v.tests),
                 author: person.into(),
                 reason: reason.into(),
             })];
             if !entry.bound {
-                let site = self.site.clone().ok_or(api::Error::InvalidRequest)?;
+                let site = self
+                    .site
+                    .clone()
+                    .ok_or(api::Error::from(api::Reason::NoSite))?;
                 let text = crate::runtime::plans::binding(id, 1, &site);
                 let canonical = Document::parse(Kind::Binding, &text, self.limits, &pack()?)
                     .and_then(|d| d.canonical_yaml())
-                    .map_err(|_| api::Error::InvalidRequest)?;
+                    .map_err(|_| api::Error::from(api::Reason::RuleTextInvalid))?;
                 out.push(RulesRecord::BindingDefinition(BindingDefinition {
                     site,
                     rule_id: rule_id()?,
@@ -608,10 +664,24 @@ impl Book {
                 out.push(run(*version, entry.paused, "restore")?);
                 out
             }
+            api::RuleChange::Tests { version, tests } => {
+                let canonical = crate::runtime::trial::canonical(tests)?;
+                vec![RulesRecord::RuleTests(RuleTests {
+                    rule_id: rule_id()?,
+                    version: *version,
+                    tests_digest: tests_digest(&canonical),
+                    canonical: Bytes(canonical),
+                    by: person.into(),
+                    at_ms,
+                })]
+            }
             api::RuleChange::Offer { sites } => {
                 let mut sites = sites
                     .iter()
-                    .map(|s| SiteId::new(s.as_str()).map_err(|_| api::Error::InvalidRequest))
+                    .map(|s| {
+                        SiteId::new(s.as_str())
+                            .map_err(|_| api::Error::from(api::Reason::SitesInvalid))
+                    })
                     .collect::<Result<Vec<_>, _>>()?;
                 sites.sort_by(|a, b| a.as_str().cmp(b.as_str()));
                 vec![RulesRecord::RuleOffer(RuleOffer {
@@ -791,8 +861,315 @@ fn diff(before: &Cards, after: &Cards) -> (Vec<api::RuleDiffLine>, Vec<api::Rule
 fn records(records: Vec<RulesRecord>) -> Result<Vec<Record>, api::Error> {
     records
         .into_iter()
+        // shape: a record the log cannot take (Kyubi's own; never a person's input).
         .map(|r| r.into_record().map_err(|_| api::Error::InvalidRequest))
         .collect()
+}
+
+impl Book {
+    /// The running version of every rule, as promotion exports it: its canonical text and where
+    /// its definition was sealed in `log` (`<edge>/definitions`).
+    pub(crate) fn promotion_entries(&self, log: &str) -> Vec<kyubi_promotion::export::Entry> {
+        self.rules
+            .iter()
+            .filter_map(|(id, entry)| {
+                let version = entry.running?;
+                let (record, chain) = entry.defined_at?;
+                let canonical =
+                    String::from_utf8(entry.versions.get(&version)?.canonical.clone()).ok()?;
+                Some(kyubi_promotion::export::Entry {
+                    kind: kyubi_promotion::file::Kind::Rule,
+                    id: id.clone(),
+                    version,
+                    canonical,
+                    sealed: kyubi_promotion::file::Sealed {
+                        log: log.to_owned(),
+                        record,
+                        chain: kyubi_fs::hex::encode(&chain),
+                    },
+                })
+            })
+            .collect()
+    }
+}
+
+/// `kyubi rules export <tree>`: the running rules as signed files in the working tree, with the
+/// site's export key (made the first time; its public half is printed for the trust lists).
+///
+/// # Errors
+/// The book, the key or the tree cannot be read or written, or the export is over budget.
+pub(crate) fn export(config: &Path, tree: &Path) -> anyhow::Result<()> {
+    let book = Book::read(config).map_err(|e| anyhow::anyhow!("the rule book: {e:?}"))?;
+    let edge = kyubi_collector::channels::Channels::load(config)?.edge_id(None)?;
+    let key_path = kyubi_collector::state::dir(config)
+        .join("promotion")
+        .join("export-key");
+    let key = kyubi_promotion::key::load_or_make(&key_path)?;
+    let public = kyubi_promotion::key::public_of(&key.pkcs8)?;
+    let bounds = crate::runtime::promotion(config);
+    let budget = kyubi_promotion::export::Budget {
+        files: bounds.files.get(),
+        bytes: bounds.bytes.get(),
+    };
+    let done = kyubi_promotion::export::export(
+        tree,
+        book.promotion_entries(&format!("{edge}/definitions")),
+        &key,
+        budget,
+    )?;
+    for path in &done.written {
+        println!("wrote {path}");
+    }
+    println!(
+        "{} written, {} unchanged; signed by key {} (public {})",
+        done.written.len(),
+        done.unchanged,
+        key.id,
+        kyubi_fs::hex::encode(&public)
+    );
+    Ok(())
+}
+
+/// A rule's change in plain words: its cards (For each, When, Only if, Do) before and after.
+struct RuleWords {
+    pack: Pack,
+    limits: Limits,
+}
+
+impl kyubi_promotion::check::Explain for RuleWords {
+    fn explain(
+        &self,
+        _kind: kyubi_promotion::file::Kind,
+        before: Option<&str>,
+        after: &str,
+    ) -> Result<Vec<String>, String> {
+        let words = |text: &str| -> Result<Vec<String>, String> {
+            let rule = Document::parse(Kind::Rule, text, self.limits, &self.pack)
+                .map_err(|e| e.to_string())?
+                .value()
+                .clone();
+            let cards = cards(&rule, self.limits.depth);
+            let mut lines = Vec::new();
+            for (name, group) in [
+                ("When", &cards.when),
+                ("Only if", &cards.only_if),
+                ("Do", &cards.then),
+            ] {
+                lines.extend(group.iter().map(|c| format!("{name}: {}", c.text)));
+            }
+            Ok(lines)
+        };
+        let now = words(after)?;
+        let was = before
+            .map(words)
+            .transpose()
+            .unwrap_or_default()
+            .unwrap_or_default();
+        if was.is_empty() {
+            return Ok(now.into_iter().map(|l| format!("new: {l}")).collect());
+        }
+        Ok(now
+            .iter()
+            .filter(|l| !was.contains(l))
+            .map(|l| format!("now: {l}"))
+            .chain(
+                was.iter()
+                    .filter(|l| !now.contains(l))
+                    .map(|l| format!("was: {l}")),
+            )
+            .collect())
+    }
+}
+
+/// `kyubi rules promote-check <from> <to>`: what promoting the rules of the working tree `from`
+/// into `to` changes, in plain words, every file checked against `to`'s trust list. Fails when
+/// anything cannot be promoted.
+///
+/// # Errors
+/// A tree or the trust list cannot be read, or something cannot be promoted.
+pub(crate) fn promote_check(config: &Path, from: &Path, to: &Path) -> anyhow::Result<()> {
+    let strict = kyubi_strict::Limits::shipped();
+    let trust_path = to.join(kyubi_promotion::trust::FILE);
+    let trust = kyubi_promotion::trust::read(
+        &std::fs::read_to_string(&trust_path)
+            .map_err(|e| anyhow::anyhow!("{}: {e}", trust_path.display()))?,
+        strict,
+    )
+    .map_err(|e| anyhow::anyhow!("{}: {e}", trust_path.display()))?;
+    let words = RuleWords {
+        pack: pack().map_err(|e| anyhow::anyhow!("the rules pack: {e:?}"))?,
+        limits: limits(config),
+    };
+    let report = kyubi_promotion::check::check(
+        from,
+        to,
+        &trust,
+        strict,
+        &words,
+        kyubi_promotion::check::Budget {
+            files: crate::runtime::promotion(config).files.get(),
+        },
+    )?;
+    for change in &report.changes {
+        let (now, was) = change.versions;
+        let version = |v: Option<u32>| v.map_or("none".to_owned(), |v| v.to_string());
+        println!(
+            "{} ({} -> {}){}",
+            change.path,
+            version(was),
+            version(now),
+            if change.passes {
+                ""
+            } else {
+                ": CANNOT BE PROMOTED"
+            }
+        );
+        for line in &change.words {
+            println!("  {line}");
+        }
+    }
+    for (path, why) in &report.refused {
+        println!("{path}: REFUSED: {why}");
+    }
+    anyhow::ensure!(report.passes(), "the promotion does not pass");
+    println!("{} changes, all may be promoted", report.changes.len());
+    Ok(())
+}
+
+/// `kyubi rules drift <tree>`: the running rules against the environment's tree (its trust list
+/// at its root). Prints each rule's state; nothing is applied. Fails when a person must decide
+/// one (behind, or changed outside review), so a schedule can raise it.
+///
+/// # Errors
+/// The book, the tree or its trust list cannot be read, or a rule needs a decision.
+pub(crate) fn drift(config: &Path, tree: &Path) -> anyhow::Result<()> {
+    let strict = kyubi_strict::Limits::shipped();
+    let trust_path = tree.join(kyubi_promotion::trust::FILE);
+    let trust = kyubi_promotion::trust::read(
+        &std::fs::read_to_string(&trust_path)
+            .map_err(|e| anyhow::anyhow!("{}: {e}", trust_path.display()))?,
+        strict,
+    )
+    .map_err(|e| anyhow::anyhow!("{}: {e}", trust_path.display()))?;
+    let book = Book::read(config).map_err(|e| anyhow::anyhow!("the rule book: {e:?}"))?;
+    let edge = kyubi_collector::channels::Channels::load(config)?.edge_id(None)?;
+    let running = book.promotion_entries(&format!("{edge}/definitions"));
+    let found = kyubi_promotion::drift::drift(
+        kyubi_promotion::file::Kind::Rule,
+        &running,
+        tree,
+        &trust,
+        strict,
+        crate::runtime::promotion(config).files.get(),
+    )?;
+    for item in &found {
+        let mark = if item.needs_a_decision() {
+            "DECIDE"
+        } else {
+            "ok"
+        };
+        println!("{mark}: {}", item.words);
+    }
+    let decide = found.iter().filter(|d| d.needs_a_decision()).count();
+    anyhow::ensure!(decide == 0, "{decide} rules need a decision");
+    Ok(())
+}
+
+/// Who a version offered by central was asked by, in the book.
+const CENTRAL: &str = "central";
+
+/// What became of a version offered by central on this site.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Received {
+    /// Sealed as a waiting version: a Decision for a person here.
+    Waiting(String, u32),
+    /// The same offer already waits (or was decided) here as this version: the same Decision.
+    Already(String, u32),
+}
+
+/// `kyubi rules receive <file>`: a rule version central offers this site, as a signed definition
+/// file. Checked against the site's trust list for central, re-parsed, and sealed as a waiting
+/// version: nothing runs until a person here sends it (the rule book's review). The site's
+/// binding of the rule (its own points and values) is not in the file and stays as it is.
+///
+/// # Errors
+/// The trust list or the file cannot be read, the file is refused, or the site already holds as
+/// many waiting offers as it may.
+pub(crate) fn receive(config: &Path, file: &Path, at_ms: i64) -> anyhow::Result<Received> {
+    receive_within(
+        config,
+        file,
+        at_ms,
+        crate::runtime::promotion(config).waiting_from_central.get(),
+    )
+}
+
+fn receive_within(config: &Path, file: &Path, at_ms: i64, most: usize) -> anyhow::Result<Received> {
+    let strict = kyubi_strict::Limits::shipped();
+    let trust_path = kyubi_collector::state::dir(config)
+        .join("promotion")
+        .join("central-trust.yaml");
+    let trust = kyubi_promotion::trust::read(
+        &std::fs::read_to_string(&trust_path)
+            .map_err(|e| anyhow::anyhow!("{}: {e}", trust_path.display()))?,
+        strict,
+    )
+    .map_err(|e| anyhow::anyhow!("{}: {e}", trust_path.display()))?;
+    let text = kyubi_fs::read_bounded(
+        file,
+        std::num::NonZeroUsize::new(strict.bytes.max(1)).unwrap_or(std::num::NonZeroUsize::MIN),
+    )
+    .map_err(|e| anyhow::anyhow!("{}: {e}", file.display()))?;
+    let text =
+        String::from_utf8(text).map_err(|_| anyhow::anyhow!("{}: not text", file.display()))?;
+    let definition = kyubi_promotion::file::read(&text, strict, &trust)
+        .map_err(|e| anyhow::anyhow!("{}: refused: {e}", file.display()))?;
+    anyhow::ensure!(
+        definition.kind == kyubi_promotion::file::Kind::Rule,
+        "{}: refused: a site receives rules from central, not a {}",
+        file.display(),
+        definition.kind.as_str()
+    );
+    let sentence = format!(
+        "central offers {} version {} (hash {}, key {})",
+        definition.id,
+        definition.version,
+        &definition.hash[..16.min(definition.hash.len())],
+        definition.key
+    );
+    let book = Book::read(config).map_err(|e| anyhow::anyhow!("the rule book: {e:?}"))?;
+    let same = book.rules.get(&definition.id).and_then(|entry| {
+        entry
+            .versions
+            .iter()
+            .find(|(_, v)| v.asked.as_ref().is_some_and(|a| a.sentence == sentence))
+            .map(|(n, _)| *n)
+    });
+    if let Some(version) = same {
+        return Ok(Received::Already(definition.id, version));
+    }
+    let waiting = book
+        .rules
+        .values()
+        .flat_map(|e| e.versions.values())
+        .filter(|v| v.waiting() && v.asked.as_ref().is_some_and(|a| a.by == CENTRAL))
+        .count();
+    anyhow::ensure!(
+        waiting < most,
+        "this site already holds {waiting} offers from central waiting for a decision; \
+         decide some before more are received"
+    );
+    let log = kyubi_collector::definitions_log::Writing::definitions(config);
+    let (id, version) = kyubi_base::role::RuleBook::propose(
+        &Kept,
+        &log,
+        CENTRAL,
+        &sentence,
+        definition.canonical.as_bytes(),
+        at_ms,
+    )
+    .map_err(|e| anyhow::anyhow!("{}: refused: {e:?}", file.display()))?;
+    Ok(Received::Waiting(id, version))
 }
 
 /// The rules role's rule book port.
@@ -835,6 +1212,15 @@ impl kyubi_base::role::RuleBook for Kept {
         )
     }
 
+    fn moment(
+        &self,
+        config: &Path,
+        from_ms: i64,
+        to_ms: i64,
+    ) -> Result<api::RuleMomentView, api::Error> {
+        crate::runtime::trial::moment(config, from_ms, to_ms)
+    }
+
     fn hold(
         &self,
         log: &kyubi_collector::definitions_log::Writing,
@@ -842,19 +1228,22 @@ impl kyubi_base::role::RuleBook for Kept {
         waiting_for: &[String],
         at_ms: i64,
     ) -> Result<bool, api::Error> {
-        let rule_id = RuleId::new(rule).map_err(|_| api::Error::InvalidRequest)?;
+        let rule_id =
+            RuleId::new(rule).map_err(|_| api::Error::from(api::Reason::RuleNameInvalid))?;
         if waiting_for
             .iter()
             .any(|n| n.is_empty() || n.contains(", ") || n.chars().any(char::is_control))
         {
-            return Err(api::Error::InvalidRequest);
+            return Err(api::Error::from(api::Reason::ValueNotPlain));
         }
         // `None`: nothing to seal (no change); `Some`: refused.
         let sealed = log.seal_if(
             || {
                 let book = Book::read(log.config()).map_err(Some)?;
                 let entry = book.rules.get(rule).ok_or(Some(api::Error::NotFound))?;
-                let running = entry.running.ok_or(Some(api::Error::InvalidRequest))?;
+                let running = entry
+                    .running
+                    .ok_or(Some(api::Error::from(api::Reason::RuleState)))?;
                 let held = !entry.held_for.is_empty();
                 let state = if waiting_for.is_empty() {
                     // Only Kyubi's own hold is lifted here; a person's pause stays theirs.
@@ -906,16 +1295,18 @@ impl kyubi_base::role::RuleBook for Kept {
         at_ms: i64,
     ) -> Result<(String, u32), api::Error> {
         if sentence.len() > MAX_ASKED_BYTES {
-            return Err(api::Error::InvalidRequest);
+            return Err(api::Error::from(api::Reason::TooLong));
         }
-        let text = std::str::from_utf8(file).map_err(|_| api::Error::InvalidRequest)?;
+        let text = std::str::from_utf8(file)
+            .map_err(|_| api::Error::from(api::Reason::RuleTextInvalid))?;
         let document = Document::parse(Kind::Rule, text, limits(log.config()), &pack()?)
-            .map_err(|_| api::Error::InvalidRequest)?;
+            .map_err(|_| api::Error::from(api::Reason::RuleTextInvalid))?;
         let id = document.value()["id"]
             .as_str()
-            .ok_or(api::Error::InvalidRequest)?
+            .ok_or(api::Error::from(api::Reason::RuleTextInvalid))?
             .to_owned();
-        let rule_id = RuleId::new(id.as_str()).map_err(|_| api::Error::InvalidRequest)?;
+        let rule_id =
+            RuleId::new(id.as_str()).map_err(|_| api::Error::from(api::Reason::RuleNameInvalid))?;
         log.seal_if(
             || {
                 let book = Book::read(log.config())?;
@@ -925,7 +1316,7 @@ impl kyubi_base::role::RuleBook for Kept {
                     .and_then(|e| e.versions.keys().next_back().copied())
                     .unwrap_or(0)
                     .checked_add(1)
-                    .ok_or(api::Error::InvalidRequest)?;
+                    .ok_or(api::Error::from(api::Reason::RuleTextInvalid))?;
                 // The document carries the book's version, so the engine's definition and the book
                 // agree on it.
                 let mut value = document.value().clone();
@@ -937,7 +1328,7 @@ impl kyubi_base::role::RuleBook for Kept {
                             .ok()
                     })
                     .and_then(|d| d.canonical_yaml().ok())
-                    .ok_or(api::Error::InvalidRequest)?;
+                    .ok_or(api::Error::from(api::Reason::RuleTextInvalid))?;
                 let proposal = records(vec![RulesRecord::RuleProposal(RuleProposal {
                     rule_id,
                     version,

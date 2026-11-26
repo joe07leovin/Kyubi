@@ -860,6 +860,17 @@ async fn previous_context(
         tokio::task::yield_now().await;
     }
 }
+/// Whether the confirmed context must be sealed: a new approved set (another version), or the
+/// same set whose model the last sealed record does not hold. An older Kyubi sealed confirmed
+/// names it read as guesses as no model at all; a start seals the model those names make.
+fn needs_seal(
+    context: &kyubi_context_contract::context_rows::Snapshot,
+    previous: Option<&kyubi_context_contract::context_rows::Snapshot>,
+) -> bool {
+    previous.is_none_or(|p| {
+        p.version != context.version || p.schema != context.schema || p.things != context.things
+    })
+}
 async fn seal_context(
     context: &Option<kyubi_context_contract::context_rows::Snapshot>,
     previous: &Option<kyubi_context_contract::context_rows::Snapshot>,
@@ -868,9 +879,7 @@ async fn seal_context(
     hint: &Path,
 ) -> Result<()> {
     if let Some(context) = context
-        && previous
-            .as_ref()
-            .is_none_or(|p| p.version != context.version)
+        && needs_seal(context, previous.as_ref())
     {
         let at = seal_record(sender, Record::of(&context.clone())?, Some(stop)).await?;
         remember_context(hint, &at);
@@ -1025,6 +1034,22 @@ mod tests {
     use kyubi_context::mapping_rules::RawMappingRow;
     use kyubi_core::{LogId, LogReplay, LogStore};
     use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
+    #[test]
+    fn a_start_seals_the_model_the_last_record_lacks_under_the_same_version() {
+        let model = kyubi_context_contract::testing::snapshot("v1", 1000, "temperature");
+        assert!(!model.things.is_empty());
+        // Sealed by an older Kyubi: the same approved set, but no model in it.
+        let mut empty = model.clone();
+        empty.things.clear();
+        empty.current.clear();
+        assert!(needs_seal(&model, Some(&empty)));
+        // Already sealed as it is: not again on every start.
+        assert!(!needs_seal(&model, Some(&model)));
+        // A new approved set, and the first.
+        let next = kyubi_context_contract::testing::snapshot("v2", 2000, "temperature");
+        assert!(needs_seal(&next, Some(&model)));
+        assert!(needs_seal(&model, None));
+    }
     #[test]
     fn package_handover_compares_owned_runtime_and_source_snapshots_only() {
         use kyubi_adapter_contract::{

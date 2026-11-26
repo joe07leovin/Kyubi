@@ -6,6 +6,7 @@ actions = []
 
 [[fields]]
 id = "endpoint"
+essential = true
 label = "Endpoint"
 help = "Reviewed protocol setting; no device write permission"
 required = true
@@ -16,6 +17,7 @@ type = "endpoint"
 
 [[fields]]
 id = "points"
+essential = true
 label = "Declared addresses"
 help = "JSON array of protocol addresses; Browse discovers supported points"
 required = true

@@ -9,7 +9,8 @@
 //! 3. **Manifest.** Created for a new log; otherwise it must name the
 //!    configured log and mode.
 //! 4. **Scan.** Every segment header, every frame and the whole chain are
-//!    verified, read-only. A torn tail is accepted only at the end of the last
+//!    verified, read-only; a later open in the same process verifies only what
+//!    came after what it already verified (`verified`, audit N11). A torn tail is accepted only at the end of the last
 //!    segment, and only up to `max_batch_bytes`; any other damage is fatal.
 //! 5. **Acknowledged head.** The recovered log must contain the acknowledged
 //!    head stored outside the log, with the same hash.
@@ -265,9 +266,11 @@ pub struct IndexEntry {
 
 /// Where envelopes start, for the first frame of every segment and then
 /// every `index_stride` frames. Readers seek to the nearest entry and scan.
+/// A reader's copy shares the entries of closed segments (audit N09): copying it does not
+/// grow with the retained history.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SparseIndex {
-    entries: Vec<IndexEntry>,
+    entries: crate::frozen::Frozen<IndexEntry>,
 }
 
 impl SparseIndex {
@@ -275,15 +278,37 @@ impl SparseIndex {
         self.entries.push(entry);
     }
 
+    /// Freeze the entries of every segment before `segment` (those segments are closed).
+    pub(crate) fn freeze_before(&mut self, segment: usize) {
+        let (_, tail) = self.entries.parts();
+        let open = tail.iter().filter(|e| e.segment >= segment).count();
+        self.entries.freeze_all_but(open);
+    }
+
     /// The last entry at or before `id`, if any.
     pub fn locate(&self, id: SeqId) -> Option<IndexEntry> {
-        let n = self.entries.partition_point(|e| e.id <= id);
-        n.checked_sub(1).map(|i| self.entries[i])
+        let (sealed, tail) = self.entries.parts();
+        let n = tail.partition_point(|e| e.id <= id);
+        if let Some(i) = n.checked_sub(1) {
+            return Some(tail[i]);
+        }
+        let n = sealed.partition_point(|e| e.id <= id);
+        n.checked_sub(1).map(|i| sealed[i])
     }
 
     /// All entries, in id order.
-    pub fn entries(&self) -> &[IndexEntry] {
-        &self.entries
+    pub fn entries(&self) -> Vec<IndexEntry> {
+        self.entries.iter().copied().collect()
+    }
+
+    /// The entries of closed segments are shared with `other`.
+    pub fn shares_with(&self, other: &Self) -> bool {
+        self.entries.shares_with(&other.entries)
+    }
+
+    /// How many entries a copy copies (the open segment's).
+    pub fn own_len(&self) -> usize {
+        self.entries.own_len()
     }
 }
 
@@ -340,6 +365,9 @@ pub struct OpenReport {
     pub quarantined: Option<Quarantined>,
     /// Leftover temporary files deleted.
     pub temp_files_removed: usize,
+    /// Envelopes this open verified: all of them, or those after what this process had already
+    /// verified of the log (audit N11).
+    pub verified: u64,
 }
 
 /// A WAL directory opened for writing: locked, verified and repaired.
@@ -500,6 +528,7 @@ pub fn open(config: WalConfig) -> Result<OpenedWal, OpenError> {
                 source,
             })?;
     }
+    let verified = scan.verified;
     let mut recovered = scan.recovered;
     let quarantined = match scan.torn {
         Some(torn) => Some(quarantine(&config, &mut recovered, torn)?),
@@ -518,6 +547,7 @@ pub fn open(config: WalConfig) -> Result<OpenedWal, OpenError> {
         head: recovered.head,
         quarantined,
         temp_files_removed: temps.len(),
+        verified,
     };
     tracing::info!(
         dir = %report.dir.display(),
@@ -714,6 +744,8 @@ struct Torn {
 struct Scan {
     recovered: Recovered,
     torn: Option<Torn>,
+    /// Envelopes this scan verified itself.
+    verified: u64,
     /// The hash stored at the acknowledged id, if that id was found.
     acked_hash: Option<Hash32>,
 }
@@ -837,8 +869,31 @@ fn scan(
     let mut torn = None;
     let mut acked_hash = None;
     let stride = config.index_stride as u64;
+    // What this process already verified of this log: go on after it (audit N11).
+    let resumed = crate::verified::start(config, segments, acked_id);
+    if let Some(prefix) = &resumed {
+        next_id = prefix.head.id().next().ok();
+        prev_hash = *prefix.head.hash();
+        head = Some(prefix.head);
+        records = prefix.records;
+        infos = prefix.segments[..prefix.segments.len() - 1].to_vec();
+        index = prefix.index.clone();
+        acked_hash = prefix
+            .acked
+            .filter(|(id, _)| Some(*id) == acked_id)
+            .map(|(_, hash)| hash);
+    }
+    let resume_at = resumed.as_ref().map(|p| p.segments.len() - 1);
+    let mut last_frames = 0;
 
     for (segment_index, (named, name)) in segments.iter().enumerate() {
+        if resume_at.is_some_and(|at| segment_index < at) {
+            continue;
+        }
+        let resuming = resumed
+            .as_ref()
+            .filter(|_| resume_at == Some(segment_index))
+            .and_then(|p| p.segments.last());
         let is_last = segment_index + 1 == segments.len();
         let path = config.dir.join(name);
         let corrupt = |offset: u64, kind| Damage::Corrupt {
@@ -855,65 +910,72 @@ fn scan(
         };
         let file = config.storage.open_read(&path).map_err(io)?;
         let size = file.size().map_err(io)?;
-        let buf = file_read::read_range(
-            file.as_ref(),
-            0,
-            size.min(SEGMENT_HEADER_LEN as u64) as usize,
-        )
-        .map_err(io)?;
-        let header = SegmentHeader::decode(&buf)
-            .map_err(|e| corrupt(0, CorruptionKind::SegmentHeader(e)))?;
-        if !header.belongs_to(log) {
-            return Err(corrupt(0, CorruptionKind::ForeignSegment));
-        }
-        if header.first_id != *named {
-            return Err(corrupt(
+        // A segment taken up part way was checked when it was verified.
+        if resuming.is_none() {
+            let buf = file_read::read_range(
+                file.as_ref(),
                 0,
-                CorruptionKind::NameMismatch {
-                    named: *named,
-                    header: header.first_id,
-                },
-            ));
-        }
-        let expected_first = next_id.ok_or_else(|| {
-            Damage::Chain(ChainError {
-                index: records as usize,
-                id: header.first_id,
-                fault: ChainFault::SeqOverflow {
-                    last: head.map_or(SeqId::FIRST, |h| h.id()),
-                },
-            })
-        })?;
-        if header.first_id != expected_first {
-            return Err(corrupt(
-                0,
-                CorruptionKind::SegmentGap {
-                    expected: expected_first,
-                    found: header.first_id,
-                },
-            ));
-        }
-        if header.prev_hash != prev_hash {
-            return Err(corrupt(
-                0,
-                CorruptionKind::SegmentLink {
-                    expected: prev_hash,
-                    found: header.prev_hash,
-                },
-            ));
-        }
+                size.min(SEGMENT_HEADER_LEN as u64) as usize,
+            )
+            .map_err(io)?;
+            let header = SegmentHeader::decode(&buf)
+                .map_err(|e| corrupt(0, CorruptionKind::SegmentHeader(e)))?;
+            if !header.belongs_to(log) {
+                return Err(corrupt(0, CorruptionKind::ForeignSegment));
+            }
+            if header.first_id != *named {
+                return Err(corrupt(
+                    0,
+                    CorruptionKind::NameMismatch {
+                        named: *named,
+                        header: header.first_id,
+                    },
+                ));
+            }
+            let expected_first = next_id.ok_or_else(|| {
+                Damage::Chain(ChainError {
+                    index: records as usize,
+                    id: header.first_id,
+                    fault: ChainFault::SeqOverflow {
+                        last: head.map_or(SeqId::FIRST, |h| h.id()),
+                    },
+                })
+            })?;
+            if header.first_id != expected_first {
+                return Err(corrupt(
+                    0,
+                    CorruptionKind::SegmentGap {
+                        expected: expected_first,
+                        found: header.first_id,
+                    },
+                ));
+            }
+            if header.prev_hash != prev_hash {
+                return Err(corrupt(
+                    0,
+                    CorruptionKind::SegmentLink {
+                        expected: prev_hash,
+                        found: header.prev_hash,
+                    },
+                ));
+            }
 
-        drop(buf);
+            drop(buf);
+        }
+        let begin = resuming.map_or(SEGMENT_HEADER_LEN as u64, |kept| kept.len);
         let mut cursor = FrameCursor::new(
             file,
-            SEGMENT_HEADER_LEN as u64,
+            begin,
             size,
             config.read_policy.reader_chunk_bytes.get(),
             config.owners.clone(),
         );
-        let mut offset = SEGMENT_HEADER_LEN as u64;
-        let mut last_id = None;
-        let mut frames_in_segment: u64 = 0;
+        let mut offset = begin;
+        let mut last_id = resuming.and_then(|kept| kept.last_id);
+        let mut frames_in_segment: u64 = resumed
+            .as_ref()
+            .filter(|_| resuming.is_some())
+            .map_or(0, |p| p.frames_in_last);
         loop {
             let mut cut = None;
             let frame = match cursor.next_frame() {
@@ -1037,6 +1099,20 @@ fn scan(
             len: offset,
             last_id,
         });
+        last_frames = frames_in_segment;
+    }
+    if let Some(head) = head {
+        crate::verified::keep(
+            config,
+            crate::verified::Prefix {
+                segments: infos.clone(),
+                index: index.clone(),
+                head,
+                records,
+                frames_in_last: last_frames,
+                acked: acked_id.zip(acked_hash),
+            },
+        );
     }
 
     Ok(Scan {
@@ -1049,6 +1125,7 @@ fn scan(
         },
         torn,
         acked_hash,
+        verified: records - resumed.as_ref().map_or(0, |p| p.records),
     })
 }
 
@@ -1168,7 +1245,10 @@ mod tests {
     #[test]
     fn index_locates_the_nearest_entry_at_or_before() {
         let index = SparseIndex {
-            entries: vec![entry(1, 0, 81), entry(5, 0, 500), entry(9, 1, 81)],
+            entries: crate::frozen::Frozen::from_vec(
+                vec![entry(1, 0, 81), entry(5, 0, 500), entry(9, 1, 81)],
+                1,
+            ),
         };
         let at = |n| index.locate(SeqId::new(n).unwrap());
         assert_eq!(at(1), Some(entry(1, 0, 81)));

@@ -148,7 +148,7 @@ fn an_asked_rule_waits_is_approved_by_another_person_then_paused_and_restored() 
             "supervisor",
             &change(&paused.view, api::RuleChange::Restore { version: 2 })
         ),
-        Err(api::Error::InvalidRequest)
+        Err(api::Error::Refused(api::Reason::RuleState))
     );
     Kept.record(
         &kyubi_collector::definitions_log::Writing::definitions(&config),
@@ -224,7 +224,10 @@ fn hostile_ids_unknown_versions_and_bad_offers_are_refused_before_anything_is_wr
     assert_ne!(head, head_now);
     for (id, wanted) in [
         ("other", api::Error::NotFound),
-        (&*"x".repeat(300), api::Error::InvalidRequest),
+        (
+            &*"x".repeat(300),
+            api::Error::Refused(api::Reason::RuleNameInvalid),
+        ),
     ] {
         let mut bad = change(&view.view, api::RuleChange::Pause {});
         bad.candidate.id = api::Name::new(id).unwrap();
@@ -273,7 +276,7 @@ fn hostile_ids_unknown_versions_and_bad_offers_are_refused_before_anything_is_wr
                 ),
                 3
             ),
-            Err(api::Error::InvalidRequest),
+            Err(api::Error::Refused(api::Reason::SitesInvalid)),
             "{sites:?}"
         );
     }
@@ -289,7 +292,7 @@ fn hostile_ids_unknown_versions_and_bad_offers_are_refused_before_anything_is_wr
                 &change(&view.view, again),
                 3
             ),
-            Err(api::Error::InvalidRequest)
+            Err(api::Error::Refused(api::Reason::RuleState))
         );
     }
     assert_eq!(
@@ -306,7 +309,7 @@ fn hostile_ids_unknown_versions_and_bad_offers_are_refused_before_anything_is_wr
             b"id: ../../etc",
             4
         ),
-        Err(api::Error::InvalidRequest)
+        Err(api::Error::Refused(api::Reason::RuleTextInvalid))
     );
     assert_eq!(
         Kept.propose(
@@ -316,7 +319,7 @@ fn hostile_ids_unknown_versions_and_bad_offers_are_refused_before_anything_is_wr
             RULE.as_bytes(),
             4
         ),
-        Err(api::Error::InvalidRequest)
+        Err(api::Error::Refused(api::Reason::TooLong))
     );
     assert_eq!(Book::read(&config).unwrap().view(), head_now);
 }
@@ -381,6 +384,232 @@ fn the_book_reads_rules_with_the_sites_own_expression_depth() {
     assert!(text.contains("expression_depth = 12"));
     std::fs::write(config.with_file_name("rules-runtime.toml"), text).unwrap();
     assert_eq!(Book::read(&config).unwrap().limits.depth, 12);
+}
+
+/// A rule sent to run is exported as its running version, with where its definition was sealed;
+/// a draft never is.
+#[test]
+fn the_running_version_is_what_promotion_exports() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config(dir.path());
+    let log = kyubi_collector::definitions_log::Writing::definitions(&config);
+    Kept.propose(&log, "engineer", "Hot tank", RULE.as_bytes(), 1)
+        .unwrap();
+    assert!(
+        Book::read(&config)
+            .unwrap()
+            .promotion_entries("edge/definitions")
+            .is_empty(),
+        "a draft is not exported"
+    );
+    let view = rule(&config).view;
+    Kept.record(
+        &log,
+        "supervisor",
+        &change(&view, api::RuleChange::Send { version: 1 }),
+        2,
+    )
+    .unwrap();
+    let entries = Book::read(&config)
+        .unwrap()
+        .promotion_entries("edge/definitions");
+    assert_eq!(entries.len(), 1);
+    let entry = &entries[0];
+    assert_eq!((entry.id.as_str(), entry.version), ("hot-tank", 1));
+    assert!(entry.canonical.contains("hot-tank"), "{}", entry.canonical);
+    assert!(entry.sealed.record > 0);
+    assert_eq!(entry.sealed.chain.len(), 64);
+}
+
+/// Export to the test tree, check the promotion into prod (which trusts the site's key): it
+/// passes; an edited rule file in the test tree, or no trust list in prod, does not.
+#[test]
+fn a_running_rule_is_exported_and_its_promotion_checked() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config(dir.path());
+    let log = kyubi_collector::definitions_log::Writing::definitions(&config);
+    Kept.propose(&log, "engineer", "Hot tank", RULE.as_bytes(), 1)
+        .unwrap();
+    let view = rule(&config).view;
+    Kept.record(
+        &log,
+        "supervisor",
+        &change(&view, api::RuleChange::Send { version: 1 }),
+        2,
+    )
+    .unwrap();
+    let (test, prod) = (dir.path().join("test-tree"), dir.path().join("prod-tree"));
+    std::fs::create_dir_all(&prod).unwrap();
+    assert!(
+        promote_check(&config, &test, &prod).is_err(),
+        "no tree yet, no trust list"
+    );
+    export(&config, &test).unwrap();
+    let key = kyubi_promotion::key::load_or_make(
+        &kyubi_collector::state::dir(&config).join("promotion/export-key"),
+    )
+    .unwrap();
+    let public = kyubi_promotion::key::public_of(&key.pkcs8).unwrap();
+    std::fs::write(
+        prod.join(kyubi_promotion::trust::FILE),
+        format!(
+            "keys:\n  - id: {}\n    public: {}\n",
+            key.id,
+            kyubi_fs::hex::encode(&public)
+        ),
+    )
+    .unwrap();
+    promote_check(&config, &test, &prod).unwrap();
+    // The test tree holds what runs here (with prod's trust list copied in): in step.
+    std::fs::copy(
+        prod.join(kyubi_promotion::trust::FILE),
+        test.join(kyubi_promotion::trust::FILE),
+    )
+    .unwrap();
+    drift(&config, &test).unwrap();
+    // Prod's tree lacks the rule: this site is ahead, which needs no decision.
+    drift(&config, &prod).unwrap();
+    let file = test.join("rule/hot-tank.yaml");
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, text.replace("80", "60")).unwrap();
+    assert!(
+        promote_check(&config, &test, &prod).is_err(),
+        "an edited file"
+    );
+}
+
+/// Central exports a running rule; a site that trusts central's key receives it as a waiting
+/// version (a Decision), the same offer twice is the same Decision, an edited or untrusted file
+/// is refused, a full site refuses more, and sending it keeps the site's own binding.
+#[test]
+fn a_rule_offered_by_central_waits_for_the_site_and_keeps_its_binding() {
+    let dir = tempfile::tempdir().unwrap();
+    for side in ["central", "site"] {
+        std::fs::create_dir_all(dir.path().join(side)).unwrap();
+    }
+    let central = config(&dir.path().join("central"));
+    let log = kyubi_collector::definitions_log::Writing::definitions(&central);
+    Kept.propose(&log, "engineer", "Hot tank", RULE.as_bytes(), 1)
+        .unwrap();
+    let view = rule(&central).view;
+    Kept.record(
+        &log,
+        "supervisor",
+        &change(&view, api::RuleChange::Send { version: 1 }),
+        2,
+    )
+    .unwrap();
+    let tree = dir.path().join("offers");
+    export(&central, &tree).unwrap();
+    let file = tree.join("rule/hot-tank.yaml");
+
+    let site = config(&dir.path().join("site"));
+    assert!(
+        receive(&site, &file, 3).is_err(),
+        "no trust list for central"
+    );
+    let key = kyubi_promotion::key::load_or_make(
+        &kyubi_collector::state::dir(&central)
+            .join("promotion")
+            .join("export-key"),
+    )
+    .unwrap();
+    let public = kyubi_promotion::key::public_of(&key.pkcs8).unwrap();
+    let trust = kyubi_collector::state::dir(&site).join("promotion");
+    std::fs::create_dir_all(&trust).unwrap();
+    std::fs::write(
+        trust.join("central-trust.yaml"),
+        format!(
+            "keys:\n  - id: {}\n    public: {}\n",
+            key.id,
+            kyubi_fs::hex::encode(&public)
+        ),
+    )
+    .unwrap();
+
+    let edited = dir.path().join("edited.yaml");
+    std::fs::write(
+        &edited,
+        std::fs::read_to_string(&file)
+            .unwrap()
+            .replacen("hot-tank", "hot-tanq", 1),
+    )
+    .unwrap();
+    assert!(receive(&site, &edited, 3).is_err(), "an edited file");
+
+    let got = receive(&site, &file, 3).unwrap();
+    assert_eq!(got, Received::Waiting("hot-tank".into(), 1));
+    assert_eq!(
+        receive(&site, &file, 4).unwrap(),
+        Received::Already("hot-tank".into(), 1),
+        "the same offer is the same Decision"
+    );
+    let book = Book::read(&site).unwrap();
+    let entry = &book.rules["hot-tank"];
+    assert_eq!(
+        entry.running, None,
+        "nothing runs before a person here sends it"
+    );
+    assert!(!entry.bound);
+
+    // Central sends a second version; the site holds one waiting offer and may hold one.
+    Kept.propose(&log, "engineer", "Hot tank again", RULE.as_bytes(), 5)
+        .unwrap();
+    let view = rule(&central).view;
+    Kept.record(
+        &log,
+        "supervisor",
+        &change(&view, api::RuleChange::Send { version: 2 }),
+        6,
+    )
+    .unwrap();
+    let second = dir.path().join("second");
+    export(&central, &second).unwrap();
+    let full = receive_within(&site, &second.join("rule/hot-tank.yaml"), 7, 1)
+        .unwrap_err()
+        .to_string();
+    assert!(full.contains("decide some"), "{full}");
+
+    // Sent here: it runs, bound once with this site's own binding.
+    let view = rule(&site).view;
+    let site_log = kyubi_collector::definitions_log::Writing::definitions(&site);
+    Kept.record(
+        &site_log,
+        "site supervisor",
+        &change(&view, api::RuleChange::Send { version: 1 }),
+        6,
+    )
+    .unwrap();
+    let book = Book::read(&site).unwrap();
+    let entry = &book.rules["hot-tank"];
+    assert_eq!(entry.running, Some(1));
+    assert!(entry.bound, "the site's binding is sealed here");
+}
+
+/// Promotion's bounds come from the rules runtime settings; a site file from before them takes
+/// the shipped ones.
+#[test]
+fn promotion_bounds_are_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config(dir.path());
+    assert_eq!(
+        crate::runtime::promotion(&config)
+            .waiting_from_central
+            .get(),
+        100
+    );
+    let shipped = include_str!("../rules-runtime.toml");
+    let start = shipped.find("[promotion]").unwrap();
+    let end = start + shipped[start..].find("\n[").unwrap();
+    let older = format!("{}{}", &shipped[..start], &shipped[end + 1..]);
+    std::fs::write(config.with_file_name("rules-runtime.toml"), older).unwrap();
+    assert!(
+        crate::runtime::Settings::load(&config)
+            .unwrap()
+            .promotion
+            .is_none()
+    );
+    assert_eq!(crate::runtime::promotion(&config).files.get(), 10_000);
 }
 
 /// Kyubi holds an approved rule until its tags exist (a sealed pause of its own, shown as
@@ -490,6 +719,6 @@ fn kyubi_holds_a_rule_for_its_tags_starts_it_once_they_exist_and_leaves_a_person
             &["a, b".to_owned()],
             10
         ),
-        Err(api::Error::InvalidRequest)
+        Err(api::Error::Refused(api::Reason::ValueNotPlain))
     );
 }

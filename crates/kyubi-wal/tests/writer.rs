@@ -558,3 +558,81 @@ async fn enrolled_site_survives_restart_without_rewriting_earlier_records() {
     verify(&sample_log(), &replay).unwrap();
     writer.close().await.unwrap();
 }
+
+/// Audit N09: a reader's copy of what it may serve does not grow with the retained history. A
+/// page read on a short log and on one ten times as long copies the same small part (the open
+/// segment's index entries and the open segment), every reader's copy shares the closed
+/// segments with the writer, and the page is the same rows either way, live, after a reopen and
+/// for a detached reader.
+#[tokio::test]
+async fn a_readers_copy_does_not_grow_with_the_retained_history() {
+    let e = env();
+    let batch = sample_records(1..4);
+    let batch_bytes: usize = batch.iter().map(framed_len).sum();
+    // About two batches a segment, and an index entry for every frame (the most entries).
+    let builder = || {
+        e.builder()
+            .max_batch_bytes(batch_bytes + 64)
+            .max_segment_bytes((81 + 2 * batch_bytes + 64) as u64)
+            .index_stride(1)
+            // A detached reader serves up to the acknowledged head: acknowledge every batch.
+            .acked_every_batches(1)
+    };
+    let mut w = e.writer(builder()).await;
+    let page = |reader: &kyubi_wal::WalReader| -> Vec<u64> {
+        reader
+            .rows_since_blocking(
+                Some(SeqId::new(2).unwrap()),
+                kyubi_core::Limit::new(5).unwrap(),
+            )
+            .unwrap()
+            .iter()
+            .map(|r| r.id().get())
+            .collect()
+    };
+    let mut next = 1u64;
+    let mut own = Vec::new();
+    for batches in [10u64, 100] {
+        for _ in 0..batches {
+            w.append(sample_records(next..next + 3)).await.unwrap();
+            next += 3;
+        }
+        let published = w.published();
+        assert!(published.segments.len() > 4, "{}", published.segments.len());
+        // What a copy copies: the open segment and its entries, never the closed ones.
+        assert_eq!(published.segments.own_len(), 1);
+        own.push(published.index.own_len());
+        // Several readers: each copy shares the closed part with the writer's.
+        let readers: Vec<_> = (0..4).map(|_| w.published()).collect();
+        for copy in &readers {
+            assert!(copy.segments.shares_with(&published.segments));
+            assert!(copy.index.shares_with(&published.index));
+        }
+        assert_eq!(page(&w.reader()), [3, 4, 5, 6, 7]);
+    }
+    // Ten times the history, the same copy (at most one segment's entries).
+    let per_segment = 2 * 3 + 1;
+    assert!(own.iter().all(|n| *n <= per_segment), "{own:?}");
+    drop(w);
+    // Reopened, and a detached reader: the same bound and the same page.
+    let w = e.writer(builder()).await;
+    let reopened = w.published();
+    assert_eq!(reopened.segments.own_len(), 1);
+    assert!(reopened.index.own_len() <= per_segment);
+    assert_eq!(page(&w.reader()), [3, 4, 5, 6, 7]);
+    drop(w);
+    let detached = kyubi_wal::WalReader::open_detached(builder().build().unwrap()).unwrap();
+    assert_eq!(page(&detached), [3, 4, 5, 6, 7]);
+    // The index still finds an old row and the newest one.
+    assert_eq!(
+        reopened
+            .index
+            .locate(SeqId::new(2).unwrap())
+            .unwrap()
+            .id
+            .get(),
+        2
+    );
+    let last = SeqId::new(next - 1).unwrap();
+    assert_eq!(reopened.index.locate(last).unwrap().id, last);
+}

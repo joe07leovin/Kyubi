@@ -141,6 +141,17 @@ fn choice(
         measures: card.measures,
         id,
         levels,
+        // The levels the site names once (not a column of every tag), as the pack declares them.
+        site_levels: engine
+            .place_levels()
+            .into_iter()
+            .filter(|level| !level.per_tag)
+            .map(|level| kyubi_engine_api::SiteLevelChoice {
+                field: level.field,
+                label: level.label,
+                required: level.required,
+            })
+            .collect(),
         example,
         in_use,
     }

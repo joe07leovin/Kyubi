@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { asList, inWords, isFileField, isListField, lineProblems, linesOf, plainLabel, sendable, typedLines } from './ConnectionStep';
 
 const t = en.setup;
-const text = (label: string, help: string) => ({ id: 'x', label, help, required: false, max_bytes: 64, kind: { type: 'text' as const }, default: null, draft: null });
+const text = (label: string, help: string) => ({ id: 'x', label, help, required: false, max_bytes: 64, kind: { type: 'text' as const }, default: null, draft: null, essential: null });
 
 describe('source form fields, by what the package says they are', () => {
   it('writes durations in words, in the largest whole unit', () => {

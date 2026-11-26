@@ -1,0 +1,5 @@
+{
+  "subscribe": {"subscribe": "room"},
+  "limits": {"frame_bytes": 8192, "message_bytes": 65536},
+  "heartbeat_ms": 10000, "pong_timeout_ms": 3000
+}

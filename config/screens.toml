@@ -13,6 +13,9 @@ rule_wait_check_ms = 5000
 tracked_points = 50000
 scan_records = 200000
 follow_records = 5000
+# How often a followed read side (trend, flows, the log's account) is kept, so a start reads at
+# most this much of the log again instead of all of it.
+resume_keep_ms = 30000
 # Mapping changes made on a page.
 review_ms = 300000
 reviews = 64

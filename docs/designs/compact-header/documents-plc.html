@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>From drawings · compact header</title>
+<style>
+/* Design standard 2026-11-23 + owner 2026-11-26: two rows of chrome at most; one text size,
+   hierarchy by weight and ink, not by size. Tokens copied from web/src/styles/tokens.css. */
+@font-face { font-family: Jost; src: url("../../../web/src/fonts/jost/Jost[wght].ttf"); font-weight: 100 900; }
+@font-face { font-family: "Atkinson Next"; src: url("../../../web/src/fonts/atkinsonhyperlegiblenext/AtkinsonHyperlegibleNext[wght].ttf"); font-weight: 200 800; }
+@font-face { font-family: "Atkinson Mono"; src: url("../../../web/src/fonts/atkinsonhyperlegiblemono/AtkinsonHyperlegibleMono[wght].ttf"); font-weight: 200 800; }
+:root {
+  --bg-1: #f7f7f5; --bg-2: #e7e9e8; --bg-3: #d8dbdd; --sel-bg: #c8d2dd; --sel-fg: #14243d;
+  --fg-1: #111213; --fg-2: #46494c; --mark: #8a8e92;
+  --edge-1: #e3e5e4; --edge-2: #d0d3d3; --outline: #747a7f;
+  --blued: #1f3c88; --gilt: #a8700f; --sage: #2f6a55;
+  --text: 14px; --rail-text: 12px;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg-1); color: var(--fg-1); font: 400 var(--text)/1.5 "Atkinson Next", system-ui, sans-serif;
+  display: grid; grid-template-columns: 72px 1fr; grid-template-rows: 48px 1fr; overflow: hidden;
+  font-variant-numeric: tabular-nums; }
+.mono { font-family: "Atkinson Mono", ui-monospace, monospace; }
+.q { color: var(--fg-2); }               /* quiet ink: labels, metadata, reasons */
+.s { font-weight: 600; }                 /* strong: names, values */
+
+/* Row 1: the app bar. Place, page and tabs on the left; state and tools on the right. */
+.bar { grid-column: 1 / 3; display: flex; align-items: stretch; background: var(--bg-2); border-bottom: 1px solid var(--edge-2); padding-right: 24px; }
+.brand { width: 72px; display: flex; align-items: center; justify-content: center; font: 600 var(--text) Jost; }
+.place { display: flex; align-items: center; gap: 8px; padding: 0 24px 0 16px; font-family: Jost; }
+.place .page { font-weight: 600; }
+.tabs { display: flex; gap: 24px; }
+.tabs a { display: flex; align-items: center; color: var(--fg-2); text-decoration: none; border-bottom: 2px solid transparent; padding-top: 2px; }
+.tabs a.on { color: var(--fg-1); font-weight: 600; border-bottom-color: var(--fg-1); }
+.tools { margin-left: auto; display: flex; align-items: center; gap: 24px; color: var(--fg-2); }
+.live { display: flex; align-items: center; gap: 8px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--sage); }
+
+/* Rail and app bar share the secondary surface (owner 2026-11-26). Lucide icons as in components/Icon.tsx, 20px, 1.5 stroke, no counts. */
+.rail { background: var(--bg-2); border-right: 1px solid var(--edge-2); display: flex; flex-direction: column; padding: 8px 0; }
+.rail a { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; color: var(--fg-2); text-decoration: none; font-size: var(--rail-text); }
+.rail a.on { background: var(--sel-bg); color: var(--sel-fg); font-weight: 600; }
+.rail svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.rail .gap { flex: 1; }
+
+main { overflow: auto; padding: 16px 24px 32px; }
+
+/* Row 2: the subject, its facts and its actions on one line. */
+.subject { display: flex; align-items: center; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--edge-2); }
+.subject .name { font-family: Jost; font-weight: 600; }
+.badge { background: var(--bg-2); border-radius: 4px; padding: 0 8px; color: var(--fg-2); font-weight: 600; }
+.subject .acts { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.btn { font: inherit; height: 32px; padding: 0 16px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
+.btn.pri { background: var(--blued); color: var(--bg-1); border: 1px solid var(--blued); font-weight: 600; }
+.btn.sec { background: transparent; color: var(--fg-1); border: 1px solid var(--outline); }
+.btn.ter { background: transparent; color: var(--fg-2); border: 0; padding: 0; height: auto; }
+
+/* The machines: flat table on the canvas, rules between rows, one text size. */
+.sec-head { display: flex; align-items: baseline; gap: 8px; padding: 24px 0 8px; }
+.sec-head .name { font-family: Jost; font-weight: 600; }
+.sec-head .help { margin-left: auto; }
+table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+th { text-align: left; font-weight: 600; color: var(--fg-2); padding: 8px 16px 8px 0; border-bottom: 1px solid var(--edge-2); }
+td { padding: 16px 16px 16px 0; border-bottom: 1px solid var(--edge-2); vertical-align: top; }
+td:last-child, th:last-child { padding-right: 0; text-align: right; }
+td .q { display: block; }
+.tags { display: flex; flex-wrap: wrap; column-gap: 16px; }
+.bar-s { display: inline-block; width: 40px; height: 4px; border-radius: 2px; background: var(--bg-3); vertical-align: middle; margin-right: 8px; position: relative; }
+.bar-s i { position: absolute; inset: 0 auto 0 0; border-radius: 2px; background: var(--fg-2); }
+.bar-s.unsure i { background: var(--gilt); }
+.flag { display: inline-flex; align-items: center; gap: 8px; color: var(--fg-1); margin-left: 8px; }
+.flag::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--gilt); }
+.foot { display: flex; justify-content: flex-end; align-items: center; gap: 16px; padding-top: 16px; }
+.more { padding-top: 24px; display: flex; justify-content: space-between; border-top: 1px solid var(--edge-1); margin-top: 24px; }
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="brand">K</div>
+  <div class="place"><span class="q">Site A</span><span class="q">/</span><span class="page">Model</span></div>
+  <nav class="tabs" aria-label="Model"><a href="#">Plant</a><a href="#">Ontology</a><a href="#">Schemas</a><a class="on" href="#" aria-current="page">From drawings</a></nav>
+  <div class="tools"><span class="live"><span class="dot"></span>Live</span><span class="mono">edge-a</span><button class="btn ter">Ask</button></div>
+</header>
+
+<nav class="rail" aria-label="Main">
+  <a href="#"><svg viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Home</a>
+  <a href="#"><svg viewBox="0 0 24 24"><path d="M12 16h.01"/><path d="M16 16h.01"/><path d="M3 19a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5a.5.5 0 0 0-.769-.422l-4.462 2.844A.5.5 0 0 1 15 10.5v-2a.5.5 0 0 0-.769-.422L9.77 10.922A.5.5 0 0 1 9 10.5V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2z"/><path d="M8 16h.01"/></svg>Site</a>
+  <a href="#" class="on"><svg viewBox="0 0 24 24"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></svg>Model</a>
+  <a href="#"><svg viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>Rules</a>
+  <a href="#"><svg viewBox="0 0 24 24"><path d="M21 10.656V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12.344"/><path d="m9 11 3 3L22 4"/></svg>Decisions</a>
+  <a href="#"><svg viewBox="0 0 24 24"><path d="M12 18V5"/><path d="M15 13a4.17 4.17 0 01-3-4 4.17 4.17 0 01-3 4"/><path d="M17.707 6.294A3 3 0 1012 5a3 3 0 10-5.707 1.294"/><path d="M17.996 5.125a4 4 0 012.526 5.77"/><path d="M18 18a4 4 0 002-7.465"/><path d="M19.967 17.482a4 4 0 11-7.967.517 4 4 0 11-7.967-.517"/><path d="M6 18a4 4 0 01-2-7.465"/><path d="M6.004 5.125a4 4 0 00-2.526 5.77"/></svg>Learning</a>
+  <span class="gap"></span>
+  <a href="#"><svg viewBox="0 0 24 24"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></svg>Settings</a>
+</nav>
+
+<main>
+  <div class="subject">
+    <span class="name">LINE-A-program.xml</span>
+    <span class="badge">PLC</span>
+    <span class="q">2.4 MB · version 3 of 3 · read by the PLC export reader</span>
+    <span class="acts"><span class="q">Nothing filed yet</span><button class="btn sec">Change where</button><button class="btn pri">File to 4 machines</button></span>
+  </div>
+
+  <div class="sec-head"><span class="name">Machines this file describes</span><span class="q">4</span><span class="q help">Confirming a machine's kind also files the file to it.</span></div>
+  <table>
+    <colgroup><col style="width:13%"><col style="width:13%"><col style="width:16%"><col style="width:20%"><col><col style="width:112px"></colgroup>
+    <thead><tr><th>Machine</th><th>Type in the file</th><th>Sits in</th><th>Explains live tags</th><th>Kind proposed</th><th></th></tr></thead>
+    <tbody>
+      <tr>
+        <td><span class="s">DRV-A1</span></td>
+        <td class="mono q">DriveStatusX</td>
+        <td>Program PUMPING<span class="q">POU DRIVES, line 12</span></td>
+        <td><span class="tags mono"><span>DRV-A1/speed</span><span>DRV-A1/current</span><span>DRV-A1/fault</span></span><span class="q">3 of its 3 tags</span></td>
+        <td><span class="bar-s"><i style="width:85%"></i></span><span class="s">Drive</span> 85%<span class="q">The file types it DriveStatusX; it has speed and current; a drive must have speed.</span></td>
+        <td><button class="btn sec">Confirm</button></td>
+      </tr>
+      <tr>
+        <td><span class="s">MOT-A1</span></td>
+        <td class="mono q">MotorStatusX</td>
+        <td>Program PUMPING<span class="q">POU MOTORS, line 40</span></td>
+        <td><span class="tags mono"><span>MOT-A1/running</span><span>MOT-A1/temperature</span></span><span class="q">2 of its 2 tags</span></td>
+        <td><span class="bar-s"><i style="width:80%"></i></span><span class="s">Electric motor</span> 80%<span class="q">The file types it MotorStatusX; DRV-A1 drives it.</span></td>
+        <td><button class="btn sec">Confirm</button></td>
+      </tr>
+      <tr>
+        <td><span class="s">PMP-A2</span></td>
+        <td class="mono q">PumpCtrlX</td>
+        <td>Program PUMPING<span class="q">POU PUMPS, line 7</span></td>
+        <td><span class="tags mono"><span>PMP-A2/pressure</span><span>PMP-A2/flow</span></span><span class="q">2 of its 4 tags</span></td>
+        <td><span class="bar-s"><i style="width:90%"></i></span><span class="s">Pump</span> 90%<span class="q">The file types it PumpCtrlX; it has pressure; a pump must have pressure.</span></td>
+        <td><button class="btn sec">Confirm</button></td>
+      </tr>
+      <tr>
+        <td><span class="s">FPR-A3</span></td>
+        <td class="mono q">FilterSeqX</td>
+        <td>Program FILTERING<span class="q">POU FILTER, line 3</span></td>
+        <td><span class="tags mono"><span>FPR-A3/cycle</span></span><span class="q">1 of its 5 tags</span></td>
+        <td><span class="bar-s unsure"><i style="width:55%"></i></span><span class="s">Filter press</span> 55%<span class="flag">Not sure</span><span class="q">Site rule "FPR is a filter press here" (site engineer, 3 Nov); the naming standard's F says filter. One more pressure tag would decide it.</span></td>
+        <td><button class="btn sec">Change</button></td>
+      </tr>
+    </tbody>
+  </table>
+  <div class="foot"><span class="q">1 is not sure yet</span><button class="btn sec">Confirm the 3 that are sure</button></div>
+
+  <div class="more"><button class="btn ter"><span class="s" style="color:var(--fg-1)">All findings</span> <span class="q">5,012</span></button><span class="q">2,506 after folding copies</span></div>
+</main>
+</body>
+</html>
