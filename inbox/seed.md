@@ -84,3 +84,6 @@
 
 ## 2026-11-26 12:14 COMPLETE main-work/sql-destination-batching 64eddecf
 - Merged origin/main, retained both SQL profile contracts, fixed SQLite COUNT decoding as i64. queued on the mini.
+
+## 2026-11-26 12:15 COMPLETE main-work/sealed-log-retention 75312be7 (settings and eligibility slice)
+- Merged origin/main and fixed generated StoragePolicy defaults, including absent and configured retention targets. queued on the mini.
