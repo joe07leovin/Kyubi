@@ -69,7 +69,7 @@ describe('source form fields, by what the package says they are', () => {
         const raw = /^default = ("(?:[^"\\]|\\.)*")/mu.exec(block)?.[1];
         if (raw === undefined || (element !== 'string' && element !== 'object')) { throw new Error(adapter); }
         const shipped = String(JSON.parse(raw));
-        const field = { ...list(element), kind: { type: 'list' as const, element, unique: /^unique = true$/mu.test(kind) } };
+        const field: SetupField = { ...list(element), kind: { type: 'list' as const, element, unique: /^unique = true$/mu.test(kind) } };
         expect(listProblem(field, shipped), adapter).toBeNull();
         if (element === 'string') {
           expect(asList(linesOf(shipped).join('\r\n')), adapter).toBe(JSON.stringify(JSON.parse(shipped)));

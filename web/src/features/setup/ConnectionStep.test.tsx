@@ -515,12 +515,12 @@ describe('declared list settings', () => {
       '/v1/set-up/review': (body: Record<string, unknown>) => { sent.push(body); return review(body); } }, <SetupScreen />);
     render(node);
     const region = await addSource('press-list');
-    const entry = within(region).getByRole('textbox', { name: 'Point choices' });
+    const entry = within(region).getByRole<HTMLTextAreaElement>('textbox', { name: 'Point choices' });
     const before = sent.length;
     fireEvent.change(entry, { target: { value: '[{"not":"a text value"},1]' } });
     expect((await within(region).findByRole('alert')).textContent).toContain(t.listStrings);
     expect(entry.getAttribute('aria-invalid')).toBe('true');
-    expect((entry as HTMLTextAreaElement).value).toBe('[{"not":"a text value"},1]');
+    expect(entry.value).toBe('[{"not":"a text value"},1]');
     expect(within(region).getByRole('button', { name: t.save }).hasAttribute('disabled')).toBe(true);
     expect(within(region).getByRole('button', { name: t.test }).hasAttribute('disabled')).toBe(true);
     expect(sent).toHaveLength(before);
@@ -528,8 +528,10 @@ describe('declared list settings', () => {
     await waitFor(() => { expect(within(region).queryByRole('alert')).toBeNull(); });
     fireEvent.click(within(region).getByRole('button', { name: t.save }));
     await waitFor(() => { expect(sent.some((request) => {
-      const edit = request.edit as { readonly edit?: string; readonly values?: Record<string, string> };
-      return edit.edit === 'settings' && edit.values?.targets === '["A","B"]';
+      const edit = request.edit;
+      if (typeof edit !== 'object' || edit === null || !('edit' in edit) || !('values' in edit)) { return false; }
+      const values = edit.values;
+      return edit.edit === 'settings' && typeof values === 'object' && values !== null && 'targets' in values && values.targets === '["A","B"]';
     })).toBe(true); });
   });
 });
