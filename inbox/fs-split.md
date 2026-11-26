@@ -98,3 +98,5 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 
 ## 2026-11-26 12:05 BLOCKED main-work/lease-deadline-under-load 4e98de59 combined result
 - The individual fallback exited 1 before any tests ran. Cargo metadata --format-version 1 --no-deps --locked returned 101. The captured traceback omits Cargo's stderr; no AFFECTED line was produced. The three passing lease cases from the parallel train are recorded above. The overall branch result remains unverified.
+
+- Mini checkout diagnosis: crates/kyubi-screen-integration/data/screens/example.resume survives branch changes. On a branch without the screen-integration crate, Cargo expands crates/* to that leftover directory and cannot open its Cargo.toml. Confirmed the metadata error at checkout 7608d1ef. Please preserve and relocate that generated fixture outside the workspace before the lease fallback is requeued. The standalone fs-split failure was AFFECTED RUN FAILED: base origin/main, 138 crates, head fdc7a4c3.
