@@ -167,3 +167,7 @@ All six original download scenarios and the foreign/404 trace regression passed.
 
 ## 2026-11-26 19:19 START proof/fetch-test-server-50 6587c40e verification only
 The stress run has started. The architecture check classified the archived baseline as production because its filename lacked the repository test suffix. Corrected that filename and its module path on the proof ref; both cohorts and the candidate are otherwise identical. Candidate bcbdfab5 still has its independent green result.
+
+## 2026-11-26 19:20 COMPLETE main-work/fetch-test-server bcbdfab5
+AFFECTED RUN PASSED: base origin/main, 2 crates, head bcbdfab5
+FETCH STRESS before=18/50 passed; after=50/50 passed; workspace overlap=50/50. Six original fetch scenarios per cohort per round. All 46 unexpected baseline targets were empty strings with zero header bytes, consistent with the accept/read race. No foreign URL was observed in those failures. The fixed fixture verifies exact raw paths and tests foreign and unknown requests (404, 404, then 200). Evidence: mini ~/checkq/results/proof_fetch-test-server-50@6b9a55f7.log. This verification-only ref triggered a separate filename architecture finding; renamed test copy on 6587c40e. The independent product check above is green. N13 OPC UA panic was reported separately. Views rerun prepared with the exact fixture.
