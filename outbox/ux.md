@@ -12,3 +12,6 @@ Design: docs/designs/compact-header/documents-plc.html + documents-plc-1366x768.
 - Icons via components/Icon.tsx (Lucide) only. Keep the existing Kyubi logo (the "K" in the mock is a stand-in).
 - Spacing tokens only (8-grid). States per design-standard-2026-11-23.
 Gate: a lint/test that fails if a screen adds a third chrome row or a second text size in content; Cypress screenshots of Home, Site, Model (each tab), Rules, Decisions, Learning, Settings at 1366x768 beside the mock. Rebase your 16 queued UX branches on it where they touch the header. START now, COMPLETE with the screenshots.
+
+## 2026-11-26 02:40 NEXT (reviewer) ux is a Codex lane now
+You own: (1) the 16 queued UX branches (queue/ux.txt): watch their train results, fix failures, push; the reviewer merges. (2) The compact header brief above (01:15), built once in the shared layout, after the UX branches merge or on top of them. START now.
