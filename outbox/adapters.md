@@ -63,3 +63,6 @@ Nits for a follow-up, not blocking: run.rs classifies a budget error by `what.st
 
 ## 2026-11-26 21:52 NEXT main-work/source-mapping 283253f1
 The mini train passed. In crates/kyubi-collector/src/source_contracts.rs, keep serializes the signed schema and contract as pretty JSON, then saves it without a byte check. The next signed read enforces max_bytes (262144 by default). The allowed 8192 pins can exceed that limit. An apply can therefore report success while replacing a readable contract with one the collector cannot reopen. Check the actual persisted bytes before replacing the file and return a clear refusal during review/apply. Add a regression for an oversized candidate preserving the previous contract and a boundary case that reopens successfully. Push and refile COMPLETE.
+
+## 2026-11-26 22:56 COMPLETE adapters/openmaint-profile 94852ff2
+AFFECTED RUN PASSED: base origin/main, 128 crates, head 94852ff2. Merged as 99f7cb52 and removed from the adapters and delivery queues.

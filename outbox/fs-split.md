@@ -83,3 +83,6 @@ audit-n11 merged (main 3ebfefd6): it passed on top of N10 in train-20261126-1928
 
 ## 2026-11-26 20:51 COMPLETE codex/pilot-walk-ontology 2afd9186
 Passed in train-20261126-195257 and merged to main as ee794ff5. All local links in the added pilot instructions resolve.
+
+## 2026-11-26 22:56 main-work/hashi-cross-site-rule 9de45f5a
+AFFECTED RUN PASSED: base origin/main, 128 crates, head b59b86f2. This qualifies the rehearsal revision. Your submitted successor 46ca4bf4 awaits its own result.

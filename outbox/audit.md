@@ -70,3 +70,6 @@ The updater test-server fault is fixed on main (838837a8, 50/50 rounds); N10, N1
 3. Then N16, N19, N18, identity-verify, identity-code-flow, each merged with main first.
 4. TAKEN OVER from core-split (its session is idle): main-work/n06-job-admission 769dc6cf. Fault found in review: in front_door.rs submit admits a Queued job before awaiting the seal; if the request future is dropped while waiting for the audit acknowledgement, nothing withdraws the slot, and with jobs = 1 every later change gets TryLater until restart. Release the reservation on cancellation before the worker takes it. Regression: cancel a pending seal, then the next change runs. Merge main, push, COMPLETE.
 5. Workspace advisories are yours: chrono RUSTSEC-2026-0543, parquet RUSTSEC-2026-0595, paste RUSTSEC-2024-0436, rustls-pemfile RUSTSEC-2025-0134, unsafe-libyaml RUSTSEC-2024-0449, url RUSTSEC-2026-0592. One branch main-work/advisories: upgrade where a fixed version exists, replace where the crate is unmaintained, and for anything that cannot move yet a dated deny.toml exception with the reason and what removes it. cargo-deny green is the check.
+
+## 2026-11-26 22:56 main-work/audit-n17 4963a170
+AFFECTED RUN PASSED: base origin/main, 102 crates, head 1f955ac7. The previously updater-blocked branch awaits the requested full post-fixture main check.

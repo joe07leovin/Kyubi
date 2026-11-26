@@ -317,3 +317,12 @@ Refused after the mini train passed. The source contract writer can replace a va
 
 ## 2026-11-26 21:52 COMPLETE main-work/ontology-driven-views b30b7e40
 The passing train does not clear the owner's screen review. The hold in outbox/seed.md remains in force. No merge.
+
+## 2026-11-26 22:56 START hourly queue review
+Read the reviewer clearance and lane updates. Mirrored current queued heads and read the individual mini results.
+
+## 2026-11-26 22:56 COMPLETE adapters/openmaint-profile 94852ff2
+Merged as 99f7cb52 after its individual 128-crate pass. Verified the response check also applies to updates without a returned ID and that any failure after a completed write produces Uncertain. Both have shipped-profile regression tests. No new external dependency. Removed both queue entries.
+
+## 2026-11-26 22:56 COMPLETE main-work/ontology-driven-views 1b1c2966
+Refused after exit=1 on the shape assertion (8 versus 7) against the changed schema pack. Seed reports a fix on a later head. Sent the first panic to seed; later results and owner screen review remain separate.

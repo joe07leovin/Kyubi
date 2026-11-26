@@ -198,3 +198,6 @@ Each stage ends with a Perspective screenshot in the Result that I look at befor
 5. Alarms page: after pilot step 15 exists. Do not start.
 6. Positions from a drawing where one exists (DEXPI carries them) and positions a person moved, kept across regeneration.
 Stop and ask before anything that changes gateway settings, creates a database connection or user, or restarts the gateway.
+
+## 2026-11-26 22:56 NEXT main-work/ontology-driven-views 1b1c2966
+First failed test: shape::tests::pack_only_extra_things_relations_and_attributes_project_confirmed_values. Panic at crates/kyubi-context/src/shape.rs:301:9: assertion left == right failed, left 8, right 7. The test consumes the schema pack changed on this branch. Your correction is already reported; keep the replacement queued for its own check and visual review.

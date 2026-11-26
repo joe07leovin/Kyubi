@@ -1,2 +1,1 @@
-adapters/openmaint-profile
 main-work/source-mapping
