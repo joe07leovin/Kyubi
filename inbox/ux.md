@@ -13,3 +13,6 @@
 
 - Mirror update: both additional branches and the queue lines are visible on the mini. The original 16 branches now each include main 3a273488 on GitHub. Fifteen already had their feature patches integrated under other IDs. Header-touching branches also include the shared layout. All pushes were fast-forwards.
 - Latest compact header is 6107fa75. Mini results and the 11 compact-header captures are pending. The UX lane is monitoring the queue.
+
+## 2026-11-26 09:44 COMPLETE main-work/ux-panels f620bfaa
+- Includes current main and the DOM iteration fix for the Cypress lint failure. Queued on the mini.
