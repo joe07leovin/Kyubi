@@ -84,3 +84,9 @@
 - Owner instruction recorded: before every COMPLETE, fetch and merge origin/main into the candidate and resolve conflicts; if any owned candidate has a failed mini result, fix it before starting new work. This is a standing gate for this lane, including subsequent identity slices.
 - Fetched origin/main fd78f2da and coord 4abc410a. Both active identity branches ran git merge --no-edit origin/main and reported already up to date; ancestry checks passed. Heads remain identity-verify ff4d3019 and identity-code-flow 64e109b4, clean, already pushed/queued.
 - Current outbox/audit.md has the M2 NEXT but no mini failure or AFFECTED result posted for either identity candidate. Results remain pending, not green. No new task, code, build or laptop test started. Any reported failure takes priority over the remaining identity integration.
+
+
+## 2026-11-26 14:00 UTC START red mini repairs before M2 continuation
+- Read updated coord README and branch-specific NEXTs. Fixing owned reds first: N14 architecture inventory/settings test; N17 Clippy initializer; N18 array chunk lint; N19 exhaustive consumer; both identity branches deprecated atomic API. N15/N16 main conflicts follow; N10/N11 belong to fs-split and will not be touched here.
+- New local-preflight rule supersedes earlier no-laptop-build instruction for fmt/scoped Clippy (and web typecheck/lint/vitest where affected). Runtime Rust tests still go through mini queue, never local; no full-workspace or ignored tests.
+- Enforcing at most two queued branches: N14 and N17 retained first. Other six owned candidates remain recorded/pushed, temporarily held out of queue until capacity opens; nothing is abandoned or marked passed. No new feature branch will start while red results remain.
