@@ -54,6 +54,14 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
   on rows), detail on the right reading the selection. Used: Model (plant tree + machine),
   Rules (rule list + rule), Settings (side menu + section), Home (sites + selected site).
 - **SideMenu**: plain vertical section menu. Used: Settings.
+- **Sections** (owner 2026-11-25, v27 documents-plc.html): a long page's content as a few
+  sections one under another, 32 apart on the spacing scale, one thin rule between them and no
+  box around them; each opens with a heading line (its title with a count on the left, one help
+  sentence on the right). Used: Model › From drawings › a PLC file.
+- **Disclosure** (owner 2026-11-25, v27 documents-plc.html): a section folded under its title
+  line (title with its count, a quieter second count on the right), opened by that line;
+  inside, its own search, the list and a pager. Used: Model › From drawings › a PLC file (All
+  findings).
 
 ## Data display
 - **DataTable**: columns, row state tint (stopped red, late amber), expandable rows (chevron),

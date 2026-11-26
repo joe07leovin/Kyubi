@@ -122,6 +122,9 @@ def main() -> int:
             results.append(step("fmt", ["cargo", "fmt", *fmt_packages, "--check"]))
     else:
         results.append(step("fmt", ["cargo", "fmt", "--all", "--check"]))
+    if any(f.startswith(("tools/seed_ontology/", "ontology/")) or
+           f == "context/dictionary/ont-001.toml" for f in files):
+        results.append(step("seed ontology", [sys.executable, "tools/seed_ontology/check.py"]))
     if packages:
         results.append(step("clippy", ["cargo", "clippy", "--locked", "--all-targets", *packages,
                                        "--", "-D", "warnings"]))
