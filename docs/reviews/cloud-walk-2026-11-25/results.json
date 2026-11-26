@@ -1,0 +1,102 @@
+[
+ {
+  "step": "01-first-run-admin",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "02-first-run-recovery-key",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "03-setup-site-name",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "04-setup-schema-isa95",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "05-source-mqtt-added",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "06-source-browse-all-points",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "07-source-test",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "08-setup-tag-names",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "09-output-postgres-added",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "10-sign",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "11-site-in-values",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "12-site-tags-proposed-levels",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "13-site-tags-placed",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "14-model-names-proposals",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "15-model-names-confirmed",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "16-model-plant-machines",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "17-output-switched-to-plant-model",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "18-site-out-delivered",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "19-postgres-typed-rows",
+  "state": "passed",
+  "error": ""
+ },
+ {
+  "step": "20-postgres-plant-model",
+  "state": "passed",
+  "error": ""
+ }
+]

@@ -36,6 +36,7 @@ More screens (owner 2026-11-20, afternoon):
 | ontology.html | Model · Ontology | the whole ontology: plant, events (observation, anomaly, alarm, batch run), business (batch, ticket, work order, order) and how they connect |
 | types.html | Model · Ontology · equipment kinds | the equipment definitions graph |
 | drawings.html | Model · From drawings | a P&ID read and matched to the live plant; what it adds; confirm |
+| documents-plc.html | Model · From drawings · a PLC file | mock, waiting for the owner (2026-11-25): one PLC program file in three sections: the file and its one action (file it), the machines it describes (fixed columns, Decisions' confidence bar), all findings searchable with backup twins folded; places as "line N" or "POU X, line N", never "page"; synthetic fixture. Pictures: documents-plc.mock-1280x720.png, documents-plc.mock-1366x768.png, documents-plc.mock-all-findings-1280x720.png |
 | learning.html | Learning | learned models (anomaly, classification, forecast): learns from, checked against answers, versions waiting in Decisions |
 | teach.html | Teach something new | Ask, templates, learning packs, bring your own (ONNX, ML platform) |
 | settings.html, settings-git.html | Settings | people and roles, on duty, reach them by (notify adapters); Git sync both ways, changes from Git wait in Decisions |

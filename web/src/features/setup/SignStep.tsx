@@ -34,7 +34,7 @@ export function SignStep({ view, reload, back, onChange }: {
   const known = (connection: DraftConnection) => choices.kind === 'ready'
     ? choices.data.adapters.find((adapter) => adapter.id === connection.adapter && adapter.version === connection.version)
     : undefined;
-  const canCompare = covers && [...draft.sources, ...draft.outputs].every((c) => known(c) !== undefined);
+  const haveAdapterDetails = [...draft.sources, ...draft.outputs].every((c) => known(c) !== undefined);
   const open = STEPS.filter((s) => s !== 'sign' && missing(s, draft) !== '');
   const signed = draft.signed;
   const applied = signed?.ok === true && (draft.changed === null || draft.changed.at_ms <= signed.at_ms);
@@ -108,12 +108,14 @@ export function SignStep({ view, reload, back, onChange }: {
         </div>
       ) : (
         <>
-          {canCompare ? null : <p className="field-problem" role="status">{t.priorUnavailable}</p>}
+          {covers && haveAdapterDetails ? null : <p role="status">
+            {covers ? t.adapterComparisonUnavailable : t.priorUnavailable} {t.signWithoutComparison}
+          </p>}
           <label className="check"><input type="checkbox" checked={reviewed === revision}
             onChange={(event) => { setReviewed(event.target.checked ? revision : null); }} />{t.reviewAcknowledgement}</label>
-          <StepFoot back={back} label={t.sign} disabled={open.length > 0 || !canCompare || reviewed !== revision} busy={edit.busy} problem={edit.problem}
+          <StepFoot back={back} label={t.sign} disabled={open.length > 0 || reviewed !== revision} busy={edit.busy} problem={edit.problem}
             onGo={() => {
-              if (reviewed !== revision || !canCompare) { return; }
+              if (reviewed !== revision) { return; }
               setReviewed(null);
               edit.submit({ edit: 'sign' }, () => undefined);
             }} />
@@ -128,6 +130,9 @@ export function ConnectionReview({ next, previous, adapter }: {
   readonly previous: SetupActiveConnection | undefined;
   readonly adapter: AdapterChoice | undefined;
 }) {
+  if (next.replaces && previous === undefined) {
+    return <p>{t.priorUnavailable}</p>;
+  }
   const fields = adapter?.setup.fields ?? [];
   const oldPoints = new Set(previous?.points ?? []);
   const newPoints = new Set(next.points);

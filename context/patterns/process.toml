@@ -56,6 +56,9 @@ label = "Matches a drawing"
 [[evidence]]
 id = "two-people"
 label = "Two people attest"
+[[evidence]]
+id = "naming-pattern"
+label = "Fits the naming pattern a person confirmed"
 
 [[rungs]]
 id = "fast"

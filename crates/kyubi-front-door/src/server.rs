@@ -650,6 +650,11 @@ fn refusal(error: Error) -> Response {
         }
         Error::Unavailable | Error::AuditUnavailable => StatusCode::SERVICE_UNAVAILABLE,
         Error::InvalidRequest => StatusCode::BAD_REQUEST,
+        Error::Refused(reason) => {
+            // Said to the person and to the log alike: the code and its sentence.
+            tracing::warn!(code = ?reason, "a change was refused: {reason}");
+            StatusCode::BAD_REQUEST
+        }
     };
     (status, axum::Json(crate::wire::error_value(error))).into_response()
 }

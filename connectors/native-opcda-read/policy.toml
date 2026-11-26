@@ -1,0 +1,13 @@
+namespace = "opcda"
+runtime_threads = 2
+frame_bytes = 65536
+timeout_ms = 5000
+poll_ms = 1000
+channels = 4096
+pending = 8192
+# The group's update rate the server is asked for, ms; reads take the server's cache.
+update_ms = 1000
+# Items read in one call, at most.
+items_per_read = 256
+# Items one browse lists.
+browse_items = 20000

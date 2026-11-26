@@ -124,7 +124,9 @@ pub fn passages(
                 (u32::try_from(i + 1).unwrap_or(u32::MAX), text)
             })
             .collect(),
-        Kind::Logbook => {
+        // Programs, register tables and SCADA exports are searched by their lines, as text:
+        // nothing here parses them.
+        Kind::Logbook | Kind::Registers | Kind::Scada | Kind::Plc => {
             let text = std::str::from_utf8(bytes)
                 .map_err(|_| Refused("the logbook is not UTF-8 text".into()))?;
             return Ok(split(

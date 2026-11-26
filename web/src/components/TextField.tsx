@@ -12,7 +12,7 @@ export function TextField({ id, label, value, onChange, name, type = 'text', aut
   readonly onChange?: ((value: string) => void) | undefined;
   /** The field's name in its form (FormData). */
   readonly name?: string | undefined;
-  readonly type?: 'text' | 'password' | undefined;
+  readonly type?: 'text' | 'password' | 'search' | undefined;
   readonly autoComplete?: string | undefined;
   readonly placeholder?: string | undefined;
   /** Why the value was not accepted, in plain words. */

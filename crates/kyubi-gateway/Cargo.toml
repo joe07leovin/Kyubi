@@ -22,6 +22,7 @@ kyubi-wal.workspace = true
 kyubi-fs.workspace = true
 kyubi-process.workspace = true
 kyubi-write-process.workspace = true
+kyubi-lease.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -43,6 +44,8 @@ native-mqtt-in = { path = "../native-mqtt-in" }
 # Test only: the business write test runs the generic HTTP JSON write package.
 native-http-json-write.workspace = true
 rumqttc.workspace = true
+# Test only: the lease walk cuts each box's link to the witness.
+kyubi-lease = { workspace = true, features = ["test-support"] }
 proptest.workspace = true
 tempfile.workspace = true
 

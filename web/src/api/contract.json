@@ -88,6 +88,80 @@
     },
     "resource": "model"
   },
+  "document_file": {
+    "document": {
+      "at_ms": 1800000000000,
+      "bytes": 2400000,
+      "decision": null,
+      "digest": "abababababababababababababababababababababababababababababababab",
+      "findings": [],
+      "kind": "plc",
+      "links": [],
+      "name": "LINE-A-program.xml",
+      "not_shown": 5012,
+      "pages": 0,
+      "proposed": [
+        "machine:DRV-A1",
+        "machine:FPR-A3"
+      ],
+      "version": "abababababababababababababababababababababababababababababababab",
+      "versions": 3
+    },
+    "findings": [
+      {
+        "copies": [
+          "alarmFQ1Bkp"
+        ],
+        "finding": {
+          "how": "plcopen-tc6",
+          "kind": "limit",
+          "page": 454,
+          "place": "ALARMS, line 454",
+          "subject": "alarmFQ1",
+          "sure": "medium",
+          "value": "= 16#0"
+        }
+      }
+    ],
+    "folded": 2506,
+    "machines": [
+      {
+        "explained": 2,
+        "fb_type": "DriveStatusX",
+        "instance": "DRV_A1",
+        "line": 12,
+        "machine": {
+          "children": 0,
+          "class": "drive",
+          "id": "n1",
+          "label": "DRV-A1",
+          "level": "equipment",
+          "measures": 3
+        },
+        "place": "DRIVES, line 12",
+        "tags": [
+          "DRV-A1/speed",
+          "DRV-A1/current"
+        ],
+        "tags_total": 3
+      },
+      {
+        "explained": 0,
+        "fb_type": "FilterSeqX",
+        "instance": "FPR_A3",
+        "line": 3,
+        "machine": null,
+        "place": "FILTER, line 3",
+        "tags": [],
+        "tags_total": 0
+      }
+    ],
+    "machines_not_shown": 0,
+    "matching": 2506,
+    "next": 50,
+    "reader": "plcopen-tc6",
+    "total": 5012
+  },
   "document_upload": {
     "content": "JVBERi0xLjc=",
     "from": "machine:P-101",
@@ -323,6 +397,12 @@
     "unavailable",
     "audit_unavailable"
   ],
+  "failed": {
+    "error": {
+      "refused": "not_placed"
+    },
+    "state": "failed"
+  },
   "flows": {
     "at_ms": 1800000000000,
     "not_tracked": 0,
@@ -606,6 +686,7 @@
         },
         "id": "l1",
         "relation": "feeds",
+        "remove": false,
         "to": {
           "children": 0,
           "class": "tank",
@@ -619,6 +700,13 @@
       }
     ],
     "total": 1
+  },
+  "link_removal": {
+    "from": "n1",
+    "operation": "remove_relationship",
+    "relation": "feeds",
+    "to": "n5",
+    "why": "the line was cut"
   },
   "machines": {
     "page": {
@@ -816,6 +904,13 @@
       "search": "high temperature alarm"
     },
     {
+      "after": 50,
+      "limit": 1,
+      "operation": "document_file",
+      "search": "alarm",
+      "version": "abababababababababababababababababababababababababababababababab"
+    },
+    {
       "operation": "sources"
     },
     {
@@ -886,6 +981,11 @@
     {
       "id": "hot-tank",
       "operation": "rule"
+    },
+    {
+      "from_ms": 1000,
+      "operation": "rule_moment",
+      "to_ms": 61000
     }
   ],
   "readings": {
@@ -930,7 +1030,84 @@
       ],
       "next": "2"
     },
+    "replaying": {
+      "of": 400,
+      "read": 120
+    },
     "total": 2
+  },
+  "reasons": [
+    "pattern_invalid",
+    "level_not_in_schema",
+    "value_not_plain",
+    "not_placed",
+    "required_level_empty",
+    "machine_type_conflict",
+    "place_reused",
+    "name_invalid",
+    "point_not_configured",
+    "value_invalid",
+    "schema_rule",
+    "evidence_unknown",
+    "evidence_too_weak",
+    "evidence_not_seen",
+    "proposal_clash",
+    "name_state",
+    "too_large",
+    "setup_value_invalid",
+    "setup_not_ready",
+    "rule_name_invalid",
+    "rule_state",
+    "rule_cannot_run_here",
+    "rule_tests_fail",
+    "rule_text_invalid",
+    "sites_invalid",
+    "no_site",
+    "too_long",
+    "rule_test_invalid",
+    "rule_names_unknown",
+    "span_invalid",
+    "no_data_keys"
+  ],
+  "refusal": {
+    "code": "required_level_empty",
+    "error": "refused",
+    "message": "A level every tag needs is empty: name a position as it, or give the site's value in set-up."
+  },
+  "register_change": {
+    "candidate": {
+      "digest": "abababababababababababababababababababababababababababababababab",
+      "id": "registers.change.abababababababababababababababababababababababababababababababab.3"
+    },
+    "register": {
+      "name": "Voltage L1-N",
+      "point": "input/0/float32/ABCD unit V"
+    },
+    "resource": "model"
+  },
+  "register_map": {
+    "more": 0,
+    "packs": [
+      "EXAMPLE-EM3"
+    ],
+    "proposals": [
+      {
+        "document": "EXAMPLE-EM3 registers.xlsx",
+        "id": "abababababababababababababababababababababababababababababababab.3",
+        "name": "Voltage L1-N",
+        "place": "sheet EXAMPLE, row 3",
+        "point": "input/0/float32/CDAB unit V",
+        "reading": {
+          "address": "1/input/0/float32/CDAB",
+          "at_ms": 1800000000000,
+          "quality": "good",
+          "source": "EXAMPLE-meter",
+          "unit": "V",
+          "value": "230.1"
+        },
+        "state": "proposed"
+      }
+    ]
   },
   "relationships": {
     "has_part": [
@@ -947,6 +1124,10 @@
     "is_a": [
       "centrifugal pump",
       "pump"
+    ],
+    "kinds": [
+      "centrifugal pump",
+      "tank"
     ],
     "link_kinds": [
       {
@@ -978,6 +1159,24 @@
       "level": "equipment",
       "measures": 1
     },
+    "outputs": [
+      {
+        "id": "plant-db",
+        "kind_views": [
+          [
+            "centrifugal pump",
+            "plant_kind_centrifugal_pump"
+          ],
+          [
+            "tank",
+            "plant_kind_tank"
+          ]
+        ],
+        "layout": "context",
+        "register": "plant_point_register",
+        "table": "plant"
+      }
+    ],
     "part_of": [
       {
         "children": 0,
@@ -1134,6 +1333,50 @@
         "this_site": true
       }
     ],
+    "tests": [
+      {
+        "case": {
+          "expect": "fires",
+          "name": "night shift overheat",
+          "readings": [
+            {
+              "adapter": "modbus",
+              "address": "40001",
+              "at_ms": 1000,
+              "device": "tank-plc",
+              "encoding": "f32be",
+              "value": "82.5"
+            }
+          ],
+          "why": "TK-201 ran hot on 12 March and nobody was told"
+        },
+        "fired_at_ms": [
+          1000
+        ],
+        "note": null,
+        "outcome": "passed"
+      },
+      {
+        "case": {
+          "expect": "quiet",
+          "name": "night shift overheat",
+          "readings": [
+            {
+              "adapter": "modbus",
+              "address": "40001",
+              "at_ms": 1000,
+              "device": "tank-plc",
+              "encoding": "f32be",
+              "value": "82.5"
+            }
+          ],
+          "why": "TK-201 ran hot on 12 March and nobody was told"
+        },
+        "fired_at_ms": [],
+        "note": "the site's model is not in the readings Kyubi keeps yet",
+        "outcome": "not_run"
+      }
+    ],
     "then": [
       {
         "detail": "TK-201 temperature",
@@ -1211,8 +1454,42 @@
       "sites": [
         "Dublin bottling"
       ]
+    },
+    {
+      "change": "tests",
+      "tests": [
+        {
+          "expect": "fires",
+          "name": "night shift overheat",
+          "readings": [
+            {
+              "adapter": "modbus",
+              "address": "40001",
+              "at_ms": 1000,
+              "device": "tank-plc",
+              "encoding": "f32be",
+              "value": "82.5"
+            }
+          ],
+          "why": "TK-201 ran hot on 12 March and nobody was told"
+        }
+      ],
+      "version": 2
     }
   ],
+  "rule_moment": {
+    "readings": [
+      {
+        "adapter": "modbus",
+        "address": "40001",
+        "at_ms": 1000,
+        "device": "tank-plc",
+        "encoding": "f32be",
+        "value": "82.5"
+      }
+    ],
+    "truncated": true
+  },
   "rules": {
     "items": [
       {
@@ -1548,6 +1825,13 @@
           ]
         },
         "recommended": true,
+        "site_levels": [
+          {
+            "field": "enterprise",
+            "label": "Enterprise",
+            "required": true
+          }
+        ],
         "title": "ISA-95"
       }
     ],
@@ -1603,6 +1887,7 @@
         "parts": {},
         "schema": null,
         "signed": null,
+        "site_levels": {},
         "site_name": null,
         "sources": [],
         "stack": [],
@@ -1641,6 +1926,9 @@
           "cause": "Workspace changed during testing; review again",
           "ok": false
         },
+        "site_levels": {
+          "enterprise": "Example Group"
+        },
         "site_name": "Cork packaging",
         "sources": [
           {
@@ -1678,6 +1966,7 @@
             "test": {
               "at_ms": 3,
               "cause": "connect failed",
+              "field": "endpoint",
               "ok": false,
               "preview": [
                 {
@@ -1722,6 +2011,11 @@
     {
       "edit": "schema",
       "pack": "isa95"
+    },
+    {
+      "edit": "site_level",
+      "level": "enterprise",
+      "value": "Example Group"
     },
     {
       "edit": "schema_upload",
@@ -2038,6 +2332,12 @@
     ],
     "listed": 1240,
     "misfit": 42,
+    "missing": [
+      {
+        "column": "unit",
+        "header": "Process unit"
+      }
+    ],
     "pattern": {
       "positions": [
         {
@@ -2077,12 +2377,18 @@
       {
         "distinct": 1,
         "not_shown": 0,
+        "proposal": {
+          "confidence": "medium",
+          "reason": "few values (1): an area",
+          "role": "area"
+        },
         "role": "area",
         "typed": false,
         "values": [
           {
             "count": 298,
             "meaning": "Packing 2",
+            "measure": null,
             "unit": null,
             "value": "PK2"
           }
@@ -2091,12 +2397,14 @@
       {
         "distinct": 186,
         "not_shown": 3,
+        "proposal": null,
         "role": "equipment",
         "typed": true,
         "values": [
           {
             "count": 64,
             "meaning": "Pump",
+            "measure": null,
             "unit": null,
             "value": "P"
           }
@@ -2105,12 +2413,22 @@
       {
         "distinct": 9,
         "not_shown": 0,
+        "proposal": {
+          "confidence": "high",
+          "reason": "the last part of every name: what is measured",
+          "role": "signal"
+        },
         "role": "signal",
         "typed": false,
         "values": [
           {
             "count": 120,
             "meaning": "speed",
+            "measure": {
+              "measure": "speed",
+              "reason": "the dictionary reads speed",
+              "unit": "rpm"
+            },
             "unit": "rpm",
             "value": "SPD"
           }
@@ -2280,6 +2598,10 @@
           ],
           "look_alikes": 4,
           "machine": "Press 1",
+          "missing": [
+            "Area",
+            "Process unit"
+          ],
           "name": "TT101_PV",
           "problems": [
             "`area`: required value is empty"
@@ -2295,7 +2617,8 @@
             "address": "D:100",
             "device": "press-1"
           },
-          "unknown": ""
+          "unknown": "",
+          "unmatched": "GAA5"
         }
       ],
       "next": null

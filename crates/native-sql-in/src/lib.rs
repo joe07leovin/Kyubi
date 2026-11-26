@@ -4,12 +4,13 @@
 //! and every statement is parsed and checked before it runs.
 pub mod catalogue;
 pub mod db;
+pub mod pool;
 pub mod position;
 pub mod profile;
 pub mod statement;
 
 use async_trait::async_trait;
-use db::{Database, Kind, Table};
+use db::{Kind, Table};
 use kyubi_adapter_contract::{
     adapter_capabilities::{DiscoveredChannel, DiscoveryHints},
     adapter_source::*,
@@ -20,6 +21,7 @@ use kyubi_credentials::CredentialValues;
 use kyubi_plant_source::{Documents, Driver};
 use profile::{Dialect, Limits, Plan, Profile, Refused};
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
 
 /// Package-owned forms, limits and compatibility.
 pub static DOCUMENTS: Documents = Documents {
@@ -397,7 +399,7 @@ type Things = BTreeMap<String, (String, Option<(String, String)>)>;
 
 /// One open source.
 pub struct Peer {
-    db: Box<dyn Database>,
+    pool: pool::Pool,
     settings: Settings,
     /// Positions wholly delivered before the current poll.
     committed: position::Position,
@@ -434,10 +436,16 @@ impl Peer {
         let timeout = self.timeout;
         let begin = self.settings.dialect.begin.clone();
         let end = self.settings.dialect.end.clone();
+        let pool = &mut self.pool;
+        // A lease not given back (a failed begin or rollback, a timeout) closes its connection.
         let work = async {
-            self.db.run(&begin).await.map_err(fail)?;
-            let table = self.db.table(sql, rows).await;
-            self.db.run(&end).await.map_err(fail)?;
+            let mut lease = pool.take().await.map_err(fail)?;
+            lease.session().run(&begin).await.map_err(fail)?;
+            let table = lease.session().table(sql, rows).await;
+            // The transaction is rolled back whatever the read gave; a session that cannot
+            // roll back is not trusted again.
+            lease.session().run(&end).await.map_err(fail)?;
+            pool.give_back(lease);
             table.map_err(fail)
         };
         tokio::time::timeout(timeout, work).await.map_err(|_| {
@@ -882,22 +890,35 @@ impl Peer {
         let port = setting(s, "port")?
             .parse()
             .map_err(|_| said(SourceFailure::Configuration, "Port is not a port number"))?;
-        let target = db::Target {
-            host: setting(s, "host")?,
+        let server = pool::Server {
+            host: setting(s, "host")?.to_owned(),
             port,
-            database: setting(s, "database")?,
+            database: setting(s, "database")?.to_owned(),
             tls,
             timeout,
         };
-        let db = db::open(&settings.dialect, &target, c).await.map_err(|e| {
+        let limits = &settings.limits;
+        let mut pool = pool::Pool::new(
+            settings.dialect.clone(),
+            server,
+            c.clone(),
+            pool::PoolLimits {
+                size: limits.pool_size,
+                idle: Duration::from_secs(limits.pool_idle_s),
+                lifetime: Duration::from_secs(limits.pool_lifetime_s),
+            },
+        );
+        // The first session proves the login and that the session is read only.
+        let first = pool.take().await.map_err(|e| {
             let failure = match e {
                 db::DbError::NotReadOnly(_) => SourceFailure::Configuration,
                 _ => SourceFailure::Unreachable,
             };
             said(failure, &e.to_string())
         })?;
+        pool.give_back(first);
         let mut peer = Self {
-            db,
+            pool,
             settings,
             committed: position::Position {
                 v: 1,
