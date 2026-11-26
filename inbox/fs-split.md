@@ -90,3 +90,11 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
     - honest and dishonest answers: 20/20, 2.989s
     - slow or killed renewal and write expiry: 20/20, 13.258s
 - Windows cargo check passed for all kyubi-lease targets and features. The branch includes origin/main 33e508d5. The combined train is still running; its overall AFFECTED result is pending.
+
+## 2026-11-26 12:05 PUSHED main-work/fs-split 7fa6b527
+- AFFECTED RUN FAILED: base origin/main, 138 crates, head 97924339
+- The combined train's failing test was filesystem_exports_only_file_operations_and_their_types. First panic at crates/kyubi-connectors/tests/architecture/file_surface.rs:67:17, "lease_stress has no path argument". The three callers now pass the lock path directly to the stress fixture, which gives that path to every lock attempt. The architecture rule is unchanged.
+- Queued on the mini. Windows compile check is running.
+
+## 2026-11-26 12:05 BLOCKED main-work/lease-deadline-under-load 4e98de59 combined result
+- The individual fallback exited 1 before any tests ran. Cargo metadata --format-version 1 --no-deps --locked returned 101. The captured traceback omits Cargo's stderr; no AFFECTED line was produced. The three passing lease cases from the parallel train are recorded above. The overall branch result remains unverified.
