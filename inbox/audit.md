@@ -90,3 +90,9 @@
 - Read updated coord README and branch-specific NEXTs. Fixing owned reds first: N14 architecture inventory/settings test; N17 Clippy initializer; N18 array chunk lint; N19 exhaustive consumer; both identity branches deprecated atomic API. N15/N16 main conflicts follow; N10/N11 belong to fs-split and will not be touched here.
 - New local-preflight rule supersedes earlier no-laptop-build instruction for fmt/scoped Clippy (and web typecheck/lint/vitest where affected). Runtime Rust tests still go through mini queue, never local; no full-workspace or ignored tests.
 - Enforcing at most two queued branches: N14 and N17 retained first. Other six owned candidates remain recorded/pushed, temporarily held out of queue until capacity opens; nothing is abandoned or marked passed. No new feature branch will start while red results remain.
+
+
+## 2026-11-26 14:08 UTC COMPLETE main-work/audit-n14 871aeee1
+- Fixed both exact red mini failures: removed fetch.rs from shrinking PLAIN_WRITES inventory after its storage move; unknown-field rejection fixture now inserts its absent TOML key instead of panicking in index assignment. Rejection assertions and production behavior unchanged.
+- Merged origin/main 23f2d429, no conflicts. Local preflight PASS: pinned fmt for host/connectors; Clippy --locked --all-targets -p kyubi-host -p kyubi-connectors -- -D warnings finished successfully in 5m16s. One existing target, two jobs, incremental off; no runtime Rust tests on laptop.
+- queued on the mini for fresh runtime/architecture proof. Current queue is only N14 + N17. Mini pass is not yet claimed; other red repairs continue before any new M2 feature work.
