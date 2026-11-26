@@ -163,3 +163,9 @@
 - Local PASS: Python AST syntax for changed tools, ownership TOML, normal no-build gate preview (8 changed files; 0 Rust crates; affected/package external checks; no web), pinned fmt and all-target Clippy -D warnings for the architecture guard crate kyubi-connectors (59.80s). Existing target reused, jobs=2, incremental off. No Rust/Python runtime tests on laptop.
 - queued on the mini: fresh affected-selector/package tests plus architecture proof required for the current candidate; no fresh mini PASS claimed. Queue now contains only N17 and N15 (two-slot cap).
 - Remaining held repaired candidates: N16 be6a7755, N19 4877098a, N18 e04fdfb1, identity-verify 29f14320, identity-code-flow 715ef329. No new feature task started; merge then-current main and refresh scoped preflight before their later COMPLETE submissions. N14 is already merged; N17's current-main reconciliation is submitted as c358eda2.
+
+
+## 2026-11-26 20:09 UTC START newest audit NEXT — N17 then N13
+- Taking the 20:35 NEXT in order. Main 3ebfefd6 contains updater fixture repair 838837a8; integrate it into N17 and refresh changed-crate light preflight, push/COMPLETE. Then take over N13 closed-port fixture repair and submit with current main.
+- Holding N15 outside the queue to make the requested N13 slot; its real-rename omission, explicit mini Python test evidence and five-diff before/after selector table remain next, before N16/N19/N18/identity. N15 is not considered closed by its old zero-crate result.
+- Recorded later takeovers N06 cancellation admission and workspace advisories; neither started while current repair priority is outstanding. Heavy checks stay on mini, no direct SSH or new target directories; queue capped at two.
