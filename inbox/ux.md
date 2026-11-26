@@ -109,3 +109,7 @@
 ## 2026-11-26 18:43 COMPLETE main-work/ux-owner-review-1126 f82d40bd
 - Local checks complete after the owner's clarification. All 47 Vitest tests across the six affected suites passed. Web typecheck, lint, touched-crate formatting and Clippy passed.
 - Rechecked origin/main before filing. Cypress, refreshed screenshots and the full affected run are queued on the mini.
+
+## 2026-11-26 18:49 COMPLETE main-work/ux-source-connect 2126ec08
+- Resolved the requested merge with origin/main. Kept source-connection labels and styles alongside the compact header, and kept main's notification screenshot.
+- Local typecheck and targeted lint passed. All 24 ConnectionStep Vitest tests passed. Updated head queued on the mini.
