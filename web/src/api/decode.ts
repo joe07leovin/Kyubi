@@ -75,6 +75,7 @@ import type { SiteLevelChoice, DraftCertificate,
   RuleSignal,
   KindRuleView,
   ModelTableView,
+  KindProposalsView,
   RelationshipsView,
   ModelOutputView,
   LinkKindView,
@@ -380,7 +381,7 @@ export const nameGroupsView = object<NameGroupsView>({
   sure: nameGroup,
   likely: list(nameGroup),
   likely_not_shown: count,
-  unknown: list(object<UnknownName>({ tag: tagRef, name: text, machine: text, machine_tags: count, reason: text })),
+  unknown: list(object<UnknownName>({ missing: (value, path) => value === undefined ? [] : list(text)(value, path), tag: tagRef, name: text, machine: text, machine_tags: count, reason: text })),
   unknown_total: count,
 });
 
@@ -543,7 +544,10 @@ export const learningView = object<LearningView>({
   view: text,
   packs: list(object<LearningPackView>({
     id: text, label: text, description: text, kind: oneOf(learningKinds), inputs: list(text), state: nullable(text), target: nullable(text),
-    ranges: list(object<LearnedRange>({ input: text, state: count, count, mean: count, spread: count, low: count, high: count })),
+    ranges: list(object<LearnedRange>({ display: nullable(object<NonNullable<LearnedRange['display']>>({
+      unit: nullable(text), state_label: nullable(text),
+      outside: list(object({ seq: count, at_ms: count, value: count })),
+    })), input: text, state: count, count, mean: count, spread: count, low: count, high: count })),
     outside: count,
     curve: nullable(object<LearnedCurve>({ a: count, b: count, c: count, r2: count, samples: count, bins: list(curveBin) })),
     samples: count,
@@ -662,11 +666,13 @@ const linkProposalView = object<LinkProposalView>({ id: text, from: plantNode, r
 export const linkProposalsView = object<LinkProposalsView>({ items: list(linkProposalView), total: count, digest: text });
 export const linkDraftView = object<LinkDraftView>({ from: plantNode, relation: text, word: text, to: plantNode });
 const modelOutputView = object<ModelOutputView>({ id: text, table: nullable(text), layout: text, register: nullable(text), kind_views: list(pairOfText) });
+export const kindProposalsView = object<KindProposalsView>({ total: count, items: list(pairOfText) });
+const optionalTerms: Decoder<readonly string[]> = (value, path) => value === undefined ? [] : list(text)(value, path);
 export const relationshipsView = object<RelationshipsView>({
   machine: plantNode, schema: text, is_a: list(text), part_of: list(plantNode), has_part: list(plantNode), has_part_not_shown: count,
   links_out: list(linkedNode), links_in: list(linkedNode), link_kinds: list(linkKindView), proposed: list(linkProposalView),
   rules: list(kindRuleView), tables: list(modelTableView),
-  kinds: list(text), outputs: list(modelOutputView),
+  broader: optionalTerms, evidenced_kinds: optionalTerms, kinds: list(text), outputs: list(modelOutputView),
 });
 export const measuresView = object<MeasuresView>({ machine: nullable(machineView), view: text, node: plantNode, parent: nullable(plantNode), total: count, page: page(measureView) });
 

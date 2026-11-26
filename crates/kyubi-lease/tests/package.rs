@@ -14,6 +14,8 @@ use kyubi_lease::package::{PackageSettings, PackageWitness};
 use kyubi_lease::{Holder, Renewal, Timing};
 use kyubi_lease_contract::{Witness, WitnessError};
 
+// Every iteration must pass on its first attempt with a fresh fixture.
+const RUNS: usize = 20;
 const CALL: Duration = Duration::from_millis(500);
 
 /// The fixture package and its SHA-256, built once for this test binary.
@@ -62,18 +64,28 @@ fn timing() -> Timing {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_honest_package_answers_and_a_dishonest_one_is_never_believed() {
+    for _ in 0..RUNS {
+        check_answers().await;
+    }
+}
+
+async fn check_answers() {
     assert!(
-        matches!(witness("honest").acquire("box-a", Duration::from_secs(9)).await.unwrap(), kyubi_lease_contract::Answer::Granted(l) if l.generation == 1)
+        matches!(witness("honest").ready_for_test().await.unwrap().acquire("box-a", Duration::from_secs(9)).await.unwrap(), kyubi_lease_contract::Answer::Granted(l) if l.generation == 1)
     );
     // Not the pinned executable: refused before it starts.
     let unpinned = pinned("honest", fixture().0.clone(), "0".repeat(64));
     assert!(
-        matches!(unpinned.read().await, Err(WitnessError::Refused(w)) if w.contains("not the pinned one"))
+        matches!(unpinned.ready_for_test().await, Err(WitnessError::Refused(w)) if w.contains("not the pinned one"))
     );
     // Another place than the settings name, an answer to another request, a frame larger
     // than the limit (no newline within it), garbage: never believed.
-    for mode in ["elsewhere", "other-id", "huge", "garbage"] {
-        let read = witness(mode).read().await;
+    assert!(matches!(
+        witness("elsewhere").ready_for_test().await,
+        Err(WitnessError::Contract(_))
+    ));
+    for mode in ["other-id", "huge", "garbage"] {
+        let read = witness(mode).ready_for_test().await.unwrap().read().await;
         assert!(
             matches!(read, Err(WitnessError::Contract(_))),
             "{mode}: {read:?}"
@@ -83,9 +95,15 @@ async fn an_honest_package_answers_and_a_dishonest_one_is_never_believed() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_slow_or_killed_package_ends_the_call_in_time_and_the_box_stops_writing() {
+    for _ in 0..RUNS {
+        check_write_deadline().await;
+    }
+}
+
+async fn check_write_deadline() {
     // Grants once, then never answers again; grants once, then dies mid-request.
     for mode in ["slow", "killed"] {
-        let w = witness(mode);
+        let w = witness(mode).ready_for_test().await.unwrap();
         let mut holder = Holder::new("box-a", timing());
         let sent = Instant::now();
         assert_eq!(holder.renew(&w, true, sent).await, Renewal::Holds(1));
@@ -102,11 +120,13 @@ async fn a_slow_or_killed_package_ends_the_call_in_time_and_the_box_stops_writin
             asked.elapsed()
         );
         // The last grant runs out on its own: no write after ttl - margin, whatever the package.
+        let stop = sent + (timing().ttl - timing().margin);
         assert_eq!(
-            holder.may_write(sent + Duration::from_millis(2_200)),
-            None,
+            holder.may_write(stop - Duration::from_nanos(1)),
+            Some(1),
             "{mode}"
         );
+        assert_eq!(holder.may_write(stop), None, "{mode}");
         // The next call starts the package again (it grants once more, then fails again).
         assert!(matches!(
             holder.renew(&w, true, Instant::now()).await,
@@ -117,7 +137,13 @@ async fn a_slow_or_killed_package_ends_the_call_in_time_and_the_box_stops_writin
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_package_that_goes_back_a_generation_is_not_believed() {
-    let w = witness("backwards");
+    for _ in 0..RUNS {
+        check_generation().await;
+    }
+}
+
+async fn check_generation() {
+    let w = witness("backwards").ready_for_test().await.unwrap();
     let mut holder = Holder::new("box-a", timing());
     assert_eq!(
         holder.renew(&w, true, Instant::now()).await,

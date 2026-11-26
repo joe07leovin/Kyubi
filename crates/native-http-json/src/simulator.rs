@@ -15,7 +15,7 @@ const RECORDS: &str = "@@KYUBI-SIMULATED-RECORDS@@";
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Shape {
-    /// Path below the address where the endpoint starts, e.g. `maximo/`.
+    /// Path below the address where the endpoint starts, e.g. `api/`.
     #[serde(default)]
     pub base: String,
     /// Status of a data request with missing or wrong credentials.

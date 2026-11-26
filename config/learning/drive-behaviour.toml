@@ -6,6 +6,7 @@ description = "Normal or not, per operating state: frequency and current of each
 kind = "normal-range"
 inputs = ["frequency", "current"]
 state = "state"
+state_labels = ["Stopped", "Running"]
 
 [settings]
 state_above = 0.5

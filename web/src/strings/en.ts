@@ -95,6 +95,8 @@ const unknownWhy: Readonly<Record<string, string>> = { no_clue: 'Unknown: nothin
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
 
+const placementFields: Readonly<Record<string, string>> = { machine: 'a machine', area: 'an area' };
+
 export const en = {
   changePartial: (completed: number, total: number) => `${count(completed)} of ${count(total)} changes were saved. The remaining changes stopped. Check the current changes before continuing.`,
   unsaved: {
@@ -102,6 +104,7 @@ export const en = {
     discard: 'Discard your unsaved changes?',
   },
   notifications: {
+    summary: (faults: number, warnings: number) => `${count(faults)} ${faults === 1 ? 'fault' : 'faults'}, ${count(warnings)} ${warnings === 1 ? 'warning' : 'warnings'}`,
     newFault: 'New fault', dismissToast: 'Dismiss fault notification',
     resize: 'Resize side panel', attach: 'Attach a file',
     openDraft: 'Open the draft', ruleExample: 'Alarm when tank 301 level drops below 20 %',
@@ -212,6 +215,7 @@ export const en = {
   },
   // The v27 frame and screens (owner 2026-11-20): little text, labels, values and one action.
   shell: {
+    connection: { live: 'Live', stale: 'Old readings', offline: 'Offline' },
     brand: 'Kyubi', home: 'Kyubi, all sites', crumb: 'Where you are', box: 'This box',
     decisions: (n: number) => `${plural(n, 'decision', 'decisions')} waiting`,
   },
@@ -333,8 +337,8 @@ export const en = {
     /** Model › From drawings › a PLC file (v27 documents-plc.html). */
     file: {
       back: 'All documents',
-      meta: (size: number, version: number, versions: number) => `One file, no pages · ${bytes(size)} · version ${count(version)} of ${count(versions)} · read by the PLC export reader`,
-      unfiled: 'Nothing is filed until you say so.',
+      meta: (size: number, version: number, versions: number) => `${bytes(size)} · version ${count(version)} of ${count(versions)} · read by the PLC export reader`,
+      unfiled: 'Nothing filed yet',
       fileTo: (targets: readonly string[]) => `File to ${andList(targets)}`,
       nowhere: 'Kyubi proposes nowhere to file it yet: no machine it names is in the plant.',
       filed: (by: string) => `Filed by ${by}`,
@@ -508,10 +512,11 @@ export const en = {
     rowLine: (kind: string, inputs: readonly string[]) => `${kind} · ${inputs.join(', ')}`,
     head: (kind: string) => `Learned · ${kind} · on this box`,
     learnsFrom: 'Learns from', signals: 'Signals', target: 'Predicts', state: 'Operating state from', readings: 'Readings seen',
-    readingsOf: (n: number) => count(n),
+    readingsOf: (n: number) => plural(n, 'reading', 'readings'),
     checked: 'Checked against', outside: 'Outside their band', outsideOf: (n: number) => plural(n, 'reading', 'readings'),
     ranges: 'Normal range per state', rangeColumns: { input: 'Signal', state: 'State', mean: 'Mean ± spread', band: 'Lowest to highest', readings: 'Readings' },
-    stateWord: (n: number) => (n === 0 ? 'stopped (0)' : `running (${count(n)})`),
+    unlabelledState: 'State not labelled', noRangeUnit: 'Unit not mapped', observed: 'Observed minimum to maximum',
+    outsideTitle: 'Readings outside the learned band', outsideRecent: (n: number, total: number) => `Showing ${count(n)} of ${count(total)} readings`,
     meanSpread: (mean: number, spread: number) => `${figure(mean)} ± ${figure(spread)}`,
     band: (low: number, high: number) => `${figure(low)} to ${figure(high)}`,
     noRanges: 'No range yet: each state needs its warm-up readings first.',
@@ -538,6 +543,7 @@ export const en = {
   },
   decisions: {
     writeWaiting: 'Writes waiting for approval', reviewWrite: 'Review write',
+    proposedTag: 'Tag awaiting kind review', observedField: 'Vocabulary field',
     filters: 'What to decide', all: 'All', kinds: { names: 'Names', rules: 'Rules', relationships: 'Relationships', ontology: 'Ontology', writes: 'Writes', learning: 'Learning' },
     columns: { what: 'What', proposes: 'Kyubi proposes', sure: 'Sure', action: 'Your answer' },
     names: 'Names', noMachine: 'No machine yet', notSure: 'not sure',
@@ -567,6 +573,9 @@ export const en = {
   setup: {
     savedRevision: 'Saved draft revision', activeRevision: 'Active collection revision',
     noPriorConnection: 'No active connection is being replaced.',
+    sourceUnchanged: 'Nothing was changed on the live site.',
+    sourceSelection: (points: number, groups: number) => `${count(points)} ${points === 1 ? 'point' : 'points'} from ${count(groups)} ${groups === 1 ? 'group' : 'groups'}`,
+    sourceAdvanced: (n: number) => `Advanced (${count(n)}) · defaults from the package`,
     priorUnavailable: 'Comparison not available. Kyubi could not read the active settings.',
     reviewTest: (at: string) => ` · Tested ${at}`, reviewDetails: 'Settings and point changes',
     reviewReplaces: (adapter: string) => `Replaces the active ${adapter} connection.`,
@@ -607,16 +616,19 @@ export const en = {
     notTested: 'Not tested', reading: 'Read a sample', refusedTest: 'Did not answer', checked: 'Settings checked',
     settingsOf: (id: string) => `Settings of ${id}`,
     save: 'Save settings', saved: 'Saved.',
-    secretKept: (by: string, at: string) => `In the secret store, changed ${at} by ${by}`,
+    secretKept: (by: string, at: string) => `Stored · by ${by}, ${at}`,
     secretNone: 'Goes straight into the secret store; never shown again.',
     keepSecret: 'Store', changeSecret: 'Change', removeSecret: 'Remove',
     unit: (unit: string, min: number, max: number) => `${unit === '' ? '' : `${unit}, `}${count(min)} to ${count(max)}`,
     yes: 'Yes', no: 'No',
-    test: 'Test', testing: 'Testing…', testHelp: 'Reads a sample. Never writes.',
+    test: 'Connect', reconnectSource: 'Connect again', testing: 'Testing…', testHelp: 'Reads a sample. Never writes.',
     check: 'Check settings', checking: 'Checking…', checkHelp: 'Checks the settings. Sends nothing.',
-    testOk: (at: string) => `Read a sample at ${at}.`,
+    testOk: (at: string) => `Connected · last test reading ${at}.`,
     checkOk: (at: string) => `Settings valid at ${at}; it sends once you sign.`,
-    testFailed: (at: string, cause: string) => `No sample at ${at}: ${cause}`,
+    testFailed: (at: string, cause: string) => {
+      const reason = cause.trim();
+      return reason === '' ? `No sample at ${at}.` : `No sample at ${at}: ${reason}${/[.!?]$/u.test(reason) ? '' : '.'}`;
+    },
     browse: 'Choose points', browsing: 'Browsing…', browseHelp: 'Asks the source what it has. Reads only.',
     noneFound: 'Browse found no points yet.',
     connecting: 'Starting the adapter and connecting…',
@@ -988,6 +1000,9 @@ export const en = {
     machineTabs: { now: 'Now', documents: 'Documents', history: 'History', unavailable: 'Not available in this version', signals: (n: number) => `Signals ${count(n)}`, relationships: 'Relationships' }, machineSections: 'About this machine',
     rel: {
       remove: 'Remove relationship',
+      removeLink: (link: string) => `Remove ${link}`,
+      removeWhy: 'Why remove this relationship?', cancelRemoval: 'Cancel',
+      removalWaiting: 'Removal requested. It is waiting for a decision.',
       around: (machine: string) => `Around ${machine}`,
       legend: 'Solid lines are in the confirmed model. Dashed: the kind should have it, but no signal was found.',
       inWords: 'In words', isA: 'is a', partOf: 'part of', hasPart: 'has part', mustHave: 'must have',
@@ -1011,6 +1026,7 @@ export const en = {
       database: 'In the database',
       table: (entity: string, columns: readonly string[]) => `${entity}(${columns.join(', ')})`,
       refers: (column: string, entity: string) => `${column} → ${entity}`,
+      broader: 'Broader classes', evidencedKinds: 'Kinds matched by site tags',
       databaseHelp: 'Written by any SQL output using the model layout; history kept as that output chooses.',
     },
     context: 'Context',
@@ -1088,6 +1104,11 @@ export const en = {
       toName: (n: number) => `${String(n)} to name`,
       becomes: (name: string) => `\u2192 ${name}`,
       machineLine: (machine: string, n: number) => `${machine === '' ? 'No machine yet' : machine} · ${String(n)} to name`,
+      historyOptions: 'Historical readings',
+      needsPlacement: (fields: readonly string[]) => `Needs ${new Intl.ListFormat('en', { type: 'conjunction' }).format(fields.map((field) => placementFields[field.toLowerCase()] ?? field.toLowerCase()))}`,
+      checkPlacement: 'Check name and placement',
+      example: (source: string, target: string) => `${source} → ${target}`,
+      previewCount: (shown: number, total: number) => shown === total ? `Show ${count(total)}` : `Preview ${count(shown)} of ${count(total)}`,
       fixPast: 'Fix the past too',
       fixPastFrom: 'From',
       fixPastHelp: 'Outputs that can rewrite their rows do; the others receive a correction record from that time.',

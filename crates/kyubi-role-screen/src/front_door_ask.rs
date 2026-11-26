@@ -21,6 +21,7 @@ struct Entry {
 
 /// The drafts of this front door.
 pub(crate) struct AskJobs {
+    pub(crate) vocabulary: Option<kyubi_collector::site_vocabulary::Vocabulary>,
     config: PathBuf,
     credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
     drafts: Arc<Mutex<BTreeMap<String, Entry>>>,
@@ -50,6 +51,7 @@ impl AskJobs {
         definitions: Arc<kyubi_collector::definitions_log::Writing>,
     ) -> Self {
         Self {
+            vocabulary: None,
             definitions,
             config,
             credentials,
@@ -205,7 +207,22 @@ impl api::AskRules for AskJobs {
             Some(port) => port.clone(),
             None => return Err(api::Error::Unsupported),
         };
-        let documents = self.documents(sentence.attachments).await?;
+        let mut documents = self.documents(sentence.attachments).await?;
+        if let Some(site) = self.vocabulary.clone() {
+            let limit = screens.page_items.get();
+            let question = text.clone();
+            let terms = tokio::task::spawn_blocking(move || site.for_question(&question, limit))
+                .await
+                .map_err(|_| api::Error::Unavailable)?
+                .map_err(|_| api::Error::Unavailable)?;
+            if !terms.is_empty() {
+                documents.push(kyubi_base::role::AskDocument {
+                    name: "site-vocabulary.json".into(),
+                    media_type: "application/json".into(),
+                    text: serde_json::to_string(&terms).map_err(|_| api::Error::Unavailable)?,
+                });
+            }
+        }
         let id = format!("ask-{}", self.next.fetch_add(1, Ordering::Relaxed));
         {
             let mut drafts = self.drafts.lock().map_err(|_| api::Error::Unavailable)?;

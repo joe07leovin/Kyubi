@@ -266,7 +266,7 @@ export interface NameGroup {
   readonly digest: string;
 }
 
-export interface UnknownName { readonly tag: TagRef; readonly name: string; readonly machine: string; readonly machine_tags: number; readonly reason: string }
+export interface UnknownName { readonly missing?: readonly string[]; readonly tag: TagRef; readonly name: string; readonly machine: string; readonly machine_tags: number; readonly reason: string }
 
 export interface NameGroupsView {
   readonly view: string;
@@ -291,6 +291,7 @@ export type LookQuery =
   | ({ readonly operation: 'machines' } & PageRequest)
   | ({ readonly operation: 'measures'; readonly parent: string } & PageRequest)
   | { readonly operation: 'relationships'; readonly machine: string }
+  | { readonly operation: 'kind_proposals' }
   | { readonly operation: 'link_proposals' }
   | { readonly operation: 'link_draft'; readonly sentence: string }
   | { readonly operation: 'rule_moment'; readonly from_ms: number; readonly to_ms: number }
@@ -562,7 +563,11 @@ export type RelationshipChange =
   | { readonly operation: 'propose_relationship'; readonly from: string; readonly relation: string; readonly to: string; readonly why: string }
   | { readonly operation: 'remove_relationship'; readonly from: string; readonly relation: string; readonly to: string; readonly why: string }
   | { readonly operation: 'decide_relationship'; readonly proposal: string; readonly approve: boolean };
+export interface KindProposalsView { readonly total: number; readonly items: readonly (readonly [string, string])[] }
+
 export interface RelationshipsView {
+  readonly broader?: readonly string[];
+  readonly evidenced_kinds?: readonly string[];
   readonly machine: PlantNode;
   readonly schema: string;
   readonly is_a: readonly string[];
@@ -633,7 +638,12 @@ export interface ProgramMachineView { readonly instance: string; readonly fb_typ
 export interface DocumentFileView { readonly document: DocumentView; readonly reader: string; readonly machines: readonly ProgramMachineView[]; readonly machines_not_shown: number; readonly findings: readonly FoldedFindingView[]; readonly total: number; readonly folded: number; readonly matching: number; readonly next: number | null }
 export interface DocumentsView { readonly documents: readonly DocumentView[]; readonly not_shown: number; readonly passages: readonly DocumentPassageView[]; readonly refused: readonly RefusedDocument[]; readonly model: string; readonly indexed: number; readonly index_bytes: number }
 /** What the learning engine learned (crates/kyubi-learning): packs, ranges, curves, model versions. */
-export interface LearnedRange { readonly input: string; readonly state: number; readonly count: number; readonly mean: number; readonly spread: number; readonly low: number; readonly high: number }
+export interface RangeDisplay {
+  readonly unit: string | null;
+  readonly state_label: string | null;
+  readonly outside: readonly { readonly seq: number; readonly at_ms: number; readonly value: number }[];
+}
+export interface LearnedRange { readonly display?: RangeDisplay | null; readonly input: string; readonly state: number; readonly count: number; readonly mean: number; readonly spread: number; readonly low: number; readonly high: number }
 /** x, mean y, readings */
 export type CurveBin = readonly [number, number, number];
 export interface LearnedCurve { readonly a: number; readonly b: number; readonly c: number; readonly r2: number; readonly samples: number; readonly bins: readonly CurveBin[] }

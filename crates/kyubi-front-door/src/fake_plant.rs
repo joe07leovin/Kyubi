@@ -839,6 +839,13 @@ impl Plant {
                             let t = &state.tags[i];
                             let machine = t.cells.get("equipment").cloned().unwrap_or_default();
                             UnknownName {
+                                missing: COLUMNS
+                                    .iter()
+                                    .filter(|(col, _)| {
+                                        t.cells.get(*col).is_none_or(String::is_empty)
+                                    })
+                                    .map(|(_, label)| label.to_string())
+                                    .collect(),
                                 tag: t.tag.clone(),
                                 name: t.name.clone(),
                                 machine_tags: unknown_size(&state, &machine),
@@ -983,6 +990,8 @@ impl Plant {
                             ],
                         },
                     ],
+                    broader: Vec::new(),
+                    evidenced_kinds: Vec::new(),
                     kinds: vec!["press".into(), "pump".into(), "tank".into()],
                     outputs: vec![ModelOutputView {
                         id: "simulated-output".into(),
@@ -998,6 +1007,7 @@ impl Plant {
                 state.links.fill(machine.as_str(), &mut view)?;
                 Ok(LookReply::Relationships(Box::new(view)))
             }
+            LookQuery::KindProposals {} => Err(Error::Unsupported),
             LookQuery::LinkProposals {} => Ok(LookReply::LinkProposals(
                 state.links.proposals(budget.items.get())?,
             )),
@@ -1493,15 +1503,43 @@ impl Plant {
     /// curve, and an energy model with one version approved and one waiting.
     fn learning(at: i64) -> LearningView {
         const DAY: i64 = 86_400_000;
-        let range = |input: &str, state: i64, mean: f64, spread: f64| LearnedRange {
-            input: input.into(),
-            state,
-            count: 1_200,
-            mean,
-            spread,
-            low: mean - 3.0 * spread,
-            high: mean + 3.0 * spread,
-        };
+        let range =
+            |input: &str, unit: &str, state: i64, mean: f64, spread: f64, low: f64, high: f64| {
+                LearnedRange {
+                    display: Some(RangeDisplay {
+                        unit: Some(unit.into()),
+                        state_label: Some(if state == 0 { "Stopped" } else { "Running" }.into()),
+                        outside: if input == "frequency" && state == 1 {
+                            vec![
+                                OutsideReading {
+                                    seq: 801,
+                                    at_ms: at - 6000,
+                                    value: 51.3,
+                                },
+                                OutsideReading {
+                                    seq: 802,
+                                    at_ms: at - 4000,
+                                    value: 51.5,
+                                },
+                                OutsideReading {
+                                    seq: 803,
+                                    at_ms: at - 2000,
+                                    value: 51.6,
+                                },
+                            ]
+                        } else {
+                            vec![]
+                        },
+                    }),
+                    input: input.into(),
+                    state,
+                    count: 1_200,
+                    mean,
+                    spread,
+                    low,
+                    high,
+                }
+            };
         let version = |n: u32, fit: f64, decision: Option<ModelDecisionView>| ModelVersionView {
             id: format!("{:032x}", 0x5ee_u128 + u128::from(n)),
             version: n,
@@ -1536,10 +1574,10 @@ impl Plant {
                 LearningPackView {
                     state: Some("state".into()),
                     ranges: vec![
-                        range("frequency", 0, 0.0, 0.2),
-                        range("frequency", 1, 49.8, 0.4),
-                        range("current", 0, 0.3, 0.1),
-                        range("current", 1, 12.4, 0.9),
+                        range("frequency", "Hz", 0, 0.1, 0.1, 0.0, 0.4),
+                        range("frequency", "Hz", 1, 49.8, 0.4, 48.7, 51.6),
+                        range("current", "A", 0, 0.3, 0.1, 0.1, 0.5),
+                        range("current", "A", 1, 12.4, 0.9, 10.2, 14.7),
                     ],
                     outside: 3,
                     samples: 4_800,

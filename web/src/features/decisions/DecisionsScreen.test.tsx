@@ -32,6 +32,14 @@ afterEach(() => {
 });
 
 describe('Decisions', () => {
+  it('shows unmatched tag evidence from the installed site ontology', async () => {
+    const { node } = engineFor(engine({ 'look:kind_proposals': ok({ total: 1, items: [['Zylotron', 'equipment_classes']] }) }), <DecisionsScreen />);
+    render(node);
+    const table = await screen.findByRole('table', { name: d.kinds.ontology });
+    expect(within(table).getByText('Zylotron')).toBeTruthy();
+    expect(within(table).getByText('equipment_classes')).toBeTruthy();
+  });
+
   it.each([{ accepted: evidence }, { accepted: [] }])('explains an unrecognised kind using the site evidence list $accepted', async ({ accepted }) => {
     render(engineFor(engine({
       'look:unsure': ok({ ...view, evidence: accepted }),
