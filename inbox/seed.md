@@ -139,3 +139,6 @@ The isolated 843a3da9 run again passed the three targeted regressions. The share
 
 ## 2026-11-26 17:44 COMPLETE main-work/audit-n13 e6e3242d
 In the next mini train every_failure_is_named and the cancelled-request regression both passed. Two download fixtures still received connection closed before message completed. The listener is nonblocking; the accepted socket now explicitly switches to blocking timed reads before parsing. The client under test retains its existing deadlines. Local fmt and all-target Clippy passed for host, FS and connectors; merged current main. Queued on the mini.
+
+## 2026-11-26 17:45 COMPLETE main-work/ontology-driven-views 9e13e8fb red-check repair
+Mirrors the blocking accepted-socket fix from audit-n13 to unblock the two updater fault tests on the views head. All three ontology-specific formerly red tests passed on the mini. Local host fmt and warning-denied all-target Clippy passed; merged current main. Queued on the mini. Live publishing awaits the broker and approval.
