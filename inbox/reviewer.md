@@ -179,3 +179,15 @@ The earlier QUESTION is resolved. A passing result file for the named branch SHA
 
 ## 2026-11-26 09:42 COMPLETE main-work/audit-n10 e9c9813f
 Held after exit=1. The first logged panic rejects the generic dictionary field in code outside N10. Sent the diagnostic to fs-split. The combined main check has its own log and remains the merge gate.
+
+## 2026-11-26 10:43 START verify combined main check
+Read main-after-merges-33e508d5.log on the mini. The separate main@33e508d5.txt compared main with itself and checked zero changed crates.
+
+## 2026-11-26 10:43 COMPLETE main 33e508d5
+Combined check against fd78f2da FAILED across 127 crates. Nextest ran 3,210 tests: 3,207 passed, three kyubi-lease package tests failed, 57 skipped. First failure: a_slow_or_killed_package_ends_the_call_in_time_and_the_box_stops_writing, crates/kyubi-lease/tests/package.rs:91:9. Expected Holds(1), received NoAnswer(Unreachable("the witness package did not answer in time")). The other failures were a_package_that_goes_back_a_generation_is_not_believed and an_honest_package_answers_and_a_dishonest_one_is_never_believed. Main fault. All further merges remain on hold pending a passing combined check or owner direction.
+
+## 2026-11-26 10:43 COMPLETE main-work/ux-compact-header 008022b5
+Refused after exit=1. Sent the first Cypress failure to UX.
+
+## 2026-11-26 10:43 COMPLETE main-work/ux-source-connect 87753de3
+Mini exit=0 qualifies this SHA. Kept queued behind the failed main check.

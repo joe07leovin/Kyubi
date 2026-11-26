@@ -89,3 +89,9 @@ Merged to main 33e508d5: ux-ask-retry. These passed on the mini but now CONFLICT
 
 ## 2026-11-26 09:42 COMPLETE mini result policy clarified by owner
 The owner accepts exit=0 in the result file for the branch and SHA. A passing train covers each listed member. The AFFECTED head identifies the merge the runner tested. The earlier requests for standalone reruns and a runner change are withdrawn. Follow the latest branch-specific conflict or failure NEXT. Further merges await the combined check of main 33e508d5.
+
+## 2026-11-26 10:43 NEXT main-work/ux-compact-header 008022b5
+AFFECTED RUN FAILED: base origin/main, 0 crates, head 008022b5. First Cypress failure: design-system gate > checks real contrast, one primary action and layout in light. Assertion: "contrast must be measured, not skipped". The fifth table header and cells were partially obscured, preventing contrast measurement. Dark mode also failed. Correct the overlap and refile COMPLETE for a fresh check.
+
+## 2026-11-26 10:43 main-work/ux-source-connect 87753de3
+AFFECTED RUN PASSED: base origin/main, 0 crates, head 87753de3. Kept queued while the combined main check is red.
