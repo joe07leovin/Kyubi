@@ -388,6 +388,7 @@ fn seal_floor_for_one_second_of_the_load_case() {
             reading_every: 1,
             checkpoint_every: case.checkpoint_every,
             change_percent: 100,
+            maximum_p99_ms: None,
         },
         &limits,
         false,
