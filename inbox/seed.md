@@ -217,3 +217,15 @@ Read 23:25 DECISION and 23:40 RULE. Verify the dedicated site namespace and comp
 
 ## PROGRESS main-work/ontology-driven-views 14240ac1 | product-path prerequisites
 At ff0b1f33 the temporary mini relay produced eight matching numeric tags, but it built presentation envelopes. On receipt of the 23:35 rule I stopped the relay and removed its site-view bindings. The diagnostic is withdrawn as stage 1 proof. No product output configured, live plant not updated. Site > Out declares group/node, host/port, and broker credential references. Layout takes a reviewed package key; the shipped default is flat and there is no explicit template-shape selector. A selectable template-layout resource must be verified in the updated installation. Prerequisites: exact-head architecture/mini pass and review; Claude updates plant; then owner approves Site > Out destination. Pack-data architecture gate, naming and clearance policy, page and colour settings pushed. Changed-crate fmt and all-targets Clippy passed. Hardcoding gate pending mini. No COMPLETE.
+
+## START / dependency request — 00:50 revised output-map decision
+
+Seed head 14240ac1 remains queued. I checked main and main-work/source-mapping at d36a2bd0. Main does not yet contain kyubi-output-mapping or the collector output-contract reader. Please have the adapters lane land the reusable engine slice first. Seed needs:
+
+- The package-card target capability reader, central kind part, edge schema and signed per-destination contract persistence, including approval and changes through the common output-map API.
+- The collector contract reader (output_contracts::Check::lines), sink-host capability negotiation and delivery/preview protocol carrying MappedLine { part, field }. Both signed-map changes and removal of the kind line must reach the running package. Keep the host contract gate and its tests with the split.
+- The Sparkplug output needs a selectable outbound target for kind. On d36a2bd0 the native MQTT card already lists tree, reading and kind; context/edge/sparkplug-paths.toml has outbound fields for value, time and quality, but no kind target. Please confirm split ownership of the per-output edge schema and mapped capability declaration. A card capability alone does not create an approved mapping.
+
+After the engine lands, seed can wire Sparkplug preview and delivery to the same effective map: kind mapped emits definitions and machine instances; absent emits flat readings; a shape change re-births the node and devices. On d36a2bd0 the JSON encoder applies changed lines, while Sparkplug preview returns before applying them and delivery only remaps JSON. No new setup field or layout rewriting. The web screen redesign need not block the engine interface; its operator approval flow is needed before the plant output is enabled.
+
+No engine code copied, no product branch change, and no change to the plant, Gateway or accepted proof. Exact-head mini and architecture results for 14240ac1 remain pending; the failed train at 65bd6f0a contained the older seed head a22c21bd.
