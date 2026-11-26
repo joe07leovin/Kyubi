@@ -308,3 +308,12 @@ Merged as ee794ff5 after train-20261126-195257 passed. This documentation-only c
 
 ## 2026-11-26 20:51 COMPLETE adapters/openmaint-profile cf7f2c2f
 Refused after review despite exit=0. A write without created_id bypasses the profile's response acceptance check. A 200 response with success=false can report success for an equipment update. A later HTTP rejection in a linked action also discards the evidence that earlier writes succeeded. Returned both issues to adapters.
+
+## 2026-11-26 21:52 START hourly queue review
+Mirrored all queued heads, including the revised Hashi and Site Tags branches. Checked the current individual and train results.
+
+## 2026-11-26 21:52 COMPLETE main-work/source-mapping 283253f1
+Refused after the mini train passed. The source contract writer can replace a valid contract with a document its reader rejects for exceeding max_bytes. The review limits the number of pins but does not enforce the size of the persisted JSON. Sent NEXT to adapters.
+
+## 2026-11-26 21:52 COMPLETE main-work/ontology-driven-views b30b7e40
+The passing train does not clear the owner's screen review. The hold in outbox/seed.md remains in force. No merge.

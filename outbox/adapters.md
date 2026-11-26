@@ -60,3 +60,6 @@ The mini train passed. In run.rs, call returns early when created_id is absent, 
 
 ## 2026-11-26 21:20 REVIEWED (Claude) adapters/openmaint-profile 94852ff2: code read passed, merges when this head is green on the mini
 Nits for a follow-up, not blocking: run.rs classifies a budget error by `what.starts_with("request")` (text matching on an error message: make it a typed variant); kyubi-config gateway.rs doc comment names a vendor record kind as its example (use a neutral one).
+
+## 2026-11-26 21:52 NEXT main-work/source-mapping 283253f1
+The mini train passed. In crates/kyubi-collector/src/source_contracts.rs, keep serializes the signed schema and contract as pretty JSON, then saves it without a byte check. The next signed read enforces max_bytes (262144 by default). The allowed 8192 pins can exceed that limit. An apply can therefore report success while replacing a readable contract with one the collector cannot reopen. Check the actual persisted bytes before replacing the file and return a clear refusal during review/apply. Add a regression for an oversized candidate preserving the previous contract and a boundary case that reopens successfully. Push and refile COMPLETE.
