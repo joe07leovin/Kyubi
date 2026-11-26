@@ -1,0 +1,88 @@
+id = "native-parquet"
+label = "Parquet"
+description = "Write readable sealed readings to a folder or S3 bucket"
+actions = []
+
+[[fields]]
+id = "destination"
+essential = true
+label = "Archive destination"
+help = "An absolute folder path or s3://bucket/prefix"
+required = true
+max_bytes = 4096
+
+[[fields]]
+id = "region"
+essential = true
+label = "S3 region"
+help = "The region used to sign bucket requests."
+required = true
+max_bytes = 128
+default = "us-east-1"
+
+[[fields]]
+id = "endpoint"
+essential = true
+label = "S3 service endpoint"
+help = "Use the regional service or enter an HTTPS endpoint."
+required = true
+max_bytes = 2048
+default = "regional"
+
+[[fields]]
+id = "plaintext"
+essential = true
+label = "Write readable Parquet"
+help = "Signing this setup authorizes storing readings outside Kyubi at-rest encryption."
+required = true
+max_bytes = 16
+default = "disabled"
+[fields.kind]
+type = "choice"
+options = [{value="disabled",label="Keep output disabled"},{value="approved",label="Allow readable Parquet"}]
+
+[[fields]]
+id = "window_ms"
+essential = true
+label = "File window in milliseconds"
+help = "Group readings by sealed receive time."
+required = true
+max_bytes = 12
+default = "3600000"
+
+[[fields]]
+id = "file_bytes"
+essential = true
+label = "Maximum file bytes"
+help = "A single row must fit in a complete file."
+required = true
+max_bytes = 10
+default = "8388608"
+
+[[fields]]
+id = "mapping_lines"
+essential = true
+label = "Output columns"
+help = "Use the shipped mapping or JSON lines with part and field names."
+required = true
+max_bytes = 8192
+default = "shipped"
+[[fields]]
+id = "access_key"
+essential = false
+label = "S3 access key reference"
+help = "Required for buckets. Enter a credential reference."
+required = false
+max_bytes = 256
+[fields.kind]
+type = "reference"
+
+[[fields]]
+id = "secret_key"
+essential = false
+label = "S3 secret key reference"
+help = "Required for buckets. Enter a credential reference."
+required = false
+max_bytes = 256
+[fields.kind]
+type = "reference"

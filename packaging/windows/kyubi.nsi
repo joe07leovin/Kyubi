@@ -41,6 +41,7 @@ VIAddVersionKey "LegalCopyright" "Kyubi"
 !define ACCOUNT "NT SERVICE\${NAME}"
 
 Var Role
+Var Sectors
 Var FirstRun
 Var Browser
 Var Finished
@@ -71,7 +72,7 @@ Page custom RolePage RolePageLeave
 ; for the installation key page comes here in a later release (all adapters are free in 0.3).
 !define MUI_PAGE_HEADER_TEXT "Adapters"
 !define MUI_PAGE_HEADER_SUBTEXT "What this box connects with"
-!define MUI_COMPONENTSPAGE_TEXT_TOP "Tick the adapters this box needs. Run this installer again and pick Modify to add or remove adapters later."
+!define MUI_COMPONENTSPAGE_TEXT_TOP "Tick the adapters and site vocabularies this box needs. Run this installer again and pick Modify to add or remove adapters later."
 !define MUI_COMPONENTSPAGE_TEXT_COMPLIST "Adapters:"
 !define MUI_PAGE_CUSTOMFUNCTION_PRE AdaptersPre
 !insertmacro MUI_PAGE_COMPONENTS
@@ -239,12 +240,29 @@ Section "-Kyubi"
   ; The first settings, only when none exist. The edge id is this computer's name in lowercase
   ; letters, digits and hyphens; PowerShell does the text work.
   ${IfNot} ${FileExists} "${SETTINGS}\kyubi.toml"
-    nsExec::ExecToLog `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$id = ($$env:COMPUTERNAME.ToLowerInvariant() -replace '[^a-z0-9-]', '-').Trim('-'); if ($$id.Length -gt 64) { $$id = $$id.Substring(0, 64).Trim('-') }; if (-not $$id) { $$id = 'edge' }; $$text = [IO.File]::ReadAllText('$INSTDIR\kyubi.toml.template').Replace('{edge_id}', $$id).Replace('{data}', '${DATA}'); [IO.File]::WriteAllText('${SETTINGS}\kyubi.toml', $$text, (New-Object Text.UTF8Encoding($$false)))"`
+    nsExec::ExecToLog `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$id = ($$env:COMPUTERNAME.ToLowerInvariant() -replace '[^a-z0-9-]', '-').Trim('-'); if ($$id.Length -gt 64) { $$id = $$id.Substring(0, 64).Trim('-') }; if (-not $$id) { $$id = 'edge' }; $$text = [IO.File]::ReadAllText('$INSTDIR\kyubi.toml.template').Replace('{edge_id}', $$id).Replace('{data}', '${DATA}'); [IO.File]::WriteAllText('${SETTINGS}\kyubi.toml.candidate', $$text, (New-Object Text.UTF8Encoding($$false)))"`
     Pop $0
     ${If} $0 != 0
       MessageBox MB_ICONSTOP "Could not write the first settings (${SETTINGS}\kyubi.toml)." /SD IDOK
       Abort
     ${EndIf}
+    Call SectorList
+    ${If} $Sectors != ""
+      System::Call 'kernel32::SetEnvironmentVariableW(w "KYUBI_SECTOR_PACKS", w "$Sectors") i.r0'
+    ${EndIf}
+    ReadEnvStr $0 "KYUBI_SECTOR_PACKS"
+    ${If} $0 != ""
+      nsExec::ExecToLog '"$WINDIR\py.exe" -3 -EsB "$INSTDIR\ontology\site_packs.py" --site "${DATA}\ontology" setup --new-config "${SETTINGS}\kyubi.toml.candidate"'
+      Pop $0
+      ${If} $0 != 0
+        MessageBox MB_ICONSTOP "Sector pack setup failed (exit $0). Check the pack selection and system Python launcher." /SD IDOK
+        Abort
+      ${EndIf}
+    ${EndIf}
+    ClearErrors
+    Rename "${SETTINGS}\kyubi.toml.candidate" "${SETTINGS}\kyubi.toml"
+    IfErrors 0 +2
+    Abort
   ${EndIf}
 
   nsExec::ExecToLog '"$INSTDIR\kyubi.exe" service install --config "${SETTINGS}\kyubi.toml" --logs "${LOGS}"'

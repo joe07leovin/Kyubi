@@ -2097,6 +2097,41 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 
 [[package]]
+name = "jiff"
+version = "1.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "107f2e89536b6818514025f6787b0d94d819e54fe3b40365275fc753de485b3f"
+dependencies = [
+ "jiff-core",
+ "jiff-static",
+ "log",
+ "portable-atomic",
+ "portable-atomic-util",
+ "serde_core",
+]
+
+[[package]]
+name = "jiff-core"
+version = "1.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d44c923edf2bf456a982253f1a9ee1f6e89e421dffd0065d9b9a581da0def58f"
+dependencies = [
+ "log",
+]
+
+[[package]]
+name = "jiff-static"
+version = "1.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4996f71e569e3a3e32b925c28ef8f0027dc30bb1d594b33eeda409eea185f5c8"
+dependencies = [
+ "jiff-core",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.9",
+]
+
+[[package]]
 name = "jni"
 version = "0.22.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2458,6 +2493,7 @@ dependencies = [
  "kyubi-tui",
  "kyubi-wal",
  "proptest",
+ "rusqlite",
  "serde",
  "serde_json",
  "sha2 0.11.0",
@@ -3330,13 +3366,10 @@ dependencies = [
 name = "kyubi-parquet"
 version = "0.1.0"
 dependencies = [
- "arrow-array",
  "kyubi-core",
  "kyubi-presentation",
  "parquet",
- "serde",
  "thiserror 2.0.21",
- "toml",
 ]
 
 [[package]]
@@ -3386,6 +3419,8 @@ dependencies = [
 name = "kyubi-presentation"
 version = "0.1.0"
 dependencies = [
+ "arrow-array",
+ "arrow-schema",
  "kyubi-core",
  "serde",
  "thiserror 2.0.21",
@@ -3546,6 +3581,7 @@ dependencies = [
  "kyubi-core",
  "kyubi-fs",
  "kyubi-parquet",
+ "kyubi-presentation",
  "tokio",
  "toml",
 ]
@@ -4714,6 +4750,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "native-parquet"
+version = "0.1.0"
+dependencies = [
+ "arrow-array",
+ "async-trait",
+ "base64 0.22.1",
+ "bytes",
+ "futures-util",
+ "kyubi-adapter-contract",
+ "kyubi-core",
+ "kyubi-credentials",
+ "kyubi-fs",
+ "kyubi-package",
+ "kyubi-presentation",
+ "kyubi-sink-process",
+ "parquet",
+ "percent-encoding",
+ "reqwest",
+ "rusty-s3",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "toml",
+ "url",
+]
+
+[[package]]
 name = "native-postgres"
 version = "0.1.0"
 dependencies = [
@@ -5361,6 +5427,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "05c8b63e8d9609db387f0324918f81d68fe27748f084ef092fb35954d0539a85"
 
 [[package]]
+name = "portable-atomic-util"
+version = "0.2.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "10ab3eb7f3becc3a1cbc4f2c6f20267996cfc1a6467a873763411b136a122715"
+dependencies = [
+ "portable-atomic",
+]
+
+[[package]]
 name = "postgres-native-tls"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5860,6 +5935,7 @@ dependencies = [
  "base64 0.23.1",
  "bytes",
  "futures-core",
+ "futures-util",
  "http",
  "http-body",
  "http-body-util",
@@ -5880,12 +5956,14 @@ dependencies = [
  "sync_wrapper",
  "tokio",
  "tokio-rustls",
+ "tokio-util",
  "tower",
  "tower-http",
  "tower-service",
  "url",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "wasm-streams",
  "web-sys",
 ]
 
@@ -6154,6 +6232,20 @@ dependencies = [
  "quick-error",
  "tempfile",
  "wait-timeout",
+]
+
+[[package]]
+name = "rusty-s3"
+version = "0.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7c091b4ca9c4d51c1a959fa746cc74f5a612a2242070a4ae7b14e22b04c71f8c"
+dependencies = [
+ "hmac 0.13.0",
+ "jiff",
+ "percent-encoding",
+ "sha2 0.11.0",
+ "url",
+ "zeroize",
 ]
 
 [[package]]
@@ -7697,6 +7789,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "23f0c9c52aa7cd7d77769a4cfe2a9adb1b331f489a41d912ce14513d5ab995c6"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "wasm-streams"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d1ec4f6517c9e11ae630e200b2b65d193279042e28edd4a2cda233e46670bbb"
+dependencies = [
+ "futures-util",
+ "js-sys",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]

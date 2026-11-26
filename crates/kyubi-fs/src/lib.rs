@@ -175,13 +175,6 @@ impl FileLease {
             .open(path.with_file_name(name))
     }
 }
-impl Drop for FileLease {
-    fn drop(&mut self) {
-        // Closing only this descriptor can leave the lock held by a descriptor copied
-        // during a concurrent fork. Ownership ends here even while that copy exists.
-        let _ = self._file.unlock();
-    }
-}
 /// Create missing directories and flush each new parent entry before use.
 pub fn create_dir_durable(dir: &Path) -> io::Result<()> {
     let mut missing = Vec::new();
@@ -460,7 +453,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("mapping.csv");
         let lease = FileLease::acquire(&path).unwrap();
-        let copied = lease._file.try_clone().unwrap();
+        let copied = lease.file.try_clone().unwrap();
         assert_eq!(
             FileLease::acquire(&path).unwrap_err().kind(),
             io::ErrorKind::WouldBlock

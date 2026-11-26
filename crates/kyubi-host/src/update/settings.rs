@@ -1,7 +1,7 @@
 //! update.toml: the update's settings, all data (source, trusted keys, caps, health window,
 //! schedule window, restart commands).
 
-use std::num::NonZeroUsize;
+use std::num::{NonZeroU64, NonZeroUsize};
 use std::path::Path;
 
 use anyhow::Context as _;
@@ -29,6 +29,44 @@ pub struct Restart {
     pub windows: Vec<String>,
 }
 
+/// Captured download policy; no health-probe clock is reused for fetching.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Fetch {
+    pub connect_ms: NonZeroU64,
+    pub idle_ms: NonZeroU64,
+    pub total_ms: NonZeroU64,
+    pub buffer_bytes: NonZeroUsize,
+    pub storage_queue: NonZeroUsize,
+}
+impl Fetch {
+    fn validate(&self) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            self.connect_ms <= self.idle_ms && self.idle_ms <= self.total_ms,
+            "fetch budgets must satisfy connect_ms <= idle_ms <= total_ms"
+        );
+        anyhow::ensure!(
+            std::time::Instant::now()
+                .checked_add(std::time::Duration::from_millis(self.total_ms.get()))
+                .is_some(),
+            "fetch.total_ms cannot be represented by this platform clock"
+        );
+        anyhow::ensure!(
+            self.storage_queue.get() <= tokio::sync::Semaphore::MAX_PERMITS,
+            "fetch.storage_queue exceeds the runtime's representable capacity"
+        );
+        anyhow::ensure!(
+            self.buffer_bytes
+                .get()
+                .checked_mul(self.storage_queue.get())
+                .and_then(|n| n.checked_add(self.buffer_bytes.get()))
+                .is_some(),
+            "fetch storage buffering cannot be represented"
+        );
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
@@ -44,6 +82,7 @@ pub struct Settings {
     pub keep_versions: usize,
     pub window: Option<Window>,
     pub restart: Restart,
+    pub fetch: Fetch,
 }
 
 const DAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -78,20 +117,18 @@ impl Settings {
     }
 
     pub fn parse(text: &str) -> anyhow::Result<Self> {
-        // Existing installed settings inherit only this newly introduced policy from
-        // the shipped data. Unknown fields and missing older required fields still refuse.
         let mut table: toml::Table = toml::from_str(text)?;
-        if !table.contains_key("probe_output_bytes") {
-            let shipped: toml::Table = toml::from_str(include_str!("../../update.toml"))?;
-            table.insert(
-                "probe_output_bytes".into(),
-                shipped
-                    .get("probe_output_bytes")
-                    .cloned()
-                    .ok_or_else(|| anyhow::anyhow!("shipped probe_output_bytes is missing"))?,
-            );
+        let shipped: toml::Table = toml::from_str(include_str!("../../update.toml"))?;
+        for key in ["fetch", "probe_output_bytes"] {
+            if !table.contains_key(key) {
+                let value = shipped
+                    .get(key)
+                    .ok_or_else(|| anyhow::anyhow!("shipped {key} is missing"))?;
+                table.insert(key.into(), value.clone());
+            }
         }
         let s: Self = toml::Value::Table(table).try_into()?;
+        s.fetch.validate()?;
         anyhow::ensure!(
             s.probe_output_bytes.checked_add(1).is_some(),
             "probe_output_bytes cannot represent an overflow sentinel"
@@ -211,5 +248,50 @@ mod tests {
         assert!(s.in_window(saturday + (23 * 60 + 30) * 60_000));
         assert!(!s.in_window(saturday + (22 * 60 + 59) * 60_000));
         assert!(!s.in_window(saturday + (24 * 60 + 30) * 60_000));
+    }
+    #[test]
+    fn fetch_policy_uses_owned_defaults_and_refuses_zero_unknown_overflow_or_invalid_order() {
+        let shipped: toml::Table = toml::from_str(include_str!("../../update.toml")).unwrap();
+        let expected = Settings::parse(include_str!("../../update.toml")).unwrap();
+        let mut legacy = shipped.clone();
+        legacy.remove("fetch");
+        let old = Settings::parse(&toml::to_string(&legacy).unwrap()).unwrap();
+        assert_eq!(old.fetch.total_ms, expected.fetch.total_ms);
+        assert_eq!(old.fetch.buffer_bytes, expected.fetch.buffer_bytes);
+        for key in [
+            "connect_ms",
+            "idle_ms",
+            "total_ms",
+            "buffer_bytes",
+            "storage_queue",
+        ] {
+            let mut bad = shipped.clone();
+            bad["fetch"][key] = toml::Value::Integer(0);
+            assert!(
+                Settings::parse(&toml::to_string(&bad).unwrap()).is_err(),
+                "zero {key} admitted"
+            );
+        }
+        let mut bad = shipped.clone();
+        bad.get_mut("fetch")
+            .unwrap()
+            .as_table_mut()
+            .unwrap()
+            .insert("surprise".into(), toml::Value::Integer(1));
+        assert!(Settings::parse(&toml::to_string(&bad).unwrap()).is_err());
+        let mut bad = shipped.clone();
+        bad["fetch"]["connect_ms"] = bad["fetch"]["total_ms"].clone();
+        assert!(Settings::parse(&toml::to_string(&bad).unwrap()).is_err());
+        let mut bad = shipped.clone();
+        bad["fetch"]["idle_ms"] = toml::Value::Integer(expected.fetch.total_ms.get() as i64 + 1);
+        assert!(Settings::parse(&toml::to_string(&bad).unwrap()).is_err());
+        let mut bad = shipped.clone();
+        bad["fetch"]["storage_queue"] =
+            toml::Value::Integer(i64::try_from(tokio::sync::Semaphore::MAX_PERMITS).unwrap() + 1);
+        assert!(Settings::parse(&toml::to_string(&bad).unwrap()).is_err());
+        let mut bad = shipped.clone();
+        bad["fetch"]["buffer_bytes"] = toml::Value::Integer(i64::MAX);
+        bad["fetch"]["storage_queue"] = toml::Value::Integer(2);
+        assert!(Settings::parse(&toml::to_string(&bad).unwrap()).is_err());
     }
 }
