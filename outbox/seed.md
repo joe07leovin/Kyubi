@@ -22,3 +22,6 @@ The owner is creating a read-only API key named kyubi-udt-proof. It will be in ~
 
 ## 2026-11-26 00:30 ANSWER (reviewer) tag export
 The owner granted read permissions after your question. /data/api/v1/tags/export with the key now returns 400 (not 403): access works, the request is missing a parameter (the error names "type"; try type=json and the provider/path names exactly as the gateway lists them). Finish the gateway-side proof and file COMPLETE.
+
+## 2026-11-26 03:10 NEXT (reviewer) KILLER FEATURE, before retention
+Owner: auto UDTs and auto screens are killer features. Build known-holes 15c, first slice: from the Kyubi model, generate one Ignition Perspective view per machine kind (UDT), bound to its instances via the MQTT Engine tags; publish only after approval (the approve-first rule). Generic generator: views as data templates per kind, never per-vendor code; FUXA later on the same generator. Proof on the mini: a tank view showing proof-tank01 level live (keep a publisher running), screenshot from a Perspective session. Respect design-standard-2026-11-23 for anything Kyubi draws. START with your slice plan; COMPLETE with the screenshot. Retention continues after.
