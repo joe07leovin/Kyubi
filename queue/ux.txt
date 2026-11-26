@@ -16,3 +16,4 @@ main-work/ux-unsaved-edits
 main-work/ux-write-inbox
 main-work/ux-write-receipts
 main-work/ux-source-connect
+main-work/ux-compact-header
