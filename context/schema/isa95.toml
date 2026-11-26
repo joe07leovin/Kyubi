@@ -584,9 +584,10 @@ title = "ISA-95"
 line = "Plant hierarchy: enterprise, site, area, line, machine, signal"
 icon = ["M3 3.5h10v3H3z", "M3 9.5h4v3H3zM9 9.5h4v3H9z", "M8 6.5v1.5M5 8h6v1.5M5 8v1.5"]
 recommended = true
-machine_types = ["Pump", "Tank", "Valve", "Motor", "Conveyor"]
+machine_types = ["pump", "tank", "valve", "motor", "conveyor"]
 # The field the site's own name fills in the preview.
 site_field = "site"
-# What each machine type measures.
-measures = { Pump = ["speed", "pressure", "flow"], Tank = ["level", "temperature"], Valve = ["position", "command"], Motor = ["speed", "current", "temperature"], Conveyor = ["speed", "load"] }
+# What each machine type measures. Every type and measure is an ONT-001 word (a test refuses
+# anything else): the dictionary defines them; the card only names a site's starting set.
+measures = { pump = ["speed", "pressure", "flow"], tank = ["level", "temperature"], valve = ["position", "command"], motor = ["speed", "electric-current", "temperature"], conveyor = ["speed", "load"] }
 example = { enterprise = "Group", site = "Site A", area = "Pumping", unit = "Line 1", equipment = "P-101", signal = "speed", uom = "rpm" }

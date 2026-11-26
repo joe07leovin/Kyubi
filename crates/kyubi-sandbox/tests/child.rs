@@ -15,6 +15,14 @@ fn limits() -> Limits {
 }
 
 fn main() {
+    // A test runner asks for the tests with `--list` (nextest, then again with `--ignored`):
+    // this program is one test, `checks`, run by running it.
+    if std::env::args().any(|a| a == "--list") {
+        if !std::env::args().any(|a| a == "--ignored") {
+            println!("checks: test");
+        }
+        return;
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some(CHILD_ARGUMENT) {
         let task = args.get(1).cloned().unwrap_or_default();
