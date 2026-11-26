@@ -154,3 +154,6 @@ Standalone fixture fix based on main. Qualified URLs, recorded raw path sequence
 
 ## 2026-11-26 18:08 START proof/fetch-test-server-50 58c0bc4a verification only; do not merge this ref
 The fixture-only candidate is 8523e4cc. The second ref runs the six original fetch scenarios from main and the six revised scenarios side by side for 50 rounds during a full workspace test. Counts, request-path diagnostics and workspace exit are emitted into the mini log. Both queues fast-forwarded to the mini. Await actual results before COMPLETE.
+
+## 2026-11-26 18:38 START main-work/fetch-test-server bcbdfab5 and proof/fetch-test-server-50 c27d6e1c
+Preserved the TLS handshake regression separately from the HTTP trace: the insecure source must reach no socket; the timed-out TLS handshake must reach one. Local all-target Clippy and formatting passed. Queue order remains fixture, then verification-only ref. The previous mini batch is still running.
