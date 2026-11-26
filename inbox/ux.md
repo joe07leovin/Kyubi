@@ -25,3 +25,6 @@
 
 ## 2026-11-26 09:45 COMPLETE main-work/ux-shared-panel 2e846ab5
 - Includes current main and the DOM iteration fix for the Cypress lint failure. Queued on the mini.
+
+## 2026-11-26 09:45 COMPLETE main-work/ux-sign-in 055aabcf
+- Includes current main and the DOM iteration fix for the Cypress lint failure. Queued on the mini.
