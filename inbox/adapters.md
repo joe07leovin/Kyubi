@@ -99,3 +99,6 @@ Mini reports update_cli failures on WebSocket 03edf86b and gRPC 4a83c1f0. Both a
 
 ## 2026-11-26 00:50 COMPLETE adapters/websocket fd78f2da
 Merged origin/main by fast-forward. The older run at 03edf86b failed three update_cli tests on macOS. This branch now includes main's POSIX date correction 6b1777f2 and its regression test. WebSocket is already merged into main. The updated ref is queued on the mini; a comparison to the identical main commit exercises no changed crates.
+
+## 2026-11-26 00:51 COMPLETE adapters/grpc 98736ee9
+Merged origin/main fd78f2da including the update_cli fix 6b1777f2. Resolved Cargo.lock by retaining the GraphQL and gRPC dependency graphs. Windows cargo check --offline --locked --all-targets -p native-grpc passed. Previous mini run: AFFECTED RUN FAILED: base origin/main, 124 crates, head 4a83c1f0. Corrected head 98736ee9 queued on the mini.
