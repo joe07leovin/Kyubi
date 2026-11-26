@@ -15,6 +15,7 @@ import { CursorControls } from '../../components/CursorControls';
 import { Catalogue } from '../../components/Catalogue';
 import { AdapterIcon } from '../../components/AdapterIcon';
 import { StatusBadge } from '../../components/StatusBadge';
+import { Select } from '../../components/Select';
 import { Table } from '../../components/Table';
 import { TECHNICAL, TextField } from '../../components/TextField';
 import { tone } from '../../components/State';
@@ -410,7 +411,7 @@ export function DurationField({ id, field, min, max, value, onChange, onInvalid 
         <input id={id} className="input" inputMode="decimal" {...TECHNICAL} value={raw} required={field.required}
           aria-invalid={invalid} aria-describedby={`${id}-effective`}
           onChange={(e) => { const text = e.target.value; setRaw(text); update(text, by); }} />
-        <select className="select" aria-label={t.unitOf(field.label)} value={unit} onChange={(e) => {
+        <Select aria-label={t.unitOf(field.label)} value={unit} onChange={(e) => {
           const next = DURATION_UNITS.find(([u]) => u === e.target.value) ?? DURATION_UNITS[0];
           setUnit(next[0]);
           const converted = effective === null ? raw : String(effective / next[1]);
@@ -418,7 +419,7 @@ export function DurationField({ id, field, min, max, value, onChange, onInvalid 
           update(converted, next[1]);
         }}>
           {DURATION_UNITS.map(([u]) => <option key={u} value={u}>{t.durationUnit(u)}</option>)}
-        </select>
+        </Select>
       </span>
       <p className="help">{[field.help, t.durationRange(inWords(min), inWords(max))].filter((x) => x !== '').join(' ')}</p>
       <p id={`${id}-effective`} className={invalid ? 'field-problem' : 'help'}>{invalid ? t.invalidDuration : effective === null ? '' : t.effectiveDuration(inWords(effective))}</p>
@@ -615,10 +616,10 @@ function Field({ id, field, value, onChange, onInvalid, connection }: { readonly
     return (
       <div className="field">
         <label htmlFor={id}><Truncate text={field.label} /></label>
-        <select id={id} className="select" value={value} onChange={(e) => { onChange(e.target.value); }}>
+        <Select id={id} value={value} onChange={(e) => { onChange(e.target.value); }}>
           {field.required ? null : <option value="">{en.absent}</option>}
           {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-        </select>
+        </Select>
         {help === '' ? null : <p className="help">{help}</p>}
       </div>
     );
