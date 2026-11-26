@@ -82,3 +82,25 @@ Port the idea and its tests onto today's main; never merge the old branch. One b
   coordination protocol, no laptop Cargo/test execution and no direct mini SSH run.
   Affected gate, two real-consumer simulator runs, doctests and executable fail-before/
   pass-after evidence are queued on the mini, not yet verified. Not marked BUILT.
+
+
+## N18 mini repair — current-main integration and typed pairs
+
+- Integrated `origin/main` at `23f2d429`; the PostgreSQL append conflict keeps both the
+  parameter/transaction-port check and main's rules-evidence routing check.
+- Replaced constant-sized `chunks_exact` iteration with typed array chunks and asserted that
+  the remainder is empty. All original sequence, type, hostile-value and failure assertions
+  remain; the pair completeness assertion is stronger, never widened to make a check pass.
+- Local fmt passed for the exact ten-crate affected closure. Scoped all-target Clippy uses
+  the same existing target and two jobs; runtime Rust tests remain on the mini only.
+- N14 and N17 occupy the two allowed mini slots. This existing red repair is prepared locally;
+  it must not be called mini-green or submitted as a third queued branch.
+
+- The local consumer check exposed a newly merged rules milestone fixture inheriting the old
+  failing prepare default. Its existing table creation now belongs to its explicit prepare
+  implementation; the same test prepares again after reopening and retains exact row/count/
+  replay assertions, proving idempotent preparation preserves evidence. No no-op stub added.
+
+- Local preflight PASS after that concrete integration fix: pinned fmt plus all-target Clippy
+  with `-D warnings` for the ten-crate affected closure; repaired run finished in 17.75s.
+  The initial run correctly failed at the missing required prepare; nothing was skipped.

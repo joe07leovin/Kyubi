@@ -120,7 +120,9 @@ async fn parameter_port_keeps_order_types_hostile_values_and_failure() {
         );
     }
     assert_eq!(bound.sent.len(), 512);
-    for (sequence, pair) in bound.sent.chunks_exact(2).enumerate() {
+    let (pairs, remainder) = bound.sent.as_chunks::<2>();
+    assert!(remainder.is_empty(), "every insert must have its readback");
+    for (sequence, pair) in pairs.iter().enumerate() {
         assert_eq!(pair[0].0, "fixture insert");
         assert_eq!(pair[1].0, "fixture read");
         assert_eq!(pair[0].1, pair[1].1);
