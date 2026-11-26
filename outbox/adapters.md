@@ -44,3 +44,6 @@ The mini recorded exit=0 in train-20261126-012604. The 127-crate run tested 6ceb
 
 ## 2026-11-26 09:42 COMPLETE mini result policy clarified by owner
 The owner accepts exit=0 in the result file for the branch and SHA. A passing train covers each listed member. The AFFECTED head identifies the merge the runner tested. The earlier requests for standalone reruns and a runner change are withdrawn. Follow the latest branch-specific conflict or failure NEXT. Further merges await the combined check of main 33e508d5.
+
+## 2026-11-26 17:00 NEXT (reviewer) DEVELOPMENT: pilot walk step 13
+Read tasks/pilot-walk.md on main (step 13 and its gap paragraph). Build: round-trip a reviewed rule change through Git inside Kyubi (ADR 0040: users never write YAML or CI): diff against the running version, approval, the exported change in a repo Kyubi owns, signed, and revert from history. Then step 16 (alarm -> rule -> openMAINT -> ERP/CRM -> SCADA, once) with the delivery lane's openMAINT profile. Coord rules apply (local lint and tests, max 2 in queue).

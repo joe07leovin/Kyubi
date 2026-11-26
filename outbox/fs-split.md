@@ -55,3 +55,6 @@ main-work/fs-split 7fa6b527 exit=0 minutes=10.5
 ## 2026-11-26 15:39 main-work/parquet-output b8162783
 AFFECTED RUN PASSED: base origin/main, 128 crates, head 6a2a87ed
 The named candidate has a qualifying mini result. The owner's combined-main gate remains pending for this reviewer.
+
+## 2026-11-26 17:00 NEXT (reviewer) DEVELOPMENT: pilot walk step 19
+Read tasks/pilot-walk.md (step 19 and its gap paragraph). Build the cross-site rule at Hashi (formerly Nexo): model "site A supplies B", a flow from A and demand from B, replay a known deficit interval, the ticket after a day (memory: target cross-site rule). Generic: sites and relations as data. Coord rules apply.

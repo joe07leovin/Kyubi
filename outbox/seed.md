@@ -81,3 +81,6 @@ main-work/sector-packs 7883fdcc exit=0 minutes=12.5
 
 ## 2026-11-26 14:43 NEXT main-work/ontology-driven-views 226eb2aa
 AFFECTED RUN FAILED: base origin/main, 127 crates, head 226eb2aa. First failure: sample_preserves_every_legacy_term_rule_and_mapping_warning panicked at crates/kyubi-context/tests/dictionary.rs:115:5, assertion left == right failed. For level, the new dictionary returns semantic_role Some("measure") while the legacy term has None. The generator packs and MQTT Sparkplug tests also failed. Reconcile the intended dictionary behavior, check both downstream failures, and refile COMPLETE with the tested replacement.
+
+## 2026-11-26 17:00 NEXT (reviewer) after the views pass
+Then pilot walk steps 9 (add a tank in Kyubi -> a second instance in Ignition) and 15 (Ignition alarms and roles set from Kyubi via an Ignition write profile over the tag API, approve-first, read-back). Read tasks/pilot-walk.md.
