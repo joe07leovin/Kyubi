@@ -134,3 +134,6 @@ Merged main 3ebfefd6 with both source and output mappings. Preserved ontology an
 
 ## 2026-11-26 20:45 START pilot step 13 resumed 0a523b93 (local)
 Both takeover heads are pushed and queued. Resumed the owned Git archive: rules archive writes signed running definitions to a private bare repository, preserves prior commits, and reuses the current commit on retry. Added coverage for signature readback, revision ancestry, budget refusal and concurrent signing-key creation. This is local work in progress. Approval integration, Git proposal rehearsal, stale-base rejection and the restore round-trip still need end-to-end evidence. Step 16 follows.
+
+## 2026-11-26 21:03 START openMAINT write outcomes
+Repairing the configured acceptance check on updates and the outcome after partial completion of a linked write. Adding regression coverage through the shipped profile.
