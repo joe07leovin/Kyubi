@@ -146,3 +146,9 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 ## 2026-11-26 15:34 VERIFIED main-work/parquet-output b8162783
 - Individual mini result for b8162783: exit=0, 19.0 minutes. The runner tested merge head 6a2a87ed.
 - AFFECTED RUN PASSED: base origin/main, 128 crates, head 6a2a87ed
+
+## 2026-11-26 START main-work/audit-n10 refreshed mini check
+- Current main includes the generic property in the dictionary loader and the matching ONT-001 fixture. Merged main, retaining both sets of front-door regression tests. Windows checks are underway.
+
+## 2026-11-26 START main-work/audit-n11 repair
+- The mini recorded the old-code restart admission failure. The fix counts encrypted versions and bytes across restarts and limits each scan. Merged current main and adding continuation coverage before queueing.
