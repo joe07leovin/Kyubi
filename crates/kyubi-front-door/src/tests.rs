@@ -40,7 +40,7 @@ impl CredentialProvider for Secrets {
     }
 }
 #[derive(Default)]
-struct Time(AtomicU64);
+pub(super) struct Time(pub(super) AtomicU64);
 impl Clock for Time {
     fn now_ms(&self) -> u64 {
         self.0.load(Ordering::Relaxed)
@@ -890,6 +890,11 @@ async fn the_fake_plant_serves_every_slice_view_and_a_confirm_changes_them() {
     let app = Application::new(settings(), engine.ports(), &Secrets::new()).unwrap();
     let look =
         |operation: &str| serde_json::json!({"operation": operation, "after": null, "limit": 50});
+    let measures = serde_json::json!({"operation": "measures", "parent": "machine", "after": null, "limit": 50});
+    let (_, machines) = json(&app, "/v1/look", ALICE, look("machines")).await;
+    assert_eq!(machines["total"], 0);
+    let (status, _) = json(&app, "/v1/look", ALICE, measures.clone()).await;
+    assert_eq!(status, 404);
     let (status, screens) = json(
         &app,
         "/v1/look",
@@ -1029,6 +1034,14 @@ async fn the_fake_plant_serves_every_slice_view_and_a_confirm_changes_them() {
     .await;
     let (_, progress) = json(&app, "/v1/jobs/progress", ALICE, job).await;
     assert_eq!(progress["state"], "complete");
+    let (_, machines) = json(&app, "/v1/look", ALICE, look("machines")).await;
+    let (status, detail) = json(&app, "/v1/look", ALICE, measures).await;
+    assert_eq!(status, 200);
+    assert_eq!(machines["total"], 1);
+    let listed = &machines["page"]["items"][0]["node"];
+    assert_eq!(detail["node"]["id"], listed["id"]);
+    assert_eq!(detail["node"]["label"], listed["label"]);
+    assert_eq!(detail["total"], listed["measures"]);
     let (_, after) = json(&app, "/v1/look", ALICE, look("unsure")).await;
     assert_eq!(after["total"].as_u64().unwrap(), 1);
     assert!(total > 1);
@@ -1212,4 +1225,41 @@ async fn the_door_says_who_is_asking_and_the_set_up_draft_round_trips_over_the_l
         .await
         .unwrap();
     assert_eq!(hostile.status(), 400);
+}
+
+#[tokio::test]
+async fn tls_material_without_a_key_or_with_damaged_pem_is_refused_at_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let (certificate, key, _) = certificate();
+    let good = dir.path().join("public.pem");
+    std::fs::write(&good, &certificate).unwrap();
+    // A PEM block whose body is not base64.
+    let damaged = dir.path().join("damaged.pem");
+    std::fs::write(
+        &damaged,
+        "-----BEGIN CERTIFICATE-----\n!!!! EXAMPLE not base64 !!!!\n-----END CERTIFICATE-----\n",
+    )
+    .unwrap();
+    let start = |certificate: &std::path::Path, key: &str| {
+        let mut cfg = settings();
+        cfg.tls = Some(settings::Tls {
+            client_ca: None,
+            certificate: certificate.to_owned(),
+            private_key_reference: "test:key".into(),
+        });
+        let mut secrets = Secrets::new();
+        secrets.0.insert("test:key".into(), key.to_owned());
+        let engine = engine();
+        async move { Server::bind(cfg, engine.ports(), Arc::new(secrets)).await }
+    };
+    // The key reference holds a certificate, not a key.
+    assert!(matches!(
+        start(&good, &certificate).await,
+        Err(settings::StartError::Tls)
+    ));
+    assert!(matches!(
+        start(&damaged, &key).await,
+        Err(settings::StartError::ClientPem(_))
+    ));
+    assert!(start(&good, &key).await.is_ok());
 }

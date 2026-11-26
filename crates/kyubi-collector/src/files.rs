@@ -9,6 +9,15 @@ use std::path::{Path, PathBuf};
 #[derive(Debug)]
 pub struct DestinationLock {
     _lease: kyubi_fs::FileLease,
+    /// The destination it holds.
+    path: PathBuf,
+}
+
+impl DestinationLock {
+    /// Whether this is the lock of `path`.
+    pub fn holds(&self, path: &Path) -> bool {
+        self.path == path
+    }
 }
 
 /// Takes the exclusive lock for exports to `path`. A second export to the same file, while one
@@ -22,7 +31,10 @@ pub fn lock_destination(path: &Path) -> anyhow::Result<DestinationLock> {
     lock_name.push(".lock");
     let lock_path = path.with_file_name(lock_name);
     match kyubi_fs::FileLease::acquire(path) {
-        Ok(lease) => Ok(DestinationLock { _lease: lease }),
+        Ok(lease) => Ok(DestinationLock {
+            _lease: lease,
+            path: path.to_owned(),
+        }),
         Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => Err(anyhow!(
             "another export to {} is running (it holds {}); wait for it to finish, then run this again",
             path.display(),

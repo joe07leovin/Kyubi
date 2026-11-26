@@ -6,10 +6,20 @@
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::TcpStream;
+use std::path::Path;
 use std::process::{Command, Stdio};
 
 fn kyubi() -> Command {
     Command::new(env!("CARGO_BIN_EXE_kyubi"))
+}
+
+fn prepare_test_door(path: &Path) {
+    let mut settings: toml::Value =
+        toml::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    settings["bind"] = toml::Value::String("127.0.0.1:0".to_owned());
+    // The CLI fixture runs an unoptimised password hash, which can exceed the shipped deadline.
+    settings["limits"]["connection_timeout_ms"] = toml::Value::Integer(30_000);
+    std::fs::write(path, toml::to_string(&settings).unwrap()).unwrap();
 }
 
 /// One HTTP/1.1 request, closed after the answer: (status, body).
@@ -69,12 +79,7 @@ fn the_first_run_from_the_installer_s_code_to_gone() {
         .unwrap()
         .to_owned();
     assert!(out.contains("http://127.0.0.1:9470/#/first-run"), "{out}");
-    // A test port of its own instead of 9470.
-    let door = dir.path().join("front-door.toml");
-    let text = std::fs::read_to_string(&door)
-        .unwrap()
-        .replace("127.0.0.1:9470", "127.0.0.1:0");
-    std::fs::write(&door, text).unwrap();
+    prepare_test_door(&dir.path().join("front-door.toml"));
 
     let mut run = kyubi()
         .args(["--config"])
@@ -156,11 +161,7 @@ fn the_service_makes_the_code_itself_and_leaves_it_for_the_installer() {
         .unwrap();
     assert!(prepare.status.success(), "{prepare:?}");
     assert!(!dir.path().join("state/first-run.json").exists());
-    let door = dir.path().join("front-door.toml");
-    let text = std::fs::read_to_string(&door)
-        .unwrap()
-        .replace("127.0.0.1:9470", "127.0.0.1:0");
-    std::fs::write(&door, text).unwrap();
+    prepare_test_door(&dir.path().join("front-door.toml"));
 
     let mut run = kyubi()
         .args(["--config"])

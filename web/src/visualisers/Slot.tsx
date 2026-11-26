@@ -14,7 +14,7 @@ import { after, every } from '../lib/timers';
 /** The design tokens a visualiser draws with: values from the page, never its own colours. */
 export const THEME_TOKENS = [
   '--bg-1', '--bg-2', '--bg-3', '--fg-1', '--fg-2', '--fg-3', '--edge-2', '--signal', '--gilt', '--sage', '--blued',
-  '--cat-1', '--cat-2', '--cat-3', '--cat-4', '--cat-5', '--cat-6', '--cat-7',
+  '--cat-1', '--cat-2', '--cat-3', '--cat-4', '--cat-5', '--cat-6', '--cat-7', '--chart-mark-edge',
   // Type and space: a visualiser sets text and spacing with the screen's own tokens.
   '--type-caption', '--type-label', '--font-data', '--weight-regular',
   '--space-1', '--space-2', '--space-3', '--space-4', '--space-7', '--row', '--rule', '--focus', '--radius-sm',

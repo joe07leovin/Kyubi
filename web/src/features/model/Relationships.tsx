@@ -5,7 +5,7 @@
 // opens that machine. Words come from the engine and its packs only.
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useEngineChange, type Outcome } from '../../app/change';
+import { useEngineChange, type Outcome, refusedText } from '../../app/change';
 import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import type { KindRuleView, LinkedNode, PlantNode, RelationshipsView } from '../../api/types';
@@ -207,7 +207,7 @@ function Propose({ view }: { readonly view: RelationshipsView }) {
         <Button type="submit" className="btn-2" busy={busy} disabled={sentence.trim() === ''}>{t.propose}</Button>
       </form>
       {outcome === null ? null : outcome.kind === 'done' ? <p role="status">{t.proposedDone}</p> : (
-        <p role="alert" className="field-problem">{outcome.kind === 'refused' ? t.proposeRefused[outcome.code] ?? en.refused[outcome.code] : en.unreachable.title}</p>
+        <p role="alert" className="field-problem">{outcome.kind === 'refused' ? t.proposeRefused[outcome.code] ?? refusedText(outcome) : en.unreachable.title}</p>
       )}
       {view.proposed.length === 0 ? null : (
         <ul className="plain stack stack-rows" aria-label={t.waiting}>

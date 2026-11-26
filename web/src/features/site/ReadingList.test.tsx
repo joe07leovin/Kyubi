@@ -13,7 +13,7 @@ const reading = (parts: readonly string[], i: number): ReadingView => ({
   quality: 'good', at_ms: AT, gap: null, unconfirmed: true, parts,
 });
 const many = Array.from({ length: 500 }, (_, i) => reading(['Burnaby', 'PLC1', `GAA${String(1 + Math.floor(i / 50))}`, `TAC${String(i % 7)}`, `signal${String(i)}`], i));
-const answer = (items: readonly ReadingView[]) => ok({ total: items.length, not_tracked: 0, page: { items, next: null } });
+const answer = (items: readonly ReadingView[]) => ok({ total: items.length, not_tracked: 0, replaying: null, page: { items, next: null } });
 
 afterEach(() => { window.location.hash = ''; });
 

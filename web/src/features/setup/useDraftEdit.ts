@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { SetupDraftView, SetupEdit } from '../../api/types';
-import { sequence, useEngineChange } from '../../app/change';
+import { refusedText, sequence, useEngineChange } from '../../app/change';
 import { useEngine } from '../../app/engine';
 import { within } from '../../lib/timers';
 import { en } from '../../strings/en';
@@ -105,8 +105,9 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
       }
       // A refused test leaves its cause in the draft ("settings refused: ..."): that is the
       // reason to show, not the general line.
-      const cause = outcome.code === 'invalid_request' ? await testCause(edits) : null;
-      setProblem(outcome.code === 'conflict' ? t.conflict : cause !== null ? t.testRefused(cause) : outcome.code === 'invalid_request' ? t.badValue : en.refused[outcome.code]);
+      // A stated reason is said in the engine's own sentence.
+      const cause = outcome.code === 'invalid_request' || outcome.code === 'refused' ? await testCause(edits) : null;
+      setProblem(outcome.code === 'conflict' ? t.conflict : cause !== null ? t.testRefused(cause) : outcome.code === 'invalid_request' ? t.badValue : refusedText(outcome));
     });
   };
   return { busy, running, progress, problem, clear: () => { setProblem(null); }, submit: (edit, done) => { run([edit], done); }, then: (first, second, done) => { run([first, second], done); }, chain: (edits, done) => { run(edits, done); } };

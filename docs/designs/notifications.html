@@ -1,0 +1,127 @@
+<title>Kyubi Notifications</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500&family=Atkinson+Hyperlegible+Next:wght@400;500;700&family=Atkinson+Hyperlegible+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: app shell; the page on the left is pushed, Ask is a 400px panel on the right. NOMOS tokens */
+:root{--bg-1:#f6f6f4;--bg-2:#ebeceb;--bg-3:#dfe1e2;--fg-1:#111213;--fg-2:#46494c;--fg-3:#8a8e92;--edge-1:#e4e6e5;--edge-2:#d5d7d7;--edge-3:#c4c8cb;--sel-bg:#d3d9df;--sel-fg:#14243d;--blued:#1f3c88;--signal:#d0342c;--gilt:#a8700f;--sage:#2f6a55;--ok-bg:#dce8e2;--warn-bg:#efe4cf;--err-bg:#f2dcda;--on-blued:#fff;
+--f-head:"Jost",system-ui,sans-serif;--f-body:"Atkinson Hyperlegible Next","Atkinson Hyperlegible",system-ui,sans-serif;--f-mono:"Atkinson Hyperlegible Mono",ui-monospace,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg-1:#0e1a2b;--bg-2:#142338;--bg-3:#1c2f4a;--fg-1:#eeeae0;--fg-2:#b9bcc2;--fg-3:#7d8796;--edge-1:#1a2a40;--edge-2:#22344f;--edge-3:#2c4466;--sel-bg:#24395a;--sel-fg:#eef2f8;--blued:#a9bff0;--signal:#ff8a70;--gilt:#e2bf68;--sage:#86c7b0;--ok-bg:#173a34;--warn-bg:#3a3222;--err-bg:#40232a;--on-blued:#0e1a2b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg-1:#0e1a2b;--bg-2:#142338;--bg-3:#1c2f4a;--fg-1:#eeeae0;--fg-2:#b9bcc2;--fg-3:#7d8796;--edge-1:#1a2a40;--edge-2:#22344f;--edge-3:#2c4466;--sel-bg:#24395a;--sel-fg:#eef2f8;--blued:#a9bff0;--signal:#ff8a70;--gilt:#e2bf68;--sage:#86c7b0;--ok-bg:#173a34;--warn-bg:#3a3222;--err-bg:#40232a;--on-blued:#0e1a2b;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg-1);color:var(--fg-1);font:14px/1.5 var(--f-body)}
+.shell{display:grid;grid-template-columns:64px minmax(0,1fr) 400px;height:100%}
+.rail{background:var(--bg-2);border-right:1px solid var(--edge-2);display:flex;flex-direction:column;align-items:center;gap:8px;padding-block:16px}
+.rail a{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;color:var(--fg-2);text-decoration:none;padding:8px 4px;border-radius:8px;width:56px}
+.rail a.on{background:var(--sel-bg);color:var(--sel-fg)}
+.rail svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.5}
+.page{padding:24px 32px;overflow:auto;display:flex;flex-direction:column;gap:24px;min-width:0}
+h1{font:400 24px/1.2 var(--f-head);margin:0}
+.mock{font-size:12px;color:var(--fg-3)}
+.plate{background:var(--bg-2);border:1px solid var(--edge-2);border-radius:8px;padding:24px;display:flex;flex-direction:column;gap:8px}
+.plate h2{font:500 16px var(--f-head);margin:0}
+.muted{color:var(--fg-2)}
+.ask{background:var(--bg-2);border-left:1px solid var(--edge-2);display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0}
+.askhead{display:flex;justify-content:space-between;align-items:center;padding:16px 24px;border-bottom:1px solid var(--edge-2)}
+.askhead h2{font:500 16px var(--f-head);margin:0}
+.askhead small{display:block;color:var(--fg-2);font-size:12px}
+.x{background:none;border:0;color:var(--fg-2);font-size:18px;cursor:pointer;padding:4px 8px;border-radius:4px}
+.thread{overflow:auto;padding:24px;display:flex;flex-direction:column;gap:16px}
+.msg{display:flex;flex-direction:column;gap:4px;max-width:100%}
+.who{font-size:12px;color:var(--fg-2)}
+.me .bubble{background:var(--sel-bg);color:var(--sel-fg);align-self:flex-end}
+.me{align-items:flex-end}
+.bubble{background:var(--bg-1);border:1px solid var(--edge-2);border-radius:8px;padding:12px 16px}
+.uses{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.chip{font-size:12px;padding:0 8px;border-radius:999px;background:var(--bg-3);color:var(--fg-2)}
+.tryhead{font-size:12px;color:var(--fg-2);margin-top:8px}
+.try{display:flex;flex-direction:column;gap:8px}
+.try button{text-align:left;background:var(--bg-1);border:1px solid var(--edge-2);border-radius:8px;padding:8px 12px;color:var(--fg-1);font:14px var(--f-body);cursor:pointer}
+.try button:hover{background:var(--bg-3)}
+.compose{border-top:1px solid var(--edge-2);padding:16px 24px 24px;display:flex;flex-direction:column;gap:8px;background:var(--bg-2)}
+textarea{width:100%;min-height:72px;max-height:200px;resize:none;font:14px/1.5 var(--f-body);padding:8px 12px;border:1px solid var(--edge-3);border-radius:4px;background:var(--bg-1);color:var(--fg-1)}
+textarea:focus-visible,button:focus-visible{outline:2px solid var(--blued);outline-offset:2px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.link{background:none;border:0;color:var(--blued);font:14px var(--f-body);cursor:pointer;padding:4px 0}
+.primary{background:var(--blued);color:var(--on-blued);border:1px solid var(--blued);border-radius:8px;padding:8px 16px;font:500 14px var(--f-body);cursor:pointer}
+.primary:disabled{opacity:.5;cursor:default}
+.hint{font-size:12px;color:var(--fg-3)}
+.open{background:transparent;border:1px solid var(--fg-2);color:var(--fg-1);border-radius:8px;padding:4px 12px;font:500 14px var(--f-body);cursor:pointer;margin-top:8px;align-self:flex-start}
+.top{grid-column:2/4;display:flex;justify-content:space-between;align-items:center;padding:0 24px;height:48px;border-bottom:1px solid var(--edge-2);background:var(--bg-1)}
+.top .r{display:flex;gap:16px;align-items:center}
+.bell{position:relative;background:none;border:0;color:var(--fg-1);cursor:pointer;padding:6px;border-radius:8px;display:flex}
+.bell[aria-pressed="true"]{background:var(--sel-bg);color:var(--sel-fg)}
+.bell svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.5}
+.bell .dot{position:absolute;top:4px;right:4px;width:8px;height:8px;border-radius:999px;background:var(--signal);box-shadow:0 0 0 2px var(--bg-1)}
+.tlink{color:var(--blued);text-decoration:none}
+.mono{font-family:var(--f-mono);color:var(--fg-2)}
+.shell{grid-template-rows:48px minmax(0,1fr)}
+.rail{grid-row:1/3}
+.page{grid-row:2}
+.ask{grid-row:2}
+.grp{font-size:12px;font-weight:500;color:var(--fg-2);margin-top:8px}
+.note{border-radius:8px;padding:12px 16px;display:flex;flex-direction:column;gap:4px}
+.note.err{background:var(--err-bg)}.note.warn{background:var(--warn-bg)}.note.wait{background:var(--bg-1);border:1px solid var(--edge-2)}
+.note b{font-weight:500}
+.note .t{display:flex;gap:8px;align-items:baseline}
+.sq{width:8px;height:8px;display:inline-block;flex:none;align-self:center}
+.err .sq{background:var(--signal)}.warn .sq{width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:9px solid var(--gilt)}
+.note small{color:var(--fg-2)}
+.acts{display:flex;gap:16px;align-items:center;margin-top:4px}
+.sec{background:transparent;border:1px solid var(--fg-2);color:var(--fg-1);border-radius:8px;padding:4px 12px;font:500 14px var(--f-body);cursor:pointer}
+.earlier{background:none;border:0;color:var(--blued);font:14px var(--f-body);padding:4px 0;cursor:pointer;text-align:left}
+.toast{position:absolute;top:56px;right:24px;width:320px;background:var(--err-bg);border-radius:8px;padding:12px 16px;display:none;z-index:5}
+.toast.show{display:block}
+.toastwrap{grid-column:2/4;grid-row:1;position:relative}
+.plate.flow{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;align-items:start}
+.row{display:flex;justify-content:space-between;gap:8px}
+.it{background:var(--bg-1);border:1px solid var(--edge-2);border-radius:8px;padding:8px 12px;display:flex;justify-content:space-between;gap:8px}
+.it.bad{background:var(--err-bg);border-color:var(--err-bg)}
+.col{display:flex;flex-direction:column;gap:8px}
+.col .h{display:flex;justify-content:space-between;font-size:12px;color:var(--fg-2)}
+.tabs{display:flex;gap:24px;border-bottom:1px solid var(--edge-2)}.tabs span{padding:8px 0;color:var(--fg-2)}.tabs .on{color:var(--fg-1);border-bottom:2px solid var(--fg-1);font-weight:500}
+@media (max-width:900px){.shell{grid-template-columns:1fr;grid-template-rows:auto 1fr}.rail,.page{display:none}.ask{border-left:0}}
+</style>
+<div class="shell">
+  <nav class="rail" aria-label="Main">
+    <a href="#"><svg viewBox="0 0 24 24"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</a>
+    <a href="#" class="on"><svg viewBox="0 0 24 24"><path d="M3 21V9l6 4V9l6 4V5l6 4v12z"/></svg>Site</a>
+    <a href="#"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/></svg>Model</a>
+    <a href="#"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Rules</a>
+  </nav>
+  <div class="top"><span>Porto Plant</span><span class="r">
+    <button class="bell" id="bell" type="button" aria-pressed="true" aria-label="Notifications: 1 fault, 1 warning"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="dot"></span></button>
+    <a class="tlink" href="#">Ask</a><span class="mono">edge-porto</span></span></div>
+  <div class="toastwrap"><div class="toast" id="toast"><b>New fault</b> · press-2 stopped at 17:12<br><small>Kept in Notifications</small></div></div>
+  <main class="page">
+    <span class="mock">Mockup for approval · example data · no banner: the page keeps its full height</span>
+    <h1>Porto Plant</h1>
+    <div class="tabs"><span class="on">Overview</span><span>In 2</span><span>Out 1</span><span>Tags</span><span>Kept</span><span>Writes</span></div>
+    <div class="plate flow">
+      <div class="col"><div class="h"><span>In · 2</span><span>1 failing</span></div>
+        <div class="it"><span>plant-broker</span><span class="mono">1 s ago</span></div>
+        <div class="it bad"><span>press-1</span><span class="mono">stopped 17:06</span></div></div>
+      <div class="col"><div class="it" style="flex-direction:column"><b>Kyubi</b><span class="muted">Model · 7 signals · Sealed log 10 MB</span></div></div>
+      <div class="col"><div class="h"><span>Out · 1</span><span>all working</span></div>
+        <div class="it"><span>historian</span><span class="mono">1 s ago</span></div></div>
+    </div>
+  </main>
+  <aside class="ask" aria-label="Notifications">
+    <div class="askhead"><div><h2>Notifications</h2><small>Porto Plant · same panel as Ask</small></div><button class="x" type="button" aria-label="Close">✕</button></div>
+    <div class="thread">
+      <div class="grp">Now</div>
+      <div class="note err"><span class="t"><span class="sq"></span><b>press-1 stopped</b></span><small>17:06 · its output historian is affected</small>
+        <div class="acts"><button class="sec" type="button">Open source</button><a class="tlink" href="#">See the impact</a></div></div>
+      <div class="note warn"><span class="t"><span class="sq"></span><b>plant-broker: no birth seen</b></span><small>Names arrive when the PLC restarts its session</small>
+        <div class="acts"><a class="tlink" href="#">What this means</a></div></div>
+      <div class="grp">Waiting for you</div>
+      <div class="note wait"><b>7 tags to name</b><small>Pattern ready: Site · Area · Equipment · Signal</small><div class="acts"><button class="sec" type="button">Review</button></div></div>
+      <div class="note wait"><b>Rule "Line 1 output low" v5 to approve</b><small>Changed by M. Costa · 1 test added</small><div class="acts"><button class="sec" type="button">Review</button></div></div>
+      <div class="grp">Earlier today</div>
+      <button class="earlier" type="button">3 resolved ›</button>
+    </div>
+  </aside>
+</div>
+<script>
+setTimeout(function(){var t=document.getElementById('toast');t.classList.add('show');setTimeout(function(){t.classList.remove('show')},4000)},1500);
+</script>
