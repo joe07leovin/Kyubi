@@ -67,6 +67,12 @@ impl Target {
 }
 
 fn settings(me: &str, folder: &Path, link: &Link, first: bool) -> LeaseSettings {
+    // Pin the installed copy. Parallel fixture builds can replace Cargo's output
+    // between the first grant and a later reconnect.
+    let built = Path::new(env!("CARGO_BIN_EXE_kyubi-broker-witness"));
+    let package = folder.join(built.file_name().unwrap());
+    std::fs::copy(built, &package).unwrap();
+    let sha256 = package_digest(&package);
     LeaseSettings {
         me: me.into(),
         boxes: vec!["box-a.example".into(), "box-b.example".into()],
@@ -78,8 +84,8 @@ fn settings(me: &str, folder: &Path, link: &Link, first: bool) -> LeaseSettings 
         take_at_start: first,
         kubernetes: None,
         broker: Some(BrokerSettings {
-            package: std::path::PathBuf::from(env!("CARGO_BIN_EXE_kyubi-broker-witness")),
-            sha256: package_digest(),
+            package,
+            sha256,
             frame_bytes: 64 * 1024,
             host: "127.0.0.1".into(),
             port: link.url.rsplit(':').next().unwrap().parse().unwrap(),
@@ -215,9 +221,9 @@ fn broker_settings(dir: &Path, listen: &str) -> Settings {
 }
 
 /// The witness package's SHA-256, as an installation pins it.
-fn package_digest() -> String {
+fn package_digest(package: &Path) -> String {
     use sha2::Digest as _;
-    let bytes = std::fs::read(env!("CARGO_BIN_EXE_kyubi-broker-witness")).unwrap();
+    let bytes = std::fs::read(package).unwrap();
     sha2::Sha256::digest(&bytes)
         .iter()
         .map(|b| format!("{b:02x}"))

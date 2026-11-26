@@ -12,6 +12,14 @@ const t = en.model.rel;
 const view = decode(relationshipsView, contract.relationships);
 
 describe('a machine\'s relationships', () => {
+  it('shows source ancestry and site kinds in the order returned by the engine', async () => {
+    const { node } = engineFor({ 'look:relationships': ok({ ...view, broader: ['Safety equipment'], evidenced_kinds: ['AED', 'Pump'] }) }, <Relationships machine="n1" open={() => undefined} />);
+    render(node);
+    const words = await screen.findByRole('region', { name: t.inWords });
+    expect(within(words).getByText('Safety equipment')).toBeTruthy();
+    expect(within(words).getByText(['AED', 'Pump'].join(t.and))).toBeTruthy();
+  });
+
   it('draws what holds it, its parts and a missing must-have, each a button but the missing one', () => {
     const drawn = boxes(view);
     expect(drawn.map((b) => [b.label, b.line])).toEqual([['Line 1', t.partOf], ['Tank 2', 'feeds'], ['Seal S-101', t.hasPart], [t.notFound('flow'), t.mustHave]]);

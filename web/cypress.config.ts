@@ -29,7 +29,7 @@ export default defineConfig({
           // Beside its design: in v27, or a design kept at the top of docs/designs (site-tags.html).
           const design = name.slice(0, name.indexOf('.built-'));
           const top = new URL(`../docs/designs/${design}.html`, import.meta.url);
-          const folder = existsSync(top) ? '../docs/designs/' : '../docs/designs/v27/';
+          const folder = design === 'compact-header' ? '../docs/designs/compact-header/' : existsSync(top) ? '../docs/designs/' : '../docs/designs/v27/';
           copyFileSync(details.path, new URL(`${folder}${name}`, import.meta.url));
         }
         return {};
