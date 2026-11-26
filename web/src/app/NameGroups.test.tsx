@@ -22,7 +22,7 @@ const view: NameGroupsView = {
   unknown: [
     { tag: tagOf('P1_X'), name: 'P1_X', machine: 'P-205', machine_tags: 2, reason: 'No known pattern matched.' },
     { tag: tagOf('P1_Y'), name: 'P1_Y', machine: 'P-205', machine_tags: 2, reason: 'No known pattern matched.' },
-    { tag: tagOf('Z9'), name: 'Z9', machine: '', machine_tags: 1, reason: 'Looks like a spare.' },
+    { tag: tagOf('Z9'), name: 'Z9', machine: '', machine_tags: 1, reason: 'Looks like a spare.', missing: ['Machine', 'Area'] },
   ],
   unknown_total: 3,
 };
@@ -37,8 +37,9 @@ describe('NameGroups', () => {
     expect(await screen.findByRole('heading', { name: g.sure(6) })).toBeTruthy();
     expect(screen.getByText(g.sureSub(80))).toBeTruthy();
     expect(screen.getByText(g.andMore(1))).toBeTruthy();
-    expect(screen.getByText('VSD*_SPEED → drive speed')).toBeTruthy();
+    expect(screen.getByText('VSD1_SPEED → drive speed')).toBeTruthy();
     const unknown = screen.getByRole('region', { name: g.unknown(3) });
+    expect(within(unknown).getByText('Needs a machine and an area')).toBeTruthy();
     const lines = within(unknown).getAllByText(/to name$/).map((e) => e.textContent);
     expect(lines).toEqual([g.machineLine('P-205', 2), g.machineLine('', 1)]);
     expectAccessible(container);

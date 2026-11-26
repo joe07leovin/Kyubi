@@ -164,6 +164,7 @@ describe('the sources step', () => {
     fireEvent.change(within(panel).getByLabelText('Address'), { target: { value: '10.9.9.9' } });
     fireEvent.click(within(panel).getByRole('button', { name: t.test }));
     expect(await screen.findByText(t.sourceUnchanged, { exact: false })).toBeTruthy();
+    expect(screen.getByText(t.sourceUnchanged, { exact: false }).textContent).toContain('connection refused. Nothing was changed on the live site.');
     expect(screen.getAllByText(/connection refused/u)).toHaveLength(1);
     expect(fake.calls.some((call) => JSON.stringify(call.body).includes('"edit":"browse"'))).toBe(false);
     expect(screen.getByRole('button', { name: t.reconnectSource })).toBeTruthy();
@@ -177,6 +178,9 @@ describe('the sources step', () => {
     const panel = screen.getByRole('group', { name: t.newSource });
     await user.click(within(panel).getByRole('button', { name: t.test }));
     const point = await screen.findByRole('checkbox', { name: t.choosePoint('D:100') });
+    expect(screen.getByRole('columnheader', { name: t.pointColumns.name })).toBeTruthy();
+    expect(screen.queryByRole('columnheader', { name: t.pointColumns.place })).toBeNull();
+    expect(screen.getByText('D:100 name')).toBeTruthy();
     await user.click(point);
     expect(screen.getByText(t.sourceSelection(1, 1))).toBeTruthy();
     await user.click(screen.getByRole('button', { name: t.addToSite }));

@@ -59,7 +59,7 @@ describe('Model › From drawings › a PLC file', () => {
     cy.contains(t.unfiled).should('be.visible');
     // The machines: the plant's by name, its live tags the file explains; one not in the plant.
     cy.contains('h3', t.machines(4)).should('be.visible');
-    cy.contains('tr', 'press-1').should('contain.text', t.inPlant).and('contain.text', 'press-1/temperature').and('contain.text', t.ofTags(2, 3));
+    cy.contains('tr', 'press-1').should('not.contain.text', t.inPlant).and('contain.text', 'press-1/temperature').and('contain.text', t.ofTags(2, 3));
     cy.contains('tr', 'FPR_A3').should('contain.text', t.notInPlant).and('contain.text', 'FILTER, line 3');
     // A place in a program is a line, never a page.
     cy.get('main').invoke('text').should('not.match', /\bpage \d/u);

@@ -37,9 +37,8 @@ function List({ open }: { readonly open: (version: string) => void }) {
   const [search, setSearch] = useState<string | null>(null);
   const [state, reload] = usePoll((client, signal) => client.documents(search, settings.page_items, signal), `documents:${search ?? ''}`);
   return (
-    <Panel title={en.model.tabs.drawings}>
+    <Panel title={en.model.tabs.drawings} actions={<Upload client={client} label={en.r2.addDrawing} />}>
       <div className="panel-body">
-      <Upload client={client} />
       <form className="documents-search" role="search" onSubmit={(e) => { e.preventDefault(); setSearch(words.trim() === '' ? null : words.trim()); }}>
         <label htmlFor="documents-find" className="caption">{t.search}</label>
         <input id="documents-find" type="search" value={words} onChange={(e) => { setWords(e.target.value); }} />
