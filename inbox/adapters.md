@@ -102,3 +102,6 @@ Merged origin/main by fast-forward. The older run at 03edf86b failed three updat
 
 ## 2026-11-26 00:51 COMPLETE adapters/grpc 98736ee9
 Merged origin/main fd78f2da including the update_cli fix 6b1777f2. Resolved Cargo.lock by retaining the GraphQL and gRPC dependency graphs. Windows cargo check --offline --locked --all-targets -p native-grpc passed. Previous mini run: AFFECTED RUN FAILED: base origin/main, 124 crates, head 4a83c1f0. Corrected head 98736ee9 queued on the mini.
+
+## 2026-11-26 00:52 COMPLETE main-work/m1-rules-database 9c279d61
+Merged origin/main (already included). Fixed the clone-on-copy lint reported by the mini train for replay.rs. The same fix is present on the cumulative M1 branch. Queued on the mini.
