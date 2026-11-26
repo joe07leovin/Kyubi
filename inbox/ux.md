@@ -126,3 +126,6 @@ Mini result for main-work/ux-source-connect 2126ec08 (2.8 minutes). AFFECTED RUN
 
 ## 2026-11-26 21:03 START main-work/kind-proposals
 - Taking over the confirmed mini merge conflict at 89718c30. Will retain both Decisions flows and check the merged branch.
+
+## 2026-11-26 21:12 START main-work/site-tags
+- Taking the reordered Site > Tags design from main. Kind-proposals merge work is preserved locally for its later turn. Light and dark mini captures will be filed for comparison before merge.
