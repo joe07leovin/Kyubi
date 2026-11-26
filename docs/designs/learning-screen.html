@@ -71,13 +71,18 @@ body { margin: 0; }
 .ky .span { position: relative; display: inline-block; width: 96px; height: 4px; border-radius: 2px; background: var(--bg-3); vertical-align: middle; margin-left: 8px; }
 .ky .span i { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: var(--fg-2); }
 .ky .span b { position: absolute; top: -3px; width: 2px; height: 10px; background: var(--gilt); }
+.ky .logo { display: block; width: 40px; height: 32px; background: url("logo/kyubi-light.svg") no-repeat center / contain; }
+.ky[data-theme="dark"] .logo { background-image: url("logo/kyubi-dark.svg"); }
+/* Sato (a site's Kyubi) and Hashi (the bridge between sites): docs/designs/icons, drawn like the Lucide set. */
+.ky .place svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ky .place .at { display: inline-flex; align-items: center; gap: 8px; color: var(--fg-2); }
 </style>
 </head>
 <body>
 <div class="ky" data-theme="light">
   <header class="bar">
-    <div class="brand">K</div>
-    <div class="place"><span class="q">Simulated site</span><span class="q">/</span><span class="s">Learning</span></div>
+    <div class="brand"><span class="logo" role="img" aria-label="Kyubi"></span></div>
+    <div class="place"><span class="at"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20h20"/><path d="M2 13c1.9-.3 3.4-1.6 4.5-4 1.1 2.4 2.6 3.7 4.5 4"/><path d="M3.5 12.8V20"/><path d="M9.5 12.8V20"/><path d="M5.5 20v-3h2v3"/><path d="M11.5 10.5c2.3-.4 4.2-2.3 5.5-6 1.3 3.7 3.2 5.6 5.5 6"/><path d="M13.5 10.2V20"/><path d="M20.5 10.2V20"/><path d="M15.5 20v-4h3v4"/></svg>Simulated site</span><span class="q">/</span><span class="s">Learning</span></div>
     <nav class="tabs" aria-label="Learning"><a class="on" href="#" aria-current="page">All <span class="n">3</span></a><a href="#">In use <span class="n">2</span></a><a href="#">Waiting for approval <span class="n">1</span></a></nav>
     <div class="tools"><span class="live"><span class="dot"></span>Live</span><span class="mono">simulated-edge</span><button class="btn ter" style="text-decoration: none">Ask</button></div>
   </header>
