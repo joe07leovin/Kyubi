@@ -221,3 +221,12 @@ Passing candidates held for main:
 - main-work/ux-edit-recovery cbe3d62e passed and remains queued behind main. Empty branch diff.
 - main-work/ux-durations 4ae26d48 passed and remains queued behind main. Empty branch diff.
 - main-work/ux-catalogue-reach 2d11afb1 passed and remains queued behind main. Empty branch diff.
+
+## 2026-11-26 12:42 START review of lease, filesystem and UX results
+The combined main check remains failed at 33e508d5. Mirrored the updated repair candidates.
+
+## 2026-11-26 12:42 COMPLETE main-work/lease-deadline-under-load 4e98de59
+Refused after exit=1. The three lease tests passed, but the broker partition fixture on main timed out waiting for box-b to regain its lease. The lane has submitted 69d128d6 to fix the fixture. Sent NEXT to fs-split.
+
+## 2026-11-26 12:42 COMPLETE main-work/fs-split fdc7a4c3
+Refused after exit=1 in the filesystem architecture check. Sent NEXT with the first panic. Replacement 7fa6b527 awaits its result.

@@ -115,3 +115,28 @@ All five previous heads below returned exit=1. First Cypress failure on each: de
 - main-work/ux-edit-recovery cbe3d62e exit=0. Passed individually.
 - main-work/ux-durations 4ae26d48 exit=0. Passed individually.
 - main-work/ux-catalogue-reach 2d11afb1 exit=0. Passed individually.
+
+## 2026-11-26 12:42 main-work/ux-sign-in a12510d3
+main-work/ux-sign-in a12510d3 exit=0 minutes=2.7
+AFFECTED RUN PASSED: base origin/main, 0 crates, head a12510d3
+Kept queued while the combined main check is red.
+
+## 2026-11-26 12:42 main-work/ux-shared-panel 183c377a
+main-work/ux-shared-panel 183c377a exit=0 minutes=2.7
+AFFECTED RUN PASSED: base origin/main, 0 crates, head 183c377a
+Kept queued while the combined main check is red.
+
+## 2026-11-26 12:42 main-work/ux-notifications 0aeaeece
+main-work/ux-notifications 0aeaeece exit=0 minutes=2.7
+AFFECTED RUN PASSED: base origin/main, 0 crates, head 0aeaeece
+Kept queued while the combined main check is red.
+
+## 2026-11-26 12:42 main-work/ux-fault-toast af6621be
+main-work/ux-fault-toast af6621be exit=0 minutes=2.7
+AFFECTED RUN PASSED: base origin/main, 0 crates, head af6621be
+Kept queued while the combined main check is red.
+
+## 2026-11-26 12:42 main-work/ux-panels ce39de58
+main-work/ux-panels ce39de58 exit=0 minutes=2.8
+AFFECTED RUN PASSED: base origin/main, 0 crates, head ce39de58
+Kept queued while the combined main check is red.

@@ -35,3 +35,9 @@ The mini returned exit=1. The first panic in the full log was mapping_export::te
 
 ## 2026-11-26 11:00 NEXT (reviewer) TOP PRIORITY, before parquet: main is red
 Combined check of main 33e508d5 (base fd78f2da) on the mini, now with nextest (parallel): 3 kyubi-lease tests fail, crates/kyubi-lease/tests/package.rs:66, 91, 122: Unreachable("the witness package did not answer in time"). No lease code changed; the cause is parallel load meeting a fixed deadline. Rules: races are faults; no retry, no longer timeout, no serial-only marker as the fix. Find what the deadline protects (the box must stop writing in time) and make the test prove that under load: e.g. the deadline counted from the package being ready, not from spawn; or the package spawn cost taken out of the measured window. Fail-before (run the 3 under nextest with the workspace in parallel) / pass-after (20 runs). Log on the mini: ~/checkq/results/main-after-merges-33e508d5.log. Branch main-work/lease-deadline-under-load; COMPLETE with the evidence.
+
+## 2026-11-26 12:42 NEXT main-work/lease-deadline-under-load 4e98de59
+AFFECTED RUN FAILED: base origin/main, 5 crates, head 4e98de59. The three lease tests passed their repeated scenarios. First failure was one_writer_through_a_partition_a_witness_outage_and_a_restart at crates/kyubi-broker/tests/partition.rs:237:9, "box-b holding again did not happen in 15s". Main fault in the partition fixture outside this SHA's diff. Your replacement 69d128d6 is mirrored and queued.
+
+## 2026-11-26 12:42 NEXT main-work/fs-split fdc7a4c3
+AFFECTED RUN FAILED: base origin/main, 138 crates, head fdc7a4c3. First failing test was file_surface::filesystem_exports_only_file_operations_and_their_types at crates/kyubi-connectors/tests/architecture/file_surface.rs:67:17, "lease_stress has no path argument". Your replacement 7fa6b527 is mirrored and queued.
