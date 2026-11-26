@@ -57,3 +57,8 @@ Gate: queued on the mini via coord; no builds/tests on the laptop. Rustfmt edito
 Tutorial: `docs/tutorials/headless-site-views.md`, one disposable walk against real HTTP binding and local sealed logs.
 Load/security: three document phases and 24 sealed readings per mode, no browser requests driving progress; one owned backend; hostile input changes no document set. Existing broader role suites remain part of the affected gate.
 Limits: service lifetime is independent; Cargo/install capability is still the existing screen role. This does not create a new headless feature/profile, split crate packaging, certify high throughput or prove other platforms before mini results.
+
+## Repair — N16 main integration (2026-11-26)
+Cause: both N16 and main appended tests at the same end of front_door_tests.rs; mini could not merge them.
+Changed: retain both the backend_lifecycle module and main's ended helper plus program-file/cross-site tests. Main's independent changes to lib.rs are preserved; no test removed or weakened.
+Integration: origin/main dd0b8be7 merged; scoped fmt/Clippy result filed in inbox/audit.md. Lifecycle runtime, byte-identical document WAL/learned ranges, refusal/cancellation and main's added tests remain mini-only. Held outside the two-slot queue, not mini green.

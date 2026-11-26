@@ -57,7 +57,9 @@ pub(crate) struct Screens {
     pub review_ms: NonZeroU64,
     /// Reviews kept at once.
     pub reviews: NonZeroUsize,
-    /// Finished change results kept at once.
+    /// Change jobs at once (audit N06): running ones hold their place until they end, so a
+    /// change past this many running is refused (try later) before anything of it happens;
+    /// finished ones are kept in the places left, the oldest finished going first.
     pub jobs: NonZeroUsize,
     /// Longest value a correction may set.
     pub cell_bytes: NonZeroUsize,
@@ -908,6 +910,7 @@ type Doubts = (api::Digest, u64, i64, Arc<Vec<usize>>);
 
 /// The real engine behind the door's Look, Context, Jobs and audit ports.
 pub(crate) struct Ports {
+    pub(crate) vocabulary: Option<kyubi_collector::site_vocabulary::Vocabulary>,
     me: std::sync::Weak<Ports>,
     /// Record kind owners, built once at the composition root.
     owners: kyubi_core::KindOwners,
@@ -940,7 +943,9 @@ pub(crate) struct Ports {
     /// test bounds it by the site's size, never by this machine's speed.
     visited: AtomicU64,
     reviews: Mutex<BTreeMap<[u8; 32], Pending>>,
-    jobs: Mutex<BTreeMap<String, (api::Caller, api::Progress)>>,
+    /// Change jobs (audit N06): running ones hold their place until they end, finished ones are
+    /// kept in what is left, the oldest finished going first.
+    jobs: Mutex<Jobs>,
     next_job: AtomicU64,
     /// One writer of the set-up draft at a time: its digest check and store are one step.
     setup_draft: Mutex<()>,
@@ -1033,7 +1038,9 @@ impl Ports {
             reads_stopped,
             owners,
         )?;
+        let vocabulary = channels.site_vocabulary.clone();
         let ports = Arc::new_cyclic(|me| Self {
+            vocabulary,
             me: me.clone(),
             config: config.to_owned(),
             demo,
@@ -1054,7 +1061,7 @@ impl Ports {
             syntax: Mutex::new(None),
             visited: AtomicU64::new(0),
             reviews: Mutex::new(BTreeMap::new()),
-            jobs: Mutex::new(BTreeMap::new()),
+            jobs: Mutex::new(Jobs::default()),
             owners: owners.clone(),
             next_job: AtomicU64::new(1),
             setup_draft: Mutex::new(()),
@@ -1154,6 +1161,54 @@ impl Ports {
                 targets
             })
             .unwrap_or_default()
+    }
+
+    /// One document as a file a person reads, its machines matched to the plant's by name.
+    fn document_file(
+        &self,
+        version: &str,
+        search: Option<&str>,
+        after: u64,
+        limit: usize,
+    ) -> Result<api::DocumentFileView, api::Error> {
+        // Without a model the file is still read; its machines are just not in the plant yet.
+        let p = self.prepared().ok();
+        let plant = |instance: &str| {
+            let p = p.as_ref()?;
+            let m = p
+                .machines
+                .iter()
+                .find(|m| kyubi_documents::program_file::same_name(&m.node.label, instance))?;
+            let tags = p
+                .bindings
+                .get(&m.node.id)
+                .into_iter()
+                .flatten()
+                .filter_map(|&i| p.rows.get(i))
+                .map(|r| super::front_door_documents::PlantTag {
+                    shown: format!(
+                        "{}/{}",
+                        m.node.label,
+                        if r.signal.is_empty() {
+                            &r.tag_name
+                        } else {
+                            &r.signal
+                        }
+                    ),
+                    tag: r.tag_name.clone(),
+                    signal: r.signal.clone(),
+                })
+                .collect();
+            Some((m.node.clone(), tags))
+        };
+        self.documents.file(
+            version,
+            search,
+            usize::try_from(after).unwrap_or(usize::MAX),
+            limit,
+            &self.filing_targets(),
+            &plant,
+        )
     }
 
     fn prepared(&self) -> Result<Arc<Prepared>, api::Error> {
@@ -2280,6 +2335,14 @@ impl Ports {
                 .documents
                 .look(search.as_deref(), limit.get(), &self.filing_targets())
                 .map(R::Documents),
+            Q::DocumentFile {
+                version,
+                search,
+                after,
+                limit,
+            } => self
+                .document_file(&version, search.as_deref(), after, limit.get())
+                .map(R::DocumentFile),
             Q::RegisterMap { limit } => {
                 let mut view = self.documents.register_map(limit.get())?;
                 self.register_readings(&mut view)?;
@@ -2369,6 +2432,13 @@ impl Ports {
             } => self
                 .measures(&parent, after.as_ref(), limit)
                 .map(R::Measures),
+            Q::KindProposals {} => {
+                let site = self.vocabulary.as_ref().ok_or(api::Error::Unsupported)?;
+                let (total, items) = site
+                    .proposals(budget.items.get().min(self.screens.page_items.get()))
+                    .map_err(|_| api::Error::Unavailable)?;
+                Ok(R::KindProposals(api::KindProposalsView { total, items }))
+            }
             Q::LinkProposals {} => self.link_proposals(budget.items).map(R::LinkProposals),
             Q::LinkDraft { sentence } => self
                 .link_draft(&sentence)
@@ -2998,13 +3068,24 @@ impl Ports {
         group: api::Group,
         work: impl FnOnce(&Ports, &(dyn Fn(u64) + Sync)) -> Result<(), api::Error> + Send + 'static,
     ) -> Result<api::JobHandle, api::Error> {
-        self.seal(caller, group).await?;
+        // Admitted before anything is sealed or taken (audit N06): with every place held by a
+        // running change, this one is refused and nothing of it happens.
         let id = format!("change-{}", self.next_job.fetch_add(1, Ordering::Relaxed));
         let handle = api::JobHandle {
             id: api::Name::new(id.clone())?,
         };
-        self.finish(caller, &id, api::Progress::Queued);
-        let me = self.me.upgrade().ok_or(api::Error::Unavailable)?;
+        self.admit(caller, &id)?;
+        let started = async {
+            self.seal(caller, group).await?;
+            self.me.upgrade().ok_or(api::Error::Unavailable)
+        };
+        let me = match started.await {
+            Ok(me) => me,
+            Err(error) => {
+                self.withdraw(&id);
+                return Err(error);
+            }
+        };
         let owner = caller.clone();
         tokio::task::spawn_blocking(move || {
             let report = |completed: u64| {
@@ -3097,15 +3178,56 @@ impl Ports {
         }
     }
 
+    /// Take a place for a new change, queued; refused (try later) while every place is held by
+    /// a running one. A finished one makes room, the oldest finished first.
+    fn admit(&self, caller: &api::Caller, id: &str) -> Result<(), api::Error> {
+        let mut jobs = self.jobs.lock().map_err(|_| api::Error::Unavailable)?;
+        let limit = self.screens.jobs.get();
+        if jobs.running() >= limit {
+            return Err(api::Error::TryLater);
+        }
+        while jobs.entries.len() >= limit {
+            if !jobs.forget_oldest_finished() {
+                return Err(api::Error::TryLater);
+            }
+        }
+        jobs.entries.insert(
+            id.to_owned(),
+            Job {
+                owner: caller.clone(),
+                progress: api::Progress::Queued,
+                finished: None,
+            },
+        );
+        Ok(())
+    }
+
+    /// A change admitted but never started (its record could not be sealed): its place again.
+    fn withdraw(&self, id: &str) {
+        if let Ok(mut jobs) = self.jobs.lock() {
+            jobs.entries.remove(id);
+        }
+    }
+
+    /// How far an admitted change got; it keeps its place, and when it ends it is kept as
+    /// finished until room is needed.
     fn finish(&self, caller: &api::Caller, id: &str, progress: api::Progress) {
         if let Ok(mut jobs) = self.jobs.lock() {
-            while jobs.len() >= self.screens.jobs.get() {
-                let Some(oldest) = jobs.keys().next().cloned() else {
-                    break;
-                };
-                jobs.remove(&oldest);
+            let ended = matches!(
+                progress,
+                api::Progress::Complete { .. } | api::Progress::Failed { .. }
+            );
+            jobs.finished = jobs.finished.saturating_add(u64::from(ended));
+            let order = jobs.finished;
+            let job = jobs.entries.entry(id.to_owned()).or_insert(Job {
+                owner: caller.clone(),
+                progress: api::Progress::Queued,
+                finished: None,
+            });
+            job.progress = progress;
+            if ended {
+                job.finished = Some(order);
             }
-            jobs.insert(id.to_owned(), (caller.clone(), progress));
         }
     }
 }
@@ -3265,9 +3387,50 @@ impl api::Jobs for Ports {
         job: &api::JobHandle,
     ) -> Result<api::Progress, api::Error> {
         let jobs = self.jobs.lock().map_err(|_| api::Error::Unavailable)?;
-        match jobs.get(job.id.as_str()) {
-            Some((owner, progress)) if owner == caller => Ok(progress.clone()),
+        match jobs.entries.get(job.id.as_str()) {
+            Some(kept) if &kept.owner == caller => Ok(kept.progress.clone()),
+            // Not known here (another caller's, or from before a restart): not a sign that the
+            // change had no effect; a screen reads its views again.
             _ => Err(api::Error::NotFound),
+        }
+    }
+}
+
+/// One change job: whose, how far it got, and when it finished (in finish order).
+struct Job {
+    owner: api::Caller,
+    progress: api::Progress,
+    finished: Option<u64>,
+}
+
+/// The change jobs and how many have finished so far (their order).
+#[derive(Default)]
+struct Jobs {
+    entries: BTreeMap<String, Job>,
+    finished: u64,
+}
+
+impl Jobs {
+    fn running(&self) -> usize {
+        self.entries
+            .values()
+            .filter(|job| job.finished.is_none())
+            .count()
+    }
+
+    /// Forget the finished job that finished first; `false` when none has finished.
+    fn forget_oldest_finished(&mut self) -> bool {
+        let oldest = self
+            .entries
+            .iter()
+            .filter_map(|(id, job)| job.finished.map(|order| (order, id.clone())))
+            .min();
+        match oldest {
+            Some((_, id)) => {
+                self.entries.remove(&id);
+                true
+            }
+            None => false,
         }
     }
 }

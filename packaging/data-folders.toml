@@ -30,3 +30,8 @@ why = "generator packs and limits: kyubi generate set, generate import"
 [[folders]]
 path = "syntax"
 why = "grammar packs: the syntax engine's tag and sentence grammars (syntax_check)"
+
+[[folders]]
+path = "ontology"
+why = "sector vocabulary, provenance policy and offline site setup"
+leave_out = ["__pycache__"]

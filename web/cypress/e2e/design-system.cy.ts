@@ -3,7 +3,7 @@ import type axe from 'axe-core';
 import { en } from '../../src/strings/en';
 
 import { login, reviewClock } from '../support/disposable';
-import { askClaude, sources } from '../../src/test/samples';
+import { askClaude, sources, tag, unsure } from '../../src/test/samples';
 
 declare global { interface Window { axe?: typeof axe } }
 
@@ -51,6 +51,34 @@ function withAsk() {
 }
 
 describe('design-system gate', () => {
+  for (const theme of ['light', 'dark']) {
+    for (const [width, height] of [[1280, 720], [1366, 768]] as const) {
+      it(`walks a refused name confirmation to the evidence setting, ${theme}, ${String(width)}x${String(height)}`, () => {
+        const evidence = theme === 'dark' ? [{ id: 'drawing', label: 'Checked against the site drawing', needs_shift: false }] : [];
+        const names = unsure([tag('PT-101', { proposed: 'Pressure', machine: 'Press 1' })], { evidence });
+        cy.viewport(width, height);
+        cy.intercept('POST', '/v1/look', (request) => {
+          const body: unknown = request.body;
+          if (typeof body === 'object' && body !== null && 'operation' in body && body.operation === 'unsure') {
+            request.reply({ statusCode: 200, body: names });
+          } else { request.continue(); }
+        });
+        cy.intercept('POST', '/v1/context/review', { statusCode: 400, body: { error: 'refused', code: 'evidence_unknown', message: 'Unknown evidence' } });
+        login('/#/decisions');
+        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
+        cy.reload();
+        cy.contains('button', en.decisions.confirm(1)).click();
+        cy.get('[role="dialog"], dialog[open]').contains('button', en.model.confirm).click();
+        const expected = evidence.length > 0 ? en.confirmationEvidence.accepted(evidence.map((item) => item.label)) : en.confirmationEvidence.empty;
+        cy.contains(expected).should('be.visible');
+        cy.screenshot(`evidence-refusal.built-${String(width)}x${String(height)}-${theme}`, { capture: 'viewport', overwrite: true });
+        cy.contains('a', en.confirmationEvidence.settings).click();
+        cy.contains(en.confirmationEvidence.configuration).should('be.visible');
+        cy.contains(expected).should('be.visible');
+      });
+    }
+  }
+
   it('ships every font face, uses heading weights and makes no outside requests', () => {
     const outside: string[] = [];
     cy.intercept({ url: /^https?:\/\// }, (request) => {
@@ -58,14 +86,14 @@ describe('design-system gate', () => {
     });
     login('/#/site');
     cy.document().then(async (doc) => {
-      for (const [family, weights] of [['Jost', [300, 400, 500]], ['Atkinson Hyperlegible Next', [400, 500]], ['Atkinson Hyperlegible Mono', [300, 400, 500]]] as const) {
+      for (const [family, weights] of [['Jost', [400, 600]], ['Atkinson Hyperlegible Next', [400, 600]], ['Atkinson Hyperlegible Mono', [400, 600]]] as const) {
         for (const weight of weights) { expect(await doc.fonts.load(`${String(weight)} 16px "${family}"`)).to.have.length.greaterThan(0); }
       }
-      const style = doc.defaultView?.getComputedStyle(doc.querySelector('h1') ?? doc.body);
+      const style = doc.defaultView?.getComputedStyle(doc.querySelector('.crumb [aria-current]') ?? doc.body);
       expect(style?.fontFamily).to.contain('Jost');
-      // Page title: 24 regular Jost (owner 2026-11-22, five-step scale); body in Atkinson.
-      expect(style?.fontWeight).to.equal('400');
-      expect(style?.fontSize).to.equal('24px');
+      // The compact app bar names the page in Jost. Content uses the same size.
+      expect(style?.fontWeight).to.equal('600');
+      expect(style?.fontSize).to.equal('14px');
       expect(doc.defaultView?.getComputedStyle(doc.body).fontFamily).to.match(/^"?Atkinson Hyperlegible Next/);
       expect(outside).to.deep.equal([]);
     });
@@ -87,7 +115,7 @@ describe('design-system gate', () => {
       expect(style.backgroundColor).to.equal('rgba(0, 0, 0, 0)');
       expect(style.borderTopWidth).to.equal('1px');
       expect(style.borderInlineStartWidth).to.equal('0px');
-      expect(getComputedStyle($title[0]).fontSize).to.equal('16px');
+      expect(getComputedStyle($title[0]).fontSize).to.equal('14px');
     });
     // No machine types list on the Schema step (owner 2026-11-23).
     cy.get('details.machine-types').should('not.exist');
