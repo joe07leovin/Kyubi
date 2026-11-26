@@ -130,3 +130,6 @@ Native kyubi generate set on the mini staged four actual Perspective views and t
 
 ## 2026-11-26 17:23 START main-work/sql-destination-batching f5bb5fb4 mini retry prepared
 Merged main 02928701, repeated locked metadata, fmt and SQL sink all-target Clippy successfully. Fast-forwarded the mini mirror. The queue remains capped at audit-n13 and ontology-driven-views until a check finishes.
+
+## 2026-11-26 17:26 COMPLETE main-work/audit-n13 96c4594f
+The isolated views run exposed the same HTTP fixture panic on two additional paths. Completed the local test server behavior: incomplete requests are discarded and valid paths without a release file receive HTTP 404. The downloader must still fetch the right file to pass. Retains the closed-port fixture repair. Merged main; host, FS and connector fmt and all-target Clippy passed. Queued on the mini.
