@@ -207,3 +207,8 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 - Mini exit=0 in train-20261126-195257, checked with one other branch.
 - AFFECTED RUN PASSED: base origin/main, 18 crates, head 6075d7aa
 - Hashi step 19 at 9de45f5a also passed the post-merge Windows Clippy check for all central-role targets. Mini result pending for that branch.
+
+## 2026-11-26 21:29 COMPLETE main-work/hashi-cross-site-rule 46ca4bf4
+- Rehearse the A-supplies-B rule over acknowledged copies, then evaluate a signed and pinned rule. A continuous one-day deficit seals a ticket request with both source positions. Supplier pickup checks the central seal, destination site, policy and expiry, and returns the original site receipt on a valid retry.
+- Tests added for late evidence, duplicate evaluation, the exact deadline, changed request contents, wrong-site pickup, expiry and repeated pickup. Merged main ee794ff5. Windows formatting and all-target central-role Clippy passed. Queued on the mini.
+- Evaluation and pickup are explicit commands. The supplier receipt covers durable acceptance into its local inbox. Downstream CMMS ticket creation and a two-Sato run on the pilot plant remain unverified.
