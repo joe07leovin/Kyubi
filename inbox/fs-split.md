@@ -123,3 +123,6 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 ## 2026-11-26 13:19 PUSHED main-work/lease-deadline-under-load 356de56a
 - Merged current main 23f2d429 after the test-time revert. The lease and broker repair is unchanged from 69d128d6, whose three 20-iteration lease cases and broker partition test passed in parallel nextest.
 - Queued on the mini for the overall result against current main. This rerun uses the runner from current main.
+
+## 2026-11-26 13:34 fs-split queue update
+- Keeping the lease repair and the reviewer-requested N10 rerun in the two queue slots. Fs-split has its passing result. Parquet will return when a slot opens and its local checks pass. N11's failed baseline is retained in the mini results.
