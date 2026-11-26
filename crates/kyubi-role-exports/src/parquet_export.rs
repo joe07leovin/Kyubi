@@ -14,7 +14,7 @@ pub(crate) fn export(
     destination: &Path,
     owners: &kyubi_core::KindOwners,
 ) -> anyhow::Result<()> {
-    let mut layout = kyubi_parquet::Layout::default();
+    let mut layout = kyubi_presentation::arrow::Layout::default();
     if config.try_exists()? {
         let policy = kyubi_collector::settings::effective(config)?;
         let channels = kyubi_collector::workspace::load(config)?;
@@ -28,7 +28,8 @@ pub(crate) fn export(
             .map_err(anyhow::Error::msg)
         };
         if let Some(text) = document("parquet-columns.toml")? {
-            layout = kyubi_parquet::Layout::from_document(&text).map_err(anyhow::Error::msg)?;
+            layout = kyubi_presentation::arrow::Layout::from_document(&text)
+                .map_err(anyhow::Error::msg)?;
         }
         if let Some(text) = document("quality-words.toml")? {
             layout.quality = toml::from_str(&text)?;
@@ -51,13 +52,14 @@ pub(crate) fn export(
     }
     let (temporary, mut output) = kyubi_collector::files::create_temporary(destination)
         .with_context(|| format!("cannot stage {}", destination.display()))?;
+    let encrypted = kyubi_collector::at_rest::encrypts();
     let result = (|| {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?;
         // An export at rest: encrypted in chunks as it is written when the site encrypts
         // (`kyubi keys open-file` gives a person a readable copy); nothing plain touches disk.
-        if kyubi_collector::at_rest::encrypts() {
+        if encrypted {
             let mut sealing = kyubi_collector::at_rest::SealingWriter::new(EXPORT, &mut output)?;
             runtime.block_on(kyubi_parquet::write_range_with_layout(
                 &reader,
@@ -92,5 +94,14 @@ pub(crate) fn export(
         .filter(|path| !path.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     kyubi_fs::sync_dir(parent)?;
+    if encrypted {
+        println!(
+            "Wrote a Kyubi encrypted envelope to {}. Use the site keys to create a readable Parquet copy:",
+            destination.display()
+        );
+        println!(
+            "With the same site configuration and state directory, run: kyubi keys open-file ENVELOPE NEW.parquet --purpose export"
+        );
+    }
     Ok(())
 }

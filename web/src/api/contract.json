@@ -88,6 +88,80 @@
     },
     "resource": "model"
   },
+  "document_file": {
+    "document": {
+      "at_ms": 1800000000000,
+      "bytes": 2400000,
+      "decision": null,
+      "digest": "abababababababababababababababababababababababababababababababab",
+      "findings": [],
+      "kind": "plc",
+      "links": [],
+      "name": "LINE-A-program.xml",
+      "not_shown": 5012,
+      "pages": 0,
+      "proposed": [
+        "machine:DRV-A1",
+        "machine:FPR-A3"
+      ],
+      "version": "abababababababababababababababababababababababababababababababab",
+      "versions": 3
+    },
+    "findings": [
+      {
+        "copies": [
+          "alarmFQ1Bkp"
+        ],
+        "finding": {
+          "how": "plcopen-tc6",
+          "kind": "limit",
+          "page": 454,
+          "place": "ALARMS, line 454",
+          "subject": "alarmFQ1",
+          "sure": "medium",
+          "value": "= 16#0"
+        }
+      }
+    ],
+    "folded": 2506,
+    "machines": [
+      {
+        "explained": 2,
+        "fb_type": "DriveStatusX",
+        "instance": "DRV_A1",
+        "line": 12,
+        "machine": {
+          "children": 0,
+          "class": "drive",
+          "id": "n1",
+          "label": "DRV-A1",
+          "level": "equipment",
+          "measures": 3
+        },
+        "place": "DRIVES, line 12",
+        "tags": [
+          "DRV-A1/speed",
+          "DRV-A1/current"
+        ],
+        "tags_total": 3
+      },
+      {
+        "explained": 0,
+        "fb_type": "FilterSeqX",
+        "instance": "FPR_A3",
+        "line": 3,
+        "machine": null,
+        "place": "FILTER, line 3",
+        "tags": [],
+        "tags_total": 0
+      }
+    ],
+    "machines_not_shown": 0,
+    "matching": 2506,
+    "next": 50,
+    "reader": "plcopen-tc6",
+    "total": 5012
+  },
   "document_upload": {
     "content": "JVBERi0xLjc=",
     "from": "machine:P-101",
@@ -1046,6 +1120,13 @@
       "limit": 1,
       "operation": "documents",
       "search": "high temperature alarm"
+    },
+    {
+      "after": 50,
+      "limit": 1,
+      "operation": "document_file",
+      "search": "alarm",
+      "version": "abababababababababababababababababababababababababababababababab"
     },
     {
       "operation": "sources"

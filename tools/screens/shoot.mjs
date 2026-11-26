@@ -143,7 +143,7 @@ async function setupAt(page, target) {
         await button(/Add to site/u).click();
       }
       await page.waitForTimeout(1200);
-      await button(/^(Test|Check settings)$/u).click().catch(() => {});
+      await button(/^(Connect(?: again)?|Check settings)$/u).click().catch(() => {});
       await page.waitForTimeout(2500);
       continue;
     }
@@ -219,6 +219,14 @@ async function oneMachine(page) {
   if ((await machines()).total === 0) { throw new Error('The confirmed tag did not appear in the machine list'); }
 }
 
+async function sourceConnectAt(page) {
+  await setupAt(page, 'Sources');
+  await page.locator('.adapter-grid .pkg-act button').first().click();
+  const form = page.getByRole('group', { name: 'New source' });
+  await form.waitFor();
+  return form;
+}
+
 async function openNotifications(page) {
   await page.getByRole('button', { name: 'Notifications' }).click();
   const panel = page.getByRole('complementary', { name: 'Notifications' });
@@ -262,6 +270,22 @@ async function checkEquipmentCodes(page) {
 }
 /** name → how to reach it (signed in, theme set). */
 const shots = {
+  'source-connect.built-empty': async (p) => { await sourceConnectAt(p); },
+  'source-connect.built-found': async (p) => {
+    const form = await sourceConnectAt(p);
+    await form.getByRole('button', { name: 'Connect', exact: true }).click();
+    const point = p.locator('.points tbody input[type="checkbox"]').first();
+    await point.check();
+    await p.getByText('1 point from 1 group').scrollIntoViewIfNeeded();
+  },
+  'source-connect.built-refused': async (p) => {
+    const form = await sourceConnectAt(p);
+    const address = form.getByLabel(/^Address/u);
+    if (!(await address.isVisible())) { await form.locator('details > summary').click(); }
+    await address.fill('192.0.2.1');
+    await form.getByRole('button', { name: 'Connect', exact: true }).click();
+    await p.getByText('Nothing was changed on the live site.', { exact: false }).scrollIntoViewIfNeeded();
+  },
   'sources-no-discovery.built': async (p) => {
     await setupAt(p, 'Sources');
     await p.locator('.adapter-grid').waitFor();
@@ -496,6 +520,19 @@ const shots = {
   },
   'machine.built-documents': async (p) => { await oneMachine(p); await open(p, '#/model?tab=plant&node=machine&machine=documents'); },
   'machine.built-history': async (p) => { await oneMachine(p); await open(p, '#/model?tab=plant&node=machine&machine=history'); },
+  'relationship-remove.built': async (p) => {
+    await p.route('**/v1/look', (route) => {
+      const operation = route.request().postDataJSON()?.operation;
+      if (operation !== 'relationships' && operation !== 'measures') { return route.fallback(); }
+      const view = operation === 'relationships' ? contract.relationships
+        : { ...contract.measures, machine: contract.machines.page.items[0] };
+      return route.fulfill({ json: longText ? lengthened(view) : view });
+    });
+    await open(p, '#/model?tab=plant&node=machine&machine=relationships');
+    const remove = p.getByRole('button', { name: /^Remove /u }).first();
+    if (longText) { await remove.press('Enter'); } else { await remove.click(); }
+    await p.getByLabel('Why remove this relationship?').scrollIntoViewIfNeeded();
+  },
   'relationships.built': async (p) => { await oneMachine(p); await open(p, '#/model?tab=plant&node=machine&machine=relationships'); },
   // The operator journey of a relationship: said on the machine, waiting on Decisions, approved
   // there, then drawn on the machine (the fake engine keeps what it was told).

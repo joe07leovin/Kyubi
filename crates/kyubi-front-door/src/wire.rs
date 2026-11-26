@@ -79,6 +79,7 @@ impl Serialize for Look<'_> {
             LookReply::Rule(value) => value.serialize(s),
             LookReply::RuleMoment(value) => value.serialize(s),
             LookReply::Relationships(value) => value.serialize(s),
+            LookReply::KindProposals(value) => value.serialize(s),
             LookReply::LinkProposals(value) => value.serialize(s),
             LookReply::LinkDraft(value) => value.serialize(s),
             LookReply::Trend(value) => value.serialize(s),
@@ -96,6 +97,7 @@ impl Serialize for Look<'_> {
             LookReply::TagPattern(value) => value.serialize(s),
             LookReply::Writes(value) => value.serialize(s),
             LookReply::Documents(value) => value.serialize(s),
+            LookReply::DocumentFile(value) => value.serialize(s),
             LookReply::Alarms(value) => {
                 let mut m = s.serialize_map(Some(2))?;
                 m.serialize_entry("items", &Alarms(&value.items))?;

@@ -36,8 +36,10 @@ function bytes(value: number): string {
   return `${byteNumber.format(amount)} ${BYTE_UNITS[unit] ?? 'B'}`;
 }
 const plural = (n: number, singular: string, many: string) => `${count(n)} ${n === 1 ? singular : many}`;
-const DOCUMENT_KINDS: Readonly<Record<string, string>> = { dexpi: 'DEXPI', datasheet: 'Datasheet', logbook: 'Logbook', pid: 'P&ID' };
-const FINDING_KINDS: Readonly<Record<string, string>> = { machine: 'machine', instrument: 'instrument', connection: 'connects to', on: 'sits on', type: 'type', range: 'range', alarm: 'alarm', unit: 'unit', event: 'event', tag: 'tag' };
+/** "a, b and c". */
+const andList = (items: readonly string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1) ?? ''}`);
+const DOCUMENT_KINDS: Readonly<Record<string, string>> = { dexpi: 'DEXPI', datasheet: 'Datasheet', logbook: 'Logbook', pid: 'P&ID', plc: 'PLC program' };
+const FINDING_KINDS: Readonly<Record<string, string>> = { machine: 'machine', instrument: 'instrument', connection: 'connects to', on: 'sits on', type: 'type', range: 'range', alarm: 'alarm', unit: 'unit', event: 'event', tag: 'tag', meaning: 'means', constant: 'constant', limit: 'limit', relationship: 'depends on' };
 const DOCUMENT_READERS: Readonly<Record<string, string>> = { dexpi: 'stated by the DEXPI model', rules: 'read from the text', ask: 'read by Ask, quote checked on the page', logbook: 'a dated logbook line', pid: 'a label on the drawing', annotation: 'a note a person added to the page' };
 const SURE_WORDS: Readonly<Record<string, string>> = { high: 'high', medium: 'medium', low: 'low' };
 
@@ -103,6 +105,7 @@ export const en = {
     discard: 'Discard your unsaved changes?',
   },
   notifications: {
+    summary: (faults: number, warnings: number) => `${count(faults)} ${faults === 1 ? 'fault' : 'faults'}, ${count(warnings)} ${warnings === 1 ? 'warning' : 'warnings'}`,
     newFault: 'New fault', dismissToast: 'Dismiss fault notification',
     resize: 'Resize side panel', attach: 'Attach a file',
     openDraft: 'Open the draft', ruleExample: 'Alarm when tank 301 level drops below 20 %',
@@ -213,8 +216,19 @@ export const en = {
   },
   // The v27 frame and screens (owner 2026-11-20): little text, labels, values and one action.
   shell: {
+    connection: { live: 'Live', stale: 'Old readings', offline: 'Offline' },
     brand: 'Kyubi', home: 'Kyubi, all sites', crumb: 'Where you are', box: 'This box',
     decisions: (n: number) => `${plural(n, 'decision', 'decisions')} waiting`,
+  },
+  confirmationEvidence: {
+    title: 'Confirmation evidence',
+    accepted: (labels: readonly string[]) => `This site accepts ${labels.join('; ')}.`,
+    empty: 'This site has no evidence kinds configured.',
+    pending: 'Reading the evidence kinds for this site.',
+    unavailable: 'The site’s evidence kinds could not be read.',
+    add: 'To add a way to confirm, ask the site administrator to add it to the selected pattern pack.',
+    settings: 'Open confirmation evidence settings',
+    configuration: 'Select the pattern pack under [patterns] in naming-evidence.toml beside the site configuration. In that pack, add an [[evidence]] entry with a unique id and a label. Set needs_shift to true if confirmation requires a change in the readings.',
   },
   settings: {
     title: 'Settings', viewer: 'Viewing as', person: 'Person', role: 'Role', otherRoles: 'Other roles', otherRolesNote: 'Each role comes with its own login.',
@@ -319,6 +333,36 @@ export const en = {
     uploadRefused: (name: string) => `${name} was not added: not a file Kyubi reads, too large, or not allowed here.`,
     dropHere: 'Drop to add to the documents',
     seeFiling: 'See the filing',
+    title: (kind: string, name: string) => `${kind} · ${name}`,
+    open: 'Open the file', openOf: (name: string) => `Open ${name}`,
+    /** Model › From drawings › a PLC file (v27 documents-plc.html). */
+    file: {
+      back: 'All documents',
+      meta: (size: number, version: number, versions: number) => `One file, no pages · ${bytes(size)} · version ${count(version)} of ${count(versions)} · read by the PLC export reader`,
+      unfiled: 'Nothing is filed until you say so.',
+      fileTo: (targets: readonly string[]) => `File to ${andList(targets)}`,
+      nowhere: 'Kyubi proposes nowhere to file it yet: no machine it names is in the plant.',
+      filed: (by: string) => `Filed by ${by}`,
+      declined: (by: string) => `Not filed: declined by ${by}`,
+      done: 'Filed. The decision is sealed with your name and the time.',
+      machines: (n: number) => `Machines this file describes · ${count(n)}`,
+      machinesMore: (n: number) => `${plural(n, 'machine', 'machines')} more not shown`,
+      noMachines: 'The program declares no machine: no function block of a machine kind.',
+      columns: { machine: 'Machine', type: 'Type in the file', sits: 'Sits in', tags: 'Explains live tags' },
+      inPlant: 'a machine in the plant',
+      notInPlant: 'not in the plant yet',
+      ofTags: (explained: number, total: number) => `${count(explained)} of its ${plural(total, 'tag', 'tags')}`,
+      noTags: 'none of its tags',
+      all: (n: number) => `All findings (${count(n)})`,
+      folded: (n: number) => `${count(n)} after folding copies`,
+      find: 'Find in this file',
+      findHelp: 'A name, a copy’s name, a type or a POU.',
+      columnsAll: { found: 'Found', where: 'Where', by: 'Read by' },
+      copies: (names: readonly string[]) => `+${plural(names.length, 'copy', 'copies')} (${names.join(', ')})`,
+      noMatch: 'No finding holds these words.',
+      what: 'findings', shown: 'The findings on this page, each copy beside what it copies',
+      reader: 'PLC export reader',
+    },
   },
   tags: {
     selectionScope: (visible: number, hidden: number) => `${count(visible)} selected on this page · ${count(hidden)} hidden`,
@@ -499,6 +543,7 @@ export const en = {
   },
   decisions: {
     writeWaiting: 'Writes waiting for approval', reviewWrite: 'Review write',
+    proposedTag: 'Tag awaiting kind review', observedField: 'Vocabulary field',
     filters: 'What to decide', all: 'All', kinds: { names: 'Names', rules: 'Rules', relationships: 'Relationships', ontology: 'Ontology', writes: 'Writes', learning: 'Learning', outputs: 'Outputs', sources: 'Sources' },
     contractKind: 'Output contract', contractsWaiting: (n: number) => `${plural(n, 'output contract change', 'output contract changes')} waiting to be signed`,
     contractChange: (cite: string) => `Kyubi proposes ${cite}: the model grew, the signed contract keeps running until you sign`,
@@ -535,6 +580,9 @@ export const en = {
   setup: {
     savedRevision: 'Saved draft revision', activeRevision: 'Active collection revision',
     noPriorConnection: 'No active connection is being replaced.',
+    sourceUnchanged: 'Nothing was changed on the live site.',
+    sourceSelection: (points: number, groups: number) => `${count(points)} ${points === 1 ? 'point' : 'points'} from ${count(groups)} ${groups === 1 ? 'group' : 'groups'}`,
+    sourceAdvanced: (n: number) => `Advanced (${count(n)}) · defaults from the package`,
     priorUnavailable: 'Comparison not available. Kyubi could not read the active settings.',
     reviewTest: (at: string) => ` · Tested ${at}`, reviewDetails: 'Settings and point changes',
     reviewReplaces: (adapter: string) => `Replaces the active ${adapter} connection.`,
@@ -575,14 +623,14 @@ export const en = {
     notTested: 'Not tested', reading: 'Read a sample', refusedTest: 'Did not answer', checked: 'Settings checked',
     settingsOf: (id: string) => `Settings of ${id}`,
     save: 'Save settings', saved: 'Saved.',
-    secretKept: (by: string, at: string) => `In the secret store, changed ${at} by ${by}`,
+    secretKept: (by: string, at: string) => `Stored · by ${by}, ${at}`,
     secretNone: 'Goes straight into the secret store; never shown again.',
     keepSecret: 'Store', changeSecret: 'Change', removeSecret: 'Remove',
     unit: (unit: string, min: number, max: number) => `${unit === '' ? '' : `${unit}, `}${count(min)} to ${count(max)}`,
     yes: 'Yes', no: 'No',
-    test: 'Test', testing: 'Testing…', testHelp: 'Reads a sample. Never writes.',
+    test: 'Connect', reconnectSource: 'Connect again', testing: 'Testing…', testHelp: 'Reads a sample. Never writes.',
     check: 'Check settings', checking: 'Checking…', checkHelp: 'Checks the settings. Sends nothing.',
-    testOk: (at: string) => `Read a sample at ${at}.`,
+    testOk: (at: string) => `Connected · last test reading ${at}.`,
     checkOk: (at: string) => `Settings valid at ${at}; it sends once you sign.`,
     testFailed: (at: string, cause: string) => `No sample at ${at}: ${cause}`,
     browse: 'Choose points', browsing: 'Browsing…', browseHelp: 'Asks the source what it has. Reads only.',
@@ -956,6 +1004,9 @@ export const en = {
     machineTabs: { now: 'Now', documents: 'Documents', history: 'History', unavailable: 'Not available in this version', signals: (n: number) => `Signals ${count(n)}`, relationships: 'Relationships' }, machineSections: 'About this machine',
     rel: {
       remove: 'Remove relationship',
+      removeLink: (link: string) => `Remove ${link}`,
+      removeWhy: 'Why remove this relationship?', cancelRemoval: 'Cancel',
+      removalWaiting: 'Removal requested. It is waiting for a decision.',
       around: (machine: string) => `Around ${machine}`,
       legend: 'Solid lines are in the confirmed model. Dashed: the kind should have it, but no signal was found.',
       inWords: 'In words', isA: 'is a', partOf: 'part of', hasPart: 'has part', mustHave: 'must have',
@@ -979,6 +1030,7 @@ export const en = {
       database: 'In the database',
       table: (entity: string, columns: readonly string[]) => `${entity}(${columns.join(', ')})`,
       refers: (column: string, entity: string) => `${column} → ${entity}`,
+      broader: 'Broader classes', evidencedKinds: 'Kinds matched by site tags',
       databaseHelp: 'Written by any SQL output using the model layout; history kept as that output chooses.',
     },
     context: 'Context',

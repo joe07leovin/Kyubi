@@ -46,8 +46,8 @@ export function SiteScreen() {
   }
   const title = view === null ? en.nav.site : siteName(view);
   return <>
-    <ScreenHeader title={title} truncate />
-    <TabPanel
+    <ScreenHeader title={title} />
+    <TabPanel placement="page"
       label={t.sections}
       selected={tab}
       onSelect={setTab}

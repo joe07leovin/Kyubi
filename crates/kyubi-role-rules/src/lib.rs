@@ -79,6 +79,12 @@ enum StandbyCommand {
 /// Read-only rule authoring commands.
 #[derive(Debug, clap::Subcommand)]
 enum RulesCommand {
+    /// Verify the recorded rules evidence over the site's replay window.
+    Replay {
+        /// End of the window in Unix milliseconds (defaults to now).
+        #[arg(long)]
+        until_ms: Option<i64>,
+    },
     /// Turn a sentence into a checked draft.
     Draft { sentence: String },
     /// Write the running rules as signed files into a Git working tree, for review.
@@ -107,6 +113,22 @@ enum RulesCommand {
 
 fn run(context: &Context, command: Command) -> anyhow::Result<()> {
     match command {
+        Command::Rules(RulesCommand::Replay { until_ms }) => {
+            let until = until_ms.unwrap_or_else(|| kyubi_collector::log_view::now().get());
+            let count = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?
+                .block_on(runtime::replay::verify(
+                    &context.config,
+                    &context.owners,
+                    until,
+                ))?;
+            println!(
+                "Verified {} recorded ticks and {} rule results",
+                count.ticks, count.results
+            );
+            Ok(())
+        }
         Command::Rules(RulesCommand::Draft { sentence }) => {
             rules_ask::run(&context.config, &sentence, context.credentials.as_ref())
         }

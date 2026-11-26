@@ -14,7 +14,7 @@ describe('the engine contract', () => {
   it('reads a stated reason: its code and plain sentence, and as a job\'s failure', () => {
     expect(d.decode(d.refusal, contract.refusal)).toEqual({ error: 'refused', code: 'required_level_empty', message: contract.refusal.message });
     expect(contract.reasons.length).toBeGreaterThan(0);
-    expect(d.decode(d.progress, contract.failed)).toEqual({ state: 'failed', error: 'refused' });
+    expect(d.decode(d.progress, contract.failed)).toEqual({ state: 'failed', error: 'refused', reason: 'not_placed' });
   });
   it('decodes every view the engine sends', () => {
     expect(d.decode(d.screenSettings, contract.screens).page_items).toBe(contract.screens.page_items);
@@ -104,6 +104,7 @@ describe('the engine contract', () => {
       'look:screens': ok(contract.screens),
       'look:sources': ok(contract.sources),
       'look:documents': ok(contract.documents),
+      'look:document_file': ok(contract.document_file),
       'look:readings': ok(contract.readings),
       'look:plant': ok(contract.plant), 'look:machines': ok(contract.machines),
       'look:unsure': ok(contract.unsure), 'look:measures': ok(contract.measures),
@@ -128,6 +129,10 @@ describe('the engine contract', () => {
     const client = new Client('t', fake.fetcher);
     await client.screens();
     expect((await client.documents('high temperature alarm', 1)).model).toBe('hashed-ngram');
+    const program = await client.documentFile('ab'.repeat(32), 'alarm', 50, 1);
+    expect(program.findings[0]?.copies).toEqual(['alarmFQ1Bkp']);
+    expect(program.machines[0]?.machine?.label).toBe('DRV-A1');
+    expect([program.total, program.folded, program.next]).toEqual([5_012, 2_506, 50]);
     await client.sources();
     await client.readings({ after: '10', limit: 1 });
     await client.plant('n1', { after: null, limit: 1 });

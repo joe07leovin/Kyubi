@@ -24,8 +24,13 @@ ring = "0.17"
 # Constant-time comparison of the one-time code and the recovery check.
 subtle = "2"
 
+[features]
+# Test only: hold an opener of the secret store where it has seen no key (audit N05).
+test-support = []
+
 [dev-dependencies]
 kyubi-core = { workspace = true, features = ["test-support"] }
+kyubi-security = { path = ".", features = ["test-support"] }
 tempfile.workspace = true
 toml.workspace = true
 

@@ -519,6 +519,8 @@ pub enum LookQuery {
     },
     /// The relations waiting for a person.
     LinkProposals {},
+    /// Unmatched vocabulary evidence waiting for site review.
+    KindProposals {},
     /// A sentence read as a relation between two machines, with the packs' words.
     LinkDraft {
         /// The sentence.
@@ -580,6 +582,20 @@ pub enum LookQuery {
         /// Maximum documents and passages.
         limit: NonZeroUsize,
     },
+    /// One kept document as a file a person reads (a PLC program): the machines it describes and
+    /// a page of its findings, copies folded, searched.
+    DocumentFile {
+        /// The document version (SHA-256 of its bytes).
+        version: String,
+        /// Words every finding shown must hold; absent shows all.
+        #[serde(default)]
+        search: Option<String>,
+        /// Matching findings already shown (the page's start).
+        #[serde(default)]
+        after: u64,
+        /// Maximum machines and findings.
+        limit: NonZeroUsize,
+    },
     /// The register map: register proposals with their evidence and state, and kept packs.
     RegisterMap {
         /// Maximum proposals.
@@ -619,6 +635,7 @@ impl LookQuery {
             | Self::UnknownWords { limit, .. }
             | Self::Schema { limit, .. }
             | Self::Documents { limit, .. }
+            | Self::DocumentFile { limit, .. }
             | Self::RegisterMap { limit } => Some(*limit),
             Self::ReadLog { query } => Some(query.limit),
             // The trend read side applies its own points and signals limits from its settings.
@@ -653,6 +670,7 @@ impl LookQuery {
             | Self::Rule { .. }
             | Self::RuleMoment { .. }
             | Self::Relationships { .. }
+            | Self::KindProposals {}
             | Self::LinkProposals {}
             | Self::LinkDraft { .. } => None,
         }
@@ -778,6 +796,8 @@ pub enum LookReply {
     RuleMoment(crate::views::RuleMomentView),
     /// One machine's relationships.
     Relationships(Box<crate::views::RelationshipsView>),
+    /// The site vocabulary inbox.
+    KindProposals(crate::views::KindProposalsView),
     /// The relations waiting for a person.
     LinkProposals(crate::views::LinkProposalsView),
     /// A sentence read as a relation.
@@ -808,6 +828,8 @@ pub enum LookReply {
     Writes(crate::views::WritesView),
     /// Documents.
     Documents(crate::views::DocumentsView),
+    /// One document as a file a person reads.
+    DocumentFile(crate::views::DocumentFileView),
     /// The register map.
     RegisterMap(crate::views::RegisterMapView),
 }
@@ -849,6 +871,7 @@ impl LookReply {
                 | (LookQuery::Rule { .. }, Self::Rule(_))
                 | (LookQuery::RuleMoment { .. }, Self::RuleMoment(_))
                 | (LookQuery::Relationships { .. }, Self::Relationships(_))
+                | (LookQuery::KindProposals {}, Self::KindProposals(_))
                 | (LookQuery::LinkProposals {}, Self::LinkProposals(_))
                 | (LookQuery::LinkDraft { .. }, Self::LinkDraft(_))
                 | (LookQuery::Trend { .. }, Self::Trend(_))
@@ -866,6 +889,7 @@ impl LookReply {
                 | (LookQuery::SyntaxCheck { .. }, Self::Syntax(_))
                 | (LookQuery::Writes {}, Self::Writes(_))
                 | (LookQuery::Documents { .. }, Self::Documents(_))
+                | (LookQuery::DocumentFile { .. }, Self::DocumentFile(_))
                 | (LookQuery::RegisterMap { .. }, Self::RegisterMap(_))
         )
     }
@@ -894,6 +918,7 @@ impl LookReply {
             Self::Rule(v) => v.versions.len().max(v.sites.len()),
             Self::RuleMoment(v) => v.readings.len(),
             Self::Relationships(v) => v.has_part.len().max(v.rules.len()),
+            Self::KindProposals(v) => v.items.len(),
             Self::LinkProposals(v) => v.items.len(),
             Self::LinkDraft(_) => 1,
             Self::Trend(v) => v.series.len(),
@@ -911,6 +936,7 @@ impl LookReply {
             Self::AskSetup(v) => v.owner_steps.len().max(v.upload_types.len()),
             Self::Packages(v) => v.bundled.len().max(v.last.len()),
             Self::Documents(v) => v.documents.len().max(v.passages.len()),
+            Self::DocumentFile(v) => v.findings.len().max(v.machines.len()),
             Self::OutputContracts(v) => v.outputs.len(),
             Self::SourceContracts(v) => v.sources.len(),
             Self::SourceCameIn(v) => v.items.len(),

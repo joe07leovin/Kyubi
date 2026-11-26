@@ -61,6 +61,7 @@ CTA conversion, SEO, bento grids) apply only to a future marketing site, never t
   text link (links, .linkish). A field is never styled as a button: bg-1 with an edge-3 border,
   padding --field-pad-block / --field-pad-inline (8px 12px), the body type, text top left, one
   height on one line; focus is one 2px blued outline 2px off it, the border unchanged.
+  A select is that field with one chevron (components/Select.tsx, the only <select>).
   --signal, --gilt and --sage mark state only, never an action.
 - Type in five steps by size and weight, not colour alone: page title 24 regular Jost
   (--type-title), section 16 medium Jost (--type-section), label 12 medium (--type-label, fg-2),

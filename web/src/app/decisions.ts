@@ -32,11 +32,12 @@ export function useDecisionCount(): number | undefined {
   const [rules] = usePoll((client, signal) => client.rules(signal), 'rules');
   const [learning] = useLearning();
   const writes = useWaitingWrites();
+  const [vocabulary] = usePoll((client, signal) => client.kindProposals(signal), 'kind-proposals');
   const [links] = usePoll((client, signal) => client.linkProposals(signal), 'link-proposals');
   const contracts = useWaitingContracts();
   const broken = useBrokenSources();
   if (names.kind !== 'ready') {
     return undefined;
   }
-  return names.data.total + (rules.kind === 'ready' ? rules.data.items.filter((r) => r.waiting).length : 0) + (learning.kind === 'ready' ? waitingVersions(learning.data).length : 0) + (links.kind === 'ready' ? links.data.total : 0) + (writes?.length ?? 0) + (contracts?.length ?? 0) + (broken?.length ?? 0);
+  return names.data.total + (vocabulary.kind === 'ready' ? vocabulary.data.total : 0) + (rules.kind === 'ready' ? rules.data.items.filter((r) => r.waiting).length : 0) + (learning.kind === 'ready' ? waitingVersions(learning.data).length : 0) + (links.kind === 'ready' ? links.data.total : 0) + (writes?.length ?? 0) + (contracts?.length ?? 0) + (broken?.length ?? 0);
 }

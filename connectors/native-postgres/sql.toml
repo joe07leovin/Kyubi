@@ -1,3 +1,4 @@
+rules_evidence = { label = "rules-records", version = "1" }
 catalog_bytes = 1048576
 identifier_bytes = 63
 # Read-only destination structure and permissions: https://www.postgresql.org/docs/current/catalogs.html

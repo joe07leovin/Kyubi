@@ -1,3 +1,4 @@
+rules_evidence = { label = "rules-records", version = "1" }
 catalog_bytes = 1048576
 identifier_bytes = 64
 # Read-only destination structure and permissions: https://dev.mysql.com/doc/refman/8.4/en/information-schema.html
