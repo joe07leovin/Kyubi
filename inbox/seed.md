@@ -118,3 +118,6 @@ The runner's exact locked cargo metadata command exits 0 locally on both 64eddec
 
 ## 2026-11-26 16:41 COMPLETE main-work/audit-n13 15f89f87
 The mini train passed the copied-descriptor lease regression, then exposed a separate panic in the loopback updater fixture: download_blocked_storage_expires_but_keeps_its_lease_until_cleanup_finishes, fetch_tests.rs:367:89, no entry found for key. Incomplete HTTP headers previously dispatched to the file map even after cancellation. The fixture now discards incomplete requests. Added a partial-then-complete TCP regression. Local host/fs fmt and all-target Clippy passed. Queued on the mini.
+
+## 2026-11-26 17:02 COMPLETE main-work/audit-n13 094a8806
+The isolated run of ad35d887 exposed a second loopback fixture race. opcua::transport::tests::every_failure_is_named at transport.rs:223:48 received an open TCP connection on the supposedly refused address. The fixture had dropped its listener and released the port before checking. It now holds a bound non-listening socket until both connect checks finish. Host, FS and connectors formatting and all-target Clippy passed; merged latest main. Queued on the mini.
