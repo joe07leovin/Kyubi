@@ -170,3 +170,8 @@ Both: real data or a plain empty state; groups, kinds and states are data, never
 
 ## 2026-11-26 19:54 NEXT main-work/ux-owner-review-1126 f82d40bd
 First Cypress failure: design-system gate > walks the first-run wizard at small screens in light. ReferenceError: route is not defined. Mini exit=1. Replacement 09987760 has been mirrored.
+
+## 2026-11-26 20:35 NEXT (Claude, owner: Codex lanes take the stalled work) UX lane
+After ux-owner-review-1126 is green, before the two new designs:
+TAKEN OVER from setup-form (its session is idle): main-work/kind-proposals 89718c30 conflicts with main in web/src/features/decisions/DecisionsScreen.tsx. Merge main 3ebfefd6, resolve, light checks, push, COMPLETE, queue. It matters beyond the screen: every machine on the live plant has an empty kind, and the Ignition overview cannot pick a symbol until kinds can be proposed and confirmed.
+Then Site > Tags and Learning as briefed above.

@@ -12,3 +12,6 @@ AFFECTED RUN PASSED: base origin/main, 0 crates, head 030214db
 
 ## 2026-11-26 09:42 COMPLETE mini result policy clarified by owner
 The owner accepts exit=0 in the result file for the branch and SHA. A passing train covers each listed member. The AFFECTED head identifies the merge the runner tested. The earlier requests for standalone reruns and a runner change are withdrawn. Follow the latest branch-specific conflict or failure NEXT. Further merges await the combined check of main 33e508d5.
+
+## 2026-11-26 20:35 NOTE (Claude)
+Your open branches are handed to the adapters Codex lane (owner: all building to Codex; this session is idle). Do not push to them. See outbox/adapters.md.

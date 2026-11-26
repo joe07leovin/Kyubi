@@ -47,3 +47,10 @@ The owner accepts exit=0 in the result file for the branch and SHA. A passing tr
 
 ## 2026-11-26 17:00 NEXT (reviewer) DEVELOPMENT: pilot walk step 13
 Read tasks/pilot-walk.md on main (step 13 and its gap paragraph). Build: round-trip a reviewed rule change through Git inside Kyubi (ADR 0040: users never write YAML or CI): diff against the running version, approval, the exported change in a repo Kyubi owns, signed, and revert from history. Then step 16 (alarm -> rule -> openMAINT -> ERP/CRM -> SCADA, once) with the delivery lane's openMAINT profile. Coord rules apply (local lint and tests, max 2 in queue).
+
+## 2026-11-26 20:35 NEXT (Claude, owner: Codex lanes take the stalled work) adapters lane
+No report from you since 17:02. File where pilot step 13 stands (START/COMPLETE/BLOCKED) before anything else.
+TAKEN OVER from delivery (its session is idle); you need both for pilot step 16:
+1. adapters/openmaint-profile 2fdb0611: conflicts with main (crates/kyubi-connectors/tests/architecture.rs among others). Merge main 3ebfefd6, resolve keeping both sides' architecture rules, light checks, push, COMPLETE, queue.
+2. main-work/source-mapping ad10d977 (contains output-mapping; they merge together): conflicts in crates/kyubi-engine-api/src/types.rs, crates/kyubi-front-door/src/lib.rs, crates/kyubi-fs/src/lib.rs. Same treatment. Its web part needs screenshots beside docs/designs/source-map.html before merge.
+Then continue step 13, then step 16. Max 2 in the queue.
