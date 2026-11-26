@@ -6,6 +6,7 @@ actions = []
 
 [[fields]]
 id = "listen"
+essential = true
 label = "Listen address"
 help = "Numeric IP:port; HTTP behind a trusted TLS proxy outside loopback"
 required = true
@@ -14,6 +15,7 @@ default = "127.0.0.1:8097"
 
 [[fields]]
 id = "token"
+essential = true
 label = "Token reference"
 help = "env:NAME resolved by the host; clear only for explicit unauthenticated loopback mode"
 required = false
@@ -24,6 +26,7 @@ type = "reference"
 
 [[fields]]
 id = "unauthenticated_loopback"
+essential = false
 label = "Explicit local fixture without authentication"
 help = "Only permitted for a loopback bind; production uses the token reference"
 required = true
@@ -34,6 +37,7 @@ type = "boolean"
 
 [[fields]]
 id = "points"
+essential = true
 label = "Selected point names"
 help = "JSON array of accepted names; an unselected point is explicitly refused"
 required = true
@@ -42,6 +46,7 @@ default = "[\"temperature\"]"
 
 [[fields]]
 id = "name_pointer"
+essential = false
 label = "Name pointer"
 help = "RFC 6901 JSON pointer into each posted record"
 required = true
@@ -50,6 +55,7 @@ default = "/name"
 
 [[fields]]
 id = "value_pointer"
+essential = false
 label = "Value pointer"
 help = "RFC 6901 JSON pointer; every JSON value type is retained"
 required = false
@@ -58,6 +64,7 @@ default = "/value"
 
 [[fields]]
 id = "time_pointer"
+essential = false
 label = "Source time pointer"
 help = "Optional integer Unix milliseconds; empty disables time extraction"
 required = false
@@ -66,6 +73,7 @@ default = "/time_ms"
 
 [[fields]]
 id = "quality_pointer"
+essential = false
 label = "Quality pointer"
 help = "Optional quality code 1 good, 2 uncertain, 3 bad; empty disables quality extraction"
 required = false
@@ -74,6 +82,7 @@ default = "/quality"
 
 [[fields]]
 id = "expected_interval_ms"
+essential = false
 label = "Expected delivery interval"
 help = "Silence after delivery reports one loss; 0 disables detection for send-on-change sources. GET /status reports disabled. Default comes from policy.toml."
 required = true

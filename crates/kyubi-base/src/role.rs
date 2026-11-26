@@ -195,6 +195,20 @@ pub trait RuleBook: Send + Sync {
         config: &Path,
         id: &str,
     ) -> Result<kyubi_engine_api::RuleView, kyubi_engine_api::Error>;
+    /// The readings the site kept from `from_ms` to `to_ms`, to copy into a rule test.
+    ///
+    /// # Errors
+    /// A range that is empty, reversed or longer than the site allows (`InvalidRequest`); a log
+    /// that cannot be read (`Unavailable`); a book without tests (`Unsupported`).
+    fn moment(
+        &self,
+        config: &Path,
+        from_ms: i64,
+        to_ms: i64,
+    ) -> Result<kyubi_engine_api::RuleMomentView, kyubi_engine_api::Error> {
+        let _ = (config, from_ms, to_ms);
+        Err(kyubi_engine_api::Error::Unsupported)
+    }
     /// Check `change` by `person` on the view it was made on, writing nothing. True when it
     /// needs another person's approval (the person sends a version they asked for).
     ///
@@ -872,13 +886,20 @@ pub async fn start(
     stop: CancellationToken,
     state: PathBuf,
 ) -> Option<tokio::task::JoinHandle<()>> {
+    let said = name.clone();
     let fail = move |reason: String| {
         eprintln!("{name} stopped: {reason}; collection continues");
         record_stopped(&state, &name, &reason);
     };
+    // Said while it happens: a long start is never silent (audit N11).
+    let began = std::time::Instant::now();
+    println!("Starting {said}...");
     let started = tokio::spawn(service.start(stop)).await;
     let serving = match started {
-        Ok(Ok(serving)) => serving,
+        Ok(Ok(serving)) => {
+            println!("{said} started in {:.1} s", began.elapsed().as_secs_f64());
+            serving
+        }
         Ok(Err(error)) => {
             fail(format!("{error:#}"));
             return None;

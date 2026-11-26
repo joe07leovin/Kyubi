@@ -9,7 +9,7 @@ import type { Fact } from './DetailList';
 
 export type NodeState = 'ok' | 'warning' | 'stopped' | 'not_set_up' | 'testing';
 export type LinkState = 'ok' | 'broken' | 'late' | 'testing';
-export interface FlowNode { readonly id: string; readonly name: string; readonly subtitle: string; readonly state: NodeState; readonly warning?: string | null; readonly stats?: readonly Fact[]; readonly since?: string | null }
+export interface FlowNode { readonly id: string; readonly name: string; readonly subtitle: string; readonly state: NodeState; readonly warning?: string | null; readonly stats?: readonly Fact[]; readonly since?: string | null; readonly action?: { readonly label: string; readonly href: string } }
 export interface FlowColumn { readonly id: string; readonly title: string; readonly nodes: readonly FlowNode[] }
 export interface FlowLink { readonly id: string; readonly from: string; readonly to: string; readonly state: LinkState }
 export interface FlowMapProps { readonly columns: readonly FlowColumn[]; readonly links: readonly FlowLink[]; readonly selected: string; readonly onSelect: (id: string) => void; readonly children?: ReactNode }
@@ -21,6 +21,7 @@ export function NodeBox({ node, selected, onSelect }: { readonly node: FlowNode;
     {node.since ? <p className="help node-message">{node.since}</p> : null}
     {node.warning ? <p className="help node-message">{node.warning}</p> : null}
     {node.stats === undefined ? null : <StatsCard rows={node.stats} />}
+    {node.action === undefined ? null : <a className="node-action" href={node.action.href}>{node.action.label}</a>}
   </div>;
 }
 interface Wire { readonly id: string; readonly path: string; readonly x: number; readonly y: number; readonly state: LinkState }
@@ -30,11 +31,28 @@ export function FlowMap({ columns, links, selected, onSelect, children }: FlowMa
   const root = useRef<HTMLDivElement>(null);
   const arrow = `arrow${useId().replace(/:/g, '')}`;
   const boxes = useBoxes(root, 'flow-node', [columns, links]);
+  const columnOf = new Map(columns.flatMap((column, index) => column.nodes.map((node) => [node.id, index] as const)));
+  const span = (index: number) => {
+    const sides = (columns[index]?.nodes ?? []).flatMap((node) => { const box = boxes.get(node.id); return box === undefined ? [] : [box]; });
+    return sides.length === 0 ? null : { left: Math.min(...sides.map((b) => b.left)), right: Math.max(...sides.map((b) => b.right)), bottom: Math.max(...sides.map((b) => b.bottom)) };
+  };
+  const skips = (link: FlowLink) => Math.abs((columnOf.get(link.to) ?? 0) - (columnOf.get(link.from) ?? 0)) > 1;
   const wires: readonly Wire[] = links.flatMap((link) => {
     const from = boxes.get(link.from), to = boxes.get(link.to);
     if (from === undefined || to === undefined) { return []; }
     const x1 = from.right, y1 = (from.top + from.bottom) / HALVES;
     const x2 = to.left, y2 = (to.top + to.bottom) / HALVES;
+    const a = columnOf.get(link.from) ?? 0, b = columnOf.get(link.to) ?? 0;
+    const next = span(a + 1), before = span(b - 1);
+    if (skips(link) && next !== null && before !== null) {
+      // A link that passes a column never crosses its nodes: out to the first bus, down below
+      // the passed columns, along under them, up the last bus and in. Data never seems to go
+      // through a node it does not go through.
+      const passed = Array.from({ length: b - a - 1 }, (_, i) => span(a + 1 + i)).flatMap((s) => s === null ? [] : [s]);
+      const busA = (x1 + next.left) / HALVES, busB = (before.right + x2) / HALVES;
+      const lane = Math.max(...passed.map((s) => s.bottom)) + (busA - x1);
+      return [{ id: link.id, state: link.state, path: `M ${String(x1)} ${String(y1)} H ${String(busA)} V ${String(lane)} H ${String(busB)} V ${String(y2)} H ${String(x2)}`, x: (x1 + busA) / HALVES, y: y1 }];
+    }
     // v26 connectors: straight out, along one shared vertical bus halfway between the
     // columns, straight in with an arrowhead. Links between the same columns share the bus.
     const bus = (x1 + x2) / HALVES;
@@ -42,7 +60,7 @@ export function FlowMap({ columns, links, selected, onSelect, children }: FlowMa
   });
   const names = new Map(columns.flatMap((column) => column.nodes.map((node) => [node.id, node.name])));
   return <>
-    {names.size === 0 ? <EmptyState text={en.r2.flowEmpty} /> : <div className="flow-map-scroll"><div className="flow-headings">{columns.map((column) => <h3 key={column.id} className={`caption flow-heading${column.nodes.some((node) => node.stats !== undefined) ? ' flow-heading-stats' : ''}`}>{column.title}</h3>)}</div><div className="flow-map" ref={root}>
+    {names.size === 0 ? <EmptyState text={en.r2.flowEmpty} /> : <div className="flow-map-scroll"><div className="flow-headings">{columns.map((column) => <h3 key={column.id} className={`caption flow-heading${column.nodes.some((node) => node.stats !== undefined) ? ' flow-heading-stats' : ''}`}>{column.title}</h3>)}</div><div className={links.some(skips) ? 'flow-map flow-map-routed' : 'flow-map'} ref={root}>
       <svg className="flow-wires" aria-hidden="true"><defs>{(['ok', 'broken', 'late', 'testing'] as const).map((state) => <marker key={state} id={`${arrow}-${state}`} className={`arrow arrow-${state}`} viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 8 4 L 0 8 Z" /></marker>)}</defs>{wires.map((wire) => <g key={wire.id} className={`wire wire-${wire.state}`}><path d={wire.path} markerEnd={`url(#${arrow}-${wire.state})`} />{wire.state === 'broken' ? <g className="wire-break" transform={`translate(${String(wire.x)} ${String(wire.y)})`}><path d="M -4 -4 L 4 4 M 4 -4 L -4 4" /></g> : null}</g>)}</svg>
       {columns.map((column) => <section key={column.id} className="flow-column" aria-label={column.title}>{column.nodes.map((node) => <NodeBox key={node.id} node={node} selected={selected} onSelect={onSelect} />)}</section>)}
     </div></div>}

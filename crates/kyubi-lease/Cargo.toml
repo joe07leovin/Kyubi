@@ -1,0 +1,38 @@
+[package]
+name = "kyubi-lease"
+description = "One writer per site: the lease a warm standby takes over at a witness both boxes reach (a Kubernetes Lease, or Kyubi's broker on a third machine), the box-side holder that stops writing by itself before the lease can be given away, and the margin rule (audit N02, docs/designs/site-exclusion.md)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+test-support = ["dep:axum", "tokio/net", "tokio/rt", "tokio/sync", "tokio/io-util"]
+
+[dependencies]
+axum = { workspace = true, optional = true }
+kyubi-fs.workspace = true
+kyubi-lease-contract.workspace = true
+kyubi-process.workspace = true
+sha2.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["time", "macros", "sync", "fs", "process", "io-util"] }
+
+[dev-dependencies]
+kyubi-lease-contract.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "time", "sync", "io-util"] }
+kyubi-lease = { path = ".", features = ["test-support"] }
+tempfile.workspace = true
+sha2.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
+
+# Test only: the witness package the package tests start (a program, not a test).
+[[test]]
+name = "witness_fixture"
+harness = false

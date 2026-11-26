@@ -4,7 +4,6 @@
 // past too" also corrects what outputs already received, from the time chosen.
 import { useState } from 'react';
 import type { NameGroup, NameGroupsView } from '../api/types';
-import { useAttention } from './Faults';
 import { useMappingChange } from './mappingChange';
 import { Show } from './Polled';
 import { useEngine, usePoll } from './engine';
@@ -45,8 +44,6 @@ export function NameGroups() {
   const [fixing, setFixing] = useState(false);
   const [from, setFrom] = useState('');
   const mapping = useMappingChange(reload);
-  // One primary action per screen: a fault's own action comes first while its banner shows.
-  const attention = useAttention();
   const past = fixing ? millis(from) : null;
   const future = past !== null && past > now();
   const accept = (view: NameGroupsView, group: NameGroup, label: string) => {
@@ -86,7 +83,7 @@ export function NameGroups() {
                   <h3 id="names-sure" className="caption">{g.sure(view.sure.count)}</h3>
                   <p className="help">{g.sureSub(view.sure_at_percent)}</p>
                   <Preview group={view.sure} />
-                  <button type="button" className={attention.visible ? 'btn-2' : 'btn'} data-primary={attention.visible ? undefined : true} disabled={blocked} onClick={() => { accept(view, view.sure, g.sureGroup); }}>{g.acceptAll(view.sure.count)}</button>
+                  <button type="button" className="btn" data-primary disabled={blocked} onClick={() => { accept(view, view.sure, g.sureGroup); }}>{g.acceptAll(view.sure.count)}</button>
                 </section>
               )}
               {view.likely.length === 0 ? null : (

@@ -310,6 +310,7 @@ impl Compatibility {
                 continue;
             };
             setup.fields.push(SetupField {
+                essential: None,
                 draft: None,
                 id: id.into(),
                 label: label.into(),

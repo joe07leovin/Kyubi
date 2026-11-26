@@ -202,7 +202,7 @@ impl Ontology {
             .collect()
     }
 
-    fn parent_of(&self, class: &str) -> Option<&str> {
+    pub(crate) fn parent_of(&self, class: &str) -> Option<&str> {
         self.classes
             .iter()
             .find(|t| t.name == class)
@@ -277,6 +277,9 @@ impl Ontology {
     }
 
     fn class_of_words(&self, text: &str, tag_prefix_allowed: bool) -> Option<String> {
+        if let Some(term) = compound_term(&self.classes, text) {
+            return Some(term.name.clone());
+        }
         let letters: String = text
             .chars()
             .take_while(|c| c.is_ascii_alphabetic())
@@ -300,6 +303,11 @@ impl Ontology {
             .iter()
             .find(|t| t.synonyms.iter().any(|s| s.eq_ignore_ascii_case(&letters)))
             .map(|t| t.name.clone())
+    }
+
+    /// The column the dictionary binds a signal's sort to (`signal_sort`), empty when none.
+    pub fn sort_field(&self) -> &str {
+        &self.bindings.sort
     }
 
     /// The property for a signal, if sure: its unit first, then its name (`Temperature`,
@@ -328,16 +336,26 @@ impl Ontology {
     /// A property named in a signal name: its first word that is a property's name or synonym
     /// (`Tank Level` gives level).
     fn property_of_name(&self, name: &str) -> Option<&str> {
+        if let Some(term) = compound_term(&self.properties, name) {
+            return Some(term.name.as_str());
+        }
         let plain = name
             .split(|c: char| !c.is_ascii_alphabetic())
             .filter(|w| !w.is_empty());
-        let camel = camel_words(name);
-        plain.chain(camel).find_map(|word| {
+        let camel: Vec<&str> = camel_words(name).collect();
+        // Two camel words read as one (`RunTime` is a runtime).
+        let joined: Vec<String> = camel.windows(2).map(|w| w.concat()).collect();
+        let found = |word: &str| {
             self.properties
                 .iter()
                 .find(|t| t.is_word(word))
                 .map(|t| t.name.as_str())
-        })
+        };
+        // The head noun of a compound measure comes last (e.g. volume flow).
+        plain
+            .chain(camel.iter().rev().copied())
+            .find_map(found)
+            .or_else(|| joined.iter().find_map(|word| found(word)))
     }
 
     /// The classification-code first letter of an instrument tag: two to four capitals, then a separator or
@@ -356,23 +374,58 @@ impl Ontology {
     }
 }
 
+/// Prefer the most specific compound name or an exact multi-word synonym.
+fn compound_term<'a>(terms: &'a [Term], text: &str) -> Option<&'a Term> {
+    let words = text
+        .split(|c: char| !c.is_ascii_alphabetic())
+        .flat_map(camel_words)
+        .collect::<Vec<_>>()
+        .join("-")
+        .to_ascii_lowercase();
+    terms
+        .iter()
+        .filter(|term| {
+            (term.name.contains('-')
+                && words
+                    .strip_prefix(&term.name)
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('-')))
+                || term
+                    .synonyms
+                    .iter()
+                    .any(|alias| alias.contains(' ') && alias.eq_ignore_ascii_case(text))
+        })
+        .max_by_key(|term| term.name.len())
+}
+
 /// The words of a CamelCase name (`TankLevelHigh` gives Tank, Level, High).
 fn camel_words(name: &str) -> impl Iterator<Item = &str> {
+    camel_split(name)
+        .into_iter()
+        .map(|w| w.trim_matches(|c: char| !c.is_ascii_alphabetic()))
+        .filter(|w| !w.is_empty())
+}
+
+/// The words of a camel-case name: a new word starts at a capital after a small letter
+/// (`busVoltage`) and at the last capital of a run followed by a small letter (`PVValue`).
+/// A lone small letter before one capital stays one word (`pHValue` gives `pH`, `Value`).
+pub(crate) fn camel_split(name: &str) -> Vec<&str> {
+    let chars: Vec<(usize, char)> = name.char_indices().collect();
     let mut starts: Vec<usize> = vec![0];
-    let mut previous: Option<char> = None;
-    for (i, c) in name.char_indices() {
-        if previous.is_some_and(|p| p.is_ascii_lowercase()) && c.is_ascii_uppercase() {
+    for k in 1..chars.len() {
+        let (i, c) = chars[k];
+        let p = chars[k - 1].1;
+        let next_small = chars
+            .get(k + 1)
+            .is_some_and(|(_, n)| n.is_ascii_lowercase());
+        let pair = k == 1 && p.is_ascii_lowercase() && !next_small;
+        if (p.is_ascii_lowercase() && c.is_ascii_uppercase() && !pair)
+            || (p.is_ascii_uppercase() && c.is_ascii_uppercase() && next_small)
+        {
             starts.push(i);
         }
-        previous = Some(c);
     }
     starts.push(name.len());
-    let words: Vec<&str> = starts
-        .windows(2)
-        .map(|w| name[w[0]..w[1]].trim_matches(|c: char| !c.is_ascii_alphabetic()))
-        .filter(|w| !w.is_empty())
-        .collect();
-    words.into_iter()
+    starts.windows(2).map(|w| &name[w[0]..w[1]]).collect()
 }
 
 /// Which ontology column.

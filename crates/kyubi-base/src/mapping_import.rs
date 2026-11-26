@@ -556,6 +556,35 @@ mod tests {
     }
 
     #[test]
+    fn an_import_holds_its_lock_through_the_write_while_other_threads_start_processes() {
+        // The cause of a failure seen under a full parallel run: the import let go of its lock
+        // between the review and the write and took it again. A child process another thread
+        // was starting held a copy of the lock's file for a moment (from fork to exec), so the
+        // lock was still held and the import was refused as "another export". Children start
+        // all the time here; the import keeps its lock and never takes it again.
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let spawning = {
+            let stop = stop.clone();
+            std::thread::spawn(move || {
+                while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                    let _ = std::process::Command::new("true").status();
+                }
+            })
+        };
+        for _ in 0..20 {
+            let dir = tempfile::tempdir().unwrap();
+            let file = dir.path().join("demo.csv");
+            let store = dir.path().join("state").join("mapping.csv");
+            export_demo(&file, MappingFormat::Csv);
+            decided(&file, &FIVE, "confirmed");
+            let (result, out, problems) = import(&file, &store, true, "");
+            assert_eq!(result.unwrap(), Outcome::Stored(5), "{out}{problems}");
+        }
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        spawning.join().unwrap();
+    }
+
+    #[test]
     fn a_first_run_import_creates_the_absent_state_folder_and_check_leaves_it_absent() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("demo.csv");
@@ -687,7 +716,7 @@ mod tests {
         let mut rows =
             read_mapping(&schema_fixture::schema(), &std::fs::read(&file).unwrap()).unwrap();
         for row in rows.iter_mut().filter(|r| r.status == "confirmed") {
-            row.set_cell(col::EQUIPMENT_CLASS, "silo".into());
+            row.set_cell(col::EQUIPMENT_CLASS, "fixture-unknown-kind".into());
             row.set_cell(col::SIGNAL_PROPERTY, "mood".into());
         }
         std::fs::write(
@@ -698,11 +727,11 @@ mod tests {
         let (result, out, problems) = import(&file, &store, true, "");
         assert_eq!(result.unwrap(), Outcome::Stored(2), "{out}");
         assert!(
-            problems.contains("Machine type \"silo\" is not in the ontology"),
+            problems.contains("Machine type \"fixture-unknown-kind\" is not in the ontology"),
             "{problems}"
         );
         assert!(
-            out.contains("machine type: silo") && out.contains("measures: mood"),
+            out.contains("machine type: fixture-unknown-kind") && out.contains("measures: mood"),
             "{out}"
         );
         // Kept in a file, once: a second import of the same file adds no line.
@@ -713,7 +742,10 @@ mod tests {
                 .iter()
                 .map(|p| (p.kind, p.word.as_str(), p.count))
                 .collect::<Vec<_>>(),
-            [("machine type", "silo", 2), ("measures", "mood", 2)]
+            [
+                ("machine type", "fixture-unknown-kind", 2),
+                ("measures", "mood", 2)
+            ]
         );
         assert_eq!(listed[0].examples.len(), 2, "{listed:?}");
         let (again, _, _) = import(&file, &store, true, "");
@@ -723,7 +755,7 @@ mod tests {
         crate::ontology_proposals::show(&kept, &mut shown).unwrap();
         let shown = String::from_utf8(shown).unwrap();
         assert!(
-            shown.contains("silo") && shown.contains("2 proposed"),
+            shown.contains("fixture-unknown-kind") && shown.contains("2 proposed"),
             "{shown}"
         );
     }

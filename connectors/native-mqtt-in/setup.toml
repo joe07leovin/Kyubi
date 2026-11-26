@@ -10,6 +10,7 @@ actions = []
 
 [[fields]]
 id = "host"
+essential = true
 apply = "reconnect"
 label = "Broker host"
 help = "Host name or address; TLS is required off loopback"
@@ -19,6 +20,7 @@ default = "127.0.0.1"
 
 [[fields]]
 id = "port"
+essential = true
 apply = "reconnect"
 label = "Broker port"
 help = "Usually 8883 with TLS, 1883 without"
@@ -33,6 +35,7 @@ unit = "TCP port"
 
 [[fields]]
 id = "tls"
+essential = false
 apply = "reconnect"
 label = "TLS"
 help = "Encrypt and check the broker certificate against the CA file"
@@ -44,6 +47,7 @@ type = "boolean"
 
 [[fields]]
 id = "ca_file"
+essential = true
 apply = "reconnect"
 label = "Broker CA file"
 help = "PEM certificate(s) that sign the broker certificate; required with TLS"
@@ -53,6 +57,7 @@ default = ""
 
 [[fields]]
 id = "allow_plain_text"
+essential = false
 apply = "reconnect"
 label = "Allow plain text off loopback"
 help = "Only when a person accepted an unencrypted broker; give the reason below"
@@ -64,6 +69,7 @@ type = "boolean"
 
 [[fields]]
 id = "plain_text_reason"
+essential = false
 apply = "reconnect"
 label = "Why plain text is accepted"
 help = "Required when plain text is allowed off loopback"
@@ -73,6 +79,7 @@ default = ""
 
 [[fields]]
 id = "username"
+essential = true
 apply = "reconnect"
 label = "User name reference"
 help = "provider:name, e.g. env:KYUBI_MQTT_USER; set together with the password"
@@ -84,6 +91,7 @@ type = "reference"
 
 [[fields]]
 id = "password"
+essential = true
 apply = "reconnect"
 label = "Password reference"
 help = "provider:name, e.g. env:KYUBI_MQTT_PASSWORD"
@@ -95,6 +103,7 @@ type = "reference"
 
 [[fields]]
 id = "virtual_host"
+essential = false
 apply = "reconnect"
 label = "Virtual host"
 help = "Brokers that carry a virtual host in the user name get vhost:user"
@@ -104,6 +113,7 @@ default = ""
 
 [[fields]]
 id = "client_id_prefix"
+essential = false
 apply = "reconnect"
 label = "Client id prefix"
 help = "A random part is added on every connection, so two readers never share an id"
@@ -113,6 +123,7 @@ default = "kyubi-"
 
 [[fields]]
 id = "topics"
+essential = true
 apply = "reconnect"
 label = "Topic filters"
 help = "JSON array; never # or $SYS. Sparkplug B: spBv1.0/<group>/# per group"
@@ -122,6 +133,7 @@ default = "[\"spBv1.0/plant/#\"]"
 
 [[fields]]
 id = "language"
+essential = false
 apply = "live"
 label = "Wire language file"
 help = "sparkplug-b.json, topic-value.json, uns-json.json, iot-gateway-json.json, opcua-pubsub-json.json, influx-line.json, or a reviewed file of your own"
@@ -131,6 +143,7 @@ default = "sparkplug-b.json"
 
 [[fields]]
 id = "qos"
+essential = false
 apply = "reconnect"
 label = "Subscription QoS"
 help = "1 holds each delivery at the broker until Kyubi sealed it; 0 does not"
@@ -145,6 +158,7 @@ unit = "QoS level"
 
 [[fields]]
 id = "clean_session"
+essential = false
 apply = "reconnect"
 label = "Clean session"
 help = "false keeps undelivered QoS 1 messages at the broker across reconnects"
@@ -156,6 +170,7 @@ type = "boolean"
 
 [[fields]]
 id = "accept_retained"
+essential = false
 apply = "live"
 label = "Accept retained messages"
 help = "false counts and skips a broker's stored last values"
@@ -167,6 +182,7 @@ type = "boolean"
 
 [[fields]]
 id = "empty_subscription_ms"
+essential = false
 apply = "live"
 label = "Report an empty subscription after"
 help = "No message for this long after subscribing is reported with the filters; 0 disables"

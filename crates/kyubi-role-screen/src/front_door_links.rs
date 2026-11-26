@@ -4,6 +4,8 @@
 //! and why) or turns it down. The confirmed set is kept beside the stored mapping for the
 //! collector, which seals it into the context every output reads (a SQL output's flow table).
 //! A sentence is read as a draft with the packs' own words; a draft is never applied by itself.
+//! Removing a confirmed relation goes the same way: proposed, decided by a person, and sealed
+//! as that person's claim that the relation is removed (the hub keeps both, in order).
 use super::{Ports, Prepared, Work, sha};
 use kyubi_context::context_mapping::ConfirmedLink;
 use kyubi_context_contract::evidence::{ClaimKind, Evidence, Source, Subject, SubjectKind};
@@ -23,7 +25,14 @@ struct Proposal {
     why: String,
     by: String,
     at_ms: i64,
+    /// A removal of a confirmed relation, not an addition.
+    #[serde(default)]
+    remove: bool,
 }
+
+/// The hub's value for a relation a person confirmed, and for one a person removed.
+const CONFIRMED: &str = "confirmed";
+const REMOVED: &str = "removed";
 
 /// A machine's path as the hub names it: `level=segment` joined with `/`.
 fn key(path: &[(String, String)]) -> String {
@@ -42,11 +51,12 @@ fn unkey(text: &str) -> Option<Vec<(String, String)>> {
         .collect()
 }
 
-/// The hub's subject for a relation between two machines.
-fn subject(from: &[(String, String)], to: &[(String, String)]) -> Subject {
+/// The hub's subject for one relation between two machines: each relation kind has its own,
+/// so "feeds" and another kind between the same two machines never overwrite each other.
+fn subject(relation: &str, from: &[(String, String)], to: &[(String, String)]) -> Subject {
     Subject {
         kind: SubjectKind::Link,
-        id: format!("{}\t{}", key(from), key(to)),
+        id: format!("{relation}\t{}\t{}", key(from), key(to)),
     }
 }
 
@@ -123,6 +133,7 @@ impl Ports {
             why: proposal.why.clone(),
             by: proposal.by.clone(),
             at_ms: proposal.at_ms,
+            remove: proposal.remove,
         })
     }
 
@@ -249,6 +260,18 @@ impl Ports {
         Err(api::Error::InvalidRequest)
     }
 
+    /// A person's why: plain text within the hub's bound for a reason.
+    fn check_why(&self, why: &str) -> Result<(), api::Error> {
+        let bounds = kyubi_context_hub::Settings::for_config(&self.config)
+            .map_err(|_| api::Error::Unavailable)?
+            .bounds;
+        let why = why.trim();
+        if why.is_empty() || why.len() > bounds.reason_bytes || why.chars().any(char::is_control) {
+            return Err(api::Error::InvalidRequest);
+        }
+        Ok(())
+    }
+
     /// Check a relationship change on the proposals it was made on; nothing is kept yet.
     pub(super) fn review_link(
         &self,
@@ -273,16 +296,7 @@ impl Ports {
                 if !p.context.links().contains_key(relation) {
                     return Err(api::Error::InvalidRequest);
                 }
-                let bounds = kyubi_context_hub::Settings::for_config(&self.config)
-                    .map_err(|_| api::Error::Unavailable)?
-                    .bounds;
-                let why = why.trim();
-                if why.is_empty()
-                    || why.len() > bounds.reason_bytes
-                    || why.chars().any(char::is_control)
-                {
-                    return Err(api::Error::InvalidRequest);
-                }
+                self.check_why(why)?;
                 let (Some(_), Some(_)) = (self.machine(&p, from), self.machine(&p, to)) else {
                     return Err(api::Error::NotFound);
                 };
@@ -298,6 +312,35 @@ impl Ports {
                     .iter()
                     .any(|x| &x.relation == relation && &x.from == a && &x.to == b);
                 if waiting || confirmed {
+                    return Err(api::Error::Conflict);
+                }
+                if held.len() >= self.screens.link_proposals {
+                    return Err(api::Error::Budget);
+                }
+            }
+            api::RelationshipChange::RemoveRelationship {
+                from,
+                relation,
+                to,
+                why,
+            } => {
+                self.check_why(why)?;
+                let (Some(_), Some(_)) = (self.machine(&p, from), self.machine(&p, to)) else {
+                    return Err(api::Error::NotFound);
+                };
+                let (a, b) = (&p.paths[from], &p.paths[to]);
+                // Only a confirmed relation can be removed, and only once at a time.
+                if !self
+                    .confirmed_links()?
+                    .iter()
+                    .any(|x| &x.relation == relation && &x.from == a && &x.to == b)
+                {
+                    return Err(api::Error::NotFound);
+                }
+                if held
+                    .iter()
+                    .any(|x| &x.relation == relation && &x.from == a && &x.to == b)
+                {
                     return Err(api::Error::Conflict);
                 }
                 if held.len() >= self.screens.link_proposals {
@@ -347,14 +390,21 @@ impl Ports {
                 relation,
                 to,
                 why,
+            }
+            | api::RelationshipChange::RemoveRelationship {
+                from,
+                relation,
+                to,
+                why,
             } => {
+                let remove = matches!(change, api::RelationshipChange::RemoveRelationship { .. });
                 let (from, to) = (
                     p.paths.get(from).ok_or(api::Error::NotFound)?.clone(),
                     p.paths.get(to).ok_or(api::Error::NotFound)?.clone(),
                 );
                 let id = kyubi_fs::hex::encode(
                     &Sha256::digest(format!(
-                        "{relation}\t{}\t{}\t{by}\t{now}",
+                        "{relation}\t{}\t{}\t{by}\t{now}\t{remove}",
                         key(&from),
                         key(&to)
                     ))[..12],
@@ -367,6 +417,7 @@ impl Ports {
                     why: why.trim().to_owned(),
                     by: by.to_owned(),
                     at_ms: now,
+                    remove,
                 });
             }
             api::RelationshipChange::DecideRelationship { proposal, approve } => {
@@ -377,9 +428,9 @@ impl Ports {
                 let decided = held.remove(at);
                 if *approve {
                     self.hub_submit_all(vec![Evidence {
-                        subject: subject(&decided.from, &decided.to),
+                        subject: subject(&decided.relation, &decided.from, &decided.to),
                         claim: ClaimKind::Relation,
-                        value: decided.relation.clone(),
+                        value: if decided.remove { REMOVED } else { CONFIRMED }.to_owned(),
                         source: Source::Person,
                         weight: 1.0,
                         reasons: vec![decided.why.clone(), format!("proposed by {}", decided.by)],
@@ -389,10 +440,12 @@ impl Ports {
                     let confirmed: Vec<ConfirmedLink> = self
                         .hub_links()?
                         .into_iter()
-                        .filter_map(|(id, relation)| {
-                            let (a, b) = id.split_once('\t')?;
+                        .filter(|(_, value)| value == CONFIRMED)
+                        .filter_map(|(id, _)| {
+                            let mut parts = id.splitn(3, '\t');
+                            let (relation, a, b) = (parts.next()?, parts.next()?, parts.next()?);
                             Some(ConfirmedLink {
-                                relation,
+                                relation: relation.to_owned(),
                                 from: unkey(a)?,
                                 to: unkey(b)?,
                             })

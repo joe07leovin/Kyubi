@@ -5,6 +5,7 @@ actions = []
 
 [[fields]]
 id = "clamd_host"
+essential = true
 label = "ClamAV daemon host"
 help = "The clamd on this computer (loopback only)"
 required = false
@@ -15,6 +16,7 @@ type = "text"
 
 [[fields]]
 id = "clamd_port"
+essential = true
 label = "ClamAV daemon port"
 help = "clamd's TCP port (TCPSocket in clamd.conf)"
 required = false
@@ -28,6 +30,7 @@ unit = "port"
 
 [[fields]]
 id = "timeout_ms"
+essential = false
 label = "Wait for an answer"
 help = "How long a scan may take before the file waits for a later check"
 required = false
@@ -41,6 +44,7 @@ unit = "ms"
 
 [[fields]]
 id = "chunk_bytes"
+essential = false
 label = "Chunk size"
 help = "Bytes sent to clamd in one piece (below its StreamMaxLength)"
 required = false

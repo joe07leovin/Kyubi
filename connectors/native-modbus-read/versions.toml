@@ -1,0 +1,3 @@
+[[speaks]]
+label = "Modbus framing"
+accepted = ["tcp", "rtu-over-tcp"]

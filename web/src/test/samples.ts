@@ -20,6 +20,7 @@ export const gapReading: ReadingView = { source: 'press-2', address: 'D:7', poin
 export const readings: ReadingsView = {
   total: 2,
   not_tracked: 0,
+  replaying: null,
   page: {
     next: null,
     items: [liveReading, gapReading],
@@ -36,6 +37,8 @@ export const tag = (name: string, extra: Partial<UnsureTag> = {}): UnsureTag => 
   look_alikes: 0,
   problems: [],
   state: 'proposed',
+  unmatched: '',
+  missing: [],
   machine: '',
   proposed: '',
   unknown: '',
@@ -112,6 +115,7 @@ export const ruleDetail: import('../api/types').RuleView = {
     { text: 'After 10 min still on, notify the shift lead', detail: 'shift lead on duty', now: 'in 4 min', state: 'waiting' },
   ],
   would_have_fired: null,
+  tests: [],
   proposed: {
     version: 4,
     asked: 'Only on weekdays, and also watch press-2.',

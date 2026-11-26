@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import type { Fault } from '../components/FaultBanner';
+import type { Fault } from '../lib/notifications';
 import { useFaultToast } from './faultToast';
 
 const fault: Fault = { id: 'source', name: 'Press', reason: 'connection refused', since: 0, reaches: '', action: { label: 'Open source', href: '#/site?tab=in' } };

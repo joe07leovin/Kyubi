@@ -68,6 +68,159 @@ pub enum Error {
     /// Audit handoff refused; changes must not proceed.
     #[error("The engine cannot accept the audit record; the result is not confirmed")]
     AuditUnavailable,
+    /// A change refused for a stated reason: a stable code and one plain sentence, never an
+    /// engine diagnostic.
+    #[error("{0}")]
+    Refused(Reason),
+}
+
+/// Why a change was refused: a stable code (its name) and one plain sentence a person can act
+/// on. Fixed vocabulary, like `Error`; no submitted value or engine diagnostic is carried.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Reason {
+    /// A naming pattern the syntax settings refuse.
+    #[error("The naming pattern is not valid: check its separator and each position.")]
+    PatternInvalid,
+    /// A position or cell names a level the schema does not have.
+    #[error("A position or a value names a level this site's schema does not have.")]
+    LevelNotInSchema,
+    /// A place value that is empty, too long or holds control characters.
+    #[error("A place value is empty, too long or holds characters a value cannot have.")]
+    ValueNotPlain,
+    /// A chosen tag that neither fits the pattern nor has a proposed place.
+    #[error("A chosen tag fits neither the pattern nor a place Kyubi proposed for it.")]
+    NotPlaced,
+    /// A level every tag needs is empty.
+    #[error(
+        "A level every tag needs is empty: name a position as it, or give the site's value in set-up."
+    )]
+    RequiredLevelEmpty,
+    /// Tags of one machine give it different machine types.
+    #[error("Tags of one machine give it different machine types: give them one.")]
+    MachineTypeConflict,
+    /// Two tags would get the same place.
+    #[error("Two tags would get the same place: change one of them.")]
+    PlaceReused,
+    /// A place value that is not a valid name.
+    #[error("A place value is not a valid name: use letters, digits and hyphens.")]
+    NameInvalid,
+    /// A tag that is not a configured point of its source.
+    #[error("A tag is not a configured point of its source.")]
+    PointNotConfigured,
+    /// A unit, number or range that is not valid.
+    #[error("A unit, number or range is not valid.")]
+    ValueInvalid,
+    /// A rule of the schema pack refuses the place.
+    #[error("The schema's own rules refuse this place.")]
+    SchemaRule,
+    /// A way of confirming the site does not accept.
+    #[error("This way of confirming is not one this site accepts.")]
+    EvidenceUnknown,
+    /// A way of confirming too weak for the machine type.
+    #[error("This way of confirming is too weak for this machine type: choose a stronger one.")]
+    EvidenceTooWeak,
+    /// A confirmation that needs a change seen in the readings since the question.
+    #[error("This way of confirming needs a change seen in the readings since it was asked.")]
+    EvidenceNotSeen,
+    /// Kyubi's proposal clashes with another tag.
+    #[error("Kyubi's proposal clashes with another tag: correct it instead of confirming.")]
+    ProposalClash,
+    /// A name already confirmed, or a reason missing.
+    #[error("This tag's name cannot change that way: it is confirmed, or a reason is missing.")]
+    NameState,
+    /// More than the site confirms at once.
+    #[error("That is more than this site confirms at once: confirm fewer tags.")]
+    TooLarge,
+    /// A set-up value that is not valid.
+    #[error(
+        "A set-up value is not valid: names use letters, digits, hyphens and dots, and no field may be empty or hold control characters."
+    )]
+    SetupValueInvalid,
+    /// A set-up step that is not ready.
+    #[error("This set-up step is not ready: finish the steps before it first.")]
+    SetupNotReady,
+    /// A rule's name that is not valid.
+    #[error("The rule's name is not a valid name.")]
+    RuleNameInvalid,
+    /// A rule not in the state the change needs.
+    #[error("The rule is not in a state for this change: look at it again.")]
+    RuleState,
+    /// A rule version that cannot run on this site.
+    #[error("This version of the rule cannot run on this site.")]
+    RuleCannotRunHere,
+    /// A rule version whose tests do not all pass.
+    #[error("Not every test of this version passes.")]
+    RuleTestsFail,
+    /// A rule text that is not valid.
+    #[error("The rule's text is not valid.")]
+    RuleTextInvalid,
+    /// Sites to offer a rule to that are not valid.
+    #[error("Name at least one site, each once, with a valid name.")]
+    SitesInvalid,
+    /// A box with no site yet.
+    #[error("This box has no site yet: set one up first.")]
+    NoSite,
+    /// Text longer than allowed.
+    #[error("The text is longer than allowed.")]
+    TooLong,
+    /// A rule test case that is not valid.
+    #[error(
+        "A test case is not valid: each needs its own name, a reason and readings in time order."
+    )]
+    RuleTestInvalid,
+    /// A rule that names machines or measures the site does not have.
+    #[error("The rule names a machine or a measure this site does not have.")]
+    RuleNamesUnknown,
+    /// A time span that is not valid or too long.
+    #[error("The time span is not valid or longer than allowed.")]
+    SpanInvalid,
+    /// A file to keep, on a site without data keys yet: files are kept only encrypted.
+    #[error(
+        "This site has no data keys yet, and files are kept only encrypted: turn on encryption first."
+    )]
+    NoDataKeys,
+}
+impl Reason {
+    /// Every reason, for reply budgets and tests.
+    pub const ALL: &'static [Self] = &[
+        Self::PatternInvalid,
+        Self::LevelNotInSchema,
+        Self::ValueNotPlain,
+        Self::NotPlaced,
+        Self::RequiredLevelEmpty,
+        Self::MachineTypeConflict,
+        Self::PlaceReused,
+        Self::NameInvalid,
+        Self::PointNotConfigured,
+        Self::ValueInvalid,
+        Self::SchemaRule,
+        Self::EvidenceUnknown,
+        Self::EvidenceTooWeak,
+        Self::EvidenceNotSeen,
+        Self::ProposalClash,
+        Self::NameState,
+        Self::TooLarge,
+        Self::SetupValueInvalid,
+        Self::SetupNotReady,
+        Self::RuleNameInvalid,
+        Self::RuleState,
+        Self::RuleCannotRunHere,
+        Self::RuleTestsFail,
+        Self::RuleTextInvalid,
+        Self::SitesInvalid,
+        Self::NoSite,
+        Self::TooLong,
+        Self::RuleTestInvalid,
+        Self::RuleNamesUnknown,
+        Self::SpanInvalid,
+        Self::NoDataKeys,
+    ];
+}
+impl From<Reason> for Error {
+    fn from(reason: Reason) -> Self {
+        Self::Refused(reason)
+    }
 }
 impl Error {
     /// Complete fixed error vocabulary, also used to admit transport reply budgets.
@@ -332,6 +485,13 @@ pub enum LookQuery {
         /// The rule's identity.
         id: Name,
     },
+    /// The readings kept between two times, for a rule test copied from a real moment.
+    RuleMoment {
+        /// From (inclusive).
+        from_ms: i64,
+        /// To (inclusive).
+        to_ms: i64,
+    },
     /// The relations waiting for a person.
     LinkProposals {},
     /// A sentence read as a relation between two machines, with the packs' words.
@@ -395,6 +555,25 @@ pub enum LookQuery {
         /// Maximum documents and passages.
         limit: NonZeroUsize,
     },
+    /// One kept document as a file a person reads (a PLC program): the machines it describes and
+    /// a page of its findings, copies folded, searched.
+    DocumentFile {
+        /// The document version (SHA-256 of its bytes).
+        version: String,
+        /// Words every finding shown must hold; absent shows all.
+        #[serde(default)]
+        search: Option<String>,
+        /// Matching findings already shown (the page's start).
+        #[serde(default)]
+        after: u64,
+        /// Maximum machines and findings.
+        limit: NonZeroUsize,
+    },
+    /// The register map: register proposals with their evidence and state, and kept packs.
+    RegisterMap {
+        /// Maximum proposals.
+        limit: NonZeroUsize,
+    },
     /// The site's schemas.
     Schemas {},
     /// One schema and a page of its names.
@@ -428,7 +607,9 @@ impl LookQuery {
             | Self::NameGroups { limit }
             | Self::UnknownWords { limit, .. }
             | Self::Schema { limit, .. }
-            | Self::Documents { limit, .. } => Some(*limit),
+            | Self::Documents { limit, .. }
+            | Self::DocumentFile { limit, .. }
+            | Self::RegisterMap { limit } => Some(*limit),
             Self::ReadLog { query } => Some(query.limit),
             // The trend read side applies its own points and signals limits from its settings.
             Self::Trend { .. }
@@ -455,6 +636,7 @@ impl LookQuery {
             | Self::Rules {}
             | Self::Learning {}
             | Self::Rule { .. }
+            | Self::RuleMoment { .. }
             | Self::Relationships { .. }
             | Self::LinkProposals {}
             | Self::LinkDraft { .. } => None,
@@ -567,6 +749,8 @@ pub enum LookReply {
     Learning(crate::views::LearningView),
     /// One rule.
     Rule(Box<RuleView>),
+    /// Readings to copy into a rule test.
+    RuleMoment(crate::views::RuleMomentView),
     /// One machine's relationships.
     Relationships(Box<crate::views::RelationshipsView>),
     /// The relations waiting for a person.
@@ -599,6 +783,10 @@ pub enum LookReply {
     Writes(crate::views::WritesView),
     /// Documents.
     Documents(crate::views::DocumentsView),
+    /// One document as a file a person reads.
+    DocumentFile(crate::views::DocumentFileView),
+    /// The register map.
+    RegisterMap(crate::views::RegisterMapView),
 }
 impl LookReply {
     /// Whether this reply answers `query`'s kind.
@@ -631,6 +819,7 @@ impl LookReply {
                 | (LookQuery::Rules {}, Self::Rules(_))
                 | (LookQuery::Learning {}, Self::Learning(_))
                 | (LookQuery::Rule { .. }, Self::Rule(_))
+                | (LookQuery::RuleMoment { .. }, Self::RuleMoment(_))
                 | (LookQuery::Relationships { .. }, Self::Relationships(_))
                 | (LookQuery::LinkProposals {}, Self::LinkProposals(_))
                 | (LookQuery::LinkDraft { .. }, Self::LinkDraft(_))
@@ -649,6 +838,8 @@ impl LookReply {
                 | (LookQuery::SyntaxCheck { .. }, Self::Syntax(_))
                 | (LookQuery::Writes {}, Self::Writes(_))
                 | (LookQuery::Documents { .. }, Self::Documents(_))
+                | (LookQuery::DocumentFile { .. }, Self::DocumentFile(_))
+                | (LookQuery::RegisterMap { .. }, Self::RegisterMap(_))
         )
     }
     /// Items in the reply's list or page.
@@ -674,6 +865,7 @@ impl LookReply {
             Self::Rules(v) => v.items.len(),
             Self::Learning(v) => v.packs.len(),
             Self::Rule(v) => v.versions.len().max(v.sites.len()),
+            Self::RuleMoment(v) => v.readings.len(),
             Self::Relationships(v) => v.has_part.len().max(v.rules.len()),
             Self::LinkProposals(v) => v.items.len(),
             Self::LinkDraft(_) => 1,
@@ -692,6 +884,8 @@ impl LookReply {
             Self::AskSetup(v) => v.owner_steps.len().max(v.upload_types.len()),
             Self::Packages(v) => v.bundled.len().max(v.last.len()),
             Self::Documents(v) => v.documents.len().max(v.passages.len()),
+            Self::DocumentFile(v) => v.findings.len().max(v.machines.len()),
+            Self::RegisterMap(v) => v.proposals.len(),
             Self::Health(_) | Self::Screens(_) | Self::SetupDraft(_) => 0,
         }
     }
@@ -715,6 +909,9 @@ pub struct Review {
     pub expires_at_ms: i64,
     /// Existing sealed approvals still required before applying.
     pub approval_required: bool,
+    /// Stable request identity for a reviewed write, available before handing it off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command_id: Option<String>,
 }
 /// Reviews that need long work return an engine-owned handle too.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -816,6 +1013,9 @@ pub struct ContextChange {
     /// `relationships` with the proposals' digest).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relationship: Option<RelationshipChange>,
+    /// A changed register (`registers.change.<id>`): its name and point as the person set them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub register: Option<RegisterEdit>,
 }
 /// A relation between two machines: proposed by a person (it waits as a decision), then
 /// approved (sealed as a confirmed relation in the context hub, with who) or turned down.
@@ -834,7 +1034,18 @@ pub enum RelationshipChange {
         /// Why, in the person's words.
         why: String,
     },
-    /// Approve or turn down a waiting proposal.
+    /// Propose removing a confirmed relation; it waits for a person like a proposal.
+    RemoveRelationship {
+        /// The first machine.
+        from: Name,
+        /// The pack's relation id.
+        relation: String,
+        /// The second machine.
+        to: Name,
+        /// Why, in the person's words.
+        why: String,
+    },
+    /// Approve or turn down a waiting proposal (an addition or a removal).
     DecideRelationship {
         /// The proposal.
         proposal: Name,
@@ -842,7 +1053,62 @@ pub enum RelationshipChange {
         approve: bool,
     },
 }
+/// A person's change to a proposed register.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RegisterEdit {
+    /// The point's name.
+    pub name: String,
+    /// The point: `table/register/type[/order]`, then `scale n`, `unit u`, `k=meaning`.
+    pub point: String,
+}
+/// What a register-map change asks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RegisterDecision {
+    /// Confirm, change or decline one proposal (document version, line, action).
+    Decide {
+        /// The document version.
+        version: String,
+        /// The proposal's line.
+        line: u32,
+        /// `confirm`, `change` or `decline`.
+        action: &'static str,
+    },
+    /// Keep the confirmed registers as a device-profile pack of this name.
+    KeepPack {
+        /// The pack's name.
+        name: String,
+    },
+}
 impl ContextChange {
+    /// A register-map change: a prepared Model candidate named `registers.confirm.<id>`,
+    /// `registers.change.<id>`, `registers.decline.<id>` (`<id>` is `<version>.<line>`) or
+    /// `registers.keep-pack.<name>`.
+    pub fn register_decision(&self) -> Option<RegisterDecision> {
+        if self.resource != ContextResource::Model {
+            return None;
+        }
+        let id = self.candidate.id.as_str().strip_prefix("registers.")?;
+        if let Some(name) = id.strip_prefix("keep-pack.") {
+            return (!name.trim().is_empty()).then(|| RegisterDecision::KeepPack {
+                name: name.to_owned(),
+            });
+        }
+        let (action, rest) = id.split_once('.')?;
+        let action = match action {
+            "confirm" => "confirm",
+            "change" => "change",
+            "decline" => "decline",
+            _ => return None,
+        };
+        let (version, line) = rest.split_once('.')?;
+        (version.len() == 64 && version.bytes().all(|b| b.is_ascii_hexdigit())).then_some(())?;
+        Some(RegisterDecision::Decide {
+            version: version.to_owned(),
+            line: line.parse().ok()?,
+            action,
+        })
+    }
     /// A confirm or decline of a document version's findings: a prepared Model candidate named
     /// `documents.confirm.<version>` or `documents.decline.<version>`; the version and whether
     /// it confirms.
@@ -950,4 +1216,53 @@ pub struct Audit {
     pub phase: Phase,
     /// Decision without submitted bytes.
     pub decision: AuditDecision,
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod register_decision_tests {
+    use super::*;
+
+    fn change(id: &str) -> ContextChange {
+        ContextChange {
+            resource: ContextResource::Model,
+            candidate: Artifact {
+                id: Name::new(id).unwrap(),
+                digest: serde_json::from_value(serde_json::json!("ab".repeat(32))).unwrap(),
+            },
+            edit: None,
+            relationship: None,
+            register: None,
+        }
+    }
+
+    #[test]
+    fn register_changes_name_their_proposal_or_pack() {
+        let v = "cd".repeat(32);
+        assert_eq!(
+            change(&format!("registers.confirm.{v}.7")).register_decision(),
+            Some(RegisterDecision::Decide {
+                version: v.clone(),
+                line: 7,
+                action: "confirm"
+            })
+        );
+        assert_eq!(
+            change("registers.keep-pack.EXAMPLE-EM3").register_decision(),
+            Some(RegisterDecision::KeepPack {
+                name: "EXAMPLE-EM3".into()
+            })
+        );
+        for bad in [
+            format!("registers.erase.{v}.7"),
+            "registers.confirm.abc.7".to_owned(),
+            format!("registers.confirm.{v}.x"),
+            "documents.confirm.x".to_owned(),
+        ] {
+            assert_eq!(change(&bad).register_decision(), None, "{bad}");
+        }
+        let mut mapping = change(&format!("registers.confirm.{v}.7"));
+        mapping.resource = ContextResource::Mapping;
+        assert_eq!(mapping.register_decision(), None);
+    }
 }

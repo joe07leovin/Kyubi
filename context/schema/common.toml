@@ -65,10 +65,11 @@ attributes = {parent="short_text", child="short_text"}
 references = {parent="asset", child="asset"}
 endpoints = ["parent", "child"]
 acyclic = true
+# Endpoint names are column names in a SQL output: never SQL words (FROM, TO).
 [shape.flow]
-attributes = {from="short_text", to="short_text"}
-references = {from="asset", to="asset"}
-endpoints = ["from", "to"]
+attributes = {upstream="short_text", downstream="short_text"}
+references = {upstream="asset", downstream="asset"}
+endpoints = ["upstream", "downstream"]
 [links.feeds]
 shape = "flow"
 forward = "feeds"
