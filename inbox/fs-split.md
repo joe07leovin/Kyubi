@@ -66,3 +66,10 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 - The mini result for candidate e9c9813f reported exit=1. The first panic was mapping_export::tests::a_childs_suggestion_loses_its_parents_prefix at crates/kyubi-collector/src/ontology.rs:91:6. The sample dictionary rejected the generic field before the N10 schema regression reached its assertion.
 - AFFECTED RUN FAILED: base origin/main, 11 crates, head 33e508d5
 - The branch remains in queue/fs-split.txt for a fresh result after the dictionary fix, per the 09:42 NEXT.
+
+## 2026-11-26 10:49 COMPLETE main-work/fs-split fdc7a4c3
+- Merged origin/main 33e508d5. Redirected the new adapter tests to the extracted conformance crates and updated the rules milestone test to use the definitions writer.
+- Windows cargo check --workspace --all-targets --all-features --locked passed. Queued on the mini.
+
+## 2026-11-26 10:49 START main-work/parquet-output
+- Resolving the Cargo.lock merge conflict reported by the mini for 1f2ae31f.
