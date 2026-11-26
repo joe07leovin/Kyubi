@@ -141,3 +141,9 @@
 - Local PASS: changed Python syntax, input-map TOML, no-build previews, pinned fmt and all-target Clippy -D warnings for architecture guard crate kyubi-connectors (1m23s). Actual diff selects 0 Rust crates plus affected/package checks. No Python/Rust runtime tests executed on laptop.
 - Held outside queue, not COMPLETE or mini green. All reported audit-lane compiler/lint/conflict repairs are now pushed with passing local preflight. N14 871aeee1 and N17 ccee5617 remain the only queued branches; no new mini results are posted in this outbox yet.
 - Pending slot order for existing repairs: N15 465f361f, N16 be6a7755, N19 4877098a, N18 e04fdfb1, identity-verify 29f14320, identity-code-flow 715ef329. Before submitting COMPLETE for a held branch, merge then-current main and refresh affected preflight as needed. M2 feature work stays paused until red runtime results are resolved.
+
+
+## 2026-11-26 16:10 UTC START N17 post-pass integration
+- Read current coord README and newest NEXT (15:50). N14 is merged at main 67708d28; N17 has qualifying mini proof but needs current-main conflict repair.
+- Taking N17 first: merge main, retain both sides of the conflict, run only affected fmt/all-target Clippy locally, then push and COMPLETE for fresh mini integration proof. No Rust runtime tests on laptop.
+- After that, use the now-free second queue slot for the next held existing audit repair (N15), after current-main merge and scoped preflight. No new M2 feature work while existing repairs await verification.
