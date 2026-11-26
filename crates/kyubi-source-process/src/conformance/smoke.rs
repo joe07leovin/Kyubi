@@ -104,9 +104,6 @@ impl Simulator {
             _work: work,
         }
     }
-    fn expand(&self, value: &str) -> String {
-        expand(value, &self.vars)
-    }
     /// The case's declared settings with the simulator's endpoint filled in.
     pub fn settings(&self) -> BTreeMap<String, String> {
         self.case["settings"]
@@ -126,11 +123,30 @@ pub async fn qualify_smoke(
     case_id: &str,
 ) {
     let simulator = Simulator::start(smoke, case_id);
-    let case = &simulator.case;
+    qualify_endpoint(
+        binary,
+        manifest,
+        &simulator.case,
+        simulator.settings(),
+        |v| expand(v, &simulator.vars),
+    )
+    .await;
+}
+
+/// Exercise the installed source against a caller-owned loopback endpoint.
+/// Uses exactly the same installation, outage and durable measurement as smoke qualification.
+pub async fn qualify_endpoint(
+    binary: &Path,
+    manifest: impl Fn(String, String, u64) -> Result<AdapterManifest, String>,
+    case: &toml::Value,
+    settings_values: BTreeMap<String, String>,
+    expand_value: impl Fn(&str) -> String,
+) {
+    let case_id = case["id"].as_str().unwrap();
     let work = tempfile::tempdir().unwrap();
     let installed = super::install_native(work.path(), binary, manifest).unwrap();
     let mut settings = installed.package.manifest.setup.initial_draft().unwrap();
-    settings.values.extend(simulator.settings());
+    settings.values.extend(settings_values);
     let mut credentials = BTreeMap::new();
     for field in &installed.package.manifest.credentials {
         if let Some(reference) = settings.values.get(&field.field).filter(|r| !r.is_empty()) {
@@ -194,7 +210,7 @@ pub async fn qualify_smoke(
                 .connection
                 .settings
                 .values
-                .insert(key.clone(), simulator.expand(value.as_str().unwrap()));
+                .insert(key.clone(), expand_value(value.as_str().unwrap()));
         }
         replay
     });

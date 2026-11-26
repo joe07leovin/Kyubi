@@ -1162,6 +1162,54 @@ impl Ports {
             .unwrap_or_default()
     }
 
+    /// One document as a file a person reads, its machines matched to the plant's by name.
+    fn document_file(
+        &self,
+        version: &str,
+        search: Option<&str>,
+        after: u64,
+        limit: usize,
+    ) -> Result<api::DocumentFileView, api::Error> {
+        // Without a model the file is still read; its machines are just not in the plant yet.
+        let p = self.prepared().ok();
+        let plant = |instance: &str| {
+            let p = p.as_ref()?;
+            let m = p
+                .machines
+                .iter()
+                .find(|m| kyubi_documents::program_file::same_name(&m.node.label, instance))?;
+            let tags = p
+                .bindings
+                .get(&m.node.id)
+                .into_iter()
+                .flatten()
+                .filter_map(|&i| p.rows.get(i))
+                .map(|r| super::front_door_documents::PlantTag {
+                    shown: format!(
+                        "{}/{}",
+                        m.node.label,
+                        if r.signal.is_empty() {
+                            &r.tag_name
+                        } else {
+                            &r.signal
+                        }
+                    ),
+                    tag: r.tag_name.clone(),
+                    signal: r.signal.clone(),
+                })
+                .collect();
+            Some((m.node.clone(), tags))
+        };
+        self.documents.file(
+            version,
+            search,
+            usize::try_from(after).unwrap_or(usize::MAX),
+            limit,
+            &self.filing_targets(),
+            &plant,
+        )
+    }
+
     fn prepared(&self) -> Result<Arc<Prepared>, api::Error> {
         let mut cached = self.prepared.lock().map_err(|_| api::Error::Unavailable)?;
         let capture = revision::Capture::open(&self.config).map_err(unavailable_mapping)?;
@@ -2224,6 +2272,14 @@ impl Ports {
                 .documents
                 .look(search.as_deref(), limit.get(), &self.filing_targets())
                 .map(R::Documents),
+            Q::DocumentFile {
+                version,
+                search,
+                after,
+                limit,
+            } => self
+                .document_file(&version, search.as_deref(), after, limit.get())
+                .map(R::DocumentFile),
             Q::RegisterMap { limit } => {
                 let mut view = self.documents.register_map(limit.get())?;
                 self.register_readings(&mut view)?;

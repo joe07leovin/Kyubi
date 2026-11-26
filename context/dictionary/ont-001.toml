@@ -1,6 +1,49 @@
+# Generated from ontology/ont-001.json. Attribution travels with this pack.
+# ONT-001 seed data attribution
+#
+# DEXPI Initiative, DEXPI Specification 2.0.1. Copyright 2026, DEXPI.
+# https://dexpi.org/specification/2.0.1/html/index.html
+# QUDT — Quantities, Units, Dimensions and Types, by QUDT.org, release 3.5.4.
+# https://qudt.org/3.5.4/vocab/unit
+# https://qudt.org/3.5.4/vocab/quantitykind
+# Both are licensed under Creative Commons Attribution 4.0 International.
+# https://creativecommons.org/licenses/by/4.0/
+# Kyubi selected identifiers, hierarchy and composition declarations, quantity
+# labels, symbols and links, normalised names, and merged them with local terms.
+# The sources are supplied without warranty. No endorsement is implied.
+#
+# Wikidata contributors, English labels and aliases, CC0 1.0 Universal.
+# https://www.wikidata.org/wiki/Wikidata:Copyright
+# https://creativecommons.org/publicdomain/zero/1.0/
+# Item identifiers and revisions appear in each entry's provenance.
+#
+# OPC UA Pumps 1.0.0, OPC Foundation MIT License 1.00.
+# Copyright (c) 2005-2021 The OPC Foundation, Inc. All rights reserved.
+# OPC UA Machinery 1.04.2, MIT.
+# Copyright (c) 2026, OPC Federation AISBL.
+# https://github.com/OPCFoundation/UA-Nodeset/tree/ed0b821f6a6f1f0c440c442ed95a9146ae8b7f8d
+# Kyubi mapped selected type and variable declarations to classes and draft
+# signal relationships. The following permission and disclaimer cover both:
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in
+# all copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+# THE SOFTWARE.
 id = "ONT-001"
-version = "0.1"
-draft = false
+version = "0.2"
 sorts = ["reading", "setpoint", "state", "alarm"]
 sentences = [
   "tank is a vessel",
@@ -53,6 +96,7 @@ synonyms = ["tk", "tnk"]
 [[equipment_classes]]
 name = "vessel"
 description = "An open or closed container that holds material, often under pressure or temperature."
+advisory.parent = "process-equipment"
 
 [[equipment_classes]]
 name = "reactor"
@@ -66,17 +110,22 @@ description = "A vessel in which a dissolved substance is made to form crystals.
 [[equipment_classes]]
 name = "centrifuge"
 description = "A machine that separates solids from liquid by spinning."
-synonyms = ["cf"]
+synonyms = ["cf", "centrifugal device", "centrifuges"]
+advisory.parent = "process-equipment"
 
 [[equipment_classes]]
 name = "pump"
 description = "A machine that moves liquid through pipework."
 synonyms = ["p", "pu", "pmp"]
+advisory.parent = "process-equipment"
+advisory.can_have = ["ambient-humidity", "ambient-temperature", "axial-load-of-pump-rotor", "axial-rotor-position", "back-pressure", "bearing-temperature", "clearance-flow", "coolant-temperature", "density", "differential-pressure", "dynamic-viscosity", "electronic-temperature", "fluid-temperature", "housing-temperature", "hydraulic-efficiency", "inlet-pressure-of-the-installation", "installation-total-head", "kinematic-viscosity", "leakage-rate-of-flow", "level", "lubricating-oil-consumption", "lubricating-oil-pressure", "mass-flow-rate", "mean-velocity-at-throat", "mechanical-efficiency", "net-positive-inlet-pressure", "net-positive-suction-head", "number-of-starts", "outlet-pressure-of-the-installation", "overall-efficiency", "power-loss-due-to-internal-leakage", "process-pressure", "pump-efficiency", "pump-humidity", "pump-power-input", "pump-power-output", "pump-temperature", "pump-total-head", "radial-load-of-pump-rotor", "sound-energy", "sound-energy-level", "sound-power", "sound-power-level", "sound-pressure", "sound-pressure-level", "speed", "throughput", "total-head-at-inlet-area-of-the-installation", "total-head-at-outlet-area-of-the-installation", "volumetric-efficiency"]
 
 [[equipment_classes]]
 name = "agitator"
 description = "A driven stirrer that mixes the contents of a tank or vessel."
 synonyms = ["ag", "agt"]
+advisory.parent = "process-equipment"
+advisory.parts = ["agitator-rotor"]
 
 [[equipment_classes]]
 name = "valve"
@@ -90,17 +139,682 @@ description = "A vessel that heats water to make hot water or steam."
 [[equipment_classes]]
 name = "heat-exchanger"
 description = "A device that moves heat from one stream to another without mixing them."
-synonyms = ["hx", "exchanger"]
+synonyms = ["hx", "exchanger", "heat exchanger"]
+advisory.parent = "process-equipment"
 
 [[equipment_classes]]
 name = "compressor"
 description = "A machine that raises the pressure of a gas."
-synonyms = ["k", "cp"]
+synonyms = ["k", "cp", "gas compressor"]
+advisory.parent = "process-equipment"
 
 [[equipment_classes]]
 name = "scrubber"
 description = "A device that removes gas or dust from an air stream with a liquid."
 synonyms = ["sc", "scr"]
+
+[[equipment_classes]]
+name = "chamber"
+description = "Chamber"
+
+[[equipment_classes]]
+name = "chamber-owner"
+description = "ChamberOwner"
+advisory.parts = ["chamber"]
+
+[[equipment_classes]]
+name = "nozzle"
+description = "Nozzle"
+
+[[equipment_classes]]
+name = "access-nozzle"
+description = "AccessNozzle"
+advisory.parent = "nozzle"
+
+[[equipment_classes]]
+name = "instrument-nozzle"
+description = "InstrumentNozzle"
+advisory.parent = "nozzle"
+
+[[equipment_classes]]
+name = "process-nozzle"
+description = "ProcessNozzle"
+advisory.parent = "nozzle"
+
+[[equipment_classes]]
+name = "nozzle-owner"
+description = "NozzleOwner"
+advisory.parts = ["nozzle"]
+
+[[equipment_classes]]
+name = "tagged-plant-item"
+description = "TaggedPlantItem"
+
+[[equipment_classes]]
+name = "transmission-driver"
+description = "TransmissionDriver"
+
+[[equipment_classes]]
+name = "transmission-system"
+description = "TransmissionSystem"
+advisory.parent = "transmission-driver"
+advisory.parts = ["gear-box"]
+
+[[equipment_classes]]
+name = "gear-box"
+description = "GearBox"
+
+[[equipment_classes]]
+name = "process-equipment"
+description = "ProcessEquipment"
+advisory.parts = ["drying-chamber", "motor-as-component", "mount", "spray-nozzle", "transmission-system", "equipment-vent"]
+
+[[equipment_classes]]
+name = "agitator-rotor"
+description = "AgitatorRotor"
+
+[[equipment_classes]]
+name = "column-internals-arrangement"
+description = "ColumnInternalsArrangement"
+
+[[equipment_classes]]
+name = "column-packings-arrangement"
+description = "ColumnPackingsArrangement"
+advisory.parent = "column-internals-arrangement"
+
+[[equipment_classes]]
+name = "column-section"
+description = "ColumnSection"
+advisory.parts = ["column-internals-arrangement"]
+
+[[equipment_classes]]
+name = "column-trays-arrangement"
+description = "ColumnTraysArrangement"
+advisory.parent = "column-internals-arrangement"
+
+[[equipment_classes]]
+name = "tagged-column-section"
+description = "TaggedColumnSection"
+
+[[equipment_classes]]
+name = "sub-tagged-column-section"
+description = "SubTaggedColumnSection"
+advisory.parent = "column-section"
+
+[[equipment_classes]]
+name = "displacer"
+description = "Displacer"
+
+[[equipment_classes]]
+name = "filter-unit"
+description = "FilterUnit"
+
+[[equipment_classes]]
+name = "heat-exchanger-rotor"
+description = "HeatExchangerRotor"
+
+[[equipment_classes]]
+name = "impeller"
+description = "Impeller"
+
+[[equipment_classes]]
+name = "mixing-element-assembly"
+description = "MixingElementAssembly"
+
+[[equipment_classes]]
+name = "mount"
+description = "Mount"
+
+[[equipment_classes]]
+name = "tube-bundle"
+description = "TubeBundle"
+
+[[equipment_classes]]
+name = "pressure-vessel"
+description = "PressureVessel"
+synonyms = ["pressure vessel", "pressurized vessel", "pressurized container", "pressure container"]
+advisory.parent = "vessel"
+
+[[equipment_classes]]
+name = "silo"
+description = "Silo"
+advisory.parent = "vessel"
+
+[[equipment_classes]]
+name = "process-column"
+description = "ProcessColumn"
+advisory.parent = "process-equipment"
+advisory.parts = ["sub-tagged-column-section"]
+
+[[equipment_classes]]
+name = "air-cooling-system"
+description = "AirCoolingSystem"
+advisory.parent = "heat-exchanger"
+advisory.parts = ["heat-exchanger-rotor"]
+
+[[equipment_classes]]
+name = "plate-heat-exchanger"
+description = "PlateHeatExchanger"
+advisory.parent = "heat-exchanger"
+
+[[equipment_classes]]
+name = "spiral-heat-exchanger"
+description = "SpiralHeatExchanger"
+advisory.parent = "heat-exchanger"
+
+[[equipment_classes]]
+name = "thin-film-evaporator"
+description = "ThinFilmEvaporator"
+advisory.parent = "heat-exchanger"
+advisory.parts = ["heat-exchanger-rotor"]
+
+[[equipment_classes]]
+name = "tubular-heat-exchanger"
+description = "TubularHeatExchanger"
+advisory.parent = "heat-exchanger"
+
+[[equipment_classes]]
+name = "heater"
+description = "Heater"
+advisory.parent = "process-equipment"
+
+[[equipment_classes]]
+name = "furnace"
+description = "Furnace"
+advisory.parent = "heater"
+
+[[equipment_classes]]
+name = "steam-generator"
+description = "SteamGenerator"
+advisory.parent = "heater"
+
+[[equipment_classes]]
+name = "burner"
+description = "Burner"
+advisory.parent = "process-equipment"
+
+[[equipment_classes]]
+name = "electric-heater"
+description = "ElectricHeater"
+advisory.parent = "heater"
+
+[[equipment_classes]]
+name = "waste-gas-emitter"
+description = "WasteGasEmitter"
+advisory.parent = "process-equipment"
+
+[[equipment_classes]]
+name = "chimney"
+description = "Chimney"
+advisory.parent = "waste-gas-emitter"
+
+[[equipment_classes]]
+name = "flare"
+description = "Flare"
+advisory.parent = "waste-gas-emitter"
+
+[[equipment_classes]]
+name = "filter"
+description = "Filter"
+advisory.parent = "process-equipment"
+
+[[equipment_classes]]
+name = "liquid-filter"
+description = "LiquidFilter"
+advisory.parent = "filter"
+
+[[equipment_classes]]
+name = "gas-filter"
+description = "GasFilter"
+advisory.parent = "filter"
+
+[[equipment_classes]]
+name = "mixer"
+description = "Mixer"
+advisory.parent = "process-equipment"
+advisory.parts = ["mixing-element-assembly"]
+
+[[equipment_classes]]
+name = "static-mixer"
+description = "StaticMixer"
+advisory.parent = "mixer"
+
+[[equipment_classes]]
+name = "rotary-mixer"
+description = "RotaryMixer"
+advisory.parent = "mixer"
+
+[[equipment_classes]]
+name = "kneader"
+description = "Kneader"
+advisory.parent = "mixer"
+
+[[equipment_classes]]
+name = "centrifugal-pump"
+description = "CentrifugalPump"
+synonyms = ["centrifugal pump"]
+advisory.parent = "pump"
+
+[[equipment_classes]]
+name = "rotary-pump"
+description = "RotaryPump"
+advisory.parent = "pump"
+
+[[equipment_classes]]
+name = "reciprocating-pump"
+description = "ReciprocatingPump"
+advisory.parent = "pump"
+
+[[equipment_classes]]
+name = "ejector-pump"
+description = "EjectorPump"
+advisory.parent = "pump"
+
+[[equipment_classes]]
+name = "air-ejector"
+description = "AirEjector"
+advisory.parent = "compressor"
+
+[[equipment_classes]]
+name = "axial-compressor"
+description = "AxialCompressor"
+advisory.parent = "compressor"
+
+[[equipment_classes]]
+name = "centrifugal-compressor"
+description = "CentrifugalCompressor"
+advisory.parent = "compressor"
+
+[[equipment_classes]]
+name = "reciprocating-compressor"
+description = "ReciprocatingCompressor"
+advisory.parent = "compressor"
+
+[[equipment_classes]]
+name = "rotary-compressor"
+description = "RotaryCompressor"
+advisory.parent = "compressor"
+
+[[equipment_classes]]
+name = "stationary-transport-system"
+description = "StationaryTransportSystem"
+advisory.parent = "process-equipment"
+
+[[equipment_classes]]
+name = "conveyor"
+description = "Conveyor"
+advisory.parent = "stationary-transport-system"
+
+[[equipment_classes]]
+name = "lift"
+description = "Lift"
+advisory.parent = "stationary-transport-system"
+
+[[equipment_classes]]
+name = "loading-unloading-system"
+description = "LoadingUnloadingSystem"
+advisory.parent = "stationary-transport-system"
+
+[[equipment_classes]]
+name = "mobile-transport-system"
+description = "MobileTransportSystem"
+advisory.parent = "process-equipment"
+
+[[equipment_classes]]
+name = "forklift-truck"
+description = "ForkliftTruck"
+advisory.parent = "mobile-transport-system"
+
+[[equipment_classes]]
+name = "rail-waggon"
+description = "RailWaggon"
+advisory.parent = "mobile-transport-system"
+
+[[equipment_classes]]
+name = "ship"
+description = "Ship"
+advisory.parent = "mobile-transport-system"
+
+[[equipment_classes]]
+name = "transportable-container"
+description = "TransportableContainer"
+advisory.parent = "mobile-transport-system"
+
+[[equipment_classes]]
+name = "truck"
+description = "Truck"
+advisory.parent = "mobile-transport-system"
+
+[[equipment_classes]]
+name = "packaging-system"
+description = "PackagingSystem"
+advisory.parent = "process-equipment"
+
+[[equipment_classes]]
+name = "feeder"
+description = "Feeder"
+advisory.parent = "process-equipment"
+
+[[equipment_classes]]
+name = "spray-nozzle"
+description = "SprayNozzle"
+
+[[equipment_classes]]
+name = "blower"
+description = "Blower"
+advisory.parent = "process-equipment"
+
+[[equipment_classes]]
+name = "fan"
+description = "Fan"
+advisory.parent = "process-equipment"
+
+[[equipment_classes]]
+name = "axial-blower"
+description = "AxialBlower"
+advisory.parent = "blower"
+
+[[equipment_classes]]
+name = "centrifugal-blower"
+description = "CentrifugalBlower"
+advisory.parent = "blower"
+
+[[equipment_classes]]
+name = "axial-fan"
+description = "AxialFan"
+advisory.parent = "fan"
+
+[[equipment_classes]]
+name = "radial-fan"
+description = "RadialFan"
+advisory.parent = "fan"
+
+[[equipment_classes]]
+name = "screw"
+description = "Screw"
+
+[[equipment_classes]]
+name = "extruder"
+description = "Extruder"
+advisory.parent = "process-equipment"
+
+[[equipment_classes]]
+name = "rotating-extruder"
+description = "RotatingExtruder"
+advisory.parent = "extruder"
+advisory.parts = ["screw"]
+
+[[equipment_classes]]
+name = "reciprocating-extruder"
+description = "ReciprocatingExtruder"
+advisory.parent = "extruder"
+
+[[equipment_classes]]
+name = "agglomerator"
+description = "Agglomerator"
+advisory.parent = "process-equipment"
+
+[[equipment_classes]]
+name = "briquetting-roller"
+description = "BriquettingRoller"
+
+[[equipment_classes]]
+name = "rotating-pressure-agglomerator"
+description = "RotatingPressureAgglomerator"
+advisory.parent = "agglomerator"
+advisory.parts = ["briquetting-roller"]
+
+[[equipment_classes]]
+name = "reciprocating-pressure-agglomerator"
+description = "ReciprocatingPressureAgglomerator"
+advisory.parent = "agglomerator"
+
+[[equipment_classes]]
+name = "pelletizer-disc"
+description = "PelletizerDisc"
+
+[[equipment_classes]]
+name = "rotating-growth-agglomerator"
+description = "RotatingGrowthAgglomerator"
+advisory.parent = "agglomerator"
+advisory.parts = ["pelletizer-disc"]
+
+[[equipment_classes]]
+name = "mill"
+description = "Mill"
+advisory.parent = "process-equipment"
+
+[[equipment_classes]]
+name = "crusher"
+description = "Crusher"
+advisory.parent = "mill"
+advisory.parts = ["crusher-element"]
+
+[[equipment_classes]]
+name = "crusher-element"
+description = "CrusherElement"
+
+[[equipment_classes]]
+name = "grinder"
+description = "Grinder"
+advisory.parent = "mill"
+advisory.parts = ["grinding-element"]
+
+[[equipment_classes]]
+name = "grinding-element"
+description = "GrindingElement"
+
+[[equipment_classes]]
+name = "filtering-centrifuge-drum"
+description = "FilteringCentrifugeDrum"
+
+[[equipment_classes]]
+name = "filtering-centrifuge"
+description = "FilteringCentrifuge"
+advisory.parent = "centrifuge"
+advisory.parts = ["filtering-centrifuge-drum"]
+
+[[equipment_classes]]
+name = "sedimental-centrifuge"
+description = "SedimentalCentrifuge"
+advisory.parent = "centrifuge"
+advisory.parts = ["sedimental-centrifuge-drum"]
+
+[[equipment_classes]]
+name = "sedimental-centrifuge-drum"
+description = "SedimentalCentrifugeDrum"
+
+[[equipment_classes]]
+name = "drying-chamber"
+description = "DryingChamber"
+
+[[equipment_classes]]
+name = "dryer"
+description = "Dryer"
+advisory.parent = "process-equipment"
+
+[[equipment_classes]]
+name = "convection-dryer"
+description = "ConvectionDryer"
+advisory.parent = "dryer"
+
+[[equipment_classes]]
+name = "heated-surface-dryer"
+description = "HeatedSurfaceDryer"
+advisory.parent = "dryer"
+
+[[equipment_classes]]
+name = "separator"
+description = "Separator"
+advisory.parent = "process-equipment"
+
+[[equipment_classes]]
+name = "electrical-separator"
+description = "ElectricalSeparator"
+advisory.parent = "separator"
+
+[[equipment_classes]]
+name = "gravitational-separator"
+description = "GravitationalSeparator"
+advisory.parent = "separator"
+
+[[equipment_classes]]
+name = "mechanical-separator"
+description = "MechanicalSeparator"
+advisory.parent = "separator"
+
+[[equipment_classes]]
+name = "scrubbing-separator"
+description = "ScrubbingSeparator"
+advisory.parent = "separator"
+
+[[equipment_classes]]
+name = "cooling-tower"
+description = "CoolingTower"
+advisory.parent = "process-equipment"
+
+[[equipment_classes]]
+name = "cooling-tower-rotor"
+description = "CoolingTowerRotor"
+
+[[equipment_classes]]
+name = "dry-cooling-tower"
+description = "DryCoolingTower"
+advisory.parent = "cooling-tower"
+
+[[equipment_classes]]
+name = "spray-cooler"
+description = "SprayCooler"
+advisory.parent = "cooling-tower"
+
+[[equipment_classes]]
+name = "wet-cooling-tower"
+description = "WetCoolingTower"
+advisory.parent = "cooling-tower"
+
+[[equipment_classes]]
+name = "sieve-element"
+description = "SieveElement"
+
+[[equipment_classes]]
+name = "sieve"
+description = "Sieve"
+advisory.parent = "process-equipment"
+advisory.parts = ["sieve-element"]
+
+[[equipment_classes]]
+name = "revolving-sieve"
+description = "RevolvingSieve"
+advisory.parent = "sieve"
+
+[[equipment_classes]]
+name = "stationary-sieve"
+description = "StationarySieve"
+advisory.parent = "sieve"
+
+[[equipment_classes]]
+name = "vibrating-sieve"
+description = "VibratingSieve"
+advisory.parent = "sieve"
+
+[[equipment_classes]]
+name = "weigher"
+description = "Weigher"
+advisory.parent = "process-equipment"
+
+[[equipment_classes]]
+name = "batch-weigher"
+description = "BatchWeigher"
+advisory.parent = "weigher"
+
+[[equipment_classes]]
+name = "continuous-weigher"
+description = "ContinuousWeigher"
+advisory.parent = "weigher"
+
+[[equipment_classes]]
+name = "motor"
+description = "Motor"
+advisory.parent = "process-equipment"
+
+[[equipment_classes]]
+name = "alternating-current-motor"
+description = "AlternatingCurrentMotor"
+advisory.parent = "motor"
+
+[[equipment_classes]]
+name = "combustion-engine"
+description = "CombustionEngine"
+advisory.parent = "motor"
+
+[[equipment_classes]]
+name = "direct-current-motor"
+description = "DirectCurrentMotor"
+advisory.parent = "motor"
+
+[[equipment_classes]]
+name = "motor-as-component"
+description = "MotorAsComponent"
+advisory.parent = "transmission-driver"
+
+[[equipment_classes]]
+name = "alternating-current-motor-as-component"
+description = "AlternatingCurrentMotorAsComponent"
+advisory.parent = "motor-as-component"
+
+[[equipment_classes]]
+name = "combustion-engine-as-component"
+description = "CombustionEngineAsComponent"
+advisory.parent = "motor-as-component"
+
+[[equipment_classes]]
+name = "direct-current-motor-as-component"
+description = "DirectCurrentMotorAsComponent"
+advisory.parent = "motor-as-component"
+
+[[equipment_classes]]
+name = "electric-generator"
+description = "ElectricGenerator"
+advisory.parent = "process-equipment"
+
+[[equipment_classes]]
+name = "alternating-current-generator"
+description = "AlternatingCurrentGenerator"
+advisory.parent = "electric-generator"
+
+[[equipment_classes]]
+name = "direct-current-generator"
+description = "DirectCurrentGenerator"
+advisory.parent = "electric-generator"
+
+[[equipment_classes]]
+name = "turbine"
+description = "Turbine"
+advisory.parent = "process-equipment"
+
+[[equipment_classes]]
+name = "gas-turbine"
+description = "GasTurbine"
+advisory.parent = "turbine"
+
+[[equipment_classes]]
+name = "steam-turbine"
+description = "SteamTurbine"
+advisory.parent = "turbine"
+
+[[equipment_classes]]
+name = "vent"
+description = "Vent"
+
+[[equipment_classes]]
+name = "equipment-vent"
+description = "EquipmentVent"
+advisory.parent = "vent"
+
+[[equipment_classes]]
+name = "machinery-equipment"
+description = "IMachineryEquipmentType"
+advisory.can_have = ["equipment-life"]
 
 [[signal_properties]]
 name = "level"
@@ -188,14 +902,242 @@ name = "duration"
 description = "A length of time, such as a run time or operating hours."
 synonyms = ["runtime", "run-time", "hours"]
 
+[[signal_properties]]
+name = "ambient-humidity"
+description = "AmbientHumidity"
+
+[[signal_properties]]
+name = "ambient-temperature"
+description = "AmbientTemperature"
+
+[[signal_properties]]
+name = "axial-load-of-pump-rotor"
+description = "AxialLoadOfPumpRotor"
+
+[[signal_properties]]
+name = "axial-rotor-position"
+description = "AxialRotorPosition"
+
+[[signal_properties]]
+name = "back-pressure"
+description = "BackPressure"
+
+[[signal_properties]]
+name = "bearing-temperature"
+description = "BearingTemperature"
+
+[[signal_properties]]
+name = "clearance-flow"
+description = "ClearanceFlow"
+
+[[signal_properties]]
+name = "coolant-temperature"
+description = "CoolantTemperature"
+
+[[signal_properties]]
+name = "density"
+description = "Density"
+
+[[signal_properties]]
+name = "differential-pressure"
+description = "DifferentialPressure"
+
+[[signal_properties]]
+name = "dynamic-viscosity"
+description = "DynamicViscosity"
+
+[[signal_properties]]
+name = "electronic-temperature"
+description = "ElectronicTemperature"
+
+[[signal_properties]]
+name = "fluid-temperature"
+description = "FluidTemperature"
+
+[[signal_properties]]
+name = "housing-temperature"
+description = "HousingTemperature"
+
+[[signal_properties]]
+name = "hydraulic-efficiency"
+description = "HydraulicEfficiency"
+
+[[signal_properties]]
+name = "inlet-pressure-of-the-installation"
+description = "InletPressureOfTheInstallation"
+
+[[signal_properties]]
+name = "installation-total-head"
+description = "InstallationTotalHead"
+
+[[signal_properties]]
+name = "kinematic-viscosity"
+description = "KinematicViscosity"
+
+[[signal_properties]]
+name = "leakage-rate-of-flow"
+description = "LeakageRateOfFlow"
+
+[[signal_properties]]
+name = "lubricating-oil-consumption"
+description = "LubricatingOilConsumption"
+
+[[signal_properties]]
+name = "lubricating-oil-pressure"
+description = "LubricatingOilPressure"
+
+[[signal_properties]]
+name = "mass-flow-rate"
+description = "MassFlow"
+
+[[signal_properties]]
+name = "mean-velocity-at-throat"
+description = "MeanVelocityAtThroat"
+
+[[signal_properties]]
+name = "mechanical-efficiency"
+description = "MechanicalEfficiency"
+
+[[signal_properties]]
+name = "net-positive-inlet-pressure"
+description = "NetPositiveInletPressure"
+
+[[signal_properties]]
+name = "net-positive-suction-head"
+description = "NetPositiveSuctionHead"
+
+[[signal_properties]]
+name = "number-of-starts"
+description = "NumberOfStarts"
+
+[[signal_properties]]
+name = "outlet-pressure-of-the-installation"
+description = "OutletPressureOfTheInstallation"
+
+[[signal_properties]]
+name = "overall-efficiency"
+description = "OverallEfficiency"
+
+[[signal_properties]]
+name = "power-loss-due-to-internal-leakage"
+description = "PowerLossDueToInternalLeakage"
+
+[[signal_properties]]
+name = "process-pressure"
+description = "ProcessPressure"
+
+[[signal_properties]]
+name = "pump-efficiency"
+description = "PumpEfficiency"
+
+[[signal_properties]]
+name = "pump-humidity"
+description = "PumpHumidity"
+
+[[signal_properties]]
+name = "pump-power-input"
+description = "PumpPowerInput"
+
+[[signal_properties]]
+name = "pump-power-output"
+description = "PumpPowerOutput"
+
+[[signal_properties]]
+name = "pump-temperature"
+description = "PumpTemperature"
+
+[[signal_properties]]
+name = "pump-total-head"
+description = "PumpTotalHead"
+
+[[signal_properties]]
+name = "radial-load-of-pump-rotor"
+description = "RadialLoadOfPumpRotor"
+
+[[signal_properties]]
+name = "sound-energy"
+description = "SoundEnergy"
+
+[[signal_properties]]
+name = "sound-energy-level"
+description = "SoundEnergyLevel"
+
+[[signal_properties]]
+name = "sound-power"
+description = "SoundPower"
+
+[[signal_properties]]
+name = "sound-power-level"
+description = "SoundPowerLevel"
+
+[[signal_properties]]
+name = "sound-pressure"
+description = "SoundPressure"
+
+[[signal_properties]]
+name = "sound-pressure-level"
+description = "SoundPressureLevel"
+
+[[signal_properties]]
+name = "throughput"
+description = "Throughput"
+
+[[signal_properties]]
+name = "total-head-at-inlet-area-of-the-installation"
+description = "TotalHeadAtInletAreaOfTheInstallation"
+
+[[signal_properties]]
+name = "total-head-at-outlet-area-of-the-installation"
+description = "TotalHeadAtOutletAreaOfTheInstallation"
+
+[[signal_properties]]
+name = "volumetric-efficiency"
+description = "VolumetricEfficiency"
+
+[[signal_properties]]
+name = "equipment-life"
+description = "EquipmentLife"
+
+[[signal_properties]]
+name = "acceleration"
+description = "Acceleration"
+
+[[signal_properties]]
+name = "electric-current"
+description = "Electric Current"
+
+[[signal_properties]]
+name = "length"
+description = "Length"
+
+[[signal_properties]]
+name = "mass"
+description = "Mass"
+
+[[signal_properties]]
+name = "torque"
+description = "Torque"
+
+[[signal_properties]]
+name = "velocity"
+description = "Velocity"
+
+[[signal_properties]]
+name = "volume"
+description = "Volume"
+
+[[signal_properties]]
+name = "volume-flow-rate"
+description = "Volume Flow Rate"
+
 [[units]]
 code = "degC"
-display = "\u00b0C"
+display = "°C"
 measures = "temperature"
 
 [[units]]
 code = "degF"
-display = "\u00b0F"
+display = "°F"
 measures = "temperature"
 
 [[units]]
@@ -240,12 +1182,12 @@ measures = "pressure"
 
 [[units]]
 code = "m3/h"
-display = "m\u00b3/h"
+display = "m³/h"
 measures = "flow"
 
 [[units]]
 code = "m3/s"
-display = "m\u00b3/s"
+display = "m³/s"
 measures = "flow"
 
 [[units]]
@@ -335,7 +1277,7 @@ measures = "energy"
 
 [[units]]
 code = "uS/cm"
-display = "\u00b5S/cm"
+display = "µS/cm"
 measures = "conductivity"
 
 [[units]]
@@ -379,3 +1321,87 @@ measures = "voltage"
 code = "Hz"
 display = "Hz"
 measures = "frequency"
+
+[[units]]
+code = "A"
+display = "A"
+measures = "electric-current"
+
+[[units]]
+code = "mA"
+display = "mA"
+measures = "electric-current"
+
+[[units]]
+code = "kV"
+display = "kV"
+measures = "voltage"
+
+[[units]]
+code = "J"
+display = "J"
+measures = "energy"
+
+[[units]]
+code = "kJ"
+display = "kJ"
+measures = "energy"
+
+[[units]]
+code = "cm"
+display = "cm"
+measures = "length"
+
+[[units]]
+code = "m²"
+display = "m²"
+
+[[units]]
+code = "m³"
+display = "m³"
+measures = "volume"
+
+[[units]]
+code = "L"
+display = "L"
+measures = "volume"
+
+[[units]]
+code = "kHz"
+display = "kHz"
+measures = "frequency"
+
+[[units]]
+code = "kg/s"
+display = "kg/s"
+measures = "mass-flow-rate"
+
+[[units]]
+code = "m/s"
+display = "m/s"
+measures = "velocity"
+
+[[units]]
+code = "m/s²"
+display = "m/s²"
+measures = "acceleration"
+
+[[units]]
+code = "N·m"
+display = "N·m"
+measures = "torque"
+
+[[units]]
+code = "Pa·s"
+display = "Pa·s"
+measures = "dynamic-viscosity"
+
+[[units]]
+code = "kg/m³"
+display = "kg/m³"
+measures = "density"
+
+[[units]]
+code = "m²/s"
+display = "m²/s"
+measures = "kinematic-viscosity"
