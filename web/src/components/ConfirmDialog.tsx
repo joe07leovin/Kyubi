@@ -6,6 +6,7 @@ export interface ConfirmDialogProps {
   readonly confirmLabel: string;
   readonly cancelLabel: string;
   readonly busy: boolean;
+  readonly disabled?: boolean;
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
   readonly children?: ReactNode;
@@ -71,7 +72,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
           <p id={bodyId}>{props.body}</p>
           {props.children}
           <div className="acts">
-            <button ref={first} type="button" className="btn" disabled={busy} onClick={props.onConfirm}>
+            <button ref={first} type="button" className="btn" disabled={busy || props.disabled} onClick={props.onConfirm}>
               {props.confirmLabel}
             </button>
             <button type="button" className="btn-2" disabled={busy} onClick={props.onCancel}>

@@ -3564,6 +3564,7 @@ fn site_tags_reads_the_naming_pattern_places_all_that_fit_as_one_group_and_undoe
         .map(|e| e.id.clone())
         .unwrap_or_default();
     let place = |count: u64, digest: api::Digest| api::MappingEdit::Place {
+        fix_past_from: None,
         pattern: pattern.clone(),
         tags: vec![],
         count,
@@ -4438,6 +4439,7 @@ fn site_tags_places_metric_paths_as_proposed() {
         .map(|e| e.id.clone())
         .unwrap_or_default();
     let place = api::MappingEdit::Place {
+        fix_past_from: None,
         pattern,
         tags: vec![],
         count: view.fit,
@@ -4675,6 +4677,7 @@ fn place_all_with(
     );
     assert!(view.fit > 0, "{pack}: nothing fits {roles:?}");
     let place = api::MappingEdit::Place {
+        fix_past_from: None,
         pattern: view.pattern.clone(),
         tags: vec![],
         count: view.fit,
@@ -4854,6 +4857,7 @@ fn a_refused_place_says_why() {
         }
         let view = tag_pattern(&ports, Some(pattern.clone()), api::TagShow::Fit);
         let edit = api::MappingEdit::Place {
+            fix_past_from: None,
             pattern,
             tags: vec![],
             count: view.fit,
