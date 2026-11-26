@@ -102,6 +102,7 @@ export const en = {
     discard: 'Discard your unsaved changes?',
   },
   notifications: {
+    summary: (faults: number, warnings: number) => `${count(faults)} ${faults === 1 ? 'fault' : 'faults'}, ${count(warnings)} ${warnings === 1 ? 'warning' : 'warnings'}`,
     newFault: 'New fault', dismissToast: 'Dismiss fault notification',
     resize: 'Resize side panel', attach: 'Attach a file',
     openDraft: 'Open the draft', ruleExample: 'Alarm when tank 301 level drops below 20 %',
@@ -212,6 +213,7 @@ export const en = {
   },
   // The v27 frame and screens (owner 2026-11-20): little text, labels, values and one action.
   shell: {
+    connection: { live: 'Live', stale: 'Old readings', offline: 'Offline' },
     brand: 'Kyubi', home: 'Kyubi, all sites', crumb: 'Where you are', box: 'This box',
     decisions: (n: number) => `${plural(n, 'decision', 'decisions')} waiting`,
   },
@@ -538,6 +540,7 @@ export const en = {
   },
   decisions: {
     writeWaiting: 'Writes waiting for approval', reviewWrite: 'Review write',
+    proposedTag: 'Tag awaiting kind review', observedField: 'Vocabulary field',
     filters: 'What to decide', all: 'All', kinds: { names: 'Names', rules: 'Rules', relationships: 'Relationships', ontology: 'Ontology', writes: 'Writes', learning: 'Learning' },
     columns: { what: 'What', proposes: 'Kyubi proposes', sure: 'Sure', action: 'Your answer' },
     names: 'Names', noMachine: 'No machine yet', notSure: 'not sure',
@@ -988,6 +991,9 @@ export const en = {
     machineTabs: { now: 'Now', documents: 'Documents', history: 'History', unavailable: 'Not available in this version', signals: (n: number) => `Signals ${count(n)}`, relationships: 'Relationships' }, machineSections: 'About this machine',
     rel: {
       remove: 'Remove relationship',
+      removeLink: (link: string) => `Remove ${link}`,
+      removeWhy: 'Why remove this relationship?', cancelRemoval: 'Cancel',
+      removalWaiting: 'Removal requested. It is waiting for a decision.',
       around: (machine: string) => `Around ${machine}`,
       legend: 'Solid lines are in the confirmed model. Dashed: the kind should have it, but no signal was found.',
       inWords: 'In words', isA: 'is a', partOf: 'part of', hasPart: 'has part', mustHave: 'must have',
@@ -1011,6 +1017,7 @@ export const en = {
       database: 'In the database',
       table: (entity: string, columns: readonly string[]) => `${entity}(${columns.join(', ')})`,
       refers: (column: string, entity: string) => `${column} → ${entity}`,
+      broader: 'Broader classes', evidencedKinds: 'Kinds matched by site tags',
       databaseHelp: 'Written by any SQL output using the model layout; history kept as that output chooses.',
     },
     context: 'Context',

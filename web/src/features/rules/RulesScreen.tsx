@@ -71,7 +71,7 @@ export function RulesScreen() {
           { id: 'cross', label: t.crossSite, count: counts('cross') },
         ];
         return <>
-          <TabPanel label={t.filters} tabs={filters.filter((f) => f.id === 'all' || (f.count ?? 0) > 0)} selected={chosenFilter} onSelect={setFilter}>
+          <TabPanel placement="page" label={t.filters} tabs={filters.filter((f) => f.id === 'all' || (f.count ?? 0) > 0)} selected={chosenFilter} onSelect={setFilter}>
           <div className="rules-split">
             <ul className="plain rule-list" aria-label={t.list}>
               {shown.map((rule) => (

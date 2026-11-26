@@ -494,6 +494,8 @@ pub enum LookQuery {
     },
     /// The relations waiting for a person.
     LinkProposals {},
+    /// Unmatched vocabulary evidence waiting for site review.
+    KindProposals {},
     /// A sentence read as a relation between two machines, with the packs' words.
     LinkDraft {
         /// The sentence.
@@ -638,6 +640,7 @@ impl LookQuery {
             | Self::Rule { .. }
             | Self::RuleMoment { .. }
             | Self::Relationships { .. }
+            | Self::KindProposals {}
             | Self::LinkProposals {}
             | Self::LinkDraft { .. } => None,
         }
@@ -753,6 +756,8 @@ pub enum LookReply {
     RuleMoment(crate::views::RuleMomentView),
     /// One machine's relationships.
     Relationships(Box<crate::views::RelationshipsView>),
+    /// The site vocabulary inbox.
+    KindProposals(crate::views::KindProposalsView),
     /// The relations waiting for a person.
     LinkProposals(crate::views::LinkProposalsView),
     /// A sentence read as a relation.
@@ -821,6 +826,7 @@ impl LookReply {
                 | (LookQuery::Rule { .. }, Self::Rule(_))
                 | (LookQuery::RuleMoment { .. }, Self::RuleMoment(_))
                 | (LookQuery::Relationships { .. }, Self::Relationships(_))
+                | (LookQuery::KindProposals {}, Self::KindProposals(_))
                 | (LookQuery::LinkProposals {}, Self::LinkProposals(_))
                 | (LookQuery::LinkDraft { .. }, Self::LinkDraft(_))
                 | (LookQuery::Trend { .. }, Self::Trend(_))
@@ -867,6 +873,7 @@ impl LookReply {
             Self::Rule(v) => v.versions.len().max(v.sites.len()),
             Self::RuleMoment(v) => v.readings.len(),
             Self::Relationships(v) => v.has_part.len().max(v.rules.len()),
+            Self::KindProposals(v) => v.items.len(),
             Self::LinkProposals(v) => v.items.len(),
             Self::LinkDraft(_) => 1,
             Self::Trend(v) => v.series.len(),

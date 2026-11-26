@@ -69,6 +69,7 @@ pub(crate) mod schema_settings;
 /// The site settings.
 pub mod settings;
 pub(crate) mod site_settings;
+pub mod site_vocabulary;
 pub(crate) mod source_positions;
 /// The state folder beside the configuration.
 pub mod state;
