@@ -90,3 +90,6 @@ Queued on the mini. The existing release benchmark now enforces the 250 ms p99 b
 
 ## 2026-11-26 00:37 START release baseline correction check/m1-speed-baseline 7a3ace63
 The independent seal-floor fixture now explicitly omits the p99 target. The baseline to measure is 7a3ace63. Queued on the mini.
+
+## 2026-11-26 00:39 COMPLETE main-work/m1-rules-core 0da67f4c
+Queued on the mini. The cumulative branch includes five reviewed Ask drafts, routing to SQL, a read-only historical replay command and a seven-day database equivalence test. The seal path uses the already-checked typed result for downstream chains, removing redundant validation, decoding and cloning. Golden wire tests and a duplicate-position refusal cover this change. The release workload checks 2,000 points x 100 rules at 5% change against 250 ms p99. Windows cargo check --locked --all-targets passed for kyubi-rules-engine, kyubi-rules-contract, kyubi-role-rules and native-postgres. The mini AFFECTED RUN and measured p99 are outstanding; acceptance of the performance target awaits measurement. Baseline for the serial release comparison: check/m1-speed-baseline at 7a3ace63.

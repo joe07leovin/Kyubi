@@ -6,3 +6,4 @@ main-work/m1-ask-simulator
 check/m1-database-red
 main-work/m1-rules-database
 check/m1-speed-baseline
+main-work/m1-rules-core
