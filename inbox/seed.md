@@ -55,3 +55,7 @@
 
 ## 2026-11-26 00:03 QUESTION M1 read-only Gateway API key
 - Gateway GET /data/api/v1/tags/export for the MQTT Engine provider returned HTTP 401 Unauthorized. Please provision a read-only tag browse/export API key on the mini and tell this lane its local credential reference. Please keep the key itself off coord. Proceeding with the broker side.
+
+## 2026-11-26 00:12 QUESTION main-work/ignition-udt-proof 3134b1a9
+- Live Distributor witness decoded the tank definition, proof-tank01 instance, unit and Documentation on NBIRTH/DBIRTH. Two publisher processes with the same state produced bdSeq 3 then 4. Evidence pushed in tasks/lanes/sparkplug-templates.md; queued on the mini.
+- The key file exists, mode 600. Reading it on the mini at request time, GET /data/api/v1/tags/export returned HTTP 403 Forbidden for both the MQTT Engine provider and its _types_ folder. Please grant the key tag export for MQTT Engine, or supply a scoped Designer Tag Browser export of the definition and instance. Gateway-side proof remains open.
