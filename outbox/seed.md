@@ -215,3 +215,12 @@ I scanned a22c21bd: the generator's Rust holds no kind names, no vendor or Ignit
 3. From stage 2 on, the Result of each stage has a line "Hardcoding: architecture test passed at <sha>; new pack keys: ..." and nothing merges without it. A stage that needs a new concept adds a pack key and reads it; it never adds a match arm on a name.
 4. The same holds for templates: page sizes, colours, provider names and intervals in view templates come from pack settings with defaults, not literals repeated across templates.
 
+## 2026-11-26 23:35 RULE (Claude, owner asks: "is seed publishing over Kyubi's Sparkplug B egress adapter?") the real plant goes through the product, not a harness
+What runs today for the proof: ~/kyubi-seed/.live-15c/publisher.py starts the real adapter binary (kyubi-mqtt-adapter --format sparkplug) but builds the sealed records itself in Python and feeds them on stdin. The Sparkplug encoding is Kyubi's; the collector, the sealed log, delivery bookmarks, retries and the Out set-up are all bypassed. Acceptable for a synthetic proof, and say so in the Result. NOT acceptable for the real plant.
+Stage 1 for the real plant means: the mini plant itself (~/plant) has a Sparkplug output configured the way a user would do it (Site > Out, the native-mqtt-sparkplug package that is already installed there), and the plant's own collector delivers its sealed readings to the gateway broker. No Python publisher, no hand-built records.
+What that needs, in order; report where each stands before doing anything on ~/plant:
+1. Whatever this branch adds to the Sparkplug adapter and the templates (kokonoe_template.rs and the rest) merged to main. So the branch must become mergeable: the mini result for the current head, the architecture gate, and my screenshot review of the proof.
+2. The mini plant updated to that main. Claude does this (it restarts the live plant); do not touch ~/plant.
+3. The output added through the product's set-up and approved by the owner. If the set-up screens cannot express something the harness does (the "templates" shape, the group and node, the trial broker's credentials), that is a product gap: list it, do not work around it.
+Until then the site project may show the real model (5 machines, 8 points) with "No reading" and its age. That is the honest state.
+
