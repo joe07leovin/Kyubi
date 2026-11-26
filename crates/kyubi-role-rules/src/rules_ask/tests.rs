@@ -888,7 +888,7 @@ pub(crate) async fn tank_draft(
     let rule = &mut reply["rule"];
     rule["id"] = json!(id);
     rule["about"] = json!(sentence);
-    rule["scope"] = json!({"for_each":{"kind":"tank"}});
+    rule["scope"] = json!({"for_each":{"kind":"tank","where":r#"this.name == "TK-201""#}});
     rule["inputs"] = json!({"input_1":{"of":"this","measure":"temperature","unit":"Cel","sort":"reading","quality":"good","hold_up_to":"10s"}});
     rule["when"] = json!([trigger]);
     rule["result"] = json!({"name":id,"kind":"event","condition":condition});

@@ -49,7 +49,7 @@ pub(crate) async fn verify(
         (LogKind::Definitions, crate::book::dir(config)),
     ] {
         if path.exists() {
-            let reader = open(&path, kind.clone())?;
+            let reader = open(&path, kind)?;
             readers.insert(log(kind), Arc::new(reader));
         }
     }
@@ -72,7 +72,7 @@ pub(crate) async fn verify(
             match record {
                 RulesRecord::Tick(tick) => {
                     ensure!(
-                        expected.len() == 0,
+                        expected.as_slice().is_empty(),
                         "incomplete group before tick {}",
                         row.id().get()
                     );
@@ -97,7 +97,7 @@ pub(crate) async fn verify(
         }
     }
     ensure!(
-        expected.len() == 0,
+        expected.as_slice().is_empty(),
         "captured rules log ends in a partial tick"
     );
     Ok(verified)
