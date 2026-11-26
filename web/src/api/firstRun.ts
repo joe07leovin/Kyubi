@@ -1,6 +1,8 @@
 // The first run of a box and password sign-in: the only calls made before a session exists.
 // Same origin; the browser keeps the session token only in this tab.
 import { Unreachable, type Fetch } from './client';
+import { within } from '../lib/timers';
+import bootstrap from './bootstrap.json';
 
 /** Where the first run is: a step of the wizard, finished, or not offered on this box. */
 /** Where the box is: in the wizard (admin, recovery), set up by it (finished), never set up by
@@ -27,14 +29,14 @@ const NOT_KNOWN = 501;
 
 const defaultFetch: Fetch = (input, init) => fetch(input, init);
 
-async function send(fetcher: Fetch, method: 'GET' | 'POST', path: string, body: unknown, token: string | null): Promise<{ readonly status: number; readonly value: unknown }> {
+async function send(fetcher: Fetch, method: 'GET' | 'POST', path: string, body: unknown, token: string | null, signal?: AbortSignal): Promise<{ readonly status: number; readonly value: unknown }> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (token !== null) {
     headers.Authorization = `Bearer ${token}`;
   }
   let response: Response;
   try {
-    response = await fetcher(path, { method, headers, body: method === 'GET' ? null : JSON.stringify(body), credentials: 'omit', cache: 'no-store' });
+    response = await fetcher(path, { method, headers, body: method === 'GET' ? null : JSON.stringify(body), credentials: 'omit', cache: 'no-store', ...(signal === undefined ? {} : { signal }) });
   } catch {
     throw new Unreachable();
   }
@@ -74,7 +76,7 @@ async function ok(fetcher: Fetch, path: string, body: unknown, token: string | n
 export async function firstRunState(fetcher: Fetch = defaultFetch): Promise<FirstRunState> {
   let answer;
   try {
-    answer = await send(fetcher, 'GET', '/v1/first-run', null, null);
+    answer = await within(bootstrap.request_ms, (signal) => send(fetcher, 'GET', '/v1/first-run', null, null, signal));
   } catch {
     // No answer at all: the service is still starting (or stopped); never the token login.
     return 'starting';
@@ -89,8 +91,9 @@ export async function firstRunState(fetcher: Fetch = defaultFetch): Promise<Firs
   if (answer.status !== OK) {
     return 'starting';
   }
-  const step = field(answer.value, 'step');
-  return step === 'recovery' ? 'recovery' : 'admin';
+  const step: unknown = typeof answer.value === 'object' && answer.value !== null ? Reflect.get(answer.value, 'step') : null;
+  if (step === 'admin' || step === 'recovery') { return step; }
+  return 'starting';
 }
 
 export async function createAdmin(code: string, name: string, password: string, fetcher: Fetch = defaultFetch): Promise<Signed> {

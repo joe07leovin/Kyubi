@@ -24,8 +24,11 @@ describe('operator numbers and words', () => {
 });
 
 describe('only what Kyubi has', () => {
-  it('no words say a feature is missing (owner 2026-11-22: hide what is not there)', () => {
+  it('reserves unavailable wording for missing machine data and unreadable setup comparisons', () => {
     const text = readFileSync(join(import.meta.dirname, 'en.ts'), 'utf8');
-    expect(text).not.toMatch(/not available|in this version/iu);
+    const other = text.replace(en.model.machineTabs.unavailable, '')
+      .replace(en.setup.priorUnavailable, '')
+      .replace(en.setup.adapterComparisonUnavailable, '');
+    expect(other).not.toMatch(/not available|in this version/iu);
   });
 });

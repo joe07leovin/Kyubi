@@ -86,7 +86,7 @@ export function SiteFlow({ inbound, outbound, hub, selected, onSelect }: {
         const card = root.current?.querySelector(`[data-flow-box="${CSS.escape(id)}"]`);
         if (typeof card?.scrollIntoView === 'function') { card.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
       }} />
-      <a className="flow-add" data-primary={part.add.primary === true ? true : undefined} href={part.add.href}>{part.add.label}</a>
+      <a className={part.add.primary === true ? 'btn flow-add' : 'flow-add'} data-primary={part.add.primary === true ? true : undefined} href={part.add.href}>{part.add.label}</a>
     </section>
   );
   return (

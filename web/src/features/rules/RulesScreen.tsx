@@ -7,8 +7,7 @@ import { tone } from '../../components/State';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { RuleCard, RuleChange, RuleDiffLine, RuleSummary, RuleView } from '../../api/types';
-import { useEngineChange, type Outcome } from '../../app/change';
-import { useAttention } from '../../app/Faults';
+import { useEngineChange, type Outcome, refusedText } from '../../app/change';
 import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { RuleEditor } from './RuleEditor';
@@ -36,7 +35,6 @@ export function RulesScreen() {
   const asking = useAskDraft();
   const [picked, setPicked] = useUrlState('rule');
   const { setAskOpen } = usePreferences();
-  const attention = useAttention();
   const [tab] = useUrlState('tab', 'now');
   // The rule's own action (send, offer) is the primary one while its tab is open.
   // A draft from Ask brings its own primary (send for approval).
@@ -44,7 +42,7 @@ export function RulesScreen() {
   const [opened, setOpened] = useUrlState('new');
   const editing = asking.draft === null && opened === '1';
   // One primary: the box's Save while it is open, else New rule, while nothing else claims it.
-  const free = !attention.visible && tab !== 'change' && tab !== 'sites' && asking.draft === null;
+  const free = tab !== 'change' && tab !== 'sites' && asking.draft === null;
   // The draft shows whether or not the site's rules are listed yet.
   const alone = asking.draft !== null && (state.kind !== 'ready' || state.data.items.length === 0);
   return <>
@@ -73,7 +71,7 @@ export function RulesScreen() {
           { id: 'cross', label: t.crossSite, count: counts('cross') },
         ];
         return <>
-          <TabPanel label={t.filters} tabs={filters.filter((f) => f.id === 'all' || (f.count ?? 0) > 0)} selected={chosenFilter} onSelect={setFilter}>
+          <TabPanel placement="page" label={t.filters} tabs={filters.filter((f) => f.id === 'all' || (f.count ?? 0) > 0)} selected={chosenFilter} onSelect={setFilter}>
           <div className="rules-split">
             <ul className="plain rule-list" aria-label={t.list}>
               {shown.map((rule) => (
@@ -122,7 +120,7 @@ function Rule({ id, onAsk }: { readonly id: string; readonly onAsk: () => void }
           const draft = view.rule.state === 'draft';
           return <>
             <RuleHead view={view} onAsk={onAsk} decide={decide} />
-            {decide.said === null ? null : <p className={decide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{decide.said.kind === 'done' ? t.done : decide.said.kind === 'refused' ? en.refused[decide.said.code] : en.unreachable.title}</p>}
+            {decide.said === null ? null : <p className={decide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{decide.said.kind === 'done' ? t.done : decide.said.kind === 'refused' ? refusedText(decide.said) : en.unreachable.title}</p>}
             {(() => {
               const body = tab === 'change' && view.proposed !== null ? <Change view={view} decide={decide} />
                 : tab === 'history' ? <History view={view} decide={decide} />

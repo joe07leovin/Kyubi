@@ -101,7 +101,12 @@ impl Ports {
             action: action.into(),
             body,
         };
-        self.pend(key, caller, api::Group::Act, Work::Write { command, key })
+        let command_id = command.body["id"].as_str().map(str::to_owned);
+        let mut reviewed = self.pend(key, caller, api::Group::Act, Work::Write { command, key })?;
+        if let api::ReviewResult::Ready(review) = &mut reviewed {
+            review.command_id = command_id;
+        }
+        Ok(reviewed)
     }
 }
 

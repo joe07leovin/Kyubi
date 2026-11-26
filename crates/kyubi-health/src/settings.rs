@@ -103,6 +103,20 @@ pub struct Settings {
     pub engine: Budget,
     /// The standby.
     pub standby: StandbyTimes,
+    /// The engine bus's watchdog and shutdown bounds (`bus_times`).
+    #[serde(default)]
+    pub bus: Option<BusTimes>,
+}
+
+/// How long one engine call may run before it is said to be stuck, and how long shutdown waits
+/// for an engine to finish.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BusTimes {
+    /// One call longer than this is said, with the engine's name.
+    pub stall_ms: std::num::NonZeroU64,
+    /// Shutdown waits this long for each engine's finish.
+    pub finish_ms: std::num::NonZeroU64,
 }
 
 impl Settings {
@@ -126,6 +140,19 @@ impl Settings {
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self::shipped(),
             Err(e) => Err(Refused(format!("{}: {e}", path.display()))),
+        }
+    }
+
+    /// The bus times: the site's, else the shipped ones (a site file written before them).
+    ///
+    /// # Errors
+    /// The shipped file names none (a build fault, checked by a test).
+    pub fn bus_times(&self) -> Result<BusTimes, Refused> {
+        match self.bus {
+            Some(times) => Ok(times),
+            None => Self::shipped()?
+                .bus
+                .ok_or_else(|| Refused("the shipped health settings name no bus times".into())),
         }
     }
 
@@ -214,6 +241,15 @@ mod tests {
     #[test]
     fn the_shipped_settings_hold_and_contradictions_are_refused() {
         let shipped = Settings::shipped().unwrap();
+        // The bus times are shipped; a site file without them takes them.
+        let times = shipped.bus_times().unwrap();
+        assert!(times.finish_ms.get() < times.stall_ms.get() * 10);
+        let without: String = SHIPPED.split("[bus]").next().unwrap().to_owned()
+            + &SHIPPED[SHIPPED.find("[standby]").unwrap()..];
+        assert_eq!(
+            Settings::parse(&without).unwrap().bus_times().unwrap(),
+            times
+        );
         assert_eq!(
             shipped.shed.order,
             vec![Class::Deferrable, Class::Essential]

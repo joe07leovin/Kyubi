@@ -1,0 +1,84 @@
+# Physics checks for a proposed register map (crates/kyubi-register-map, physics). Each check
+# is a formula of the rules language, evaluated by kyubi-expr (the evaluator the rules and
+# formula engines share): `inputs` name the points by their claimed quantity (and phase), or a
+# quantity's mean while another point's meaning is a state; `holds` is true when what was
+# observed agrees with the claimed meanings, at every sample (`over = "each"`) or over the
+# whole observation (`over = "all"`, window `observed`). Data, never code.
+
+# How large a formula may be, and the work one evaluation may do.
+[bounds]
+formula_bytes = 4096
+formula_depth = 32
+cost = 1000000
+
+[[check]]
+id = "power-is-volts-times-amps"
+words = "Total active power is the sum over phases of voltage times current times power factor"
+inputs = { v1 = "voltage L1", v2 = "voltage L2", v3 = "voltage L3", i1 = "current L1", i2 = "current L2", i3 = "current L3", pf = "power_factor", p = "power" }
+holds = "v1 * i1 * pf + v2 * i2 * pf + v3 * i3 * pf - p <= 0.10 * p and p - (v1 * i1 * pf + v2 * i2 * pf + v3 * i3 * pf) <= 0.10 * p"
+over = "each"
+
+[[check]]
+id = "energy-integrates-power"
+words = "Energy grows by the power over time (kWh from W)"
+inputs = { p = "power", e = "energy" }
+holds = "range(e, observed) * 3600000 - integral(p, observed) <= 0.15 * integral(p, observed) and integral(p, observed) - range(e, observed) * 3600000 <= 0.15 * integral(p, observed)"
+over = "all"
+
+[[check]]
+id = "frequency-near-nominal"
+words = "Frequency sits near a nominal grid frequency (50 or 60 Hz)"
+inputs = { f = "frequency" }
+holds = "(f >= 47.5 and f <= 52.5) or (f >= 57 and f <= 63)"
+over = "each"
+
+[[check]]
+id = "phase-voltages-balanced"
+words = "Phase voltages are close to one another"
+inputs = { v1 = "voltage L1", v2 = "voltage L2", v3 = "voltage L3" }
+holds = "v1 - v2 <= 0.1 * v1 and v2 - v1 <= 0.1 * v1 and v1 - v3 <= 0.1 * v1 and v3 - v1 <= 0.1 * v1"
+over = "each"
+
+[[check]]
+id = "current-rises-when-running"
+words = "Motor current is higher while the drive runs than while it is stopped"
+inputs = { running = "current when run_state running", stopped = "current when run_state stopped" }
+holds = "running > stopped"
+over = "all"
+
+# Plausible engineering ranges per unit: a register whose observed values fall outside its
+# claimed unit's range contradicts its claimed type, scale or unit (cross_check).
+[[range]]
+unit = "V"
+min = 0.0
+max = 40000.0
+
+[[range]]
+unit = "A"
+min = -10000.0
+max = 10000.0
+
+[[range]]
+unit = "Hz"
+min = 0.0
+max = 500.0
+
+[[range]]
+unit = "%"
+min = -1.0
+max = 101.0
+
+[[range]]
+unit = "degC"
+min = -60.0
+max = 1800.0
+
+[[range]]
+unit = "rpm"
+min = -100000.0
+max = 100000.0
+
+[[range]]
+unit = "bar"
+min = -1.0
+max = 2000.0

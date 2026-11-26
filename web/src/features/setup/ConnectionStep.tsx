@@ -1,14 +1,16 @@
 // Sources (step 3) and Outputs (step 5), v27: this site's list, Add always there (network
-// suggestions, then the adapters as package cards), settings opening in place under their row,
+// the adapters as package cards), settings opening in place under their row,
 // each drawn from its package's declared fields. One component for both directions; only
 // sources browse for points.
 // Every change is one edit of the engine-held draft; a secret goes straight to the engine's
 // secret store and is never shown again.
 import { Button } from '../../components/Button';
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import type { AdapterChoice, Direction, DraftCertificate, DraftConnection, FlowsView, FoundPoint, SetupDraftView, SetupEdit, SetupField } from '../../api/types';
 import { useEngine, usePoll } from '../../app/engine';
+import { DraftCanLeave, useMarkDraft } from '../../app/dirtyDraft';
 import { Show } from '../../app/Polled';
+import { CursorControls } from '../../components/CursorControls';
 import { Catalogue } from '../../components/Catalogue';
 import { AdapterIcon } from '../../components/AdapterIcon';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -55,6 +57,7 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
     }
     setChange('', true);
   }, [change, connections, edit, setChange]);
+  const canLeave = useContext(DraftCanLeave);
   const [adding, setAdding] = useState<string | null>(null);
   const { settings } = useEngine();
   // What each running connection is doing now (the flows read side): connected, its rate.
@@ -71,15 +74,6 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
         const newPack = packages.find((p) => p.id === adding) ?? null;
         return (
           <div className="step-form">
-            {direction === 'in' ? (
-              // Sources found on the plant network come first, each with Add (v27). This box finds
-              // none by itself yet: the network finding is not part of this build, so the section
-              // says so plainly and offers nothing it cannot do.
-              <section className="plate found-net" aria-labelledby="found-net">
-                <h3 id="found-net" className="plate-title">{t.network.title}</h3>
-                <p className="help">{t.network.none}</p>
-              </section>
-            ) : null}
             <section className="plate added" aria-labelledby={`site-${direction}`}>
               <h3 id={`site-${direction}`} className="plate-title">{t.thisSite(connections.length)}</h3>
               {connections.length === 0 ? <p className="help">{direction === 'in' ? t.noneYet('in') : t.nothingLeaves}</p> : null}
@@ -91,11 +85,11 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
                     <li key={c.id}>
                       <div className="added-row" data-open={isOpen}>
                         <AdapterIcon paths={pack?.presentation?.icon} />
-                        <span className="added-name"><strong>{c.id}</strong><small>{pack?.setup.label ?? c.adapter}</small></span>
+                        <span className="added-name"><strong><Truncate text={c.id} /></strong><small><Truncate text={pack?.setup.label ?? c.adapter} /></small></span>
                         <LiveState connection={c} direction={direction} flows={flows} />
                         {isOpen
-                          ? <button type="button" className="linkish" aria-label={t.remove(c.id)} onClick={() => { edit.submit({ edit: 'remove', id: c.id }, () => { setOpen(null); }); }}>{t.removeLabel}</button>
-                          : <button type="button" className="linkish" aria-label={t.editOf(c.id)} onClick={() => { setAdding(null); setOpen(c.id); }}>{t.edit}</button>}
+                          ? <button type="button" className="linkish" aria-label={t.remove(c.id)} onClick={() => { if (!canLeave()) { return; } edit.submit({ edit: 'remove', id: c.id }, () => { setOpen(null); }); }}>{t.removeLabel}</button>
+                          : <button type="button" className="linkish" aria-label={t.editOf(c.id)} onClick={() => { if (canLeave()) { setAdding(null); setOpen(c.id); } }}>{t.edit}</button>}
                       </div>
                       {isOpen ? <Connection key={c.id} connection={c} direction={direction} pack={pack} edit={edit} /> : null}
                     </li>
@@ -118,8 +112,10 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
                   selected={null}
                   onPick={() => undefined}
                   // Each row adds one of this package; nothing is ticked here.
-                  action={{ label: () => en.catalogue.add, run: (id) => { edit.clear(); setOpen(null); setAdding(adding === id ? null : id); }, busy: edit.busy, running: adding,
-                    open: newPack === null ? null : { id: newPack.id, panel: <NewConnection key={newPack.id} direction={direction} pack={newPack} taken={connections.map((c) => c.id)} edit={edit} onAdded={() => { setAdding(null); setOpen(null); }} onCancel={() => { setAdding(null); }} /> } }}
+                  // Add closes any open panel when it starts; the add's end closes only its own form,
+                  // never a panel a person opened while the add was still sending its settings.
+                  action={{ label: () => en.catalogue.add, run: (id) => { if (!canLeave()) { return; } edit.clear(); setOpen(null); setAdding(adding === id ? null : id); }, busy: edit.busy, running: adding,
+                    open: newPack === null ? null : { id: newPack.id, panel: <NewConnection key={newPack.id} direction={direction} pack={newPack} taken={connections.map((c) => c.id)} edit={edit} onAdded={() => { setAdding(null); }} onCancel={() => { if (canLeave()) { setAdding(null); } }} /> } }}
                   items={packages.map((p) => ({
                     id: p.id, title: p.setup.label, line: p.setup.description, icon: p.presentation?.icon,
                     // The package's own first tag is its category (card data).
@@ -133,7 +129,7 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
                 />
               )}
             </section>
-            <StepFoot back={back} label={label} disabled={!ready} busy={edit.busy} problem={edit.problem} onGo={onDone} />
+            <StepFoot back={back} label={label} disabled={!ready} busy={edit.busy} problem={newPack === null ? edit.problem : null} onGo={onDone} />
           </div>
         );
       }}
@@ -202,9 +198,13 @@ function NewConnection({ direction, pack, taken, edit, onAdded, onCancel }: {
 }) {
   const [name, setName] = useState(() => freeName(pack, taken));
   const fields = pack.setup.fields;
+  const [invalid, setInvalid] = useState<Record<string, boolean>>({});
+  const hasInvalid = Object.values(invalid).some(Boolean);
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(fields.filter((f) => f.kind.type !== 'reference' && !isFileField(f)).map((f) => [f.id, f.default ?? ''])));
   const [secrets, setSecrets] = useState<Record<string, string>>({});
   const [pems, setPems] = useState<Record<string, string>>({});
+  const local = name !== freeName(pack, taken) || Object.entries(values).some(([id, value]) => value !== (fields.find((field) => field.id === id)?.default ?? ''));
+  useMarkDraft('new-connection', local || Object.keys(secrets).length > 0 || Object.keys(pems).length > 0);
   const first = useRef<HTMLDivElement>(null);
   // Focus the first field where the panel opened; the page stays where it is.
   useEffect(() => { first.current?.querySelector<HTMLInputElement>('input, select, textarea')?.focus({ preventScroll: true }); }, []);
@@ -224,7 +224,7 @@ function NewConnection({ direction, pack, taken, edit, onAdded, onCancel }: {
     return out;
   };
   const go = (test: boolean) => {
-    if (id === '' || missing) { return; }
+    if (id === '' || missing || hasInvalid) { return; }
     edit.chain(edits(test), onAdded);
   };
   return (
@@ -239,16 +239,16 @@ function NewConnection({ direction, pack, taken, edit, onAdded, onCancel }: {
             {g.fields.map((f) => (isFileField(f)
               ? <CertificateField key={f.id} id={`new-${direction}-${f.id}`} field={f} kept={null} picked={(pems[f.id] ?? '') !== ''} busy={edit.busy} upload={(pem) => { edit.clear(); setPems({ ...pems, [f.id]: pem }); }} />
               : f.kind.type === 'reference'
-              ? <div key={f.id} className="secret"><TextField id={`new-${direction}-${f.id}`} label={plainLabel(f.label)} type="password" autoComplete="new-password" value={secrets[f.id] ?? ''} onChange={(v) => { edit.clear(); setSecrets({ ...secrets, [f.id]: v }); }} /><p className="help">{t.secretNote}</p></div>
-              : <Field key={f.id} id={`new-${direction}-${f.id}`} field={f} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />))}
+              ? <div key={f.id} className="secret"><TextField id={`new-${direction}-${f.id}`} label={<Truncate text={plainLabel(f.label)} />} type="password" autoComplete="new-password" value={secrets[f.id] ?? ''} onChange={(v) => { edit.clear(); setSecrets({ ...secrets, [f.id]: v }); }} /><p className="help">{t.secretNote}</p></div>
+              : <Field key={f.id} id={`new-${direction}-${f.id}`} field={f} onInvalid={(v) => { setInvalid((old) => ({ ...old, [f.id]: v })); }} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />))}
           </div>
         </fieldset>
       ))}
       <div className="cfg-acts">
         <button type="button" className="linkish" onClick={onCancel}>{t.cancel}</button>
         <span className="acts">
-          <Button className="btn-2" disabled={id === '' || missing || edit.busy} busy={edit.running === 'test'} onClick={() => { go(true); }}>{direction === 'in' ? t.test : t.check}</Button>
-          <Button className="btn" data-primary disabled={id === '' || missing || edit.busy} busy={edit.busy && edit.running !== 'test'} onClick={() => { go(false); }}>{t.addToSite}</Button>
+          <Button className="btn-2" disabled={id === '' || missing || hasInvalid || edit.busy} busy={edit.running === 'test'} onClick={() => { go(true); }}>{direction === 'in' ? t.test : t.check}</Button>
+          <Button className="btn" data-primary disabled={id === '' || missing || hasInvalid || edit.busy} busy={edit.busy && edit.running !== 'test'} onClick={() => { go(false); }}>{t.addToSite}</Button>
         </span>
       </div>
       {edit.problem === null ? null : <p className="field-problem" role="alert">{edit.problem}</p>}
@@ -330,7 +330,7 @@ function ListField({ id, field, value, onChange }: { readonly id: string; readon
   const problems = lineProblems(lines);
   return (
     <div className="field-with-help">
-      <label htmlFor={id}>{field.label}</label>
+      <label htmlFor={id}><Truncate text={field.label} /></label>
       <textarea id={id} className="input" {...TECHNICAL} rows={Math.min(LIST_ROWS.most, Math.max(LIST_ROWS.least, lines.length + 1))} value={text} required={field.required}
         onChange={(e) => { setText(e.target.value); onChange(asList(JSON.stringify(typedLines(e.target.value)))); }} />
       <p className="help">{t.onePerLine} {field.help.replace(/^JSON array[;,.]?\s*/u, '')}</p>
@@ -353,23 +353,51 @@ export function inWords(ms: number): string {
   return t.duration(ms / unit[1], unit[0]);
 }
 
-function DurationField({ id, field, min, max, value, onChange }: { readonly id: string; readonly field: SetupField; readonly min: number; readonly max: number; readonly value: string; readonly onChange: (v: string) => void }) {
+export function durationMillis(text: string, multiplier: number, min: number, max: number): number | null {
+  const trimmed = text.trim();
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/u.test(trimmed)) { return null; }
+  const ms = Math.round(Number(trimmed) * multiplier);
+  return Number.isSafeInteger(ms) && ms >= min && ms <= max ? ms : null;
+}
+
+export function DurationField({ id, field, min, max, value, onChange, onInvalid }: {
+  readonly id: string; readonly field: SetupField; readonly min: number; readonly max: number; readonly value: string;
+  readonly onChange: (v: string) => void; readonly onInvalid: (invalid: boolean) => void;
+}) {
   const ms = value === '' ? null : Number(value);
   const start = ms === null || !Number.isFinite(ms) ? DURATION_UNITS[0] : ([...DURATION_UNITS].reverse().find(([, by]) => ms >= by && ms % by === 0) ?? DURATION_UNITS[0]);
   const [unit, setUnit] = useState<string>(start[0]);
+  const [raw, setRaw] = useState(() => ms === null ? '' : String(ms / start[1]));
   const by = DURATION_UNITS.find(([u]) => u === unit)?.[1] ?? 1;
-  const shown = ms === null || !Number.isFinite(ms) ? '' : String(ms / by);
+  const effective = durationMillis(raw, by, min, max);
+  const invalid = raw.trim() === '' ? field.required : effective === null;
+  const update = (text: string, multiplier: number) => {
+    const next = durationMillis(text, multiplier, min, max);
+    const empty = text.trim() === '';
+    onInvalid(empty ? field.required : next === null);
+    if (empty) { onChange(''); }
+    else if (next !== null) { onChange(String(next)); }
+  };
+  useMarkDraft(`duration:${id}`, invalid && raw.trim() !== '');
   return (
     <div className="field-with-help">
-      <label htmlFor={id}>{field.label}</label>
+      <label htmlFor={id}><Truncate text={field.label} /></label>
       <span className="duration">
-        <input id={id} className="input" inputMode="decimal" {...TECHNICAL} value={shown} required={field.required}
-          onChange={(e) => { const typed = e.target.value.trim(); onChange(typed === '' ? '' : String(Math.round(Number(typed) * by))); }} />
-        <select className="select" aria-label={t.unitOf(field.label)} value={unit} onChange={(e) => { setUnit(e.target.value); }}>
+        <input id={id} className="input" inputMode="decimal" {...TECHNICAL} value={raw} required={field.required}
+          aria-invalid={invalid} aria-describedby={`${id}-effective`}
+          onChange={(e) => { const text = e.target.value; setRaw(text); update(text, by); }} />
+        <select className="select" aria-label={t.unitOf(field.label)} value={unit} onChange={(e) => {
+          const next = DURATION_UNITS.find(([u]) => u === e.target.value) ?? DURATION_UNITS[0];
+          setUnit(next[0]);
+          const converted = effective === null ? raw : String(effective / next[1]);
+          setRaw(converted);
+          update(converted, next[1]);
+        }}>
           {DURATION_UNITS.map(([u]) => <option key={u} value={u}>{t.durationUnit(u)}</option>)}
         </select>
       </span>
       <p className="help">{[field.help, t.durationRange(inWords(min), inWords(max))].filter((x) => x !== '').join(' ')}</p>
+      <p id={`${id}-effective`} className={invalid ? 'field-problem' : 'help'}>{invalid ? t.invalidDuration : effective === null ? '' : t.effectiveDuration(inWords(effective))}</p>
     </div>
   );
 }
@@ -453,6 +481,8 @@ function Connection({ connection, direction, pack, edit }: {
   const more = [...plain.filter((f) => !f.required), ...files.filter((f) => !f.required)];
   const secret = fields.filter((f) => f.kind.type === 'reference');
   const shown = (k: string) => connection.values[k] ?? plain.find((f) => f.id === k)?.default ?? '';
+  const [invalid, setInvalid] = useState<Record<string, boolean>>({});
+  const hasInvalid = Object.values(invalid).some(Boolean);
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(plain.map((f) => [f.id, shown(f.id)])));
   // What each field held when this person began (UX-03): only fields they changed are sent; a
   // field they left follows the draft; a field the draft changed under their edit is a conflict.
@@ -470,9 +500,11 @@ function Connection({ connection, direction, pack, edit }: {
   const mine = sendable(plain, values);
   const changed = Object.fromEntries(Object.entries(mine).filter(([k, v]) => touched(k) && (connection.values[k] ?? '') !== v));
   const dirty = Object.keys(changed).length > 0 && conflicts.length === 0;
+  useMarkDraft('connection-settings', dirty || conflicts.length > 0);
   const test = connection.test;
   const save = () => { edit.submit({ edit: 'settings', id: connection.id, values: changed }, () => undefined); };
   const run = (what: 'test' | 'browse') => {
+    if (hasInvalid) { return; }
     if (dirty) {
       edit.then({ edit: 'settings', id: connection.id, values: changed }, { edit: what, id: connection.id }, () => undefined);
     } else {
@@ -485,7 +517,7 @@ function Connection({ connection, direction, pack, edit }: {
       <div className="field-grid">
         {asked.map((f) => (isFileField(f)
           ? <CertificateField key={f.id} id={`${connection.id}-${f.id}`} field={f} kept={connection.certificates[f.id] ?? null} busy={edit.busy} upload={(pem) => { edit.submit({ edit: 'certificate', id: connection.id, field: f.id, pem }, () => undefined); }} />
-          : <Field key={f.id} id={`${connection.id}-${f.id}`} field={f} connection={connection.id} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />))}
+          : <Field key={f.id} id={`${connection.id}-${f.id}`} field={f} connection={connection.id} onInvalid={(v) => { setInvalid((old) => ({ ...old, [f.id]: v })); }} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />))}
         {secret.map((f) => <Secret key={f.id} connection={connection} field={f} edit={edit} />)}
       </div>
       {more.length === 0 ? null : (
@@ -494,7 +526,7 @@ function Connection({ connection, direction, pack, edit }: {
           <div className="field-grid">
             {more.map((f) => (isFileField(f)
               ? <CertificateField key={f.id} id={`${connection.id}-${f.id}`} field={f} kept={connection.certificates[f.id] ?? null} busy={edit.busy} upload={(pem) => { edit.submit({ edit: 'certificate', id: connection.id, field: f.id, pem }, () => undefined); }} />
-              : <Field key={f.id} id={`${connection.id}-${f.id}`} field={f} connection={connection.id} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />))}
+              : <Field key={f.id} id={`${connection.id}-${f.id}`} field={f} connection={connection.id} onInvalid={(v) => { setInvalid((old) => ({ ...old, [f.id]: v })); }} value={values[f.id] ?? ''} onChange={(v) => { edit.clear(); setValues({ ...values, [f.id]: v }); }} />))}
           </div>
         </details>
       )}
@@ -522,7 +554,7 @@ function Connection({ connection, direction, pack, edit }: {
             </span>
           )}
         </span>
-        <Button className="btn-2 btn-blued" disabled={!dirty || edit.busy} busy={edit.running === 'settings'} onClick={save}>{t.save}</Button>
+        <Button className="btn-2 btn-blued" disabled={!dirty || hasInvalid || edit.busy} busy={edit.running === 'settings'} onClick={save}>{t.save}</Button>
       </div>
       {test === null || test.preview.length === 0 ? null : (
         <Table
@@ -543,14 +575,14 @@ function Connection({ connection, direction, pack, edit }: {
 }
 
 /** One package-declared setting, drawn by its kind; nothing here knows a vendor or a field name. */
-function Field({ id, field, value, onChange, connection }: { readonly id: string; readonly field: SetupField; readonly value: string; readonly onChange: (v: string) => void; readonly connection?: string }) {
+function Field({ id, field, value, onChange, onInvalid, connection }: { readonly id: string; readonly field: SetupField; readonly value: string; readonly onChange: (v: string) => void; readonly onInvalid: (invalid: boolean) => void; readonly connection?: string }) {
   const kind = field.kind;
   const help = kind.type === 'unsigned' || kind.type === 'decimal' ? [field.help, t.unit(kind.unit, kind.min, kind.max)].filter((s) => s !== '').join(' ') : field.help;
   if (kind.type === 'boolean' || kind.type === 'choice') {
     const options = kind.type === 'boolean' ? [{ value: 'true', label: t.yes }, { value: 'false', label: t.no }] : kind.options;
     return (
       <div className="field">
-        <label htmlFor={id}>{field.label}</label>
+        <label htmlFor={id}><Truncate text={field.label} /></label>
         <select id={id} className="select" value={value} onChange={(e) => { onChange(e.target.value); }}>
           {field.required ? null : <option value="">{en.absent}</option>}
           {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -563,11 +595,11 @@ function Field({ id, field, value, onChange, connection }: { readonly id: string
     return <ListField id={id} field={field} value={value} onChange={onChange} />;
   }
   if (kind.type === 'unsigned' && kind.unit === 'ms') {
-    return <DurationField id={id} field={field} min={kind.min} max={kind.max} value={value} onChange={onChange} />;
+    return <DurationField id={id} field={field} min={kind.min} max={kind.max} value={value} onChange={onChange} onInvalid={onInvalid} />;
   }
   return (
     <div className="field-with-help">
-      <TextField id={id} label={field.label} value={value} onChange={onChange} required={field.required} technical />
+      <TextField id={id} label={<Truncate text={field.label} />} value={value} onChange={onChange} required={field.required} technical />
       {help === '' ? null : <p className="help">{help}</p>}
       {field.draft === null || connection === undefined ? null : <FieldAsk id={id} connection={connection} field={field} onDraft={onChange} />}
     </div>
@@ -584,6 +616,7 @@ function FieldAsk({ id, connection, field, onDraft }: { readonly id: string; rea
 function Secret({ connection, field, edit }: { readonly connection: DraftConnection; readonly field: SetupField; readonly edit: DraftEdit }) {
   const { now } = useEngine();
   const [typed, setTyped] = useState('');
+  useMarkDraft(`secret:${field.id}`, typed !== '');
   const kept = connection.secrets[field.id] ?? null;
   const [changing, setChanging] = useState(kept === null);
   const id = `${connection.id}-${field.id}`;
@@ -623,10 +656,27 @@ function GroupTitle({ name, rows }: { readonly name: string; readonly rows: read
 }
 
 /** What a browse found, grouped as the source groups it; the chosen ones are read. */
+export function matchesPoint(point: FoundPoint, search: string): boolean {
+  const wanted = search.trim().toLocaleLowerCase();
+  return [point.channel.address, point.name ?? '', point.group ?? '', ...point.path].some((part) =>
+    part.toLocaleLowerCase().includes(wanted));
+}
+
 function Points({ connection, edit, onBrowse }: { readonly connection: DraftConnection; readonly edit: DraftEdit; readonly onBrowse: () => void }) {
+  const { settings } = useEngine();
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(0);
+  const size = settings.page_items;
+  const found = connection.found.filter((point) => matchesPoint(point, search));
+  const pageIndex = Math.min(page, Math.max(0, Math.ceil(found.length / size) - 1));
+  const offset = pageIndex * size;
+  const visible = found.slice(offset, offset + size);
+  const groupOf = (point: FoundPoint) => point.path[0] ?? point.group ?? '';
   const [chosen, setChosen] = useState<readonly string[]>(connection.points);
+  useMarkDraft('connection-points', chosen.length !== connection.points.length || chosen.some((point) => !connection.points.includes(point)));
+  const selected = new Set(chosen);
   const same = chosen.length === connection.points.length && chosen.every((p) => connection.points.includes(p));
-  const toggle = (address: string) => { setChosen(chosen.includes(address) ? chosen.filter((p) => p !== address) : [...chosen, address]); };
+  const toggle = (address: string) => { setChosen(selected.has(address) ? chosen.filter((p) => p !== address) : [...chosen, address]); };
   return (
     <div className="points">
       <div className="acts">
@@ -635,18 +685,20 @@ function Points({ connection, edit, onBrowse }: { readonly connection: DraftConn
       </div>
       {connection.found.length === 0 ? <p className="help">{t.noneFound}</p> : (
         <>
-          <Table
+          <TextField id="found-point-search" type="search" label={en.catalogue.searchPoints} value={search}
+            onChange={(value) => { setSearch(value); setPage(0); }} />
+          {visible.length === 0 ? <p className="help">{en.catalogue.noPointMatches}</p> : <Table
             density="compact"
             caption={t.pointsCaption(connection.id, connection.found.length, chosen.length)}
-            rows={connection.found}
+            rows={visible}
             rowKey={(p) => p.channel.address}
             group={{
               // The outermost folder (a database's table, a controller's area) groups the points;
               // what every point of it shares is said once, in its heading.
-              of: (p) => p.path[0] ?? p.group ?? '',
+              of: groupOf,
               title: (key, rows) => <GroupTitle name={key} rows={rows} />,
-              actions: (key, rows) => {
-                const addresses = rows.map((p) => p.channel.address);
+              actions: (key) => {
+                const addresses = found.filter((point) => groupOf(point) === key).map((p) => p.channel.address);
                 return (
                   <span className="acts">
                     <button type="button" className="btn-3" aria-label={t.chooseAll(key)} onClick={() => { setChosen([...new Set([...chosen, ...addresses])]); }}>{t.allLabel}</button>
@@ -656,14 +708,17 @@ function Points({ connection, edit, onBrowse }: { readonly connection: DraftConn
               },
             }}
             columns={[
-              { key: 'use', header: t.pointColumns.use, cell: (p) => <input type="checkbox" aria-label={t.choosePoint(p.channel.address)} checked={chosen.includes(p.channel.address)} onChange={() => { toggle(p.channel.address); }} /> },
-              { key: 'name', header: t.pointColumns.name, cell: (p) => p.name ?? '' },
-              { key: 'place', header: t.pointColumns.place, cell: (p) => p.path.slice(1).join(' / ') },
+              { key: 'use', header: t.pointColumns.use, cell: (p) => <input type="checkbox" aria-label={t.choosePoint(p.channel.address)} checked={selected.has(p.channel.address)} onChange={() => { toggle(p.channel.address); }} /> },
+              { key: 'name', header: t.pointColumns.name, cell: (p) => <Truncate text={p.name ?? ''} /> },
+              { key: 'place', header: t.pointColumns.place, cell: (p) => <Truncate text={p.path.slice(1).join(' / ')} /> },
               { key: 'latest', header: t.pointColumns.latest, align: 'end', cell: (p) => <span className="mono">{p.details.latest ?? ''}</span> },
-              { key: 'address', header: t.pointColumns.address, cell: (p) => <span className="mono">{p.channel.address}</span> },
-              { key: 'encoding', header: t.pointColumns.encoding, cell: (p) => <span className="mono">{p.channel.encoding}</span> },
+              { key: 'address', header: t.pointColumns.address, cell: (p) => <Truncate text={p.channel.address} mono /> },
+              { key: 'encoding', header: t.pointColumns.encoding, cell: (p) => <span className="mono">{p.details.data_type ?? p.channel.encoding}</span> },
             ]}
-          />
+          />}
+          <CursorControls label={en.catalogue.searchPoints}
+            previous={pageIndex === 0 ? null : () => { setPage(pageIndex - 1); }}
+            next={offset + size >= found.length ? null : () => { setPage(pageIndex + 1); }} />
           <div className="acts">
             <button type="button" className="btn-2" disabled={same || edit.busy} onClick={() => { edit.submit({ edit: 'points', id: connection.id, points: chosen }, () => undefined); }}>{t.usePoints}</button>
           </div>

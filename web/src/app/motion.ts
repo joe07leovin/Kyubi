@@ -12,15 +12,15 @@ export function tokenMs(name: string): number {
 }
 
 /** Keeps a closing slide-out on screen for one `--dur-base` so it can leave, not vanish: true while it is leaving. */
-export function useLeaving(open: boolean): boolean {
+export function useLeaving(open: boolean, duration = '--dur-base'): boolean {
   const [shown, setShown] = useState(open);
   // Derived during render (React's pattern for state that follows a prop), not in an effect.
   if (open && !shown) setShown(true);
-  if (!open && shown && tokenMs('--dur-base') === 0) setShown(false);
+  if (!open && shown && tokenMs(duration) === 0) setShown(false);
   const leaving = !open && shown;
   useEffect(() => {
     if (!leaving) return undefined;
-    return after(tokenMs('--dur-base'), () => { setShown(false); });
-  }, [leaving]);
+    return after(tokenMs(duration), () => { setShown(false); });
+  }, [duration, leaving]);
   return leaving;
 }

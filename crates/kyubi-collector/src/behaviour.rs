@@ -54,9 +54,14 @@ struct File {
 }
 
 /// How the Tag names screen groups proposals (`[confirm]`).
-#[derive(serde::Deserialize, Default, Clone, Copy)]
+#[derive(serde::Deserialize, Default, Clone)]
 #[serde(deny_unknown_fields)]
 struct Confirm {
+    /// The evidence kind a placing by the naming pattern a person confirmed carries when the
+    /// person names none (Site › Tags, Place); from the pattern packs' list. Absent: the
+    /// shipped file's.
+    #[serde(default)]
+    placing: Option<String>,
     /// A proposal's share of the evidence at or above this is Sure (Accept all); absent: the
     /// pattern pack's high mark.
     #[serde(default)]
@@ -252,6 +257,14 @@ impl Behaviour {
         let mut file = file;
         let shipped: File = toml::from_str(SHIPPED).context("the shipped naming-evidence.toml")?;
         let c = &mut file.confirm;
+        c.placing = c.placing.take().or(shipped.confirm.placing);
+        if let Some(kind) = c.placing.as_deref().filter(|k| !k.is_empty()) {
+            anyhow::ensure!(
+                patterns.is_empty() || patterns.strength(kind).is_some(),
+                "{}: [confirm] placing `{kind}` is not an evidence kind of the pattern packs",
+                path.display()
+            );
+        }
         c.tags_per_part = c.tags_per_part.or(shipped.confirm.tags_per_part);
         c.max_parts = c.max_parts.or(shipped.confirm.max_parts);
         c.text_bytes = c.text_bytes.or(shipped.confirm.text_bytes);
@@ -527,7 +540,6 @@ impl Behaviour {
         asked_at_ms: Option<i64>,
         columns: &Columns,
     ) -> Result<(), kyubi_engine_api::Error> {
-        use kyubi_engine_api::Error;
         let state = self.state();
         let patterns = &state.patterns;
         if patterns
@@ -542,11 +554,11 @@ impl Behaviour {
                     .is_some()
             })
         {
-            return Err(Error::InvalidRequest);
+            return Err(kyubi_engine_api::Reason::EvidenceNotSeen.into());
         }
         if take_proposal {
             if tagged.clash.is_some() {
-                return Err(Error::InvalidRequest);
+                return Err(kyubi_engine_api::Reason::ProposalClash.into());
             }
             for (column, value) in &tagged.cells {
                 row.set_cell(column, value.clone());
@@ -568,7 +580,7 @@ impl Behaviour {
             patterns,
             &self.minimum,
         )
-        .map_err(|_| Error::InvalidRequest)?;
+        .map_err(refused)?;
         store(
             row,
             &name,
@@ -594,7 +606,7 @@ impl Behaviour {
             &state.patterns,
             &self.minimum,
         )
-        .map_err(|_| kyubi_engine_api::Error::InvalidRequest)?;
+        .map_err(refused)?;
         store(row, &name, None);
         Ok(())
     }
@@ -716,11 +728,23 @@ pub fn shown(row: &RawMappingRow, tagged: &Tagged, patterns_conflict: &str) -> S
 impl Behaviour {
     /// How one confirmation is sealed (`[confirm]` tags_per_part, max_parts, text_bytes).
     pub fn part_limits(&self) -> kyubi_context::names_confirmed::PartLimits {
-        let c = self.confirm;
+        let c = &self.confirm;
         kyubi_context::names_confirmed::PartLimits {
             tags_per_part: c.tags_per_part.unwrap_or(1),
             max_parts: c.max_parts.unwrap_or(1),
             text_bytes: c.text_bytes.unwrap_or(1),
+        }
+    }
+
+    /// The evidence a placing carries when the person names none: `evidence` itself when given,
+    /// else the site's `[confirm] placing` when the loaded packs know it, else none.
+    pub fn placing_evidence<'a>(&'a self, evidence: &'a str) -> &'a str {
+        if !evidence.is_empty() {
+            return evidence;
+        }
+        match self.confirm.placing.as_deref() {
+            Some(kind) if self.state().patterns.strength(kind).is_some() => kind,
+            _ => "",
         }
     }
 
@@ -925,4 +949,15 @@ pub fn report(
         writeln!(out, "right {right}, wrong {wrong}, unknown {unknown}")?;
     }
     Ok(())
+}
+
+/// A name change the behaviour refuses, as a stated reason.
+fn refused(why: kyubi_context::behaviour::name_state::Refused) -> kyubi_engine_api::Error {
+    use kyubi_context::behaviour::name_state::Refused;
+    match why {
+        Refused::Evidence => kyubi_engine_api::Reason::EvidenceUnknown,
+        Refused::TooWeak { .. } => kyubi_engine_api::Reason::EvidenceTooWeak,
+        Refused::State | Refused::Reason => kyubi_engine_api::Reason::NameState,
+    }
+    .into()
 }

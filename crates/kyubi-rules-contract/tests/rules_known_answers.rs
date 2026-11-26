@@ -543,3 +543,20 @@ fn independently_derived_identity_vectors() {
     );
     assert_eq!(r::lineage_digest(&[a, b]).to_string(), expected["lineage"]);
 }
+#[test]
+fn ruletests_known_answer() {
+    verify(
+        r::RulesRecord::RuleTests(r::RuleTests {
+            rule_id: r::RuleId::new("rule-id-198").expect("id"),
+            version: 199,
+            canonical: r::Bytes("[]".as_bytes().to_vec()),
+            tests_digest: Hash32::from_bytes([
+                235, 230, 99, 77, 132, 229, 184, 148, 227, 180, 137, 72, 1, 220, 41, 94, 190, 229,
+                209, 107, 13, 13, 185, 65, 119, 123, 51, 227, 208, 199, 139, 136,
+            ]),
+            by: "by-202".into(),
+            at_ms: -203,
+        }),
+        include_str!("../../../fixtures/rules/RuleTests.hex"),
+    );
+}

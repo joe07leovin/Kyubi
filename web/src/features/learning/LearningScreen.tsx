@@ -3,7 +3,6 @@
 // its versions and the last training, and what it produces. Models are trained here and wait
 // for approval in Decisions; ranges and curves learn as readings arrive.
 import type { LearningPackView, LearningView } from '../../api/types';
-import { useAttention } from '../../app/Faults';
 import { isModel, packState, Said, useLearning, useLearningChange, type PackState } from '../../app/learning';
 import { useEngine } from '../../app/engine';
 import { Show } from '../../app/Polled';
@@ -26,9 +25,8 @@ export function LearningScreen() {
   const [state] = useLearning();
   const [filter, setFilter] = useUrlState('filter', 'all');
   const [picked, setPicked] = useUrlState('pack');
-  const attention = useAttention();
   return <>
-    <ScreenHeader title={t.title} actions={<a className={attention.visible ? 'btn-2' : 'btn'} data-primary={attention.visible ? undefined : true} href="#/learning/teach">{t.teach}</a>} />
+    <ScreenHeader title={t.title} actions={<a className="btn" data-primary href="#/learning/teach">{t.teach}</a>} />
     <Show state={state}>
       {(view) => {
         if (view.packs.length === 0) {
@@ -45,7 +43,7 @@ export function LearningScreen() {
           { id: 'waiting', label: t.waiting, count: count('waiting') },
         ];
         return <>
-          <TabPanel label={t.filters} tabs={tabs.filter((x) => x.id === 'all' || (x.count ?? 0) > 0)} selected={chosenFilter} onSelect={setFilter}>
+          <TabPanel placement="page" label={t.filters} tabs={tabs.filter((x) => x.id === 'all' || (x.count ?? 0) > 0)} selected={chosenFilter} onSelect={setFilter}>
           <div className="rules-split">
             <ul className="plain rule-list" aria-label={t.list}>
               {shown.map((pack) => (

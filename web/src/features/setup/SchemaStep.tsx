@@ -6,6 +6,7 @@ import { Catalogue } from '../../components/Catalogue';
 import { Icon } from '../../components/Icon';
 import { EmptyState } from '../../components/EmptyState';
 import { Plate } from '../../components/Plate';
+import { TextField } from '../../components/TextField';
 import { ViewTabs } from '../../components/ViewTabs';
 import { en } from '../../strings/en';
 import { StepFoot } from './StepPage';
@@ -36,6 +37,8 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
   const [choices, refreshChoices] = usePoll((client, signal) => client.setupChoices(signal), 'setup_choices');
   const [picked, setPicked] = useState<string | null>(null);
   const [levels, setLevels] = useState<Level[] | null>(null);
+  // The site's one value for each level of the pack that is not a column of every tag.
+  const [siteValues, setSiteValues] = useState<Readonly<Record<string, string>> | null>(null);
   // Two tabs (owner 2026-11-22): set up the schema, then preview it full width. The choices are
   // held here, so switching tabs keeps them.
   const [tab, setTab] = useState<'setup' | 'preview'>('setup');
@@ -51,7 +54,9 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
   // The pack's own machine types (edited under Model, not here: none is found before a source).
   const types = (pack?.machine_types ?? []).map((name) => ({ name, measures: [...(pack?.measures[name] ?? [])] }));
   const shaped = !same(shown.map((l) => l.name), pack?.levels ?? []);
-  const reset = () => { edit.clear(); setLevels(null); };
+  const reset = () => { edit.clear(); setLevels(null); setSiteValues(null); };
+  const siteLevels = pack?.site_levels ?? [];
+  const valueOf = (field: string) => (siteValues ?? view.draft.site_levels)[field] ?? '';
   const save = (event: { preventDefault: () => void }) => {
     event.preventDefault();
     if (selected === null) {
@@ -60,22 +65,24 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
     const shape: SetupEdit = { edit: 'schema_shape', levels: shown.map((l) => l.name), machine_types: types };
     const choose: SetupEdit = { edit: 'schema', pack: selected };
     const changedPack = selected !== view.draft.schema;
-    if (!changedPack && !shaped) {
+    // The site's values for the pack's site-wide levels, each one changed since the draft.
+    const given: SetupEdit[] = siteLevels
+      .filter((l) => valueOf(l.field).trim() !== (view.draft.site_levels[l.field] ?? ''))
+      .map((l) => ({ edit: 'site_level', level: l.field, value: valueOf(l.field).trim() }));
+    const edits: SetupEdit[] = [...(changedPack ? [choose] : []), ...(shaped ? [shape] : []), ...given];
+    if (edits.length === 0) {
       onDone();
       return;
     }
-    const finish = () => { setPicked(null); onDone(); };
-    if (changedPack && shaped) {
-      edit.then(choose, shape, finish);
-    } else {
-      edit.submit(changedPack ? choose : shape, finish);
-    }
+    const finish = () => { setPicked(null); setSiteValues(null); onDone(); };
+    edit.chain(edits, finish);
   };
   // The engine takes no level or type changes yet: its refusal is said as such, not as a bad value.
   // No pack at all: the step cannot be passed, and says why (a site needs a schema).
   const noPack = offer !== null && offer.schemas.length === 0;
   const problem = noPack ? t.noSchemasBlocked : shaped && edit.problem === t.badValue ? t.shapeRefused : edit.problem;
-  const blank = shown.some((l) => l.name.trim() === '') || types.some((m) => m.name.trim() === '');
+  const blank = shown.some((l) => l.name.trim() === '') || types.some((m) => m.name.trim() === '')
+    || siteLevels.some((l) => l.required && valueOf(l.field).trim() === '');
   // The engine's preview of the chosen pack (its real encoder): levels sent only when customised.
   // Typing is deferred, each pack and level list is its own query (a stale answer is never
   // shown), and a query no longer shown is aborted.
@@ -128,6 +135,17 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
                 <Plate title={t.fromTemplate(template.label)}>
                   <ul className="plain template-kinds">{template.machine_kinds.map((k) => <li key={k.name}><strong>{k.name}</strong> <span className="help">{k.measures.join(', ')}</span></li>)}</ul>
                   {template.samples.length === 0 ? null : <><h4 className="caption">{t.samplesTitle}</h4>{template.samples.map((sample) => <p key={sample} className="mono path">{sample}</p>)}</>}
+                </Plate>
+              )}
+              {/* The levels the pack has the site name once (not a column of every tag), with the
+                  pack's own words for them: every tag starts with these values. */}
+              {siteLevels.length === 0 ? null : (
+                <Plate title={t.siteLevels}>
+                  <p className="help">{t.siteLevelsHelp}</p>
+                  {siteLevels.map((l) => (
+                    <TextField key={l.field} id={`site-level-${l.field}`} label={l.label} required={l.required}
+                      value={valueOf(l.field)} onChange={(value) => { edit.clear(); setSiteValues({ ...(siteValues ?? view.draft.site_levels), [l.field]: value }); }} />
+                  ))}
                 </Plate>
               )}
               {/* The chosen pack's levels as chips in order and its machine types with what each

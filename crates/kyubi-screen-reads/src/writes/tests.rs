@@ -143,6 +143,65 @@ fn the_last_writes_are_newest_first_with_how_each_ended_and_capped() {
 }
 
 #[test]
+fn a_write_receipt_keeps_the_attempt_and_independent_readback() {
+    let request = request("w-1", 42, NOW);
+    let id = request.id().clone();
+    let channel = request.target().id();
+    let reading = |value, seq, at| CommandObservation {
+        record: RecordRef {
+            log: LogId::raw(log().edge.clone()),
+            seq: SeqId::new(seq).unwrap(),
+        },
+        channel,
+        quality: Some(kyubi_core::QualityClass::Good),
+        value,
+        at: TimestampMs::new(at),
+    };
+    let event = |at, event| {
+        Record::of(
+            &CommandExecutionRecord::new(
+                ActorId::new("gateway").unwrap(),
+                TimestampMs::new(at),
+                event,
+            )
+            .unwrap(),
+        )
+        .unwrap()
+    };
+    let baseline = reading(40, 12, NOW);
+    let readback = reading(42, 13, NOW + 4);
+    let writes = fed(vec![
+        Record::of(&CommandAudit::requested(request)).unwrap(),
+        event(
+            NOW + 1,
+            ExecutionEvent::Attempt {
+                id: id.clone(),
+                approval: at_ref(1),
+                baseline: baseline.clone(),
+            },
+        ),
+        result("w-1", NOW + 2, ExecutionResult::Accepted(0)),
+        event(
+            NOW + 4,
+            ExecutionEvent::Confirmed {
+                id,
+                previous: at_ref(3),
+                observation: readback.clone(),
+            },
+        ),
+    ]);
+    let last = writes.last();
+    let receipt = &last[0].receipt;
+    assert_eq!(last[0].sequence.get(), 4);
+    assert_eq!(receipt.requested.as_ref().unwrap().1, "consumer-a");
+    assert_eq!(
+        receipt.attempted.as_ref().unwrap().2.as_ref(),
+        Some(&baseline)
+    );
+    assert_eq!(receipt.readback.as_ref(), Some(&readback));
+}
+
+#[test]
 fn requests_beyond_the_cap_are_counted_not_kept() {
     let records = (0..5)
         .map(|i| {

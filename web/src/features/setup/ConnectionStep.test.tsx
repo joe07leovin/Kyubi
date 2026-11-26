@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DraftConnection, SetupDraft, SetupDraftView } from '../../api/types';
 import { en } from '../../strings/en';
 import { expectAccessible } from '../../test/a11y';
@@ -23,8 +23,8 @@ const choices = {
     { direction: 'out', id: 'sender', version: '2.0.0', setup: { label: 'Broker sender', description: 'Sends to a broker.', fields }, presentation: null },
   ],
 };
-const base: SetupDraft = { site_name: 'Cork packaging', schema: 'isa95', template: null, stack: [], sources: [], outputs: [], parts: {}, signed: null, changed: { by: 'engineer', at_ms: AT } };
-const point = (address: string) => ({ channel: { address, encoding: 'u16be' }, name: `${address} name`, group: 'Words', path: ['Words'], details: { latest: '1250' } });
+const base: SetupDraft = { site_name: 'Cork packaging', schema: 'isa95', site_levels: {}, template: null, stack: [], sources: [], outputs: [], parts: {}, signed: null, changed: { by: 'engineer', at_ms: AT } };
+const point = (address: string, details: Readonly<Record<string, string>> = { latest: '1250' }) => ({ channel: { address, encoding: 'u16be' }, name: `${address} name`, group: 'Words', path: ['Words'], details });
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
 const pairs = (v: unknown): Record<string, string> => (typeof v === 'object' && v !== null ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, String(x)])) : {});
@@ -54,13 +54,13 @@ function stateful(start: SetupDraft) {
         draft = one(id, (c) => ({ ...c, values: { ...c.values, [String(e.field)]: `kyubi:${id}__${String(e.field)}` }, secrets: { ...c.secrets, [String(e.field)]: { by: 'engineer', at_ms: AT } }, test: null }));
         break;
       case 'browse':
-        draft = one(id, (c) => ({ ...c, found: [point('D:100'), point('D:101')] }));
+        draft = one(id, (c) => ({ ...c, found: [point('D:100'), point('D:101', { latest: '7', data_type: 'Double' })] }));
         break;
       case 'points':
         draft = one(id, (c) => ({ ...c, points: strings(e.points) }));
         break;
       case 'test':
-        draft = one(id, (c) => ({ ...c, test: c.values.host === '127.0.0.1' ? { at_ms: AT, ok: true, cause: null, preview: [{ address: 'D:100', value: '1250', at_ms: AT }] } : { at_ms: AT, ok: false, cause: 'connect failed: connection refused', preview: [] } }));
+        draft = one(id, (c) => ({ ...c, test: c.values.host === '127.0.0.1' ? { at_ms: AT, ok: true, cause: null, field: null, preview: [{ address: 'D:100', value: '1250', at_ms: AT }] } : { at_ms: AT, ok: false, cause: 'connect failed: connection refused', field: 'host', preview: [] } }));
         break;
       case 'open': {
         const c: DraftConnection = { id, adapter: 'reader', version: '1.0.0', values: { host: '10.1.2.3', port: '5020' }, secrets: {}, points: ['D:100'], found: [point('D:100')], test: null, replaces: true, certificates: {} };
@@ -102,7 +102,10 @@ const addConnection = async (card: RegExp, direction: 'in' | 'out', name: string
 };
 const addSource = (name: string) => addConnection(/Press reader/, 'in', name);
 
+beforeEach(() => { vi.spyOn(window, 'confirm').mockReturnValue(true); });
+
 afterEach(() => {
+  vi.restoreAllMocks();
   window.location.hash = '';
 });
 
@@ -158,7 +161,9 @@ describe('the sources step', () => {
     const panel = screen.getByRole('group', { name: t.newSource });
     fireEvent.change(within(panel).getByLabelText('Address'), { target: { value: '10.9.9.9' } });
     fireEvent.click(within(panel).getByRole('button', { name: t.test }));
-    expect(await within(panel).findByRole('alert')).toHaveProperty('textContent', t.testRefused('connect failed: connection refused'));
+    const reported = (await within(panel).findByRole('alert')).textContent;
+    expect(reported).toContain(en.changePartial(2, 3));
+    expect(reported).toContain(t.testRefused('connect failed: connection refused'));
   });
 
   it('adds from one panel at the clicked card, with every setting, and leaves exactly one row and no open form', async () => {
@@ -194,7 +199,8 @@ describe('the sources step', () => {
     expect(within(list).queryByRole('checkbox')).toBeNull();
     expect(list.querySelector('.tick')).toBeNull();
     // Sources found on the network come first; this build finds none by itself and says so.
-    expect(screen.getByText(t.network.none)).toBeTruthy();
+    expect(screen.queryByText('Nothing found on the network yet.')).toBeNull();
+    expect(screen.getByRole('heading', { name: t.addSide('in') })).toBeTruthy();
     // The package's own picture is on its row; its tags find it.
     const reader = within(list).getByRole('button', { name: /Press reader/ }).closest('li');
     expect(reader?.querySelector('.adapter-icon path')?.getAttribute('d')).toBe('M3 3.5h10v9H3z');
@@ -270,12 +276,67 @@ describe('the sources step', () => {
     expect(screen.getByLabelText('Password')).toHaveProperty('value', '');
   });
 
+  it('keeps an open panel open, the same one, when a read of the draft is refused for a moment', async () => {
+    const engine = stateful(base);
+    const look = engine['look:setup_draft'];
+    let refuseNext = 0;
+    let refused = 0;
+    const { node } = engineFor({
+      ...engine,
+      'look:setup_draft': () => {
+        if (refuseNext > 0) { refuseNext -= 1; refused += 1; return { status: 503, body: { error: 'try_later', message: 'busy' } }; }
+        return look();
+      },
+    }, <SetupScreen />, { settings: { ...settings, refresh_ms: 100 } });
+    render(node);
+    const form = await addSource('press-1');
+    // The draft is read again after Browse; that read is refused (busy), the next one answers.
+    refuseNext = 1;
+    fireEvent.click(within(form).getByRole('button', { name: t.browse }));
+    await waitFor(() => { expect(refused).toBe(1); });
+    await screen.findByRole('table', { name: t.pointsCaption('press-1', 2, 0) });
+    expect(form.isConnected, 'the panel was not drawn again from nothing').toBe(true);
+    expect(screen.getByRole('region', { name: t.settingsOf('press-1') })).toBe(form);
+  });
+
+  it('keeps a panel opened while its add was still sending settings open when the add ends (cloud walk run 2)', async () => {
+    const engine = stateful(base);
+    const apply = engine['/v1/set-up/apply'];
+    const review = engine['/v1/set-up/review'];
+    let last = '';
+    let held = false;
+    const { node } = engineFor({
+      ...engine,
+      '/v1/set-up/review': (body) => { last = pairs(body.edit).edit ?? ''; return review(body); },
+      // The add is applied at once; the settings after it are held, as a busy engine may.
+      '/v1/set-up/apply': () => { held = last === 'settings'; return apply(); },
+      '/v1/jobs/progress': () => (held ? { status: 200, body: { state: 'running', completed: 0 } } : { status: 200, body: { state: 'complete', result: null } }),
+    }, <SetupScreen />, { settings: { ...settings, refresh_ms: 20 } });
+    render(node);
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${en.catalogue.add} Press reader`, 'u') }));
+    fireEvent.change(screen.getByLabelText(t.connectionName('in')), { target: { value: 'press-1' } });
+    fireEvent.change(screen.getByLabelText('Address'), { target: { value: '10.0.0.9' } });
+    fireEvent.click(screen.getByRole('button', { name: t.addToSite }));
+    // The new row is read back while its settings are still being sent; a person opens it.
+    await waitFor(() => { expect(held).toBe(true); });
+    fireEvent.click(await screen.findByRole('button', { name: t.editOf('press-1') }));
+    const form = await screen.findByRole('region', { name: t.settingsOf('press-1') });
+    // The add ends: the panel the person opened stays open, the same one.
+    held = false;
+    await waitFor(() => { expect(screen.queryByRole('group', { name: t.newSource })).toBeNull(); });
+    await new Promise((r) => { setTimeout(r, 200); });
+    expect(screen.getByRole('region', { name: t.settingsOf('press-1') })).toBe(form);
+  });
+
   it('browses, reads the chosen points, and goes on only when every source read a sample', async () => {
     const { fake, node } = engineFor(stateful(base), <SetupScreen />);
     render(node);
     const form = await addSource('press-1');
     fireEvent.click(within(form).getByRole('button', { name: t.browse }));
     const points = await screen.findByRole('table', { name: t.pointsCaption('press-1', 2, 0) });
+    // The type the source names (a Sparkplug metric's Double), else how the value is stored.
+    expect(within(points).getByText('Double')).toBeTruthy();
+    expect(within(points).getByText('u16be')).toBeTruthy();
     fireEvent.click(within(points).getByRole('checkbox', { name: t.choosePoint('D:100') }));
     fireEvent.click(screen.getByRole('button', { name: t.usePoints }));
     await waitFor(() => {
@@ -309,7 +370,7 @@ describe('the sources step', () => {
 describe('the outputs step', () => {
   it('adds an output with a sending package, checks its settings, and says it sends once signed', async () => {
     window.location.hash = '#/setup?step=outputs';
-    const tested: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, preview: [] }, replaces: false, certificates: {} };
+    const tested: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, field: null, preview: [] }, replaces: false, certificates: {} };
     const { container, } = render(engineFor(stateful({ ...base, sources: [tested] }), <SetupScreen />).node);
     expect(await screen.findByText(t.nothingLeaves)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Press reader/ })).toBeNull();
@@ -322,7 +383,7 @@ describe('the outputs step', () => {
 });
 
 describe('the tag names and sign steps', () => {
-  const ready: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, preview: [] }, replaces: false, certificates: {} };
+  const ready: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, field: null, preview: [] }, replaces: false, certificates: {} };
   const out: DraftConnection = { ...ready, id: 'corporate-uns', adapter: 'sender', version: '2.0.0', points: [], found: [] };
 
   it('opens Site › Tags with the step band at the tag names step', async () => {
@@ -354,6 +415,7 @@ describe('the tag names and sign steps', () => {
     window.location.hash = '#/setup?step=sign';
     await screen.findByRole('region', { name: t.group.site });
     expect(container.querySelectorAll('[data-primary]')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('checkbox', { name: t.reviewAcknowledgement }));
     fireEvent.click(screen.getByRole('button', { name: t.sign }));
     expect(await screen.findByText(t.signedOk('engineer', en.at24(AT, AT + 4_000)))).toBeTruthy();
     expect(screen.getByRole('link', { name: t.toSite }).getAttribute('href')).toBe('#/site');

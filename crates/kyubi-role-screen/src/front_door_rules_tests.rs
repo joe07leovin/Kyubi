@@ -79,6 +79,7 @@ impl kyubi_base::role::RuleBook for Book {
             only_if: vec![],
             then: vec![],
             would_have_fired: None,
+            tests: Vec::new(),
             proposed: Some(api::RuleProposed {
                 version: 2,
                 asked: sentence,
@@ -333,7 +334,7 @@ fn the_engine_refuses_red_names_and_holds_a_rule_until_its_amber_names_exist() {
     run(async {
         assert_eq!(
             api::Rules::review(&*ports, &bob, send()).await.err(),
-            Some(api::Error::InvalidRequest)
+            Some(api::Error::Refused(api::Reason::RuleNamesUnknown))
         );
     });
     assert!(red.recorded.lock().unwrap().is_empty());

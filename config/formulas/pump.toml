@@ -1,0 +1,76 @@
+# Example pack: pump statistics per pump, per hour. The status values' meanings come from each
+# site's model: a pump's binding says which raw value means stopped, running or fault, so a
+# controller that writes 4 for a fault needs no change here. Change windows or expressions here;
+# no code knows them.
+edition = "pump-statistics-1"
+
+[inputs.status]
+title = "What the pump is doing, as its controller reports it"
+meanings = ["stopped", "running", "fault"]
+# A status holds until it changes: at least as long as the window.
+hold = "1d"
+
+[inputs.run_confirm]
+title = "Run feedback from the motor (contactor or flow switch), when the pump has one"
+meanings = ["confirmed", "not_confirmed"]
+hold = "1d"
+
+[inputs.confirm_tolerance]
+title = "How far run time and confirmed run time may differ in an hour before it is flagged"
+unit = "s"
+
+[units.min]
+dimension = "time"
+factor = 60.0
+offset = 0.0
+aliases = []
+display = "minutes"
+
+[[formula]]
+id = "pump_starts"
+title = "Starts: times the pump went from stopped to running"
+unit = "1"
+window = "1h"
+expression = "transitions(status, 'stopped', 'running', window)"
+
+[[formula]]
+id = "pump_run_time"
+title = "Run time"
+unit = "min"
+window = "1h"
+expression = "time_in(status, 'running', window)"
+
+[[formula]]
+id = "pump_fault_time"
+title = "Time in fault"
+unit = "min"
+window = "1h"
+expression = "time_in(status, 'fault', window)"
+
+[[formula]]
+id = "pump_duty_cycle"
+title = "Duty cycle: run time over the hour"
+unit = "%"
+window = "1h"
+expression = "pump_run_time / window_length"
+
+[[formula]]
+id = "pump_faults"
+title = "Faults: times the pump went into fault (one standing at the start counts once)"
+unit = "1"
+window = "1h"
+expression = "count_of(status, 'fault', window)"
+
+[[formula]]
+id = "pump_run_mismatch"
+title = "Run feedback disagrees: run time and confirmed run time differ by more than the tolerance"
+unit = "1"
+window = "1h"
+expression = "time_in(status, 'running', window) > time_in(run_confirm, 'confirmed', window) + confirm_tolerance or time_in(run_confirm, 'confirmed', window) > time_in(status, 'running', window) + confirm_tolerance"
+
+[[formula]]
+id = "pumps_duty_cycle"
+title = "Duty cycle of a group of pumps: their run time over their hours, never a mean of percentages"
+unit = "%"
+window = "1h"
+expression = "sum(over: things, of: pump_run_time) / (count(over: things, of: pump_run_time) * window_length)"
