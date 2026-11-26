@@ -87,3 +87,6 @@
 
 ## 2026-11-26 12:15 COMPLETE main-work/sealed-log-retention 75312be7 (settings and eligibility slice)
 - Merged origin/main and fixed generated StoragePolicy defaults, including absent and configured retention targets. queued on the mini.
+
+## 2026-11-26 12:16 COMPLETE main-work/sector-packs 7883fdcc
+- Merged origin/main and preserved both Decisions tests (kind proposal evidence and refusal guidance). queued on the mini.
