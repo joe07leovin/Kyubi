@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Learning · what Kyubi learned and whether it is good enough</title>
+<style>
+/* Kyubi design standard 2026-11-23. Tokens copied from web/src/styles/tokens.css on main.
+   Layout kept from docs/designs/v27/learning.html: what was learned on the left, one of them on the right. */
+@font-face { font-family: Jost; src: url("../../web/src/fonts/jost/Jost[wght].ttf"); font-weight: 100 900; }
+@font-face { font-family: "Atkinson Next"; src: url("../../web/src/fonts/atkinsonhyperlegiblenext/AtkinsonHyperlegibleNext[wght].ttf"); font-weight: 200 800; }
+@font-face { font-family: "Atkinson Mono"; src: url("../../web/src/fonts/atkinsonhyperlegiblemono/AtkinsonHyperlegibleMono[wght].ttf"); font-weight: 200 800; }
+body { margin: 0; }
+.ky { --bg-1: #f7f7f5; --bg-2: #e7e9e8; --bg-3: #d8dbdd; --sel-bg: #c8d2dd; --sel-fg: #14243d;
+  --fg-1: #111213; --fg-2: #46494c; --edge-1: #e3e5e4; --edge-2: #d0d3d3; --outline: #747a7f;
+  --blued: #1f3c88; --gilt: #a8700f; --sage: #2f6a55; }
+.ky[data-theme="dark"] { --bg-1: #0b1625; --bg-2: #15253b; --bg-3: #1f3554; --sel-bg: #2b4a76; --sel-fg: #eef2f8;
+  --fg-1: #eeeae0; --fg-2: #b9bcc2; --edge-1: #172638; --edge-2: #23374f; --outline: #8295ae;
+  --blued: #a9bff0; --gilt: #e2bf68; --sage: #86c7b0; }
+.ky * { box-sizing: border-box; }
+.ky { min-height: 900px; display: grid; grid-template-columns: 72px minmax(0, 1fr); grid-template-rows: 48px 1fr;
+  background: var(--bg-1); color: var(--fg-1); font: 400 14px/1.5 "Atkinson Next", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.ky .mono { font-family: "Atkinson Mono", ui-monospace, monospace; }
+.ky .q { color: var(--fg-2); }
+.ky .s { font-weight: 600; }
+.ky .bar { grid-column: 1 / 3; display: flex; align-items: stretch; background: var(--bg-2); border-bottom: 1px solid var(--edge-2); padding-right: 24px; }
+.ky .brand { width: 72px; display: flex; align-items: center; justify-content: center; font: 600 14px Jost; }
+.ky .place { display: flex; align-items: center; gap: 8px; padding: 0 24px 0 16px; font-family: Jost; }
+.ky .tabs { display: flex; gap: 24px; }
+.ky .tabs a { display: flex; align-items: center; gap: 8px; color: var(--fg-2); text-decoration: none; border-bottom: 2px solid transparent; padding-top: 2px; }
+.ky .tabs a.on { color: var(--fg-1); font-weight: 600; border-bottom-color: var(--fg-1); }
+.ky .tabs a .n { color: var(--fg-2); font-weight: 400; }
+.ky .tools { margin-left: auto; display: flex; align-items: center; gap: 24px; color: var(--fg-2); }
+.ky .live { display: flex; align-items: center; gap: 8px; }
+.ky .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--sage); }
+.ky .dot.wait { border-radius: 0; background: var(--gilt); }
+.ky .rail { background: var(--bg-2); border-right: 1px solid var(--edge-2); display: flex; flex-direction: column; padding: 8px 0; }
+.ky .rail a { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; color: var(--fg-2); text-decoration: none; font-size: 12px; }
+.ky .rail a.on { background: var(--sel-bg); color: var(--sel-fg); font-weight: 600; }
+.ky .rail svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ky .rail .gap { flex: 1; }
+.ky main { display: flex; flex-wrap: wrap; min-width: 0; }
+.ky .list { flex: 1 1 280px; max-width: 320px; border-right: 1px solid var(--edge-2); padding: 16px 0; }
+.ky .list .head { display: flex; align-items: center; padding: 0 16px 16px 24px; }
+.ky .list .head .name { font-family: Jost; font-weight: 600; }
+.ky .list .head .btn { margin-left: auto; }
+.ky .list a.item { display: block; padding: 8px 16px 8px 24px; color: var(--fg-1); text-decoration: none; border-top: 1px solid var(--edge-1); }
+.ky .list a.item.on { background: var(--sel-bg); color: var(--sel-fg); }
+.ky .list a.item .state { display: flex; align-items: center; gap: 8px; }
+.ky .detail { flex: 999 1 560px; min-width: 0; padding: 16px 24px 32px; }
+.ky .subject { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-bottom: 16px; border-bottom: 1px solid var(--edge-2); }
+.ky .subject .name { font-family: Jost; font-weight: 600; }
+.ky .acts { margin-left: auto; display: flex; align-items: center; gap: 16px; }
+.ky .btn { font: inherit; height: 32px; padding: 0 16px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
+.ky .btn.sec { background: transparent; color: var(--fg-1); border: 1px solid var(--outline); }
+.ky .btn.ter { background: transparent; color: var(--fg-2); border: 0; padding: 0; height: auto; text-decoration: underline; text-underline-offset: 3px; }
+.ky .sec-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; padding: 24px 0 8px; }
+.ky .sec-head .name { font-family: Jost; font-weight: 600; }
+.ky .sec-head .help { margin-left: auto; }
+.ky .scroll { overflow-x: auto; }
+.ky table { width: 100%; border-collapse: collapse; }
+.ky th { text-align: left; font-weight: 600; color: var(--fg-2); padding: 8px 16px 8px 0; border-bottom: 1px solid var(--edge-2); white-space: nowrap; }
+.ky td { padding: 8px 16px 8px 0; border-bottom: 1px solid var(--edge-1); vertical-align: baseline; white-space: nowrap; }
+.ky th.num, .ky td.num { text-align: right; }
+.ky td:last-child, .ky th:last-child { padding-right: 0; }
+.ky .cols { display: flex; flex-wrap: wrap; gap: 0 48px; }
+.ky .cols > div { flex: 1 1 320px; min-width: 0; }
+.ky dl { margin: 0; display: grid; grid-template-columns: 136px minmax(0, 1fr); }
+.ky dt, .ky dd { margin: 0; padding: 8px 0; border-bottom: 1px solid var(--edge-1); }
+.ky dt { color: var(--fg-2); }
+.ky .span { position: relative; display: inline-block; width: 96px; height: 4px; border-radius: 2px; background: var(--bg-3); vertical-align: middle; margin-left: 8px; }
+.ky .span i { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: var(--fg-2); }
+.ky .span b { position: absolute; top: -3px; width: 2px; height: 10px; background: var(--gilt); }
+</style>
+</head>
+<body>
+<div class="ky" data-theme="light">
+  <header class="bar">
+    <div class="brand">K</div>
+    <div class="place"><span class="q">Simulated site</span><span class="q">/</span><span class="s">Learning</span></div>
+    <nav class="tabs" aria-label="Learning"><a class="on" href="#" aria-current="page">All <span class="n">3</span></a><a href="#">In use <span class="n">2</span></a><a href="#">Waiting for approval <span class="n">1</span></a></nav>
+    <div class="tools"><span class="live"><span class="dot"></span>Live</span><span class="mono">simulated-edge</span><button class="btn ter" style="text-decoration: none">Ask</button></div>
+  </header>
+
+  <nav class="rail" aria-label="Main">
+    <a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Home</a>
+    <a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16h.01"/><path d="M16 16h.01"/><path d="M3 19a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5a.5.5 0 0 0-.769-.422l-4.462 2.844A.5.5 0 0 1 15 10.5v-2a.5.5 0 0 0-.769-.422L9.77 10.922A.5.5 0 0 1 9 10.5V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2z"/><path d="M8 16h.01"/></svg>Site</a>
+    <a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></svg>Model</a>
+    <a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>Rules</a>
+    <a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 10.656V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12.344"/><path d="m9 11 3 3L22 4"/></svg>Decisions</a>
+    <a href="#" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18V5"/><path d="M15 13a4.17 4.17 0 01-3-4 4.17 4.17 0 01-3 4"/><path d="M17.707 6.294A3 3 0 1012 5a3 3 0 10-5.707 1.294"/><path d="M17.996 5.125a4 4 0 012.526 5.77"/><path d="M18 18a4 4 0 002-7.465"/><path d="M19.967 17.482a4 4 0 11-7.967.517 4 4 0 11-7.967-.517"/><path d="M6 18a4 4 0 01-2-7.465"/><path d="M6.004 5.125a4 4 0 00-2.526 5.77"/></svg>Learning</a>
+    <span class="gap"></span>
+    <a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></svg>Settings</a>
+  </nav>
+
+  <main>
+    <nav class="list" aria-label="What Kyubi has learned">
+      <div class="head"><span class="name">Learned</span><button class="btn sec">Teach something new</button></div>
+      <a class="item on" href="#" aria-current="true"><span class="s">Drive behaviour</span><br>Is each drive running normally?<span class="state"><span class="dot"></span>In use · 3 readings outside normal today</span></a>
+      <a class="item" href="#"><span class="s">Pump curve</span><br><span class="q">Does the pump give the flow its speed should?</span><span class="state q"><span class="dot"></span>In use · nothing outside normal today</span></a>
+      <a class="item" href="#"><span class="s">Energy per machine</span><br><span class="q">How much energy should this machine use?</span><span class="state q"><span class="dot wait"></span>Waiting for approval</span></a>
+    </nav>
+
+    <section class="detail">
+      <div class="subject">
+        <span class="name">Drive behaviour</span>
+        <span class="live"><span class="dot"></span>In use</span>
+        <span class="q">Learns the normal range of each drive, separately for running and stopped · runs on this edge box</span>
+        <span class="acts"><button class="btn ter">Pause</button><button class="btn sec">Retrain now</button></span>
+      </div>
+
+      <div class="sec-head"><span class="name">Outside normal</span><span class="s">3</span><span class="q">in the last 24 hours</span><span class="q help">Tell Kyubi whether each was a real fault. Your answers are what the next version is checked against.</span></div>
+      <div class="scroll">
+      <table>
+        <thead><tr><th>When</th><th>Drive</th><th>State</th><th>Signal</th><th class="num">Read</th><th>Normal for that state</th><th></th><th></th></tr></thead>
+        <tbody>
+          <tr><td class="mono">Today 16:42:10</td><td class="s">Drive VSD-1</td><td>Running</td><td>current</td><td class="num mono s">15.8 A</td><td class="mono">9.7 to 15.1 A</td><td><button class="btn ter">Show in trend</button></td><td class="num"><button class="btn ter">Real fault</button> &nbsp; <button class="btn ter">Not a fault</button></td></tr>
+          <tr><td class="mono">Today 16:42:11</td><td class="s">Drive VSD-1</td><td>Running</td><td>current</td><td class="num mono s">16.1 A</td><td class="mono">9.7 to 15.1 A</td><td><button class="btn ter">Show in trend</button></td><td class="num"><button class="btn ter">Real fault</button> &nbsp; <button class="btn ter">Not a fault</button></td></tr>
+          <tr><td class="mono">Today 09:15:37</td><td class="s">Drive VSD-2</td><td>Stopped</td><td>frequency</td><td class="num mono s">2.4 Hz</td><td class="mono">0.0 to 0.6 Hz</td><td><button class="btn ter">Show in trend</button></td><td class="num"><button class="btn ter">Real fault</button> &nbsp; <button class="btn ter">Not a fault</button></td></tr>
+        </tbody>
+      </table>
+      </div>
+
+      <div class="sec-head"><span class="name">What it learned as normal</span><span class="q">from 4,800 readings over the last 14 days</span></div>
+      <div class="scroll">
+      <table>
+        <thead><tr><th>Signal</th><th>State</th><th class="num">Usual value</th><th>Seen, lowest to highest</th><th class="num">Readings</th></tr></thead>
+        <tbody>
+          <tr><td class="s">frequency</td><td>Running</td><td class="num mono">49.8 Hz <span class="q">± 0.4</span></td><td class="mono">48.6 to 51.0 Hz</td><td class="num mono">1,200</td></tr>
+          <tr><td class="s">frequency</td><td>Stopped</td><td class="num mono">0.0 Hz <span class="q">± 0.2</span></td><td class="mono">0.0 to 0.6 Hz <span class="q" style="font-family: 'Atkinson Next', sans-serif">· never below 0 Hz</span></td><td class="num mono">1,200</td></tr>
+          <tr><td class="s">current</td><td>Running</td><td class="num mono">12.4 A <span class="q">± 0.9</span></td><td class="mono">9.7 to 15.1 A</td><td class="num mono">1,200</td></tr>
+          <tr><td class="s">current</td><td>Stopped</td><td class="num mono">0.3 A <span class="q">± 0.1</span></td><td class="mono">0.0 to 0.6 A</td><td class="num mono">1,200</td></tr>
+        </tbody>
+      </table>
+      </div>
+
+      <div class="cols">
+        <div>
+          <div class="sec-head"><span class="name">Learns from</span></div>
+          <dl>
+            <dt>Signals</dt><dd>frequency (Hz), current (A)</dd>
+            <dt>Machines</dt><dd>Drive VSD-1, Drive VSD-2</dd>
+            <dt>State from</dt><dd>each drive's run status: Running, Stopped</dd>
+            <dt>Window</dt><dd>last 14 days of the sealed log</dd>
+            <dt>Leaves out</dt><dd>gaps and hours under a work order</dd>
+          </dl>
+        </div>
+        <div>
+          <div class="sec-head"><span class="name">Version and use</span></div>
+          <dl>
+            <dt>In use</dt><dd>version 1 · approved by walker, 14 Nov 17:06</dd>
+            <dt>Checked against</dt><dd>no answers yet · 3 waiting above</dd>
+            <dt>Next retrain</dt><dd>Sunday 02:00, automatic · a new version waits in Decisions</dd>
+            <dt>Produces</dt><dd>"Drive outside normal" on a drive · used by 0 rules · <button class="btn ter">Write a rule on it</button></dd>
+          </dl>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+</body>
+</html>
