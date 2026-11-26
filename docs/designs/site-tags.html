@@ -75,13 +75,18 @@ body { margin: 0; }
 .ky .flag { display: inline-flex; align-items: center; gap: 8px; }
 .ky .flag::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--gilt); }
 .ky input[type="datetime-local"] { font: inherit; height: 32px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--outline); background: var(--bg-1); color: var(--fg-1); }
+.ky .logo { display: block; width: 40px; height: 32px; background: url("logo/kyubi-light.svg") no-repeat center / contain; }
+.ky[data-theme="dark"] .logo { background-image: url("logo/kyubi-dark.svg"); }
+/* Sato (a site's Kyubi) and Hashi (the bridge between sites): docs/designs/icons, drawn like the Lucide set. */
+.ky .place svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ky .place .at { display: inline-flex; align-items: center; gap: 8px; color: var(--fg-2); }
 </style>
 </head>
 <body>
 <div class="ky" data-theme="light">
   <header class="bar">
-    <div class="brand">K</div>
-    <div class="place"><span class="q">Dublin</span><span class="q">/</span><span class="s">Site</span></div>
+    <div class="brand"><span class="logo" role="img" aria-label="Kyubi"></span></div>
+    <div class="place"><span class="at"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9.5c6-4 14-4 20 0"/><path d="M3 18.5c5-6 13-6 18 0"/><path d="M4 8.7V18"/><path d="M20 8.7V18"/><path d="M8.5 6.8v8.6"/><path d="M15.5 6.8v8.6"/><path d="M12 6.1v8.3"/><path d="M2 18.5h3"/><path d="M19 18.5h3"/></svg>Group</span><span class="q">/</span><span class="at"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20h20"/><path d="M2 13c1.9-.3 3.4-1.6 4.5-4 1.1 2.4 2.6 3.7 4.5 4"/><path d="M3.5 12.8V20"/><path d="M9.5 12.8V20"/><path d="M5.5 20v-3h2v3"/><path d="M11.5 10.5c2.3-.4 4.2-2.3 5.5-6 1.3 3.7 3.2 5.6 5.5 6"/><path d="M13.5 10.2V20"/><path d="M20.5 10.2V20"/><path d="M15.5 20v-4h3v4"/></svg>Dublin</span><span class="q">/</span><span class="s">Site</span></div>
     <nav class="tabs" aria-label="Site"><a href="#">Overview</a><a href="#">In</a><a href="#">Out</a><a class="on" href="#" aria-current="page">Tags <span class="n">22</span></a><a href="#">Kept</a><a href="#">Writes</a></nav>
     <div class="tools"><span class="live"><span class="dot"></span>Live</span><span class="mono">dublin-edge</span><button class="btn ter" style="text-decoration: none">Ask</button></div>
   </header>
