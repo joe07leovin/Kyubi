@@ -90,3 +90,6 @@
 
 ## 2026-11-26 12:16 COMPLETE main-work/sector-packs 7883fdcc
 - Merged origin/main and preserved both Decisions tests (kind proposal evidence and refusal guidance). queued on the mini.
+
+## 2026-11-26 12:16 COMPLETE main-work/audit-n13 00f0114a
+- Merged origin/main and retained the large stdout regression fixture using the portable shell timestamp from main. Kept both lane reports. queued on the mini.
