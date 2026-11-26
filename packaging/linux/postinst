@@ -25,7 +25,22 @@ if [ ! -e {settings}/kyubi.toml ]; then
     # The edge id: this machine's name, lowercase letters, digits and hyphens, at most 64.
     id=$(uname -n 2>/dev/null | tr 'A-Z' 'a-z' | tr -c 'a-z0-9-' '-' | cut -c1-64 | sed 's/^-*//; s/-*$//')
     [ -n "$id" ] || id=edge
-    sed "s/{edge_id}/$id/" {program}/kyubi.toml.template > {settings}/kyubi.toml
+    if [ -z "${KYUBI_SECTOR_PACKS+x}" ] && [ -z "${KYUBI_NO_TTY:-}" ] && (: </dev/tty) 2>/dev/null; then
+        printf 'Site vocabulary packs:' >/dev/tty
+        for file in "{program}"/ontology/packs/*/pack.json; do
+            [ -f "$file" ] && printf ' %s' "$(basename "$(dirname "$file")")" >/dev/tty
+        done
+        printf '\nChoose pack names separated by commas, or press Enter for none: ' >/dev/tty
+        IFS= read -r KYUBI_SECTOR_PACKS </dev/tty || KYUBI_SECTOR_PACKS=""
+    fi
+    candidate=$(mktemp "{settings}/.kyubi.toml.XXXXXX")
+    trap 'rm -f "$candidate"' EXIT
+    sed "s/{edge_id}/$id/" "{program}/kyubi.toml.template" > "$candidate"
+    if [ -n "${KYUBI_SECTOR_PACKS:-}" ]; then
+        runuser -u {user} -- env KYUBI_SECTOR_PACKS="$KYUBI_SECTOR_PACKS" python3 -EsB "{program}/ontology/site_packs.py" --site "{data}/ontology" setup >> "$candidate"
+    fi
+    mv "$candidate" "{settings}/kyubi.toml"
+    trap - EXIT
     chown {user}:{user} {settings}/kyubi.toml
     chmod 0640 {settings}/kyubi.toml
 fi
