@@ -89,7 +89,7 @@ function Pack({ view, pack }: { readonly view: LearningView; readonly pack: Lear
       <p className="help">{pack.description}</p>
       {outside === pack.id && evidence.length > 0 ? <section aria-label={t.outsideTitle}>
         <h3>{t.outsideTitle}</h3><p className="help">{t.outsideRecent(evidence.length, pack.outside)}</p>
-        <ul className="plain">{evidence.map(({ range, sample }) => <li key={sample.seq} className="line">
+        <ul className="plain facts-list">{evidence.map(({ range, sample }) => <li key={sample.seq} className="line">
           <time dateTime={new Date(sample.at_ms).toISOString()}>{new Date(sample.at_ms).toLocaleString()}</time>
           <span className="line">{en.list([range.input, range.display?.state_label ?? t.unlabelledState, range.display?.unit ? en.figure(sample.value) + ' ' + range.display.unit : t.noRangeUnit])}</span>
         </li>)}</ul>

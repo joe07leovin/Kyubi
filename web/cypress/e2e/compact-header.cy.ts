@@ -90,7 +90,8 @@ describe('Shared compact header', () => {
       cy.contains(form + ' button', /^Connect$/u).click();
       if (state === 'found') {
         cy.get('.points tbody input[type=checkbox]').first().check();
-        cy.contains(en.setup.sourceSelection(1, 1)).scrollIntoView();
+        cy.contains(en.setup.sourceSelection(1, 1)).should('be.visible');
+        cy.get('.points table').scrollIntoView({ offset: { top: -80, left: 0 } });
         cy.get('.points table').within(() => {
           cy.get('th[scope=col]').each(($header, index) => {
             if ([en.setup.pointColumns.name, en.setup.pointColumns.place].some((name) => name === $header.text().trim())) {
