@@ -860,7 +860,10 @@ pub(crate) async fn tank_draft(
     trigger: Value,
     condition: &str,
 ) -> anyhow::Result<Vec<u8>> {
-    let limits = limits();
+    let limits = Limits {
+        retries: 0,
+        ..limits()
+    };
     let tank = Thing {
         names: vec!["TK-201".into()],
         kind: "tank".into(),

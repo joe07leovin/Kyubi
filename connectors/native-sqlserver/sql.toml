@@ -1,3 +1,4 @@
+rules_evidence = { label = "rules-records", version = "1" }
 catalog_bytes = 1048576
 identifier_bytes = 128
 # Read-only destination structure and permissions: https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/catalog-views-transact-sql

@@ -173,5 +173,11 @@ async fn the_test_checks_the_server_version_with_the_running_rule() {
 fn rules_log_can_be_routed_to_the_evidence_database() {
     use kyubi_adapter_contract::adapter_sink::Capability;
     let manifest = native_postgres::manifest("driver".into(), "11".repeat(32), 1).unwrap();
-    assert!(manifest.sink.unwrap().capabilities.contains(&Capability::Rules));
+    assert!(
+        manifest
+            .sink
+            .unwrap()
+            .capabilities
+            .contains(&Capability::Rules)
+    );
 }
