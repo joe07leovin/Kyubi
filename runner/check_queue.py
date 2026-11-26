@@ -50,7 +50,14 @@ def run_one(branch, sha):
     log = stem.with_suffix(".log")
     started = time.time()
     clean_work(f"{safe(branch)}-{sha[:8]}-before")
-    sh(["git", "checkout", "-q", "--detach", sha], cwd=WORK)
+    # Test what would land: the branch merged onto current main, not the branch on its old base.
+    sh(["git", "checkout", "-q", "--detach", f"{REMOTE}/main"], cwd=WORK)
+    merged = subprocess.run(["git", *GIT_ID, "merge", "-q", "--no-edit", sha], cwd=WORK,
+                            text=True, capture_output=True)
+    if merged.returncode != 0:
+        subprocess.run(["git", "merge", "--abort"], cwd=WORK, capture_output=True)
+        write_result(branch, sha, f"{branch} {sha[:8]} exit=conflict: does not merge onto {REMOTE}/main\n")
+        return
     with open(log, "w", encoding="utf-8") as out:
         code = subprocess.run(
             ["caffeinate", "-i", "python3", "tools/build_setup.py", "--",
