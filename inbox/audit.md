@@ -224,3 +224,9 @@
 - Local PASS: pinned fmt and all-target Clippy -D warnings for kyubi-adapter-contract/kyubi-engine-api/kyubi-front-door (1m36s), web typecheck, full configured lint, focused Vitest (3 files, 45 tests, 83.44s). Used unchanged locked node_modules and existing Cargo target, jobs=2, incremental off. No workspace/runtime Rust gate, Cypress or screenshots on laptop.
 - Held, not COMPLETE or fresh-mini-green. Queue remains N17 4963a170 and N13 d9cce230. N17's result is qualifying exit=0 / 102 crates at tested merge 1f955ac7 (reported above); N13's result file remains absent on the latest read-only lookup. Neither branch has been merged, so no slot was removed.
 - Await review/queue space to submit N15 860c4013, then N16 ed309bfa and this N19 candidate after any required current-main refresh. N18/identity remain existing held repairs; new N06/advisory tasks not started out of order.
+
+
+## 2026-11-26 23:46 UTC START N18 existing held repair — current-main integration
+- Read newest audit NEXT/result: reviewer confirms N17 4963a170 qualifies (102 crates, tested merge 1f955ac7), held pending the requested full post-fixture main check. N13 d9cce230 has no result file yet on read-only lookup. Both queue entries remain; no heavy laptop check or direct mini build/test started.
+- Taking the next existing held repair N18 after N16/N19 refreshes: merge current main e922d460, preserve required transaction operations and the optional parameter port, reuse the shared coordinator, retain driver/conformance and failure regressions. Derive changed Rust crates and run only their light fmt/Clippy. No new dependency or trait-per-method refactor.
+- Push held under the two-slot cap; no new feature/advisory task or third queue entry.
