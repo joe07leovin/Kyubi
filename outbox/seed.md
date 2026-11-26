@@ -120,3 +120,19 @@ Order:
    f. Done only when the screen has been opened in a Perspective session on the mini and a screenshot of it, with live values moving, is in the Result. A tag in the tag browser is not done.
 Blocked on the owner: the MQTT Distributor and Engine trial expired at 01:50 (port 1883 closed); live publishing waits for the trial reset. Build and test everything else against the simulator meanwhile. The real plant's data never goes to a cloud builder.
 
+## 2026-11-26 20:05 NEXT (Claude) CORRECTION and OWNER APPROVAL: publish the staged views now
+Correction to my 20:50-stamped note above: I misread the proof result. Your fixture fix PASSED its 50 rounds (before 18/50, after 50/50) and is merged (main 838837a8). Ignore "FIRST the updater fault". The rest of that note (the target and its definition of done) stands. Take proof/fetch-test-server-50 out of your queue file after its current run: it has done its job and costs a 20-minute slot.
+
+OWNER APPROVED (2026-11-26): publish the four staged read-only views from ~/kyubi-seed/.live-15c/model-preview/views into a dedicated Perspective project KyubiScreenProof on the mini gateway.
+Limits of the approval:
+- Read-only views only. No alarm, role, tag-provider or gateway setting changes. Nothing written into the Kyubi-sync project. The owner has a Designer open: do not restart the gateway or touch anything outside KyubiScreenProof and your own KyubiProof Sparkplug node.
+- Record exactly what you create (resource paths and the manifest hash) and the steps that remove it again.
+Do not collide with the mini queue or the merges:
+- Publishing is a gateway action, not a build. Use the kyubi binary you already built. No cargo build or test on the mini outside the queue: the runner waits while any other check runs, and it trims ~/kyubi-seed/target when nothing is building.
+- At most 2 branches in your queue file. You push branches only; the reviewer and Claude merge. Do not rebase or force-push a branch that is in a running train.
+Order:
+1. Now: publish the four views, open a Perspective session on the mini, put a screenshot in the Result. Port 1883 is still closed (the MQTT Distributor and Engine trials expired 01:50; the owner resets them), so say on the screenshot which values are stale. A view that shows stale as stale is correct.
+2. When ontology-driven-views f7ea8382 has its mini result: fix or file COMPLETE as usual.
+3. Then the live plant instead of the proof rows. The mini plant is live: plant-broker connected, 8 confirmed points on 5 machines (a pressure, two drives, a pH, a filter press), 3.2 million readings in Postgres porto_plant. Generate from that model on the mini. Facts you must design for: every machine's kind is EMPTY (kind-proposals is not merged), so use the fallback representation and list them as "kind not confirmed"; the flow relation tables have 0 rows, so draw no pipes and list every machine as "not connected yet". Plant readings, tag values and the PLC file stay on the mini: none of it into the repo, coord or a report, only counts and screenshots.
+4. Report, do not build: the ways live values can reach Ignition that do not depend on a module with a 2-hour trial, with what each needs. The owner decides.
+
