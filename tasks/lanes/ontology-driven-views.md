@@ -2,6 +2,29 @@
 
 ## Result on the mini
 
+### Live plant model and proof-screen handoff
+
+The mini generated the plant overview from the active plant mapping bundle (revision 0005). It contains **5 machines, 8 confirmed points, 5 unconfirmed kinds and 0 confirmed connections**. Generation used an isolated, read-only copy of the active mapping and its installed channel catalogue, the ISA-95 hierarchy and the installed ONT-001 representations. The synthetic fixture uses ISA-88. The online plant configuration and mapping were not edited.
+
+The generated plant resources are installed under `KyubiScreenProof/com.inductiveautomation.perspective/views/plant/`. Its separate route is `/data/perspective/client/KyubiScreenProof/plant`. Each machine has the fallback symbol. The overview can show a reading only when its source is bound. No matching device paths were found for these machines under MQTT Engine's Edge Nodes, so the plant view has no configured MQTT node. For this installation the unbound tag subscriptions were removed so an empty path cannot resolve against an unrelated default provider. The readout defaults to No reading. Once a site node is verified, reinstall the generated view with that node as its input. The installed plant view digest is `f4d09e2226360a067ec272114175daadeaabc6707e59991830bfda9edfe90c2d`. The plant manifest digest is `165603a7b092cc90599ae6ad7fff8a39d6165e14604bfba5bd145c482635c37f`. To remove this addition, remove the plant page route and the plant view folder in KyubiScreenProof.
+
+The root route continues to serve the synthetic proof. The revised relation captions use separate incoming and outgoing labels supplied by the Perspective pack and show one fact per line. Its new generated manifest digest is `7b04764ab49f65777f7a6b3be0746b5b62d5673a11c949ddffb0db0ba496491e`.
+
+The accepted synthetic captures below precede the wording edit. The same session shows the coupling and both pipes, the changing tank fill and the timestamped pump and motor traces. The first capture includes 18 samples over 34 seconds for each trace.
+
+![Accepted synthetic overview](ontology-driven-views-proof/connected-a.png)
+
+![Same connected overview ten seconds later](ontology-driven-views-proof/connected-b.png)
+
+#### Live reading delivery options for owner decision
+
+| Path | What the site would need |
+|---|---|
+| Read the site's PostgreSQL readings with a Perspective named query | A Gateway database connection with read-only access, a parameterized latest-reading query for confirmed channel IDs, timestamps and quality, a polling interval, and a licensed Perspective runtime. [Ignition query bindings](https://docs.inductiveautomation.com/docs/8.3/ignition-modules/perspective/working-with-perspective-components/bindings-in-perspective/query-bindings-in-perspective) |
+| Subscribe to an OPC UA source | A site OPC UA server that exposes the points with timestamps and quality, a trusted Gateway OPC connection, read-only credentials, a mapping from confirmed channels to nodes, and the appropriate licensed Gateway modules. [Ignition OPC UA connections](https://www.docs.inductiveautomation.com/docs/8.3/ignition-modules/opc-ua) |
+
+Neither option requires the MQTT Engine or MQTT Distributor trial. Each would require separate site configuration.
+
 ### Connected overview revision
 
 The mini generator read the three declared links from the confirmed store and emitted the order motor, pump, valve, tank. Its generated manifest SHA-256 is `5c9c7cb8d4bc25f2dd2a741c85f23f8653b2560b4b51d6526ee406b1c42cd9fa`. The installed overview, including the proof node path, has SHA-256 `40fd0435b137a643bb2ef9fdd103fa892775d6d5bbd3dddc999371526ad89703`.

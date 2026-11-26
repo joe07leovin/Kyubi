@@ -3,6 +3,14 @@ version = "1.0.0"
 licence = "Apache-2.0"
 description = "Read-only process overview from confirmed machines, signals and relations."
 
+[values]
+feeds_forward = "Feeds"
+feeds_back = "Fed by"
+drives_forward = "Drives"
+drives_back = "Driven by"
+other_forward = "Related to"
+other_back = "Related to"
+
 [views]
 machine_kinds = 1
 process_machines = 1
