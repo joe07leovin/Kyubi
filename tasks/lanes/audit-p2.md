@@ -60,5 +60,5 @@ Limits: service lifetime is independent; Cargo/install capability is still the e
 
 ## Repair — N16 main integration (2026-11-26)
 Cause: both N16 and main appended tests at the same end of front_door_tests.rs; mini could not merge them.
-Changed: retain both the backend_lifecycle module and main's ended helper plus program-file/cross-site tests. Main's independent changes to lib.rs are preserved; no test removed or weakened.
+Changed: retain both the backend_lifecycle module and main's ended helper plus program-file/cross-site tests. Main's independent changes to lib.rs are preserved. All-target Clippy then exposed the old occupied-port fixture lacking its backend owner: start it through Service, assert it survives HTTP bind failure, and shut it down explicitly; no test removed or weakened.
 Integration: origin/main dd0b8be7 merged; scoped fmt/Clippy result filed in inbox/audit.md. Lifecycle runtime, byte-identical document WAL/learned ranges, refusal/cancellation and main's added tests remain mini-only. Held outside the two-slot queue, not mini green.
