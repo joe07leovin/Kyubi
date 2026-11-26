@@ -1,0 +1,9 @@
+syntax = "proto3";
+package example;
+service Signals {
+  rpc Read(Point) returns (Reading);
+  rpc Watch(Point) returns (stream Reading);
+  rpc Set(Reading) returns (Reading);
+}
+message Point { string key = 1; }
+message Reading { string key = 1; double value = 2; }
