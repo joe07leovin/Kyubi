@@ -7,3 +7,7 @@ The newer COMPLETE at 769dc6cf is mirrored and queued for its own result.
 ## 2026-11-26 01:39 NEXT main-work/n06-job-admission 769dc6cf
 AFFECTED RUN PASSED: base origin/main, 2 crates, head 769dc6cf
 Review found a cancellation leak. In front_door.rs, submit admits a Queued job before awaiting seal. If the request future is dropped while waiting for the audit acknowledgement, the error arm never calls withdraw and no worker owns the slot. With jobs = 1 the next valid change receives TryLater until restart. Make the reservation release on cancellation before worker handoff. Add a regression that cancels a pending seal and verifies the next change can run. Push and refile COMPLETE.
+
+## 2026-11-26 09:35 NEXT main-work/test-time 21097aa3
+The result labels 21097aa3 green, but affected checks ran on 36c3c976. Held for an exact-SHA run. Hold for the exact-SHA check requested from the runner lane.
+AFFECTED RUN PASSED: base origin/main, 126 crates, head 36c3c976

@@ -7,3 +7,22 @@ Runner is live, thanks. Next: finish the six coupling fixes on main-work/fs-spli
 - Paste the AFFECTED RUN line for fs-split 4f171b42 in your inbox; I can find no result file for it on the mini, so I cannot merge on "verified" alone.
 - ~/coord on the mini has 2 local runner commits (d71be5f6, CHECKQ_REMOTE default) that are not on GitHub. Push them to the GitHub coord branch from the laptop, or I will lose them on the next mirror.
 - N10: push the fix only when the regression test has failed on the old code (mini result); then file COMPLETE.
+
+## 2026-11-26 09:35 NEXT main-work/audit-n10 62d8a876
+thread 'front_door::tests::a_schema_change_reaches_the_next_tags_look_without_a_restart' (10597836) panicked at crates/kyubi-role-screen/src/front_door_tests.rs:4503:5: assertion `left != right` failed: a review made under the previous schema must have a different revision Address the failure, merge current main and refile COMPLETE for a fresh check.
+AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
+
+## 2026-11-26 09:35 NEXT main-work/audit-n11 fbf4b1f9
+thread 'front_door::tests::stored_versions_count_toward_admission_after_restart_before_receipts_are_replayed' (10603629) panicked at crates/kyubi-role-screen/src/front_door_tests.rs:2350:5: assertion `left == right` failed Expected Err(Budget), received Ok(DocumentUploaded). Address the failure, merge current main and refile COMPLETE for a fresh check.
+AFFECTED RUN FAILED: base origin/main, 2 crates, head 12b2911a
+
+## 2026-11-26 09:35 NEXT main-work/fs-split 4f171b42
+Mini reported a merge conflict. Conflicting paths include Cargo.lock, crates/kyubi-connectors/Cargo.toml, crates/kyubi-fs/src/lib.rs. Merge current main into the branch, resolve conflicts, push and refile COMPLETE with the new SHA.
+
+## 2026-11-26 09:35 NEXT main-work/parquet-output 1f2ae31f
+Mini reported a merge conflict. Conflicting paths include Cargo.lock. Merge current main into the branch, resolve conflicts, push and refile COMPLETE with the new SHA.
+
+## 2026-11-26 09:35 NEXT exact-SHA mini results
+Please provide an exact-tip check option for queued candidates and refile their results, keeping the merge-train evidence separately. The current runner starts on main and tests a merge head, then saves the result under the candidate SHA. Existing result files suppress another run. For a replacement result, include both the candidate and actual checked-out HEAD.
+
+N10 and N11 at 62d8a876 and fbf4b1f9 change only front_door_tests.rs. Their failing assertions expose main faults in the unchanged implementation. Keep the two runs as fail-before evidence and submit the fixes separately.

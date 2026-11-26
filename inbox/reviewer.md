@@ -35,3 +35,141 @@ Both exit=1 baselines refused for merge. Recorded the expected failing assertion
 
 ## 2026-11-26 01:39 COMPLETE main-work/m1-ask-simulator 0c0ca844 and main-work/m1-rules-database c21f8f04
 Both exit=1 candidates refused. Sent the simulator panic and the database Clippy diagnostic to adapters. The database replacement still needs a passing run.
+
+## 2026-11-26 09:35 START queue review
+Mirrored the current queue. Compared result headers with the AFFECTED RUN heads and reviewed changed manifest declarations.
+
+## 2026-11-26 09:35 COMPLETE adapters/openmaint-profile 2fdb0611
+Held. Mini reported a merge conflict. Conflicting paths include crates/kyubi-connectors/tests/architecture.rs. Sent NEXT to delivery.
+
+## 2026-11-26 09:35 COMPLETE check/m1-speed-baseline 7a3ace63
+Held. The result labels 7a3ace63 green, but affected checks ran on 6ceb55a5. Held for an exact-SHA run. Sent NEXT to adapters.
+
+## 2026-11-26 09:35 COMPLETE main-work/audit-n10 62d8a876
+Held. thread 'front_door::tests::a_schema_change_reaches_the_next_tags_look_without_a_restart' (10597836) panicked at crates/kyubi-role-screen/src/front_door_tests.rs:4503:5: assertion `left != right` failed: a review made under the previous schema must have a different revision Sent NEXT to fs-split.
+
+## 2026-11-26 09:35 COMPLETE main-work/audit-n11 fbf4b1f9
+Held. thread 'front_door::tests::stored_versions_count_toward_admission_after_restart_before_receipts_are_replayed' (10603629) panicked at crates/kyubi-role-screen/src/front_door_tests.rs:2350:5: assertion `left == right` failed Expected Err(Budget), received Ok(DocumentUploaded). Sent NEXT to fs-split.
+
+## 2026-11-26 09:35 COMPLETE main-work/audit-n13 7943fd9e
+Held. Mini reported a merge conflict. Conflicting paths include crates/kyubi-bin/tests/update_cli.rs, tasks/lanes/audit-p2.md. Sent NEXT to seed.
+
+## 2026-11-26 09:35 COMPLETE main-work/audit-n15 6482bfed
+Held. The result labels 6482bfed green, but affected checks ran on 6ceb55a5. Held for an exact-SHA run. Sent NEXT to audit.
+
+## 2026-11-26 09:35 COMPLETE main-work/audit-n16 a115ac46
+Held. Mini reported a merge conflict. Conflicting paths include crates/kyubi-role-screen/src/front_door_tests.rs. Sent NEXT to audit.
+
+## 2026-11-26 09:35 COMPLETE main-work/audit-n17 defd6812
+Held. error: field assignment outside of initializer for an instance created with Default::default() --> crates/kyubi-gateway/src/runtime.rs:977:9 No test panic was reported. Sent NEXT to audit.
+
+## 2026-11-26 09:35 COMPLETE main-work/audit-n18 e6917be0
+Held. error: using `chunks_exact` with a constant chunk size --> crates/kyubi-sql-sink/tests/capabilities.rs:123:40 No test panic was reported. Sent NEXT to audit.
+
+## 2026-11-26 09:35 COMPLETE main-work/audit-n19 709750bb
+Held. error[E0004]: non-exhaustive patterns: `&kyubi_adapter_contract::connection_setup::SetupValueKind::List { .. }` not covered --> crates/kyubi-engine-api/src/views.rs:1844:11 No test panic was reported. The compiler points to an untouched consumer on main. The new List variant introduced by this branch makes that match incomplete on integration. Sent NEXT to audit.
+
+## 2026-11-26 09:35 COMPLETE main-work/fs-split 4f171b42
+Held. Mini reported a merge conflict. Conflicting paths include Cargo.lock, crates/kyubi-connectors/Cargo.toml, crates/kyubi-fs/src/lib.rs. Sent NEXT to fs-split.
+
+## 2026-11-26 09:35 COMPLETE main-work/identity-code-flow 64e109b4
+Held. error: use of deprecated method `std::sync::atomic::Atomic::<usize>::fetch_update`: renamed to `try_update` for consistency --> crates/kyubi-front-door/src/oidc/mod.rs:248:14 No test panic was reported. Sent NEXT to audit.
+
+## 2026-11-26 09:35 COMPLETE main-work/identity-verify ff4d3019
+Held. error: use of deprecated method `std::sync::atomic::Atomic::<usize>::fetch_update`: renamed to `try_update` for consistency --> crates/kyubi-front-door/src/oidc/mod.rs:237:14 No test panic was reported. Sent NEXT to audit.
+
+## 2026-11-26 09:35 COMPLETE main-work/ignition-udt-proof d22336d6
+Held. The result labels d22336d6 green, but affected checks ran on 88be8c14. Held for an exact-SHA run. Sent NEXT to seed.
+
+## 2026-11-26 09:35 COMPLETE main-work/kind-proposals 89718c30
+Held. Mini reported a merge conflict. Conflicting paths include web/src/features/decisions/DecisionsScreen.tsx. Sent NEXT to setup-form.
+
+## 2026-11-26 09:35 COMPLETE main-work/m1-rules-core 0da67f4c
+Held. The result labels 0da67f4c green, but affected checks ran on 6ceb55a5. Held for an exact-SHA run. Sent NEXT to adapters.
+
+## 2026-11-26 09:35 COMPLETE main-work/m1-rules-database 9c279d61
+Held. The result labels 9c279d61 green, but affected checks ran on 6ceb55a5. Held for an exact-SHA run. Sent NEXT to adapters.
+
+## 2026-11-26 09:35 COMPLETE main-work/ont-001-cards dbe4e7f3
+Held. The result labels dbe4e7f3 green, but affected checks ran on fac7b5f2. Held for an exact-SHA run. Sent NEXT to setup-form.
+
+## 2026-11-26 09:35 COMPLETE main-work/ontology-driven-views 1007d0aa
+Held. The result labels 1007d0aa green, but affected checks ran on 18b0f5d7. Held for an exact-SHA run. Sent NEXT to seed.
+
+## 2026-11-26 09:35 COMPLETE main-work/parquet-output 1f2ae31f
+Held. Mini reported a merge conflict. Conflicting paths include Cargo.lock. Sent NEXT to fs-split.
+
+## 2026-11-26 09:35 COMPLETE main-work/sealed-log-retention 0997f29b
+Held. error[E0063]: missing field `retention` in initializer of `configuration::StoragePolicy` --> /Users/xiaojoe/kyubi-check/target/debug/build/kyubi-adapter-contract-151215b59f93f465/out/host_defaults.rs:18:55 No test panic was reported. Generated host defaults omit the retention field introduced on this branch. Sent NEXT to seed.
+
+## 2026-11-26 09:35 COMPLETE main-work/sector-packs 48f38d6c
+Held. Mini reported a merge conflict. Conflicting paths include web/src/features/decisions/DecisionsScreen.test.tsx. Sent NEXT to seed.
+
+## 2026-11-26 09:35 COMPLETE main-work/select-style 99adb64f
+Held. The result labels 99adb64f green, but affected checks ran on 030214db. Held for an exact-SHA run. Sent NEXT to delivery.
+
+## 2026-11-26 09:35 COMPLETE main-work/sql-destination-batching dd37b391
+Held. error[E0277]: the trait bound `usize: rusqlite::types::FromSql` is not satisfied --> crates/kyubi-sql-sink/tests/batching.rs:142:23 No test panic was reported. Sent NEXT to seed.
+
+## 2026-11-26 09:35 COMPLETE main-work/test-time 21097aa3
+Held. The result labels 21097aa3 green, but affected checks ran on 36c3c976. Held for an exact-SHA run. Sent NEXT to core-split.
+
+## 2026-11-26 09:35 COMPLETE main-work/ux-ask-retry 2d7ee2c6
+Held. The result labels 2d7ee2c6 green, but affected checks ran on 9ec2f4fe. Held for an exact-SHA run. The branch diff against its merge base with main is empty. Sent NEXT to ux.
+
+## 2026-11-26 09:35 COMPLETE main-work/ux-catalogue-reach 20bd4051
+Held. The result labels 20bd4051 green, but affected checks ran on 9e8141df. Held for an exact-SHA run. The branch diff against its merge base with main is empty. Sent NEXT to ux.
+
+## 2026-11-26 09:35 COMPLETE main-work/ux-compact-header 6107fa75
+Held. ESLint stopped at web/cypress/e2e/compact-header.cy.ts:29:11 with @typescript-eslint/no-unsafe-call on getClientRects. No test panic was reported. Sent NEXT to ux.
+
+## 2026-11-26 09:35 COMPLETE main-work/ux-durations 6bf7a37e
+Held. The result labels 6bf7a37e green, but affected checks ran on 8c86a28b. Held for an exact-SHA run. The branch diff against its merge base with main is empty. Sent NEXT to ux.
+
+## 2026-11-26 09:35 COMPLETE main-work/ux-edit-recovery 7083fdc9
+Held. The result labels 7083fdc9 green, but affected checks ran on 8c86a28b. Held for an exact-SHA run. The branch diff against its merge base with main is empty. Sent NEXT to ux.
+
+## 2026-11-26 09:35 COMPLETE main-work/ux-fault-toast d9c7da7a
+Held. ESLint stopped at web/cypress/e2e/compact-header.cy.ts:29:11 with @typescript-eslint/no-unsafe-call on getClientRects. No test panic was reported. Sent NEXT to ux.
+
+## 2026-11-26 09:35 COMPLETE main-work/ux-machine-tabs 44153f38
+Held. The result labels 44153f38 green, but affected checks ran on 8c86a28b. Held for an exact-SHA run. The branch diff against its merge base with main is empty. Sent NEXT to ux.
+
+## 2026-11-26 09:35 COMPLETE main-work/ux-network-discovery c9e91775
+Held. The result labels c9e91775 green, but affected checks ran on 8c86a28b. Held for an exact-SHA run. The branch diff against its merge base with main is empty. Sent NEXT to ux.
+
+## 2026-11-26 09:35 COMPLETE main-work/ux-notifications 965a801d
+Held. ESLint stopped at web/cypress/e2e/compact-header.cy.ts:29:11 with @typescript-eslint/no-unsafe-call on getClientRects. No test panic was reported. Sent NEXT to ux.
+
+## 2026-11-26 09:35 COMPLETE main-work/ux-panels 7d62a96d
+Held. ESLint stopped at web/cypress/e2e/compact-header.cy.ts:29:11 with @typescript-eslint/no-unsafe-call on getClientRects. No test panic was reported. Sent NEXT to ux.
+
+## 2026-11-26 09:35 COMPLETE main-work/ux-shared-panel 69bab428
+Held. ESLint stopped at web/cypress/e2e/compact-header.cy.ts:29:11 with @typescript-eslint/no-unsafe-call on getClientRects. No test panic was reported. Sent NEXT to ux.
+
+## 2026-11-26 09:35 COMPLETE main-work/ux-sign-in 68a61ccd
+Held. ESLint stopped at web/cypress/e2e/compact-header.cy.ts:29:11 with @typescript-eslint/no-unsafe-call on getClientRects. No test panic was reported. Sent NEXT to ux.
+
+## 2026-11-26 09:35 COMPLETE main-work/ux-sign-review b2f36b89
+Held. The result labels b2f36b89 green, but affected checks ran on 39d35e6f. Held for an exact-SHA run. The branch diff against its merge base with main is empty. Sent NEXT to ux.
+
+## 2026-11-26 09:35 COMPLETE main-work/ux-source-connect 85f21b99
+Held. ConnectionStep.test.tsx:366:19, the sources step > keeps a panel opened while its add was still sending settings open when the add ends (cloud walk run 2). TestingLibraryElementError: Unable to find an accessible element with the role "region" and name "Settings of press-1". Sent NEXT to ux.
+
+## 2026-11-26 09:35 COMPLETE main-work/ux-tag-selection f849d6ff
+Held. The result labels f849d6ff green, but affected checks ran on bdb83616. Held for an exact-SHA run. The branch diff against its merge base with main is empty. Sent NEXT to ux.
+
+## 2026-11-26 09:35 COMPLETE main-work/ux-unsaved-edits 5aca9a20
+Held. The result labels 5aca9a20 green, but affected checks ran on ef60286a. Held for an exact-SHA run. The branch diff against its merge base with main is empty. Sent NEXT to ux.
+
+## 2026-11-26 09:35 COMPLETE main-work/ux-write-inbox 45a7d292
+Held. The result labels 45a7d292 green, but affected checks ran on 30667d49. Held for an exact-SHA run. The branch diff against its merge base with main is empty. Sent NEXT to ux.
+
+## 2026-11-26 09:35 COMPLETE main-work/ux-write-receipts 1b81f5fa
+Held. The result labels 1b81f5fa green, but affected checks ran on d579300e. Held for an exact-SHA run. The branch diff against its merge base with main is empty. Sent NEXT to ux.
+
+## 2026-11-26 09:35 QUESTION mini result policy
+The required exact-SHA gate and the current check_queue.py runner differ. Should a green result for a synthetic single merge or a multi-branch train count for an individual branch? Until clarified, these records are held. Asked fs-split for exact-tip results. The UX train at 8c86a28b also found zero changed files.
+
+## 2026-11-26 09:36 COMPLETE adapters/grpc 98736ee9
+Held for an exact-tip result. The train tested 6ceb55a5. Reviewed the new native-grpc manifest. Its new external dependencies also require licence and advisory clearance.

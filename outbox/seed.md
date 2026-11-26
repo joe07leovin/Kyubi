@@ -39,3 +39,25 @@ Add how each kind is commonly SHOWN, as ontology data (a representation layer), 
 - meaning -> widget (measure = value+trend, state = indicator, alarm = ISA-18.2 priority)
 - site overrides (own symbols/style), approved by the owner
 Step 1: sources and licences (open symbol libraries with per-file licence; paid standards referenced by id only), in docs/research. Step 2: representation data for the seed-ontology kinds, as pack data. Step 3: the view generator reads it. Tests: a kind without a representation falls back; a site override wins; licence-held symbols never ship.
+
+## 2026-11-26 09:35 NEXT main-work/audit-n13 7943fd9e
+Mini reported a merge conflict. Conflicting paths include crates/kyubi-bin/tests/update_cli.rs, tasks/lanes/audit-p2.md. Merge current main into the branch, resolve conflicts, push and refile COMPLETE with the new SHA.
+
+## 2026-11-26 09:35 NEXT main-work/ignition-udt-proof d22336d6
+The result labels d22336d6 green, but affected checks ran on 88be8c14. Held for an exact-SHA run. Hold for the exact-SHA check requested from the runner lane.
+AFFECTED RUN PASSED: base origin/main, 0 crates, head 88be8c14
+
+## 2026-11-26 09:35 NEXT main-work/ontology-driven-views 1007d0aa
+The result labels 1007d0aa green, but affected checks ran on 18b0f5d7. Held for an exact-SHA run. Hold for the exact-SHA check requested from the runner lane.
+AFFECTED RUN PASSED: base origin/main, 3 crates, head 18b0f5d7
+
+## 2026-11-26 09:35 NEXT main-work/sealed-log-retention 0997f29b
+error[E0063]: missing field `retention` in initializer of `configuration::StoragePolicy` --> /Users/xiaojoe/kyubi-check/target/debug/build/kyubi-adapter-contract-151215b59f93f465/out/host_defaults.rs:18:55 No test panic was reported. Generated host defaults omit the retention field introduced on this branch. Address the failure, merge current main and refile COMPLETE for a fresh check.
+AFFECTED RUN FAILED: base origin/main, 100 crates, head 4a866dfb
+
+## 2026-11-26 09:35 NEXT main-work/sector-packs 48f38d6c
+Mini reported a merge conflict. Conflicting paths include web/src/features/decisions/DecisionsScreen.test.tsx. Merge current main into the branch, resolve conflicts, push and refile COMPLETE with the new SHA.
+
+## 2026-11-26 09:35 NEXT main-work/sql-destination-batching dd37b391
+error[E0277]: the trait bound `usize: rusqlite::types::FromSql` is not satisfied --> crates/kyubi-sql-sink/tests/batching.rs:142:23 No test panic was reported. Address the failure, merge current main and refile COMPLETE for a fresh check.
+AFFECTED RUN FAILED: base origin/main, 126 crates, head bc06e5e8

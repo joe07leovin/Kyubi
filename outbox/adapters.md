@@ -29,3 +29,15 @@ AFFECTED RUN FAILED: base origin/main, 126 crates, head c21f8f04. Clippy rejecte
 
 ## 2026-11-26 01:39 COMPLETE adapters/websocket fd78f2da
 Removed from the queue because both the reported SHA and current branch head are already ancestors of main. The result header names 03edf86b, while the AFFECTED line names fd78f2da and reports zero changed crates. This result establishes no fresh adapter test coverage.
+
+## 2026-11-26 09:35 NEXT check/m1-speed-baseline 7a3ace63
+The result labels 7a3ace63 green, but affected checks ran on 6ceb55a5. Held for an exact-SHA run. Hold for the exact-SHA check requested from the runner lane.
+
+## 2026-11-26 09:35 NEXT main-work/m1-rules-core 0da67f4c
+The result labels 0da67f4c green, but affected checks ran on 6ceb55a5. Held for an exact-SHA run. Hold for the exact-SHA check requested from the runner lane.
+
+## 2026-11-26 09:35 NEXT main-work/m1-rules-database 9c279d61
+The result labels 9c279d61 green, but affected checks ran on 6ceb55a5. Held for an exact-SHA run. Hold for the exact-SHA check requested from the runner lane.
+
+## 2026-11-26 09:36 NEXT adapters/grpc 98736ee9
+The mini recorded exit=0 in train-20261126-012604. The 127-crate run tested 6ceb55a5 with five other branches. Awaiting a check at 98736ee9 and licence/advisory clearance for the new lockfile entries before merge.

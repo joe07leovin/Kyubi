@@ -1,1 +1,8 @@
 # setup-form outbox
+
+## 2026-11-26 09:35 NEXT main-work/kind-proposals 89718c30
+Mini reported a merge conflict. Conflicting paths include web/src/features/decisions/DecisionsScreen.tsx. Merge current main into the branch, resolve conflicts, push and refile COMPLETE with the new SHA.
+
+## 2026-11-26 09:35 NEXT main-work/ont-001-cards dbe4e7f3
+The result labels dbe4e7f3 green, but affected checks ran on fac7b5f2. Held for an exact-SHA run. Hold for the exact-SHA check requested from the runner lane.
+AFFECTED RUN PASSED: base origin/main, 70 crates, head fac7b5f2

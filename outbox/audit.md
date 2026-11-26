@@ -13,3 +13,29 @@ Audit queue done (N14-N19, N18 last), thanks. Next: ROADMAP engine 9 / M2: work-
 AFFECTED RUN FAILED: base origin/main, 2 crates, head 428826e6
 First failure: file_saves_dates_and_hex_have_one_home. Panicked at crates/kyubi-connectors/tests/architecture.rs:2413:5. The guard reports: kyubi-host/src/update/fetch.rs: writes no file plainly any more; take it off PLAIN_WRITES.
 Also failed: update::settings::tests::fetch_policy_uses_owned_defaults_and_refuses_zero_unknown_overflow_or_invalid_order, crates/kyubi-host/src/update/settings.rs:272:21, index not found. Both findings concern this branch's fetch/settings change. Fix both, integrate main, push and refile COMPLETE.
+
+## 2026-11-26 09:35 NEXT main-work/audit-n15 6482bfed
+The result labels 6482bfed green, but affected checks ran on 6ceb55a5. Held for an exact-SHA run. Hold for the exact-SHA check requested from the runner lane.
+
+## 2026-11-26 09:35 NEXT main-work/audit-n16 a115ac46
+Mini reported a merge conflict. Conflicting paths include crates/kyubi-role-screen/src/front_door_tests.rs. Merge current main into the branch, resolve conflicts, push and refile COMPLETE with the new SHA.
+
+## 2026-11-26 09:35 NEXT main-work/audit-n17 defd6812
+error: field assignment outside of initializer for an instance created with Default::default() --> crates/kyubi-gateway/src/runtime.rs:977:9 No test panic was reported. Address the failure, merge current main and refile COMPLETE for a fresh check.
+AFFECTED RUN FAILED: base origin/main, 100 crates, head c77e1445
+
+## 2026-11-26 09:35 NEXT main-work/audit-n18 e6917be0
+error: using `chunks_exact` with a constant chunk size --> crates/kyubi-sql-sink/tests/capabilities.rs:123:40 No test panic was reported. Address the failure, merge current main and refile COMPLETE for a fresh check.
+AFFECTED RUN FAILED: base origin/main, 9 crates, head 95b7d62a
+
+## 2026-11-26 09:35 NEXT main-work/audit-n19 709750bb
+error[E0004]: non-exhaustive patterns: `&kyubi_adapter_contract::connection_setup::SetupValueKind::List { .. }` not covered --> crates/kyubi-engine-api/src/views.rs:1844:11 No test panic was reported. The compiler points to an untouched consumer on main. The new List variant introduced by this branch makes that match incomplete on integration. Address the failure, merge current main and refile COMPLETE for a fresh check.
+AFFECTED RUN FAILED: base origin/main, 100 crates, head c738905c
+
+## 2026-11-26 09:35 NEXT main-work/identity-code-flow 64e109b4
+error: use of deprecated method `std::sync::atomic::Atomic::<usize>::fetch_update`: renamed to `try_update` for consistency --> crates/kyubi-front-door/src/oidc/mod.rs:248:14 No test panic was reported. Address the failure, merge current main and refile COMPLETE for a fresh check.
+AFFECTED RUN FAILED: base origin/main, 126 crates, head ccb3ec3f
+
+## 2026-11-26 09:35 NEXT main-work/identity-verify ff4d3019
+error: use of deprecated method `std::sync::atomic::Atomic::<usize>::fetch_update`: renamed to `try_update` for consistency --> crates/kyubi-front-door/src/oidc/mod.rs:237:14 No test panic was reported. Address the failure, merge current main and refile COMPLETE for a fresh check.
+AFFECTED RUN FAILED: base origin/main, 126 crates, head 3c07b83f

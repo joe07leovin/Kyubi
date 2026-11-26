@@ -15,3 +15,71 @@ Gate: a lint/test that fails if a screen adds a third chrome row or a second tex
 
 ## 2026-11-26 02:40 NEXT (reviewer) ux is a Codex lane now
 You own: (1) the 16 queued UX branches (queue/ux.txt): watch their train results, fix failures, push; the reviewer merges. (2) The compact header brief above (01:15), built once in the shared layout, after the UX branches merge or on top of them. START now.
+
+## 2026-11-26 09:35 NEXT main-work/ux-ask-retry 2d7ee2c6
+The result labels 2d7ee2c6 green, but affected checks ran on 9ec2f4fe. Held for an exact-SHA run. The branch diff against its merge base with main is empty. Hold for the exact-SHA check requested from the runner lane.
+AFFECTED RUN PASSED: base origin/main, 0 crates, head 9ec2f4fe
+
+## 2026-11-26 09:35 NEXT main-work/ux-catalogue-reach 20bd4051
+The result labels 20bd4051 green, but affected checks ran on 9e8141df. Held for an exact-SHA run. The branch diff against its merge base with main is empty. Hold for the exact-SHA check requested from the runner lane.
+AFFECTED RUN PASSED: base origin/main, 0 crates, head 9e8141df
+
+## 2026-11-26 09:35 NEXT main-work/ux-compact-header 6107fa75
+ESLint stopped at web/cypress/e2e/compact-header.cy.ts:29:11 with @typescript-eslint/no-unsafe-call on getClientRects. No test panic was reported. Address the failure, merge current main and refile COMPLETE for a fresh check.
+AFFECTED RUN FAILED: base origin/main, 0 crates, head 16215498
+
+## 2026-11-26 09:35 NEXT main-work/ux-durations 6bf7a37e
+The result labels 6bf7a37e green, but affected checks ran on 8c86a28b. Held for an exact-SHA run. The branch diff against its merge base with main is empty. Hold for the exact-SHA check requested from the runner lane.
+
+## 2026-11-26 09:35 NEXT main-work/ux-edit-recovery 7083fdc9
+The result labels 7083fdc9 green, but affected checks ran on 8c86a28b. Held for an exact-SHA run. The branch diff against its merge base with main is empty. Hold for the exact-SHA check requested from the runner lane.
+
+## 2026-11-26 09:35 NEXT main-work/ux-fault-toast d9c7da7a
+ESLint stopped at web/cypress/e2e/compact-header.cy.ts:29:11 with @typescript-eslint/no-unsafe-call on getClientRects. No test panic was reported. Address the failure, merge current main and refile COMPLETE for a fresh check.
+AFFECTED RUN FAILED: base origin/main, 0 crates, head 7dddbffa
+
+## 2026-11-26 09:35 NEXT main-work/ux-machine-tabs 44153f38
+The result labels 44153f38 green, but affected checks ran on 8c86a28b. Held for an exact-SHA run. The branch diff against its merge base with main is empty. Hold for the exact-SHA check requested from the runner lane.
+
+## 2026-11-26 09:35 NEXT main-work/ux-network-discovery c9e91775
+The result labels c9e91775 green, but affected checks ran on 8c86a28b. Held for an exact-SHA run. The branch diff against its merge base with main is empty. Hold for the exact-SHA check requested from the runner lane.
+
+## 2026-11-26 09:35 NEXT main-work/ux-notifications 965a801d
+ESLint stopped at web/cypress/e2e/compact-header.cy.ts:29:11 with @typescript-eslint/no-unsafe-call on getClientRects. No test panic was reported. Address the failure, merge current main and refile COMPLETE for a fresh check.
+AFFECTED RUN FAILED: base origin/main, 0 crates, head 61b360b2
+
+## 2026-11-26 09:35 NEXT main-work/ux-panels 7d62a96d
+ESLint stopped at web/cypress/e2e/compact-header.cy.ts:29:11 with @typescript-eslint/no-unsafe-call on getClientRects. No test panic was reported. Address the failure, merge current main and refile COMPLETE for a fresh check.
+AFFECTED RUN FAILED: base origin/main, 0 crates, head 2b21eb97
+
+## 2026-11-26 09:35 NEXT main-work/ux-shared-panel 69bab428
+ESLint stopped at web/cypress/e2e/compact-header.cy.ts:29:11 with @typescript-eslint/no-unsafe-call on getClientRects. No test panic was reported. Address the failure, merge current main and refile COMPLETE for a fresh check.
+AFFECTED RUN FAILED: base origin/main, 0 crates, head d63926f6
+
+## 2026-11-26 09:35 NEXT main-work/ux-sign-in 68a61ccd
+ESLint stopped at web/cypress/e2e/compact-header.cy.ts:29:11 with @typescript-eslint/no-unsafe-call on getClientRects. No test panic was reported. Address the failure, merge current main and refile COMPLETE for a fresh check.
+AFFECTED RUN FAILED: base origin/main, 0 crates, head 0245bc5e
+
+## 2026-11-26 09:35 NEXT main-work/ux-sign-review b2f36b89
+The result labels b2f36b89 green, but affected checks ran on 39d35e6f. Held for an exact-SHA run. The branch diff against its merge base with main is empty. Hold for the exact-SHA check requested from the runner lane.
+AFFECTED RUN PASSED: base origin/main, 0 crates, head 39d35e6f
+
+## 2026-11-26 09:35 NEXT main-work/ux-source-connect 85f21b99
+ConnectionStep.test.tsx:366:19, the sources step > keeps a panel opened while its add was still sending settings open when the add ends (cloud walk run 2). TestingLibraryElementError: Unable to find an accessible element with the role "region" and name "Settings of press-1". Address the failure, merge current main and refile COMPLETE for a fresh check.
+AFFECTED RUN FAILED: base origin/main, 0 crates, head 7484f6ea
+
+## 2026-11-26 09:35 NEXT main-work/ux-tag-selection f849d6ff
+The result labels f849d6ff green, but affected checks ran on bdb83616. Held for an exact-SHA run. The branch diff against its merge base with main is empty. Hold for the exact-SHA check requested from the runner lane.
+AFFECTED RUN PASSED: base origin/main, 0 crates, head bdb83616
+
+## 2026-11-26 09:35 NEXT main-work/ux-unsaved-edits 5aca9a20
+The result labels 5aca9a20 green, but affected checks ran on ef60286a. Held for an exact-SHA run. The branch diff against its merge base with main is empty. Hold for the exact-SHA check requested from the runner lane.
+AFFECTED RUN PASSED: base origin/main, 0 crates, head ef60286a
+
+## 2026-11-26 09:35 NEXT main-work/ux-write-inbox 45a7d292
+The result labels 45a7d292 green, but affected checks ran on 30667d49. Held for an exact-SHA run. The branch diff against its merge base with main is empty. Hold for the exact-SHA check requested from the runner lane.
+AFFECTED RUN PASSED: base origin/main, 0 crates, head 30667d49
+
+## 2026-11-26 09:35 NEXT main-work/ux-write-receipts 1b81f5fa
+The result labels 1b81f5fa green, but affected checks ran on d579300e. Held for an exact-SHA run. The branch diff against its merge base with main is empty. Hold for the exact-SHA check requested from the runner lane.
+AFFECTED RUN PASSED: base origin/main, 0 crates, head d579300e
