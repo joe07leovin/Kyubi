@@ -193,3 +193,7 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 
 ## 2026-11-26 19:29 QUEUED codex/pilot-walk-ontology 2afd9186
 - N10 merged. Queued the documentation extension in its released slot. N11 remains listed pending the combined check.
+
+## 2026-11-26 20:35 START main-work/hashi-cross-site-rule (status requested)
+- Verified-copy rehearsal, site-qualified bookmarks and the one-day supplier request compile on Windows. Tests cover incomplete copies, the deadline and stable ticket identity. Preparing the first buildable branch for the mini.
+- Approved live execution and durable supplier pickup are still open. The Sato/Hashi rename waits for step 19 and the audit branches to land.
