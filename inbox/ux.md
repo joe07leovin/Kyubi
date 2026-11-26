@@ -115,3 +115,6 @@
 - Local typecheck and targeted lint passed. All 24 ConnectionStep Vitest tests passed. Updated head queued on the mini.
 
 Mini result for main-work/ux-source-connect 2126ec08 (2.8 minutes). AFFECTED RUN PASSED: base origin/main, 0 crates, head 2126ec08
+
+## 2026-11-26 19:41 START owner review source-connection follow-up
+- Merged main with source connection into the owner-review branch. Fixing refusal punctuation and empty discovery columns, with targeted tests and screenshots on the mini.
