@@ -157,3 +157,9 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 - Merged main 8e93fe7b. The dictionary loader and ONT-001 now agree on the generic field that failed the last mini run. The conflicting test file retains the mapping-cache and main job tests.
 - Windows workspace formatting passed. Clippy passed for all targets in both touched crates; the subsequent main merge changed only web and design files. The old-code schema revision failure remains recorded above.
 - Queued on the mini for a fresh result.
+
+## 2026-11-26 COMPLETE main-work/audit-n11 f5d39a93
+- The old-code mini run for fbf4b1f9 accepted a second document after restart instead of returning Budget (AFFECTED RUN FAILED: base origin/main, 2 crates, head 12b2911a).
+- Apply persisted count and encrypted byte quotas under one admission lock. Scans retain directory positions, bound each batch, and open each watched input when consumed. Receipt processing keeps the oldest version for each selected name.
+- Added coverage for a reopened full store, exact byte limits, many files across refreshes, growth after discovery, a stalled parser, and receipt fairness. Includes main 8e93fe7b. Workspace formatting and Windows Clippy for all targets of both changed crates passed.
+- Queued on the mini. The two active candidates are N10 and N11.
