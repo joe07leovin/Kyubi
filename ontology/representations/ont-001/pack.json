@@ -1,0 +1,592 @@
+{
+  "id": "ont-001",
+  "kinds": {
+    "access-nozzle": {
+      "parent": "nozzle"
+    },
+    "agglomerator": {
+      "parent": "process-equipment"
+    },
+    "agitator": {
+      "parent": "process-equipment",
+      "parts": [
+        "agitator-rotor"
+      ]
+    },
+    "agitator-rotor": {},
+    "air-cooling-system": {
+      "parent": "heat-exchanger",
+      "parts": [
+        "heat-exchanger-rotor"
+      ]
+    },
+    "air-ejector": {
+      "parent": "compressor"
+    },
+    "alternating-current-generator": {
+      "parent": "electric-generator"
+    },
+    "alternating-current-motor": {
+      "parent": "motor"
+    },
+    "alternating-current-motor-as-component": {
+      "parent": "motor-as-component"
+    },
+    "axial-blower": {
+      "parent": "blower"
+    },
+    "axial-compressor": {
+      "parent": "compressor"
+    },
+    "axial-fan": {
+      "parent": "fan"
+    },
+    "batch-weigher": {
+      "parent": "weigher"
+    },
+    "blower": {
+      "parent": "process-equipment"
+    },
+    "boiler": {
+      "parent": "vessel"
+    },
+    "briquetting-roller": {},
+    "burner": {
+      "parent": "process-equipment"
+    },
+    "centrifugal-blower": {
+      "parent": "blower"
+    },
+    "centrifugal-compressor": {
+      "parent": "compressor"
+    },
+    "centrifugal-pump": {
+      "parent": "pump"
+    },
+    "centrifuge": {
+      "parent": "process-equipment"
+    },
+    "chamber": {},
+    "chamber-owner": {
+      "parts": [
+        "chamber"
+      ]
+    },
+    "chimney": {
+      "parent": "waste-gas-emitter"
+    },
+    "column-internals-arrangement": {},
+    "column-packings-arrangement": {
+      "parent": "column-internals-arrangement"
+    },
+    "column-section": {
+      "parts": [
+        "column-internals-arrangement"
+      ]
+    },
+    "column-trays-arrangement": {
+      "parent": "column-internals-arrangement"
+    },
+    "combustion-engine": {
+      "parent": "motor"
+    },
+    "combustion-engine-as-component": {
+      "parent": "motor-as-component"
+    },
+    "compressor": {
+      "parent": "process-equipment"
+    },
+    "continuous-weigher": {
+      "parent": "weigher"
+    },
+    "controller": {},
+    "convection-dryer": {
+      "parent": "dryer"
+    },
+    "conveyor": {
+      "parent": "stationary-transport-system"
+    },
+    "cooling-tower": {
+      "parent": "process-equipment"
+    },
+    "cooling-tower-rotor": {},
+    "crusher": {
+      "parent": "mill",
+      "parts": [
+        "crusher-element"
+      ]
+    },
+    "crusher-element": {},
+    "crystallizer": {
+      "parent": "vessel"
+    },
+    "direct-current-generator": {
+      "parent": "electric-generator"
+    },
+    "direct-current-motor": {
+      "parent": "motor"
+    },
+    "direct-current-motor-as-component": {
+      "parent": "motor-as-component"
+    },
+    "displacer": {},
+    "dry-cooling-tower": {
+      "parent": "cooling-tower"
+    },
+    "dryer": {
+      "parent": "process-equipment"
+    },
+    "drying-chamber": {},
+    "ejector-pump": {
+      "parent": "pump"
+    },
+    "electric-generator": {
+      "parent": "process-equipment"
+    },
+    "electric-heater": {
+      "parent": "heater"
+    },
+    "electrical-separator": {
+      "parent": "separator"
+    },
+    "equipment-vent": {
+      "parent": "vent"
+    },
+    "extruder": {
+      "parent": "process-equipment"
+    },
+    "fan": {
+      "parent": "process-equipment"
+    },
+    "feeder": {
+      "parent": "process-equipment"
+    },
+    "filter": {
+      "parent": "process-equipment"
+    },
+    "filter-unit": {},
+    "filtering-centrifuge": {
+      "parent": "centrifuge",
+      "parts": [
+        "filtering-centrifuge-drum"
+      ]
+    },
+    "filtering-centrifuge-drum": {},
+    "flare": {
+      "parent": "waste-gas-emitter"
+    },
+    "forklift-truck": {
+      "parent": "mobile-transport-system"
+    },
+    "furnace": {
+      "parent": "heater"
+    },
+    "gas-filter": {
+      "parent": "filter"
+    },
+    "gas-turbine": {
+      "parent": "turbine"
+    },
+    "gear-box": {},
+    "gravitational-separator": {
+      "parent": "separator"
+    },
+    "grinder": {
+      "parent": "mill",
+      "parts": [
+        "grinding-element"
+      ]
+    },
+    "grinding-element": {},
+    "heat-exchanger": {
+      "parent": "process-equipment"
+    },
+    "heat-exchanger-rotor": {},
+    "heated-surface-dryer": {
+      "parent": "dryer"
+    },
+    "heater": {
+      "parent": "process-equipment"
+    },
+    "impeller": {},
+    "instrument-nozzle": {
+      "parent": "nozzle"
+    },
+    "kneader": {
+      "parent": "mixer"
+    },
+    "lift": {
+      "parent": "stationary-transport-system"
+    },
+    "liquid-filter": {
+      "parent": "filter"
+    },
+    "loading-unloading-system": {
+      "parent": "stationary-transport-system"
+    },
+    "machinery-equipment": {},
+    "mechanical-separator": {
+      "parent": "separator"
+    },
+    "mill": {
+      "parent": "process-equipment"
+    },
+    "mixer": {
+      "parent": "process-equipment",
+      "parts": [
+        "mixing-element-assembly"
+      ]
+    },
+    "mixing-element-assembly": {},
+    "mobile-transport-system": {
+      "parent": "process-equipment"
+    },
+    "motor": {
+      "first": [
+        "state",
+        "speed",
+        "electric-current",
+        "power"
+      ],
+      "parent": "process-equipment"
+    },
+    "motor-as-component": {
+      "parent": "transmission-driver"
+    },
+    "mount": {},
+    "nozzle": {},
+    "nozzle-owner": {
+      "parts": [
+        "nozzle"
+      ]
+    },
+    "packaging-system": {
+      "parent": "process-equipment"
+    },
+    "pelletizer-disc": {},
+    "plate-heat-exchanger": {
+      "parent": "heat-exchanger"
+    },
+    "pressure-vessel": {
+      "parent": "vessel"
+    },
+    "process-column": {
+      "parent": "process-equipment",
+      "parts": [
+        "sub-tagged-column-section"
+      ]
+    },
+    "process-equipment": {
+      "parts": [
+        "drying-chamber",
+        "motor-as-component",
+        "mount",
+        "spray-nozzle",
+        "transmission-system",
+        "equipment-vent"
+      ]
+    },
+    "process-nozzle": {
+      "parent": "nozzle"
+    },
+    "pump": {
+      "first": [
+        "state",
+        "flow",
+        "pressure",
+        "speed"
+      ],
+      "parent": "process-equipment",
+      "symbol": "pump"
+    },
+    "radial-fan": {
+      "parent": "fan"
+    },
+    "rail-waggon": {
+      "parent": "mobile-transport-system"
+    },
+    "reactor": {
+      "parent": "vessel"
+    },
+    "reciprocating-compressor": {
+      "parent": "compressor"
+    },
+    "reciprocating-extruder": {
+      "parent": "extruder"
+    },
+    "reciprocating-pressure-agglomerator": {
+      "parent": "agglomerator"
+    },
+    "reciprocating-pump": {
+      "parent": "pump"
+    },
+    "revolving-sieve": {
+      "parent": "sieve"
+    },
+    "rotary-compressor": {
+      "parent": "compressor"
+    },
+    "rotary-mixer": {
+      "parent": "mixer"
+    },
+    "rotary-pump": {
+      "parent": "pump"
+    },
+    "rotating-extruder": {
+      "parent": "extruder",
+      "parts": [
+        "screw"
+      ]
+    },
+    "rotating-growth-agglomerator": {
+      "parent": "agglomerator",
+      "parts": [
+        "pelletizer-disc"
+      ]
+    },
+    "rotating-pressure-agglomerator": {
+      "parent": "agglomerator",
+      "parts": [
+        "briquetting-roller"
+      ]
+    },
+    "screw": {},
+    "scrubber": {},
+    "scrubbing-separator": {
+      "parent": "separator"
+    },
+    "sedimental-centrifuge": {
+      "parent": "centrifuge",
+      "parts": [
+        "sedimental-centrifuge-drum"
+      ]
+    },
+    "sedimental-centrifuge-drum": {},
+    "separator": {
+      "parent": "process-equipment"
+    },
+    "ship": {
+      "parent": "mobile-transport-system"
+    },
+    "sieve": {
+      "parent": "process-equipment",
+      "parts": [
+        "sieve-element"
+      ]
+    },
+    "sieve-element": {},
+    "silo": {
+      "parent": "vessel"
+    },
+    "spiral-heat-exchanger": {
+      "parent": "heat-exchanger"
+    },
+    "spray-cooler": {
+      "parent": "cooling-tower"
+    },
+    "spray-nozzle": {},
+    "static-mixer": {
+      "parent": "mixer"
+    },
+    "stationary-sieve": {
+      "parent": "sieve"
+    },
+    "stationary-transport-system": {
+      "parent": "process-equipment"
+    },
+    "steam-generator": {
+      "parent": "heater"
+    },
+    "steam-turbine": {
+      "parent": "turbine"
+    },
+    "sub-tagged-column-section": {
+      "parent": "column-section"
+    },
+    "switch": {},
+    "tagged-column-section": {},
+    "tagged-plant-item": {},
+    "tank": {
+      "first": [
+        "level",
+        "temperature"
+      ],
+      "parent": "vessel"
+    },
+    "thin-film-evaporator": {
+      "parent": "heat-exchanger",
+      "parts": [
+        "heat-exchanger-rotor"
+      ]
+    },
+    "transmission-driver": {},
+    "transmission-system": {
+      "parent": "transmission-driver",
+      "parts": [
+        "gear-box"
+      ]
+    },
+    "transmitter": {},
+    "transportable-container": {
+      "parent": "mobile-transport-system"
+    },
+    "truck": {
+      "parent": "mobile-transport-system"
+    },
+    "tube-bundle": {},
+    "tubular-heat-exchanger": {
+      "parent": "heat-exchanger"
+    },
+    "turbine": {
+      "parent": "process-equipment"
+    },
+    "valve": {
+      "first": [
+        "state",
+        "position",
+        "flow"
+      ],
+      "symbol": "valve"
+    },
+    "vent": {},
+    "vessel": {
+      "parent": "process-equipment"
+    },
+    "vibrating-sieve": {
+      "parent": "sieve"
+    },
+    "waste-gas-emitter": {
+      "parent": "process-equipment"
+    },
+    "weigher": {
+      "parent": "process-equipment"
+    },
+    "wet-cooling-tower": {
+      "parent": "cooling-tower"
+    }
+  },
+  "meanings": {
+    "acceleration": "measure",
+    "ambient-humidity": "measure",
+    "ambient-temperature": "measure",
+    "analysis": "measure",
+    "axial-load-of-pump-rotor": "measure",
+    "axial-rotor-position": "measure",
+    "back-pressure": "measure",
+    "bearing-temperature": "measure",
+    "clearance-flow": "measure",
+    "command": "command",
+    "conductivity": "measure",
+    "coolant-temperature": "measure",
+    "count": "measure",
+    "density": "measure",
+    "differential-pressure": "measure",
+    "duration": "measure",
+    "dynamic-viscosity": "measure",
+    "electric-current": "measure",
+    "electronic-temperature": "measure",
+    "energy": "measure",
+    "equipment-life": "measure",
+    "flow": "measure",
+    "fluid-temperature": "measure",
+    "frequency": "measure",
+    "housing-temperature": "measure",
+    "hydraulic-efficiency": "measure",
+    "inlet-pressure-of-the-installation": "measure",
+    "installation-total-head": "measure",
+    "kinematic-viscosity": "measure",
+    "leakage-rate-of-flow": "measure",
+    "length": "measure",
+    "level": "measure",
+    "load": "measure",
+    "lubricating-oil-consumption": "measure",
+    "lubricating-oil-pressure": "measure",
+    "mass": "measure",
+    "mass-flow-rate": "measure",
+    "mean-velocity-at-throat": "measure",
+    "mechanical-efficiency": "measure",
+    "mode": "state",
+    "net-positive-inlet-pressure": "measure",
+    "net-positive-suction-head": "measure",
+    "number-of-starts": "measure",
+    "outlet-pressure-of-the-installation": "measure",
+    "output": "unknown",
+    "overall-efficiency": "measure",
+    "ph": "measure",
+    "position": "measure",
+    "power": "measure",
+    "power-loss-due-to-internal-leakage": "measure",
+    "pressure": "measure",
+    "process-pressure": "measure",
+    "pump-efficiency": "measure",
+    "pump-humidity": "measure",
+    "pump-power-input": "measure",
+    "pump-power-output": "measure",
+    "pump-temperature": "measure",
+    "pump-total-head": "measure",
+    "radial-load-of-pump-rotor": "measure",
+    "sound-energy": "measure",
+    "sound-energy-level": "measure",
+    "sound-power": "measure",
+    "sound-power-level": "measure",
+    "sound-pressure": "measure",
+    "sound-pressure-level": "measure",
+    "speed": "measure",
+    "state": "state",
+    "temperature": "measure",
+    "throughput": "measure",
+    "torque": "measure",
+    "total-head-at-inlet-area-of-the-installation": "measure",
+    "total-head-at-outlet-area-of-the-installation": "measure",
+    "value": "unknown",
+    "velocity": "measure",
+    "voltage": "measure",
+    "volume": "measure",
+    "volume-flow-rate": "measure",
+    "volumetric-efficiency": "measure",
+    "weight": "measure"
+  },
+  "numeric_encodings": [
+    "f32be",
+    "f64be",
+    "i16be",
+    "i32be",
+    "i64be",
+    "u8",
+    "u16be",
+    "u32be",
+    "u64be"
+  ],
+  "symbols": {
+    "pump": {
+      "author": "Snipre",
+      "file": "Pump.svg",
+      "licence": "public-domain-author-dedication",
+      "revision": "652059960",
+      "sha256": "4960a351f97757185c1a3937a948f3487e9aedb28a5680f2d3eac47c42d61485",
+      "source": "https://commons.wikimedia.org/w/index.php?title=File:Pump.svg&oldid=652059960",
+      "status": "cleared",
+      "uri": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDAiIGhlaWdodD0iMTAwIiB2aWV3Qm94PSItMiAtMiA0IDQiPg0KPGcgc3Ryb2tlPSIjMDAwIiBzdHJva2Utd2lkdGg9IjAuMDYiPg0KICAgIDxjaXJjbGUgZmlsbD0iI2ZmZiIgcj0iMSIvPg0KICAgIDxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZS1saW5lam9pbj0iYmV2ZWwiIGQ9Im0wLC0xIGwxLDEgLTEsMSIvPg0KPC9nPg0KPC9zdmc+"
+    },
+    "valve": {
+      "author": "Snipre",
+      "file": "Valve.svg",
+      "licence": "public-domain-author-dedication",
+      "revision": "472598708",
+      "sha256": "4a9bb7c47b422d7bc9202870a1c923a211bfe45320efc9837d717244b44db7ab",
+      "source": "https://commons.wikimedia.org/w/index.php?title=File:Valve.svg&oldid=472598708",
+      "status": "cleared",
+      "uri": "data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI3MCIgaGVpZ2h0PSI3MCI+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzAwMCIgZD0ibTE3LDI2djE4bDM2LTE4djE4eiIvPgo8L3N2Zz4="
+    }
+  },
+  "version": "1",
+  "widgets": {
+    "alarm": "alarm-priority",
+    "boolean": "indicator",
+    "command": "read-only",
+    "measure": "value-trend",
+    "setpoint": "read-only",
+    "state": "state-label",
+    "unknown": "member-list"
+  }
+}

@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 pub const VERSIONS: &[(&str, u32)] = &[
     ("site", 1),
     ("machines", 1),
+    ("machine_kinds", 1),
     ("signals", 1),
     ("schemas", 1),
     ("relations", 1),
@@ -130,6 +131,12 @@ pub struct Relation {
 /// Every view of one site, as one model position.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Views {
+    /// Parent relations from the selected site ontology.
+    #[serde(skip)]
+    pub parents: BTreeMap<String, String>,
+    /// Member meanings from the selected site ontology.
+    #[serde(skip)]
+    pub meanings: BTreeMap<String, String>,
     /// The site.
     pub site: Site,
     /// Its machines, by path.
@@ -197,6 +204,8 @@ impl Views {
             })
             .collect();
         let mut views = Self {
+            parents: BTreeMap::new(),
+            meanings: BTreeMap::new(),
             site,
             machines,
             signals,
@@ -208,6 +217,12 @@ impl Views {
             machine.xid = format!("M{}", at + 1);
         }
         views
+    }
+
+    /// Apply the selected site ontology parent relations.
+    pub fn with_parents(mut self, parents: BTreeMap<String, String>) -> Self {
+        self.parents = parents;
+        self
     }
 
     /// The machines' confirmed kinds, by path (a path with no machine is ignored).

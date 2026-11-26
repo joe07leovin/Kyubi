@@ -25,6 +25,7 @@ pub struct Bindings {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Word {
+    semantic_role: Option<String>,
     name: String,
     description: String,
     #[serde(default)]
@@ -220,6 +221,9 @@ impl Dictionary {
                     if old.isa_letter != word.isa_letter && word.isa_letter.is_some() {
                         return Err(format!("{source}: child changes letter for {}", word.name));
                     }
+                    if let Some(role) = &word.semantic_role {
+                        old.semantic_role = Some(role.clone());
+                    }
                     old.generic |= word.generic;
                     for synonym in &word.synonyms {
                         if !old.synonyms.contains(synonym) {
@@ -228,6 +232,7 @@ impl Dictionary {
                     }
                 } else {
                     let mut term = Term::new(&word.name).with_synonyms(word.synonyms.clone());
+                    term.semantic_role = word.semantic_role.clone();
                     term.isa_letter = word.isa_letter;
                     term.generic = word.generic;
                     terms.push(term);

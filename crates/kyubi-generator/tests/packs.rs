@@ -678,3 +678,105 @@ out = "view.json"
         .is_err()
     );
 }
+
+#[test]
+fn perspective_stages_each_kind_with_its_instances_and_live_read_only_members() {
+    let profile = pack("perspective-machine-views");
+    let mut signals = Vec::new();
+    let mut kinds = std::collections::BTreeMap::new();
+    for (machine, kind, member, encoding) in [
+        ("A", "tank", "level", "f64be"),
+        ("B", "tank", "level", "f64be"),
+        ("C", "motor", "speed", "i32be"),
+        ("D", "pump", "flow", "f32be"),
+        ("E", "valve", "position", "f64be"),
+        ("F", "unfamiliar", "raw", "bool"),
+        ("G", "custom-pump", "flow", "f32be"),
+    ] {
+        let mut tag = signal(machine, member, member, encoding, "", None);
+        tag.measure = Some(member.into());
+        signals.push(tag);
+        kinds.insert(machine.to_owned(), kind.to_owned());
+    }
+    for index in 0..55 {
+        let leaf = format!("member-{index}");
+        signals.push(signal("C", &leaf, &leaf, "bool", "", None));
+    }
+    let mut views = Views::new(demo().site, signals, vec![])
+        .with_kinds(&kinds)
+        .with_parents(
+            [("custom-pump".into(), "pump".into())]
+                .into_iter()
+                .collect(),
+        );
+    let render = |views: &Views| {
+        let (_, files) = profile.generate(views, 1, limits()).unwrap();
+        files
+            .into_iter()
+            .filter(|(path, _)| path.ends_with("/view.json"))
+            .map(|(_, b)| {
+                let view: serde_json::Value = serde_json::from_slice(&b).unwrap();
+                (view["custom"]["kind"].as_str().unwrap().to_owned(), view)
+            })
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    let first = render(&views);
+    assert_eq!(first.len(), 6);
+    assert_eq!(
+        first["tank"]["root"]["children"][0]["props"]["options"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert!(first["motor"]["root"]["children"].as_array().unwrap().len() > 55);
+    assert!(first["tank"].to_string().contains("ia.display.sparkline"));
+    assert!(
+        first["custom-pump"]
+            .to_string()
+            .contains("data:image/svg+xml")
+    );
+    assert!(
+        !first["unfamiliar"]
+            .to_string()
+            .contains("data:image/svg+xml")
+    );
+    assert!(
+        !first["unfamiliar"]
+            .to_string()
+            .contains("ia.display.sparkline")
+    );
+    // An approved site pack can override inherited faceplate ordering and symbol selection.
+    let dir = tempfile::tempdir().unwrap();
+    let shipped = root().join("generate/packs/perspective-machine-views");
+    for name in ["pack.toml", "view.json", "resource.json"] {
+        std::fs::copy(shipped.join(name), dir.path().join(name)).unwrap();
+    }
+    let spec = dir.path().join("pack.toml");
+    let mut text = std::fs::read_to_string(&spec).unwrap();
+    text.push_str("\n[faceplates.custom-pump]\nsymbol = 'valve'\n");
+    std::fs::write(spec, text).unwrap();
+    let override_pack = Pack::load(dir.path(), limits()).unwrap();
+    let (_, files) = override_pack.generate(&views, 1, limits()).unwrap();
+    let inherited = first["custom-pump"]["root"]["children"][1]["props"]["source"].clone();
+    let overridden = files
+        .iter()
+        .filter(|(p, _)| p.ends_with("/view.json"))
+        .map(|(_, b)| serde_json::from_slice::<serde_json::Value>(b).unwrap())
+        .find(|v| v["custom"]["kind"] == "custom-pump")
+        .unwrap();
+    assert_ne!(
+        inherited,
+        overridden["root"]["children"][1]["props"]["source"]
+    );
+    views.meanings.insert("level".into(), "setpoint".into());
+    assert!(
+        !render(&views)["tank"]
+            .to_string()
+            .contains("ia.display.sparkline")
+    );
+    views.machines[0].signals[0].measure = Some("]bad/path".into());
+    assert!(profile.generate(&views, 1, limits()).is_err());
+    views.machines[0].signals[0].measure = Some("a".repeat(limits().name_chars + 1));
+    assert!(profile.generate(&views, 1, limits()).is_err());
+}

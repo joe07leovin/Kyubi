@@ -15,6 +15,7 @@
 pub mod diagram;
 pub mod import;
 pub mod record;
+mod representation;
 pub mod views;
 
 use serde::Deserialize;
@@ -79,6 +80,8 @@ impl Limits {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PackFile {
+    #[serde(default)]
+    faceplates: BTreeMap<String, representation::Faceplate>,
     name: String,
     version: String,
     licence: String,
@@ -135,6 +138,7 @@ struct FileSpec {
 /// A loaded pack: its declarations and parsed templates.
 #[derive(Debug, Clone)]
 pub struct Pack {
+    faceplates: BTreeMap<String, representation::Faceplate>,
     /// The pack's name.
     pub name: String,
     /// Its version.
@@ -295,6 +299,7 @@ impl Pack {
             return Err(fail!("pack {} writes one path twice", declared.name));
         }
         Ok(Self {
+            faceplates: declared.faceplates,
             name: declared.name,
             version: declared.version,
             licence: declared.licence,
@@ -310,11 +315,17 @@ impl Pack {
     }
 
     /// The template context: only the views the pack declared, with its maps applied.
-    fn context(&self, model: &views::Views) -> Result<Value, Error> {
+    fn context(&self, model: &views::Views, limits: Limits) -> Result<Value, Error> {
         let all = model.to_value();
         let mut context = Map::new();
         for view in self.views.keys() {
             context.insert(view.clone(), all.get(view).cloned().unwrap_or(Value::Null));
+        }
+        if self.views.contains_key("machine_kinds") {
+            context.insert(
+                "machine_kinds".into(),
+                representation::project(model, &self.faceplates, limits)?,
+            );
         }
         if let (true, Some(grid)) = (self.views.contains_key("diagram"), self.grid) {
             context.insert(
@@ -405,7 +416,7 @@ impl Pack {
         limits: Limits,
     ) -> Result<(GeneratedSet, Contents), Error> {
         model.check(limits)?;
-        let context = self.context(model)?;
+        let context = self.context(model, limits)?;
         let mut files = Vec::new();
         let mut contents = Vec::new();
         let mut total = 0_usize;

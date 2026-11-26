@@ -109,7 +109,9 @@ pub fn views(config: &Path) -> anyhow::Result<Views> {
                 )
             })
             .collect();
-    let signals = kyubi_collector::output_schemas::confirmed(config)?
+    let (mappings, kinds) =
+        kyubi_collector::output_schemas::confirmed_for_views(config, &channels)?;
+    let signals = mappings
         .into_iter()
         .map(|m| {
             let name = m
@@ -120,6 +122,11 @@ pub fn views(config: &Path) -> anyhow::Result<Views> {
                 Some((machine, leaf)) if m.path.is_some() => (machine.to_owned(), leaf.to_owned()),
                 _ => (String::new(), name.clone()),
             };
+            let machine = m
+                .path
+                .as_ref()
+                .and_then(|p| p.owner.clone())
+                .unwrap_or(machine);
             let key = (m.device.to_string(), m.address.to_string());
             Signal {
                 name,
@@ -139,14 +146,31 @@ pub fn views(config: &Path) -> anyhow::Result<Views> {
             }
         })
         .collect();
-    Ok(Views::new(
+    let parents = channels
+        .ontology
+        .as_ref()
+        .into_iter()
+        .flat_map(|d| d.ontology.classes())
+        .filter_map(|c| Some((c.name.clone(), c.parent.clone()?)))
+        .collect();
+    let mut views = Views::new(
         Site {
             id: edge.clone(),
             name: edge,
         },
         signals,
         Vec::new(),
-    ))
+    )
+    .with_kinds(&kinds)
+    .with_parents(parents);
+    views.meanings = channels
+        .ontology
+        .as_ref()
+        .into_iter()
+        .flat_map(|d| d.ontology.properties())
+        .filter_map(|p| Some((p.name.clone(), p.semantic_role.clone()?)))
+        .collect();
+    Ok(views)
 }
 
 /// Write `pack`'s set for the site at `config` into `out` (a new folder).

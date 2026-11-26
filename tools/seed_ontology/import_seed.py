@@ -323,12 +323,15 @@ def project(doc):
                     if (field, target) not in draft:
                         out.append("  " + dump(f"{row['name']} {verb} {target}") + ",")
     out.extend(["]", "", grammar])
+    roles = json.loads((HERE.parents[1] / "ontology/representations/ont-001/pack.json").read_bytes())["meanings"]
     for group in ("equipment_classes", "signal_properties", "units"):
         for row in doc[group]:
             out.extend(["", "[[" + group + "]]"])
             for field in ("name", "description", "synonyms", "isa_letter", "generic", "code", "display", "measures"):
                 if field in row:
                     out.append(field + " = " + dump(row[field]))
+                    if group == "signal_properties" and field == "name" and row[field] in roles:
+                        out.append("semantic_role = " + dump(roles[row[field]]))
             rules = row.get("draft_rules", [])
             for field in ("parent", "parts", "can_have"):
                 targets = list(dict.fromkeys(r["target"] for r in rules if r["field"] == field))
