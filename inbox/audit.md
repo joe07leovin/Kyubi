@@ -179,3 +179,14 @@
 ## 2026-11-26 20:20 UTC START main-work/audit-n13 takeover
 - Taking the next explicitly reassigned candidate from seed: merge main 3ebfefd6, preserve the landed updater fixture and closed-port ownership fix, run changed-crate light checks, then push/COMPLETE and use the free second queue slot. No new checkout/target or direct mini test run.
 - Read-only retrieval of N15's existing mini log confirms 17 selector tests plus 9 packaging tests and 58 architecture tests ran at tested merge 918812b5; will record exact lines and keep rename coverage separate in its Result.
+
+
+## 2026-11-26 20:35 UTC COMPLETE main-work/audit-n13 d9cce230
+- Took over the requested branch, fast-forwarding the old local ref without discarding commits. Integrated current main 3ebfefd6. Kept main's verified HTTP server helper byte-for-byte; adapted the retained incomplete-header regression to its exact resource/trace semantics. Both raw attempts are recorded, only the complete one may dispatch, and the original deadline is unchanged.
+- Closed-port OPC UA fixtures keep bound non-listening sockets through refusal checks, preventing parallel port reuse. Managed-child bounded drain/deadline/reap behavior and all existing lifecycle/security tests remain.
+- Local PASS: pinned fmt and all-target Clippy -D warnings for ten actually changed crates (base, bin, collector, connectors, fs, host, nexo, process, role-central, wal), 8m10s; one existing target, jobs=2, incremental off. No Rust runtime, full affected, Cypress or screenshots on laptop.
+- queued on the mini for fresh integrated runtime/architecture proof; no new mini pass claimed. N17 4963a170 and N13 d9cce230 are the only two audit queue entries.
+
+## 2026-11-26 20:35 UTC START N15 rename REDO and requested evidence (held)
+- Fix the reported staged/committed rename omission using real disposable Git history and before-fix negative control; keep prior refusal/ownership tests. Record actual previous mini log lines (17 selector / 9 packaging / 58 architecture passed) separately from fresh rename proof.
+- Add the five actual recent commit comparisons requested in NEXT (web-only, one crate, core, docs-only, tools-only), using selection previews only. Python light checks only for this tool-only repair; no unrelated Cargo run. Held outside the full queue until a slot opens, no COMPLETE or fresh mini claim.
