@@ -910,6 +910,7 @@ type Doubts = (api::Digest, u64, i64, Arc<Vec<usize>>);
 
 /// The real engine behind the door's Look, Context, Jobs and audit ports.
 pub(crate) struct Ports {
+    pub(crate) vocabulary: Option<kyubi_collector::site_vocabulary::Vocabulary>,
     me: std::sync::Weak<Ports>,
     /// Record kind owners, built once at the composition root.
     owners: kyubi_core::KindOwners,
@@ -1037,7 +1038,9 @@ impl Ports {
             reads_stopped,
             owners,
         )?;
+        let vocabulary = channels.site_vocabulary.clone();
         let ports = Arc::new_cyclic(|me| Self {
+            vocabulary,
             me: me.clone(),
             config: config.to_owned(),
             demo,
@@ -2429,6 +2432,13 @@ impl Ports {
             } => self
                 .measures(&parent, after.as_ref(), limit)
                 .map(R::Measures),
+            Q::KindProposals {} => {
+                let site = self.vocabulary.as_ref().ok_or(api::Error::Unsupported)?;
+                let (total, items) = site
+                    .proposals(budget.items.get().min(self.screens.page_items.get()))
+                    .map_err(|_| api::Error::Unavailable)?;
+                Ok(R::KindProposals(api::KindProposalsView { total, items }))
+            }
             Q::LinkProposals {} => self.link_proposals(budget.items).map(R::LinkProposals),
             Q::LinkDraft { sentence } => self
                 .link_draft(&sentence)

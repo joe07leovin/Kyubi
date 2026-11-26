@@ -27,6 +27,8 @@ pub struct Channels {
     context_selection: Selection,
     naming_selection: kyubi_context::naming_pack::Selection,
     dictionary_selection: kyubi_context::dictionary_pack::Selection,
+    /// Ranked catalogue backing the captured site dictionary, when provisioned.
+    pub site_vocabulary: Option<crate::site_vocabulary::Vocabulary>,
     /// Captured dictionary selection, independent of schema and naming.
     pub ontology: Option<kyubi_context::dictionary_pack::Dictionary>,
     /// `[edge] log_dir`, the raw log's folder, as written (relative to where Kyubi is started).
@@ -115,6 +117,24 @@ impl Channels {
             Self::parse(&text).with_context(|| format!("{} is not valid", path.display()))?;
         channels.load_context(path)?;
         Ok(channels)
+    }
+
+    /// Open the provisioned index beside the selected site dictionary.
+    fn load_site_vocabulary(
+        &self,
+        config: &Path,
+    ) -> anyhow::Result<Option<crate::site_vocabulary::Vocabulary>> {
+        if self.dictionary_selection.packs.is_empty() {
+            return Ok(None);
+        }
+        let Some(dir) = &self.dictionary_selection.directory else {
+            return Ok(None);
+        };
+        let dir = config.parent().unwrap_or(Path::new(".")).join(dir);
+        if dir.file_name().is_none_or(|name| name != "dictionary") {
+            return Ok(None);
+        }
+        crate::site_vocabulary::Vocabulary::open(dir.with_file_name("ontology.sqlite"))
     }
 
     /// The configured schema selection with its folder resolved against the configuration.
@@ -217,6 +237,7 @@ impl Channels {
             )
             .map_err(anyhow::Error::msg)?
         };
+        self.site_vocabulary = self.load_site_vocabulary(config)?;
         self.ontology = Some(dictionary.clone());
         self.context = self
             .context
@@ -274,6 +295,7 @@ impl Channels {
             context: Engine::empty(crate::settings::bootstrap().runtime.runtime_input_max_bytes),
             context_selection: file.context,
             naming_selection: file.naming,
+            site_vocabulary: None,
             dictionary_selection: file.dictionary,
             ontology,
             log_dir,

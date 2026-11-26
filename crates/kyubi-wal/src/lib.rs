@@ -30,6 +30,7 @@ pub mod names;
 mod read;
 pub mod reader;
 pub mod recovery;
+pub mod retention;
 pub mod segment;
 pub mod storage;
 /// Verified read-only capture of a log's last acknowledged record.

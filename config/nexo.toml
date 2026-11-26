@@ -21,6 +21,7 @@ rsa_bits = 2048
 invitation_ms = 900000
 certificate_ms = 2592000000
 [engine.storage]
+# Optional delivered-history target: retention = { days = 30 } or { gb = 10 }.
 segment_bytes = 67108864
 batch_records = 1024
 batch_wait_ms = 100

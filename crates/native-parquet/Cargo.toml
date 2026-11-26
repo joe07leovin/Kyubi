@@ -1,0 +1,43 @@
+[package]
+name = "native-parquet"
+description = "Sealed-reading archive built on Apache Arrow Parquet and rusty-s3"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[package.metadata.kyubi]
+package = true
+
+[dependencies]
+thiserror.workspace = true
+async-trait.workspace = true
+bytes.workspace = true
+arrow-array = "60.1"
+futures-util.workspace = true
+kyubi-adapter-contract.workspace = true
+kyubi-core.workspace = true
+kyubi-credentials.workspace = true
+kyubi-fs.workspace = true
+kyubi-package.workspace = true
+kyubi-presentation = {workspace=true, features=["arrow"]}
+parquet = {version="60.1", default-features=false, features=["arrow"]}
+kyubi-sink-process.workspace = true
+rusty-s3 = { version = "=0.12.0", default-features = false, features = ["rustcrypto"] }
+reqwest = {workspace=true, features=["stream"]}
+percent-encoding = "2.3"
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio = { workspace = true, features = ["io-std", "macros", "rt-multi-thread"] }
+toml.workspace = true
+url.workspace = true
+base64 = "0.22"
+
+[dev-dependencies]
+tempfile.workspace = true
+kyubi-core = { workspace = true, features = ["test-support"] }
+kyubi-sink-process = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true
