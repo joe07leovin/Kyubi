@@ -113,7 +113,7 @@ impl Ports {
             }
             _ => kyubi_syntax::check(&grammar, &model, &settings, text, cursor),
         };
-        Ok(api::SyntaxView {
+        let mut view = api::SyntaxView {
             grammar: grammar.name,
             tokens: checked
                 .tokens
@@ -158,7 +158,33 @@ impl Ports {
                 })
                 .collect(),
             not_shown: checked.not_shown,
-        })
+        };
+        if matches!(context, api::SyntaxContext::Ask)
+            && let Some(site) = &self.vocabulary
+        {
+            let prefix = text
+                .get(..cursor)
+                .unwrap_or_default()
+                .split_whitespace()
+                .last()
+                .unwrap_or_default();
+            let terms = site
+                .terms(prefix, None, settings.suggestions)
+                .map_err(|_| api::Error::Unavailable)?;
+            let mut suggestions: Vec<_> = terms
+                .into_iter()
+                .map(|t| api::SyntaxSuggestion {
+                    offer: "name".into(),
+                    insert: t.label,
+                    label: t.name,
+                })
+                .collect();
+            suggestions.extend(view.suggestions);
+            view.not_shown += suggestions.len().saturating_sub(settings.suggestions);
+            suggestions.truncate(settings.suggestions);
+            view.suggestions = suggestions;
+        }
+        Ok(view)
     }
 
     /// A rule's sentence checked as the screen checks it: the errors (a name the model does not

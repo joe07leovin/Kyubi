@@ -86,14 +86,14 @@ describe('design-system gate', () => {
     });
     login('/#/site');
     cy.document().then(async (doc) => {
-      for (const [family, weights] of [['Jost', [300, 400, 500]], ['Atkinson Hyperlegible Next', [400, 500]], ['Atkinson Hyperlegible Mono', [300, 400, 500]]] as const) {
+      for (const [family, weights] of [['Jost', [400, 600]], ['Atkinson Hyperlegible Next', [400, 600]], ['Atkinson Hyperlegible Mono', [400, 600]]] as const) {
         for (const weight of weights) { expect(await doc.fonts.load(`${String(weight)} 16px "${family}"`)).to.have.length.greaterThan(0); }
       }
-      const style = doc.defaultView?.getComputedStyle(doc.querySelector('h1') ?? doc.body);
+      const style = doc.defaultView?.getComputedStyle(doc.querySelector('.crumb [aria-current]') ?? doc.body);
       expect(style?.fontFamily).to.contain('Jost');
-      // Page title: 24 regular Jost (owner 2026-11-22, five-step scale); body in Atkinson.
-      expect(style?.fontWeight).to.equal('400');
-      expect(style?.fontSize).to.equal('24px');
+      // The compact app bar names the page in Jost. Content uses the same size.
+      expect(style?.fontWeight).to.equal('600');
+      expect(style?.fontSize).to.equal('14px');
       expect(doc.defaultView?.getComputedStyle(doc.body).fontFamily).to.match(/^"?Atkinson Hyperlegible Next/);
       expect(outside).to.deep.equal([]);
     });
@@ -115,7 +115,7 @@ describe('design-system gate', () => {
       expect(style.backgroundColor).to.equal('rgba(0, 0, 0, 0)');
       expect(style.borderTopWidth).to.equal('1px');
       expect(style.borderInlineStartWidth).to.equal('0px');
-      expect(getComputedStyle($title[0]).fontSize).to.equal('16px');
+      expect(getComputedStyle($title[0]).fontSize).to.equal('14px');
     });
     // No machine types list on the Schema step (owner 2026-11-23).
     cy.get('details.machine-types').should('not.exist');

@@ -58,3 +58,10 @@ Tutorial: docs/tutorials/typed-list-settings.md. Kyubi UI skill and supporting R
 Design: retained the existing form and parser per closure; object lists keep their prior object-value editor, not a new raw-data flow or a string editor. A new structured object editor is outside this scoped transport fix.
 Safety: host repeats shape/byte/unique checks; declared values do not grant source/network/activation rights. Wire values remain JSON arrays and existing drafts/data are preserved.
 Limits: no throughput/platform/browser acceptance claim before queued proof; no arbitrary JSON Schema editor. Protocol-specific point/group checks remain in their adapters.
+
+## Repair — N19 integration preflight (2026-11-26)
+Cause: main's SetupDraft settings match missed the declared List kind; the browser's strict choices decoder also omitted it, preventing the normal form from opening. New fixtures had widened element types and forbidden assertions.
+Changed: lists use the shared contract validator in the draft, retaining existing scalar draft semantics and exact bytes; the browser explicitly decodes string/object plus boolean uniqueness and refuses malformed declarations. Fixture typing corrected without casts or suppressed checks.
+Regression: normal draft edits cover CRLF, empty arrays, duplicate policy, controls, malformed/mixed/oversize values and exact u64 object bytes. Client decoding and the full form exercise refusal, correction and canonical submission; the old browser decoder failed the normal-form test before this repair.
+Integration: origin/main dd0b8be7 merged. Local typecheck PASS; focused Vitest PASS, 3 files / 41 tests. Local fmt and all-target Clippy PASS for adapter-contract, engine-api and front-door; web lint PASS.
+Proof boundary: Rust runtime/architecture and cross-platform tests remain mini-only; held outside the two-slot queue until N14 or N17 completes. No browser acceptance or mini green claimed; no UI layout/theme change, new setting or dependency.

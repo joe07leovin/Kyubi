@@ -291,6 +291,7 @@ export type LookQuery =
   | ({ readonly operation: 'machines' } & PageRequest)
   | ({ readonly operation: 'measures'; readonly parent: string } & PageRequest)
   | { readonly operation: 'relationships'; readonly machine: string }
+  | { readonly operation: 'kind_proposals' }
   | { readonly operation: 'link_proposals' }
   | { readonly operation: 'link_draft'; readonly sentence: string }
   | { readonly operation: 'rule_moment'; readonly from_ms: number; readonly to_ms: number }
@@ -563,7 +564,11 @@ export type RelationshipChange =
   | { readonly operation: 'propose_relationship'; readonly from: string; readonly relation: string; readonly to: string; readonly why: string }
   | { readonly operation: 'remove_relationship'; readonly from: string; readonly relation: string; readonly to: string; readonly why: string }
   | { readonly operation: 'decide_relationship'; readonly proposal: string; readonly approve: boolean };
+export interface KindProposalsView { readonly total: number; readonly items: readonly (readonly [string, string])[] }
+
 export interface RelationshipsView {
+  readonly broader?: readonly string[];
+  readonly evidenced_kinds?: readonly string[];
   readonly machine: PlantNode;
   readonly schema: string;
   readonly is_a: readonly string[];

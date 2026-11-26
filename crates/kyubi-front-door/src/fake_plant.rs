@@ -983,6 +983,8 @@ impl Plant {
                             ],
                         },
                     ],
+                    broader: Vec::new(),
+                    evidenced_kinds: Vec::new(),
                     kinds: vec!["press".into(), "pump".into(), "tank".into()],
                     outputs: vec![ModelOutputView {
                         id: "simulated-output".into(),
@@ -998,6 +1000,7 @@ impl Plant {
                 state.links.fill(machine.as_str(), &mut view)?;
                 Ok(LookReply::Relationships(Box::new(view)))
             }
+            LookQuery::KindProposals {} => Err(Error::Unsupported),
             LookQuery::LinkProposals {} => Ok(LookReply::LinkProposals(
                 state.links.proposals(budget.items.get())?,
             )),

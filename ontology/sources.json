@@ -1,0 +1,1654 @@
+{
+  "AAS": {
+    "licence": "CC-BY-4.0",
+    "sectors": [
+      "manufacturing"
+    ],
+    "artifacts": [
+      {
+        "url": "https://codeload.github.com/admin-shell-io/aas-specs/zip/ecd191273a28dd9c4e7bb75e923f0f0fe5da444e",
+        "sha256": "991ab9a512cfac7f566b8876761f919a91ca4615adad89e85422bea714e92dba"
+      }
+    ]
+  },
+  "B2MML": {
+    "licence": "MESA-B2MML",
+    "sectors": [
+      "manufacturing"
+    ],
+    "artifacts": [
+      {
+        "url": "https://codeload.github.com/MESAInternational/B2MML-BatchML/zip/65cc66534343c86a1ce953561e121f906a0a0cbe",
+        "sha256": "264dcdf2cab5e9b52f5455b24f11654c6c136843fc3127ff85fba8e6d4f63503"
+      }
+    ]
+  },
+  "BatchML": {
+    "licence": "MESA-BatchML",
+    "sectors": [
+      "manufacturing"
+    ],
+    "artifacts": [
+      {
+        "url": "https://codeload.github.com/MESAInternational/B2MML-BatchML/zip/65cc66534343c86a1ce953561e121f906a0a0cbe",
+        "sha256": "264dcdf2cab5e9b52f5455b24f11654c6c136843fc3127ff85fba8e6d4f63503"
+      }
+    ]
+  },
+  "Brick": {
+    "licence": "BSD-3-Clause",
+    "sectors": [
+      "buildings"
+    ],
+    "artifacts": [
+      {
+        "url": "https://github.com/BrickSchema/Brick/releases/download/v1.4.4/Brick-only.ttl",
+        "sha256": "e78a0e92409298b7d786184dfadd9c8754418b05546c9690b1d83bda407d9f1a"
+      }
+    ]
+  },
+  "CBV": {
+    "licence": "reference only",
+    "sectors": [
+      "supply-chain"
+    ],
+    "artifacts": [
+      {
+        "url": "https://ref.gs1.org/standards/epcis/cbv-ontology.ttl",
+        "sha256": "9d41ff84c2b298ca0247ac72a26dc4ad92ca30efc5d34e3f67c65a13a72ca289"
+      }
+    ]
+  },
+  "CGMES": {
+    "licence": "Apache-2.0",
+    "sectors": [
+      "power-energy"
+    ],
+    "artifacts": [
+      {
+        "url": "https://codeload.github.com/entsoe/CGMES-AP/zip/e96dd4e323b1e2236e141dd03bf9adea81672e00",
+        "sha256": "bc17c5d99842e228cc087080620452b8d7241f4efcf23012021b678447bf444f"
+      }
+    ]
+  },
+  "DEXPI": {
+    "licence": "CC-BY-4.0",
+    "sectors": [
+      "process"
+    ],
+    "artifacts": [
+      {
+        "url": "https://gitlab.com/api/v4/projects/dexpi%2FSpecification/repository/files/src%2Fmodel%2FPlant%2FProcessEquipment%2FProcessEquipment.py/raw?ref=eef0f0c6e8edfe84582e7a45d109c396bdc544f8",
+        "sha256": "78e938e1a8c112388f44b5b03aa05b2209286e21e5f215c0878f2c3cb2a5fcd7",
+        "version": "2.0.1"
+      }
+    ]
+  },
+  "EPCIS": {
+    "licence": "reference only",
+    "sectors": [
+      "supply-chain"
+    ],
+    "artifacts": [
+      {
+        "url": "https://ref.gs1.org/standards/epcis/epcis-ontology.ttl",
+        "sha256": "64a6bdebfb6a52f01c0fef38f8d58185b5c93bf281b5af136e91947b6b3b10d5"
+      }
+    ]
+  },
+  "Haystack": {
+    "licence": "AFL-3.0",
+    "sectors": [
+      "buildings"
+    ],
+    "artifacts": [
+      {
+        "url": "https://codeload.github.com/Project-Haystack/haystack-defs/zip/d042781e7031c125332920c9800e3d04e8f16cf7",
+        "sha256": "477db92a20cde8b72ecaa3fa06b73382a19e686a1db3b0c3fd0280a528f6a32f"
+      }
+    ]
+  },
+  "IDTA-templates": {
+    "licence": "CC-BY-4.0 (IDTA-authored terms)",
+    "sectors": [
+      "manufacturing"
+    ],
+    "artifacts": [
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Reliability/1/0/3/IDTA%2002013-1-0-3_Template_Reliability.json",
+        "sha256": "7a4c23cfd1b0d88e2b376de3b0414bbb207a0b269e45be3fa3f68ee006ab16c5"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Worskstation%20Worker%20Matching%20Data/1/0/IDTA%2002046-1-0_Template_WWMD.json",
+        "sha256": "70d41095982530e850013f73ba0a69dd4f868447f7c1c24c096df6f84cd123b1"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Purchase%20Order/1/0/1/IDTA-02050-1-0-1_Template_PurchaseOrder.json",
+        "sha256": "7c9dba2fb6b0b46d69f6b192e58daaf3736b9901234bfa77965f1baeade9c7f8"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Production%20Calendar/1/0/1/IDTA%2002067_Template_ProductionCalendar.json",
+        "sha256": "2c28b57a849f47e9ccbced4c3b76e8c8829c9c6498c96e1b5deec15b5482d826"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Handover%20Documentation/2/0/3/IDTA%2002004-2-0-3_Template_HandoverDocumentation.json",
+        "sha256": "ddf667485194f4e1bc5acb1ff53beee93de823c73a97ff7f717a0d14277c10ef"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Plastic%20and%20Rubber%20Moulds/Part%201%20Identification/1/0/IDTA%2002038-1_Template_Plastic%20and%20Rubber%20Moulds-Identification_forAASMetamodelV3.1.json",
+        "sha256": "0da3fbcf27bf67704e37d5ef3b6b03aaaf2a60f5a754c96bde9416f8915e09d6"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Wireless%20Communication/1/0/2/IDTA%2002022-1-0-2_Template_Wireless%20Communication.json",
+        "sha256": "c6a08afe75d29196323aabece2343c60a6c66ebec8c680cdb163f3c24fcccacf"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Fire%20Protection%20on%20Railway%20Vehicles/1/0/IDTA%2002102_Template%20Fire%20Protection%20on%20Railway%20Vehicles.json",
+        "sha256": "34e0d040e3acd29cc10a3469b47d55d019723f6d210068ca7e3cd86391554fe1"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Production%20Calendar/1/0/IDTA%2002067_Template_ProductionCalendar_forAASMetamodelV3.1.json",
+        "sha256": "2c28b57a849f47e9ccbced4c3b76e8c8829c9c6498c96e1b5deec15b5482d826"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Plant%20Asset%20Management%20Specification%20Sheet/1/0/IDTA%2002019-1-0-1_Template_PlantAssetManagement_forAASMetamodelV3.1.json",
+        "sha256": "091cac475ff03caa05800da80332c2b5404e8ca427a0f44d089ae274a10ed629"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Time%20Series%20Data/1/1/1/IDTA%2002008-1-1-1_Template_TimeSeriesData.json",
+        "sha256": "168145bb4c80f174121350144d1559bd77b83c39b403ef2af94cb246c144328d"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Interface%20Connector/1/0/IDTA%2002062-1-0_Template_Interface%20Connector.json",
+        "sha256": "8393888a93f5e1dcc440a10216d81be08f5323fff4abc0d187af06dabb2c4d5b"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Data%20Model%20for%20Asset%20Location/1/0/1/IDTA%2002045-1-0-1_Template_DataModelForAssetLocation_forAASMetamodelV3.1.json",
+        "sha256": "824a0f5193d03717f2998b04003fcb3a15251dcc9e38eef3da4c6bcf3bde321f"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Functional%20Safety/1/0/1/IDTA%2002014-1-0-1_Template_FunctionalSafety_forAASMetamodelV3.1.json",
+        "sha256": "6bb5fc42ea17e4c55f93b88341b118defe407b20bf068abd933d66bc673664d6"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Quality%20Control%20for%20Machining/1/0/1/IDTA_02049_Template_QualityControlForMachining.json",
+        "sha256": "a40d89e73c6962a11da75e3047d23b99b7ac6c025c98fd25b0b8531673f745cc"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Hierarchical%20Structures%20enabling%20Bills%20of%20Material/Extension%20based%20on%20IEC%2081346/1/0/IDTA%2002011-1_Template_BoM_ExtensionbasedonIEC81346.json",
+        "sha256": "86a3f6733518c2da401971fc1726d0e815d152ab0a819de236abded15762106e"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/6_Material%20Composition/1/0/2/IDTA%2002035-6_DBP-Part-6_MaterialComposition.aasx",
+        "sha256": "a4973f94319f3b5aad1e45e737f9aeca8b093e610b7618a65dd47b0e459459be"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Sizing%20of%20Power%20Drive%20Trains/1/0/3/IDTA%2002021-1-0-3_Template_Sizing%20of%20Power%20Drive%20Trains.json",
+        "sha256": "903160ab6fe51ace78210c866f5c650e9f8c430dfa2debebcad1e8921a1f80fb"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/5_Product%20Condition/1/0/1/IDTA%2002035-5_DBP-Part-5_ProductCondition_without_examplevalues.json",
+        "sha256": "e6946a57eb2c780319e03e770f49a65580bac0d34a2b2d10b584f6a0c846a52b"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/3_Product%20Carbon%20Footprint/1/0/IDTA%2002035-3_DBP-Part-3_ProductCarbonFootprint_without_examplevalues.json",
+        "sha256": "d8e11f4500ca3158ebf3dc8f12c890543f0b86ed90810d9c2b8091445831b7fc"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Asset%20Interfaces%20Description/1/0/1/IDTA%2002017-1-0-1_Template_Asset%20Interfaces%20Description_forAASMetamodelV3.1.json",
+        "sha256": "f1fdfe4c253512a8a5169b5acd2774c52890b614a3e24c697934937e5915e0dc"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/1_Digital%20Nameplate/1/0/1/IDTA%2002035-1_DBP-Part-1_Digital%20Nameplate_without_examplevalues.json",
+        "sha256": "b1299f2e2f1b96e1c937e0cc6fff20ce1493f338ac59dd47382f503c021f5b8e"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Worskstation%20Worker%20Matching%20Data/1/0/2/IDTA%2002046-1-0-2_Template_WWMD.json",
+        "sha256": "55d03854a62b7477a68b5ea18617ba7e4d9a8af2d981aeda1658e8fbe8472cfb"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/DEXPI/1/0/2/IDTA%2002012-1-0-2_Template_DEXPI.json",
+        "sha256": "072f603a806220eb939e6970f2662be3cb441e90d8260523e382d072d6fe622a"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/5_Product%20Condition/1/0/IDTA%2002035-5_DBP-Part-5_ProductCondition_without_examplevalues.json",
+        "sha256": "44489743ae32a43b43928e8e03b096312e7fe64bedfc75ad89f10883f39b0387"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Hierarchical%20Structures%20enabling%20Bills%20of%20Material/1/1/2/IDTA%2002011-1-1-2_Template_HSEBoM.json",
+        "sha256": "7f30bf971341849eb54c7b98d96b0ea7da39258f8c7f61288a10410192fcd3b1"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Process%20Variables%20for%20Manufacturing%20Key%20Performance%20Indicators/1/0/1/IDTA%2002066_Template_PVM.json",
+        "sha256": "88f597bef847d0b6d64b2e01bc9cd9200ff60d8d8d426d4185781f16b7f0d795"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Plastic%20and%20Rubber%20Moulds/Part%201%20Identification/1/0/1/IDTA%2002038-1_Template_Plastic%20and%20Rubber%20Moulds-Identification_forAASMetamodelV3.1.json",
+        "sha256": "c5aadf35564dcf4083e658ec4834597ae64fc6ebcc31d2222164946d782b87ca"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Worskstation%20Worker%20Matching%20Data/1/0/1/IDTA%2002046-1-0-1_Template_WWMD_forAASMetamodelV3.1.json",
+        "sha256": "21e218cc6bc5ea1babc0e697286b662f33353adf8a807e8a6d2e14cfa6d018b9"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Asset%20Interfaces%20Description/1/2/IDTA%2002017_Template_Asset%20Interfaces%20Description.json",
+        "sha256": "8538bb01c75ea92f473480caf57d8df714a582c89723628dfcc654961bec1f55"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Maintenance%20Instructions/1/0/IDTA_02018_Template_MaintenanceInstructions.json",
+        "sha256": "8b2bc9644126b40f8f365009a43f5ce9866e3ff30755232000cb145b0a2f472b"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Inspection%20Documents%20of%20Steel%20Products/1/0/IDTA%2002032-1-0_Template%20Inspection%20Documents%20of%20Steel%20Products.json",
+        "sha256": "3f716763a44d170a7999136cfbe792a6e8eea7fa73b58eea97150c96ac433407"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Contact%20Information/1/0/1/IDTA%2002002-1-0-1_Template_ContactInformation.json",
+        "sha256": "a1f83c668e470f6d0a473300d1ff53e2ee4139d633de8489b14cece056284755"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Process%20Variables%20for%20Manufacturing%20Key%20Performance%20Indicators/1/0/IDTA%2002066_Template_PVM.json",
+        "sha256": "dac17470ce913640aecd57ec25c87e040308b278b4863975718c5ee976b9e69c"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Service%20Request%20Notification/1/0/3/IDTA%2002010-1-0-3_Template_ServiceRequestNotification.json",
+        "sha256": "069967e4d79be6f3dbc766332b7563bd436f9156cc0df29f28e322fefdf2c51f"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/7_Circularity/1/0/IDTA%2002035-7_DBP-Part-7_Circularity.json",
+        "sha256": "52c8510d4fd5f4260b45d9023ac9a120f82a0cd9c9183f69b8b3949daa9674c1"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Hierarchical%20Structures%20enabling%20Bills%20of%20Material/Extension%20based%20on%20IEC%2081346/1/0/1/IDTA%2002011-1-1-1%20_Template_BoM_ExtensionbasedonIEC81346_forAASMetamodelV3.1.json",
+        "sha256": "86a3f6733518c2da401971fc1726d0e815d152ab0a819de236abded15762106e"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Technical_Data/2/0/4/IDTA%2002003_2-0-4_Template_TechnicalData.json",
+        "sha256": "e4b08344b587053dff4dc5095966b1d32ba91b5f97a0769d4cb59e8f48631327"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/2_Handover%20Documentation/1/0/2/IDTA%2002035-2_DBP-Part-2_HandoverDocumentation_without_examplevalues.json",
+        "sha256": "09f5ddba17bacee3a9e1b6e4505e78e603d66293eaa09abbe91b5deab99c057a"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Artificial%20Intelligence%20Dataset/1/0/1/IDTA%2002058-1-0-1_Template_AIDataset.json",
+        "sha256": "e0d0084d0ec96873903bf0ef003b02a6b1f640c3a93907004a6b3c32c9fe96d8"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Asset%20Interfaces%20Mapping%20Configuration/2/0/IDTA%2002027_Template_AIMC_without_examplevalues.json",
+        "sha256": "042ad7b7f5ed760f526cec92a42a7589bce92860a3e3eefb86f5a080b92a376d"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Asset%20Interfaces%20Description/1/1/IDTA%2002017-1-1_Template_Asset%20Interfaces%20Description.json",
+        "sha256": "62ff4811904551d4f0b7611c9c0068371f11ec5955e0110bef94f24dce2df4c5"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Product%20Change%20Notifications/1/0/IDTA_02036_Template_ProductChangeNotifications.json",
+        "sha256": "056ad879535dd318b682b7740df1633016b76c0079d2867cad2552d6d7cb1b13"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/5_Product%20Condition/1/0/2/IDTA%2002035-5_DBP-Part-5_ProductCondition_V1.0.2.json",
+        "sha256": "fc3c81609ca4f923b77ca14d21c8dcf5202e385c94b5090b65148fcec870ab75"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Sizing%20of%20Power%20Drive%20Trains/1/0/1/IDTA%2002021-1-0-1_Template_Sizing%20of%20Power%20Drive%20Trains.json",
+        "sha256": "10f1927521ee96906b8a7f827829baea72458827eed500833e69c570379618dd"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Technical%20Data%20for%20Automated%20Guided%20Vehicles/1/0/2/IDTA%2002047-1-0-2%20Template_TechnicalDataForAGV.json",
+        "sha256": "2691f0216b73bd7085d42dd8fc87b305390aeda4b201422d29cdd7faef2c9529"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Capability%20Description/1/0/1/IDTA%2002020_Template_Capability_Description.json",
+        "sha256": "b8a4a56bb04efefcd5c933d9c76923da5045bacf86ee840a6746a0628f6d6415"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Provision%20of%20Simulation%20Models/1/0/1/IDTA%2002005-1-0-1_Template_ProvisionOfSimulationModels.json",
+        "sha256": "ed160e57bcb0b521d531ebef935fc80e0f18c4bfe918d3d165c98a872d7a981d"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Provision%20of%20Company%20Data/1/0/3/IDTA%2002068_Template_Provision%20Of%20Company%20Data.json",
+        "sha256": "bbef4ffd27741236eaed64a40e8815c5a017ffe45635d7c87a932864e7abf830"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/1_Digital%20Nameplate/1/0/IDTA%2002035-1_DBP-Part-1_Digital%20Nameplate.json",
+        "sha256": "0eec79b05fde3d62a287248d6dd8d17643bfa2b0bb8e2e4cecad04a28b90ccfe"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Artificial%20Intelligence%20Model%20Nameplate/1/0/2/IDTA%2002060-1-0-2_Template_AIModelNameplate.json",
+        "sha256": "f627fe008e804b253b326b6b60927887b75a0020cf7d23f27ecc9a7ffc6d4c2c"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Control%20Configuration%20and%20Parametrization%20for%20NC%20and%20CNC%20Machines/1/0/1/IDTA%2002053-1-0-1_Template_ControlConfig_forAASMetamodelV3.1.json",
+        "sha256": "85e3a856494eca75a46502e7df870763efb746d639c6c8ecea802a003f904041"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Time%20Series%20Data/1/1/1/IDTA%2002008-1-1-1_Template_withOperations_TimeSeriesData.json",
+        "sha256": "307aa12d7e90e5e62a6e24440022b103103f6980e2271de07dc17af796aa0c2d"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/7_Circularity/1/0/1/IDTA%2002035-7_DBP-Part-7_Circularity_without_examplevalues.json",
+        "sha256": "49e4697d8ed42f5156115ef76889c2d6b52a34630e0fc1d0279df66a1264da09"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Factory%20Automation%20Data%20for%20Plant%20Planning/1/0/1/IDTA%2002075_Template_FactoryAutomationDataForPlantPlanning.json",
+        "sha256": "0d7b796b2786f6e8c5182fa513b7da392a8b4174271c74b49674bb4403fb01de"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/sensor4.0/Part%201%20Measurement%20Value/1/0/1/IDTA%2002029-1-0-1_Template_Sensor4.0_MeasurementValue.json",
+        "sha256": "7bba93a87aefe63ee871db2c78f2e043b23f519f96b2fbf0c694d57d4753ec6d"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Handover%20Documentation/2/0/4/IDTA%2002004-2-0-4_Template_HandoverDocumentation.json",
+        "sha256": "8f70b43b78d2401780b644827b497f50c57e703cd019f509f70733670c18f686"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Time%20Series%20Data/1/1/3/IDTA%2002008-1-1-3_Template_withOperations_TimeSeriesData.json",
+        "sha256": "ba9fe16d52b4a3f97bb1db2ff47d32dc22c5ebbd29296ab49350a891f9dd957b"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Data%20Model%20for%20Asset%20Location/1/0/2/IDTA%2002045-1-0-2_Template_DataModelForAssetLocation.json",
+        "sha256": "1cbffeb17125d78de39f736d5a792f6b9eb8cc8e4d0b992b601a8338bc66d786"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Artificial%20Intelligence%20Model%20Nameplate/1/0/1/IDTA%2002060-1-0-1_Template_AIModelNameplate_forAASMetamodelV3.1.json",
+        "sha256": "bf0aab3e1b55362a271f404774b15af8d6cfea6f4605b702c685edb426f02c1e"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Carbon%20Footprint/1/0/1/IDTA%2002023-1-0-1%20_Template_CarbonFootprint.json",
+        "sha256": "d0edb5f39d339408f9f6c0571a6f85f2f4c32ffff4a70af9a2a1c088dab92e4d"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Control%20Component%20Type/2/0/IDTA%2002015-2-0%20_Template_ControlComponentType.json",
+        "sha256": "080ff0dd51ea386a1e5d5cf56ec27c6546c210e4fb94660a2ba8fd25aefed76d"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Production%20Calendar/1/0/2/IDTA%2002067_Template_ProductionCalendar.json",
+        "sha256": "70cf59164203bdc498899519f0af11426bb3f272034c84f558cb90f987cdb0cd"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Production%20Calendar/1/0/IDTA%2002067_Template_ProductionCalendar.json",
+        "sha256": "94f2adb96fec4697c2c33c8b4f142537bf6e4bc5c0e19f97844b4b08cf654a3f"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Service%20Request%20Notification/1/0/IDTA%2002010-1-0_Template_ServiceRequestNotification.json",
+        "sha256": "91d607fd7f06754c9533b9cb92fc7966a308ffb907c5752eb379cc2d7eaca394"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/6_Material%20Composition/1/0/1/IDTA%2002035-6_DBP-Part-6_MaterialComposition_without_examplevalues.json",
+        "sha256": "83c9d46e753e5689870cf84b6570ae7d2ebb1dd7f85ad1244442f2d6debcc1b6"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Creation%20and%20Classification%20of%20Materials/1/0/1/IDTA%2002034-1-0-1%20Template_BackendSpecificMaterialInformation.json",
+        "sha256": "e1c0b33b33a487d590920afc22ea9b6cfba56a63cd61703745f3f7d2cb548db6"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Time%20Series%20Data/1/1/1/IDTA%2002008-1-1-1_Template_withOperations_TimeSeriesData_forAASMetamodelV3.1.json",
+        "sha256": "307aa12d7e90e5e62a6e24440022b103103f6980e2271de07dc17af796aa0c2d"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/4_Technical%20Data/1/0/2/IDTA%2002035-4_DBP-Part-4_TechnicalData_without_examplevalues.json",
+        "sha256": "c4229561302bd17d09702f9514e636b4d5a8c7d5d19e9643aad07af87c6ff43f"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Technical_Data/2/0/IDTA%2002003_Template_TechnicalData.json",
+        "sha256": "3cfcf9cf4db82108995795dad095265d8d20cb80c837c576deb8ecca9e3386a6"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Wireless%20Communication/1/0/2/IDTA%2002022-1-0-2_Template_Wireless%20Communication_forAASMetamodelV3.1.json",
+        "sha256": "c6a08afe75d29196323aabece2343c60a6c66ebec8c680cdb163f3c24fcccacf"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Quality%20Documents/Part%201%20Core%20Elements/1/0/1/IDTA%2002065-1_Template_DigitalQualityDocuments-part-1.json",
+        "sha256": "2ed404e5d8ccbb2f9005b8ede8b818e4e26473a6aad67bb9c46e75d5d590a968"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Data%20Retention%20Policies/1/0/2/IDTA%2002056-1-0-2_Template_Data%20Retention%20Policies.json",
+        "sha256": "54a414a1c6488e9905b318ea172816b801b53eeb249a402bd737362f47fcc778"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/4_Technical%20Data/1/0/1/IDTA%2002035-4_DBP-Part-4_TechnicalData.json",
+        "sha256": "a90774b959c766efe596243c39934df266ee34ce1132ba85f4b382efff842cb0"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/MTP/1/0/1/IDTA_02001-1-0-1_Submodel_MTPv1.0-rc2-with-documentation1_en_forAASMetamodelV3.1.json",
+        "sha256": "137964d4da328ed204822d129c81d2da1f1f6cd9a3f569725638a8da0be22fa5"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Intelligent%20Information%20%20for%20Use/1/0/2/IDTA%2002063-1-0-2_Template__IntelligentInformationForUse_forAASMetamodelV3.1.json",
+        "sha256": "cb46e9aaacb1192043c70095eb65578878d046b52e771b3bf6704703b04716cb"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Energy%20Flexibility%20Data%20Model/1/0/IDTA%2002076_Template_EnergyFlexibilityDataModel.json",
+        "sha256": "318b039268e4c11ed39c01888de7f218dcfba51c5d5f027cfa3e5484b7caefd9"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Software%20Nameplate/1/0/2/IDTA%2002007-1-0-2_Template_Software%20Nameplate_forAASMetamodelV3.1.json",
+        "sha256": "c8e26dcafe637c0740fda9d2e7ee0b5d31ddfe0d077fb159fa36934c39d97b06"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Asset%20Interfaces%20Description/1/2/1/IDTA%2002017_Template_Asset%20Interfaces%20Description.json",
+        "sha256": "93de448801671646b9a0cd3a7a5895160f470b15c12212d7e77919cc96f0a782"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Energy%20Flexibility%20Data%20Model/1/0/2/IDTA%2002076_Template_EnergyFlexibilityDataModel.json",
+        "sha256": "3c5cbbec73687125dabbdb1d6b0db57e788560dd28a3b8dd9a77202891c9124a"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20nameplate/3/0/IDTA%2002006-3-0_Template_Digital%20Nameplate.json",
+        "sha256": "3ef1ba9dbe711794037501ae364a0124e79eba7aa0a3b18276cb650d8644c576"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Provision%20of%20Simulation%20Models/1/0/IDTA%2002005-1-0_GenericForm_ProvisionOfSimulationModels.json",
+        "sha256": "a2705b2caa98e2c26562470b56171f3197f04c888f8e6441e0f14751d7f9cc89"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/5_Product%20Condition/1/0/1/IDTA%2002035-5_DBP-Part-5_ProductCondition.json",
+        "sha256": "62f5dc99b7f0894557e4418bef791f5770258872a0651e18b5f79537d4bd33fc"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Technical_Data/2/0/3/IDTA%2002003_2-0-3_Template_TechnicalData.json",
+        "sha256": "f625c110a9938c3b5be4dd6975abdfcf224942f72b741a9ffa572305cd707867"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Software%20Nameplate/1/0/2/IDTA%2002007-1-0-2_Template_Software%20Nameplate.json",
+        "sha256": "c8e26dcafe637c0740fda9d2e7ee0b5d31ddfe0d077fb159fa36934c39d97b06"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/2_Handover%20Documentation/1/0/IDTA%2002035-2_DBP-Part-2_HandoverDocumentation_without_examplevalues.json",
+        "sha256": "4f84d5dce1af9e0371e82ff18abf50b02f86dbd475db4fd7f9ca328ad777e982"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Inspection%20Documents%20of%20Steel%20Products/1/0/1/IDTA%2002032-1-0-1_Template%20Inspection%20Documents%20of%20Steel%20Products_forAASMetamodelV3.1.json",
+        "sha256": "6a915cb8682a82fe6dd71466e4fce2c1ae33ae98611c6443c901917ee451dde4"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Artificial%20Intelligence%20Deployment/1/0/2/IDTA%2002059-1-0-2_Template_AIDeployment.json",
+        "sha256": "e9bc3bb9a890dd8ee15c7b2127bf18c7b658d4d6366f24b3b6940a9fb8db0960"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Artificial%20Intelligence%20Model%20Nameplate/1/0/1/IDTA%2002060-1-0-1_Template_AIModelNameplate.json",
+        "sha256": "bf0aab3e1b55362a271f404774b15af8d6cfea6f4605b702c685edb426f02c1e"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Control%20Configuration%20and%20Parametrization%20for%20NC%20and%20CNC%20Machines/1/0/1/IDTA%2002053-1-0-1_Template_ControlConfig.json",
+        "sha256": "85e3a856494eca75a46502e7df870763efb746d639c6c8ecea802a003f904041"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/MTP/1/0/2/IDTA_02001-1-0-2_Submodel_MTPv1.0-rc2-with-documentation1_en.json",
+        "sha256": "77fa810fe113998dbfd370c121dc66bddec4f38f231474142b2d19b7889ed29b"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Production%20Calendar/1/0/1/IDTA%2002067_Template_ProductionCalendar_forAASMetamodelV3.1.json",
+        "sha256": "2c28b57a849f47e9ccbced4c3b76e8c8829c9c6498c96e1b5deec15b5482d826"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Sizing%20of%20Power%20Drive%20Trains/1/0/1/IDTA%2002021-1-0-1_Template_Sizing%20of%20Power%20Drive%20Trains_forAASMetamodelV3.1.json",
+        "sha256": "10f1927521ee96906b8a7f827829baea72458827eed500833e69c570379618dd"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Hierarchical%20Structures%20enabling%20Bills%20of%20Material/1/1/IDTA%2002011-1-1_Template_HSEBoM.json",
+        "sha256": "09714e675af3e921bf333dccbd40017478047e336671521cea520bcdb8c0e30d"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20nameplate/3/0/2/IDTA%2002006-3-0-2_Template_Digital%20Nameplate.json",
+        "sha256": "89b127f715e0de36a2df399ca27e0b3fb926f3cb8a271b24e54ca4c87e535ab5"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20nameplate/3/0/3/IDTA%2002006-3-0-3_Template_Digital%20Nameplate.json",
+        "sha256": "79dd7e957964411925e5a3119def8c08fed775b6d942133c664b77304e50a217"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Product%20Passport/Digital%20Product%20Passport%20Part-1/1/0/2/IDTA%2002099-1_Template%20Digital%20Product%20Passport%20-%20Part%201.json",
+        "sha256": "45d3f5ee78f628941816f4f6e30221f535a91c318114f41143328881c887eb85"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/5_Product%20Condition/1/0/IDTA%2002035-5_DBP-Part-5_ProductCondition.json",
+        "sha256": "5c9d60e99c82e48be64ed3265004c32555557b3597fd428d35b3252e09aa7e0a"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Reliability/1/0/2/IDTA%2002013-1-0-2_Template_Reliability_forAASMetamodelV3.1.json",
+        "sha256": "3a642458e5fa860239fa4722788f3319564f2c34f7119f46f3784e342edaf21c"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Asset%20Interfaces%20Description/1/0/IDTA%2002017-1-0_Template_Asset%20Interfaces%20Description.json",
+        "sha256": "5b0e7871f27f489bb66aae3f77e6720dc02812598d67c9b62a600345ac8c50d8"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Purchase%20Order/1/0/IDTA-02050_Template_PurchaseOrder_forAASMetamodelV3.1.json",
+        "sha256": "e306a26e5d6d1109e10415362c0eb9d0dcecaf64bc2b808d82603bb272797d79"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Service%20Request%20Notification/1/0/1/IDTA%2002010-1-0-1_Template_ServiceRequestNotification_forAASMetamodelV3.1.json",
+        "sha256": "139226d8fced10f2089bcdd5f79f8a3010459b394842e0bf7f32cf1084b3c876"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Quality%20Documents/Part%201%20Core%20Elements/1/0/IDTA%2002065-1_Template_DigitalQualityDocuments-part-1.json",
+        "sha256": "b542dd848d9bf3a4c5e572d9d5ce6dab5e45901655c69af7f4ac978cefbced74"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Provision%20of%20Simulation%20Models/1/1/1/IDTA%2002005_Template_ProvisionOfSimulationModel.json",
+        "sha256": "b2ed4cb82d17e69a6a3be14fa05df41fce7eb54846e9e7300d4d9f03835cb49f"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Artificial%20Intelligence%20Deployment/1/0/IDTA%2002059-1-0_Template_AIDeployment.json",
+        "sha256": "ecd0d458c587d4fdc8e77d59fc8fc5324420fbc8a6141fef50ecd09afcb41224"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Asset%20Interfaces%20Mapping%20Configuration/1/0/2/IDTA%2002027-1-0-2_Template_AIMC.json",
+        "sha256": "15d9e4369278d2823541d14ae9be90a2dda16fa0e4d7c59b88af7579436ab33e"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Asset%20Interfaces%20Mapping%20Configuration/1/0/1/IDTA%2002027-1-0-1_Template_AIMC.json",
+        "sha256": "09f065733d5acbb7a035a00d6fd39c708dd4573ecb8cd22a53d1725e691b0ad8"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Data%20Retention%20Policies/1/0/1/IDTA%2002056-1-0-1_Template_Data%20Retention%20Policies.json",
+        "sha256": "f6e9d93f92c1a3a68914da095e0096daf7c4413834577dae67f8594b5e434c1a"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Plant%20Asset%20Management%20Specification%20Sheet/1/0/4/IDTA%2002019-1-0-4_Template_PlantAssetManagement.json",
+        "sha256": "211bfeb2424d5eaaf75c0657a3bb81f13fae10a1dd562e9a048ce521961247d8"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Contact%20Information/1/0/4/IDTA%2002002-1-0-4_Template_ContactInformation.json",
+        "sha256": "9b5ceca6c1566ea26f71e02a8622fa3ee922e49f958c1a50fd5f9ee7365f5aa9"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Safety%20Instrumented%20Functions/Part%203%20Safety%20Instrumented%20System%20Device/1/0/1/IDTA%2002079_Template_SafetyInstrumentedSystemDevice.json",
+        "sha256": "c9cc2b9b1721f4b299166314b6a28cd6a4efb74275671f8419be72d3a1feb5e3"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Service%20Request%20Notification/1/0/2/IDTA%2002010-1-0-2_Template_ServiceRequestNotification_forAASMetamodelV3.1.json",
+        "sha256": "a0a7647ae8a46198ca478e9f8d6002b211d86555a1effafbaa33bfef0717fd61"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/2_Handover%20Documentation/1/0/1/IDTA%2002035-2_DBP-Part-2_HandoverDocumentation.json",
+        "sha256": "66ef2bcbed8baa8774c99717dcfacea00123172b941231b142444975d6c1da3b"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Provision%20of%20Company%20Data/1/0/1/IDTA%2002068_Template_Provision%20Of%20Company%20Data_forAASMetamodelV3.1.json",
+        "sha256": "42e9ff2d87e65af7ba21dffe772997b60c0f1aa9968c5e36b262e6726339e0a9"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/1_Digital%20Nameplate/1/0/1/IDTA%2002035-1_DBP-Part-1_Digital%20Nameplate.json",
+        "sha256": "35db3506124c5db7c98c16158d4979125e7d17ac05f5a456aa7dbedf1e0f920a"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Provision%20of%20Company%20Data/1/0/IDTA%2002068_Template_Provision%20Of%20Company%20Data_forAASMetamodelV3.1.json",
+        "sha256": "85058d64bf998c66c2a8602c0a8fd1623dc77411ca891a320b8ceb4fca562f81"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Control%20Component%20Type/2/0/2/IDTA%2002015-2-0-2%20_Template_ControlComponentType.json",
+        "sha256": "6739d32be0307259da3b463382b21aaad32c02d6df8018fd5e8ccdd15e6e823b"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Asset%20Interfaces%20Description/1/1/1/IDTA%2002017-1-1-1_Template_Asset%20Interfaces%20Description.json",
+        "sha256": "fe7c5ac664b8e557203baa554ad0b1426a3acddc56ddc3f6738c7f27c2797ab1"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/OPC%20UA%20Server%20Datasheet/1/0/1/IDTA%2002009-1-0-Template-OPCUA-Server%20Datasheet.json",
+        "sha256": "43149bb4e0a01eae2a511ea1ceb60c4c5481ea999e5989c624687ac96b4224b2"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Time%20Series%20Data/1/1/2/IDTA%2002008-1-1-2_Template_TimeSeriesData_forAASMetamodelV3.1.json",
+        "sha256": "3c31ce3ed3f465ed89a76708b8d92f1213463863a735a7cb45255c6c337d757c"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Technical%20Data%20for%20Automated%20Guided%20Vehicles/1/0/2/IDTA%2002047-1-0-2%20Template_TechnicalDataForAGV_forAASMetamodelV3.1.json",
+        "sha256": "2691f0216b73bd7085d42dd8fc87b305390aeda4b201422d29cdd7faef2c9529"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Technical_Data/2/0/2/IDTA%2002003_2-0-2_Template_TechnicalData.json",
+        "sha256": "3d8ddfc719c774216adc61f0c6f608ab2ede81b4d6b9a042491b1e8deabb8659"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/2_Handover%20Documentation/1/0/1/IDTA%2002035-2_DBP-Part-2_HandoverDocumentation_without_examplevalues.json",
+        "sha256": "6dac46238d9d3b8607e1a1f91a9a6de2a28c1b21679af47c16eff1322ae14aec"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Plastic%20and%20Rubber%20Moulds/Part%201%20Identification/1/0/3/IDTA%2002038-1_Template_Plastic%20and%20Rubber%20Moulds-Identification.json",
+        "sha256": "c234b361964d8aec9b155efc9cdd7d3e142c39c16f09becc116e84d7e412ea30"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Provision%20of%20Simulation%20Models/1/1/IDTA%2002005_Template_ProvisionOfSimulationModel.json",
+        "sha256": "812e83e938ef42dc340aeea6afd0e2fa34331753fbb6c33c827c35ee84e50edb"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20nameplate/3/0/1/IDTA%2002006-3-0-1_Template_Digital%20Nameplate.json",
+        "sha256": "c2358c18c1d908f943aba76575aec19bb010454d78389ca6bd43f0e5dbae025c"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Provision%20of%20Simulation%20Models/1/0/1/IDTA%2002005-1-0-1_Template_ProvisionOfSimulationModels_forAASMetamodelV3.1.json",
+        "sha256": "ed160e57bcb0b521d531ebef935fc80e0f18c4bfe918d3d165c98a872d7a981d"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Carbon%20Footprint/1/0/2/IDTA%2002023-1-0-2%20_Template_CarbonFootprint_forAASMetamodelV3.1.json",
+        "sha256": "f368e2e3590e4cc79f346e7339117513e555d44619d1a0bb6a29b9eb30c26ca1"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Intelligent%20Information%20%20for%20Use/1/0/1/IDTA%2002063-1-0-1_Template__IntelligentInformationForUse_forAASMetamodelV3.1.json",
+        "sha256": "995f7812b935becc507785644f2c9d90a9db675a644760e90c174b30cf225145"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Control%20Configuration%20and%20Parametrization%20for%20NC%20and%20CNC%20Machines/1/0/2/IDTA%2002053-1-0-2_Template_ControlConfig.json",
+        "sha256": "2ab1960f52b371fc04542fd97c9d67e6c58b5cf7cf8b1d685689aaa1ca1f8ef7"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Functional%20Safety/1/0/2/IDTA%2002014-1-0-2_Template_FunctionalSafety_forAASMetamodelV3.1.json",
+        "sha256": "c87d3dc3786172989439a2f6207572fe1442da75d46e45e70e819d74066af10e"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Factory%20Automation%20Data%20for%20Plant%20Planning/1/0/IDTA%2002075_Template_FactoryAutomationDataForPlantPlanning.json",
+        "sha256": "be97278c8b6f110f49d799042d6b243f42b4997dd479951c43f761cb98bdad9c"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Hierarchical%20Structures%20enabling%20Bills%20of%20Material/1/1/1/IDTA%2002011-1-1-1_Template_HSEBoM.json",
+        "sha256": "a0f7e772983c430ba8bf9d7b062015d7ff4f90e5551fec1e5a2617d8993de1de"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Plant%20Asset%20Management%20Specification%20Sheet/1/0/3/IDTA%2002019-1-0-3_Template_PlantAssetManagement.json",
+        "sha256": "fb172984b3b92e3948a04e6e962307234bf0a7032a1c1b91dc1ea527b346409b"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/7_Circularity/1/0/2/IDTA%2002035-7_DBP-Part-7_Circularity.json",
+        "sha256": "fa1ad2a5fb12dd435b9ec72a17702f29f77f8c03ab9f8cef33db6fbb06d2c155"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Handover%20Documentation/2/0/IDTA%2002004-2-0_Template_HandoverDocumentation.json",
+        "sha256": "1be559fbf04c964743c0308fd4227aa11a562aa6152959e2c9f23d55013f5d94"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Provision%20of%20Company%20Data/1/0/1/IDTA%2002068_Template_Provision%20Of%20Company%20Data.json",
+        "sha256": "42e9ff2d87e65af7ba21dffe772997b60c0f1aa9968c5e36b262e6726339e0a9"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Process%20Parameters%20Instance/1/0/IDTA%2002031-2_Template_ProcessParameters_Instance_forAASMetamodelV3.1.json",
+        "sha256": "e46162e3802f65ccd087ee0c7cd7374b00d39e8a7ee627c7a0fad3f3626437a7"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Safety%20Instrumented%20Functions/Part%204%20Equipment%20Under%20Control/1/0/IDTA%2002096_Template_EquipmentUnderControl.json",
+        "sha256": "9381a3213192fc089e5f5d5b8630d172cd14f7bf4e5352a268a09245bbe2a53c"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/OPC%20UA%20Server%20Datasheet/1/0/IDTA%2002009-1-0-Template-OPCUA-Server%20Datasheet.json",
+        "sha256": "1159bad04c07c9013cd42818874ec96bb6ee8bb4e04557b1ce8dee020159956a"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Data%20Retention%20Policies/1/0/1/IDTA%2002056-1-0-1_Template_Data%20Retention%20Policies_forAASMetamodelV3.1.json",
+        "sha256": "f6e9d93f92c1a3a68914da095e0096daf7c4413834577dae67f8594b5e434c1a"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Carbon%20Footprint/1/0/IDTA%2002023%20_Template_CarbonFootprint.json",
+        "sha256": "a6f19f6e13759e1a9c1930a3d4074ca2d1be68441547ab4c85b1d2afdc52faae"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Carbon%20Footprint/1/0/3/IDTA%2002023-1-0-3%20_Template_CarbonFootprint.json",
+        "sha256": "8436dcfbf92f2c2f983a24bb1a8726a513cdfc6d81473c096b83b6f149c83b81"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Purchase%20Order/1/0/IDTA-02050_Template_PurchaseOrder.json",
+        "sha256": "baf87f72b1a619d29b3ca429dd8914ca0eacad476188010ad12ef457993a2d5e"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Hierarchical%20Structures%20enabling%20Bills%20of%20Material/1/1/2/IDTA%2002011-1-1-2_Template_HSEBoM_forAASMetamodelV3.1.json",
+        "sha256": "7f30bf971341849eb54c7b98d96b0ea7da39258f8c7f61288a10410192fcd3b1"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Safety%20Instrumented%20Functions/Part%201%20Safety%20Instrumented%20Function/1/0/1/IDTA%2002064_Template_SafetyInstrumentedFunction.json",
+        "sha256": "6908dfb522077d77d45f51606fd34f76ef1d5fe63ffbda083438d1b662794177"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Contact%20Information/1/0/3/IDTA%2002002-1-0-3_Template_ContactInformation.json",
+        "sha256": "00389712043d94017c8de2a409e69e43e04f076674fa22c291b5d181f8f72ecd"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Wireless%20Communication/1/0/IDTA%2002022-1-0_Template_Wireless%20Communication.json",
+        "sha256": "a6bdaad1335e543a7da796857ade40acc8f422dcb8e71667ca8c95f524abf0b3"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Material%20Data%20for%20Plastic%20Waste/1/0/2/IDTA_02080_Template_Material%20Data%20for%20Plastic%20Waste.json",
+        "sha256": "524b45070f3b228921d4127ad28163ae7aedb6a72eea331dea971b43a8cc03d0"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Provision%20of%203D%20Models/1/0/1/IDTA%2002026-1-0-1_Template_ProvisionOf3DModels.json",
+        "sha256": "894aad180e90ed5c6ba02b284eaf94aabe5404f4a49f967de941a1226b960259"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Provision%20of%203D%20Models/1/0/2/IDTA%2002026-1-0-2_Template_ProvisionOf3DModels.json",
+        "sha256": "7af668bc49098dcbc49617536baa32062df58625c064c92d71d5e2a663348d3e"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Material%20Data%20for%20Plastic%20Waste/1/0/IDTA_02080_Template_Material%20Data%20for%20Plastic%20Waste.json",
+        "sha256": "cb872acba1280799e8fa96b6634d2d2399527d69cd506a890532c1b00254186f"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Provision%20of%20Simulation%20Models/1/1/2/IDTA%2002005_Template_ProvisionOfSimulationModel.json",
+        "sha256": "3c35f135e8608afa4ffb76d85f2978333bc3f358748a6e98cff8b67c9e319428"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Time%20Series%20Data/1/1/IDTA%2002008-1-1_Template_withOperations_TimeSeriesData.json",
+        "sha256": "f07f17c16227ba90c74dfee7b382b598bc2fb66c1e9f5b1321bf19331d5da1bb"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Artificial%20Intelligence%20Deployment/1/0/1/IDTA%2002059-1-0-1_Template_AIDeployment_forAASMetamodelV3.1.json",
+        "sha256": "e78bf3e94d00b7f3ed57a8730a50ca37c3c64bb65fe18804369ff3d6ffe3f9de"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Contact%20Information/1/0/2/IDTA%2002002-1-0-2_Template_ContactInformation_forAASMetamodelV3.1.json",
+        "sha256": "24b25daf7199b2d01be7e3fca339219096dc44490cb1e16ab09c9b35839cd605"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Asset%20Interfaces%20Description/1/0/1/IDTA%2002017-1-0-1_Template_Asset%20Interfaces%20Description.json",
+        "sha256": "f1fdfe4c253512a8a5169b5acd2774c52890b614a3e24c697934937e5915e0dc"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Quality%20Control%20for%20Machining/1/0/IDTA_02049_Template_QualityControlForMachining.json",
+        "sha256": "874b13c8bc12928746a3df53b7f989c770fbd3a8aa940d5c93630bdb09ab674c"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Control%20Configuration%20and%20Parametrization%20for%20NC%20and%20CNC%20Machines/1/0/IDTA%2002053-1-0_Template_ControlConfig.json",
+        "sha256": "71688f51ba1da88769bb913b6d357bd4b901cff38e82c8809ad9aee4a58350ec"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Artificial%20Intelligence%20Dataset/1/0/2/IDTA%2002058-1-0-2_Template_AIDataset_forAASMetamodelV3.1.json",
+        "sha256": "82ca2f676effa6f1561888441271e10cf9e838f8f7a38177106074dbb468b4ae"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Time%20Series%20Data/1/1/3/IDTA%2002008-1-1-3_Template_TimeSeriesData.json",
+        "sha256": "1e20b966d04e723a8f0619b069ef9556963db4b692679782bc87971c62fd8f3d"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Wireless%20Communication/1/0/1/IDTA%2002022-1-0-1_Template_Wireless%20Communication.json",
+        "sha256": "ca3bc3869e316e00f2c9392daebdb6c3b0e475db71a11c45f46b09ba9f5d1642"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Artificial%20Intelligence%20Deployment/1/0/1/IDTA%2002059-1-0-1_Template_AIDeployment.json",
+        "sha256": "e78bf3e94d00b7f3ed57a8730a50ca37c3c64bb65fe18804369ff3d6ffe3f9de"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Intelligent%20Information%20%20for%20Use/1/0/3/IDTA%2002063-1-0-3_Template__IntelligentInformationForUse.json",
+        "sha256": "f817050703ea9396032b0c25d68c5ab9f796040f435d029b957d1aaa9e873bc7"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Carbon%20Footprint/1/0/1/IDTA%2002023-1-0-1%20_Template_CarbonFootprint_forAASMetamodelV3.1.json",
+        "sha256": "d0edb5f39d339408f9f6c0571a6f85f2f4c32ffff4a70af9a2a1c088dab92e4d"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Safety%20Instrumented%20Functions/Part%204%20Equipment%20Under%20Control/1/0/1/IDTA%2002096_Template_EquipmentUnderControl.json",
+        "sha256": "4bda911ee957b01ff94930fd119c921e4416b699b46e6922b9368dcf314d151c"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Control%20Component%20Type/2/0/2/IDTA%2002015-2-0-2%20_Template_ControlComponentType_forAASMetamodelV3.1.json",
+        "sha256": "6739d32be0307259da3b463382b21aaad32c02d6df8018fd5e8ccdd15e6e823b"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Safety%20Instrumented%20Functions/Part%203%20Safety%20Instrumented%20System%20Device/1/0/IDTA%2002079_Template_SafetyInstrumentedSystemDevice.json",
+        "sha256": "ca4d8b42fff0313a25853b0284345faa2f46ad3578f8b95e8cbdab3c7afca9cd"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Provision%20of%20Company%20Data/1/0/2/IDTA%2002068_Template_Provision%20Of%20Company%20Data.json",
+        "sha256": "bbef4ffd27741236eaed64a40e8815c5a017ffe45635d7c87a932864e7abf830"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/6_Material%20Composition/1/0/IDTA%2002035-6_DBP-Part-6_MaterialComposition_without_examplevalues.json",
+        "sha256": "96fb836723d0fe52b99604127c33607305d87f46a20ac4541db6609a05005c3e"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Sizing%20of%20Power%20Drive%20Trains/1/0/IDTA%2002021-1-0_Template_Sizing%20of%20Power%20Drive%20Trains.json",
+        "sha256": "1c2cd40458771a9638c56a41c848baf67c18f1b60a406ea20dfff67ed5dbc8c6"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Product%20Passport/Digital%20Product%20Passport%20Part-1/1/0/0/IDTA%2002099-1_Template%20Digital%20Product%20Passport%20-%20Part%201.json",
+        "sha256": "541cfd526ead764b6209eed96bf991d65c8e286a45be5ca3a6513e1a66ea5721"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/2_Handover%20Documentation/1/0/IDTA%2002035-2_DBP-Part-2_HandoverDocumentation.json",
+        "sha256": "c7124116bd1011be696e0848c17001fe77026ec0d35266bc958feaca0d2336e5"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Control%20Component%20Type/2/0/1/IDTA%2002015-2-0-1%20_Template_ControlComponentType_forAASMetamodelV3.1.json",
+        "sha256": "da4d28f439342cf96b44df3734fa9d8d2c7bee80d99ebd7bcc71d3c6c7a89a8b"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Control%20Configuration%20and%20Parametrization%20for%20NC%20and%20CNC%20Machines/1/0/3/IDTA%2002053-1-0-3_Template_ControlConfig.json",
+        "sha256": "3f9a30339e14b9337808fe43153c0e029b6b80fe9e83d3b813d7d70c9a531def"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Maintenance%20Instructions/1/0/1/IDTA_02018-1-0-1_Template_MaintenanceInstructions.json",
+        "sha256": "a99f09afa85342ae5704e661681802bc006e6599cca1bd3daf7d77206f286519"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Plastic%20and%20Rubber%20Moulds/Part%201%20Identification/1/0/IDTA%2002038-1_Template_Plastic%20and%20Rubber%20Moulds-Identification.json",
+        "sha256": "0da3fbcf27bf67704e37d5ef3b6b03aaaf2a60f5a754c96bde9416f8915e09d6"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Control%20Component%20Instance/2/0/IDTA%2002016-2-0%20_Template_ControlComponentInstance.json",
+        "sha256": "5e9ec12f0c5b5ebebcc63a2b52ea25082b7dc7cf374ba3b1d98461100c4d35d9"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Predictive%20Maintenance/1/0/IDTA%2002048_Template_PredictiveMaintenance.json",
+        "sha256": "4b41c5a11a4e8a69e6381588418aa1555c263f1b2e4d255db26a9a6d6966f287"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Asset%20Interfaces%20Mapping%20Configuration/2/0/1/IDTA%2002027_Template_AIMC_without_examplevalues.json",
+        "sha256": "45078ddf9fcf11917b1f7076f0dafdf931f3c20137045424c788ba956a4c3702"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Quality%20Documents/Part%201%20Core%20Elements/1/0/3/IDTA%2002065-1_Template_DigitalQualityDocuments-part-1.json",
+        "sha256": "e9346c54b250d3272cd2896f45fa2ae7fa2902ccc40e3a4762a53ef40c5a686d"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Asset%20Interfaces%20Mapping%20Configuration/1/0/1/IDTA%2002027-1-0-1_Template_AIMC_forAASMetamodelV3.1.json",
+        "sha256": "09f065733d5acbb7a035a00d6fd39c708dd4573ecb8cd22a53d1725e691b0ad8"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Quality%20Documents/Part%201%20Core%20Elements/1/0/2/IDTA%2002065-1_Template_DigitalQualityDocuments-part-1.json",
+        "sha256": "c4f892c685c39935a814208f4d4782a9e7ceb6adb5777a037a160304633fc2eb"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Maintenance%20Instructions/1/0/2/IDTA_02018-1-0-2_Template_MaintenanceInstructions.json",
+        "sha256": "a41c59a8d09970a7d0a25608f74321f92d2e6a409c495763069a6fc8d3523c2b"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Contact%20Information/1/0/IDTA%2002002-1-0_Template_ContactInformation.json",
+        "sha256": "68f5e5c06b5955884c2aa12997bc11f7fbd924d4fb27fe39223761a3fa6b3ac1"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/3_Product%20Carbon%20Footprint/1/0/2/IDTA%2002035-3_DBP-Part-3_ProductCarbonFootprint.json",
+        "sha256": "b2a6ca0c52a58df9c001a5a1d6ae7beb9e53693ff5d11e020fb7ec6f64a7b87b"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Product%20Passport/Digital%20Product%20Passport%20Part-1/1/0/1/IDTA%2002099-1_Template%20Digital%20Product%20Passport%20-%20Part%201.json",
+        "sha256": "541cfd526ead764b6209eed96bf991d65c8e286a45be5ca3a6513e1a66ea5721"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Control%20Component%20Instance/2/0/1/IDTA%2002016-2-0-1%20_Template_ControlComponentInstance.json",
+        "sha256": "1c54a6ee282c9401a96a08bd19ecc37fcc62cb768bd16ed5c3fa6b0e164acf07"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Handover%20Documentation/2/0/3/IDTA%2002004-2-0-3_Template_HandoverDocumentation__forAASMetamodelV3.1.json",
+        "sha256": "ddf667485194f4e1bc5acb1ff53beee93de823c73a97ff7f717a0d14277c10ef"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Software%20Nameplate/1/0/3/IDTA%2002007-1-0-3_Template_Software%20Nameplate.json",
+        "sha256": "f676308f954a3d7845a9fa6a1648a5d67807534b9e887c27e32d3f50b4142b46"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Creation%20and%20Classification%20of%20Materials/1/0/1/IDTA%2002034-1-0-1%20Template_BackendSpecificMaterialInformation_forAASMetamodelV3.1.json",
+        "sha256": "e1c0b33b33a487d590920afc22ea9b6cfba56a63cd61703745f3f7d2cb548db6"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Hierarchical%20Structures%20enabling%20Bills%20of%20Material/Extension%20based%20on%20IEC%2081346/1/0/2/IDTA%2002011-1-1-2%20_Template_BoM_ExtensionbasedonIEC81346_forAASMetamodelV3.1.json",
+        "sha256": "de46e0c26ac44520ef6e87a18570d27c2ef95128b4cbdbbfb621ec45871ccc72"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Material%20Data%20for%20Plastic%20Waste/1/0/1/IDTA_02080_Template_Material%20Data%20for%20Plastic%20Waste.json",
+        "sha256": "6d814fdd7c35a365e38a345c8bb82b8b48c29650b13fd47e8ae1320eabe1f40b"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Time%20Series%20Data/1/1/2/IDTA%2002008-1-1-2_Template_withOperations_TimeSeriesData_forAASMetamodelV3.1.json",
+        "sha256": "7d37648b7a6e5f1d702aa7574d19a3b121ae5ee38ae261e800ead367f2014db2"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Plant%20Asset%20Management%20Specification%20Sheet/1/0/2/IDTA%2002019-1-0-2_Template_PlantAssetManagement.json",
+        "sha256": "7bb6422f8c3d04619a836e518599ce8e88b1c06751f84b28db4f673001071a66"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Reliability/1/0/IDTA%2002013-1-0_Template_Reliability.json",
+        "sha256": "e49977a89610567f2f450c895d9c035fb5844f4842b60f436e0fbb2f64d17058"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Wireless%20Communication/1/0/1/IDTA%2002022-1-0-1_Template_Wireless%20Communication_forAASMetamodelV3.1.json",
+        "sha256": "ca3bc3869e316e00f2c9392daebdb6c3b0e475db71a11c45f46b09ba9f5d1642"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Artificial%20Intelligence%20Deployment/1/0/2/IDTA%2002059-1-0-2_Template_AIDeployment_forAASMetamodelV3.1.json",
+        "sha256": "e9bc3bb9a890dd8ee15c7b2127bf18c7b658d4d6366f24b3b6940a9fb8db0960"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Functional%20Safety/1/0/3/IDTA%2002014-1-0-3_Template_FunctionalSafety.json",
+        "sha256": "969e5ae1974566f0dd2eb4571a01e3d8a1d01a4f7b2fc44db9d4d2a9a40df9c7"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Inspection%20Documents%20of%20Steel%20Products/1/0/1/IDTA%2002032-1-0-1_Template%20Inspection%20Documents%20of%20Steel%20Products.json",
+        "sha256": "6a915cb8682a82fe6dd71466e4fce2c1ae33ae98611c6443c901917ee451dde4"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Handover%20Documentation/2/0/4/IDTA%2002004-2-0-4_Template_HandoverDocumentation__forAASMetamodelV3.1.json",
+        "sha256": "8f70b43b78d2401780b644827b497f50c57e703cd019f509f70733670c18f686"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Process%20Parameters%20Instance/1/0/IDTA%2002031-2_Template_ProcessParameters_Instance.json",
+        "sha256": "c7675b5fe762a2b6d66e700e324b320f5e73cd31d7fa037d23b9e7a90eb8cfaf"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Asset%20Interfaces%20Mapping%20Configuration/2/0/IDTA%2002027_Template_AIMC.json",
+        "sha256": "e12a401157a58bd868a9d64b78fc9dedabb93897dd005a794eff00971a60d0be"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/4_Technical%20Data/1/0/1/IDTA%2002035-4_DBP-Part-4_TechnicalData_without_examplevalues.json",
+        "sha256": "c4d74650e9266c17b24b712d8dfec9dc68a86421b0e018d675da3df5fc04f63b"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Predictive%20Maintenance/1/0/1/IDTA%2002048_Template_PredictiveMaintenance.json",
+        "sha256": "f0690b71f9befccdfaf4aae29d79006bcfea5b8e99aeb0a8c1c6720c09093771"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Energy%20Flexibility%20Data%20Model/1/0/1/IDTA%2002076_Template_EnergyFlexibilityDataModel.json",
+        "sha256": "5bcfc8af735046eaf1a241de10e7d9d1641738cecdeea8039c6f45121f818340"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Provision%20of%203D%20Models/1/0/2/IDTA%2002026-1-0-2_Template_ProvisionOf3DModels_forAASMetamodelV3.1.json",
+        "sha256": "7af668bc49098dcbc49617536baa32062df58625c064c92d71d5e2a663348d3e"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Artificial%20Intelligence%20Dataset/1/0/IDTA%2002058-1-0_Template_AIDataset.json",
+        "sha256": "cc805a174c4658e54c6c4465f9403327d28806bd61a76f99d20e74590817f286"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Hierarchical%20Structures%20enabling%20Bills%20of%20Material/1/1/1/IDTA%2002011-1-1-1_Template_HSEBoM_forAASMetamodelV3.1.json",
+        "sha256": "a0f7e772983c430ba8bf9d7b062015d7ff4f90e5551fec1e5a2617d8993de1de"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Handover%20Documentation/2/0/1/IDTA%2002004-2-0-1_Template_HandoverDocumentation__forAASMetamodelV3.1.json",
+        "sha256": "068ba24e4427facd9169dfc8163de46c4805b663cbd061dedd20dba669604689"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Technical%20Data%20for%20Automated%20Guided%20Vehicles/1/0/1/IDTA%2002047-1-0-1%20Template_TechnicalDataForAGV_forAASMetamodelV3.1.json",
+        "sha256": "05549e95291ab5a1b111ee00c2b1c375b2b4a56dd4627c199739313ed6c53995"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Plant%20Asset%20Management%20Specification%20Sheet/1/0/IDTA%2002019-1-0_Template_PlantAssetManagement.json",
+        "sha256": "6fc161d6d19f1bd760483f5940ea3925c1aecde6ddb6f0378540e94afcca2c51"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Sizing%20of%20Power%20Drive%20Trains/1/0/2/IDTA%2002021-1-0-2_Template_Sizing%20of%20Power%20Drive%20Trains.json",
+        "sha256": "6f1257d2181f69f5df27bb10555f10a4e21cfa7e3e9963ba3b22e4811da6f9ac"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/sensor4.0/Part%201%20Measurement%20Value/1/0/2/IDTA%2002029-1-0-2_Template_Sensor4.0_MeasurementValue.json",
+        "sha256": "bb4914fa9bd83b2ad082319977a2971617233d750e8a71d52e183e35b5e930dc"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Technical%20Data%20for%20Automated%20Guided%20Vehicles/1/0/3/IDTA%2002047-1-0-3%20Template_TechnicalDataForAGV.json",
+        "sha256": "3db1c2cf525dac1c55cf3a1394e6d449100ac6a12d44456f46bcc2aeb8064ea7"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Data%20Retention%20Policies/1/0/3/IDTA%2002056-1-0-3_Template_Data%20Retention%20Policies.json",
+        "sha256": "71e9f625a0791c81f7600c5b6b1fba618cd7e98daab32de4659cd645fd29a9e1"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Hierarchical%20Structures%20enabling%20Bills%20of%20Material/1/1/3/IDTA%2002011-1-1-3_Template_HSEBoM.json",
+        "sha256": "c6cad9445c219989657ff410684c0318fe0dc9d862ada9b5bc51d526a7b01efb"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Hierarchical%20Structures%20enabling%20Bills%20of%20Material/Extension%20based%20on%20IEC%2081346/1/0/3/IDTA%2002011-1-1-2%20_Template_BoM_ExtensionbasedonIEC81346.json",
+        "sha256": "e2206d2474d8439a140d399ff61997e43f29cabaff5e3188612c5ce5d56240a6"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Functional%20Safety/1/0/2/IDTA%2002014-1-0-2_Template_FunctionalSafety.json",
+        "sha256": "c87d3dc3786172989439a2f6207572fe1442da75d46e45e70e819d74066af10e"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Creation%20and%20Classification%20of%20Materials/1/0/IDTA%2002034-1-0%20Template_BackendSpecificMaterialInformation.json",
+        "sha256": "09b80823c0c7b7b912e9784a89acf6effe8d95de1b43203e1270e543186c5ae6"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Sizing%20of%20Power%20Drive%20Trains/1/0/2/IDTA%2002021-1-0-2_Template_Sizing%20of%20Power%20Drive%20Trains_forAASMetamodelV3.1.json",
+        "sha256": "6f1257d2181f69f5df27bb10555f10a4e21cfa7e3e9963ba3b22e4811da6f9ac"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Process%20Parameters%20Type/1/0/IDTA%2002031-1_Template_ProcessParameters_Type.json",
+        "sha256": "3bd9656c37ead0778cdb11a42ab7100fb4c387c0fe7e46d13c9dfea4bd782256"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Technical_Data/2/0/1/IDTA%2002003_2-0-1_Template_TechnicalData.json",
+        "sha256": "97aac6192b2657e4a03a2204ecd167494252129b03e58838453e3f1d0abefb6a"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Intelligent%20Information%20%20for%20Use/1/0/2/IDTA%2002063-1-0-2_Template__IntelligentInformationForUse.json",
+        "sha256": "cb46e9aaacb1192043c70095eb65578878d046b52e771b3bf6704703b04716cb"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Time%20Series%20Data/1/1/2/IDTA%2002008-1-1-2_Template_withOperations_TimeSeriesData.json",
+        "sha256": "7d37648b7a6e5f1d702aa7574d19a3b121ae5ee38ae261e800ead367f2014db2"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/4_Technical%20Data/1/0/IDTA%2002035-4_DBP-Part-4_TechnicalData_without_examplevalues.json",
+        "sha256": "890ac72c63620ea4746e6f4b68a243a5ffc3f45f091eb847f9bdd7cb41215f06"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Artificial%20Intelligence%20Dataset/1/0/1/IDTA%2002058-1-0-1_Template_AIDataset_forAASMetamodelV3.1.json",
+        "sha256": "e0d0084d0ec96873903bf0ef003b02a6b1f640c3a93907004a6b3c32c9fe96d8"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Intelligent%20Information%20%20for%20Use/1/0/1/IDTA%2002063-1-0-1_Template__IntelligentInformationForUse.json",
+        "sha256": "995f7812b935becc507785644f2c9d90a9db675a644760e90c174b30cf225145"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/MTP/1/0/IDTA%2002001-1-0_Subomdel_MTPv1.0-rc2-with-documentation.json",
+        "sha256": "2d36c9ee8711224e2ff5b003a5b4c9413ab2dd6b36aa43fd40897e90dc6ce742"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Service%20Request%20Notification/1/0/1/IDTA%2002010-1-0-1_Template_ServiceRequestNotification.json",
+        "sha256": "139226d8fced10f2089bcdd5f79f8a3010459b394842e0bf7f32cf1084b3c876"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/1_Digital%20Nameplate/1/0/IDTA%2002035-1_DBP-Part-1_Digital%20Nameplate_without_examplevalues.json",
+        "sha256": "5b08e7323dceeec9aef4d7978bfd3618ed7b9c31c5f4c2f7d03d5b6b9371a352"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Energy%20Flexibility%20Data%20Model/1/0/3/IDTA%2002076_Template_EnergyFlexibilityDataModel.json",
+        "sha256": "95dbc0c66574dcbb6443b4256ec9eb661a4819b7394f5d80b9b2e86b7ad30d1a"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Safety%20Instrumented%20Functions/Part%201%20Safety%20Instrumented%20Function/1/0/IDTA%2002064_Template_SafetyInstrumentedFunction.json",
+        "sha256": "102e02c10190519d46c53cd34d47774ff89a34d6e7218b6601fdccb8a78e96b9"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Capability%20Description/1/0/2/IDTA%2002020_Template_Capability_Description.json",
+        "sha256": "ba3994c66ad67cb68e3013691773400a15609199d5225b6c36864a17a3e55b8e"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Data%20Model%20for%20Asset%20Location/1/0/IDTA%2002045-1-0_Template_DataModelForAssetLocation.json",
+        "sha256": "f79b909e06682fe723ac535eb7e3401bba0791c7a816bba5b58f68e21be1fd13"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/3_Product%20Carbon%20Footprint/1/0/IDTA%2002035-3_DBP-Part-3_ProductCarbonFootprint.json",
+        "sha256": "1555443c771bf427a459081b57106b4d3426176a074d1864c04f646f33154b85"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/4_Technical%20Data/1/0/2/IDTA%2002035-4_DBP-Part-4_TechnicalData.json",
+        "sha256": "9a83026d28931d6a045f57e039c3dd3a46fdd2c63db5ead77b8986df6ef246d3"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Data%20Retention%20Policies/1/0/2/IDTA%2002056-1-0-2_Template_Data%20Retention%20Policies_forAASMetamodelV3.1.json",
+        "sha256": "54a414a1c6488e9905b318ea172816b801b53eeb249a402bd737362f47fcc778"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Artificial%20Intelligence%20Dataset/1/0/2/IDTA%2002058-1-0-2_Template_AIDataset.json",
+        "sha256": "82ca2f676effa6f1561888441271e10cf9e838f8f7a38177106074dbb468b4ae"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Provision%20of%20Simulation%20Models/1/0/IDTA%2002005-1-0_Template_ProvisionOfSimulationModels.json",
+        "sha256": "c42960045af73ae57d6077831abee4e7cf8f3c48d7b41ccd545e36e024cb24db"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Contact%20Information/1/0/1/IDTA%2002002-1-0-1_Template_ContactInformation_forAASMetamodelV3.1.json",
+        "sha256": "a1f83c668e470f6d0a473300d1ff53e2ee4139d633de8489b14cece056284755"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Contact%20Information/1/0/2/IDTA%2002002-1-0-2_Template_ContactInformation.json",
+        "sha256": "24b25daf7199b2d01be7e3fca339219096dc44490cb1e16ab09c9b35839cd605"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/MTP/1/0/2/IDTA_02001-1-0-2_Submodel_MTPv1.0-rc2-with-documentation1_en_forAASMetamodelV3.1.json",
+        "sha256": "77fa810fe113998dbfd370c121dc66bddec4f38f231474142b2d19b7889ed29b"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Software%20Nameplate/1/0/1/IDTA%2002007-1-0-1_Template_Software%20Nameplate_forAASMetamodelV3.1.json",
+        "sha256": "a6404e9828305d7717be62203eb6bd3aa7425e4ac60cf031066a7faff75feafc"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Reliability/1/0/1/IDTA%2002013-1-0-1_Template_Reliability_forAASMetamodelV3.1.json",
+        "sha256": "9a5078d89050fed21d3fe297eda0e0fe840a34b109a340525db9e2b0da706f0c"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Provision%20of%20Simulation%20Models/1/0/2/IDTA%2002005-1-0-2_Template_ProvisionOfSimulationModels.json",
+        "sha256": "3a45fdb561b03fb709e4366f904ee2a86bf73abaf612a64851e4ba710fe09ee1"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/2_Handover%20Documentation/1/0/2/IDTA%2002035-2_DBP-Part-2_HandoverDocumentation.json",
+        "sha256": "95a4263e0a100e283f3135e45b5b03f6cd3cfafe910e2240e80ec91b79f8b9b7"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Hierarchical%20Structures%20enabling%20Bills%20of%20Material/Extension%20based%20on%20IEC%2081346/1/0/2/IDTA%2002011-1-1-2%20_Template_BoM_ExtensionbasedonIEC81346.json",
+        "sha256": "de46e0c26ac44520ef6e87a18570d27c2ef95128b4cbdbbfb621ec45871ccc72"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/6_Material%20Composition/1/0/1/IDTA%2002035-6_DBP-Part-6_MaterialComposition.json",
+        "sha256": "e9197b3a2a3e7231d8943609a46359119a0dbd92bd7dd5e5b32c34c02f8aac10"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Control%20Configuration%20and%20Parametrization%20for%20NC%20and%20CNC%20Machines/1/0/2/IDTA%2002053-1-0-2_Template_ControlConfig_forAASMetamodelV3.1.json",
+        "sha256": "2ab1960f52b371fc04542fd97c9d67e6c58b5cf7cf8b1d685689aaa1ca1f8ef7"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/7_Circularity/1/0/1/IDTA%2002035-7_DBP-Part-7_Circularity.json",
+        "sha256": "f3dd40ec1b8fa8ccc061cb82e93f8554d228eb49e04484d511407481d1b79cf1"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Control%20Component%20Type/2/0/1/IDTA%2002015-2-0-1%20_Template_ControlComponentType.json",
+        "sha256": "da4d28f439342cf96b44df3734fa9d8d2c7bee80d99ebd7bcc71d3c6c7a89a8b"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Data%20Model%20for%20Asset%20Location/1/0/1/IDTA%2002045-1-0-1_Template_DataModelForAssetLocation.json",
+        "sha256": "824a0f5193d03717f2998b04003fcb3a15251dcc9e38eef3da4c6bcf3bde321f"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Time%20Series%20Data/1/1/IDTA%2002008-1-1_Template_TimeSeriesData.json",
+        "sha256": "e6f93d1c122b4566642d4d25cb5eedb0c4a71e35755350e4f061508e71b8ed67"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Handover%20Documentation/2/0/2/IDTA%2002004-2-0-2_Template_HandoverDocumentation__forAASMetamodelV3.1.json",
+        "sha256": "e49961488c83d6aa3fcc31953aa39e8c77c101011edd7f4775dc0c58c804ccd3"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Process%20Parameters%20Type/1/0/IDTA%2002031-1_Template_ProcessParameters_Type_forAASMetamodelV3.1.json",
+        "sha256": "ac2ea31403b8eb1c477803c0b8b55b83ddec02895e4741e12ec1b779ce113415"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Hierarchical%20Structures%20enabling%20Bills%20of%20Material/1/1/4/IDTA%2002011-1-1-4_Template_HSEBoM.json",
+        "sha256": "9037bd2b50c7b850aa614c91727c4022e702b849e7e193b200481448bc774c82"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Carbon%20Footprint/1/0/2/IDTA%2002023-1-0-2%20_Template_CarbonFootprint.json",
+        "sha256": "f368e2e3590e4cc79f346e7339117513e555d44619d1a0bb6a29b9eb30c26ca1"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Asset%20Interfaces%20Description/1/1/2/IDTA%2002017-1-1-2_Template_Asset%20Interfaces%20Description.json",
+        "sha256": "282fc373e73403ebed52327d83ac7cee4e0a50be0b975b15d6a117af5ddec0c8"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Functional%20Safety/1/0/IDTA%2002014-1-0_Template_FunctionalSafety.json",
+        "sha256": "d73faf36fa2b8f971f2a07866a6f7d781cf1fa4912c3db148dfec2f60f249e59"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Safety%20Instrumented%20Functions/Part%202%20Safety%20Instrumented%20System/1/0/IDTA%2002097_Template_SafetyInstrumentedSystem.json",
+        "sha256": "2772a8055d2f8efa056ea22d63d9095e076e0bb80d1786090d1a9b580fac622f"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Quality%20Control%20for%20Machining/1/0/2/IDTA_02049_Template_QualityControlForMachining.json",
+        "sha256": "3041b196f82deeebc54a8e331a98373f7c0d95ddb5e7d3ebadce9c71a91fc325"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Data%20Retention%20Policies/1/0/IDTA%2002056-1-0_Template_Data%20Retention%20Policies.json",
+        "sha256": "27681cdbc6fdb91892ac99d27a7e40ae2de2cf3f0534d024d900495240639d00"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Factory%20Automation%20Data%20for%20Plant%20Planning/1/0/2/IDTA%2002075_Template_FactoryAutomationDataForPlantPlanning.json",
+        "sha256": "3cfe142666a63fcd9e39c4adeab9a259ac9ceef5459a922656ffd95e86948e33"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Control%20Component%20Type/2/0/3/IDTA%2002015-2-0-3%20_Template_ControlComponentType.json",
+        "sha256": "1a20a1e9a15e0783f6195ae175d000927dd419d7622b372389ac218219a6c3b0"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/3_Product%20Carbon%20Footprint/1/0/2/IDTA%2002035-3_DBP-Part-3_ProductCarbonFootprint_without_examplevalues.json",
+        "sha256": "a535ba5efb6dbaf2c100351308b188d625ccc0646e5eb609913c3bdd14da5e04"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/DEXPI/1/0/IDTA%2002012-1-0_Template_DEXPI.json",
+        "sha256": "861b2107f0bd76e02a6d4dc2ec665a7ebf218dec2d4804978bdb8c0e92394430"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Service%20Request%20Notification/1/0/2/IDTA%2002010-1-0-2_Template_ServiceRequestNotification.json",
+        "sha256": "a0a7647ae8a46198ca478e9f8d6002b211d86555a1effafbaa33bfef0717fd61"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/MTP/1/0/3/IDTA_02001-1-0-3_Submodel_MTPv1.0-rc2-with-documentation1_en.json",
+        "sha256": "2095d50306c94af5aa6eec8d5e7ed0032518f9e6eb850eea51161c8dbf6a60e4"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/MTP/1/0/1/IDTA_02001-1-0-1_Submodel_MTPv1.0-rc2-with-documentation1_en.json",
+        "sha256": "137964d4da328ed204822d129c81d2da1f1f6cd9a3f569725638a8da0be22fa5"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/OPC%20UA%20Server%20Datasheet/1/0/2/IDTA%2002009-1-0-Template-OPCUA-Server%20Datasheet.json",
+        "sha256": "b75fbfc3d2e48d567f633860a8e2f50590f69021ebf876f8dfd2c2ebef3a0dd5"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/DEXPI/1/0/1/IDTA%2002012-1-0-1_Template_DEXPI.json",
+        "sha256": "e81fbca600a25e85d76f895e3a6d7ec97bce42f83e696a4008f2124c5905fc8b"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Time%20Series%20Data/1/1/2/IDTA%2002008-1-1-2_Template_TimeSeriesData.json",
+        "sha256": "3c31ce3ed3f465ed89a76708b8d92f1213463863a735a7cb45255c6c337d757c"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/sensor4.0/Part%201%20Measurement%20Value/1/0/IDTA%2002029-1_Template_Sensor4.0_MeasurementValue.json",
+        "sha256": "220ffda86dcef09d92c9d7984481ea31444aa35071e42f355a4d6eebbb0b9500"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/4_Technical%20Data/1/0/IDTA%2002035-4_DBP-Part-4_TechnicalData.json",
+        "sha256": "8936a46df9c021eb5ae62bf547f94bf928ea384e930a225de69a380fde8aa1b0"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Capability%20Description/1/0/IDTA%2002020_Template_Capability_Description.json",
+        "sha256": "c7de3a10da908159970f8e8541ca0c1e8e1f412ae04e1231c2e242e30da12339"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Functional%20Safety/1/0/1/IDTA%2002014-1-0-1_Template_FunctionalSafety.json",
+        "sha256": "6bb5fc42ea17e4c55f93b88341b118defe407b20bf068abd933d66bc673664d6"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Asset%20Interfaces%20Mapping%20Configuration/1/0/IDTA%2002027-1-0_Template_AIMC%20.json",
+        "sha256": "09f4c57cc066fe7d95040013c20f0412004f07ec3669d8f976dec586e024a1e6"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Asset%20Interfaces%20Mapping%20Configuration/2/0/1/IDTA%2002027_Template_AIMC.json",
+        "sha256": "2d6699e52f002ed98eee26a9313e43d57bddff62d30263e944d636912a711c8b"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Hierarchical%20Structures%20enabling%20Bills%20of%20Material/Extension%20based%20on%20IEC%2081346/1/0/1/IDTA%2002011-1-1-1%20_Template_BoM_ExtensionbasedonIEC81346.json",
+        "sha256": "86a3f6733518c2da401971fc1726d0e815d152ab0a819de236abded15762106e"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/7_Circularity/1/0/2/IDTA%2002035-7_DBP-Part-7_Circularity_without_examplevalues.json",
+        "sha256": "fa1ad2a5fb12dd435b9ec72a17702f29f77f8c03ab9f8cef33db6fbb06d2c155"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Technical_Data/2/0/1/IDTA%2002003_2-0-1_Template_TechnicalData_forAASMetamodelV3.1.json",
+        "sha256": "97aac6192b2657e4a03a2204ecd167494252129b03e58838453e3f1d0abefb6a"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Intelligent%20Information%20%20for%20Use/1/0/IDTA%2002063-1-0_Template__IntelligentInformationForUse.json",
+        "sha256": "ccbb9aba0ed4f5545c14e01e7a5813171b156b9ff78ef4e5a2bfb5f9b526ddd0"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Artificial%20Intelligence%20Model%20Nameplate/1/0/IDTA%2002060-1-0_Template_AIModelNameplate.json",
+        "sha256": "821c65b356f8ee4c3178b10ff0f6e774baea7e8e8c3ad1be1b3e1f3a48a0e3fd"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Reliability/1/0/2/IDTA%2002013-1-0-2_Template_Reliability.json",
+        "sha256": "3a642458e5fa860239fa4722788f3319564f2c34f7119f46f3784e342edaf21c"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Technical%20Data%20for%20Automated%20Guided%20Vehicles/1/0/1/IDTA%2002047-1-0-1%20Template_TechnicalDataForAGV.json",
+        "sha256": "05549e95291ab5a1b111ee00c2b1c375b2b4a56dd4627c199739313ed6c53995"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Provision%20of%203D%20Models/1/0/1/IDTA%2002026-1-0-1_Template_ProvisionOf3DModels_forAASMetamodelV3.1.json",
+        "sha256": "894aad180e90ed5c6ba02b284eaf94aabe5404f4a49f967de941a1226b960259"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Reliability/1/0/1/IDTA%2002013-1-0-1_Template_Reliability.json",
+        "sha256": "9a5078d89050fed21d3fe297eda0e0fe840a34b109a340525db9e2b0da706f0c"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Product%20Change%20Notifications/1/0/1/IDTA_02036_Template_ProductChangeNotifications.json",
+        "sha256": "6f17e2c652a9d2a3056a0e5391530db38881c3e5420903efa73b234a784fc543"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/3_Product%20Carbon%20Footprint/1/0/1/IDTA%2002035-3_DBP-Part-3_ProductCarbonFootprint_without_examplevalues.json",
+        "sha256": "4d949c6cc62d7026f96bb30d3c5c4f9a46451012a81e9022b7d50f44bf54a3e3"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Worskstation%20Worker%20Matching%20Data/1/0/1/IDTA%2002046-1-0-1_Template_WWMD.json",
+        "sha256": "21e218cc6bc5ea1babc0e697286b662f33353adf8a807e8a6d2e14cfa6d018b9"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Technical_Data/2/0/2/IDTA%2002003_2-0-2_Template_TechnicalData_forAASMetamodelV3.1.json",
+        "sha256": "3d8ddfc719c774216adc61f0c6f608ab2ede81b4d6b9a042491b1e8deabb8659"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Provision%20of%203D%20Models/1/0/3/IDTA%2002026-1-0-3_Template_ProvisionOf3DModels.json",
+        "sha256": "ca30730ea38620fd59b47117014040711be740899e147136ab46600319bb7b62"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Time%20Series%20Data/1/1/1/IDTA%2002008-1-1-1_Template_TimeSeriesData_forAASMetamodelV3.1.json",
+        "sha256": "168145bb4c80f174121350144d1559bd77b83c39b403ef2af94cb246c144328d"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/7_Circularity/1/0/IDTA%2002035-7_DBP-Part-7_Circularity_without_examplevalues.json",
+        "sha256": "70b1b860e28b089c30329d11816512162d07252eab30e7a7f91cedc7e9a0d472"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Software%20Nameplate/1/0/1/IDTA%2002007-1-0-1_Template_Software%20Nameplate.json",
+        "sha256": "a6404e9828305d7717be62203eb6bd3aa7425e4ac60cf031066a7faff75feafc"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Predictive%20Maintenance/1/0/IDTA%2002048_Template_PredictiveMaintenance_forAASMetamodelV3.1.json",
+        "sha256": "c0bc22bd9989ef0f4c8248ff08f3e03cf8e8676a476975c3b8d56771dae5b48b"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Wireless%20Communication/1/0/3/IDTA%2002022-1-0-3_Template_Wireless%20Communication.json",
+        "sha256": "ff900f924037363702a9a7de14009481d983462fc3cd0a3a9c4d45b4be0afd91"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/6_Material%20Composition/1/0/IDTA%2002035-6_DBP-Part-6_MaterialComposition.json",
+        "sha256": "83ae48ace72d750ba63b994964351db98cda1e6d77f7fdf6b2bc57a31a15b394"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Plastic%20and%20Rubber%20Moulds/Part%201%20Identification/1/0/1/IDTA%2002038-1_Template_Plastic%20and%20Rubber%20Moulds-Identification.json",
+        "sha256": "c5aadf35564dcf4083e658ec4834597ae64fc6ebcc31d2222164946d782b87ca"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Control%20Component%20Instance/2/0/2/IDTA%2002016-2-0-2%20_Template_ControlComponentInstance.json",
+        "sha256": "ce7cbfc137178f9b4b8f79c3656a47c87c583c0741b9b4a1b3271d5ae3383ef3"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Provision%20of%20Company%20Data/1/0/IDTA%2002068_Template_Provision%20Of%20Company%20Data.json",
+        "sha256": "85058d64bf998c66c2a8602c0a8fd1623dc77411ca891a320b8ceb4fca562f81"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Technical%20Data%20for%20Automated%20Guided%20Vehicles/1/0/IDTA%2002047-1-0%20Template_TechnicalDataForAGV.json",
+        "sha256": "af913cb00e2ff0519f6b54b9c22c22a4bab2c93470ecc64ecfb5adf566e16ceb"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Software%20Nameplate/1/0/IDTA%2002007-1-0_Template_Software%20Nameplate.json",
+        "sha256": "da77ec4ee1d47d2c784856cca5c56a9c2ad35e5dcda63334bc12e417401b5ad5"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Plant%20Asset%20Management%20Specification%20Sheet/1/0/1/IDTA%2002019-1-0-1_Template_PlantAssetManagement.json",
+        "sha256": "091cac475ff03caa05800da80332c2b5404e8ca427a0f44d089ae274a10ed629"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Provision%20of%203D%20Models/1/0/IDTA02026-1-0_Template_ProvisionOf3DModels.json",
+        "sha256": "fbfa6c5c839fbf5f73c64c34f53df8a9cb902d5d3710101da55f2337440bfdf0"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Handover%20Documentation/2/0/2/IDTA%2002004-2-0-2_Template_HandoverDocumentation.json",
+        "sha256": "e49961488c83d6aa3fcc31953aa39e8c77c101011edd7f4775dc0c58c804ccd3"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Handover%20Documentation/2/0/1/IDTA%2002004-2-0-1_Template_HandoverDocumentation.json",
+        "sha256": "068ba24e4427facd9169dfc8163de46c4805b663cbd061dedd20dba669604689"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Digital%20Battery%20Passport/3_Product%20Carbon%20Footprint/1/0/1/IDTA%2002035-3_DBP-Part-3_ProductCarbonFootprint.json",
+        "sha256": "645c0ebff290d0fa5490c3a40ca0ce829ae8ba7f19f9fe6cf756682923b3866a"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Control%20Component%20Instance/2/0/1/IDTA%2002016-2-0-1%20_Template_ControlComponentInstance_forAASMetamodelV3.1.json",
+        "sha256": "1c54a6ee282c9401a96a08bd19ecc37fcc62cb768bd16ed5c3fa6b0e164acf07"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Purchase%20Order/1/0/1/IDTA-02050-1-0-1_Template_PurchaseOrder_forAASMetamodelV3.1.json",
+        "sha256": "91284b1d71924f30f83fb01657a47140ce556830d99f56048b95d67fd8fbdc0d"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/admin-shell-io/submodel-templates/5285185b1ef9425fe45068bcbda8faaf74f3eb89/published/Plastic%20and%20Rubber%20Moulds/Part%201%20Identification/1/0/2/IDTA%2002038-1_Template_Plastic%20and%20Rubber%20Moulds-Identification.json",
+        "sha256": "f5c170cca093b73d61c4a2ac21deaca893d8d68f8953e603db429963f1da3ab7"
+      },
+      {
+        "url": "https://api.github.com/repos/admin-shell-io/submodel-templates/git/trees/main?recursive=1",
+        "sha256": "1b8b72a80822cb493f5517f19709377b4e31b0b6741a0caad4fb69c1366ec18e"
+      }
+    ]
+  },
+  "Machinery": {
+    "licence": "MIT",
+    "sectors": [
+      "manufacturing"
+    ],
+    "artifacts": [
+      {
+        "url": "https://raw.githubusercontent.com/OPCFoundation/UA-Nodeset/ed0b821f6a6f1f0c440c442ed95a9146ae8b7f8d/Machinery/Opc.Ua.Machinery.NodeSet2.xml",
+        "sha256": "7b0e4132b83c8c8bdbf9d1a0d09ed67adc7c8aa9e97a4beac1622664b3096376",
+        "version": "1.04.2"
+      }
+    ]
+  },
+  "OCPP": {
+    "licence": "reference only",
+    "sectors": [
+      "power-energy"
+    ],
+    "artifacts": [
+      {
+        "url": "https://openchargealliance.org/download/caaab79c63336ff203104d9940c8eba29adb7d324c384e0578f7f3b7265e03ac",
+        "sha256": "9e025b7d0ef45deb221a7b0bb24b6eb0d199dce8927e1512a8aa75419f511a64"
+      }
+    ]
+  },
+  "OpenADR": {
+    "licence": "Apache-2.0",
+    "sectors": [
+      "power-energy"
+    ],
+    "artifacts": [
+      {
+        "url": "https://codeload.github.com/grid-coordination/openadr3-specification/zip/17b91725e0f07203574ddc946e28def31cb11e44",
+        "sha256": "7277871ac2cd4b09ffae101773a269d187f7edaf59da4b3811eb982df4874c58"
+      }
+    ]
+  },
+  "OpenADR-enumerations": {
+    "licence": "Apache-2.0",
+    "sectors": [
+      "power-energy"
+    ],
+    "artifacts": [
+      {
+        "url": "https://codeload.github.com/oadr3-org/openadr3-schemas/zip/9912c340f816f4e3fe13315ed7cc1082d8fa1a8b",
+        "sha256": "d5762a2f6ab052723fdaf9ae3f869b0445b6171a30af71b71d1f98ad138f1e07"
+      }
+    ]
+  },
+  "PCA-RDL": {
+    "licence": "reference only",
+    "sectors": [
+      "process"
+    ],
+    "artifacts": [
+      {
+        "url": "https://staging4.data.posccaesar.org/iso/15926-4/dspln/activity_or_event-v2",
+        "sha256": "30bd0cfa99003121940eee8e96c4be6bb658d1c3838505e47650b56616f33010"
+      },
+      {
+        "url": "https://staging4.data.posccaesar.org/iso/15926-4/dspln/class_of_class-v2",
+        "sha256": "fa67ff4614bec59598092f33a41dd7e7496597e4502ee2ce388ace4c5fb56d24"
+      },
+      {
+        "url": "https://staging4.data.posccaesar.org/iso/15926-4/dspln/connection_material-v2",
+        "sha256": "0c878b20656efbf95b66a223a5b611f1054e8eae81494edec1d52fa32faba270"
+      },
+      {
+        "url": "https://staging4.data.posccaesar.org/iso/15926-4/dspln/electrical-v2",
+        "sha256": "9c7363088d962bd8875140ee3e6722e218d470b1baa06d1b12e197dbf81b7b6a"
+      },
+      {
+        "url": "https://staging4.data.posccaesar.org/iso/15926-4/dspln/heaters_coolers_and_heat_transfer-v2",
+        "sha256": "7e47b2c82c6f0a65e33bda2798c45ac5e7187661da7fa163c6210a18d407f47b"
+      },
+      {
+        "url": "https://staging4.data.posccaesar.org/iso/15926-4/dspln/information_and_information_carrier-v2",
+        "sha256": "11ce94887b5a4c00fbc4c06564a73c08c11d9a9cf02fdd5129b8895dc2adced9"
+      },
+      {
+        "url": "https://staging4.data.posccaesar.org/iso/15926-4/dspln/instrumentation-v2",
+        "sha256": "ee9dee17ddda7e2cb2d4d809082b75a85158e3530d32c7791ade08c9e3b2e6da"
+      },
+      {
+        "url": "https://staging4.data.posccaesar.org/iso/15926-4/dspln/iso15926-2_entity_type-v2",
+        "sha256": "ec656abf0c2045b137861c69d5ad19b586779a633bce15662b5869b1f9bb3303"
+      },
+      {
+        "url": "https://staging4.data.posccaesar.org/iso/15926-4/dspln/missing_superclasses-v1",
+        "sha256": "0c6af75349083ce78484816f6e10411ad6f945709d9e505e6295889636b72206"
+      },
+      {
+        "url": "https://staging4.data.posccaesar.org/iso/15926-4/dspln/multi_subject_area-v2",
+        "sha256": "144e6b57ee1f82b6b982e724bc7423ce86b33561d990594d1f0458956c9a6ee4"
+      },
+      {
+        "url": "https://staging4.data.posccaesar.org/iso/15926-4/dspln/piping-v2",
+        "sha256": "70dc725548d9f912d7e82b00ef3c991c51c0f0217d80ec1490b39ea24d56d247"
+      },
+      {
+        "url": "https://staging4.data.posccaesar.org/iso/15926-4/dspln/property_and_status-v2",
+        "sha256": "9ca3fb9ba4b9cb7e868f3d08abf0bd7fce3f16463390355c62bb0298a6cafe9d"
+      },
+      {
+        "url": "https://staging4.data.posccaesar.org/iso/15926-4/dspln/protection-v2",
+        "sha256": "f717d95fff996de9783ce38fbe20a4aed357c07593bbdc2a9416c61eb7e12931"
+      },
+      {
+        "url": "https://staging4.data.posccaesar.org/iso/15926-4/dspln/rotating_equipment-v2",
+        "sha256": "af8e887985ceffb50415bb9695e36171b4c225b84b393fda4cbd47c8941b68cc"
+      },
+      {
+        "url": "https://staging4.data.posccaesar.org/iso/15926-4/dspln/solids_handling-v2",
+        "sha256": "5144583232fe605d2fc09e5ab1a157b18a790dbe5ee995fcda9dfd48ca27e57a"
+      },
+      {
+        "url": "https://staging4.data.posccaesar.org/iso/15926-4/dspln/static_equipment-v2",
+        "sha256": "f3bf8bb4cd071664b622e4e2bfa9ae0b4964b4278084d1b23c3eabd9120500c7"
+      },
+      {
+        "url": "https://staging4.data.posccaesar.org/iso/15926-4/dspln/transport-v2",
+        "sha256": "fe52441dc43ccdffe4f139f3b867bee331aaaba07025347a4ee07986b919bed5"
+      },
+      {
+        "url": "https://staging4.data.posccaesar.org/iso/15926-4/dspln/uom-v3",
+        "sha256": "5b00c1c51662f7d467a8a4eb09b809aee69cc631e510a074069747b7ea5715af"
+      },
+      {
+        "url": "https://staging4.data.posccaesar.org/iso/15926-4/dspln/valve_classes-v2",
+        "sha256": "ed57ef1ca9c11d2029f713eaa4062761aa95b106ffe1f36633949c71e2b44ddd"
+      },
+      {
+        "url": "https://staging4.data.posccaesar.org/iso",
+        "sha256": "fc450b0076f2a7c281db1c39553b88a1dbae3173384b705574c4879d5c0834e5"
+      }
+    ]
+  },
+  "PackML": {
+    "licence": "MIT",
+    "sectors": [
+      "manufacturing"
+    ],
+    "artifacts": [
+      {
+        "url": "https://raw.githubusercontent.com/OPCFoundation/UA-Nodeset/ed0b821f6a6f1f0c440c442ed95a9146ae8b7f8d/PackML/Opc.Ua.PackML.NodeSet2.xml",
+        "sha256": "79016b1468d3288da36fca3604ad5439ebae7fdfca87e4f8def2aa1999e49adf"
+      }
+    ]
+  },
+  "Pumps": {
+    "licence": "MIT",
+    "sectors": [
+      "process",
+      "water"
+    ],
+    "artifacts": [
+      {
+        "url": "https://raw.githubusercontent.com/OPCFoundation/UA-Nodeset/ed0b821f6a6f1f0c440c442ed95a9146ae8b7f8d/Pumps/Opc.Ua.Pumps.NodeSet2.xml",
+        "sha256": "6a688bbac36113659dd3288c1b86c0b7d2e2cca546f0747638076a8ae56a5f5d",
+        "version": "1.0.0"
+      }
+    ]
+  },
+  "QUDT": {
+    "licence": "CC-BY-4.0",
+    "sectors": [],
+    "artifacts": [
+      {
+        "url": "https://raw.githubusercontent.com/qudt/qudt-public-repo/91870e1e281e5ce048e019eb5871832f2ee69f1d/src/main/rdf/vocab/unit/VOCAB_QUDT-UNITS-ALL.ttl",
+        "sha256": "0fd10340a9ff300137f5619a99c648f84ac915a412243a5d40873999f3ddb7b4",
+        "version": "3.5.4"
+      }
+    ]
+  },
+  "SAREF4WATR": {
+    "licence": "BSD-3-Clause",
+    "sectors": [
+      "water"
+    ],
+    "artifacts": [
+      {
+        "url": "https://saref.etsi.org/saref4watr/v2.1.1/saref4watr.ttl",
+        "sha256": "964044e750d829e118c9e9f25e19c4e6d152b89df912c3d4260db470ff1ec514"
+      }
+    ]
+  },
+  "SAREF4WATR-reused": {
+    "licence": "reference only (external declarations)",
+    "sectors": [
+      "water"
+    ],
+    "artifacts": [
+      {
+        "url": "https://saref.etsi.org/saref4watr/v2.1.1/saref4watr.ttl",
+        "sha256": "964044e750d829e118c9e9f25e19c4e6d152b89df912c3d4260db470ff1ec514"
+      }
+    ]
+  },
+  "SCL": {
+    "licence": "reference only",
+    "sectors": [
+      "power-energy"
+    ],
+    "artifacts": [
+      {
+        "url": "https://codeload.github.com/rte-france/SCL_Loader/zip/7d4e6bba03262033058dd43798c620778b06d08e",
+        "sha256": "d6da37b827bf3c5929b254a40e2bb59aec31d530d5577f7eb4bcee6e0294a459"
+      }
+    ]
+  },
+  "SunSpec": {
+    "licence": "Apache-2.0",
+    "sectors": [
+      "power-energy"
+    ],
+    "artifacts": [
+      {
+        "url": "https://codeload.github.com/sunspec/models/zip/90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+        "sha256": "19629562f7e230e024c0a978e616f303775db6753712101624ad00cadea3da0e"
+      }
+    ]
+  },
+  "UN-CEFACT": {
+    "licence": "CC-BY-4.0",
+    "sectors": [
+      "supply-chain"
+    ],
+    "artifacts": [
+      {
+        "url": "https://opensource.unicc.org/un/unece/uncefact/vocab-bsp/-/archive/main/vocab-bsp-main.zip?path=ontology",
+        "sha256": "07581bee87dad70de559a0919749da2115a46f7fbd5862136af18d6477c57fa4",
+        "commit": "ccd62cc95f42942d1932f558290556353eddd880"
+      }
+    ]
+  },
+  "WaterML": {
+    "licence": "reference only (conditional OGC agreement)",
+    "sectors": [
+      "water"
+    ],
+    "artifacts": [
+      {
+        "url": "https://schemas.opengis.net/waterml/2.0/",
+        "sha256": "3c5622698e7b270733bedaa7467e2338b5444476442a0bf7ab14d5cbf846af74"
+      },
+      {
+        "url": "https://schemas.opengis.net/waterml/2.0/collection.xsd",
+        "sha256": "68f1b55ec3e7cb7db6d0d6c09944ec655855259a23d910f8922dc27fe6fef537"
+      },
+      {
+        "url": "https://schemas.opengis.net/waterml/2.0/monitoringPoint.xsd",
+        "sha256": "631b195e3e54329c6d7ff7a28d22e3384b92bc54b0c21d0d8862021531b969dc"
+      },
+      {
+        "url": "https://schemas.opengis.net/waterml/2.0/observationProcess.xsd",
+        "sha256": "2ddb643330e5e64bfe1aed947f30af40382b0961fd99638e620458029493d173"
+      },
+      {
+        "url": "https://schemas.opengis.net/waterml/2.0/timeseries.xsd",
+        "sha256": "bf6ec86a0f2be88e8246e1d1c32a7cb493f4ade8c648c039d196c2a57f88876b"
+      },
+      {
+        "url": "https://schemas.opengis.net/waterml/2.0/timeseriesObservationMetadata.xsd",
+        "sha256": "fd55c0a2119898d77baaffea0548faf60bb666fa5272ee45cc44898e082348c9"
+      },
+      {
+        "url": "https://schemas.opengis.net/waterml/2.0/waterml2.xsd",
+        "sha256": "c4eab90dd59a745b797b7beef739af639bfb0edd9e462a44e6e1ce175669f43d"
+      }
+    ]
+  },
+  "WaterML-register": {
+    "licence": "reference only (register)",
+    "sectors": [
+      "water"
+    ],
+    "artifacts": [
+      {
+        "url": "https://raw.githubusercontent.com/opengeospatial/NamingAuthority/b96f1a450e672aacc5a3a8501f84774eb7cf79d8/definitions/conceptschemes/waterml.ttl",
+        "sha256": "75f79f0fcb1a06482c6c264e60c8d4ea364c722777dfaee6689c2ff8ac583879"
+      }
+    ]
+  }
+}

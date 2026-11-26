@@ -75,6 +75,7 @@ import type { SiteLevelChoice, DraftCertificate,
   RuleSignal,
   KindRuleView,
   ModelTableView,
+  KindProposalsView,
   RelationshipsView,
   ModelOutputView,
   LinkKindView,
@@ -664,11 +665,13 @@ const linkProposalView = object<LinkProposalView>({ id: text, from: plantNode, r
 export const linkProposalsView = object<LinkProposalsView>({ items: list(linkProposalView), total: count, digest: text });
 export const linkDraftView = object<LinkDraftView>({ from: plantNode, relation: text, word: text, to: plantNode });
 const modelOutputView = object<ModelOutputView>({ id: text, table: nullable(text), layout: text, register: nullable(text), kind_views: list(pairOfText) });
+export const kindProposalsView = object<KindProposalsView>({ total: count, items: list(pairOfText) });
+const optionalTerms: Decoder<readonly string[]> = (value, path) => value === undefined ? [] : list(text)(value, path);
 export const relationshipsView = object<RelationshipsView>({
   machine: plantNode, schema: text, is_a: list(text), part_of: list(plantNode), has_part: list(plantNode), has_part_not_shown: count,
   links_out: list(linkedNode), links_in: list(linkedNode), link_kinds: list(linkKindView), proposed: list(linkProposalView),
   rules: list(kindRuleView), tables: list(modelTableView),
-  kinds: list(text), outputs: list(modelOutputView),
+  broader: optionalTerms, evidenced_kinds: optionalTerms, kinds: list(text), outputs: list(modelOutputView),
 });
 export const measuresView = object<MeasuresView>({ machine: nullable(machineView), view: text, node: plantNode, parent: nullable(plantNode), total: count, page: page(measureView) });
 

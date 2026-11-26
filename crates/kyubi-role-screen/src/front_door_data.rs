@@ -218,11 +218,25 @@ impl api::AskData for DataJobs {
             self.limits.clone(),
             text.clone(),
         );
+        let vocabulary = self.ports.vocabulary.clone();
         self.drafts.start(caller, text, async move {
             let (providers, ask_limits) =
                 crate::ask_drafts::providers(&config, &asked, credentials.as_ref())?;
             // The views' words only: names, columns, types and descriptions.
-            let context = json!({ "views": views.views });
+            let mut context = json!({ "views": views.views });
+            if let Some(site) = vocabulary {
+                let question = asked.clone();
+                let limit = crate::front_door::Screens::load(&config)
+                    .map_err(|e| e.to_string())?
+                    .page_items
+                    .get();
+                let terms =
+                    tokio::task::spawn_blocking(move || site.for_question(&question, limit))
+                        .await
+                        .map_err(|e| e.to_string())?
+                        .map_err(|e| e.to_string())?;
+                context["vocabulary"] = json!(terms);
+            }
             let schema = answer_schema();
             let request = kyubi_ask::Request {
                 instructions: INSTRUCTIONS,
