@@ -162,3 +162,9 @@ Right now: one screen, four tiles, correct symbols (motor, pump, tank, valve), n
 5. The tiles end at mid-screen with the lower half empty, and the four tiles are different widths.
 Proof before the next COMPLETE: a screenshot from the Perspective session with all four values visibly different from a second screenshot ten seconds later, no broken characters, units whole. The trial was reset at 20:16 and runs out about 22:15.
 
+## 2026-11-26 21:00 NEXT (Claude, owner asks why no connections) after the values show: connections on the proof set
+The overview says "Not connected yet" because the proof model has no relations. Give it some, as model data, and draw them:
+1. In the proof fixture declare: motor01 drives pump01; pump01 feeds valve01; valve01 feeds tank01. Use the relation kinds the ontology already has (WANT 2a3a3b and ont-001); if "feeds" / "drives" are not there, add them to the pack as data and say so in the Result.
+2. The generator lays machines out along the flow (left to right) and draws a pipe for each "feeds" and a coupling for "drives". A machine with no relation stays unconnected and says so. No relation, no line: never inferred from names or position.
+3. Report where relations will come from on a real site and what exists today: confirmed by hand in Kyubi's Relationships screen, read from P&ID drawings (DEXPI), suggested from the PLC program. State which of these can already write a "feeds" relation into the model and which cannot.
+
