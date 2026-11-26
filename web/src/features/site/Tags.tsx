@@ -3,18 +3,21 @@
 // editable), how many waiting tags fit it ("Place all N") and how many need a look ("Review"),
 // and the tags with where each goes. Placing is one mapping change, reviewed and applied by the
 // engine, undone as a group. Set-up step 4 opens this page with its step band.
+import { MappingRefusal } from '../../app/ConfirmationEvidence';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import type { NamePattern, PatternColumn, PatternRow, TagPatternView, TagRef, TagShow } from '../../api/types';
 import { queryKeys } from '../../api/queryKeys';
 import { operation, useEngineChange, type Outcome } from '../../app/change';
-import { useEngine, usePoll } from '../../app/engine';
+import { useEngine, usePages, usePoll, type Pages } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { useUrlState } from '../../app/url';
 import { Chip } from '../../components/Chip';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { EmptyState } from '../../components/EmptyState';
 import { tone } from '../../components/State';
+import { CursorControls } from '../../components/CursorControls';
+import { Truncate } from '../../components/Truncate';
 import { Table } from '../../components/Table';
 import { TextField } from '../../components/TextField';
 import { ViewTabs } from '../../components/ViewTabs';
@@ -44,11 +47,14 @@ export function Tags() {
   const [from] = useUrlState('from');
   const show: TagShow = isShow(asked) ? asked : 'waiting';
   const [pattern, setPattern] = useState<NamePattern | null>(null);
+  const [selectedRows, setSelectedRows] = useState<ReadonlyMap<string, PatternRow>>(() => new Map());
+  const [skipped, setSkipped] = useState<ReadonlySet<string>>(() => new Set());
+  const pages = usePages('tag-rows');
   const settled = useSettled(pattern);
   const settledSearch = useSettled(search);
   const [state] = usePoll(
-    (client, signal) => client.tagPattern({ pattern: settled, show, search: settledSearch === '' ? null : settledSearch, after: null, limit: settings.page_items }, signal),
-    `tag-pattern:${JSON.stringify(settled)}:${show}:${settledSearch}`,
+    (client, signal) => client.tagPattern({ pattern: settled, show, search: settledSearch === '' ? null : settledSearch, after: pages.after, limit: settings.page_items }, signal),
+    `tag-pattern:${JSON.stringify(settled)}:${show}:${settledSearch}:${pages.after ?? ''}`,
   );
   const setup = from === 'setup';
   return <>
@@ -58,11 +64,17 @@ export function Tags() {
         <a href="#/setup?step=outputs">{t.footNext}</a>
       </div>
     ) : null}
-    <Show state={state}>
-      {(view) => view.total === 0 ? <EmptyState text={t.none} /> : (
-        <TagsBody view={view} pattern={pattern ?? view.pattern} onPattern={setPattern} show={show} onShow={setShow} search={search} onSearch={setSearch} />
-      )}
-    </Show>
+    {state.kind === 'refused' && state.code === 'not_found' ? <EmptyState text={t.noneYet} /> : (
+      <Show state={state}>
+        {(view) => view.total === 0 && search === '' && selectedRows.size === 0 ? <EmptyState text={t.none} /> : (
+          <TagsBody view={view} pattern={pattern ?? view.pattern} pages={pages}
+            onPattern={(value) => { pages.first(); setPattern(value); }} show={show}
+            onShow={(value) => { pages.first(); setShow(value); }} search={search}
+            onSearch={(value) => { pages.first(); setSearch(value); }}
+            selectedRows={selectedRows} setSelectedRows={setSelectedRows} skipped={skipped} setSkipped={setSkipped} />
+        )}
+      </Show>
+    )}
     {setup ? (
       <div className="step-foot">
         <a className="btn-2" href="#/setup?step=sources">{t.footBack}</a>
@@ -92,10 +104,12 @@ function usePlacing(): Placing {
   const [last, setLast] = useState<readonly TagRef[]>([]);
   const [undone, setUndone] = useState(0);
   const finish = async (outcome: Outcome, placed: readonly TagRef[]) => {
+    // The outcome and what it placed together, before the list is read again: the line says
+    // how many from the first moment (it used to say "0 tags placed" until the refresh ended).
     setBusy(false);
     setSaid(outcome);
-    await cache.invalidateQueries({ queryKey: queryKeys.engine });
     setLast(outcome.kind === 'done' ? placed : []);
+    await cache.invalidateQueries({ queryKey: queryKeys.engine });
   };
   /** Every waiting tag that fits, page by page, so a placing of all of them can be undone. */
   const fitting = async (pattern: NamePattern): Promise<TagRef[]> => {
@@ -139,7 +153,7 @@ function usePlacing(): Placing {
   };
 }
 
-function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch }: {
+function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch, pages, selectedRows, setSelectedRows, skipped, setSkipped }: {
   readonly view: TagPatternView;
   readonly pattern: NamePattern;
   readonly onPattern: (pattern: NamePattern) => void;
@@ -147,14 +161,28 @@ function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch }: 
   readonly onShow: (show: TagShow) => void;
   readonly search: string;
   readonly onSearch: (search: string) => void;
+  readonly pages: Pages;
+  readonly selectedRows: ReadonlyMap<string, PatternRow>;
+  readonly setSelectedRows: (rows: ReadonlyMap<string, PatternRow>) => void;
+  readonly skipped: ReadonlySet<string>;
+  readonly setSkipped: (keys: ReadonlySet<string>) => void;
 }) {
   const placing = usePlacing();
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
   const [changing, setChanging] = useState(false);
   const [cells, setCells] = useState<Readonly<Record<string, string>>>({});
   const rows = view.rows.items.filter((r) => !skipped.has(key(r.tag)));
-  const chosen = rows.filter((r) => selected.has(key(r.tag)) && !r.placed).map((r) => r.tag);
+  const selected = new Set(selectedRows.keys());
+  const chosen = [...selectedRows.values()].map((row) => row.tag);
+  const visibleCount = rows.filter((row) => selected.has(key(row.tag))).length;
+  const clear = () => { setSelectedRows(new Map()); };
+  const setSelected = (keys: ReadonlySet<string>) => {
+    const next = new Map([...selectedRows].filter(([id]) => keys.has(id)));
+    for (const row of rows) {
+      const id = key(row.tag);
+      if (!row.placed && keys.has(id)) { next.set(id, row); }
+    }
+    setSelectedRows(next);
+  };
   const named = pattern.positions.some((p) => p.role !== '');
   const sources = view.sources.join(', ');
   const setPosition = (at: number, change: Partial<NamePattern['positions'][number]>) => {
@@ -195,7 +223,9 @@ function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch }: 
         <div className="fit-half" {...tone(view.fit > 0 ? 'ok' : null)}>
           <p className="fit-line"><span><strong className="figure">{t.fit(view.fit)}</strong></span><Chip>{t.ready}</Chip></p>
           <p className="help">{named ? t.fitLead : t.noLevel}</p>
-          <button type="button" className="btn" disabled={placing.busy || view.fit === 0 || !named} onClick={() => { placing.place(view, pattern, null, {}); }}>{t.placeAll(view.fit)}</button>
+          {/* The levels a tag cannot be placed without that nothing fills yet: said before placing. */}
+          {view.missing.length === 0 ? null : <p className="help" role="note">{t.missingLevels(view.missing.map((l) => l.header))}</p>}
+          <button type="button" className="btn" disabled={placing.busy || view.fit === 0 || !named || view.missing.length > 0} onClick={() => { placing.place(view, pattern, null, {}); }}>{t.placeAll(view.fit)}</button>
         </div>
         <div className="fit-half" {...tone(view.misfit > 0 ? 'warn' : null)}>
           <p className="fit-line"><span><strong className="figure">{t.misfit(view.misfit)}</strong></span><Chip>{t.needLook}</Chip></p>
@@ -206,7 +236,7 @@ function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch }: 
       <div className="said" role="status">
         {placing.said === null ? null : placing.said.kind === 'done' ? (
           <p className="undo-line">{t.placed(placing.last.length)}{' '}<button type="button" className="linkish" disabled={placing.busy || placing.last.length === 0} onClick={() => { placing.undo(view); }}>{t.undo}</button></p>
-        ) : <p role="alert">{placing.said.kind === 'refused' ? en.refused[placing.said.code] : en.unreachable.title}</p>}
+        ) : <p role="alert">{placing.said.kind === 'refused' ? <MappingRefusal outcome={placing.said} /> : en.unreachable.title}</p>}
         {placing.undone > 0 ? <p className="undo-line">{t.undone(placing.undone)}</p> : null}
       </div>
       {rows.length === 0 ? <EmptyState text={t.noRows} /> : (
@@ -215,22 +245,24 @@ function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch }: 
           caption={t.waiting(view.waiting)}
           rows={rows}
           rowKey={(r) => key(r.tag)}
-          select={{ selected, onChange: setSelected, label: (r) => t.select(r.name), allLabel: t.selectAll }}
+          select={{ selected, onChange: setSelected, label: (r) => t.select(r.name), allowed: (r) => !r.placed, allLabel: t.selectAll }}
           columns={[
-            { key: 'name', header: t.columns.name, cell: (r) => <span className="mono">{r.name}</span> },
-            { key: 'place', header: show === 'placed' ? t.columns.placed : t.columns.place, cell: (r) => (r.place.length === 0 ? <span className="help">{t.nowhere}</span> : r.place.join(' › ')) },
-            { key: 'why', header: t.columns.why, cell: (r) => <span {...tone(!r.placed && !r.fits ? 'warn' : null)} className="chip">{r.why}</span> },
+            { key: 'name', header: t.columns.name, cell: (r) => <Truncate text={r.name} mono /> },
+            { key: 'place', header: show === 'placed' ? t.columns.placed : t.columns.place, cell: (r) => (r.place.length === 0 ? <span className="help">{t.nowhere}</span> : <Truncate text={r.place.join(' › ')} />) },
+            { key: 'why', header: t.columns.why, cell: (r) => <span {...tone(!r.placed && !r.fits ? 'warn' : null)} className="chip"><Truncate text={r.why} /></span> },
             { key: 'last', header: t.columns.last, align: 'end', cell: (r) => (r.last === null ? null : <span className="figure">{r.last}</span>) },
           ]}
         />
       )}
-      {view.listed > rows.length + skipped.size ? <p className="help">{t.moreRows(view.listed - rows.length)}</p> : null}
+      <CursorControls label={t.waiting(view.waiting)}
+        previous={pages.index === 0 ? null : pages.previous}
+        next={view.rows.next === null ? null : () => { if (view.rows.next !== null) { pages.next(view.rows.next); } }} />
       {selected.size === 0 ? null : (
         <div className="bulk-bar" {...tone('selected')}>
-          <span><strong className="figure">{t.selected(selected.size)}</strong></span>
-          <button type="button" className="btn-2 btn-blued" disabled={placing.busy || chosen.length === 0 || (!named && rows.every((r) => !selected.has(key(r.tag)) || r.place.length === 0))} onClick={() => { placing.place(view, pattern, chosen, {}, () => { setSelected(new Set()); }); }}>{t.accept}</button>
+          <span><strong className="figure">{t.selectionScope(visibleCount, selected.size - visibleCount)}</strong></span>
+          <button type="button" className="btn-2 btn-blued" disabled={placing.busy || chosen.length === 0 || (!named && [...selectedRows.values()].every((row) => row.place.length === 0))} onClick={() => { placing.place(view, pattern, chosen, {}, () => { clear(); }); }}>{t.accept}</button>
           <button type="button" className="btn-2" disabled={placing.busy || chosen.length === 0} onClick={() => { setCells({}); setChanging(true); }}>{t.changePlace}</button>
-          <button type="button" className="linkish" onClick={() => { setSkipped(new Set([...skipped, ...selected])); setSelected(new Set()); }}>{t.skip}</button>
+          <button type="button" className="linkish" onClick={() => { setSkipped(new Set([...skipped, ...selected])); clear(); }}>{t.skip}</button>
         </div>
       )}
     </section>
@@ -245,7 +277,7 @@ function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch }: 
         onConfirm={() => {
           const filled: Record<string, string> = {};
           for (const [level, value] of Object.entries(cells)) { if (value.trim() !== '') { filled[level] = value.trim(); } }
-          placing.place(view, pattern, chosen, filled, () => { setChanging(false); setSelected(new Set()); });
+          placing.place(view, pattern, chosen, filled, () => { setChanging(false); clear(); });
         }}
       >
         {view.levels.map((level) => (
@@ -264,7 +296,7 @@ function KindsFound({ column }: { readonly column: PatternColumn | null }) {
   return (
     <div className="kinds-found">
       <h3 className="caption">{t.kindsFound}</h3>
-      <ul className="plain chip-row">{column.values.map((v) => <li key={v.value} className="chip">{t.kindFound(v.meaning === '' ? v.value : v.meaning, v.count)}</li>)}</ul>
+      <ul className="plain chip-row">{column.values.map((v) => <li key={v.value} className="chip"><Truncate text={t.kindFound(v.meaning === '' ? v.value : v.meaning, v.count)} /></li>)}</ul>
     </div>
   );
 }
@@ -297,14 +329,16 @@ function PositionCard({ at, column, view, role, meanings, onRole, onMeaning }: {
         {view.levels.map((l) => <option key={l.column} value={l.column}>{l.header}</option>)}
         <option value="">{t.ignore}</option>
       </select>
+      {column.proposal !== null && column.proposal.role !== '' && role === column.proposal.role ? <p className="help">{t.proposed(column.proposal.reason, column.proposal.confidence)}</p> : null}
       <p className="help">{column.typed ? t.typed(n, column.distinct) : t.position(n, column.distinct)}</p>
       {long && all ? <TextField id={`position-find-${String(n)}`} label={t.findValue(n)} value={find} onChange={setFind} /> : null}
       <div className="position-values" role="group" aria-label={t.valuesOf(n)}>
         {shown.map((v) => (
           <div key={v.value} className="position-value">
-            <span className="mono">{column.typed ? t.typedValue(v.value) : v.value}</span>
+            <Truncate text={v.value} mono />
             <input className="input" aria-label={t.meaningOf(v.value)} value={meanings[v.value] ?? v.meaning} onChange={(e) => { onMeaning(v.value, e.target.value); }} />
             <span className="figure">{units ? (v.unit ?? '') : en.count(v.count)}</span>
+            {v.measure === null ? null : <span className="position-measure" title={v.measure.reason}><Truncate text={t.measureOf(v.measure.measure, v.measure.unit)} /></span>}
           </div>
         ))}
       </div>

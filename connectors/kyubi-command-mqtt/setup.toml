@@ -8,6 +8,7 @@ actions = []
 
 [[fields]]
 id = "broker_host"
+essential = true
 label = "Broker host"
 help = "Local broker only (loopback)"
 required = true
@@ -16,6 +17,7 @@ default = "127.0.0.1"
 
 [[fields]]
 id = "broker_port"
+essential = true
 label = "Broker port"
 help = "The local broker's port"
 required = true
@@ -29,6 +31,7 @@ unit = "TCP port"
 
 [[fields]]
 id = "reconnect_ms"
+essential = false
 label = "Reconnect wait"
 help = "Wait after the broker fails before trying again"
 required = false

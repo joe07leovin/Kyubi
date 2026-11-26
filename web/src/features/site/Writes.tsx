@@ -5,8 +5,9 @@
 import { Button } from '../../components/Button';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { operation, useEngineChange, type Outcome } from '../../app/change';
+import { operation, useEngineChange, type Outcome, refusedText } from '../../app/change';
 import { useEngine, usePoll } from '../../app/engine';
+import { writeReceiptHref as receiptHref } from '../../app/site';
 import { Show } from '../../app/Polled';
 import type { WritablePoint, WriteChange, WriteOutcome, WritesView } from '../../api/types';
 import { DetailList } from '../../components/DetailList';
@@ -21,7 +22,6 @@ import { useUrlState } from '../../app/url';
 import type { WriteReceiptStep } from '../../api/types';
 
 const w = en.writes;
-const receiptHref = (id: string) => `#/site?tab=writes&write=${encodeURIComponent(id)}`;
 
 const TONES: Readonly<Record<WriteOutcome, Tone>> = { rejected: 'none', sent: 'ok', refused: 'fault', not_sent: 'warn', uncertain: 'warn', confirmed: 'ok', manual_check: 'fault', approved: 'none', cancelled: 'none', reached: 'ok', not_reached: 'fault', created: 'ok' };
 
@@ -122,7 +122,7 @@ function WritesBody({ view }: { readonly view: WritesView }) {
     </p>
     {decide.unresolved === null ? (
       decide.said === null ? null : <p className={decide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">
-        {decide.said.kind === 'done' ? w.handed : decide.said.kind === 'refused' ? en.refused[decide.said.code] : en.unreachable.title}
+        {decide.said.kind === 'done' ? w.handed : decide.said.kind === 'refused' ? refusedText(decide.said) : en.unreachable.title}
         {decide.receipt === null ? null : <> <a href={receiptHref(decide.receipt)}>{w.requestId(decide.receipt)}</a></>}
       </p>
     ) : <div>

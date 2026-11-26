@@ -150,8 +150,10 @@ pub(crate) fn apply(config: &Path, args: &crate::cli::WorkspaceApplyArgs) -> any
             .into_owned(),
     );
     let edge = active.edge_id(None)?;
-    drop(lock);
-    mapping_commit::commit_inner(
+    // The lock taken before the revision was read is held through the write: no gap between
+    // the review and the commit.
+    mapping_commit::commit_holding(
+        &lock,
         &schema,
         &store,
         &prepared.mapping,
@@ -164,6 +166,7 @@ pub(crate) fn apply(config: &Path, args: &crate::cli::WorkspaceApplyArgs) -> any
             expected: &args.collection_base,
             bytes: &collection,
         }),
+        || Ok(()),
     )?;
     println!(
         "Workspace revision stored. A running collector validates mapping, collection and connection changes live; inspect runtime-status.json for the activation decision. Fixed edge/storage settings require restart."

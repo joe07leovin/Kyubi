@@ -36,6 +36,8 @@ pub struct Native {
     log: Option<LogId>,
     credentials: CredentialValues,
     layout: Option<kyubi_sql_sink::layout::Layout>,
+    /// The site's signed name for readable rows (`site`); the box keeps its own field.
+    site_name: Option<String>,
 }
 #[async_trait]
 impl Backend for Native {
@@ -67,6 +69,7 @@ impl Backend for Native {
         self.url = Some(endpoint(&s.values["endpoint"])?);
         self.client = Some(client(&DOCUMENTS.delivery().map_err(failure)?)?);
         self.log = Some(log);
+        self.site_name = kyubi_sql_sink::site_name();
         self.credentials = credentials;
         Ok(())
     }
@@ -76,7 +79,8 @@ impl Backend for Native {
         for envelope in envelopes {
             let key = format!("{}:{}", log.genesis(), envelope.id().get());
             let row = kyubi_sql_sink::Row::from_envelope(log, &envelope)
-                .map_err(|e| Error::Detail(e.to_string()))?;
+                .map_err(|e| Error::Detail(e.to_string()))?
+                .named(self.site_name.as_deref());
             let body = self.layout.as_ref().ok_or(Error::Protocol)?.object(
                 &row,
                 &log.to_string(),

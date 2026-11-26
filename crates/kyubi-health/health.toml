@@ -39,6 +39,13 @@ slow_factor = 4
 memory_bytes = 16777216
 cpu_ms_per_s = 20
 
+# The engine bus: how long one engine may be in a single call before the watchdog says which
+# engine is stuck (the bus never cuts a step in half), and how long shutdown waits for each
+# engine to finish before it says so and closes its log anyway.
+[bus]
+stall_ms = 30000
+finish_ms = 10000
+
 # The warm standby: how often the primary renews its lease, and how old a lease must be before
 # the standby may take over (only when it can fence the primary).
 [standby]

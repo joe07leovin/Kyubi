@@ -338,6 +338,53 @@ async fn fencing_cases() {
         homeless.write(&command("f5", 5, ADAPTER)).await,
         WriteOutcome::NotSent(NotSentReason::Fenced)
     );
+    // Audit N01: kept authority that cannot be read is never taken as none. A damaged number
+    // refuses the driver and is left as found; so does one that cannot be read at all.
+    let fence = state.join("fence");
+    std::fs::write(&fence, "damaged").unwrap();
+    let refused = PackageDriver::open(spec("driver"), declaration(Some(ADAPTER)), kept.clone())
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&refused, OpenError::Refused(reason) if reason.contains("damaged")),
+        "{refused:?}"
+    );
+    assert_eq!(std::fs::read_to_string(&fence).unwrap(), "damaged");
+    std::fs::remove_file(&fence).unwrap();
+    std::fs::create_dir(&fence).unwrap();
+    let refused = PackageDriver::open(spec("driver"), declaration(Some(ADAPTER)), kept.clone())
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&refused, OpenError::Refused(reason) if reason.contains("cannot be read")),
+        "{refused:?}"
+    );
+    std::fs::remove_dir(&fence).unwrap();
+    // Repaired: the old primary is refused again after a restart; nothing older came back.
+    std::fs::write(&fence, "2").unwrap();
+    let (mut old_primary, _) =
+        PackageDriver::open(spec("driver"), declaration(Some(ADAPTER)), kept.clone())
+            .await
+            .unwrap();
+    old_primary.set_fence(1);
+    assert_eq!(
+        old_primary.write(&command("f6", 5, ADAPTER)).await,
+        WriteOutcome::NotSent(NotSentReason::Fenced)
+    );
+    // A new installation (a state folder with no number kept yet) starts from none.
+    let fresh = state.join("fresh");
+    std::fs::create_dir_all(&fresh).unwrap();
+    let mut new_box = open("sim");
+    new_box.state = fresh.display().to_string();
+    let (mut first, _) = PackageDriver::open(spec("driver"), declaration(Some(ADAPTER)), new_box)
+        .await
+        .unwrap();
+    first.set_fence(1);
+    assert_eq!(
+        first.write(&command("f7", 5, ADAPTER)).await,
+        WriteOutcome::Accepted(NativeStatus::new(5))
+    );
+    assert_eq!(std::fs::read_to_string(fresh.join("fence")).unwrap(), "1");
     std::fs::remove_dir_all(&state).unwrap();
 }
 

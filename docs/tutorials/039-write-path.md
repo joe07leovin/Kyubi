@@ -62,6 +62,25 @@ To see the screen itself, start the fake engine (`python tools/first-slice/check
 serves it) and open Site › Writes: Approve and write, Refuse, and Ask for a value with the
 point's limits shown as you type.
 
+## Open a write receipt
+
+The request ID works like a tracking number. It takes you to the same receipt from the
+handoff message, the waiting list, or Last writes.
+
+From the repo root, build the web app and run the browser walk against the disposable engine:
+
+```sh
+npm --prefix web ci
+npm --prefix web run build
+python tools/first-slice/check_web.py --spec cypress/e2e/design-system.cy.ts
+```
+
+The walk opens Site › Writes, approves the waiting request, checks the confirmation, then
+asks for a second value and refuses it. In the app, open a request ID to see its target,
+expiry, approval and independent readback when the corresponding records are available.
+If a handoff loses its reply, **Check request status** reads the receipt by that ID without
+sending the request again. The value and reason stay on the form if the request is refused.
+
 ## A rule that suggests a write
 
 A rule never writes. Its action `{"suggest_write": {"point": "speed", "value": 46,

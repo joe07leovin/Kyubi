@@ -61,6 +61,7 @@ impl Engine {
             .take_while(|e| !matches!(crate::rules_of(e.record()), Some(RulesRecord::Tick(_))))
         {
             if let Some(RulesRecord::RuleCheckpoint(c)) = crate::rules_of(envelope.record())
+                && !super::checkpoint::is_without_rules(&c)
                 && !next.plans.iter().any(|p| {
                     p.id == c.rule_id && p.definition == c.rule_def && p.binding == c.binding_def
                 })

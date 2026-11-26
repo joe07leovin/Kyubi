@@ -1,0 +1,42 @@
+{
+  "allow_loopback_http": true,
+  "route": "readings",
+  "auth": {
+    "kind": "none"
+  },
+  "mapping": {
+    "capability": "read",
+    "format": {
+      "kind": "json"
+    },
+    "path": [
+      "readings"
+    ],
+    "fields": {
+      "key": [
+        "key"
+      ],
+      "value": [
+        "value"
+      ]
+    },
+    "value_type": "json",
+    "time_format": "unix_ms",
+    "quality": {}
+  },
+  "transport": {
+    "subscribe": {
+      "subscribe": "room"
+    },
+    "limits": {
+      "frame_bytes": 8192,
+      "message_bytes": 65536
+    },
+    "heartbeat_ms": 10000,
+    "pong_timeout_ms": 3000,
+    "io_timeout_ms": 100,
+    "path": [],
+    "write_address": "room",
+    "write_frame": "json"
+  }
+}
