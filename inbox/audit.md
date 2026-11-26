@@ -114,3 +114,9 @@
 - main-work/audit-n19 4877098a: merged origin/main dd0b8be7; completed List validation in main's draft consumer and the strict browser decoder. Preserved scalar draft semantics and exact object bytes. Corrected test types without assertions/suppressions.
 - Local PASS: pinned fmt; all-target Clippy -D warnings for kyubi-adapter-contract, kyubi-engine-api and kyubi-front-door; web typecheck, full configured lint, scoped Vitest (3 files, 41/41). Before the decoder repair the normal-form test failed because choices could not be decoded. Added strict malformed-list decoding and real SetupDraft edit regressions.
 - Rust runtime/platform and architecture checks await mini; no mini PASS/browser acceptance claimed. N14 and N17 remain the only two queued branches, so N19 is held outside queue and is not COMPLETE. No feature work started.
+
+
+## 2026-11-26 14:39 UTC START identity-verify red repair pushed, held
+- main-work/identity-verify 29f14320: merged main dd0b8be7. The requested try_update rename failed incompatible_msrv (1.95 API versus declared 1.89); replaced the deprecated operation with a compare_exchange_weak loop preserving AcqRel/Acquire ordering, captured admission limit and RAII release. No suppression or MSRV change.
+- Local PASS: pinned fmt and all-target Clippy -D warnings, kyubi-front-door (9.84s). Added synchronized 16-caller admission regression holding exactly three slots until release; retained signed-load, capacity and one-winner replay checks. Rust tests remain mini-only, not claimed green.
+- Held outside queue (N14/N17 occupy both slots), not COMPLETE. Only existing red repairs; production login remains unchanged and M2 integration is still pending.
