@@ -1,0 +1,27 @@
+# Connection policy for the sample profile.
+[limits]
+connect_timeout_ms = 500
+timeout_ms = 1500
+response_bytes = 65536
+response_header_bytes = 8192
+request_body_bytes = 65536
+request_target_bytes = 2048
+max_in_flight = 4
+max_pages = 1500
+max_redirects = 0
+secret_bytes = 8192
+token_bytes = 4096
+token_lifetime_ms = 60000
+token_refresh_before_ms = 1000
+
+[retry]
+max_attempts = 3
+initial_ms = 20
+max_ms = 80
+jitter_percent = 0
+max_retry_after_ms = 2000
+
+[rate]
+requests = 10000
+window_ms = 1000
+max_wait_ms = 5000

@@ -3,11 +3,12 @@
 // editable), how many waiting tags fit it ("Place all N") and how many need a look ("Review"),
 // and the tags with where each goes. Placing is one mapping change, reviewed and applied by the
 // engine, undone as a group. Set-up step 4 opens this page with its step band.
+import { MappingRefusal } from '../../app/ConfirmationEvidence';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import type { NamePattern, PatternColumn, PatternRow, TagPatternView, TagRef, TagShow } from '../../api/types';
 import { queryKeys } from '../../api/queryKeys';
-import { operation, useEngineChange, type Outcome, refusedText } from '../../app/change';
+import { operation, useEngineChange, type Outcome } from '../../app/change';
 import { useEngine, usePages, usePoll, type Pages } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { useUrlState } from '../../app/url';
@@ -17,6 +18,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { tone } from '../../components/State';
 import { CursorControls } from '../../components/CursorControls';
 import { Truncate } from '../../components/Truncate';
+import { Select } from '../../components/Select';
 import { Table } from '../../components/Table';
 import { TextField } from '../../components/TextField';
 import { ViewTabs } from '../../components/ViewTabs';
@@ -235,7 +237,7 @@ function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch, pa
       <div className="said" role="status">
         {placing.said === null ? null : placing.said.kind === 'done' ? (
           <p className="undo-line">{t.placed(placing.last.length)}{' '}<button type="button" className="linkish" disabled={placing.busy || placing.last.length === 0} onClick={() => { placing.undo(view); }}>{t.undo}</button></p>
-        ) : <p role="alert">{placing.said.kind === 'refused' ? refusedText(placing.said) : en.unreachable.title}</p>}
+        ) : <p role="alert">{placing.said.kind === 'refused' ? <MappingRefusal outcome={placing.said} /> : en.unreachable.title}</p>}
         {placing.undone > 0 ? <p className="undo-line">{t.undone(placing.undone)}</p> : null}
       </div>
       {rows.length === 0 ? <EmptyState text={t.noRows} /> : (
@@ -324,10 +326,10 @@ function PositionCard({ at, column, view, role, meanings, onRole, onMeaning }: {
   return (
     <div className="position-card" {...tone(role === '' ? null : 'selected')}>
       <label className="sr-only" htmlFor={`position-${String(n)}`}>{t.positionIs(n)}</label>
-      <select id={`position-${String(n)}`} className="input position-role" value={role} onChange={(e) => { onRole(e.target.value); }}>
+      <Select id={`position-${String(n)}`} className="position-role" value={role} onChange={(e) => { onRole(e.target.value); }}>
         {view.levels.map((l) => <option key={l.column} value={l.column}>{l.header}</option>)}
         <option value="">{t.ignore}</option>
-      </select>
+      </Select>
       {column.proposal !== null && column.proposal.role !== '' && role === column.proposal.role ? <p className="help">{t.proposed(column.proposal.reason, column.proposal.confidence)}</p> : null}
       <p className="help">{column.typed ? t.typed(n, column.distinct) : t.position(n, column.distinct)}</p>
       {long && all ? <TextField id={`position-find-${String(n)}`} label={t.findValue(n)} value={find} onChange={setFind} /> : null}

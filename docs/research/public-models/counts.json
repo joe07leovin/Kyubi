@@ -1,0 +1,611 @@
+{
+  "sources": {
+    "AAS": {
+      "total": 514,
+      "main": {
+        "missing": 513,
+        "partial": 1
+      },
+      "seed": {
+        "missing": 513,
+        "partial": 1
+      },
+      "kinds": {
+        "class": 53,
+        "datatype": 12,
+        "enum": 108,
+        "field": 275,
+        "group": 66
+      },
+      "eligible": 514,
+      "missing_eligible": 513
+    },
+    "B2MML": {
+      "total": 6812,
+      "main": {
+        "missing": 6775,
+        "partial": 37
+      },
+      "seed": {
+        "missing": 6775,
+        "partial": 37
+      },
+      "kinds": {
+        "class": 769,
+        "datatype": 5,
+        "enum": 391,
+        "field": 4327,
+        "group": 213,
+        "property": 1073,
+        "state": 34
+      },
+      "eligible": 6812,
+      "missing_eligible": 6775
+    },
+    "BatchML": {
+      "total": 1237,
+      "main": {
+        "missing": 1215,
+        "partial": 22
+      },
+      "seed": {
+        "missing": 1215,
+        "partial": 22
+      },
+      "kinds": {
+        "class": 199,
+        "enum": 158,
+        "field": 715,
+        "group": 54,
+        "property": 89,
+        "state": 22
+      },
+      "eligible": 1237,
+      "missing_eligible": 1215
+    },
+    "Brick": {
+      "total": 2380,
+      "main": {
+        "missing": 1615,
+        "partial": 759,
+        "covered": 6
+      },
+      "seed": {
+        "missing": 1547,
+        "partial": 823,
+        "covered": 10
+      },
+      "kinds": {
+        "class": 1516,
+        "concept": 767,
+        "property": 18,
+        "relation": 79
+      },
+      "eligible": 2380,
+      "missing_eligible": 1547
+    },
+    "CBV": {
+      "total": 112,
+      "main": {
+        "missing": 112
+      },
+      "seed": {
+        "missing": 112
+      },
+      "kinds": {
+        "class": 6,
+        "concept": 106
+      },
+      "eligible": 0,
+      "missing_eligible": 0
+    },
+    "CGMES": {
+      "total": 4823,
+      "main": {
+        "missing": 4730,
+        "partial": 93
+      },
+      "seed": {
+        "missing": 4711,
+        "partial": 112
+      },
+      "kinds": {
+        "class": 529,
+        "concept": 587,
+        "property": 3256,
+        "relation": 446,
+        "state": 5
+      },
+      "eligible": 4823,
+      "missing_eligible": 4711
+    },
+    "DEXPI": {
+      "total": 1806,
+      "main": {
+        "missing": 1672,
+        "covered": 46,
+        "partial": 88
+      },
+      "seed": {
+        "missing": 1521,
+        "covered": 209,
+        "partial": 76
+      },
+      "kinds": {
+        "abstract_data_type": 1,
+        "aggregated_data_type": 7,
+        "class": 494,
+        "data_type_parameter": 3,
+        "datatype": 41,
+        "enum": 301,
+        "enumeration": 8,
+        "property": 425,
+        "relation": 366,
+        "unit": 160
+      },
+      "eligible": 1806,
+      "missing_eligible": 1521
+    },
+    "EPCIS": {
+      "total": 94,
+      "main": {
+        "missing": 94
+      },
+      "seed": {
+        "missing": 94
+      },
+      "kinds": {
+        "class": 20,
+        "property": 26,
+        "relation": 48
+      },
+      "eligible": 0,
+      "missing_eligible": 0
+    },
+    "Haystack": {
+      "total": 1151,
+      "main": {
+        "missing": 1093,
+        "partial": 47,
+        "covered": 11
+      },
+      "seed": {
+        "missing": 1071,
+        "partial": 65,
+        "covered": 15
+      },
+      "kinds": {
+        "definition": 710,
+        "enum": 382,
+        "relation": 9,
+        "unit": 50
+      },
+      "eligible": 846,
+      "missing_eligible": 766
+    },
+    "IDTA-templates": {
+      "total": 12771,
+      "main": {
+        "missing": 12441,
+        "partial": 314,
+        "covered": 16
+      },
+      "seed": {
+        "missing": 12281,
+        "partial": 466,
+        "covered": 24
+      },
+      "kinds": {
+        "BasicEventElement": 1,
+        "Blob": 13,
+        "Capability": 1,
+        "Entity": 49,
+        "File": 184,
+        "Operation": 3,
+        "SubmodelElementCollection": 1299,
+        "SubmodelElementList": 434,
+        "concept": 3625,
+        "enum": 856,
+        "property": 5752,
+        "relation": 383,
+        "submodel": 78,
+        "unit": 93
+      },
+      "eligible": 8491,
+      "missing_eligible": 8170
+    },
+    "Machinery": {
+      "total": 192,
+      "main": {
+        "missing": 191,
+        "partial": 1
+      },
+      "seed": {
+        "missing": 187,
+        "covered": 2,
+        "partial": 3
+      },
+      "kinds": {
+        "class": 15,
+        "object": 54,
+        "property": 113,
+        "relation": 10
+      },
+      "eligible": 182,
+      "missing_eligible": 177
+    },
+    "OCPP": {
+      "total": 2238,
+      "main": {
+        "missing": 1996,
+        "partial": 232,
+        "covered": 10
+      },
+      "seed": {
+        "missing": 1981,
+        "partial": 246,
+        "covered": 11
+      },
+      "kinds": {
+        "class": 82,
+        "datatype": 143,
+        "enum": 305,
+        "event": 21,
+        "message": 128,
+        "property": 1342,
+        "state": 177,
+        "unit": 40
+      },
+      "eligible": 0,
+      "missing_eligible": 0
+    },
+    "OpenADR": {
+      "total": 254,
+      "main": {
+        "missing": 251,
+        "partial": 3
+      },
+      "seed": {
+        "missing": 251,
+        "partial": 3
+      },
+      "kinds": {
+        "datatype": 48,
+        "enum": 35,
+        "method": 45,
+        "property": 126
+      },
+      "eligible": 254,
+      "missing_eligible": 251
+    },
+    "OpenADR-enumerations": {
+      "total": 122,
+      "main": {
+        "missing": 110,
+        "partial": 12
+      },
+      "seed": {
+        "missing": 110,
+        "partial": 12
+      },
+      "kinds": {
+        "enum": 97,
+        "state": 12,
+        "unit": 13
+      },
+      "eligible": 122,
+      "missing_eligible": 110
+    },
+    "PCA-RDL": {
+      "total": 17199,
+      "main": {
+        "missing": 15044,
+        "partial": 2155
+      },
+      "seed": {
+        "missing": 14461,
+        "partial": 2738
+      },
+      "kinds": {
+        "RDL entry": 17199
+      },
+      "eligible": 0,
+      "missing_eligible": 0
+    },
+    "PackML": {
+      "total": 298,
+      "main": {
+        "missing": 273,
+        "partial": 25
+      },
+      "seed": {
+        "missing": 264,
+        "partial": 34
+      },
+      "kinds": {
+        "class": 6,
+        "datatype": 7,
+        "enum": 8,
+        "field": 25,
+        "method": 17,
+        "object": 21,
+        "property": 147,
+        "relation": 22,
+        "state": 19,
+        "transition": 26
+      },
+      "eligible": 281,
+      "missing_eligible": 247
+    },
+    "Pumps": {
+      "total": 9979,
+      "main": {
+        "missing": 9455,
+        "covered": 34,
+        "partial": 490
+      },
+      "seed": {
+        "missing": 9298,
+        "covered": 261,
+        "partial": 420
+      },
+      "kinds": {
+        "class": 51,
+        "datatype": 19,
+        "enum": 310,
+        "field": 6,
+        "method": 408,
+        "object": 267,
+        "property": 8879,
+        "relation": 9,
+        "unit": 30
+      },
+      "eligible": 9970,
+      "missing_eligible": 9289
+    },
+    "QUDT": {
+      "total": 2945,
+      "main": {
+        "missing": 2911,
+        "covered": 26,
+        "partial": 8
+      },
+      "seed": {
+        "missing": 2889,
+        "covered": 45,
+        "partial": 11
+      },
+      "kinds": {
+        "unit": 2945
+      },
+      "eligible": 2945,
+      "missing_eligible": 2889
+    },
+    "SAREF4WATR": {
+      "total": 144,
+      "main": {
+        "missing": 130,
+        "partial": 9,
+        "covered": 5
+      },
+      "seed": {
+        "missing": 128,
+        "partial": 10,
+        "covered": 6
+      },
+      "kinds": {
+        "class": 49,
+        "concept": 9,
+        "measurement": 67,
+        "property": 11,
+        "relation": 8
+      },
+      "eligible": 144,
+      "missing_eligible": 128
+    },
+    "SAREF4WATR-reused": {
+      "total": 17,
+      "main": {
+        "missing": 17
+      },
+      "seed": {
+        "missing": 17
+      },
+      "kinds": {
+        "class": 10,
+        "property": 3,
+        "relation": 4
+      },
+      "eligible": 0,
+      "missing_eligible": 0
+    },
+    "SCL": {
+      "total": 1309,
+      "main": {
+        "missing": 1303,
+        "partial": 6
+      },
+      "seed": {
+        "missing": 1303,
+        "partial": 6
+      },
+      "kinds": {
+        "class": 153,
+        "datatype": 102,
+        "enum": 265,
+        "field": 160,
+        "group": 8,
+        "key": 10,
+        "keyref": 17,
+        "logical-node class": 159,
+        "property": 337,
+        "unique": 98
+      },
+      "eligible": 0,
+      "missing_eligible": 0
+    },
+    "SunSpec": {
+      "total": 5861,
+      "main": {
+        "missing": 5144,
+        "partial": 688,
+        "covered": 29
+      },
+      "seed": {
+        "missing": 5085,
+        "partial": 742,
+        "covered": 34
+      },
+      "kinds": {
+        "class": 201,
+        "enum": 1570,
+        "property": 3802,
+        "state": 214,
+        "unit": 74
+      },
+      "eligible": 5861,
+      "missing_eligible": 5085
+    },
+    "UN-CEFACT": {
+      "total": 8332,
+      "main": {
+        "missing": 8233,
+        "partial": 67,
+        "covered": 32
+      },
+      "seed": {
+        "missing": 8174,
+        "partial": 109,
+        "covered": 49
+      },
+      "kinds": {
+        "class": 103,
+        "concept": 6077,
+        "property": 230,
+        "relation": 539,
+        "unit": 1383
+      },
+      "eligible": 7838,
+      "missing_eligible": 7682
+    },
+    "WaterML": {
+      "total": 131,
+      "main": {
+        "missing": 131
+      },
+      "seed": {
+        "missing": 131
+      },
+      "kinds": {
+        "class": 34,
+        "datatype": 1,
+        "enum": 2,
+        "field": 91,
+        "group": 1,
+        "property": 2
+      },
+      "eligible": 0,
+      "missing_eligible": 0
+    },
+    "WaterML-register": {
+      "total": 75,
+      "main": {
+        "missing": 75
+      },
+      "seed": {
+        "missing": 75
+      },
+      "kinds": {
+        "concept": 75
+      },
+      "eligible": 0,
+      "missing_eligible": 0
+    }
+  },
+  "sectors": {
+    "buildings": {
+      "main": {
+        "missing": 2896,
+        "partial": 807,
+        "covered": 34
+      },
+      "seed": {
+        "missing": 2798,
+        "partial": 888,
+        "covered": 51
+      },
+      "proposals": 2493,
+      "qudt_units": 206
+    },
+    "manufacturing": {
+      "main": {
+        "missing": 21427,
+        "partial": 400,
+        "covered": 30
+      },
+      "seed": {
+        "missing": 21246,
+        "partial": 563,
+        "covered": 48
+      },
+      "proposals": 17108,
+      "qudt_units": 33
+    },
+    "power-energy": {
+      "main": {
+        "missing": 13550,
+        "partial": 1034,
+        "covered": 48
+      },
+      "seed": {
+        "missing": 13455,
+        "partial": 1121,
+        "covered": 56
+      },
+      "proposals": 10171,
+      "qudt_units": 25
+    },
+    "process": {
+      "main": {
+        "missing": 26273,
+        "covered": 103,
+        "partial": 2734
+      },
+      "seed": {
+        "missing": 25364,
+        "covered": 512,
+        "partial": 3234
+      },
+      "proposals": 10894,
+      "qudt_units": 126
+    },
+    "supply-chain": {
+      "main": {
+        "missing": 9753,
+        "covered": 57,
+        "partial": 70
+      },
+      "seed": {
+        "missing": 9675,
+        "covered": 93,
+        "partial": 112
+      },
+      "proposals": 8977,
+      "qudt_units": 1342
+    },
+    "water": {
+      "main": {
+        "missing": 9825,
+        "covered": 49,
+        "partial": 499
+      },
+      "seed": {
+        "missing": 9655,
+        "covered": 288,
+        "partial": 430
+      },
+      "proposals": 9423,
+      "qudt_units": 27
+    }
+  }
+}

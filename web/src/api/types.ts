@@ -235,7 +235,7 @@ export type Progress =
   | { readonly state: 'queued' }
   | { readonly state: 'running'; readonly completed: number; readonly total: number | null }
   | { readonly state: 'complete' }
-  | { readonly state: 'failed'; readonly error: ErrorCode };
+  | { readonly state: 'failed'; readonly error: ErrorCode; readonly reason?: string };
 
 export type MappingEdit =
   | { readonly edit: 'confirm'; readonly tag: TagRef; readonly evidence?: string; readonly asked_at_ms?: number }
@@ -291,6 +291,7 @@ export type LookQuery =
   | ({ readonly operation: 'machines' } & PageRequest)
   | ({ readonly operation: 'measures'; readonly parent: string } & PageRequest)
   | { readonly operation: 'relationships'; readonly machine: string }
+  | { readonly operation: 'kind_proposals' }
   | { readonly operation: 'link_proposals' }
   | { readonly operation: 'link_draft'; readonly sentence: string }
   | { readonly operation: 'rule_moment'; readonly from_ms: number; readonly to_ms: number }
@@ -310,6 +311,7 @@ export type LookQuery =
   | { readonly operation: 'kept' }
   | { readonly operation: 'writes' }
   | { readonly operation: 'documents'; readonly search: string | null; readonly limit: number }
+  | { readonly operation: 'document_file'; readonly version: string; readonly search: string | null; readonly after: number; readonly limit: number }
   | ({ readonly operation: 'trend' } & TrendQuery)
   | { readonly operation: 'rules' }
   | { readonly operation: 'rule'; readonly id: string }
@@ -561,7 +563,11 @@ export type RelationshipChange =
   | { readonly operation: 'propose_relationship'; readonly from: string; readonly relation: string; readonly to: string; readonly why: string }
   | { readonly operation: 'remove_relationship'; readonly from: string; readonly relation: string; readonly to: string; readonly why: string }
   | { readonly operation: 'decide_relationship'; readonly proposal: string; readonly approve: boolean };
+export interface KindProposalsView { readonly total: number; readonly items: readonly (readonly [string, string])[] }
+
 export interface RelationshipsView {
+  readonly broader?: readonly string[];
+  readonly evidenced_kinds?: readonly string[];
   readonly machine: PlantNode;
   readonly schema: string;
   readonly is_a: readonly string[];
@@ -624,6 +630,12 @@ export interface DocumentUpload { readonly name: string; readonly kind: string |
 export interface DocumentUploaded { readonly version: string; readonly name: string; readonly kind: string; readonly known: boolean }
 export interface DocumentPassageView { readonly name: string; readonly version: string; readonly page: number; readonly text: string; readonly score: number }
 export interface RefusedDocument { readonly name: string; readonly reason: string }
+/** A finding shown once, with the names of its copies (backup twins). */
+export interface FoldedFindingView { readonly finding: DocumentFindingView; readonly copies: readonly string[] }
+/** A machine a PLC program describes, and the plant machine of that name with the live tags the file names. */
+export interface ProgramMachineView { readonly instance: string; readonly fb_type: string; readonly place: string; readonly line: number; readonly machine: PlantNode | null; readonly tags: readonly string[]; readonly explained: number; readonly tags_total: number }
+/** One kept document as a file a person reads (Model › From drawings › a PLC file). */
+export interface DocumentFileView { readonly document: DocumentView; readonly reader: string; readonly machines: readonly ProgramMachineView[]; readonly machines_not_shown: number; readonly findings: readonly FoldedFindingView[]; readonly total: number; readonly folded: number; readonly matching: number; readonly next: number | null }
 export interface DocumentsView { readonly documents: readonly DocumentView[]; readonly not_shown: number; readonly passages: readonly DocumentPassageView[]; readonly refused: readonly RefusedDocument[]; readonly model: string; readonly indexed: number; readonly index_bytes: number }
 /** What the learning engine learned (crates/kyubi-learning): packs, ranges, curves, model versions. */
 export interface LearnedRange { readonly input: string; readonly state: number; readonly count: number; readonly mean: number; readonly spread: number; readonly low: number; readonly high: number }

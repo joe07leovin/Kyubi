@@ -629,3 +629,52 @@ fn every_shipped_pack_reads_the_same_from_toml_and_from_strict_yaml() {
         std::fs::remove_dir_all(&copy).unwrap();
     }
 }
+
+#[test]
+fn a_pack_can_stage_one_bounded_resource_per_model_item() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = write_pack(
+        dir.path(),
+        r#"
+name = "resources"
+version = "1"
+licence = "MIT"
+description = "One resource for each item"
+[views]
+machines = 1
+[[file]]
+each = "machines"
+template = "view.json"
+out = "view.json"
+"#,
+        &[("view.json", r#"{"id": {{ item.id }}}"#)],
+    );
+    let pack = Pack::load(&folder, limits()).unwrap();
+    let mut model = demo();
+    model.machines.retain(|m| !m.id.is_empty());
+    model.machines[0].id = "../hostile/<machine>".into();
+    let (set, files) = pack.generate(&model, 0, limits()).unwrap();
+    assert_eq!(files.len(), model.machines.len());
+    for ((path, bytes), machine) in files.iter().zip(&model.machines) {
+        assert_eq!(path.split('/').count(), 2);
+        assert!(!path.contains(".."));
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(bytes).unwrap()["id"],
+            machine.id
+        );
+    }
+    model.machines.reverse();
+    let (reordered, _) = pack.generate(&model, 0, limits()).unwrap();
+    assert_eq!(set.files[0].path, reordered.files.last().unwrap().path);
+    assert!(
+        pack.generate(
+            &model,
+            0,
+            Limits {
+                files: 1,
+                ..limits()
+            }
+        )
+        .is_err()
+    );
+}

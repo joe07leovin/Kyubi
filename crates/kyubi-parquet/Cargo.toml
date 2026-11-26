@@ -9,10 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-kyubi-presentation.workspace = true
+kyubi-presentation = { workspace = true, features = ["arrow"] }
 kyubi-core.workspace = true
-arrow-array = "60.1"
 parquet = { version = "60.1", default-features = false, features = ["arrow"] }
 thiserror.workspace = true
-serde.workspace = true
-toml.workspace = true

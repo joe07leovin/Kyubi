@@ -667,6 +667,15 @@ pub struct LinkProposalsView {
     pub digest: Digest,
 }
 
+/// Pending site vocabulary evidence.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KindProposalsView {
+    /// Unmatched tag and its observed axis (empty for untyped evidence).
+    pub items: Vec<(String, String)>,
+    /// Total pending before the display limit.
+    pub total: u64,
+}
+
 /// A sentence read as a relation between two machines ("Pump 1 feeds Tank 2"): a draft a
 /// person checks and proposes, never applied by itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -711,6 +720,12 @@ pub struct RelationshipsView {
     pub rules: Vec<KindRuleView>,
     /// The model's entities as a SQL output lays them out.
     pub tables: Vec<ModelTableView>,
+    /// Source-declared broader classes for this machine's selected kind.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub broader: Vec<String>,
+    /// Equipment kinds evidenced across the site, in evidence order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub evidenced_kinds: Vec<String>,
     /// The machine kinds in the model: a SQL output on the model layout keeps a view per kind.
     #[serde(default)]
     pub kinds: Vec<String>,
@@ -3283,6 +3298,65 @@ pub struct DocumentView {
     pub decision: Option<DocumentDecisionView>,
     /// The view a confirm or decline is reviewed on; a stale view is refused.
     pub digest: Digest,
+}
+
+/// One kept document as a file a person reads (Model › From drawings › a PLC file): the file and
+/// where it is proposed to be filed, the machines it describes, and a page of its findings with
+/// each copy (a backup twin) folded into the finding it copies.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DocumentFileView {
+    /// The document as the list shows it; its findings are the page below, not here.
+    pub document: DocumentView,
+    /// The reader that read it (the profile's name).
+    pub reader: String,
+    /// The machines it describes, at most the page's limit.
+    pub machines: Vec<ProgramMachineView>,
+    /// Machines past that limit.
+    pub machines_not_shown: u64,
+    /// A page of the findings, copies folded, matching the search.
+    pub findings: Vec<FoldedFindingView>,
+    /// Every finding the reader found.
+    pub total: u64,
+    /// Findings once each copy is folded into what it copies.
+    pub folded: u64,
+    /// Folded findings matching the search (all of them without one).
+    pub matching: u64,
+    /// Where the next page starts; none on the last.
+    pub next: Option<u64>,
+}
+
+/// A finding with the subjects of its copies.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FoldedFindingView {
+    /// The finding.
+    pub finding: DocumentFindingView,
+    /// The subjects of its copies (`alarmFQ1Bkp`).
+    pub copies: Vec<String>,
+}
+
+/// A machine a program describes: a function-block instance of a machine kind, and the plant
+/// machine of that name with the live tags the file explains.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProgramMachineView {
+    /// The instance's name in the file.
+    pub instance: String,
+    /// Its type in the file.
+    pub fb_type: String,
+    /// Where it is declared, as the reader says it (`DRIVES, line 12`).
+    pub place: String,
+    /// Its line.
+    pub line: u32,
+    /// The plant machine of the same name, when the model has one.
+    pub machine: Option<PlantNode>,
+    /// The machine's live tags the file names, at most the page's limit.
+    pub tags: Vec<String>,
+    /// How many of its tags the file names.
+    pub explained: u64,
+    /// How many tags the machine has.
+    pub tags_total: u64,
 }
 
 /// A passage the search found, with its source page.

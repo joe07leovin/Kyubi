@@ -68,6 +68,8 @@ function Body({ view, open }: { readonly view: RelationshipsView; readonly open:
           <h3 id="rel-words" className="plate-title">{t.inWords}</h3>
           <dl className="facts rel-words">
             {kind === null ? null : <><dt>{t.isA}</dt><dd>{view.is_a.join(t.chain)} <span className="help">{t.fromSchema(view.schema)}</span></dd></>}
+            {(view.broader?.length ?? 0) > 0 ? <><dt>{t.broader}</dt><dd>{view.broader?.join(t.and)}</dd></> : null}
+            {(view.evidenced_kinds?.length ?? 0) > 0 ? <><dt>{t.evidencedKinds}</dt><dd>{view.evidenced_kinds?.join(t.and)}</dd></> : null}
             {view.part_of.length === 0 ? null : <><dt>{t.partOf}</dt><dd>{view.part_of.map((n, i) => <span key={n.id}>{i === 0 ? null : t.chain}<button type="button" className="linkish" onClick={() => { open(n.id); }}><Truncate text={n.label} /></button></span>)}</dd></>}
             {view.has_part.length === 0 ? null : <><dt>{t.hasPart}</dt><dd>{view.has_part.map((n, i) => <span key={n.id}>{i === 0 ? null : t.and}<button type="button" className="linkish" onClick={() => { open(n.id); }}><Truncate text={n.label} /></button></span>)}{view.has_part_not_shown > 0 ? <span className="help">{t.more(view.has_part_not_shown)}</span> : null}</dd></>}
             {[...byWord(view.links_out), ...byWord(view.links_in)].map(([word, nodes]) => <Linked key={word} word={word} nodes={nodes} open={open} />)}
