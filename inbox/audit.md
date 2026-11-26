@@ -147,3 +147,12 @@
 - Read current coord README and newest NEXT (15:50). N14 is merged at main 67708d28; N17 has qualifying mini proof but needs current-main conflict repair.
 - Taking N17 first: merge main, retain both sides of the conflict, run only affected fmt/all-target Clippy locally, then push and COMPLETE for fresh mini integration proof. No Rust runtime tests on laptop.
 - After that, use the now-free second queue slot for the next held existing audit repair (N15), after current-main merge and scoped preflight. No new M2 feature work while existing repairs await verification.
+
+
+## 2026-11-26 16:20 UTC COMPLETE main-work/audit-n17 c358eda2
+- Followed newest NEXT: merged main 67708d28, preserving both N14/N17 Result sections (sole conflict), then main 8e93fe7b (UI/capture/results only). No production behavior or test assertion changed for this reconciliation; original policy/metadata regressions retained.
+- Local PASS: pinned fmt and all-target Clippy -D warnings for all twelve changed Rust crates, existing target, jobs=2, incremental off. Initial integration run 4m31s; after the intervening main merge, required post-merge check passed in 29.74s. No candidate web diff, so no frontend checks required for this submission.
+- Reviewer 15:50 reports prior N17 passed; this exact integrated candidate is queued on the mini for fresh proof, not claimed runtime green. No Rust runtime tests ran on laptop. Queue remains within two slots.
+
+## 2026-11-26 16:20 UTC START N15 held-candidate current-main submission
+- Taking the next held existing repair for the free second slot. Merge current main and preserve N14/N15 evidence; refresh scoped preflight and no-build gate preview, then push/COMPLETE and queue. No new feature work while old repairs need verification.
