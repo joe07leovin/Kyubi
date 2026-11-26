@@ -73,3 +73,6 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 
 ## 2026-11-26 10:49 START main-work/parquet-output
 - Resolving the Cargo.lock merge conflict reported by the mini for 1f2ae31f.
+
+## 2026-11-26 10:53 START main-work/lease-deadline-under-load
+- Investigating the three witness package deadline failures under parallel nextest on main 33e508d5. Parquet is on hold.
