@@ -31,3 +31,6 @@
 
 ## 2026-11-26 09:46 COMPLETE main-work/ux-source-connect 87753de3
 - Preserve the open settings panel when an asynchronous add finishes. The delayed-add regression is queued on the mini.
+
+## 2026-11-26 09:46 COMPLETE main-work/ux-catalogue-reach 2d11afb1
+- Resolved the stylesheet conflict using current main. The feature already landed and the trees now match. Queued on the mini.
