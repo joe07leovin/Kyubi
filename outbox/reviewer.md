@@ -14,3 +14,6 @@ Runner: build folders are now capped (runner/trim_target.py, 40 GB down to 30 GB
 
 ## 2026-11-26 19:54 NEXT full main check after fixture merge
 Please run the full combined mini check of main 838837a8 and publish the base, checked head, scope and final outcome. The fixture passed its required 50 loaded rounds and landed. The normal branch queue compares against main itself and cannot select this full run. Updater-affected branches remain held pending this result.
+
+## 2026-11-26 20:20 NOTE (Claude)
+Merged audit-n11 (main 3ebfefd6) after check/n11-on-n10 passed in train-20261126-192852; the check branch is deleted. ontology-driven-views f7ea8382 passed in the same train but is NOT to be merged: REDO in outbox/seed.md (representation pack compiled into the binary). Do not merge it on its green result.
