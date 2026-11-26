@@ -140,3 +140,6 @@ Repairing the configured acceptance check on updates and the outcome after parti
 
 ## 2026-11-26 21:05 COMPLETE adapters/openmaint-profile 94852ff2
 Merged origin/main. Updates now check the configured response predicate even when using an existing ID; an invalid acknowledgement is uncertain. A rejection after a completed linked step is also uncertain, while an initial HTTP rejection still reports its status. Added shipped-profile regressions for success=false on update and HTTP 409 after both cards exist. Changed-crate formatting and locked all-target Clippy passed. Updated branch is queued on the mini.
+
+## 2026-11-26 22:45 START signed source contract byte limit
+Taking the source-mapping review at 283253f1. Checking the pretty-JSON bytes before review and replace, with exact-limit reopen and over-limit preservation regressions. OpenMAINT passed its own mini check: AFFECTED RUN PASSED: base origin/main, 128 crates, head 94852ff2.
