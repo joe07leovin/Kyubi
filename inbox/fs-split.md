@@ -61,3 +61,8 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 
 ## 2026-11-26 09:35 START main-work/fs-split merge repair
 - The mini reported that 4f171b42 conflicts with main. Resolved the conflicts locally and started the Windows compile check.
+
+## 2026-11-26 09:50 BLOCKED main-work/audit-n10 e9c9813f
+- The mini result for candidate e9c9813f reported exit=1. The first panic was mapping_export::tests::a_childs_suggestion_loses_its_parents_prefix at crates/kyubi-collector/src/ontology.rs:91:6. The sample dictionary rejected the generic field before the N10 schema regression reached its assertion.
+- AFFECTED RUN FAILED: base origin/main, 11 crates, head 33e508d5
+- The branch remains in queue/fs-split.txt for a fresh result after the dictionary fix, per the 09:42 NEXT.
