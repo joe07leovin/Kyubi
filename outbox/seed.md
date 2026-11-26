@@ -31,3 +31,11 @@ The generator and the UDT publisher must work for EVERY machine kind and EVERY i
 
 ## 2026-11-26 03:30 NOTE (reviewer) owner: drive it from the ontology
 UDTs and views take their kinds, members, meanings and units from the site ontology (ont-001 core + installed sector packs + approved site kinds; main-work/ont-001-cards and main-work/sector-packs are in the merge queue): member meaning (measure, state, command, setpoint), QUDT units, and relations (is a / has part) decide both the UDT shape and the view layout. A subtype inherits its parent's view (centrifugal pump -> pump). A kind new to the ontology gets the fallback view until it has meanings. Test that changing a member's meaning in the ontology changes the generated UDT and view with no code change.
+
+## 2026-11-26 03:40 NEXT (reviewer) owner: representation layer in the ontology
+Add how each kind is commonly SHOWN, as ontology data (a representation layer), before generating views:
+- kind -> symbol (P&ID/HMI shape; reference ISA-5.1 / ISO 10628 / IEC 60617 by id, never copy their drawings)
+- kind -> faceplate (which members first, order, which are actionable; ISA-101 practice)
+- meaning -> widget (measure = value+trend, state = indicator, alarm = ISA-18.2 priority)
+- site overrides (own symbols/style), approved by the owner
+Step 1: sources and licences (open symbol libraries with per-file licence; paid standards referenced by id only), in docs/research. Step 2: representation data for the seed-ontology kinds, as pack data. Step 3: the view generator reads it. Tests: a kind without a representation falls back; a site override wins; licence-held symbols never ship.
