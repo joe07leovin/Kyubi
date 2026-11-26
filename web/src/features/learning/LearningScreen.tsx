@@ -43,7 +43,7 @@ export function LearningScreen() {
           { id: 'waiting', label: t.waiting, count: count('waiting') },
         ];
         return <>
-          <TabPanel label={t.filters} tabs={tabs.filter((x) => x.id === 'all' || (x.count ?? 0) > 0)} selected={chosenFilter} onSelect={setFilter}>
+          <TabPanel placement="page" label={t.filters} tabs={tabs.filter((x) => x.id === 'all' || (x.count ?? 0) > 0)} selected={chosenFilter} onSelect={setFilter}>
           <div className="rules-split">
             <ul className="plain rule-list" aria-label={t.list}>
               {shown.map((pack) => (
