@@ -163,3 +163,6 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 - Apply persisted count and encrypted byte quotas under one admission lock. Scans retain directory positions, bound each batch, and open each watched input when consumed. Receipt processing keeps the oldest version for each selected name.
 - Added coverage for a reopened full store, exact byte limits, many files across refreshes, growth after discovery, a stalled parser, and receipt fairness. Includes main 8e93fe7b. Workspace formatting and Windows Clippy for all targets of both changed crates passed.
 - Queued on the mini. The two active candidates are N10 and N11.
+
+## 2026-11-26 START codex/pilot-walk
+- Writing the ordered Mac mini pilot walk from M1–M6 and WANT, with the evidence boundary and builder gaps for each scenario.
