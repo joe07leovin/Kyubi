@@ -275,7 +275,7 @@ pub(crate) struct Plant {
 }
 
 /// The EXAMPLE documents: name, kind, version, pages.
-const EXAMPLE_DOCUMENTS: [(&str, &str, &str, u32); 2] = [
+const EXAMPLE_DOCUMENTS: [(&str, &str, &str, u32); 3] = [
     (
         "pumping-a1.dexpi.xml",
         "dexpi",
@@ -288,6 +288,7 @@ const EXAMPLE_DOCUMENTS: [(&str, &str, &str, u32); 2] = [
         "0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b",
         2,
     ),
+    (crate::fake_plc::NAME, "plc", crate::fake_plc::VERSION, 0),
 ];
 /// The simulated gateway's policy digest (EXAMPLE).
 const SIMULATED_POLICY: &str = "5eed000000000000000000000000000000000000000000000000000000000001";
@@ -982,6 +983,8 @@ impl Plant {
                             ],
                         },
                     ],
+                    broader: Vec::new(),
+                    evidenced_kinds: Vec::new(),
                     kinds: vec!["press".into(), "pump".into(), "tank".into()],
                     outputs: vec![ModelOutputView {
                         id: "simulated-output".into(),
@@ -997,6 +1000,7 @@ impl Plant {
                 state.links.fill(machine.as_str(), &mut view)?;
                 Ok(LookReply::Relationships(Box::new(view)))
             }
+            LookQuery::KindProposals {} => Err(Error::Unsupported),
             LookQuery::LinkProposals {} => Ok(LookReply::LinkProposals(
                 state.links.proposals(budget.items.get())?,
             )),
@@ -1155,6 +1159,26 @@ impl Plant {
             LookQuery::Flows {} => Ok(LookReply::Flows(self.flows())),
             LookQuery::Learning {} => Ok(LookReply::Learning(Self::learning(self.settings.at_ms))),
             LookQuery::Writes {} => Ok(LookReply::Writes(state.writes.clone())),
+            LookQuery::DocumentFile {
+                version,
+                search,
+                after,
+                limit,
+            } => {
+                let all = Self::documents(&state, self.settings.at_ms, None, *limit);
+                let document = all
+                    .documents
+                    .into_iter()
+                    .find(|d| &d.version == version && d.kind == "plc")
+                    .ok_or(Error::NotFound)?;
+                Ok(LookReply::DocumentFile(crate::fake_plc::file(
+                    document,
+                    search.as_deref(),
+                    *after,
+                    limit.get(),
+                    crate::fake_links::plant_machine,
+                )))
+            }
             LookQuery::Documents { search, limit } => Ok(LookReply::Documents(Self::documents(
                 &state,
                 self.settings.at_ms,
@@ -1285,7 +1309,9 @@ impl Plant {
             .iter()
             .enumerate()
             .map(|(i, (name, kind, version, pages))| {
-                let findings = if *kind == "dexpi" {
+                let mut findings = if *kind == "plc" {
+                    crate::fake_plc::findings()
+                } else if *kind == "dexpi" {
                     vec![
                         finding(
                             "machine",
@@ -1364,9 +1390,20 @@ impl Plant {
                     bytes: 2_048,
                     at_ms: at - 3_600_000 * i64::try_from(i + 1).unwrap_or(1),
                     links: vec!["machine:P-101".into(), "site:A1".into()],
-                    proposed: vec![format!("kind:{kind}"), "area:Pumping station".into()],
-                    not_shown: 0,
-                    findings,
+                    proposed: if *kind == "plc" {
+                        vec![
+                            "machine:press-1".into(),
+                            "machine:feed-pump".into(),
+                            "machine:oil-tank".into(),
+                        ]
+                    } else {
+                        vec![format!("kind:{kind}"), "area:Pumping station".into()]
+                    },
+                    not_shown: findings.len().saturating_sub(limit.get()) as u64,
+                    findings: {
+                        findings.truncate(limit.get());
+                        findings
+                    },
                     decision: state.documents.get(*version).map(|(confirmed, by)| {
                         DocumentDecisionView {
                             confirmed: *confirmed,

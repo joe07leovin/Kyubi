@@ -134,3 +134,7 @@ your token, then **Model**, **Needs naming (4)**:
 - A confirmation is refused for one machine type only: `[minimum_evidence.by_type]` asks for
   stronger evidence for that type. Choose a stronger kind.
 - Stop Kyubi with Ctrl+C and the simulator with Ctrl+C. Delete `$HOME/kyubi-naming` to start over.
+
+### If a name confirmation is refused
+
+Open **Settings → Confirmation evidence** to see the evidence labels from the site's selected pattern packs. A refused confirmation links directly to this setting. If the list is empty, select a pattern pack using the `[patterns]` example above. To add a site-specific way of checking, add a `[[evidence]]` entry to the selected site pattern pack with a unique `id` and an operator-readable `label`. Set `needs_shift = true` when a change in the readings must be seen. After changing the pack selection, restart Kyubi, check the list again, then retry the confirmation.

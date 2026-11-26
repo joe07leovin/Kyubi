@@ -47,7 +47,7 @@ import type { SiteLevelChoice, DraftCertificate,
   AdapterChoice,
   TemplateChoice,
   LearningView, LearningPackView, LearningKind, LearnedRange, LearnedCurve, CurveBin, ModelVersionView, ModelDecisionView, TrainingRunView,
-  FlowsView, DocumentsView, DocumentUploaded, DocumentView, DocumentFindingView, DocumentDecisionView, DocumentPassageView, RefusedDocument, WritesView, WritablePoint, WaitingWrite, WriteField, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
+  FlowsView, DocumentsView, DocumentFileView, FoldedFindingView, ProgramMachineView, DocumentUploaded, DocumentView, DocumentFindingView, DocumentDecisionView, DocumentPassageView, RefusedDocument, WritesView, WritablePoint, WaitingWrite, WriteField, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
   Presentation,
   Direction,
   DraftConnection,
@@ -75,6 +75,7 @@ import type { SiteLevelChoice, DraftCertificate,
   RuleSignal,
   KindRuleView,
   ModelTableView,
+  KindProposalsView,
   RelationshipsView,
   ModelOutputView,
   LinkKindView,
@@ -479,14 +480,29 @@ const chainCheck: Decoder<ChainCheck> = (value, path) => {
 
 export const documentUploaded = object<DocumentUploaded>({ version: text, name: text, kind: text, known: flag });
 
+const documentFindingView = object<DocumentFindingView>({ kind: text, subject: text, value: text, page: count, place: text, sure: text, how: text });
+const documentView = object<DocumentView>({
+  name: text, kind: text, version: text, versions: count, pages: count, bytes: count, at_ms: count, links: list(text), proposed: list(text),
+  findings: list(documentFindingView),
+  not_shown: count,
+  decision: nullable(object<DocumentDecisionView>({ confirmed: flag, by: text, at_ms: count })),
+  digest: text,
+});
+
+export const documentFileView = object<DocumentFileView>({
+  document: documentView,
+  reader: text,
+  machines: list(object<ProgramMachineView>({ instance: text, fb_type: text, place: text, line: count, machine: nullable(plantNode), tags: list(text), explained: count, tags_total: count })),
+  machines_not_shown: count,
+  findings: list(object<FoldedFindingView>({ finding: documentFindingView, copies: list(text) })),
+  total: count,
+  folded: count,
+  matching: count,
+  next: nullable(count),
+});
+
 export const documentsView = object<DocumentsView>({
-  documents: list(object<DocumentView>({
-    name: text, kind: text, version: text, versions: count, pages: count, bytes: count, at_ms: count, links: list(text), proposed: list(text),
-    findings: list(object<DocumentFindingView>({ kind: text, subject: text, value: text, page: count, place: text, sure: text, how: text })),
-    not_shown: count,
-    decision: nullable(object<DocumentDecisionView>({ confirmed: flag, by: text, at_ms: count })),
-    digest: text,
-  })),
+  documents: list(documentView),
   not_shown: count,
   passages: list(object<DocumentPassageView>({ name: text, version: text, page: count, text, score: count })),
   refused: list(object<RefusedDocument>({ name: text, reason: text })),
@@ -610,7 +626,7 @@ export const progress: Decoder<Progress> = (value, path) => {
         total: nullable(count)(value.total, `${path}.total`),
       };
     case 'failed':
-      return { state: 'failed', error: errorCode(value.error, `${path}.error`) };
+      return { state: 'failed', error: errorCode(value.error, `${path}.error`), ...(isRecord(value.error) && typeof value.error.refused === 'string' ? { reason: value.error.refused } : {}) };
     default:
       throw new ShapeError(`${path}.state`);
   }
@@ -647,11 +663,13 @@ const linkProposalView = object<LinkProposalView>({ id: text, from: plantNode, r
 export const linkProposalsView = object<LinkProposalsView>({ items: list(linkProposalView), total: count, digest: text });
 export const linkDraftView = object<LinkDraftView>({ from: plantNode, relation: text, word: text, to: plantNode });
 const modelOutputView = object<ModelOutputView>({ id: text, table: nullable(text), layout: text, register: nullable(text), kind_views: list(pairOfText) });
+export const kindProposalsView = object<KindProposalsView>({ total: count, items: list(pairOfText) });
+const optionalTerms: Decoder<readonly string[]> = (value, path) => value === undefined ? [] : list(text)(value, path);
 export const relationshipsView = object<RelationshipsView>({
   machine: plantNode, schema: text, is_a: list(text), part_of: list(plantNode), has_part: list(plantNode), has_part_not_shown: count,
   links_out: list(linkedNode), links_in: list(linkedNode), link_kinds: list(linkKindView), proposed: list(linkProposalView),
   rules: list(kindRuleView), tables: list(modelTableView),
-  kinds: list(text), outputs: list(modelOutputView),
+  broader: optionalTerms, evidenced_kinds: optionalTerms, kinds: list(text), outputs: list(modelOutputView),
 });
 export const measuresView = object<MeasuresView>({ machine: nullable(machineView), view: text, node: plantNode, parent: nullable(plantNode), total: count, page: page(measureView) });
 

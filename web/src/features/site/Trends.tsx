@@ -6,6 +6,7 @@ import { MAX_SIGNALS, useKeptView } from '../../app/views';
 import type { ReadingView, SignalRef } from '../../api/types';
 import { CursorControls } from '../../components/CursorControls';
 import { Chip } from '../../components/Chip';
+import { Select } from '../../components/Select';
 import { Truncate } from '../../components/Truncate';
 import { ViewTabs } from '../../components/ViewTabs';
 import { en } from '../../strings/en';
@@ -65,7 +66,7 @@ export function Trends() {
         {saved.signals.length < MAX_SIGNALS && choosable.length > 0 ? (
           <label className="trend-add">
             <span className="caption">{t.add}</span>
-            <select className="select" value="" onChange={(event) => {
+            <Select value="" onChange={(event) => {
               const picked = choosable.find((r) => key(r) === event.target.value);
               if (picked !== undefined) {
                 const reading = known.find((item) => item.source === picked.source && item.address === picked.address);
@@ -82,7 +83,7 @@ export function Trends() {
                 const reading = known.find((k) => k.source === r.source && k.address === r.address);
                 return <option key={key(r)} value={key(r)}>{reading?.meaning ?? reading?.point ?? `${r.source} ${r.address}`}</option>;
               })}
-            </select>
+            </Select>
           </label>
         ) : null}
         <CursorControls label={en.catalogue.trendPages}

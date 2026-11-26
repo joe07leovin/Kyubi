@@ -54,17 +54,34 @@ impl SecretStore {
     /// # Errors
     /// The folder or key cannot be created, protected or read.
     pub fn open(dir: &Path, max_value: NonZeroUsize) -> Result<Self, StoreError> {
+        Self::open_after(dir, max_value, &|| {})
+    }
+
+    /// [`Self::open`], calling `absent` when the key was not there at first (a test holds two
+    /// openers there, so both have seen no key before either makes one).
+    #[cfg(feature = "test-support")]
+    #[doc(hidden)]
+    pub fn open_pausing(
+        dir: &Path,
+        max_value: NonZeroUsize,
+        absent: &dyn Fn(),
+    ) -> Result<Self, StoreError> {
+        Self::open_after(dir, max_value, absent)
+    }
+
+    fn open_after(
+        dir: &Path,
+        max_value: NonZeroUsize,
+        absent: &dyn Fn(),
+    ) -> Result<Self, StoreError> {
         std::fs::create_dir_all(dir).map_err(|e| unavailable(&e))?;
         kyubi_fs::private_directory(dir).map_err(|e| unavailable(&e))?;
         let path = dir.join(KEY_FILE);
         let bytes = match std::fs::read(&path) {
             Ok(bytes) => Zeroizing::new(bytes),
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                let mut fresh = Zeroizing::new(vec![0_u8; KEY_BYTES]);
-                getrandom::fill(&mut fresh)
-                    .map_err(|_| StoreError::Unavailable(io::ErrorKind::Other))?;
-                write_private(&path, &fresh).map_err(|e| unavailable(&e))?;
-                fresh
+                absent();
+                Self::make_key(&path)?
             }
             Err(e) => return Err(unavailable(&e)),
         };
@@ -75,6 +92,25 @@ impl SecretStore {
             key: LessSafeKey::new(key),
             max_value,
         })
+    }
+
+    /// The store's key, made once (audit N05): under the key's lock it is read again, and only
+    /// a key still not there is made and published whole (owner-only, flushed, renamed into
+    /// place). A second first opener waits for the lock and reads the key the first made, so
+    /// both seal with one key. A crash leaves no key or the whole key, never part of one.
+    fn make_key(path: &Path) -> Result<Zeroizing<Vec<u8>>, StoreError> {
+        let _made_once = kyubi_fs::FileLease::wait(path).map_err(|e| unavailable(&e))?;
+        match std::fs::read(path) {
+            Ok(bytes) => Ok(Zeroizing::new(bytes)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                let mut fresh = Zeroizing::new(vec![0_u8; KEY_BYTES]);
+                getrandom::fill(&mut fresh)
+                    .map_err(|_| StoreError::Unavailable(io::ErrorKind::Other))?;
+                write_private(path, &fresh).map_err(|e| unavailable(&e))?;
+                Ok(fresh)
+            }
+            Err(e) => Err(unavailable(&e)),
+        }
     }
 
     /// Open an existing store only; a missing folder or key is not created.

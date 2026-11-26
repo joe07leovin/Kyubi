@@ -618,19 +618,23 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
             "Source family {family} crosses its ports: {dependencies:?}"
         );
     }
-    // A package library on infrastructure (or on such libraries) is infrastructure. Repeat
-    // until nothing changes, so the answer does not depend on the order packages are listed.
+    // A shared package library may itself reuse another shared library. Start at
+    // the allowed leaves and admit each layer only after all its dependencies pass.
+    let libraries: Vec<_> = workspace
+        .iter()
+        .filter(|(_, package)| {
+            installed_package(package) && !package.targets.iter().any(|target| target.is_bin())
+        })
+        .map(|(name, package)| (name, normal_workspace_deps(package, &workspace)))
+        .collect();
     loop {
-        let infrastructure = allowed.clone();
-        for (name, package) in &workspace {
-            if installed_package(package) && !package.targets.iter().any(|target| target.is_bin()) {
-                let dependencies = normal_workspace_deps(package, &workspace);
-                if dependencies.is_subset(&infrastructure) {
-                    allowed.insert(name.clone());
-                }
+        let previous = allowed.len();
+        for (name, dependencies) in &libraries {
+            if dependencies.is_subset(&allowed) {
+                allowed.insert((*name).clone());
             }
         }
-        if allowed == infrastructure {
+        if allowed.len() == previous {
             break;
         }
     }
@@ -2304,9 +2308,7 @@ fn file_saves_dates_and_hex_have_one_home() {
         "kyubi-config/src/packages.rs",
     ];
     // Files that still write a file plainly, with why; the list may only shrink.
-    const PLAIN_WRITES: [&str; 7] = [
-        // a download streamed to its own new file, checked before it is moved into place
-        "kyubi-host/src/update/fetch.rs",
+    const PLAIN_WRITES: [&str; 6] = [
         // the OPC UA client's lock file (created, never holding data)
         "kyubi-connectors/src/opcua/insecure.rs",
         // the conformance harnesses' control files for the process they drive

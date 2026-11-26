@@ -630,7 +630,7 @@ reason = "OPC UA asymmetric chunk floor (protocol fact)"
 
 [[accepted]]
 name = "SHA256_BYTES"
-file = "kyubi-parquet/src/lib.rs"
+file = "kyubi-presentation/src/arrow.rs"
 reason = "digest size (crypto fact)"
 
 [[accepted]]
@@ -867,3 +867,8 @@ reason = "Sparkplug datatype code or status bit of the package language"
 name = "NONCE"
 file = "kyubi-documents/src/store.rs"
 reason = "file format: the AES-GCM nonce length in the kept file layout"
+
+[[accepted]]
+name = "ALARMS"
+file = "kyubi-front-door/src/fake_plc.rs"
+reason = "fixture size: the synthetic PLC program's alarm table in the fake front door, not a limit"

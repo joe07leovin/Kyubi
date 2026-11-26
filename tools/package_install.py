@@ -527,6 +527,32 @@ def nsis_roles(values: dict) -> str:
     return "\n".join(variables + lines) + "\n"
 
 
+def sector_choices(program: Path) -> list[str]:
+    """Only folders carried by this release become installer choices."""
+    directory = program / "ontology" / "packs"
+    choices = []
+    for file in sorted(directory.glob("*/pack.json")):
+        name = file.parent.name
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,127}", name):
+            raise ValueError(f"invalid sector pack folder: {name!r}")
+        choices.append(name)
+    return choices
+
+
+def nsis_sectors(choices: list[str]) -> str:
+    lines = ['SectionGroup "Site vocabulary"'] if choices else []
+    for index, key in enumerate(choices):
+        lines.extend([f'  Section /o "{key}" SecVocab{index}', '  SectionEnd'])
+    if choices:
+        lines.append('SectionGroupEnd')
+    lines.extend(['Function SectorList', '  StrCpy $Sectors ""'])
+    for index, key in enumerate(choices):
+        lines.extend([f'  SectionGetFlags ${{SecVocab{index}}} $1',
+                      '  IntOp $1 $1 & ${SF_SELECTED}', '  ${If} $1 != 0',
+                      f'    StrCpy $Sectors "$Sectors {key}"', '  ${EndIf}'])
+    return "\n".join(lines + ['FunctionEnd', ''])
+
+
 def windows(args) -> None:
     values = values_for("windows", args.profile)
     folder = Path(args.folder).resolve()
@@ -540,7 +566,7 @@ def windows(args) -> None:
     keys = [c["key"] for c in role_choices(values["profile"])]
     choices = adapter_choices(folder / "adapters/catalog.toml", keys)
     adapters = roles.parent / "adapters.nsh"
-    adapters.write_text(nsis_adapters(choices, keys), encoding="utf-8")
+    adapters.write_text(nsis_adapters(choices, keys) + "\n" + nsis_sectors(sector_choices(folder)), encoding="utf-8")
     marks = brand(roles.parent / "brand")
     defines = {
         "SOURCE": folder, "OUTFILE": result, "VERSION": args.version, "PROFILE": args.profile,
@@ -577,6 +603,8 @@ def macos_distribution(values: dict, version: str) -> str:
         '    <choices-outline>',
     ]
     lines += [f'        <line choice="role-{c["key"]}"/>' for c in choices]
+    sectors = values.get("sectors", [])
+    lines += [f'        <line choice="sector-{key}"/>' for key in sectors]
     lines += ['        <line choice="kyubi"/>', '    </choices-outline>']
     for c in choices:
         ticked = "true" if c["key"] == values["role_default"] else "false"
@@ -594,6 +622,10 @@ def macos_distribution(values: dict, version: str) -> str:
     ]
     lines += [f'    <pkg-ref id="{ident}.role.{c["key"]}" version="{version}">role-{c["key"]}.pkg</pkg-ref>'
               for c in choices]
+    for key in sectors:
+        lines.extend([f'    <choice id="sector-{key}" title="Vocabulary: {key}" start_selected="false">',
+                      f'        <pkg-ref id="{ident}.sector.{key}"/>', '    </choice>',
+                      f'    <pkg-ref id="{ident}.sector.{key}" version="{version}">sector-{key}.pkg</pkg-ref>'])
     lines.append('</installer-gui-script>')
     return "\n".join(lines) + "\n"
 
@@ -634,6 +666,11 @@ def macos(args) -> None:
         marker = stage / f"role-{c['key']}" / values["program"].lstrip("/") / "role-choice" / c["key"]
         marker.parent.mkdir(parents=True)
         marker.write_text("", encoding="utf-8")
+    values["sectors"] = sector_choices(program)
+    for key in values["sectors"]:
+        marker = stage / f"sector-{key}" / values["program"].lstrip("/") / "sector-choice" / key
+        marker.parent.mkdir(parents=True)
+        marker.touch()
     (stage / "distribution.xml").write_text(macos_distribution(values, args.version), encoding="utf-8")
     if args.stage_only:
         print(stage)
@@ -647,6 +684,10 @@ def macos(args) -> None:
         subprocess.run(["pkgbuild", "--root", str(stage / f"role-{c['key']}"), "--identifier",
                         f"{ident}.role.{c['key']}", "--version", args.version, "--install-location", "/",
                         str(pkgs / f"role-{c['key']}.pkg")], check=True)
+    for key in values["sectors"]:
+        subprocess.run(["pkgbuild", "--root", str(stage / f"sector-{key}"), "--identifier",
+                        f"{ident}.sector.{key}", "--version", args.version, "--install-location", "/",
+                        str(pkgs / f"sector-{key}.pkg")], check=True)
     product = out / f"Kyubi-{args.profile}-{args.version}.pkg"
     command = ["productbuild", "--distribution", str(stage / "distribution.xml"), "--package-path", str(pkgs)]
     if args.sign:

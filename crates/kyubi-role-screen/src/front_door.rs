@@ -25,6 +25,14 @@ use kyubi_engine_api as api;
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 use sha2::{Digest as _, Sha256};
 
+#[path = "front_door_revision.rs"]
+mod revision;
+
+fn unavailable_mapping(error: anyhow::Error) -> api::Error {
+    tracing::warn!("screens cannot read the mapping: {error:#}");
+    api::Error::Unavailable
+}
+
 /// The engine's clock, injected so tests can pin it.
 pub(crate) type Clock = fn() -> TimestampMs;
 
@@ -57,7 +65,9 @@ pub(crate) struct Screens {
     pub review_ms: NonZeroU64,
     /// Reviews kept at once.
     pub reviews: NonZeroUsize,
-    /// Finished change results kept at once.
+    /// Change jobs at once (audit N06): running ones hold their place until they end, so a
+    /// change past this many running is refused (try later) before anything of it happens;
+    /// finished ones are kept in the places left, the oldest finished going first.
     pub jobs: NonZeroUsize,
     /// Longest value a correction may set.
     pub cell_bytes: NonZeroUsize,
@@ -326,8 +336,7 @@ fn guessed_columns(row: &RawMappingRow) -> Vec<String> {
 
 /// The stored mapping prepared for the screens; rebuilt when its bytes change.
 struct Prepared {
-    /// What this was built from (see `Ports::identity`); `None` builds it again at the next look.
-    identity: Option<api::Digest>,
+    identity: api::Digest,
     /// The pack folders its configuration reads (part of its identity).
     folders: Vec<std::path::PathBuf>,
     /// The site's dictionary, for what Site › Tags reads in a value.
@@ -415,21 +424,20 @@ fn flatten(
     Ok(())
 }
 
-fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
-    let channels = kyubi_collector::workspace::load(config)?;
+fn prepare(
+    config: &Path,
+    demo: bool,
+    channels: kyubi_collector::channels::Channels,
+    bytes: &[u8],
+    base: String,
+    identity: api::Digest,
+    view: api::Digest,
+) -> anyhow::Result<Prepared> {
     let schema = channels.context.mapping_schema()?;
-    let store = kyubi_collector::state::store(config);
-    let held = kyubi_collector::mapping_bundle::current(&store)?;
-    let bytes = match std::fs::read(&held.mapping) {
-        Ok(bytes) => bytes,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-        Err(e) => return Err(e).context("cannot read the stored mapping"),
-    };
-    let base = kyubi_collector::mapping_commit::head_digest(&store)?;
     let rows = if bytes.is_empty() {
         Vec::new()
     } else {
-        kyubi_mapping_csv::read_mapping_with(&schema, &bytes)?
+        kyubi_mapping_csv::read_mapping_with(&schema, bytes)?
     };
     let mut unsure: Vec<usize> = (0..rows.len()).filter(|i| is_unsure(&rows[*i])).collect();
     unsure.sort_by(|a, b| {
@@ -502,14 +510,14 @@ fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
         .collect();
     let (naming, weights) = kyubi_collector::behaviour::context(&channels, &schema, &rows);
     Ok(Prepared {
-        identity: None,
+        identity,
         folders: channels.pack_folders(config),
         ontology: ontology.clone(),
         context: channels.context.clone(),
         configured: configured.clone(),
         weights,
         naming,
-        view: sha(&bytes),
+        view,
         base,
         rows,
         unsure,
@@ -834,7 +842,7 @@ struct Pending {
 enum Work {
     /// A mapping draft file, stored by `mapping import`; for a group confirmation, what to seal
     /// before it.
-    Mapping(PathBuf, Option<Confirmed>),
+    Mapping(PathBuf, Option<Confirmed>, api::Digest),
     /// A set-up draft edit, made on the draft with this digest.
     Setup {
         base: api::Digest,
@@ -890,7 +898,7 @@ enum Work {
 impl Work {
     /// Remove what the review left on disk.
     fn discard(&self) {
-        if let Self::Mapping(draft, _) = self {
+        if let Self::Mapping(draft, ..) = self {
             let _ = std::fs::remove_dir_all(draft.parent().unwrap_or(draft));
         }
     }
@@ -908,6 +916,7 @@ type Doubts = (api::Digest, u64, i64, Arc<Vec<usize>>);
 
 /// The real engine behind the door's Look, Context, Jobs and audit ports.
 pub(crate) struct Ports {
+    pub(crate) vocabulary: Option<kyubi_collector::site_vocabulary::Vocabulary>,
     me: std::sync::Weak<Ports>,
     /// Record kind owners, built once at the composition root.
     owners: kyubi_core::KindOwners,
@@ -940,7 +949,9 @@ pub(crate) struct Ports {
     /// test bounds it by the site's size, never by this machine's speed.
     visited: AtomicU64,
     reviews: Mutex<BTreeMap<[u8; 32], Pending>>,
-    jobs: Mutex<BTreeMap<String, (api::Caller, api::Progress)>>,
+    /// Change jobs (audit N06): running ones hold their place until they end, finished ones are
+    /// kept in what is left, the oldest finished going first.
+    jobs: Mutex<Jobs>,
     next_job: AtomicU64,
     /// One writer of the set-up draft at a time: its digest check and store are one step.
     setup_draft: Mutex<()>,
@@ -1033,7 +1044,9 @@ impl Ports {
             reads_stopped,
             owners,
         )?;
+        let vocabulary = channels.site_vocabulary.clone();
         let ports = Arc::new_cyclic(|me| Self {
+            vocabulary,
             me: me.clone(),
             config: config.to_owned(),
             demo,
@@ -1054,7 +1067,7 @@ impl Ports {
             syntax: Mutex::new(None),
             visited: AtomicU64::new(0),
             reviews: Mutex::new(BTreeMap::new()),
-            jobs: Mutex::new(BTreeMap::new()),
+            jobs: Mutex::new(Jobs::default()),
             owners: owners.clone(),
             next_job: AtomicU64::new(1),
             setup_draft: Mutex::new(()),
@@ -1156,30 +1169,67 @@ impl Ports {
             .unwrap_or_default()
     }
 
+    /// One document as a file a person reads, its machines matched to the plant's by name.
+    fn document_file(
+        &self,
+        version: &str,
+        search: Option<&str>,
+        after: u64,
+        limit: usize,
+    ) -> Result<api::DocumentFileView, api::Error> {
+        // Without a model the file is still read; its machines are just not in the plant yet.
+        let p = self.prepared().ok();
+        let plant = |instance: &str| {
+            let p = p.as_ref()?;
+            let m = p
+                .machines
+                .iter()
+                .find(|m| kyubi_documents::program_file::same_name(&m.node.label, instance))?;
+            let tags = p
+                .bindings
+                .get(&m.node.id)
+                .into_iter()
+                .flatten()
+                .filter_map(|&i| p.rows.get(i))
+                .map(|r| super::front_door_documents::PlantTag {
+                    shown: format!(
+                        "{}/{}",
+                        m.node.label,
+                        if r.signal.is_empty() {
+                            &r.tag_name
+                        } else {
+                            &r.signal
+                        }
+                    ),
+                    tag: r.tag_name.clone(),
+                    signal: r.signal.clone(),
+                })
+                .collect();
+            Some((m.node.clone(), tags))
+        };
+        self.documents.file(
+            version,
+            search,
+            usize::try_from(after).unwrap_or(usize::MAX),
+            limit,
+            &self.filing_targets(),
+            &plant,
+        )
+    }
+
     fn prepared(&self) -> Result<Arc<Prepared>, api::Error> {
         let mut cached = self.prepared.lock().map_err(|_| api::Error::Unavailable)?;
-        let folders = cached
-            .as_ref()
-            .map(|p| p.folders.clone())
-            .unwrap_or_default();
-        // Taken before the build: a change while building is seen at the next look.
-        let identity = self.identity(&folders).map_err(|e| {
-            tracing::warn!("screens cannot tell whether the mapping changed: {e:#}");
-            api::Error::Unavailable
-        })?;
-        if let Some(found) = cached
-            .as_ref()
-            .filter(|p| p.identity.as_ref() == Some(&identity))
-        {
+        let capture = revision::Capture::open(&self.config).map_err(unavailable_mapping)?;
+        let folders = cached.as_ref().map_or(&[][..], |p| p.folders.as_slice());
+        let view = capture.identity(folders).map_err(unavailable_mapping)?;
+        if let Some(found) = cached.as_ref().filter(|p| p.identity == view) {
             return Ok(found.clone());
         }
-        let mut fresh = prepare(&self.config, self.demo).map_err(|e| {
-            tracing::warn!("screens cannot read the mapping: {e:#}");
-            api::Error::Unavailable
-        })?;
-        // Pack folders that changed with the configuration were not in the identity taken.
-        fresh.identity = (fresh.folders == folders).then_some(identity);
-        let fresh = Arc::new(fresh);
+        let fresh = Arc::new(
+            capture
+                .build(&self.config, self.demo, folders, view)
+                .map_err(unavailable_mapping)?,
+        );
         self.visit(fresh.rows.len());
         // The learning engine reads signals by the words of the mapping just read; it starts
         // again only when those change, not for every rebuild (a settings revision).
@@ -1192,57 +1242,6 @@ impl Ports {
             self.reads.bind(bindings);
         }
         Ok(fresh)
-    }
-
-    /// What the screens' prepared mapping is built from, without reading the mapping itself:
-    /// the current mapping bundle (bundles are never changed once stored; one holds the mapping,
-    /// its rules and the settings revision with the schema, naming and dictionary choice), the
-    /// configuration's text, and each file in the pack folders it reads (name, size and time).
-    /// Before the first bundle, the mapping file's size and time stand for it.
-    fn identity(&self, folders: &[std::path::PathBuf]) -> anyhow::Result<api::Digest> {
-        let mut hash = Sha256::new();
-        let mut part = |bytes: &[u8]| {
-            hash.update((bytes.len() as u64).to_be_bytes());
-            hash.update(bytes);
-        };
-        let stamp = |path: &std::path::Path| -> anyhow::Result<Vec<u8>> {
-            Ok(match std::fs::metadata(path) {
-                Ok(m) => {
-                    let at = m
-                        .modified()
-                        .ok()
-                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                        .map_or(0, |d| d.as_nanos());
-                    [m.len().to_be_bytes().as_slice(), &at.to_be_bytes()].concat()
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-                Err(e) => return Err(e.into()),
-            })
-        };
-        let store = kyubi_collector::state::store(&self.config);
-        match kyubi_collector::mapping_bundle::current_name(&store)? {
-            Some(name) => part(name.as_bytes()),
-            None => part(&stamp(
-                &kyubi_collector::mapping_bundle::current(&store)?.mapping,
-            )?),
-        }
-        part(kyubi_collector::workspace::config_text(&self.config)?.as_bytes());
-        for folder in folders {
-            part(folder.as_os_str().as_encoded_bytes());
-            let mut files: Vec<_> = match std::fs::read_dir(folder) {
-                Ok(entries) => entries.filter_map(Result::ok).map(|e| e.path()).collect(),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-                Err(e) => return Err(e.into()),
-            };
-            files.sort();
-            for file in files {
-                part(file.as_os_str().as_encoded_bytes());
-                part(&stamp(&file)?);
-            }
-        }
-        Ok(api::Digest(kyubi_core::Hash32::from_bytes(
-            hash.finalize().into(),
-        )))
     }
 
     /// Count `items` visited by a look.
@@ -2280,6 +2279,14 @@ impl Ports {
                 .documents
                 .look(search.as_deref(), limit.get(), &self.filing_targets())
                 .map(R::Documents),
+            Q::DocumentFile {
+                version,
+                search,
+                after,
+                limit,
+            } => self
+                .document_file(&version, search.as_deref(), after, limit.get())
+                .map(R::DocumentFile),
             Q::RegisterMap { limit } => {
                 let mut view = self.documents.register_map(limit.get())?;
                 self.register_readings(&mut view)?;
@@ -2369,6 +2376,13 @@ impl Ports {
             } => self
                 .measures(&parent, after.as_ref(), limit)
                 .map(R::Measures),
+            Q::KindProposals {} => {
+                let site = self.vocabulary.as_ref().ok_or(api::Error::Unsupported)?;
+                let (total, items) = site
+                    .proposals(budget.items.get().min(self.screens.page_items.get()))
+                    .map_err(|_| api::Error::Unavailable)?;
+                Ok(R::KindProposals(api::KindProposalsView { total, items }))
+            }
             Q::LinkProposals {} => self.link_proposals(budget.items).map(R::LinkProposals),
             Q::LinkDraft { sentence } => self
                 .link_draft(&sentence)
@@ -2632,8 +2646,7 @@ impl Ports {
         rows: &[RawMappingRow],
         key: &[u8; 32],
     ) -> anyhow::Result<PathBuf> {
-        let channels = kyubi_collector::workspace::load(&self.config)?;
-        let schema = channels.context.mapping_schema()?;
+        let schema = p.context.mapping_schema()?;
         let metadata = kyubi_context::mapping_revision::ExportMetadata {
             base_digest: p.base.clone(),
             captured_at: kyubi_collector::log_view::utc_text(
@@ -2859,7 +2872,7 @@ impl Ports {
             key,
             caller,
             api::Group::Context,
-            Work::Mapping(draft, confirmed),
+            Work::Mapping(draft, confirmed, p.view),
         )
     }
 
@@ -2998,13 +3011,24 @@ impl Ports {
         group: api::Group,
         work: impl FnOnce(&Ports, &(dyn Fn(u64) + Sync)) -> Result<(), api::Error> + Send + 'static,
     ) -> Result<api::JobHandle, api::Error> {
-        self.seal(caller, group).await?;
+        // Admitted before anything is sealed or taken (audit N06): with every place held by a
+        // running change, this one is refused and nothing of it happens.
         let id = format!("change-{}", self.next_job.fetch_add(1, Ordering::Relaxed));
         let handle = api::JobHandle {
             id: api::Name::new(id.clone())?,
         };
-        self.finish(caller, &id, api::Progress::Queued);
-        let me = self.me.upgrade().ok_or(api::Error::Unavailable)?;
+        self.admit(caller, &id)?;
+        let started = async {
+            self.seal(caller, group).await?;
+            self.me.upgrade().ok_or(api::Error::Unavailable)
+        };
+        let me = match started.await {
+            Ok(me) => me,
+            Err(error) => {
+                self.withdraw(&id);
+                return Err(error);
+            }
+        };
         let owner = caller.clone();
         tokio::task::spawn_blocking(move || {
             let report = |completed: u64| {
@@ -3097,15 +3121,56 @@ impl Ports {
         }
     }
 
+    /// Take a place for a new change, queued; refused (try later) while every place is held by
+    /// a running one. A finished one makes room, the oldest finished first.
+    fn admit(&self, caller: &api::Caller, id: &str) -> Result<(), api::Error> {
+        let mut jobs = self.jobs.lock().map_err(|_| api::Error::Unavailable)?;
+        let limit = self.screens.jobs.get();
+        if jobs.running() >= limit {
+            return Err(api::Error::TryLater);
+        }
+        while jobs.entries.len() >= limit {
+            if !jobs.forget_oldest_finished() {
+                return Err(api::Error::TryLater);
+            }
+        }
+        jobs.entries.insert(
+            id.to_owned(),
+            Job {
+                owner: caller.clone(),
+                progress: api::Progress::Queued,
+                finished: None,
+            },
+        );
+        Ok(())
+    }
+
+    /// A change admitted but never started (its record could not be sealed): its place again.
+    fn withdraw(&self, id: &str) {
+        if let Ok(mut jobs) = self.jobs.lock() {
+            jobs.entries.remove(id);
+        }
+    }
+
+    /// How far an admitted change got; it keeps its place, and when it ends it is kept as
+    /// finished until room is needed.
     fn finish(&self, caller: &api::Caller, id: &str, progress: api::Progress) {
         if let Ok(mut jobs) = self.jobs.lock() {
-            while jobs.len() >= self.screens.jobs.get() {
-                let Some(oldest) = jobs.keys().next().cloned() else {
-                    break;
-                };
-                jobs.remove(&oldest);
+            let ended = matches!(
+                progress,
+                api::Progress::Complete { .. } | api::Progress::Failed { .. }
+            );
+            jobs.finished = jobs.finished.saturating_add(u64::from(ended));
+            let order = jobs.finished;
+            let job = jobs.entries.entry(id.to_owned()).or_insert(Job {
+                owner: caller.clone(),
+                progress: api::Progress::Queued,
+                finished: None,
+            });
+            job.progress = progress;
+            if ended {
+                job.finished = Some(order);
             }
-            jobs.insert(id.to_owned(), (caller.clone(), progress));
         }
     }
 }
@@ -3235,15 +3300,21 @@ impl api::Context for Ports {
                 })
                 .await;
         }
-        let Work::Mapping(draft, confirmed) = pending.work else {
+        let Work::Mapping(draft, confirmed, reviewed) = pending.work else {
             return Err(api::Error::UnknownReview);
         };
         let owner = caller.clone();
         self.submit(caller, api::Group::Context, move |me| {
+            let before = me.prepared()?;
+            if before.view != reviewed {
+                if let Some(dir) = draft.parent() {
+                    let _ = std::fs::remove_dir_all(dir);
+                }
+                return Err(api::Error::Conflict);
+            }
             if let Some(confirmed) = &confirmed {
                 me.seal_confirmed(&owner, &draft, confirmed)?;
             }
-            let before = me.prepared()?;
             me.store(&owner, &draft)?;
             // The person's confirmations go to the context hub, which seals them with who.
             if let Some(by) = owner.person.as_ref()
@@ -3265,9 +3336,50 @@ impl api::Jobs for Ports {
         job: &api::JobHandle,
     ) -> Result<api::Progress, api::Error> {
         let jobs = self.jobs.lock().map_err(|_| api::Error::Unavailable)?;
-        match jobs.get(job.id.as_str()) {
-            Some((owner, progress)) if owner == caller => Ok(progress.clone()),
+        match jobs.entries.get(job.id.as_str()) {
+            Some(kept) if &kept.owner == caller => Ok(kept.progress.clone()),
+            // Not known here (another caller's, or from before a restart): not a sign that the
+            // change had no effect; a screen reads its views again.
             _ => Err(api::Error::NotFound),
+        }
+    }
+}
+
+/// One change job: whose, how far it got, and when it finished (in finish order).
+struct Job {
+    owner: api::Caller,
+    progress: api::Progress,
+    finished: Option<u64>,
+}
+
+/// The change jobs and how many have finished so far (their order).
+#[derive(Default)]
+struct Jobs {
+    entries: BTreeMap<String, Job>,
+    finished: u64,
+}
+
+impl Jobs {
+    fn running(&self) -> usize {
+        self.entries
+            .values()
+            .filter(|job| job.finished.is_none())
+            .count()
+    }
+
+    /// Forget the finished job that finished first; `false` when none has finished.
+    fn forget_oldest_finished(&mut self) -> bool {
+        let oldest = self
+            .entries
+            .iter()
+            .filter_map(|(id, job)| job.finished.map(|order| (order, id.clone())))
+            .min();
+        match oldest {
+            Some((_, id)) => {
+                self.entries.remove(&id);
+                true
+            }
+            None => false,
         }
     }
 }

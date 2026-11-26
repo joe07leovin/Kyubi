@@ -53,6 +53,22 @@ impl Changes {
     pub fn is_empty(&self) -> bool {
         self.seen.is_empty()
     }
+    /// Observe one streamed record, preserving the state of keys absent from this update.
+    pub fn update(&mut self, key: &str, bytes: &[u8]) -> Result<bool, Error> {
+        let digest: [u8; 32] = Sha256::digest(bytes).into();
+        if let Some(previous) = self.seen.get_mut(key) {
+            if *previous == digest {
+                return Ok(false);
+            }
+            *previous = digest;
+        } else {
+            if self.seen.len() >= self.max_keys.get() {
+                return Err(Error::Budget("poll keys"));
+            }
+            self.seen.insert(key.to_owned(), digest);
+        }
+        Ok(true)
+    }
     /// Compare a full snapshot with the last one and keep it.
     ///
     /// # Errors

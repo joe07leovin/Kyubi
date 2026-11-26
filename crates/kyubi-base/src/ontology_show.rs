@@ -374,7 +374,10 @@ mod tests {
     #[test]
     fn the_tree_puts_a_kind_under_its_parent() {
         let text = shown(false);
-        assert!(text.contains("vessel\n├── tank\n├── reactor"), "{text}");
+        assert!(
+            text.contains("├── vessel\n│   ├── tank\n│   ├── reactor"),
+            "{text}"
+        );
     }
 
     #[test]

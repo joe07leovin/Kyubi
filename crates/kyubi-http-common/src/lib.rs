@@ -80,3 +80,6 @@ pub enum Error {
     #[error("HTTP paging refused: {0}")]
     Paging(&'static str),
 }
+
+#[cfg(feature = "package")]
+pub mod package;
