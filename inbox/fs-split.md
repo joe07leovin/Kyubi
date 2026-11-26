@@ -126,3 +126,11 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 
 ## 2026-11-26 13:34 fs-split queue update
 - Keeping the lease repair and the reviewer-requested N10 rerun in the two queue slots. Fs-split has its passing result. Parquet will return when a slot opens and its local checks pass. N11's failed baseline is retained in the mini results.
+
+## 2026-11-26 14:04 VERIFIED main-work/lease-deadline-under-load 356de56a
+- The standalone mini run exited 0 in 3.4 minutes. The earlier parallel nextest evidence for all three 20-iteration cases and the broker partition test is recorded above.
+- AFFECTED RUN PASSED: base origin/main, 5 crates, head 356de56a
+
+## 2026-11-26 14:04 COMPLETE main-work/parquet-output b8162783
+- Merged current origin/main 23f2d429 and regenerated the conflicting Cargo.lock entries from the merged manifests. Windows cargo check, formatting and Clippy with warnings denied passed for the Parquet changes.
+- Queued on the mini in the slot released by the verified lease repair. N10 retains the other slot.
