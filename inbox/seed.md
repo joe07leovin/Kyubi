@@ -69,3 +69,7 @@
 - Trace the site's effective ontology, actual instance bindings, and reviewed output path. Derive a shared kind/member projection for UDT and view generation, including inherited and unknown kinds.
 - Compose views using pack templates and member meanings. Exercise unlike kinds, 50+ members, hostile names and an ontology meaning edit. Stage exact artifacts for approval before publication.
 - After approval, verify multiple live instances and capture a Perspective session on the mini. Retention stays parked during 15c.
+
+## 2026-11-26 00:36 START 15c representation source review; generator progress 28ae61fc
+- Pack templates can stage a separate resource per model item, with stable bounded output paths. Added a hostile-name and file-budget test; queued on the mini.
+- Taking the latest representation-layer instruction: review individual symbol licences before selecting assets or rendering any view. Live session and screenshot still pending.
