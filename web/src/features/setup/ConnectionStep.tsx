@@ -121,7 +121,7 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
                   // Add closes any open panel when it starts; the add's end closes only its own form,
                   // never a panel a person opened while the add was still sending its settings.
                   action={{ label: () => en.catalogue.add, run: (id) => { if (!canLeave()) { return; } edit.clear(); setOpen(null); setAdding(adding === id ? null : id); }, busy: edit.busy, running: adding,
-                    open: newPack === null ? null : { id: newPack.id, panel: <NewConnection key={newPack.id} direction={direction} pack={newPack} taken={connections.map((c) => c.id)} edit={edit} onAdded={(connected) => { setAdding(null); setOpen(connected); setDiscovering(connected); }} onCancel={() => { if (canLeave()) { setAdding(null); } }} /> } }}
+                    open: newPack === null ? null : { id: newPack.id, panel: <NewConnection key={newPack.id} direction={direction} pack={newPack} taken={connections.map((c) => c.id)} edit={edit} onAdded={(connected) => { setAdding(null); if (connected !== null) { setOpen((current) => current ?? connected); setDiscovering(connected); } }} onCancel={() => { if (canLeave()) { setAdding(null); } }} /> } }}
                   items={packages.map((p) => ({
                     id: p.id, title: p.setup.label, line: p.setup.description, icon: p.presentation?.icon,
                     // The package's own first tag is its category (card data).
